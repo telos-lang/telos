@@ -56,7 +56,7 @@ impl<N> DimQuantity<N> {
     where K |= QuantityKind
   {
     if not self.dimension.equivalent(kind.dimension) {
-      throw DimensionMismatchError.new("DimQuantity dimension does not match requested kind")
+      throw DimensionMismatchError("DimQuantity dimension does not match requested kind")
     }
     Quantity<K, N>.reference(kind, self.referenceMagnitude)
   }
@@ -66,7 +66,7 @@ impl<N> DimQuantity<N> {
     where N == Rational, U |= ExactStructuralUnit
   {
     if not self.dimension.equivalent(unit.dimension) {
-      throw DimensionMismatchError.new("structural unit has incompatible dimension")
+      throw DimensionMismatchError("structural unit has incompatible dimension")
     }
     self.referenceMagnitude / unit.scale
   }
@@ -76,7 +76,7 @@ impl<N> DimQuantity<N> {
     where N == Float, U |= ExactStructuralUnit
   {
     if not self.dimension.equivalent(unit.dimension) {
-      throw DimensionMismatchError.new("structural unit has incompatible dimension")
+      throw DimensionMismatchError("structural unit has incompatible dimension")
     }
     self.referenceMagnitude / unit.scale.toFloat
   }

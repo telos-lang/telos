@@ -11,7 +11,7 @@ class Mover {
     return p + " to " + to + " in " + duration.toString
   }
 }
-let m = Mover.new()
+let m = Mover()
 let method = m.methodFor(#move(_,to,duration))
 System.print(method.selector.toString)
 let args = ("A", to: "B", duration: 3)

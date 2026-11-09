@@ -1,8 +1,8 @@
 //! VM execution and registration support for ADTs and variants (Part 4 & Part 5 primitives).
 
-use crate::adt::{CaseDiscriminant, RuntimeVariantId, RuntimeVariantShape};
+use crate::adt::{CaseDiscriminant, RuntimeSumSpecializationId, RuntimeVariantId, RuntimeVariantShape};
 use crate::error::RuntimeError;
-use crate::heap::{ClassId, ClassObject, Object};
+use crate::heap::{ClassId, Object};
 use crate::modules::semantic_lowering::EnumLoweringSpec;
 use crate::value::Value;
 use crate::vm::VM;
@@ -26,6 +26,8 @@ impl VM {
             telos_native_meta::UniverseKey::Result
         } else if ids.is_ordering(owner) {
             telos_native_meta::UniverseKey::Ordering
+        } else if ids.is_bool(owner) {
+            telos_native_meta::UniverseKey::Bool
         } else {
             return None;
         };
@@ -79,12 +81,16 @@ impl VM {
 
     fn allocate_general_variant_classes(&mut self, spec: &EnumLoweringSpec, root_class_id: ClassId) -> Result<BTreeMap<VariantId, ClassId>, RuntimeError> {
         let mut variants = BTreeMap::new();
+        let metaclass_class = self.universe.classes.metaclass_class;
         for var_spec in spec.variants.iter() {
             let case_class_name = format!("{}::{}", spec.owner.name, var_spec.id.selector);
-            let mut case_class = ClassObject::bare(&case_class_name);
-            case_class.class = self.universe.classes.class_class;
-            case_class.superclass = Some(root_class_id);
-            let case_class_id = self.heap.alloc_class(case_class);
+            let case_class_id = crate::universe::core_classes::make_class_pair(
+                &mut self.heap,
+                &case_class_name,
+                root_class_id,
+                metaclass_class,
+                crate::heap::InstanceStratum::Value,
+            );
             variants.insert(var_spec.id.clone(), case_class_id);
         }
         Ok(variants)
@@ -100,11 +106,54 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal(format!("enum declaration module {} is not materialized", spec.owner.module)))?;
         let name_sym = self.interner.intern(&spec.owner.name);
         let root_class_id = self
-            .consume_artifact_preallocated_class(module, name_sym, Some(self.universe.classes.object_class))?
-            .unwrap_or_else(|| self.create_class(module, &spec.owner.name, Some(self.universe.classes.object_class)));
+            .consume_artifact_preallocated_class(module, name_sym, Some(self.universe.classes.sum_data_class))?
+            .unwrap_or_else(|| self.create_class(module, &spec.owner.name, Some(self.universe.classes.sum_data_class)));
+        self.heap.class_mut(root_class_id).stratum = crate::heap::InstanceStratum::Value;
         let variants = self.allocate_general_variant_classes(spec, root_class_id)?;
 
         Ok(RuntimeEnumClassBinding { root: root_class_id, variants })
+    }
+
+    fn bind_native_bool_classes(&mut self, spec: &EnumLoweringSpec) -> Result<RuntimeEnumClassBinding, RuntimeError> {
+        let expected_true = VariantId::new(
+            spec.owner.clone(),
+            telos_common::selector::Selector::getter("True").map_err(|error| RuntimeError::Internal(error.to_string()))?,
+        );
+        let expected_false = VariantId::new(
+            spec.owner.clone(),
+            telos_common::selector::Selector::getter("False").map_err(|error| RuntimeError::Internal(error.to_string()))?,
+        );
+
+        let true_spec = spec
+            .variants
+            .iter()
+            .find(|v| v.id == expected_true)
+            .ok_or_else(|| RuntimeError::Internal("missing Bool::True variant in spec".into()))?;
+        if true_spec.shape != VariantShape::Singleton || !true_spec.payload_fields.is_empty() {
+            return Err(RuntimeError::Internal("invalid Bool::True variant shape or fields".into()));
+        }
+
+        let false_spec = spec
+            .variants
+            .iter()
+            .find(|v| v.id == expected_false)
+            .ok_or_else(|| RuntimeError::Internal("missing Bool::False variant in spec".into()))?;
+        if false_spec.shape != VariantShape::Singleton || !false_spec.payload_fields.is_empty() {
+            return Err(RuntimeError::Internal("invalid Bool::False variant shape or fields".into()));
+        }
+
+        if spec.variants.len() != 2 {
+            return Err(RuntimeError::Internal("unexpected variant count for Bool".into()));
+        }
+
+        let mut variants = BTreeMap::new();
+        variants.insert(expected_true, self.universe.classes.true_class);
+        variants.insert(expected_false, self.universe.classes.false_class);
+
+        Ok(RuntimeEnumClassBinding {
+            root: self.universe.classes.bool_class,
+            variants,
+        })
     }
 
     fn bind_canonical_universe_enum_classes(&mut self, spec: &EnumLoweringSpec) -> Result<Option<RuntimeEnumClassBinding>, RuntimeError> {
@@ -118,6 +167,13 @@ impl VM {
                 return Err(RuntimeError::Internal("canonical Universe Option must use NativeOption representation".into()));
             }
             return self.bind_native_option_classes(spec).map(Some);
+        }
+
+        if ids.is_bool(&spec.owner) {
+            if spec.representation != crate::adt::RuntimeAdtRepresentation::NativeBool {
+                return Err(RuntimeError::Internal("canonical Universe Bool must use NativeBool representation".into()));
+            }
+            return self.bind_native_bool_classes(spec).map(Some);
         }
 
         if spec.representation != crate::adt::RuntimeAdtRepresentation::General {
@@ -139,6 +195,9 @@ impl VM {
         match spec.representation {
             crate::adt::RuntimeAdtRepresentation::NativeOption => Err(RuntimeError::Internal(
                 "NativeOption representation is reserved for canonical Universe Option".into(),
+            )),
+            crate::adt::RuntimeAdtRepresentation::NativeBool => Err(RuntimeError::Internal(
+                "NativeBool representation is reserved for canonical Universe Bool".into(),
             )),
             crate::adt::RuntimeAdtRepresentation::General => self.allocate_general_enum_classes(spec),
         }
@@ -175,6 +234,8 @@ impl VM {
 
         let mut some_runtime_opt = None;
         let mut none_runtime_opt = None;
+        let mut true_runtime_opt = None;
+        let mut false_runtime_opt = None;
 
         for (idx, var_spec) in spec.variants.iter().enumerate() {
             let case_class_id = *class_binding
@@ -214,6 +275,16 @@ impl VM {
                         some_runtime_opt = Some(runtime_var_id);
                     } else if name == "None" {
                         none_runtime_opt = Some(runtime_var_id);
+                    }
+                }
+            }
+
+            if spec.representation == crate::adt::RuntimeAdtRepresentation::NativeBool {
+                if let telos_common::selector::SelectorBase::Named(name) = &var_spec.id.selector.base {
+                    if name == "True" {
+                        true_runtime_opt = Some(runtime_var_id);
+                    } else if name == "False" {
+                        false_runtime_opt = Some(runtime_var_id);
                     }
                 }
             }
@@ -263,6 +334,17 @@ impl VM {
             if shape == RuntimeVariantShape::Singleton {
                 let singleton_val = match spec.representation {
                     crate::adt::RuntimeAdtRepresentation::NativeOption => Value::none(),
+                    crate::adt::RuntimeAdtRepresentation::NativeBool => {
+                        if let telos_common::selector::SelectorBase::Named(name) = &var_spec.id.selector.base {
+                            if name == "True" {
+                                Value::bool(true)
+                            } else {
+                                Value::bool(false)
+                            }
+                        } else {
+                            Value::bool(false)
+                        }
+                    }
                     crate::adt::RuntimeAdtRepresentation::General => Value::adt_singleton(runtime_var_id),
                 };
                 if let Some(desc_mut) = self.adt_registry.variant_descriptor_mut(runtime_var_id) {
@@ -277,11 +359,160 @@ impl VM {
             }
         }
 
+        if spec.representation == crate::adt::RuntimeAdtRepresentation::NativeBool {
+            if let (Some(true_rt), Some(false_rt)) = (true_runtime_opt, false_runtime_opt) {
+                let _ = self.adt_registry.bind_native_bool_variants(true_rt, false_rt);
+            }
+        }
+
         Ok(root_class_id)
+    }
+
+    /// Ensures that canonical Universe sums with native immediate representations (Option, Bool)
+    /// are registered in the ADT registry so their variants and specializations can be resolved immediately.
+    pub fn ensure_canonical_universe_enum_registered(&mut self, owner: &DeclarationId) -> Result<(), RuntimeError> {
+        let ids = CoreDeclarationIds::default();
+        if ids.is_option(owner) {
+            if self.adt_registry.enum_by_declaration(owner).is_some() {
+                return Ok(());
+            }
+            let some_id = VariantId::new(
+                owner.clone(),
+                telos_common::selector::Selector::method("Some", vec![telos_common::selector::SelectorSlot::Positional])
+                    .map_err(|e| RuntimeError::Internal(e.to_string()))?,
+            );
+            let none_id = VariantId::new(
+                owner.clone(),
+                telos_common::selector::Selector::getter("None").map_err(|e| RuntimeError::Internal(e.to_string()))?,
+            );
+            let spec = EnumLoweringSpec {
+                owner: owner.clone(),
+                representation: crate::adt::RuntimeAdtRepresentation::NativeOption,
+                variants: vec![
+                    crate::modules::semantic_lowering::VariantLoweringSpec {
+                        id: some_id.clone(),
+                        shape: VariantShape::Constructor,
+                        payload_fields: vec![crate::modules::semantic_lowering::VariantFieldLoweringSpec {
+                            id: telos_semantic::identity::VariantFieldId::new(some_id, 0),
+                            slot: 0,
+                            local_name: "value".into(),
+                        }].into(),
+                        layout: None,
+                    },
+                    crate::modules::semantic_lowering::VariantLoweringSpec {
+                        id: none_id,
+                        shape: VariantShape::Singleton,
+                        payload_fields: vec![].into(),
+                        layout: None,
+                    },
+                ].into(),
+            };
+            self.register_enum_from_spec(&spec)?;
+        } else if ids.is_bool(owner) {
+            if self.adt_registry.enum_by_declaration(owner).is_some() {
+                return Ok(());
+            }
+            let true_id = VariantId::new(
+                owner.clone(),
+                telos_common::selector::Selector::getter("True").map_err(|e| RuntimeError::Internal(e.to_string()))?,
+            );
+            let false_id = VariantId::new(
+                owner.clone(),
+                telos_common::selector::Selector::getter("False").map_err(|e| RuntimeError::Internal(e.to_string()))?,
+            );
+            let spec = EnumLoweringSpec {
+                owner: owner.clone(),
+                representation: crate::adt::RuntimeAdtRepresentation::NativeBool,
+                variants: vec![
+                    crate::modules::semantic_lowering::VariantLoweringSpec {
+                        id: true_id,
+                        shape: VariantShape::Singleton,
+                        payload_fields: vec![].into(),
+                        layout: None,
+                    },
+                    crate::modules::semantic_lowering::VariantLoweringSpec {
+                        id: false_id,
+                        shape: VariantShape::Singleton,
+                        payload_fields: vec![].into(),
+                        layout: None,
+                    },
+                ].into(),
+            };
+            self.register_enum_from_spec(&spec)?;
+        }
+        Ok(())
+    }
+
+    /// Resolves and interns a RuntimeSumSpecializationId from a lowering spec.
+    pub fn get_or_bind_sum_specialization(
+        &mut self,
+        spec: &crate::modules::semantic_lowering::VariantConstructionLoweringSpec,
+    ) -> Result<RuntimeSumSpecializationId, RuntimeError> {
+        use crate::typing::handle::{MetadataPoolId, RuntimeTypeRef};
+        if self.adt_registry.enum_by_declaration(&spec.variant.owner).is_none() {
+            let _ = self.ensure_canonical_universe_enum_registered(&spec.variant.owner);
+        }
+        let enum_id = self
+            .adt_registry
+            .enum_by_declaration(&spec.variant.owner)
+            .ok_or_else(|| RuntimeError::Internal(format!("unregistered enum declaration: {:?}", spec.variant)))?;
+        let type_recipe = if let Some(exact_type_metadata) = spec.exact_type.as_ref() {
+            let existing_pool = self
+                .typing_registry
+                .pools()
+                .iter()
+                .find(|pool| std::sync::Arc::ptr_eq(&pool.bundle, exact_type_metadata) || pool.bundle.as_ref() == exact_type_metadata.as_ref())
+                .map(|pool| pool.id);
+            let pool = match existing_pool {
+                Some(id) => id,
+                None => {
+                    let id = MetadataPoolId(self.typing_registry.pool_count() as u32);
+                    let loaded = crate::typing::loader::load_metadata_bundle(id, exact_type_metadata.clone(), &Default::default())
+                        .map_err(|error| RuntimeError::Internal(error.to_string()))?;
+                    self.typing_registry.register_pool(loaded)
+                }
+            };
+            let node = exact_type_metadata
+                .runtime_roots
+                .first()
+                .ok_or_else(|| RuntimeError::Internal("missing exact sum type".into()))?
+                .form;
+            let base_type = RuntimeTypeRef::Base { pool, node };
+            match spec.type_recipe {
+                crate::typing::RuntimeTypeRecipe::Closed(_) => crate::typing::RuntimeTypeRecipe::Closed(base_type),
+                crate::typing::RuntimeTypeRecipe::Template(_) => crate::typing::RuntimeTypeRecipe::Template(base_type),
+            }
+        } else {
+            spec.type_recipe
+        };
+        let env_id = self
+            .frames
+            .last()
+            .map(|frame| frame.type_environment)
+            .unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY);
+        let env = self
+            .runtime_type_environments
+            .get(env_id)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("missing active runtime type environment".into()))?;
+        let exact_type = crate::typing::instantiate_type_recipe(type_recipe, &env, &mut self.runtime_typing_context, &self.typing_registry)
+            .ok_or_else(|| RuntimeError::Internal("generic sum type could not be instantiated".into()))?;
+        let spec_id = self.adt_registry.get_or_register_specialization(enum_id, exact_type);
+        Ok(spec_id)
     }
 
     /// Central variant value constructor.
     pub fn construct_variant_value(&mut self, variant: RuntimeVariantId, payload: Vec<Value>) -> Result<Value, RuntimeError> {
+        self.construct_variant_value_with_specialization(variant, payload, None)
+    }
+
+    /// Central variant value constructor with specialization.
+    pub fn construct_variant_value_with_specialization(
+        &mut self,
+        variant: RuntimeVariantId,
+        payload: Vec<Value>,
+        specialization: Option<RuntimeSumSpecializationId>,
+    ) -> Result<Value, RuntimeError> {
         let variant_desc = self
             .adt_registry
             .variant_descriptor(variant)
@@ -305,17 +536,37 @@ impl VM {
                     if !payload.is_empty() {
                         return Err(RuntimeError::Message(format!("variant None takes 0 arguments, got {}", payload.len())));
                     }
-                    return Ok(Value::none());
+                    return Ok(specialization.map_or_else(Value::none, Value::none_with_specialization));
                 }
 
                 if variant == ids.some {
                     let [value] = payload.as_slice() else {
                         return Err(RuntimeError::Message(format!("variant Some takes 1 argument, got {}", payload.len())));
                     };
-                    return value.wrap_some();
+                    return specialization.map_or_else(|| value.wrap_some(), |s| value.wrap_some_with_specialization(s));
                 }
 
                 Err(RuntimeError::Internal("non-Option variant registered under NativeOption representation".into()))
+            }
+            crate::adt::RuntimeAdtRepresentation::NativeBool => {
+                let ids = self
+                    .adt_registry
+                    .native_bool_variants()
+                    .ok_or_else(|| RuntimeError::Internal("native Bool variants are not bound".into()))?;
+
+                if !payload.is_empty() {
+                    return Err(RuntimeError::Message(format!("boolean variant takes 0 arguments, got {}", payload.len())));
+                }
+
+                if variant == ids.true_variant {
+                    return Ok(Value::bool(true));
+                }
+
+                if variant == ids.false_variant {
+                    return Ok(Value::bool(false));
+                }
+
+                Err(RuntimeError::Internal("non-Bool variant registered under NativeBool representation".into()))
             }
             crate::adt::RuntimeAdtRepresentation::General => {
                 if payload.len() != usize::from(variant_desc.payload_arity) {
@@ -326,7 +577,10 @@ impl VM {
                     )));
                 }
                 if variant_desc.shape == RuntimeVariantShape::Singleton {
-                    return Ok(variant_desc.singleton.unwrap_or_else(|| Value::adt_singleton(variant)));
+                    return Ok(specialization.map_or_else(
+                        || variant_desc.singleton.unwrap_or_else(|| Value::adt_singleton(variant)),
+                        |s| Value::adt_singleton_with_specialization(variant, s),
+                    ));
                 }
                 let layout_id = variant_desc.layout.ok_or_else(|| RuntimeError::Internal("missing variant layout".into()))?;
                 let layout = self
@@ -335,9 +589,28 @@ impl VM {
                     .get(layout_id)
                     .ok_or_else(|| RuntimeError::Internal("unknown variant layout".into()))?;
                 let storage = crate::product::ProductStorage::from_values(layout_id, layout, &payload).map_err(|e| RuntimeError::Internal(e.into()))?;
-                let obj_ref = self.heap.alloc_adt_case(variant, storage);
+                let obj_ref = self.heap.alloc_adt_case_with_specialization(variant, storage, specialization);
                 Ok(Value::obj(obj_ref))
             }
+        }
+    }
+
+    /// Part-5 runtime primitive: returns the RuntimeSumSpecializationId of a sum value if any.
+    pub fn runtime_sum_specialization_of(&self, value: Value) -> Option<RuntimeSumSpecializationId> {
+        if value.is_none() {
+            value.none_specialization()
+        } else if value.is_some() {
+            value.some_specialization()
+        } else if value.is_adt_singleton() {
+            value.adt_singleton_specialization()
+        } else if let Some(obj_ref) = value.as_obj() {
+            if let Object::AdtCase(case) = self.heap.get(obj_ref) {
+                case.specialization
+            } else {
+                None
+            }
+        } else {
+            None
         }
     }
 
@@ -354,6 +627,11 @@ impl VM {
         if value.is_option() {
             if let Some(variants) = self.adt_registry.native_option_variants() {
                 return Some(if value.is_none() { variants.none } else { variants.some });
+            }
+        }
+        if let Some(b) = value.as_bool() {
+            if let Some(variants) = self.adt_registry.native_bool_variants() {
+                return Some(if b { variants.true_variant } else { variants.false_variant });
             }
         }
         None
@@ -376,6 +654,9 @@ impl VM {
         }
         if value.is_option() {
             return Some(if value.is_none() { 0 } else { 1 });
+        }
+        if value.is_bool() {
+            return Some(0);
         }
         None
     }
@@ -410,6 +691,9 @@ impl VM {
                     return Err(RuntimeError::InvalidVariantPayloadSlot { slot: index, len: 1 });
                 }
             }
+        }
+        if value.is_bool() {
+            return Err(RuntimeError::InvalidVariantPayloadSlot { slot: index, len: 0 });
         }
         Err(RuntimeError::InvalidVariantPayloadSlot { slot: index, len: 0 })
     }

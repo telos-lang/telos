@@ -3,7 +3,7 @@
 `Range` is an immutable, lazy numeric interval. It stores optional lower and
 upper bounds and whether the upper bound is included rather than eagerly
 allocating members. Construction is explicit through
-`Range.new(lower, upper, upperInclusive)`; either bound may be absent. Membership
+`Range(lower, upper, upperInclusive)`; either bound may be absent. Membership
 uses the supplied numeric bounds, while iteration requires an integer lower
 bound and, when present, an integer upper bound.
 

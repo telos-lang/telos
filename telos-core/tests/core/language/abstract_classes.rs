@@ -19,7 +19,7 @@ class FixedClock is AbstractClock {
   now -> Int { 42 }
 }
 
-let result = FixedClock.new().now
+let result = FixedClock().now
 "#;
 
     let (vm, module) = vm_support::run_inline(source).expect("abstract class source should execute");
@@ -39,7 +39,7 @@ class AbstractClock {
   now -> Int
 }
 
-let result = AbstractClock.new()
+let result = AbstractClock()
 "#;
 
     let error = match vm_support::run_inline(source) {
@@ -61,7 +61,7 @@ class AbstractClock {
 }
 
 class IncompleteClock is AbstractClock {}
-let result = IncompleteClock.new()
+let result = IncompleteClock()
 "#;
 
     let error = match vm_support::run_inline(source) {

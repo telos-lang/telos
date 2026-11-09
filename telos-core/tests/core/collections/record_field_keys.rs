@@ -399,7 +399,7 @@ class Receiver {
   collect(**labels: LabeledPack<Dynamic>) -> LabeledPack<Dynamic> { return labels }
 }
 let record = { right: 2, left: 1 }
-let labels = Receiver.new().collect(**record)
+let labels = Receiver().collect(**record)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("all-Symbol Record call spread runs");
     let labels = global(&vm, module, "labels").as_obj().expect("labeled call result Pack");
@@ -418,7 +418,7 @@ class Receiver {
   collect(**labels: LabeledPack<Dynamic>) -> LabeledPack<Dynamic> { return labels }
 }
 let record = { ["same"]: 1 }
-let labels = Receiver.new().collect(**record)
+let labels = Receiver().collect(**record)
 "#;
     let error = match vm_support::run_inline(source) {
         Ok(_) => panic!("known String key cannot enter an ordered call lane"),
@@ -455,7 +455,7 @@ class Builder {
   Self.fromKey(_ key: Dynamic) -> Dynamic { {[key]: 1} }
 }
 let record = Builder.fromKey("same")
-let labels = Receiver.new().collect(**record)
+let labels = Receiver().collect(**record)
 "#;
     let error = match vm_support::run_inline(source) {
         Ok(_) => panic!("runtime String key cannot become an ordered call label"),

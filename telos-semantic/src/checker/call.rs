@@ -1860,11 +1860,11 @@ fn apply_generic_callable_in_context(
     // arguments. A generic variant's result parameters are invariant: the
     // expected result must select those parameters before payload arguments
     // contribute lower bounds (for example, `Result<Unit, Base> =
-    // Result::Error(Derived.new())`). The same early ordering is needed when
+    // Result::Error(Derived())`). The same early ordering is needed when
     // the selected result parameter is callable, so an unannotated closure
     // receives its parameter and return expectations before it is analyzed.
     // An unannotated block argument needs the same ordering even when the
-    // result carries no callable payload (`Rule<Text, T>.new |cursor| ...`):
+    // result carries no callable payload (`Rule<Text, T>(|cursor| ...)`):
     // otherwise its parameters bind untyped, and sends through them lose the
     // conformance evidence their callees' `where` clauses require.
     // A bracket literal needs it when the result names a sequence family:

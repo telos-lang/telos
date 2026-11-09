@@ -30,7 +30,7 @@ use telos_type_meta::identity::{
 };
 
 /// Reusable full Universe artifact for one test process; see `TELOS_TEST_FULL_TELOSC_PATH`.
-pub(super) fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUniverseArtifact> {
+pub(crate) fn full_universe(limits: &ValidationLimits, scratch: &Path) -> Arc<LoadedUniverseArtifact> {
     let path = std::env::var_os("TELOS_TEST_FULL_TELOSC_PATH")
         .map(PathBuf::from)
         .unwrap_or_else(|| scratch.join("universe.telosc"));

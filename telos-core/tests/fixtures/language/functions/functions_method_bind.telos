@@ -3,7 +3,7 @@
 // status: PASS
 // Graduated by U-LEX-HASH: `#greet(_)` now lexes as a selector symbol,
 // unblocking `Object#methodFor(_)` + `Method#bind(_)` over a real `#`-literal
-// selector (previously only reachable via `Symbol.new("greet(_)")`, see
+// selector (previously only reachable via `Symbol("greet(_)")`, see
 // `functions_method_reflection.telos`).
 
 class Greeter {
@@ -11,6 +11,6 @@ class Greeter {
     return "Hello, " + name;
   }
 }
-let g = Greeter.new()
+let g = Greeter()
 let bound = g.methodFor(#greet(_)).bind(g)
 System.print(bound("World"))

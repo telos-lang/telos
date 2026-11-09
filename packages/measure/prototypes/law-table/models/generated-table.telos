@@ -98,7 +98,7 @@ type KindProduct<A: Type, B: Type>: Type {
   if Equivalent<A, Length> { if Equivalent<B, Area> { return Volume } }
   if Conforms<A, ProductKind<B>> { return (<A as ProductKind<B>>::Output) }
   if Conforms<B, ProductKind<A>> { return (<B as ProductKind<A>>::Output) }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 type KindQuotient<C: Type, D: Type>: Type {
@@ -156,5 +156,5 @@ type KindQuotient<C: Type, D: Type>: Type {
   if Equivalent<C, Volume> { if Equivalent<D, Area> { return Length } }
   if Equivalent<C, Volume> { if Equivalent<D, Length> { return Area } }
   if Conforms<C, QuotientKind<D>> { return (<C as QuotientKind<D>>::Output) }
-  throw Error.new("MissingKindLaw.quotient")
+  throw Error("MissingKindLaw.quotient")
 }

@@ -8,5 +8,5 @@ class Point deriving Init {
   @get mut _label
 }
 
-let p = Point.new(x: 3, y: 4, label: "origin")
+let p = Point(x: 3, y: 4, label: "origin")
 System.print(p.label)

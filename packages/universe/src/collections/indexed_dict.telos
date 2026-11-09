@@ -3,7 +3,7 @@
 //! [`IndexedDict<K, V>`] provides map functionality combined with deterministic
 //! integer position-based indexing, insertion, and reordering.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.errors.argument import IndexError, KeyError
 
 export IndexedDict
@@ -12,7 +12,7 @@ export IndexedDict
 ///
 /// @typeparam K — Key type.
 /// @typeparam V — Value type.
-native class IndexedDict<K, V> is Collection {
+native class IndexedDict<K, V> is Object {
 
   native Self.call() -> IndexedDict<K, V>
   internal native rawSize -> Int
@@ -116,14 +116,14 @@ native class IndexedDict<K, V> is Collection {
     return Result::Ok((key: key, value: value))
   }
 
-  iterator -> IndexedDictIterator<K, V> = IndexedDictIterator<K, V>(self)
+  iter -> IndexedDictIter<K, V> = IndexedDictIter<K, V>(self)
 
 
   Self.from<I>(_ source: I) -> IndexedDict<K, V>
-  where I |= CanonicalIterable, <I as CanonicalIterable>::Item == (key: K, value: V)
+  where I |= CanonicalIterate, <I as CanonicalIterate>::Item == (key: K, value: V)
   {
     let mut result = IndexedDict<K, V>()
-    let mut it = source.iterator
+    let mut it = source.iter
     let mut step = it.next
     while step.isSome {
       let mut entry = step.unwrap
@@ -167,7 +167,7 @@ native class IndexedDict<K, V> is Collection {
   }
 }
 
-class IndexedDictIterator<K, V> {
+class IndexedDictIter<K, V> {
   mut _source: IndexedDict<K, V>
   mut _index: Int
 
@@ -182,18 +182,16 @@ class IndexedDictIterator<K, V> {
     if entry.isSome { _index = _index + 1 }
     return entry
   }
-
-  iterator -> Self = self
 }
 
-impl<K, V> CanonicalIterator for IndexedDictIterator<K, V> {
+impl<K, V> CanonicalIter for IndexedDictIter<K, V> {
   type Item = (key: K, value: V)
 }
 
-impl<K, V> CanonicalIterable for IndexedDict<K, V> {
+impl<K, V> CanonicalIterate for IndexedDict<K, V> {
   type Item = (key: K, value: V)
-  type Iterator = IndexedDictIterator<K, V>
-  iterator -> IndexedDictIterator<K, V> = IndexedDictIterator<K, V>(self)
+  type Cursor = IndexedDictIter<K, V>
+  iter -> IndexedDictIter<K, V> = IndexedDictIter<K, V>(self)
 
   contains(_ entry: (key: K, value: V)) -> Bool {
     let value = self.get(entry.key)

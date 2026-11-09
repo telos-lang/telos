@@ -16,7 +16,7 @@
 //! closes at an 8-row apex instead of collapsing `Metaclass`/`Class` into
 //! their own metaclasses (F6).
 
-mod core_classes;
+pub(crate) mod core_classes;
 mod invariants;
 mod primitives;
 

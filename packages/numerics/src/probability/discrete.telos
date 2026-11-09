@@ -12,15 +12,15 @@ const maxApproximateCount: Int = 9007199254740991
 data Binomial private(_ trials: Int, _ probability: Float)
 
 impl Binomial {
-  Self.new(trials: Int, probability: Float) -> Binomial {
+  Self(trials: Int, probability: Float) -> Binomial {
     if trials < 0 or trials > maxApproximateCount {
-      ArgumentError.new("Binomial trials must be in 0..=2^53-1").raise()
+      ArgumentError("Binomial trials must be in 0..=2^53-1").raise()
     }
     DistributionNumeric.validateProbability(probability, "Binomial probability")
     return Binomial(trials, probability)
   }
 
-  mean -> Float = Float.new(self.trials) * self.probability
+  mean -> Float = Float(self.trials) * self.probability
 
   variance -> Float = self.mean * (1.0 - self.probability)
 
@@ -43,8 +43,8 @@ impl HasMass for Binomial {
     if value < 0 or value > self.trials { return -1.0 / 0.0 }
     if self.probability == 0.0 { return if value == 0 { 0.0 } else { -1.0 / 0.0 } }
     if self.probability == 1.0 { return if value == self.trials { 0.0 } else { -1.0 / 0.0 } }
-    let successes = Float.new(value)
-    let failures = Float.new(self.trials - value)
+    let successes = Float(value)
+    let failures = Float(self.trials - value)
     return special.logChoose(self.trials, value)
       + successes * math.ln(self.probability)
       + failures * math.ln1p(-self.probability)
@@ -60,7 +60,7 @@ impl HasOrderedTails for Binomial {
     if self.probability == 0.0 { return 1.0 }
     if self.probability == 1.0 { return 0.0 }
     return special.Beta.regularized(
-      1.0 - self.probability, Float.new(self.trials - cut), Float.new(cut + 1)
+      1.0 - self.probability, Float(self.trials - cut), Float(cut + 1)
     )
   }
 
@@ -70,7 +70,7 @@ impl HasOrderedTails for Binomial {
     if self.probability == 0.0 { return 0.0 }
     if self.probability == 1.0 { return 1.0 }
     return special.Beta.regularized(
-      self.probability, Float.new(cut + 1), Float.new(self.trials - cut)
+      self.probability, Float(cut + 1), Float(self.trials - cut)
     )
   }
 
@@ -80,7 +80,7 @@ impl HasOrderedTails for Binomial {
     if self.probability == 0.0 { return 0.0 }
     if self.probability == 1.0 { return -1.0 / 0.0 }
     return special.Beta.logRegularized(
-      1.0 - self.probability, Float.new(self.trials - cut), Float.new(cut + 1)
+      1.0 - self.probability, Float(self.trials - cut), Float(cut + 1)
     )
   }
 
@@ -90,7 +90,7 @@ impl HasOrderedTails for Binomial {
     if self.probability == 0.0 { return -1.0 / 0.0 }
     if self.probability == 1.0 { return 0.0 }
     return special.Beta.logRegularized(
-      self.probability, Float.new(cut + 1), Float.new(self.trials - cut)
+      self.probability, Float(cut + 1), Float(self.trials - cut)
     )
   }
 }
@@ -148,9 +148,9 @@ impl Distribution for Binomial {
 data Poisson private(_ rate: Float)
 
 impl Poisson {
-  Self.new(rate: Float) -> Poisson {
-    if not rate.isFinite or rate < 0.0 or rate > Float.new(maxApproximateCount) {
-      ArgumentError.new("Poisson rate must be finite and within the exact Float count range").raise()
+  Self(rate: Float) -> Poisson {
+    if not rate.isFinite or rate < 0.0 or rate > Float(maxApproximateCount) {
+      ArgumentError("Poisson rate must be finite and within the exact Float count range").raise()
     }
     return Poisson(rate)
   }
@@ -172,10 +172,10 @@ impl HasMass for Poisson {
   logPmf(_ value: Int) -> Float {
     if value < 0 { return -1.0 / 0.0 }
     if self.rate == 0.0 { return if value == 0 { 0.0 } else { -1.0 / 0.0 } }
-    let count = Float.new(value)
+    let count = Float(value)
     let result = count * math.ln(self.rate) - self.rate - special.logFactorial(value)
     if not result.isFinite {
-      NumericalRangeError.new("Poisson log mass is outside the finite Float range").raise()
+      NumericalRangeError("Poisson log mass is outside the finite Float range").raise()
     }
     return result
   }
@@ -188,25 +188,25 @@ impl HasOrderedTails for Poisson {
     if cut < 0 { return 0.0 }
     if self.rate == 0.0 { return 1.0 }
     if cut >= maxApproximateCount { return 1.0 }
-    return special.Gamma.q(Float.new(cut + 1), self.rate)
+    return special.Gamma.q(Float(cut + 1), self.rate)
   }
 
   survival(_ cut: Int) -> Float {
     if cut < 0 { return 1.0 }
     if self.rate == 0.0 or cut >= maxApproximateCount { return 0.0 }
-    return special.Gamma.p(Float.new(cut + 1), self.rate)
+    return special.Gamma.p(Float(cut + 1), self.rate)
   }
 
   logCdf(_ cut: Int) -> Float {
     if cut < 0 { return -1.0 / 0.0 }
     if self.rate == 0.0 or cut >= maxApproximateCount { return 0.0 }
-    return special.Gamma.logQ(Float.new(cut + 1), self.rate)
+    return special.Gamma.logQ(Float(cut + 1), self.rate)
   }
 
   logSurvival(_ cut: Int) -> Float {
     if cut < 0 { return 0.0 }
     if self.rate == 0.0 or cut >= maxApproximateCount { return -1.0 / 0.0 }
-    return special.Gamma.logP(Float.new(cut + 1), self.rate)
+    return special.Gamma.logP(Float(cut + 1), self.rate)
   }
 }
 
@@ -216,7 +216,7 @@ impl HasQuantile for Poisson {
   quantile(_ q: Float) -> Int {
     DistributionNumeric.validateProbability(q, "Poisson quantile probability")
     if self.rate == 0.0 or q == 0.0 { return 0 }
-    if q == 1.0 { UndefinedStatisticError.new("Poisson quantile at 1 has no finite Int result").raise() }
+    if q == 1.0 { UndefinedStatisticError("Poisson quantile at 1 has no finite Int result").raise() }
     return Poisson.searchQuantile(self, q, upperTail: false)
   }
 
@@ -224,7 +224,7 @@ impl HasQuantile for Poisson {
     DistributionNumeric.validateProbability(upperProbability, "Poisson upper quantile probability")
     if self.rate == 0.0 { return 0 }
     if upperProbability == 0.0 {
-      UndefinedStatisticError.new("Poisson upper quantile at 0 has no finite Int result").raise()
+      UndefinedStatisticError("Poisson upper quantile at 0 has no finite Int result").raise()
     }
     return Poisson.searchQuantile(self, upperProbability, upperTail: true)
   }
@@ -249,7 +249,7 @@ impl Poisson {
       if (upperTail and probability <= target) or (not upperTail and probability >= target) {
         found = true
       } else if high >= maxApproximateCount {
-        NumericalRangeError.new("Poisson quantile exceeds the exact Float count range").raise()
+        NumericalRangeError("Poisson quantile exceeds the exact Float count range").raise()
       } else {
         low = high + 1
         high = if high > maxApproximateCount ~/ 2 { maxApproximateCount } else { high * 2 }

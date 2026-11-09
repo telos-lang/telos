@@ -10,5 +10,5 @@ class BadToString {
   }
 }
 
-let mut bad = BadToString.new()
+let mut bad = BadToString()
 System.print("\(bad)")

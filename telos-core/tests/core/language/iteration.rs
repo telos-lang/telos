@@ -181,7 +181,7 @@ fn tuple_iterator_preserves_specialized_element_type_through_both_protocols() {
 let tuple: Tuple<***(Int, String)> = (1, "value")
 let element: Tuple<***(Int, String)>::Element = tuple[0]
 let elementFromUnion: Int | String = element
-let next: Option<Tuple<***(Int, String)>::Element> = tuple.iterator.next
+let next: Option<Tuple<***(Int, String)>::Element> = tuple.iter.next
 let mut iterated = 0
 for value in tuple {
   let protocolItem: Tuple<***(Int, String)>::Element = value
@@ -341,7 +341,7 @@ fn known_list_iterator_source_receiver_gets_guarded_iterable_to_list_evidence() 
 class Caller {
   inspect -> Int {
     let values: List<Int> = [1, 2]
-    let receiver = values.iterator
+    let receiver = values.iter
     receiver.toList.size
     0
   }
@@ -564,7 +564,7 @@ let tuple: Tuple<***(Int, String, Bool)> = (1, "middle", true)
 let slice = tuple[1..3]
 let slicePreservesRuntimeShape = slice.size == 2 and slice[0] == "middle" and slice[1] == true
 
-let zipped = ([1, 2], ["a", "b"]).zipped.iterator
+let zipped = ([1, 2], ["a", "b"]).zipped.iter
 let firstPair = zipped.next.match(
   some: |pair| { pair.size == 2 and pair[0] == 1 and pair[1] == "a" },
   none: || { false }
@@ -589,13 +589,13 @@ let result = slicePreservesRuntimeShape and firstPair and secondPair and exhaust
 fn list_for_uses_fresh_stateful_canonical_iterator() {
     let list_for_uses_fresh_stateful_canonical_iterator_source = r#"
 let values: List<Int> = [1, 2, 3]
-let first = values.iterator
+let first = values.iter
 let firstOne = first.next
 let firstTwo = first.next
 let firstThree = first.next
 let firstDone = first.next
 let firstDoneAgain = first.next
-let fresh = values.iterator
+let fresh = values.iter
 let freshOne = fresh.next
 let mut sum = 0
 for value in values {
@@ -716,11 +716,11 @@ let result = total
 #[test]
 fn iterable_to_map_preserves_all_distinct_entries() {
     let source = r#"
-let entries = List<Dynamic>.new()
-entries.append(Entry.new("a", 11))
-entries.append(Entry.new("b", 22))
-entries.append(Entry.new("c", 33))
-entries.append(Entry.new("d", 44))
+let entries = List<Dynamic>()
+entries.append(Entry("a", 11))
+entries.append(Entry("b", 22))
+entries.append(Entry("c", 33))
+entries.append(Entry("d", 44))
 let map = entries.toMap.unwrap
 let result = map.size == 4 and map["a"] == 11 and map["b"] == 22 and map["c"] == 33 and map["d"] == 44
 "#;
@@ -735,8 +735,8 @@ let result = map.size == 4 and map["a"] == 11 and map["b"] == 22 and map["c"] ==
 #[test]
 fn applied_set_and_map_constructors_execute_as_ordinary_class_object_sends() {
     let source = r#"
-let values = Set<Int>.new()
-let mapping = Map<Int, String>.new()
+let values = Set<Int>()
+let mapping = Map<Int, String>()
 let result = values.size == 0 and mapping.size == 0
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("applied Set and Map construction compiles");
@@ -754,7 +754,7 @@ class Box<T> {
 
   init Self() {}
 }
-let value = Box<Int>.new()
+let value = Box<Int>()
 let result = Box.hasInstance(value)
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("applied Box construction compiles");
@@ -768,15 +768,15 @@ let result = Box.hasInstance(value)
 #[test]
 fn canonical_set_iterator_is_fresh_sticky_and_ordered() {
     let source = r#"
-let values: Set<Int> = Set<Int>.new()
+let values: Set<Int> = Set<Int>()
 values.add(3).add(1).add(2)
-let it = values.iterator
+let it = values.iter
 let directFirst = it.next.isSome
 let directSecond = it.next.isSome
 let directThird = it.next.isSome
 let done = it.next
 let doneAgain = it.next
-let fresh = values.iterator
+let fresh = values.iter
 let freshFirst = fresh.next.isSome
 let mut sum = 0
 let mut count = 0
@@ -799,14 +799,14 @@ fn canonical_bytes_and_string_views_iterate_their_stateful_surfaces() {
     let source = r#"
 let bytesSource: List<Int> = [7, 8, 9]
 let bytes = Bytes.fromList(bytesSource)
-let bytesIterator = bytes.iterator
+let bytesIterator = bytes.iter
 let directFirst = bytesIterator.next.isSome
 let directSecond = bytesIterator.next.isSome
 let directThird = bytesIterator.next.isSome
 let byteDone = bytesIterator.next
 let text = "a€"
-let byteView = text.bytes.iterator
-let codePointView = text.codePoints.iterator
+let byteView = text.bytes.iter
+let codePointView = text.codePoints.iter
 let viewFirst = byteView.next.isSome
 let viewSecond = byteView.next.isSome
 let viewThird = byteView.next.isSome
@@ -850,15 +850,15 @@ for value in (1..4) { sum = sum + value }
 #[test]
 fn canonical_map_iterator_and_views_yield_labeled_entries() {
     let source = r#"
-let values: Map<String, Int> = Map.new()
+let values: Map<String, Int> = Map()
 values.at("a", put: 10).at("b", put: 20)
-let entries = values.iterator
+let entries = values.iter
 let directFirst = entries.next.isSome
 let directSecond = entries.next.isSome
 let done = entries.next
-let keyView = values.keys.iterator
-let valueView = values.values.iterator
-let entryView = values.entries.iterator
+let keyView = values.keys.iter
+let valueView = values.values.iter
+let entryView = values.entries.iter
 let keyFirst = keyView.next.isSome
 let valueFirst = valueView.next.isSome
 let viewFirst = entryView.next.isSome
@@ -887,8 +887,8 @@ let result = count == 2 and directFirst and directSecond and done.isNone and key
 #[test]
 fn canonical_range_iterator_is_stateful_and_respects_bounds() {
     let source = r#"
-let exclusive = (1..4).iterator
-let inclusive = (1..=3).iterator
+let exclusive = (1..4).iter
+let inclusive = (1..=3).iter
 let directFirst = exclusive.next.isSome
 let directSecond = exclusive.next.isSome
 let directThird = exclusive.next.isSome
@@ -914,15 +914,15 @@ let result = exclusiveSum == 6 and inclusiveSum == 6 and directFirst and directS
 #[test]
 fn canonical_set_iterator_direct_path_is_fresh_sticky_and_ordered() {
     let source = r#"
-let values = Set<Int>.new()
+let values = Set<Int>()
 values.add(3).add(1).add(2)
-let it = values.iterator
+let it = values.iter
 let directFirst = it.next.isSome
 let directSecond = it.next.isSome
 let directThird = it.next.isSome
 let done = it.next
 let doneAgain = it.next
-let fresh = values.iterator
+let fresh = values.iter
 let freshFirst = fresh.next.isSome
 let result = directFirst and directSecond and directThird and done.isNone and doneAgain.isNone and freshFirst
 "#;
@@ -937,15 +937,15 @@ let result = directFirst and directSecond and directThird and done.isNone and do
 #[test]
 fn canonical_map_iterator_direct_path_exposes_entries_and_views() {
     let source = r#"
-let values: Map<String, Int> = Map.new()
+let values: Map<String, Int> = Map()
 values.at("a", put: 10).at("b", put: 20)
-let entries = values.iterator
+let entries = values.iter
 let directFirst = entries.next.isSome
 let directSecond = entries.next.isSome
 let done = entries.next
-let keyView = values.keys.iterator
-let valueView = values.values.iterator
-let entryView = values.entries.iterator
+let keyView = values.keys.iter
+let valueView = values.values.iter
+let entryView = values.entries.iter
 let keyFirst = keyView.next.isSome
 let valueFirst = valueView.next.isSome
 let viewFirst = entryView.next.isSome

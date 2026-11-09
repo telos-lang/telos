@@ -9,7 +9,7 @@ use telos_type_meta::header::{
     SEMANTIC_MODEL_VERSION, SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION,
 };
 use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef, StableStaticDomainDeclarationRef};
-use telos_type_meta::kind::{KindNode, KindNodeEntry, KindNodeId, StaticDomainRef};
+use telos_type_meta::kind::{KindNode, KindNodeEntry, KindNodeId, PackLaneRef, StaticDomainRef};
 use telos_type_meta::scoped_type::{
     ScopedOpenRecordTypeRef, ScopedRecordFieldRef, ScopedRecordRowTailRef, ScopedRecordRowTypeRef, ScopedRecordTailRef, ScopedTypeNode, ScopedTypeNodeEntry,
     ScopedTypeNodeId,
@@ -1053,6 +1053,70 @@ fn schema_v3_validates_complete_and_concat_pack_nodes_and_rejects_them_in_v2() {
     old_schema.header.schema_version = 2;
     assert!(validate_metadata_bundle(&old_schema, &limits).is_err());
 
+    let mut current_schema = bundle.clone();
+    current_schema.header.schema_version = TYPE_METADATA_SCHEMA_VERSION;
+    current_schema.kinds = Box::new([
+        KindNodeEntry {
+            node: KindNode::Type,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Positional,
+                element: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Labeled,
+                element: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Complete,
+                element: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+    ]);
+    current_schema.types = Box::new([
+        current_schema.types[0].clone(),
+        current_schema.types[1].clone(),
+        current_schema.types[2].clone(),
+        current_schema.types[3].clone(),
+        current_schema.types[4].clone(),
+        current_schema.types[5].clone(),
+        TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::PackFromPacks {
+                positionals: TypeNodeId(4),
+                labeled: TypeNodeId(5),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::TupleFromPacks {
+                positionals: TypeNodeId(4),
+                labeled: TypeNodeId(5),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        TypeNodeEntry {
+            kind: KindNodeId(0),
+            form: TypeNode::CallableFromPacks {
+                positionals: TypeNodeId(4),
+                labeled: TypeNodeId(5),
+                return_type: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+    ]);
+    validate_metadata_bundle(&current_schema, &limits).expect("current PackRepr lanes should validate canonical pack forms");
+
     let mut invalid_mode = sample_bundle(3, false);
     invalid_mode.parameters = Box::new([TypeParameterRecord {
         id: StableTypeParameterRef {
@@ -1172,6 +1236,30 @@ fn p3_schema_v4_scoped_pack_nodes_validate_and_reject_in_v3() {
             structural_fingerprint: Fingerprint128::ZERO,
         },
         ScopedTypeNodeEntry {
+            kind: KindNodeId(2),
+            form: ScopedTypeNode::PackProjection {
+                subject: ScopedTypeNodeId(2),
+                lane: ScopedPackProjectionLaneRef::Labeled,
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        ScopedTypeNodeEntry {
+            kind: KindNodeId(3),
+            form: ScopedTypeNode::PackProjection {
+                subject: ScopedTypeNodeId(2),
+                lane: ScopedPackProjectionLaneRef::Complete,
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        ScopedTypeNodeEntry {
+            kind: KindNodeId(0),
+            form: ScopedTypeNode::PackFromPacks {
+                positionals: ScopedTypeNodeId(3),
+                labeled: ScopedTypeNodeId(4),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        ScopedTypeNodeEntry {
             kind: KindNodeId(0),
             form: ScopedTypeNode::Lambda {
                 parameter_kinds: Box::new([KindNodeId(1)]),
@@ -1188,6 +1276,41 @@ fn p3_schema_v4_scoped_pack_nodes_validate_and_reject_in_v3() {
     let mut v3_bundle = bundle.clone();
     v3_bundle.header.schema_version = 3;
     assert!(validate_metadata_bundle(&v3_bundle, &limits).is_err());
+
+    let mut current_schema = bundle.clone();
+    current_schema.header.schema_version = TYPE_METADATA_SCHEMA_VERSION;
+    current_schema.kinds = Box::new([
+        KindNodeEntry {
+            node: KindNode::Type,
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Positional,
+                element: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Labeled,
+                element: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+        KindNodeEntry {
+            node: KindNode::PackRepr {
+                lane: PackLaneRef::Complete,
+                element: TypeNodeId(0),
+            },
+            structural_fingerprint: Fingerprint128::ZERO,
+        },
+    ]);
+    validate_metadata_bundle(&current_schema, &limits).expect("current PackRepr lanes should validate scoped pack forms");
+
+    let mut wrong_projection_lane = current_schema.clone();
+    wrong_projection_lane.scoped_types[7].kind = KindNodeId(2);
+    assert!(validate_metadata_bundle(&wrong_projection_lane, &limits).is_err());
 }
 
 #[test]

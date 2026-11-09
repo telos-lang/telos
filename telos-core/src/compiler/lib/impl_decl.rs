@@ -233,6 +233,9 @@ impl<'vm> Compiler<'vm> {
                 } else {
                     selector.clone()
                 };
+                if matches!(structural_selector.as_str(), "===(_)" | "===") {
+                    return Err(CompilerError::Message(format!("reserved semantic selector `{structural_selector}` cannot be declared in an impl",)));
+                }
                 if expected_callable.selector.encode() != structural_selector || expected_callable.side != side {
                     return Err(CompilerError::ImplCallableMismatch(range));
                 }

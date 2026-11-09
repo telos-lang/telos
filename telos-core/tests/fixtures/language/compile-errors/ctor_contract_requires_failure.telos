@@ -3,4 +3,4 @@ class Positive {
   @requires(value > 0)
   init Self(_ value) { _value = value }
 }
-Positive.new(0)
+Positive(0)

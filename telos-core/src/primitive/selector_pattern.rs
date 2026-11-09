@@ -83,19 +83,6 @@ pub fn selector_pattern_class_from(vm: &mut VM, _receiver: &Value, args: &[Value
     construct_selector_pattern(vm, args)
 }
 
-/// Signature: `SelectorPattern.class::new(_)`
-#[telos_native_macros::primitive(
-    SelectorPattern,
-    "new(_)",
-    params = [Object],
-    returns = SelectorPattern,
-    types = "(Object) -> SelectorPattern",
-    side = class
-)]
-pub fn selector_pattern_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    construct_selector_pattern(vm, args)
-}
-
 fn expect_selector_pattern(vm: &VM, receiver: &Value) -> PhResult<SelectorPatternObject> {
     let Some(id) = receiver.as_obj() else {
         return Err(RuntimeError::Type {

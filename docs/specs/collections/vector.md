@@ -17,7 +17,7 @@ Elements preserve input order. Indexed access is bounds checked and does not
 permit in-place mutation. Operations that conceptually add, remove, or replace
 elements return a new Vector or another explicitly specified collection type;
 they never mutate an existing Vector. Iteration is in increasing index order
-and conforms to the canonical `Iterable<T>` laws.
+and conforms to the canonical `Iterate<T>` laws.
 
 Equality is structural and order-sensitive. A Vector is immutable and may be a
 value-hashable key only when its elements satisfy the corresponding equality

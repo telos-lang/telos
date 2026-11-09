@@ -147,7 +147,7 @@ impl<'vm> Compiler<'vm> {
         } else {
             // Tuple and Unit take the VM fast path above; unknown and dynamic
             // sources retain the runtime iteration compatibility boundary.
-            self.emit_getter_send("iterator", range)?;
+            self.emit_getter_send("iter", range)?;
         }
         self.emit(Bytecode::SetLocal(iterator_slot), range);
         self.emit(Bytecode::Pop, range);
@@ -637,7 +637,26 @@ impl<'vm> Compiler<'vm> {
         {
             return self.compile_contextual_realization(expr, spec);
         }
-        self.compile_expr_want_inner(expr, want_value)
+        let range = expr.range();
+        self.compile_expr_want_inner(expr, want_value)?;
+        if want_value {
+            self.emit_existential_pack_if_present(range)?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn emit_existential_pack_if_present(&mut self, range: SourceRange) -> Result<(), CompilerError> {
+        let Some(lowering) = self.lowering() else { return Ok(()) };
+        let Some(spec) = lowering.existential_packs.get(&range).cloned() else { return Ok(()) };
+        let index = self
+            .functions
+            .last_mut()
+            .expect("compiler always has an active function")
+            .chunk
+            .executable_semantics
+            .add_existential_pack(spec, range)?;
+        self.emit(Bytecode::PackExistential(index), range);
+        Ok(())
     }
 
     fn compile_expr_want_inner(&mut self, expr: Expr, want_value: bool) -> Result<(), CompilerError> {
@@ -813,7 +832,7 @@ impl<'vm> Compiler<'vm> {
                             }
                             return Ok(());
                         }
-                        AssociatedLoweringSpec::ConstructVariant { variant, arity } => {
+                        AssociatedLoweringSpec::ConstructVariant { variant, arity, construction } => {
                             for arg in &call.args {
                                 self.compile_pack_item(arg.clone())?;
                             }
@@ -824,7 +843,11 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_variant_target(&variant, call.range)?;
+                            let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::ConstructVariant { variant: var_idx, arity }, call.range);
+                            if let Some(construction) = construction {
+                                self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
+                            }
                             return Ok(());
                         }
                         AssociatedLoweringSpec::InvokeResolvedAssociated { target, arity } => {
@@ -841,7 +864,7 @@ impl<'vm> Compiler<'vm> {
                             self.emit(Bytecode::InvokeResolvedAssociated { target: target_idx, arity }, call.range);
                             return Ok(());
                         }
-                        AssociatedLoweringSpec::SingletonLoad { variant } => {
+                        AssociatedLoweringSpec::SingletonLoad { variant, construction } => {
                             let var_idx = self
                                 .functions
                                 .last_mut()
@@ -849,7 +872,11 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_variant_target(&variant, call.range)?;
+                            let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::LoadVariantSingleton(var_idx), call.range);
+                            if let Some(construction) = construction {
+                                self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
+                            }
                             return Ok(());
                         }
                         _ => {}
@@ -931,7 +958,9 @@ impl<'vm> Compiler<'vm> {
                                 })
                                 .map(|(_, spec)| spec.clone())
                         });
-                        if self.emit_trait_requirement_if_present(arity, call.range)? || self.emit_trait_invoke_if_present(arity, call.range)? {
+                        if self.emit_existential_requirement_if_present(arity, call.range)?
+                            || self.emit_trait_requirement_if_present(arity, call.range)?
+                            || self.emit_trait_invoke_if_present(arity, call.range)? {
                         } else if let Some(spec) = is_conditional {
                             let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);
                             let declaring_module = self
@@ -1024,7 +1053,7 @@ impl<'vm> Compiler<'vm> {
                             }
                             return Ok(());
                         }
-                        AssociatedLoweringSpec::ConstructVariant { variant, arity } => {
+                        AssociatedLoweringSpec::ConstructVariant { variant, arity, construction } => {
                             for arg in &method_call.args {
                                 self.compile_pack_item(arg.clone())?;
                             }
@@ -1035,7 +1064,11 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_variant_target(&variant, method_call.range)?;
+                            let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::ConstructVariant { variant: var_idx, arity }, method_call.range);
+                            if let Some(construction) = construction {
+                                self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
+                            }
                             return Ok(());
                         }
                         AssociatedLoweringSpec::InvokeResolvedAssociated { target, arity } => {
@@ -1052,7 +1085,7 @@ impl<'vm> Compiler<'vm> {
                             self.emit(Bytecode::InvokeResolvedAssociated { target: target_idx, arity }, method_call.range);
                             return Ok(());
                         }
-                        AssociatedLoweringSpec::SingletonLoad { variant } => {
+                        AssociatedLoweringSpec::SingletonLoad { variant, construction } => {
                             let var_idx = self
                                 .functions
                                 .last_mut()
@@ -1060,7 +1093,11 @@ impl<'vm> Compiler<'vm> {
                                 .chunk
                                 .executable_semantics
                                 .add_variant_target(&variant, method_call.range)?;
+                            let ip = self.functions.last().unwrap().chunk.code.len();
                             self.emit(Bytecode::LoadVariantSingleton(var_idx), method_call.range);
+                            if let Some(construction) = construction {
+                                self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
+                            }
                             return Ok(());
                         }
                         _ => {}
@@ -1210,7 +1247,9 @@ impl<'vm> Compiler<'vm> {
                                 })
                                 .map(|(_, spec)| spec.clone())
                         });
-                        if self.emit_trait_requirement_if_present(arity, method_call.range)? || self.emit_trait_invoke_if_present(arity, method_call.range)? {
+                        if self.emit_existential_requirement_if_present(arity, method_call.range)?
+                            || self.emit_trait_requirement_if_present(arity, method_call.range)?
+                            || self.emit_trait_invoke_if_present(arity, method_call.range)? {
                         } else if let Some(spec) = is_conditional {
                             let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);
                             let declaring_module = self
@@ -2609,7 +2648,7 @@ impl<'vm> Compiler<'vm> {
     }
 
     /// Emits an exact ADT construction for a canonical variant alias such as
-    /// `Ok.new(value)` or `Err(value)`. The alias table is populated from the
+    /// `Ok(value)` or `Err(value)`. The alias table is populated from the
     /// canonical Universe enum identities during bootstrap; no owner is
     /// inferred from the source spelling here.
     fn compile_canonical_variant_constructor(&mut self, name: &str, args: &[PackItem], range: SourceRange) -> Result<bool, CompilerError> {

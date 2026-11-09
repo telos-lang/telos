@@ -65,7 +65,7 @@ impl<T> LogicSequence<T> {
   /// Reads the first entry, raising IndexError on an empty sequence.
   first -> T {
     match nodes {
-      SequenceNode::Empty => { IndexError.new("empty logic sequence").raise() }
+      SequenceNode::Empty => { IndexError("empty logic sequence").raise() }
       SequenceNode::Entry(value, _) => value
     }
   }
@@ -73,7 +73,7 @@ impl<T> LogicSequence<T> {
   /// Shares the tail nodes, raising IndexError on an empty sequence.
   rest -> Self {
     match nodes {
-      SequenceNode::Empty => { IndexError.new("empty logic sequence").raise() }
+      SequenceNode::Empty => { IndexError("empty logic sequence").raise() }
       SequenceNode::Entry(_, tail) => LogicSequence<T>(nodes: tail, count: count - 1)
     }
   }
@@ -81,7 +81,7 @@ impl<T> LogicSequence<T> {
   /// Reads a zero-based entry by linear traversal, rejecting invalid indices.
   at(_ index: Int) -> T {
     if index < 0 or index >= count {
-      IndexError.new("logic sequence index out of bounds").raise()
+      IndexError("logic sequence index out of bounds").raise()
     }
 
     let mut remaining = self

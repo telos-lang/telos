@@ -1838,6 +1838,9 @@ impl TypeStore {
     }
 
     pub fn nominal_form(&mut self, declaration: DeclarationId, kind: KindId) -> TypeId {
+        if declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any) && kind == KindId::TYPE {
+            return self.any();
+        }
         self.intern_with_kind(TypeData::Nominal { declaration }, kind)
     }
 
@@ -1847,6 +1850,9 @@ impl TypeStore {
 
     /// Returns an already-interned proper nominal type without mutating the store.
     pub fn nominal_type_id(&self, declaration: &DeclarationId) -> Option<TypeId> {
+        if declaration == &crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any) {
+            return Some(self.any());
+        }
         if let Some(frozen) = &self.frozen {
             if let Some(id) = frozen.find_type(
                 &TypeData::Nominal {
@@ -3304,7 +3310,7 @@ impl TypeStore {
                         super::type_member::TypeMemberArgument::Const(_) => false,
                     })
             }
-            TypeData::CompleteTypePack { positionals, labeled } => {
+            TypeData::CompleteTypePack { positionals, labeled } | TypeData::TupleFromPacks { positionals, labeled } => {
                 self.contains_type_parameter(*positionals, target) || self.contains_type_parameter(*labeled, target)
             }
             TypeData::TypePackConcat(segments) | TypeData::LabeledTypePackConcat(segments) => {
@@ -3655,7 +3661,7 @@ mod tests {
     #[test]
     fn associated_projection_structural_materialization_rewrites_subject_only() {
         let mut store = TypeStore::new();
-        let owner = test_decl("Iterator");
+        let owner = test_decl("Iter");
         let self_type = store.self_type(SelfTypeTerm {
             owner: owner.clone(),
             side: DispatchSide::Instance,

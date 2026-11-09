@@ -6,5 +6,5 @@ class Dog is Animal {
   bark() -> Unit {}
 }
 
-let dog = Dog.new()
+let dog = Dog()
 dog.bark()

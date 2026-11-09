@@ -362,6 +362,8 @@ fn callable_resolution_positional_expansions_require_owner_local_evidence() {
     }];
     let signature = CallableSignatureRecordV1 {
         static_call_contract: StaticCallContractV1::RuntimeOrdinary,
+        is_final: false,
+        is_intrinsic: false,
         callable: callable(),
         owner: owner_ref(),
         side: 0,
@@ -489,12 +491,29 @@ fn callable_conformance_references_are_kind_checked_and_graph_cycles_fail_closed
     assert!(wrong_kind.validate(&Default::default()).is_err(), "Exact sources must reference Exact nodes");
 
     let mut cyclic = world(CallableAnalysisStatusV1::Complete);
+    let source_impl = StableImplRef {
+        module: owner_ref().module,
+        local_id: 0,
+    };
+    let source_head = telos_compiler_artifact::semantic::world::StableConformanceHeadRefV1 {
+        source_impl: source_impl.clone(),
+        index: 0,
+    };
+    cyclic.conformance_heads = vec![telos_compiler_artifact::semantic::world::ConformanceHeadRecordV1 {
+        head_id: source_head.clone(),
+        source_module: source_impl.module.clone(),
+        target: telos_compiler_artifact::semantic::world::ConformanceTargetV1::Declaration {
+            declaration: owner_ref(),
+        },
+        target_type: telos_compiler_artifact::semantic::type_store::ArtifactTypeId(0),
+        trait_ref: key.trait_ref.clone(),
+        generic_signature: None,
+        authorized: true,
+        eligible: true,
+    }];
     cyclic.callable_analyses[0].conformance_evidence = vec![CallableConformanceEvidenceNodeV1::Exact {
         evidence: CallableExactConformanceEvidenceV1 {
-            source_impl: StableImplRef {
-                module: owner_ref().module,
-                local_id: 0,
-            },
+            source_head,
             exact_target: telos_compiler_artifact::semantic::type_store::ArtifactTypeId(0),
             exact_trait_ref: key.trait_ref.clone(),
             impl_environment: CallableTypeEnvironmentV1 {
@@ -736,6 +755,8 @@ fn declared_const_signature() -> CallableSignatureRecordV1 {
             replacement: None,
         },
         static_call_contract: StaticCallContractV1::DeclaredConst,
+        is_final: false,
+        is_intrinsic: false,
     }
 }
 
@@ -1976,6 +1997,8 @@ fn behavioral_family_capture_requires_conditional_member_authority() {
     }];
     image.callable_signatures = vec![telos_compiler_artifact::semantic::world::CallableSignatureRecordV1 {
         static_call_contract: StaticCallContractV1::RuntimeOrdinary,
+        is_final: false,
+        is_intrinsic: false,
         callable: callable.clone(),
         owner: owner.clone(),
         side: 0,

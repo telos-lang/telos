@@ -20,7 +20,7 @@ class Counter {
   count -> Int = _count
 }
 
-let c = Counter.new(10)
+let c = Counter(10)
 c.increment()
 c.increment()
 System.print(c.count)

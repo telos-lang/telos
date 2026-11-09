@@ -43,7 +43,7 @@ class Discharger {
   }
 }
 
-const u = User.new()
+const u = User()
 let res1 = Discharger.display(u)
 let res2 = Discharger.display_labeled(u)
 "#;
@@ -85,10 +85,10 @@ class Carrier {
 
 impl Owner for Carrier {
   type Item = Box<Int>
-  item -> Box<Int> { Box<Int>.new() }
+  item -> Box<Int> { Box<Int>() }
 }
 
-let carrier = Carrier.new()
+let carrier = Carrier()
 let result = carrier.inspect
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("exact trait-header proof compiles and executes");
@@ -127,7 +127,7 @@ class Forwarder {
   }
 }
 
-let u = User.new()
+let u = User()
 let res = Forwarder.outer(u)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("bounded generic forwarding execution");
@@ -170,8 +170,8 @@ class Combiner {
   }
 }
 
-const a = ItemA.new()
-const b = ItemB.new()
+const a = ItemA()
+const b = ItemB()
 let res = Combiner.combine(a, b)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("multiple bounds execution");
@@ -224,7 +224,7 @@ export Printable, User, Discharger
         r#"
 from .provider import User, Discharger
 
-let user = User.new()
+let user = User()
 let result = Discharger.display(user)
 "#,
     )
@@ -272,8 +272,8 @@ class PairFormatter {
   }
 }
 
-const l = LeftItem.new()
-const r = RightItem.new()
+const l = LeftItem()
+const r = RightItem()
 let res = PairFormatter.format_both(l, r)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("same trait on distinct parameters execution");
@@ -308,8 +308,8 @@ class Container<T> where T |= Printable {
   }
 }
 
-let u = User.new()
-let c = Container.new(u)
+let u = User()
+let c = Container(u)
 let res = c.show()
 "#;
     let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Inline(
@@ -368,9 +368,9 @@ class Wrapper<T> where T |= First {
   }
 }
 
-const a = ItemA.new()
-const b = ItemB.new()
-let w = Wrapper.new(a)
+const a = ItemA()
+const b = ItemB()
+let w = Wrapper(a)
 let res = w.combine(b)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("owner + method generic evidence execution");
@@ -433,7 +433,7 @@ class Discharger {
   }
 }
 
-const u = User.new()
+const u = User()
 let res1 = Discharger.display(u)
 let res2 = Discharger.display(u)
 let res3 = Discharger.display(u)
@@ -470,7 +470,7 @@ class Runner {
     container.show()
   }
 }
-let c = Container.new(User.new())
+let c = Container(User())
 let res = Runner.run(c)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("forwarded owner evidence execution");
@@ -502,7 +502,7 @@ class Forwarder {
   }
 }
 
-let result = Forwarder.show(User.new(), 1, 2)
+let result = Forwarder.show(User(), 1, 2)
 "#;
 
     let (vm, module) = vm_support::run_inline(source).expect("specialized rest call must forward evidence");

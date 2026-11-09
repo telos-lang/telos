@@ -3,7 +3,7 @@
 //! [`Rational`] represents exact fractional numbers as a coprime pair of
 //! numerator and positive denominator.
 
-from .capabilities import Addable, Subtractable, Multipliable, Negatable, IntegerPower, Zero, One
+from .capabilities import Add, Sub, Mul, Neg, Pow, Zero, One
 from ..math.integer import IntegerMath
 from universe.errors.argument import ArgumentError
 
@@ -159,11 +159,11 @@ impl Rational {
   }
 }
 
-impl Addable for Rational {}
-impl Subtractable for Rational {}
-impl Multipliable for Rational {}
-impl Negatable for Rational {}
-impl IntegerPower for Rational {}
+impl Add for Rational {}
+impl Sub for Rational {}
+impl Mul for Rational {}
+impl Neg for Rational {}
+impl Pow for Rational {}
 
 impl Zero for Rational {
   Self.zero -> Rational = Rational.call(0, 1)

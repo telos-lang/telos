@@ -1,5 +1,5 @@
 // Map capabilities
-let m = Map.new()
+let m = Map()
 m.at("a", put: 1)
 m.at("b", put: 2)
 System.print(m.isEmpty) // false
@@ -35,7 +35,7 @@ System.print(t_map.at(0)) // "hello!"
 System.print(t_map.at(1)) // "world!"
 
 // Range capabilities
-// Range.new(1, 3, true) is inclusive on both ends: 1, 2, 3 (size 3).
+// Range(1, 3, true) is inclusive on both ends: 1, 2, 3 (size 3).
 let r = 1..=3
 System.print(r.isEmpty) // false
 let r_map = r.map |x| { x * 2 }.toList

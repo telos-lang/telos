@@ -6,4 +6,4 @@ class X {
   init Self() { }
   m -> Dynamic = super
 }
-System.print(X.new().m)
+System.print(X().m)

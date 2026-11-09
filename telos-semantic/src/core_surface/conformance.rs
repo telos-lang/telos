@@ -113,7 +113,7 @@ fn validate_source_declaration_conformance(
         };
 
         let expected_kind = match binding.key {
-            UniverseKey::Option | UniverseKey::Result | UniverseKey::Ordering => SourceNominalKind::Enum,
+            UniverseKey::Option | UniverseKey::Result | UniverseKey::Ordering | UniverseKey::Bool => SourceNominalKind::Enum,
             _ => SourceNominalKind::Class,
         };
         if source.kind != expected_kind {

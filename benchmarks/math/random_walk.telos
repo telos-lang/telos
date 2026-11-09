@@ -29,7 +29,7 @@ class Check {
 
 class Rng {
   Self.seed(_ s: Int) -> Rng {
-    const r = self.new()
+    const r = Rng()
     r.setState(s)
     return r
   }

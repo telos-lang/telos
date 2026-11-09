@@ -5,9 +5,9 @@ class Base {
 }
 class Derived is Base {
   mut _derived
-  init Self(_ value) { super.new(value); _derived = value + 1 }
+  init Self(_ value) { super(value); _derived = value + 1 }
   derived -> Int = _derived
 }
-let mut d = Derived.new(2)
+let mut d = Derived(2)
 System.print(d.base)
 System.print(d.derived)

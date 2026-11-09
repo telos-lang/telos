@@ -180,6 +180,22 @@ impl<T> Marker + Applied<T> for Value {}
 }
 
 #[test]
+fn complete_type_pack_arguments_determine_conformance_parameters() {
+    let fixture = Fixture::new(
+        r#"
+from universe.collections.tuple import Tuple, CompleteTypePack
+trait Marker {}
+impl<***Es: CompleteTypePack> Marker for Tuple<***Es> {}
+"#,
+    );
+    let diagnostics = fixture.diagnostics(DiagnosticCode::ImplUnusedTypeParameter);
+    assert!(
+        diagnostics.is_empty(),
+        "a conformance target that carries its CompleteTypePack parameter determines it: {diagnostics:#?}"
+    );
+}
+
+#[test]
 fn one_shared_method_satisfies_equivalent_contracts_from_both_heads() {
     let fixture = Fixture::new(
         r#"

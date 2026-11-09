@@ -13,13 +13,13 @@ class Box {
   mut _val
  value -> Int = _val
   init Self(_ v) { _val = v }
-  +(_ other: Box) -> Box { return Box.new(_val + other.value) }
+  +(_ other: Box) -> Box { return Box(_val + other.value) }
 }
 class LoudBox is Box {
-  init Self(_ v) { super.new(v) }
+  init Self(_ v) { super(v) }
 }
-let a = LoudBox.new(2)
-let b = LoudBox.new(3)
+let a = LoudBox(2)
+let b = LoudBox(3)
 let c = a + b
 System.print(c.value)
 System.print(c.class.name)

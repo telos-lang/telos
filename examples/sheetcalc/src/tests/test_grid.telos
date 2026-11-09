@@ -41,7 +41,7 @@ class Main {
     System.print("")
 
     /// Test Grid
-    const grid = Grid.Grid.new()
+    const grid = Grid.Grid()
     const cell1 = Cell.LiteralCell.of(Value.CellNum.of(5))
     grid.set(Ref.Ref.at(1, 1), cell1)
     System.print("Grid set(A1, 5) done")

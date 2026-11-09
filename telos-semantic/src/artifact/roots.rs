@@ -2468,7 +2468,7 @@ mod tests {
             selector,
             side: DispatchSide::Instance,
         };
-        let iterator_requirement = requirement(Selector::method("iterator", []).unwrap());
+        let iterator_requirement = requirement(Selector::method("iter", []).unwrap());
         let conformance = crate::generic_evidence::GenericConformanceKey::new(
             crate::types::parameter::TypeTerm::Canonical(conformance_subject),
             crate::traits::TraitRef::new(owner.clone(), vec![trait_argument].into_boxed_slice()),
@@ -2494,7 +2494,7 @@ mod tests {
                         )),
                         requirement: iterator_requirement,
                         signature: callable_signature(
-                            CallableId::method(owner.clone(), Selector::method("iterator", []).unwrap(), DispatchSide::Instance),
+                            CallableId::method(owner.clone(), Selector::method("iter", []).unwrap(), DispatchSide::Instance),
                             &owner,
                             iterator_type,
                         ),
@@ -2522,9 +2522,9 @@ mod tests {
                     item_type: expansion_item,
                     iterator_type: expansion_iterator,
                     iterator: crate::checker::analysis::ForIterationRequirementResolution::AbstractRequirement {
-                        requirement: requirement(Selector::method("iterator", []).unwrap()),
+                        requirement: requirement(Selector::method("iter", []).unwrap()),
                         signature: callable_signature(
-                            CallableId::method(owner.clone(), Selector::method("iterator", []).unwrap(), DispatchSide::Instance),
+                            CallableId::method(owner.clone(), Selector::method("iter", []).unwrap(), DispatchSide::Instance),
                             &owner,
                             expansion_iterator,
                         ),

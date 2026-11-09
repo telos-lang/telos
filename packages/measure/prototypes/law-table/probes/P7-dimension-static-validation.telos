@@ -20,7 +20,7 @@ type ValidateDimensions: Bool {
     volume.equivalent(area * length) and
     velocity.equivalent(length / time) and
     density.equivalent(mass / volume)) {
-    throw Error.new("dimension algebra validation failed")
+    throw Error("dimension algebra validation failed")
   }
   true
 }

@@ -637,7 +637,7 @@ fn complete_compiler_artifact_round_trips_through_binary_container() {
             .find(|entry| entry.kind == telos_compiler_artifact::section::SectionKind::SemanticWorld)
             .expect("semantic world section")
             .schema_version,
-        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V14
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V15
     );
 
     let limits = ValidationLimits::default();

@@ -10,7 +10,7 @@ fn iterable_last_option_and_range_last_keep_distinct_callable_identities() {
         .module(
             "main",
             r#"
-trait Iterable {
+trait Iterate {
   type Item
   lastOption -> Option<Self::Item> { None }
 }
@@ -19,7 +19,7 @@ class Range {
   last -> Int { 7 }
 }
 
-impl Iterable for Range {
+impl Iterate for Range {
   type Item = Int
 }
 "#,
@@ -30,11 +30,11 @@ impl Iterable for Range {
     assert!(diagnostics.is_empty(), "fixture should have no name-resolution, conformance, or type errors: {diagnostics:#?}");
 
     let snapshot = &fixture.analysis.snapshot;
-    let iterable = fixture.decl("main", "Iterable");
-    let iterable_surface = snapshot.trait_surfaces.get(&iterable).expect("Iterable trait surface");
+    let iterable = fixture.decl("main", "Iterate");
+    let iterable_surface = snapshot.trait_surfaces.get(&iterable).expect("Iterate trait surface");
     let last_option = iterable_surface
         .get_by_selector(&Selector::getter("lastOption").expect("getter selector"), DispatchSide::Instance)
-        .expect("Iterable.lastOption getter");
+        .expect("Iterate.lastOption getter");
     assert!(last_option.default_present, "lastOption should be supplied by the trait default");
     assert_eq!(last_option.signature.callable, last_option.callable);
 
@@ -44,7 +44,7 @@ impl Iterable for Range {
         .canonical_type()
         .expect("lastOption return type");
     let TypeData::Applied { origin, arguments } = snapshot.store.get(option_return) else {
-        panic!("Iterable.lastOption should return Option<Self::Item>");
+        panic!("Iterate.lastOption should return Option<Self::Item>");
     };
     assert_eq!(
         snapshot.store.nominal_origin_declaration(*origin).map(|decl| decl.name.as_ref()),
@@ -53,7 +53,7 @@ impl Iterable for Range {
     assert_eq!(arguments.len(), 1);
     let item_type = arguments[0].as_type_id().expect("Option item type");
     let TypeData::AssociatedProjection(item_projection) = snapshot.store.get(item_type) else {
-        panic!("Iterable.lastOption should retain its Self::Item projection");
+        panic!("Iterate.lastOption should retain its Self::Item projection");
     };
     assert_eq!(item_projection.trait_ref.declaration, iterable);
     assert_eq!(
@@ -88,7 +88,7 @@ impl Iterable for Range {
         .find(|contribution| {
             contribution.trait_ref.declaration == iterable && contribution.target == ConformanceTarget::Declaration(range.clone())
         })
-        .expect("Range implements Iterable");
+        .expect("Range implements Iterate");
     assert!(contribution.authorized && contribution.eligible);
 
     let plan = snapshot

@@ -57,11 +57,23 @@ impl Value {
         Ok(self.with_some_depth(new_depth))
     }
 
+    /// Adds exactly one `Some` layer with a sum specialization without allocating an Option wrapper.
+    pub fn wrap_some_with_specialization(self, spec: crate::adt::RuntimeSumSpecializationId) -> Result<Self, RuntimeError> {
+        let wrapped = self.wrap_some()?;
+        Ok(wrapped.with_some_specialization(spec))
+    }
+
     /// Unwraps exactly one `Some` layer, returning `None` if this value is not `Some`.
     #[inline]
     pub fn unwrap_some(self) -> Option<Value> {
         if self.is_some() {
-            Some(self.with_some_depth(self.some_depth_raw() - 1))
+            let new_depth = self.some_depth_raw() - 1;
+            let val = self.with_some_depth(new_depth);
+            if new_depth == 0 {
+                Some(val.without_some_wrappers())
+            } else {
+                Some(val)
+            }
         } else {
             None
         }
@@ -72,7 +84,7 @@ impl Value {
         if self.is_none() {
             OptionCase::None
         } else if self.is_some() {
-            OptionCase::Some(self.with_some_depth(self.some_depth_raw() - 1))
+            OptionCase::Some(self.unwrap_some().unwrap())
         } else {
             OptionCase::NotOption
         }

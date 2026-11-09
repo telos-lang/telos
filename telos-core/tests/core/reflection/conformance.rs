@@ -35,7 +35,7 @@ fn source_method_reflection_reports_source_metadata() {
         class Greeter {
             sayHello() -> String = "hello"
         }
-        let g = Greeter.new()
+        let g = Greeter()
         let m = g.methodFor(#"sayHello()")
         let res = <Bool>[m.isNative, m.isIntrinsic, m.implementationKind == #telos]
         "#,

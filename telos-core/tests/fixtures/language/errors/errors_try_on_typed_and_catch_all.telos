@@ -6,14 +6,14 @@
 // untyped `catch` is the catch-all, since `Error` is the raisable root.
 
 class ParseError is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
 class RangeErrorLike is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
 
 try {
-  throw ParseError.new("bad token")
+  throw ParseError("bad token")
 } on ParseError e {
   System.print("parse: " + e.message)
 } on RangeErrorLike e {
@@ -21,7 +21,7 @@ try {
 }
 
 try {
-  throw RangeErrorLike.new("out of bounds")
+  throw RangeErrorLike("out of bounds")
 } on ParseError e {
   System.print("parse: " + e.message)
 } catch e {

@@ -11,8 +11,8 @@ class Adder {
   add(_ a: Int, _ b: Int) -> Int = a + b
   zero() -> Int = 0
 }
-let obj = Adder.new()
+let obj = Adder()
 let args = (3, 4)
-System.print(obj.perform(Symbol.new("add(_,_)"), ***args))
-System.print(obj.perform(Symbol.new("zero()"), ***()))
-System.print(obj.perform(Symbol.new("add(_,_)"), ***args) == 7)
+System.print(obj.perform(Symbol("add(_,_)"), ***args))
+System.print(obj.perform(Symbol("zero()"), ***()))
+System.print(obj.perform(Symbol("add(_,_)"), ***args) == 7)

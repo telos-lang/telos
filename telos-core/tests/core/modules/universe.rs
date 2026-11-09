@@ -167,7 +167,7 @@ fn universe_package_intrinsics_match_provider_neutral_package_rules() {
 fn slice_and_buffer_are_canonical_collection_classes() {
     let mut vm = VM::new();
     let classes = vm.universe.classes;
-    let collection_class = classes.collection_class;
+    let object_class = classes.object_class;
 
     let collections_id = ModuleId::universe(ModulePath::from_components(vec![
         telos_modules::ModuleComponent::from_identifier("collections").unwrap(),
@@ -179,7 +179,7 @@ fn slice_and_buffer_are_canonical_collection_classes() {
         (UniverseKey::Buffer, classes.buffer_class, "Buffer", "buffer"),
     ] {
         assert_eq!(classes.resolve(key), class, "{name} uses the canonical runtime class row");
-        assert_eq!(vm.heap.class(class).superclass, Some(collection_class), "{name} inherits canonical Collection");
+        assert_eq!(vm.heap.class(class).superclass, Some(object_class), "{name} inherits canonical Object");
         assert!(vm.heap.class(class).native_repr, "{name} uses its native heap representation");
 
         let module_id = ModuleId::universe(ModulePath::from_components(vec![

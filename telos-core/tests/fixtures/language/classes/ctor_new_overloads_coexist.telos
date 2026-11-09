@@ -4,5 +4,5 @@ class Pair {
   init Self(_ value) { _value = value }
   value -> Int = _value
 }
-System.print(Pair.new().value)
-System.print(Pair.new(4).value)
+System.print(Pair().value)
+System.print(Pair(4).value)

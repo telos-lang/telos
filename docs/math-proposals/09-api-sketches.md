@@ -40,15 +40,15 @@ numeric policy.
 ```telos
 from universe.numbers import Rational
 
-let q = Rational.new(2, 3)
-let r = q + Rational.new(1, 6)
-let exact = r == Rational.new(5, 6)
+let q = Rational(2, 3)
+let r = q + Rational(1, 6)
+let exact = r == Rational(5, 6)
 let numerator = r.numerator
 let denominator = r.denominator
 let approximate = r.toFloat
 ```
 
-**Proposed library API.** `Rational.new(2, 4)` would normalize to `1/2`; the
+**Proposed library API.** `Rational(2, 4)` would normalize to `1/2`; the
 constructor must reject denominator zero before publishing a value.
 
 ## 9.4 Proposed Complex usage
@@ -57,10 +57,10 @@ constructor must reject denominator zero before publishing a value.
 from universe.numbers import Complex
 import universe.math.complex as complex
 
-let z = Complex.new(3.0, 4.0)
+let z = Complex(3.0, 4.0)
 let magnitude = z.norm
 let conjugate = z.conjugate
-let root = complex.sqrt(Complex.new(-1.0, 0.0))
+let root = complex.sqrt(Complex(-1.0, 0.0))
 ```
 
 **Proposed library API.** The complex `sqrt` result requires a separately
@@ -73,8 +73,8 @@ domain.
 ```telos
 from universe.numbers import Complex, Rational
 
-let oneHalf = Rational.new(1, 2)
-let z = Complex.new(oneHalf, Rational.new(3, 4))
+let oneHalf = Rational(1, 2)
+let z = Complex(oneHalf, Rational(3, 4))
 let product = z * z
 let exactNorm = z.normSquared
 ```
@@ -87,8 +87,8 @@ not automatically imply `abs`, `arg`, or transcendental functions.
 
 ```telos
 let i = 10 ** 30
-let f = Float.new(i)          // explicit binary64 rounding
-let q = Rational.new(i, 3)
+let f = Float(i)          // explicit binary64 rounding
+let q = Rational(i, 3)
 let qf = q.toFloat             // explicit approximate conversion
 let exactFloor = q.numerator ~/ q.denominator
 ```
@@ -99,8 +99,8 @@ future promotion decision is ratified:
 ```telos
 // Proposed negative examples:
 // math.sqrt(2)                 // Float API does not accept Int implicitly
-// Rational.new(1.0, 2.0)       // no implicit Float -> exact Int conversion
-// Complex.new(1, 2.0)           // do not infer a component promotion silently
+// Rational(1.0, 2.0)       // no implicit Float -> exact Int conversion
+// Complex(1, 2.0)           // do not infer a component promotion silently
 ```
 
 ## 9.7 Generic algorithm sketch

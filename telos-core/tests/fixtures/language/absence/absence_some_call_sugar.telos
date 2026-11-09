@@ -6,7 +6,7 @@
 
 System.print(Some(42))
 System.print(Some.call(42))
-System.print(Some.new(42))
+System.print(Some(42))
 System.print(Some(42) == Some.call(42))
 System.print(Some(42).class == Some)
 System.print(Option.hasInstance(Some(42)))

@@ -5,7 +5,7 @@ import app.base.Packet
 
 class ProviderA {
   Self.load(_ value: Int) -> Packet<Int> {
-    Packet<Int>.new(value)
+    Packet<Int>(value)
   }
 }
 

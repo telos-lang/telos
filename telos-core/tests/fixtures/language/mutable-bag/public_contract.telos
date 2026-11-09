@@ -2,7 +2,7 @@
 // spec: docs/specs/collection-families.md §2
 // status: PASS
 
-let mut bag = MutableBag<Int>.new()
+let mut bag = MutableBag<Int>()
 bag.add(4, count: 3)
 bag.add(2)
 System.print(bag.size)
@@ -17,7 +17,7 @@ bag.remove(4, count: 20)
 System.print(bag.count(4))
 System.print(bag.size)
 
-let mut iterator = bag.iterator
+let mut iterator = bag.iter
 System.print(iterator.next.unwrapOr(-1))
 System.print(iterator.next.unwrapOr(-1))
 System.print(iterator.next.unwrapOr(-1))

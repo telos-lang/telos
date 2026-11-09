@@ -6163,7 +6163,7 @@ mod tests {
         let mut store = TypeStore::new();
         let subject = store.nominal(test_decl("Subject"));
         let float = store.nominal(test_decl("Float"));
-        let iterable = test_decl("Iterable");
+        let iterable = test_decl("Iterate");
         let projection = InferenceTerm::AssociatedProjection {
             subject: Box::new(InferenceTerm::Canonical(subject)),
             trait_ref: InferenceTraitRef {
@@ -6210,7 +6210,7 @@ mod tests {
             let subject = store.nominal(test_decl("Subject"));
             let float = store.nominal(test_decl("Float"));
             let int = store.nominal(test_decl("Int"));
-            let iterable = test_decl("Iterable");
+            let iterable = test_decl("Iterate");
             let projection = InferenceTerm::AssociatedProjection {
                 subject: Box::new(InferenceTerm::Canonical(subject)),
                 trait_ref: InferenceTraitRef {

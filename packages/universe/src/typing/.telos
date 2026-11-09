@@ -2,7 +2,7 @@
 //!
 //! Declares the builtin classifiers and their canonical identities:
 //! - Domains ([`Kind`], [`Parameter`], [`BinderMode`], [`BoundType`])
-//! - Types ([`Type`], [`TypeForm`], [`AnyForm`], [`SubtypeOf`], [`Testable`], [`TypeTest`], [`Meta`], [`Any`], [`Never`])
+//! - Types ([`Type`], [`TypeForm`], [`AnyForm`], [`SubtypeOf`], [`TestOf`], [`Narrow`], [`Meta`], [`Any`], [`Never`])
 //! - Gradual boundary ([`Boundary`], [`Dynamic`])
 
 

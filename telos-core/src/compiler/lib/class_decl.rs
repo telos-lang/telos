@@ -58,7 +58,7 @@ mod bodyless_member_tests {
 /// (`@requires`/`@ensures`/`@invariant`), the field-derive (`@data`,
 /// U-ANNOT-LAYOUT), or the closed-hierarchy bookkeeping (`@sealed`)
 /// — that carry no matching `Attribute`-subclass runtime instance and
-/// therefore emit no `Name.new(args)`/`__attach` codegen (M-ATTR-ROOT,
+/// therefore emit no `Name(args)`/`__attach` codegen (M-ATTR-ROOT,
 /// `attribute-classes.md` §"What the compiler lowers"). `@On` is *not* in
 /// this set: it names an ordinary `Attribute` subclass instance (retained via
 /// `__attach` like any other) even though its own expansion is also a
@@ -483,9 +483,9 @@ impl<'vm> Compiler<'vm> {
                     ClassMember::Delegation(_) => continue,
                     ClassMember::TypeMember(_) => continue,
                 };
-                if self.vm.universe_module() != Some(self.module)
-                    && let MemberKey::Selector(_, selector) = &key
+                if let MemberKey::Selector(_, selector) = &key
                     && matches!(selector.as_str(), "===(_)" | "===")
+                    && (class_def.name != "Any" || !self.compiling_privileged_universe())
                 {
                     return Err(CompilerError::Message(format!("reserved semantic selector `{selector}` cannot be declared",)));
                 }

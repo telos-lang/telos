@@ -24,7 +24,7 @@ impl User {
   Self.origin() -> String { "impl-class" }
 }
 
-let instance_result = User.new().greet()
+let instance_result = User().greet()
 let class_result = User.origin()
 "#;
 
@@ -43,12 +43,12 @@ fn impl_installation_is_independent_of_source_order() {
     let target_then_impl = r#"
 class User {}
 impl User { greet() -> String { "same" } }
-let result = User.new().greet()
+let result = User().greet()
 "#;
     let impl_then_target = r#"
 impl User { greet() -> String { "same" } }
 class User {}
-let result = User.new().greet()
+let result = User().greet()
 "#;
 
     assert_eq!(run(target_then_impl).unwrap(), run(impl_then_target).unwrap());
@@ -58,10 +58,10 @@ let result = User.new().greet()
 fn multiple_impl_fragments_are_installed_before_later_top_level_calls() {
     let source = r#"
 class User {}
-let first = User.new().first()
+let first = User().first()
 impl User { first() -> Int { 1 } }
 impl User { second() -> Int { 2 } }
-let second = User.new().second()
+let second = User().second()
 let total = first + second
 "#;
 
@@ -77,7 +77,7 @@ fn inherited_impl_method_uses_ordinary_class_hierarchy_dispatch() {
 class Base {}
 impl Base { greet() -> String { "base" } }
 class Child is Base {}
-let result = Child.new().greet()
+let result = Child().greet()
 "#;
 
     let (vm, module) = vm_support::run_inline(source).expect("inherited impl should execute");
@@ -132,7 +132,7 @@ data Status {
 }
 impl Status { isTerminal() -> Bool { true } }
 
-let user = User.new()
+let user = User()
 let point = Point(2, 3)
 let failed = Status::Failed(reason: "no")
 "#;
@@ -177,7 +177,7 @@ fn duplicate_impl_is_rejected_before_runtime_compilation() {
 class User {}
 impl User { greet() -> String { "first" } }
 impl User { greet() -> String { "last-wins-must-not-exist" } }
-let result = User.new().greet()
+let result = User().greet()
 "#;
 
     assert!(vm_support::run_inline(source).is_err());
@@ -443,7 +443,7 @@ impl<T> Box<T>
   }
 }
 
-let box = Box(User.new())
+let box = Box(User())
 let result = box.render("!")
 "#;
 
@@ -477,7 +477,7 @@ impl<T> Box<T>
   }
 }
 
-let box = Box(User.new())
+let box = Box(User())
 let render = &box.render(_)
 let result = render("?")
 "#;
@@ -521,7 +521,7 @@ class Maker {
   }
 }
 
-let render = Maker.make_render(Box(User.new()))
+let render = Maker.make_render(Box(User()))
 let result = render("?")
 "#;
 
@@ -599,7 +599,7 @@ impl<T> Declining<T> where T == Int {
 class Right {
   +(from left) -> Int { left.value + 40 }
 }
-let result = Declining(2) + Right.new()
+let result = Declining(2) + Right()
 "#;
     let temp = tempfile::TempDir::new().expect("temporary operator package");
     std::fs::write(temp.path().join(".telos"), "expose .main\n").expect("manifest");

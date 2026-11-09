@@ -11,7 +11,7 @@ class NextPicker<S, T, U>
 {
   mut _callback: (T) -> Rule<S, U>
 
-  init Self.new(_ callback: (T) -> Rule<S, U>) {
+  init Self(_ callback: (T) -> Rule<S, U>) {
     _callback = callback
   }
 
@@ -44,7 +44,7 @@ class NextPicker<S, T, U>
 class Rule<S, T> {
   mut _run: (Cursor<S>) -> ParseResult<S, T>
 
-  init Self.new(_ run: (Cursor<S>) -> ParseResult<S, T>) {
+  init Self(_ run: (Cursor<S>) -> ParseResult<S, T>) {
     _run = run
   }
 
@@ -69,23 +69,23 @@ class Rule<S, T> {
   /// Creates a placeholder for a recursive rule. Executing it before
   /// `define` violates a parser-library invariant and throws.
   Self.defer -> Rule<S, T> {
-    Rule.new |cursor| {
-      throw Error.new("parse: deferred rule executed before its definition")
-    }
+    Rule(|cursor| {
+      throw Error("parse: deferred rule executed before its definition")
+    })
   }
 
   /// A rule that succeeds with `value` without consuming input.
   Self.pure(_ value: T) -> Rule<S, T> {
-    Rule.new |cursor| {
+    Rule(|cursor| {
       ParseResult<S, T>::Success(value, cursor)
-    }
+    })
   }
 
   /// A rule that always fails with `message` at the current offset.
   Self.fail(_ message: String) -> Rule<S, T> {
-    Rule.new |cursor| {
+    Rule(|cursor| {
       ParseResult<S, T>::Failure(ParseError.messageAt(cursor.offset, message), false)
-    }
+    })
   }
 
   /// Transforms the produced value: `Parser<T> + (T)->U = Parser<U>`.
@@ -93,7 +93,7 @@ class Rule<S, T> {
   /// The transform is statically required to consume exactly `T`.
   map<U>(_ transform: (T) -> U) -> Rule<S, U> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, next) => {
@@ -103,7 +103,7 @@ class Rule<S, T> {
           ParseResult<S, U>::Failure(error, committed)
         }
       }
-    }
+    })
   }
 
   /// Value-guided sequencing: the parsed value decides the next rule.
@@ -111,8 +111,8 @@ class Rule<S, T> {
   /// `Parser<T> + (T)->Rule<S,U> = Parser<U>`.
   flatMap<U>(_ next: (T) -> Rule<S, U>) -> Rule<S, U> {
     let inner = self
-    let picker = NextPicker<S, T, U>.new(next)
-    return Rule.new |cursor| {
+    let picker = NextPicker<S, T, U>(next)
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, rest) => {
@@ -134,13 +134,13 @@ class Rule<S, T> {
           ParseResult<S, U>::Failure(error, committed)
         }
       }
-    }
+    })
   }
 
   /// Heterogeneous sequencing producing a typed product.
   zip<U>(_ other: Rule<S, U>) -> Rule<S, Pair<T, U>> {
     let left = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let first = left.parse(cursor)
       match first {
         ParseResult::Success(a, rest) => {
@@ -162,7 +162,7 @@ class Rule<S, T> {
           ParseResult<S, Pair<T, U>>::Failure(error, committed)
         }
       }
-    }
+    })
   }
 
   /// Sequences `self` then `other`, keeping the right result.
@@ -181,7 +181,7 @@ class Rule<S, T> {
   /// original cursor. Failures merge by furthest-offset preference.
   orElse(_ other: Rule<S, T>) -> Rule<S, T> {
     let left = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let first = left.parse(cursor)
       match first {
         ParseResult::Success(value, next) => {
@@ -203,7 +203,7 @@ class Rule<S, T> {
           }
         }
       }
-    }
+    })
   }
 
   /// `Parser<T>` into `Parser<Option<T>>`.
@@ -212,7 +212,7 @@ class Rule<S, T> {
   /// committed failure propagates.
   optional -> Rule<S, Option<T>> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, next) => {
@@ -226,7 +226,7 @@ class Rule<S, T> {
           }
         }
       }
-    }
+    })
   }
 
   /// Zero or more repetitions. Iterations must advance the cursor; a
@@ -234,8 +234,8 @@ class Rule<S, T> {
   /// invariant and throws `NonProgressingParser`.
   many -> Rule<S, List<T>> {
     let inner = self
-    return Rule.new |cursor| {
-      let acc = List<T>.new()
+    return Rule(|cursor| {
+      let acc = List<T>()
       let mut current = cursor
       let mut committedFailure: Option<ParseError> = None
       let mut done = false
@@ -244,7 +244,7 @@ class Rule<S, T> {
         match step {
           ParseResult::Success(value, next) => {
             if next.offset == current.offset {
-              throw Error.new("parse: NonProgressingParser in many()")
+              throw Error("parse: NonProgressingParser in many()")
             }
             acc.append(value)
             current = next
@@ -265,14 +265,14 @@ class Rule<S, T> {
           ParseResult<S, List<T>>::Success(acc, current)
         }
       }
-    }
+    })
   }
 
   /// One or more repetitions. An uncommitted failure on the first
   /// iteration propagates as a failure.
   many1 -> Rule<S, List<T>> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let first = inner.parse(cursor)
       match first {
         ParseResult::Failure(error, committed) => {
@@ -280,9 +280,9 @@ class Rule<S, T> {
         }
         ParseResult::Success(value, next) => {
           if next.offset == cursor.offset {
-            throw Error.new("parse: NonProgressingParser in many1()")
+            throw Error("parse: NonProgressingParser in many1()")
           }
-          let acc = List<T>.new()
+          let acc = List<T>()
           acc.append(value)
           let mut current = next
           let mut committedFailure: Option<ParseError> = None
@@ -292,7 +292,7 @@ class Rule<S, T> {
             match step {
               ParseResult::Success(value2, next2) => {
                 if next2.offset == current.offset {
-                  throw Error.new("parse: NonProgressingParser in many1()")
+                  throw Error("parse: NonProgressingParser in many1()")
                 }
                 acc.append(value2)
                 current = next2
@@ -315,14 +315,14 @@ class Rule<S, T> {
           }
         }
       }
-    }
+    })
   }
 
   /// Exactly `count` repetitions.
   repeat(_ count: Int) -> Rule<S, List<T>> {
     let inner = self
-    return Rule.new |cursor| {
-      let acc = List<T>.new()
+    return Rule(|cursor| {
+      let acc = List<T>()
       let mut current = cursor
       let mut failure: Option<ParseError> = None
       let mut failed = false
@@ -332,7 +332,7 @@ class Rule<S, T> {
         match step {
           ParseResult::Success(value, next) => {
             if next.offset == current.offset {
-              throw Error.new("parse: NonProgressingParser in repeat()")
+              throw Error("parse: NonProgressingParser in repeat()")
             }
             acc.append(value)
             current = next
@@ -359,19 +359,19 @@ class Rule<S, T> {
       } else {
         ParseResult<S, List<T>>::Success(acc, current)
       }
-    }
+    })
   }
 
   /// Zero or more `item` separated by `sep`. The separator's output is
   /// discarded; a trailing separator attempt is not consumed.
   sepBy<Sep>(_ sep: Rule<S, Sep>) -> Rule<S, List<T>> {
-    self.sepBy1(sep).orElse(Rule.pure(List<T>.new()))
+    self.sepBy1(sep).orElse(Rule.pure(List<T>()))
   }
 
   /// One or more `item` separated by `sep`.
   sepBy1<Sep>(_ sep: Rule<S, Sep>) -> Rule<S, List<T>> {
     let item = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let first = item.parse(cursor)
       match first {
         ParseResult::Failure(error, committed) => {
@@ -379,9 +379,9 @@ class Rule<S, T> {
         }
         ParseResult::Success(value, next) => {
           if next.offset == cursor.offset {
-            throw Error.new("parse: NonProgressingParser in sepBy1()")
+            throw Error("parse: NonProgressingParser in sepBy1()")
           }
-          let acc = List<T>.new()
+          let acc = List<T>()
           acc.append(value)
           let mut current = next
           let mut committedFailure: Option<ParseError> = None
@@ -406,7 +406,7 @@ class Rule<S, T> {
                   }
                   ParseResult::Success(value2, afterItem) => {
                     if afterItem.offset == current.offset {
-                      throw Error.new("parse: NonProgressingParser in sepBy1()")
+                      throw Error("parse: NonProgressingParser in sepBy1()")
                     }
                     acc.append(value2)
                     current = afterItem
@@ -425,7 +425,7 @@ class Rule<S, T> {
           }
         }
       }
-    }
+    })
   }
 
   /// Zero or more `item` separated by `sep`, with one optional trailing
@@ -456,8 +456,8 @@ class Rule<S, T> {
   /// also start `end` never shadows the terminator.
   manyTill<E>(_ end: Rule<S, E>) -> Rule<S, List<T>> {
     let item = self
-    return Rule.new |cursor| {
-      let acc = List<T>.new()
+    return Rule(|cursor| {
+      let acc = List<T>()
       let mut current = cursor
       let mut failure: Option<ParseError> = None
       let mut failureCommitted = false
@@ -479,7 +479,7 @@ class Rule<S, T> {
               match itemStep {
                 ParseResult::Success(value, next) => {
                   if next.offset == current.offset {
-                    throw Error.new("parse: NonProgressingParser in manyTill()")
+                    throw Error("parse: NonProgressingParser in manyTill()")
                   }
                   acc.append(value)
                   current = next
@@ -502,7 +502,7 @@ class Rule<S, T> {
           ParseResult<S, List<T>>::Success(acc, current)
         }
       }
-    }
+    })
   }
 
   /// Ordered choice over `alternatives`, folded with `orElse`. An empty
@@ -528,7 +528,7 @@ class Rule<S, T> {
   /// Runs `self` without consuming input on success.
   lookAhead -> Rule<S, T> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, _) => {
@@ -538,7 +538,7 @@ class Rule<S, T> {
           ParseResult<S, T>::Failure(error, committed)
         }
       }
-    }
+    })
   }
 
   /// Succeeds when `other` does not match here, consuming nothing.
@@ -546,7 +546,7 @@ class Rule<S, T> {
   /// Used for lexical boundaries: a keyword must not be a prefix of a
   /// longer identifier.
   notFollowedBy<U>(_ other: Rule<S, U>, _ boundary: String) -> Rule<S, Unit> {
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = other.parse(cursor)
       match step {
         ParseResult::Success(_, _) => {
@@ -559,13 +559,13 @@ class Rule<S, T> {
           ParseResult<S, Unit>::Success((), cursor)
         }
       }
-    }
+    })
   }
 
   /// Converts any failure into an uncommitted (backtrackable) one.
   attempt -> Rule<S, T> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, next) => {
@@ -575,13 +575,13 @@ class Rule<S, T> {
           ParseResult<S, T>::Failure(error, false)
         }
       }
-    }
+    })
   }
 
   /// Converts any failure into a committed one: no alternative may retry.
   cut -> Rule<S, T> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, next) => {
@@ -591,13 +591,13 @@ class Rule<S, T> {
           ParseResult<S, T>::Failure(error, true)
         }
       }
-    }
+    })
   }
 
   /// Adds a grammar context to any failure, enriching diagnostics.
   named(_ context: String) -> Rule<S, T> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, next) => {
@@ -607,14 +607,14 @@ class Rule<S, T> {
           ParseResult<S, T>::Failure(error.withContext(context), committed)
         }
       }
-    }
+    })
   }
 
   /// Captures the exact consumed interval: `Parser<T>` into
   /// `Parser<Spanned<T>>`.
   spanned -> Rule<S, Spanned<T>> {
     let inner = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let step = inner.parse(cursor)
       match step {
         ParseResult::Success(value, next) => {
@@ -625,14 +625,14 @@ class Rule<S, T> {
           ParseResult<S, Spanned<T>>::Failure(error, committed)
         }
       }
-    }
+    })
   }
 
   /// Left-associative operator chain. `operator` produces the semantic
   /// reduction function itself: `Operator.Output == (T, T) -> T`.
   chainLeft1(_ operator: Rule<S, (T, T) -> T>) -> Rule<S, T> {
     let operand = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let first = operand.parse(cursor)
       match first {
         ParseResult::Failure(error, committed) => {
@@ -662,7 +662,7 @@ class Rule<S, T> {
                   }
                   ParseResult::Success(rhs, afterRhs) => {
                     if afterRhs.offset == current.offset {
-                      throw Error.new("parse: NonProgressingParser in chainLeft1()")
+                      throw Error("parse: NonProgressingParser in chainLeft1()")
                     }
                     acc = f.call(acc, rhs)
                     current = afterRhs
@@ -681,13 +681,13 @@ class Rule<S, T> {
           }
         }
       }
-    }
+    })
   }
 
   /// Right-associative operator chain.
   chainRight1(_ operator: Rule<S, (T, T) -> T>) -> Rule<S, T> {
     let operand = self
-    return Rule.new |cursor| {
+    return Rule(|cursor| {
       let first = operand.parse(cursor)
       match first {
         ParseResult::Failure(error, committed) => {
@@ -695,11 +695,11 @@ class Rule<S, T> {
         }
         ParseResult::Success(initial, start) => {
           if start.offset == cursor.offset {
-            throw Error.new("parse: NonProgressingParser in chainRight1()")
+            throw Error("parse: NonProgressingParser in chainRight1()")
           }
-          let items = List<T>.new()
+          let items = List<T>()
           items.append(initial)
-          let ops = List<(T, T) -> T>.new()
+          let ops = List<(T, T) -> T>()
           let mut current = start
           let mut failure: Option<ParseError> = None
           let mut done = false
@@ -722,7 +722,7 @@ class Rule<S, T> {
                   }
                   ParseResult::Success(rhs, afterRhs) => {
                     if afterRhs.offset == afterOp.offset {
-                      throw Error.new("parse: NonProgressingParser in chainRight1()")
+                      throw Error("parse: NonProgressingParser in chainRight1()")
                     }
                     ops.append(f)
                     items.append(rhs)
@@ -748,7 +748,7 @@ class Rule<S, T> {
           }
         }
       }
-    }
+    })
   }
 }
 

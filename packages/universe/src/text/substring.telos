@@ -3,7 +3,7 @@
 //! Defines [`Substring`] for slicing and inspecting UTF-8 strings without copying,
 //! as well as char and byte iterators over substring slices.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.errors.argument import ArgumentError, IndexError, SliceError
 from universe.scalar.string_index import StringIndex
 
@@ -52,7 +52,7 @@ class Substring {
   /// The number of Unicode scalars contained in this substring (O(n)).
   charCount -> Int {
     let mut count = 0
-    let mut it = chars.iterator
+    let mut it = chars.iter
     while let Option::Some(_) = it.next {
       count = count + 1
     }
@@ -600,10 +600,10 @@ class SubstringChars {
 
   substring -> Substring = _substring
 
-  iterator -> SubstringCharIterator = SubstringCharIterator(self)
+  iter -> SubstringCharIter = SubstringCharIter(self)
 }
 
-class SubstringCharIterator {
+class SubstringCharIter {
   _source: SubstringChars
   mut _relOffset: Int
   mut _done: Bool
@@ -634,18 +634,16 @@ class SubstringCharIterator {
       }
     }
   }
-
-  iterator -> Self = self
 }
 
-impl CanonicalIterator for SubstringCharIterator {
+impl CanonicalIter for SubstringCharIter {
   type Item = Char
 }
 
-impl CanonicalIterable for SubstringChars {
+impl CanonicalIterate for SubstringChars {
   type Item = Char
-  type Iterator = SubstringCharIterator
-  iterator -> SubstringCharIterator = SubstringCharIterator(self)
+  type Cursor = SubstringCharIter
+  iter -> SubstringCharIter = SubstringCharIter(self)
 }
 
 /// Byte sequence view over a Substring.
@@ -659,10 +657,10 @@ class SubstringBytes {
 
   rawByteAt(_ i: Int) -> Option<Int> = _substring.rawByteAt(i)
 
-  iterator -> SubstringByteIterator = SubstringByteIterator(self)
+  iter -> SubstringByteIter = SubstringByteIter(self)
 }
 
-class SubstringByteIterator {
+class SubstringByteIter {
   _source: SubstringBytes
   mut _offset: Int
   mut _done: Bool
@@ -684,18 +682,16 @@ class SubstringByteIterator {
     _offset = _offset + 1
     value
   }
-
-  iterator -> Self = self
 }
 
-impl CanonicalIterator for SubstringByteIterator {
+impl CanonicalIter for SubstringByteIter {
   type Item = Int
 }
 
-impl CanonicalIterable for SubstringBytes {
+impl CanonicalIterate for SubstringBytes {
   type Item = Int
-  type Iterator = SubstringByteIterator
-  iterator -> SubstringByteIterator = SubstringByteIterator(self)
+  type Cursor = SubstringByteIter
+  iter -> SubstringByteIter = SubstringByteIter(self)
 }
 
 /// A lazy sequence that yields Substring components separated by a pattern.
@@ -716,7 +712,7 @@ class Split {
   /// Collects all split segments into a List.
   toList -> List<Substring> {
     let mut list = List<Substring>()
-    let mut it = self.iterator
+    let mut it = self.iter
     while let Option::Some(item) = it.next {
       list.append(item)
     }
@@ -726,7 +722,7 @@ class Split {
   /// Number of segments in this split sequence.
   size -> Int {
     let mut count = 0
-    let mut it = self.iterator
+    let mut it = self.iter
     while let Option::Some(_) = it.next {
       count = count + 1
     }
@@ -738,13 +734,13 @@ class Split {
     self.toList[index]
   }
 
-  iterator -> SplitIterator {
-    SplitIterator(self)
+  iter -> SplitIter {
+    SplitIter(self)
   }
 }
 
 /// An iterator over pattern-separated Substring chunks.
-class SplitIterator {
+class SplitIter {
   _source: Substring
   _pattern: Dynamic
   mut _cursor: Int
@@ -793,17 +789,17 @@ class SplitIterator {
     }
   }
 
-  iterator -> SplitIterator = self
+  iter -> SplitIter = self
 }
 
-impl CanonicalIterator for SplitIterator {
+impl CanonicalIter for SplitIter {
   type Item = Substring
 }
 
-impl CanonicalIterable for Split {
+impl CanonicalIterate for Split {
   type Item = Substring
-  type Iterator = SplitIterator
-  iterator -> SplitIterator = SplitIterator(self)
+  type Cursor = SplitIter
+  iter -> SplitIter = SplitIter(self)
 }
 
 /// A lazy sequence that yields non-empty words separated by Unicode whitespace.
@@ -821,7 +817,7 @@ class SplitWhitespace {
   /// Collects all words into a List.
   toList -> List<Substring> {
     let mut list = List<Substring>()
-    let mut it = self.iterator
+    let mut it = self.iter
     while let Option::Some(item) = it.next {
       list.append(item)
     }
@@ -831,7 +827,7 @@ class SplitWhitespace {
   /// Number of words in this split sequence.
   size -> Int {
     let mut count = 0
-    let mut it = self.iterator
+    let mut it = self.iter
     while let Option::Some(_) = it.next {
       count = count + 1
     }
@@ -843,13 +839,13 @@ class SplitWhitespace {
     self.toList[index]
   }
 
-  iterator -> SplitWhitespaceIterator {
-    SplitWhitespaceIterator(self)
+  iter -> SplitWhitespaceIter {
+    SplitWhitespaceIter(self)
   }
 }
 
 /// An iterator yielding non-empty words separated by Unicode whitespace.
-class SplitWhitespaceIterator {
+class SplitWhitespaceIter {
   _source: Substring
   mut _cursor: Int
 
@@ -894,17 +890,17 @@ class SplitWhitespaceIterator {
     return Some(_source.slice(wordStart, wordEnd))
   }
 
-  iterator -> SplitWhitespaceIterator = self
+  iter -> SplitWhitespaceIter = self
 }
 
-impl CanonicalIterator for SplitWhitespaceIterator {
+impl CanonicalIter for SplitWhitespaceIter {
   type Item = Substring
 }
 
-impl CanonicalIterable for SplitWhitespace {
+impl CanonicalIterate for SplitWhitespace {
   type Item = Substring
-  type Iterator = SplitWhitespaceIterator
-  iterator -> SplitWhitespaceIterator = SplitWhitespaceIterator(self)
+  type Cursor = SplitWhitespaceIter
+  iter -> SplitWhitespaceIter = SplitWhitespaceIter(self)
 }
 
 /// A lazy sequence that yields lines separated by newline terminators (\r\n, \n, or \r).
@@ -934,7 +930,7 @@ class Lines {
   /// Collects all lines into a List.
   toList -> List<Substring> {
     let mut list = List<Substring>()
-    let mut it = self.iterator
+    let mut it = self.iter
     while let Option::Some(item) = it.next {
       list.append(item)
     }
@@ -944,7 +940,7 @@ class Lines {
   /// Number of lines in this sequence.
   size -> Int {
     let mut count = 0
-    let mut it = self.iterator
+    let mut it = self.iter
     while let Option::Some(_) = it.next {
       count = count + 1
     }
@@ -956,13 +952,13 @@ class Lines {
     self.toList[index]
   }
 
-  iterator -> LinesIterator {
-    LinesIterator(self)
+  iter -> LinesIter {
+    LinesIter(self)
   }
 }
 
 /// An iterator over lines separated by newline terminators.
-class LinesIterator {
+class LinesIter {
   _source: Substring
   _keep: Bool
   mut _cursor: Int
@@ -1017,29 +1013,29 @@ class LinesIterator {
     return Some(chunk)
   }
 
-  iterator -> LinesIterator = self
+  iter -> LinesIter = self
 }
 
-impl CanonicalIterator for LinesIterator {
+impl CanonicalIter for LinesIter {
   type Item = Substring
 }
 
-impl CanonicalIterable for Lines {
+impl CanonicalIterate for Lines {
   type Item = Substring
-  type Iterator = LinesIterator
-  iterator -> LinesIterator = LinesIterator(self)
+  type Cursor = LinesIter
+  iter -> LinesIter = LinesIter(self)
 }
 
 export (
   Substring,
   SubstringChars,
-  SubstringCharIterator,
+  SubstringCharIter,
   SubstringBytes,
-  SubstringByteIterator,
+  SubstringByteIter,
   Split,
-  SplitIterator,
+  SplitIter,
   SplitWhitespace,
-  SplitWhitespaceIterator,
+  SplitWhitespaceIter,
   Lines,
-  LinesIterator
+  LinesIter
 )

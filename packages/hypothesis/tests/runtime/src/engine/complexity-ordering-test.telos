@@ -3,35 +3,35 @@ import hypothesis.choices.example as Examples
 import hypothesis.engine.complexity as Complexities
 import hypothesis_tests.support.test as Testing
 
-let mut oneChoice = List.new()
+let mut oneChoice = List()
 oneChoice.append(Choice::Integer(50, 0, 100, 0))
-let mut twoMinimalChoices = List.new()
+let mut twoMinimalChoices = List()
 twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
 twoMinimalChoices.append(Choice::Integer(0, 0, 100, 0))
 
 let smallerTape = Complexities.ExampleComplexity.of(
-  example: Examples.Example.new(choices: oneChoice)
+  example: Examples.Example(choices: oneChoice)
 )
 let largerTape = Complexities.ExampleComplexity.of(
-  example: Examples.Example.new(choices: twoMinimalChoices)
+  example: Examples.Example(choices: twoMinimalChoices)
 )
 Testing.Test.expect(
   smallerTape.lessThan(other: largerTape),
   "choice count must precede magnitude in complexity ordering"
 )
 
-let mut shortValues = List.new()
+let mut shortValues = List()
 shortValues.append(Choice::Integer(0, 0, 100, 0))
 shortValues.append(Choice::Integer(5, 0, 100, 0))
-let mut longValues = List.new()
+let mut longValues = List()
 longValues.append(Choice::Integer(0, 0, 100, 0))
 longValues.append(Choice::Integer(20, 0, 100, 0))
 
 let shorterComplexity = Complexities.ExampleComplexity.of(
-  example: Examples.Example.new(choices: shortValues)
+  example: Examples.Example(choices: shortValues)
 )
 let longerComplexity = Complexities.ExampleComplexity.of(
-  example: Examples.Example.new(choices: longValues)
+  example: Examples.Example(choices: longValues)
 )
 Testing.Test.expect(
   shorterComplexity.lessThan(other: longerComplexity),

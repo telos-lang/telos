@@ -3,12 +3,12 @@
 //! [`Slice<T>`] provides a non-allocating, read-only view over a contiguous
 //! section of an underlying sequence collection.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 
 /// A read-only view over a fixed range of an owning collection.
 ///
 /// @typeparam T — Element type visible through this slice.
-native class Slice<T> is Collection {
+native class Slice<T> is Object {
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> T
   internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
@@ -38,7 +38,7 @@ native class Slice<T> is Collection {
     self.rawAt(index)
   }
 
-  iterator -> SliceIterator<T> = SliceIterator<T>(self)
+  iter -> SliceIter<T> = SliceIter<T>(self)
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -76,7 +76,7 @@ native class Slice<T> is Collection {
   }
 }
 
-class SliceIterator<T> {
+class SliceIter<T> {
   _values: Slice<T>
   mut _index: Int
 
@@ -93,18 +93,16 @@ class SliceIterator<T> {
     }
     None
   }
-
-  iterator -> Self = self
 }
 
-impl<T> CanonicalIterator for SliceIterator<T> {
+impl<T> CanonicalIter for SliceIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterable for Slice<T> {
+impl<T> CanonicalIterate for Slice<T> {
   type Item = T
-  type Iterator = SliceIterator<T>
-  iterator -> SliceIterator<T> = SliceIterator<T>(self)
+  type Cursor = SliceIter<T>
+  iter -> SliceIter<T> = SliceIter<T>(self)
 }
 
 export Slice

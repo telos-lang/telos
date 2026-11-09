@@ -5,13 +5,13 @@ class Functor<F: Type -> Type> {
         _ value: F<A>,
         _ f: (A) -> B
     ) -> F<B> {
-        throw Error.new("Functor.map is a contract stub")
+        throw Error("Functor.map is a contract stub")
     }
 }
 
 class Applicative<F: Type -> Type> is Functor<F> {
     pure<A>(_ value: A) -> F<A> {
-        throw Error.new("Applicative.pure is a contract stub")
+        throw Error("Applicative.pure is a contract stub")
     }
 
     map2<A, B, C>(
@@ -19,7 +19,7 @@ class Applicative<F: Type -> Type> is Functor<F> {
         _ right: F<B>,
         _ f: (A, B) -> C
     ) -> F<C> {
-        throw Error.new("Applicative.map2 is a contract stub")
+        throw Error("Applicative.map2 is a contract stub")
     }
 }
 
@@ -28,9 +28,7 @@ class Monad<F: Type -> Type> is Applicative<F> {
         _ value: F<A>,
         _ f: (A) -> F<B>
     ) -> F<B> {
-        Error
-            .new("Monad.flatMap is a contract stub")
-            .raise()
+        Error("Monad.flatMap is a contract stub").raise()
     }
 }
 

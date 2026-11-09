@@ -6,4 +6,4 @@ class Box {
   }
   value -> Int = _value
 }
-System.print(Box.new(9).value)
+System.print(Box(9).value)

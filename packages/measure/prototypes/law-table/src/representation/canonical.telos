@@ -56,7 +56,7 @@ impl<K, N> CanonicalQuantity<K, N>
     // Keep this guard until the table and every fallback law are validated.
     let expectedDimension = self.kind.dimension * other.kind.dimension
     if not resultKind.dimension.equivalent(expectedDimension) {
-      throw InvalidSemanticLawError.new(
+      throw InvalidSemanticLawError(
         "Product law result dimension does not match its operands"
       )
     }
@@ -82,7 +82,7 @@ impl<K, N> CanonicalQuantity<K, N>
     // The experimental law table does not yet validate third-party quotients.
     let expectedDimension = self.kind.dimension / other.kind.dimension
     if not resultKind.dimension.equivalent(expectedDimension) {
-      throw InvalidSemanticLawError.new(
+      throw InvalidSemanticLawError(
         "Quotient law result dimension does not match its operands"
       )
     }

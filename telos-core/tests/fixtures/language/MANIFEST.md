@@ -128,7 +128,7 @@ directory. Each case is a `<name>.telos` plus a sibling `<name>.expected`.
   `string_type`, `string_new_coercion`) covering what already carries over from
   Wren's `test/core/string/{concatenation,equality,to_string,type,no_constructor}.wren`
   onto today's floor (content `==`/`!=`, `+`, `toString` identity, `isA`/`class`,
-  and `String.new(_)`'s any-value coercion — a deliberate divergence from Wren's
+  and `String(...)`'s any-value coercion — a deliberate divergence from Wren's
   constructor-less `String` metaclass). +2 NEGATIVE filed in the existing
   `runtime-errors/` lane (`string_concatenation_wrong_arg_type`,
   `string_not_operator_unsupported` — the latter pins that Telos has no
@@ -183,17 +183,17 @@ directory. Each case is a `<name>.telos` plus a sibling `<name>.expected`.
   `not.wren` ported to `runtime-errors/runtime_object_not_operator_dnu.telos`,
   `nonclass_on_right.wren`/`no_constructor.wren` skipped (Telos's `isA`
   with a non-class RHS returns `false` per ADR-0023 I-4 rather than erroring,
-  and `Object.new()` succeeds rather than rejecting — both design
+  and `Object()` succeeds rather than rejecting — both design
   divergences, not portable as either PASS or NEGATIVE without misrepresenting
   intent). `class/no_constructor.wren` and `class/type.wren` skipped likewise
-  (`Class.new()` silently succeeds — divergence flagged in
+  (`Class()` silently succeeds — divergence flagged in
   `docs/forge/DEFERRED.md`; the metaclass self-loop tower is already pinned
   AS-OBSERVED-DIVERGENT by `metaclass/metaclass_metaclass_of_metaclass_is_a_class.telos`).
   `function/new_wrong_arg_type.wren` skipped (no `Fn.new` constructor — blocks
   are literals only). `system/print_all*`/`write_all*`/`*_bad_to_string.wren`
   skipped (no `System.printAll`/`writeAll`/`write`, and `print` does not
   validate a `toString` override's return type). `bool/no_constructor.wren`
-  is now covered by `runtime-errors/bool_no_constructor` — zero-arg `Bool.new()`
+  is now covered by `runtime-errors/bool_no_constructor` — zero-arg `Bool()`
   returns a catchable abstract-class error rather than indexing an empty
   argument list.
 - **U-FIBER-REFLECT delta (this unit):** `Fiber#isDone`/`Fiber#error` land as

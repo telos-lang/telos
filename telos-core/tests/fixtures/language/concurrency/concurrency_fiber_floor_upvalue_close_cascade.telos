@@ -7,13 +7,13 @@
 // path (as opposed to concurrency_fiber_floor_upvalue_close.telos, which
 // exercises the originating, still-live fiber's close_upvalues_from(0) path).
 let mut leak = || { 0 }
-let mut inner = Fiber.new || {
-  Fiber.abort(Error.new())
-}
-let mut outer = Fiber.new || {
+let mut inner = Fiber(|| {
+  Fiber.abort(Error())
+})
+let mut outer = Fiber(|| {
   let mut z = 7
   leak = || { z }
   inner.call()
-}
+})
 outer.try()
 System.print(leak.call())

@@ -12,11 +12,11 @@ class Animal {
 class Dog is Animal {
   mut _breed
   init Self(_ name, _ breed) {
-    super.new(name)
+    super(name)
     _breed = breed
   }
   breed -> String = _breed
 }
-let d = Dog.new("Rex", "Collie")
+let d = Dog("Rex", "Collie")
 System.print(d.name)
 System.print(d.breed)

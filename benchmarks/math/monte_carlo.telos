@@ -27,7 +27,7 @@ class Check {
 class Rng {
   mut _state
   Self.seed(_ s: Int) -> Rng {
-    let r = self.new()
+    let r = Rng()
     r.setState(s)
     return r
   }

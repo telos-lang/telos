@@ -144,6 +144,33 @@ fn bodyless_intrinsic_type_and_generic_parameters_are_indexed() {
 }
 
 #[test]
+fn supertrait_references_are_indexed_to_canonical_trait_targets() {
+    let source = "trait Parent {}\ntrait Child |= Parent {}\n";
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
+    let module = ModuleId::universe_root();
+    let parent = DeclarationId::new(module.clone(), "Parent".into());
+    let mut resolver = SimpleTypeResolver::new();
+    resolver.insert("Parent", parent.clone());
+
+    let targets = resolve_type_reference_targets(&module, &parsed.program, &resolver);
+    let parent_start = source.rfind("Parent").expect("supertrait reference");
+    let parent_range: SourceRange = (parent_start..parent_start + "Parent".len()).into();
+    assert_eq!(targets.get(&parent_range), Some(&parent));
+
+    let mut context = SourceIndexContext::default();
+    context.type_reference_targets.insert((module.clone(), parent_range), parent.clone());
+    let mut scopes = build_source_scope_index(module, &parsed.program, &context);
+    let occurrences = OccurrenceIndex::from_program_with_context(&mut scopes, &parsed.program, Some(&context));
+    let occurrence = occurrences
+        .all()
+        .iter()
+        .find(|occurrence| occurrence.range == parent_range)
+        .expect("supertrait reference occurrence");
+    assert_eq!(occurrences.target_for(&occurrence.site), Some(&SemanticTargetId::Declaration(parent)));
+}
+
+#[test]
 fn type_data_and_associated_type_data_publish_static_domain_and_case_targets() {
     let module = ModuleId::universe_root();
     let parsed = parse(

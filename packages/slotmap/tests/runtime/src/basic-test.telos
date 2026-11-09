@@ -9,7 +9,7 @@ data Thinker(
   name: String
 )
 
-let suite = Suite.new("slotmap")
+let suite = Suite("slotmap")
 suite.case("basic") || {
   let map = SlotMap<Philosophers, String>()
 
@@ -67,7 +67,7 @@ suite.case("basic") || {
   Test.expectEqual(map.get(b), Option::Some("BB"))
 
   // Sparse iteration yields every live entry exactly once.
-  let iterator = map.iterator
+  let iterator = map.iter
   let mut seen = 0
 
   while let Option::Some((_, _)) = iterator.next {

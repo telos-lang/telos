@@ -4,7 +4,7 @@
 
 from .float_kernel import FloatMathKernel
 from .numerical_errors import NumericalRangeError
-from universe.collections.iteration import Iterable
+from universe.collections.iteration import Iterate
 from universe.errors.argument import ArgumentError
 
 /// Stable Float reductions over one-pass inputs; no source value is mutated.
@@ -13,9 +13,9 @@ class FloatReduction {
   /// Non-finite inputs raise ArgumentError; non-finite results raise NumericalRangeError.
 
   Self.sum<I>(_ values: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
-    let mut iterator = values.iterator
+    let mut iterator = values.iter
     let mut scale = 0.0
     let mut total = 0.0
     let mut correction = 0.0
@@ -55,7 +55,7 @@ class FloatReduction {
   /// Computes the mean of finite Float values; empty input raises ArgumentError.
 
   Self.mean<I>(_ values: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let result: Option<Float> = FloatReduction.meanOption(values)
     return result.match(
@@ -70,9 +70,9 @@ class FloatReduction {
   /// Returns None for an empty input; otherwise computes the stable mean in one pass.
 
   Self.meanOption<I>(_ values: I) -> Option<Float>
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
-    let mut iterator = values.iterator
+    let mut iterator = values.iter
     let mut scale = 0.0
     let mut total = 0.0
     let mut correction = 0.0
@@ -150,13 +150,13 @@ class FloatReduction {
   /// NaN propagates; otherwise positive infinity dominates.
 
   Self.logSumExp<I>(_ values: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let infinity = 1.0 / 0.0
     let mut maximum = -infinity
     let mut total = 0.0
     let mut correction = 0.0
-    let mut iterator = values.iterator
+    let mut iterator = values.iter
     let mut step = iterator.next
     while step.isSome {
       let x: Float = step.match(some: |value| { value }, none: || { 0.0 })

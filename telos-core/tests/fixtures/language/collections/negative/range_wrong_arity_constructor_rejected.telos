@@ -5,4 +5,4 @@
 // `new(_:_:_:)` (start/end/inclusive) — no other arity exists. A 2-arg call
 // is a plain dNU on the metaclass, never a silent partial construction.
 
-Range.new(1, 2)
+Range(1, 2)

@@ -4,7 +4,7 @@ type FirstLaw: Type {
   for law in Laws {
     return law[0]
   }
-  throw Error.new("empty law table")
+  throw Error("empty law table")
 }
 
 type First: Type = FirstLaw<>

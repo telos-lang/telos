@@ -11,7 +11,7 @@
 // itself is rejected, raising a catchable Error before either corruption can
 // happen.
 
-let mut s = Set.new()
+let mut s = Set()
 
 class SK {
   mut _triggered
@@ -28,8 +28,8 @@ class SK {
   }
 }
 
-let a = SK.new()
-let b = SK.new()
+let a = SK()
+let b = SK()
 s.add(a)
 s.add(b)
 System.print("unreachable")

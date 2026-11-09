@@ -16,10 +16,14 @@ pub mod staging;
 pub const EXECUTABLE_SCHEMA_V1: u32 = 1;
 /// Executable image schema that adds portable foreign detached-method references.
 pub const EXECUTABLE_SCHEMA_V2: u32 = 2;
+/// Executable image schema that adds portable existential recipes and instructions.
+pub const EXECUTABLE_SCHEMA_V3: u32 = 3;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
 pub const PORTABLE_BYTECODE_ABI_V2: u32 = 2;
+/// Portable instruction set including existential pack and dispatch operations.
+pub const PORTABLE_BYTECODE_ABI_V3: u32 = 3;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

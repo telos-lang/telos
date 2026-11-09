@@ -73,7 +73,7 @@ impl SolutionStream {
 
   /// Consumes remaining answers, optionally stopping at a collection limit.
   collect -> Result<List<Solution>, LogicError> {
-    let result = List<Solution>.new()
+    let result = List<Solution>()
 
     while true {
       match self.next {
@@ -99,7 +99,7 @@ impl SolutionStream {
       return self.collect
     }
 
-    let result = List<Solution>.new()
+    let result = List<Solution>()
 
     while result.size < maximum {
       match self.next {

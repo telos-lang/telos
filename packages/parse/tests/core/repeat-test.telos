@@ -7,47 +7,47 @@ from parse.text import Text
 from testkit import Suite
 
 
-let suite = Suite.new("repeat")
+let suite = Suite("repeat")
 suite.case("repeat") || {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.optional, TextSource.new("x"))),
+    Testing.Test.show(Parse.run(digitValue.optional, TextSource("x"))),
     "ok:None"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.optional, TextSource.new("4"))),
+    Testing.Test.show(Parse.run(digitValue.optional, TextSource("4"))),
     "ok:Some(4)"
   )
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.many1, TextSource.new("123x"))),
+    Testing.Test.show(Parse.run(digitValue.many1, TextSource("123x"))),
     "ok:[1, 2, 3]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.many, TextSource.new("x"))),
+    Testing.Test.show(Parse.run(digitValue.many, TextSource("x"))),
     "ok:[]"
   )
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.repeat(3), TextSource.new("123"))),
+    Testing.Test.show(Parse.run(digitValue.repeat(3), TextSource("123"))),
     "ok:[1, 2, 3]"
   )
   Testing.Test.expect(
-    Testing.Test.show(Parse.run(digitValue.repeat(3), TextSource.new("12"))) != "ok",
+    Testing.Test.show(Parse.run(digitValue.repeat(3), TextSource("12"))) != "ok",
     "repeat fails on insufficient input"
   )
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.sepBy(Text.char(",")), TextSource.new("1,2,3"))),
+    Testing.Test.show(Parse.run(digitValue.sepBy(Text.char(",")), TextSource("1,2,3"))),
     "ok:[1, 2, 3]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.sepBy(Text.char(",")), TextSource.new("x"))),
+    Testing.Test.show(Parse.run(digitValue.sepBy(Text.char(",")), TextSource("x"))),
     "ok:[]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.sepBy1(Text.char(",")), TextSource.new("1,"))),
+    Testing.Test.show(Parse.run(digitValue.sepBy1(Text.char(",")), TextSource("1,"))),
     "ok:[1]"
   )
 

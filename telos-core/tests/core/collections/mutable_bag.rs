@@ -8,7 +8,7 @@ fn as_bool(value: Value) -> bool {
 #[test]
 fn mutable_bag_counts_remain_exact() {
     let source = r#"
-let mut bag = MutableBag<String>.new()
+let mut bag = MutableBag<String>()
 bag.add("apple")
 bag.add("apple", count: 4)
 let countApple = bag.count("apple") == 5
@@ -50,10 +50,10 @@ class BagCollisionKey {
   hash -> Int = 55
   ==(_ other: BagCollisionKey) -> Bool = _id == other.id
 }
-let A = BagCollisionKey.new("A")
-let B = BagCollisionKey.new("B")
+let A = BagCollisionKey("A")
+let B = BagCollisionKey("B")
 
-let mut bag = MutableBag<BagCollisionKey>.new()
+let mut bag = MutableBag<BagCollisionKey>()
 bag.add(A, count: 3)
 bag.add(B, count: 5)
 
@@ -73,9 +73,9 @@ class ReentrantBagKey {
   }
   ==(_ other: ReentrantBagKey) -> Bool = true
 }
-let mut guarded = MutableBag<ReentrantBagKey>.new()
-guarded.add(ReentrantBagKey.new(guarded, 0))
-let reentrantErr = || { guarded.add(ReentrantBagKey.new(guarded, 1)) }.on(Error) |e| { e.message }
+let mut guarded = MutableBag<ReentrantBagKey>()
+guarded.add(ReentrantBagKey(guarded, 0))
+let reentrantErr = || { guarded.add(ReentrantBagKey(guarded, 1)) }.on(Error) |e| { e.message }
 let guardCaught = reentrantErr == "cannot mutate this MutableBag inside 'hash'/'==' of its own key (concurrent mutation)" and guarded.distinctCount == 1
 
 let passed = distinctTwo and countA and countB and totalEight and guardCaught
@@ -89,11 +89,11 @@ let passed = distinctTwo and countA and countB and totalEight and guardCaught
 #[test]
 fn mutable_bag_lazy_iteration_retains_owner() {
     let source = r#"
-let mut bag = MutableBag<String>.new()
+let mut bag = MutableBag<String>()
 bag.add("first", count: 2)
 bag.add("second", count: 1)
 
-let it = bag.iterator
+let it = bag.iter
 let item1 = it.next.unwrapOr("") == "first"
 let item2 = it.next.unwrapOr("") == "first"
 let item3 = it.next.unwrapOr("") == "second"

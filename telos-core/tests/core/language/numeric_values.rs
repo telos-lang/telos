@@ -49,7 +49,7 @@ fn number_classes_and_abstract_instantiation() {
     assert_eq!(large_val.class(&vm), c.int_class);
 
     // Instantiation rejection for abstract Number class at both constructor arities.
-    for (signature, args) in [("new()", &[][..]), ("new(_)", &[Value::int(1)][..])] {
+    for (signature, args) in [("call()", &[][..]), ("call(_)", &[Value::int(1)][..])] {
         let new_sym = vm.get_or_intern(signature);
         let res = vm.send_dynamic(Value::obj(c.number_class), new_sym, args);
         assert!(res.is_err(), "Number.{signature} must raise an error");
@@ -61,7 +61,7 @@ fn number_classes_and_abstract_instantiation() {
         );
     }
 
-    let new_one = vm.get_or_intern("new(_)");
+    let new_one = vm.get_or_intern("call(_)");
     assert_eq!(vm.send_dynamic(Value::obj(c.int_class), new_one, &[Value::int(1)]).unwrap(), Value::int(1));
     assert_eq!(
         vm.send_dynamic(Value::obj(c.float_class), new_one, &[Value::int(1)]).unwrap(),

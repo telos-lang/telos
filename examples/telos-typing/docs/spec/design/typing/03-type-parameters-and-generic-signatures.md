@@ -445,7 +445,7 @@ The grammar preserves this form, but the first-version declaration validator rej
 Document 01's manual protocol construction uses public ownerless specifications:
 
 ```telos
-const t = TypeParameterSpec.new(
+const t = TypeParameterSpec(
   name: #T,
   variance: Variance::Invariant,
   bound: None,
@@ -472,7 +472,7 @@ const id = TypeParameterSpec.constrained(
 )
 ```
 
-A `TypeParameterSpec` does not become the owned parameter. `Protocol.new(...)` validates it and creates a fresh owned `TypeParameter` with the protocol or requirement as owner.
+A `TypeParameterSpec` does not become the owned parameter. `Protocol(...)` validates it and creates a fresh owned `TypeParameter` with the protocol or requirement as owner.
 
 ## 4. Semantic model
 
@@ -725,7 +725,7 @@ The protocol does not make arbitrary structural lookalikes trusted compiler owne
 - default;
 - source location.
 
-Its public creation path is indirect. User code constructs `TypeParameterSpec`; trusted declaration binding constructs the owned object. A public unconstrained `TypeParameter.new(...)` would permit forged owner/index identities and is therefore not provided.
+Its public creation path is indirect. User code constructs `TypeParameterSpec`; trusted declaration binding constructs the owned object. A public unconstrained `TypeParameter(...)` would permit forged owner/index identities and is therefore not provided.
 
 ### 5.5 `GenericSignature`
 
@@ -926,7 +926,7 @@ class TypeParameterSpec {
 
   @class
   invariant(name: Symbol) -> TypeParameterSpec {
-    return TypeParameterSpec.new(
+    return TypeParameterSpec(
       name: name,
       variance: Variance::Invariant,
       bound: None,
@@ -938,7 +938,7 @@ class TypeParameterSpec {
 
   @class
   covariant(name: Symbol) -> TypeParameterSpec {
-    return TypeParameterSpec.new(
+    return TypeParameterSpec(
       name: name,
       variance: Variance::Covariant,
       bound: None,
@@ -950,7 +950,7 @@ class TypeParameterSpec {
 
   @class
   contravariant(name: Symbol) -> TypeParameterSpec {
-    return TypeParameterSpec.new(
+    return TypeParameterSpec(
       name: name,
       variance: Variance::Contravariant,
       bound: None,
@@ -966,10 +966,10 @@ class TypeParameterSpec {
     variance: Variance,
     by: Type
   ) -> TypeParameterSpec {
-    return TypeParameterSpec.new(
+    return TypeParameterSpec(
       name: name,
       variance: variance,
-      bound: Some.new(by),
+      bound: Some(by),
       constraints: const [],
       default: None,
       sourceLocation: None
@@ -991,7 +991,7 @@ class TypeParameterSpec {
       )
     }
 
-    return TypeParameterSpec.new(
+    return TypeParameterSpec(
       name: name,
       variance: variance,
       bound: None,
@@ -1215,7 +1215,7 @@ class GenericSignature {
       return None
     }
 
-    return Some.new(_parameters.at(index))
+    return Some(_parameters.at(index))
   }
 
   validate(arguments: const List<Type>) -> None {
@@ -1276,7 +1276,7 @@ A completed public generic signature always has at least one parameter. `isEmpty
 class TypeParameterRuntime {
   @class
   details(*items: Object) -> const Map<Symbol, Object> {
-    let result = Map.new()
+    let result = Map()
     let index = 0
 
     while index < items.size {
@@ -1295,8 +1295,8 @@ class TypeParameterRuntime {
     token: TypeParameterConstructionToken
   ) -> None {
     if token !== _TYPE_PARAMETER_CONSTRUCTION_TOKEN {
-      throw TypeParameterAuthorityError.new(
-        TypeParameterDiagnostic.new(
+      throw TypeParameterAuthorityError(
+        TypeParameterDiagnostic(
           code: "type.parameter.construction_authority",
           message: "type parameter construction requires trusted authority",
           details: self.details(),
@@ -1313,8 +1313,8 @@ class TypeParameterRuntime {
     details: const Map<Symbol, Object>,
     sourceLocation: Option<SourceLocation>
   ) -> InvalidTypeParameterError {
-    return InvalidTypeParameterError.new(
-      TypeParameterDiagnostic.new(
+    return InvalidTypeParameterError(
+      TypeParameterDiagnostic(
         code: code,
         message: message,
         details: details,
@@ -1329,7 +1329,7 @@ class TypeParameterRuntime {
       return None
     }
 
-    return Some.new(TypeRuntime.normalize(type.unwrap))
+    return Some(TypeRuntime.normalize(type.unwrap))
   }
 
   @class
@@ -1367,8 +1367,8 @@ class TypeParameterRuntime {
     }
 
     if bound != None and constraints.isEmpty.not {
-      throw TypeParameterRestrictionError.new(
-        TypeParameterDiagnostic.new(
+      throw TypeParameterRestrictionError(
+        TypeParameterDiagnostic(
           code: "type.parameter.bound_and_constraints",
           message: "a type parameter cannot declare both a bound and constraints",
           details: self.details(
@@ -1382,8 +1382,8 @@ class TypeParameterRuntime {
     }
 
     if default != None {
-      throw TypeParameterRestrictionError.new(
-        TypeParameterDiagnostic.new(
+      throw TypeParameterRestrictionError(
+        TypeParameterDiagnostic(
           code: "type.parameter.default_not_supported",
           message: "default type arguments are not supported",
           details: self.details(#name, name, #default, default),
@@ -1404,8 +1404,8 @@ class TypeParameterRuntime {
 
       while previous < index {
         if constraint.equivalentTo(normalizedConstraints.at(previous)) {
-          throw TypeParameterRestrictionError.new(
-            TypeParameterDiagnostic.new(
+          throw TypeParameterRestrictionError(
+            TypeParameterDiagnostic(
               code: "type.parameter.duplicate_constraint",
               message: "type parameter constraints must be unique",
               details: self.details(
@@ -1464,8 +1464,8 @@ class TypeParameterRuntime {
         ownerKind == #method or ownerKind == #protocolRequirement
 
       if methodOwned and specification.variance != Variance::Invariant {
-        throw TypeParameterRestrictionError.new(
-          TypeParameterDiagnostic.new(
+        throw TypeParameterRestrictionError(
+          TypeParameterDiagnostic(
             code: "type.variance.method_parameter",
             message: "method-owned type parameters must be invariant",
             details: self.details(
@@ -1522,8 +1522,8 @@ class TypeParameterRuntime {
       return #protocolRequirement
     }
 
-    throw TypeParameterOwnerError.new(
-      TypeParameterDiagnostic.new(
+    throw TypeParameterOwnerError(
+      TypeParameterDiagnostic(
         code: "type.parameter.invalid_owner",
         message: "type parameter owner is not a trusted declaration descriptor",
         details: self.details(#owner, of),
@@ -1556,7 +1556,7 @@ class TypeParameterRuntime {
       ownerKind: ownerKind
     )
 
-    let parameters = List.new()
+    let parameters = List()
     let index = 0
 
     while index < specifications.size {
@@ -1601,7 +1601,7 @@ class TypeParameterRuntime {
       return None
     }
 
-    return Some.new(
+    return Some(
       GenericSignature._ownedNew(
         token: _TYPE_PARAMETER_CONSTRUCTION_TOKEN,
         owner: owner,
@@ -1621,8 +1621,8 @@ class TypeParameterRuntime {
       const parameter = parameters.at(index)
 
       if parameter.owner !== owner {
-        throw TypeParameterOwnerError.new(
-          TypeParameterDiagnostic.new(
+        throw TypeParameterOwnerError(
+          TypeParameterDiagnostic(
             code: "type.signature.foreign_parameter",
             message: "generic signature contains a parameter owned by another declaration",
             details: self.details(
@@ -1641,8 +1641,8 @@ class TypeParameterRuntime {
         const prior = parameters.at(previous)
 
         if prior === parameter {
-          throw TypeParameterOwnerError.new(
-            TypeParameterDiagnostic.new(
+          throw TypeParameterOwnerError(
+            TypeParameterDiagnostic(
               code: "type.signature.duplicate_parameter",
               message: "generic signature contains the same parameter more than once",
               details: self.details(
@@ -1657,8 +1657,8 @@ class TypeParameterRuntime {
         }
 
         if prior.name == parameter.name {
-          throw InvalidTypeParameterError.new(
-            TypeParameterDiagnostic.new(
+          throw InvalidTypeParameterError(
+            TypeParameterDiagnostic(
               code: "type.parameter.duplicate_name",
               message: "type parameter names must be unique within one declaration",
               details: self.details(
@@ -1676,8 +1676,8 @@ class TypeParameterRuntime {
       }
 
       if parameter.index != index {
-        throw TypeParameterOwnerError.new(
-          TypeParameterDiagnostic.new(
+        throw TypeParameterOwnerError(
+          TypeParameterDiagnostic(
             code: "type.signature.index_mismatch",
             message: "type parameter index must match declaration order",
             details: self.details(
@@ -1734,8 +1734,8 @@ class TypeParameterRuntime {
     }
 
     if restriction.isA(TypeParameter) {
-      throw TypeParameterRestrictionError.new(
-        TypeParameterDiagnostic.new(
+      throw TypeParameterRestrictionError(
+        TypeParameterDiagnostic(
           code: "type.parameter.recursive_restriction",
           message: "same-signature direct type-parameter restrictions are not supported in this version",
           details: self.details(
@@ -1749,8 +1749,8 @@ class TypeParameterRuntime {
       )
     }
 
-    throw TypeParameterRestrictionError.new(
-      TypeParameterDiagnostic.new(
+    throw TypeParameterRestrictionError(
+      TypeParameterDiagnostic(
         code: "type.parameter.recursive_restriction_deferred",
         message: "guarded same-signature type-parameter restrictions are deferred to Document 09",
         details: self.details(
@@ -1783,8 +1783,8 @@ class TypeParameterRuntime {
         normalized,
         bound: parameter.bound.unwrap
       ).not {
-      throw TypeBoundError.new(
-        TypeParameterDiagnostic.new(
+      throw TypeBoundError(
+        TypeParameterDiagnostic(
           code: "type.argument.bound_violation",
           message: "type argument does not satisfy the parameter bound",
           details: self.details(
@@ -1803,8 +1803,8 @@ class TypeParameterRuntime {
       }
 
       if accepted.not {
-        throw TypeConstraintError.new(
-          TypeParameterDiagnostic.new(
+        throw TypeConstraintError(
+          TypeParameterDiagnostic(
             code: "type.argument.constraint_violation",
             message: "type argument is not a member of the finite constraint set",
             details: self.details(
@@ -1836,8 +1836,8 @@ class TypeParameterRuntime {
     expected: Int,
     received: Int
   ) -> TypeArgumentCountError {
-    return TypeArgumentCountError.new(
-      TypeParameterDiagnostic.new(
+    return TypeArgumentCountError(
+      TypeParameterDiagnostic(
         code: "type.application.argument_count",
         message: "generic declaration received the wrong number of type arguments",
         details: self.details(
@@ -1927,7 +1927,7 @@ genericSignature -> Option<GenericSignature> {
 ### 6.12 Public manual-construction example
 
 ```telos
-const repository = Protocol.new(
+const repository = Protocol(
   name: #Repository,
   module: currentModule,
   typeParameters: const [
@@ -2165,10 +2165,10 @@ class Garage<T: Vehicle> {}
 produces:
 
 ```telos
-TypeParameterSpec.new(
+TypeParameterSpec(
   name: #T,
   variance: Variance::Invariant,
-  bound: Some.new(Vehicle),
+  bound: Some(Vehicle),
   constraints: const [],
   default: None,
   sourceLocation: locationOfT
@@ -2329,7 +2329,7 @@ If completion fails:
 
 ### 8.6 Manual construction
 
-Manual `Protocol.new(...)` and future manual owner APIs call `TypeParameterRuntime.bindOwned` with already resolved specifications.
+Manual `Protocol(...)` and future manual owner APIs call `TypeParameterRuntime.bindOwned` with already resolved specifications.
 
 Manual binding is eager and atomic:
 
@@ -2561,7 +2561,7 @@ Bounds, constraints, and future defaults must normalize through Document 02's tr
 
 ### 10.5 Constraint arity
 
-The source grammar requires at least one finite alternative. `T in (Int)` is legal and differs from `T: Int`: the finite constraint requires explicit equivalence to `Int`, while the bound admits subtypes. `TypeParameterSpec.constrained` rejects an empty list; direct `TypeParameterSpec.new(... constraints: const [])` denotes an unrestricted parameter.
+The source grammar requires at least one finite alternative. `T in (Int)` is legal and differs from `T: Int`: the finite constraint requires explicit equivalence to `Int`, while the bound admits subtypes. `TypeParameterSpec.constrained` rejects an empty list; direct `TypeParameterSpec(... constraints: const [])` denotes an unrestricted parameter.
 
 ### 10.6 Error precedence
 
@@ -2589,7 +2589,7 @@ Assigning or storing an ordinary value does not trigger these diagnostics merely
 
 This document completes Document 01's forward references:
 
-- `TypeParameterSpec` is the public ownerless input used by `Protocol.new(...)` and `ProtocolRequirementDraft`;
+- `TypeParameterSpec` is the public ownerless input used by `Protocol(...)` and `ProtocolRequirementDraft`;
 - `TypeParameterRuntime.bindOwned` supplies exact owner/index objects;
 - protocol-owned parameters use the `Protocol` descriptor as owner;
 - requirement-owned parameters use the `ProtocolRequirement` descriptor as owner;
@@ -2835,7 +2835,7 @@ Pair.genericSignature.unwrap.validate(
 ### 12.17 Manual protocol parameters
 
 ```telos
-const protocol = Protocol.new(
+const protocol = Protocol(
   name: #Producer,
   module: currentModule,
   typeParameters: const [
@@ -2858,7 +2858,7 @@ System.assert(t.index == 0)
 ```telos
 const spec = TypeParameterSpec.invariant(name: #T)
 
-const left = Protocol.new(
+const left = Protocol(
   name: #Left,
   module: currentModule,
   typeParameters: const [spec],
@@ -2868,7 +2868,7 @@ const left = Protocol.new(
   sourceLocation: None
 )
 
-const right = Protocol.new(
+const right = Protocol(
   name: #Right,
   module: currentModule,
   typeParameters: const [spec],
@@ -2949,7 +2949,7 @@ class Box<T> {
   var value: T
 }
 
-const box = Box.new()
+const box = Box()
 box.value = "text"
 box.value = 42
 ```

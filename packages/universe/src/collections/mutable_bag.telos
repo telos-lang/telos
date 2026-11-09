@@ -3,14 +3,14 @@
 //! [`MutableBag<T>`] maintains a mutable in-place multiset tracking element
 //! occurrence counts and distinct element counts.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 
 export MutableBag
 
 /// Mutable multiset collection tracking occurrence counts.
 ///
 /// @typeparam T — Element type.
-native class MutableBag<T> is Collection {
+native class MutableBag<T> is Object {
 
   native Self.call() -> MutableBag<T>
   internal native rawSize -> Int
@@ -34,15 +34,15 @@ native class MutableBag<T> is Collection {
   remove(_ value: T, count n: Int) -> Self = self.rawRemove(value, n)
   clear -> Unit = self.rawClear
 
-  iterator -> MutableBagIterator<T> = MutableBagIterator<T>(self)
+  iter -> MutableBagIter<T> = MutableBagIter<T>(self)
   entries -> MutableBagEntriesView<T> = MutableBagEntriesView<T>(self)
 
 
   Self.from<I>(_ source: I) -> MutableBag<T>
-  where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
+  where I |= CanonicalIterate, <I as CanonicalIterate>::Item == T
   {
     let mut result = MutableBag<T>()
-    let mut it = source.iterator
+    let mut it = source.iter
     let mut step = it.next
     while step.isSome {
       let mut value = step.unwrap
@@ -91,7 +91,7 @@ native class MutableBag<T> is Collection {
   }
 }
 
-class MutableBagIterator<T> {
+class MutableBagIter<T> {
   mut _source: MutableBag<T>
   mut _index: Int
   mut _remaining: Int
@@ -123,18 +123,16 @@ class MutableBagIterator<T> {
     }
     return Some(value)
   }
-
-  iterator -> Self = self
 }
 
-impl<T> CanonicalIterator for MutableBagIterator<T> {
+impl<T> CanonicalIter for MutableBagIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterable for MutableBag<T> {
+impl<T> CanonicalIterate for MutableBag<T> {
   type Item = T
-  type Iterator = MutableBagIterator<T>
-  iterator -> MutableBagIterator<T> = MutableBagIterator<T>(self)
+  type Cursor = MutableBagIter<T>
+  iter -> MutableBagIter<T> = MutableBagIter<T>(self)
 }
 
 class MutableBagEntriesView<T> {
@@ -146,10 +144,10 @@ class MutableBagEntriesView<T> {
     if index < 0 or index >= _source.distinctCount { return None }
     return Some((value: _source.rawAt(index), count: _source.rawCountAt(index)))
   }
-  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>(self)
+  iter -> MutableBagEntriesIter<T> = MutableBagEntriesIter<T>(self)
 }
 
-class MutableBagEntriesIterator<T> {
+class MutableBagEntriesIter<T> {
   mut _source: MutableBagEntriesView<T>
   mut _index: Int
 
@@ -159,15 +157,14 @@ class MutableBagEntriesIterator<T> {
     if value.isSome { _index = _index + 1 }
     return value
   }
-  iterator -> Self = self
 }
 
-impl<T> CanonicalIterator for MutableBagEntriesIterator<T> {
+impl<T> CanonicalIter for MutableBagEntriesIter<T> {
   type Item = (value: T, count: Int)
 }
 
-impl<T> CanonicalIterable for MutableBagEntriesView<T> {
+impl<T> CanonicalIterate for MutableBagEntriesView<T> {
   type Item = (value: T, count: Int)
-  type Iterator = MutableBagEntriesIterator<T>
-  iterator -> MutableBagEntriesIterator<T> = MutableBagEntriesIterator<T>(self)
+  type Cursor = MutableBagEntriesIter<T>
+  iter -> MutableBagEntriesIter<T> = MutableBagEntriesIter<T>(self)
 }

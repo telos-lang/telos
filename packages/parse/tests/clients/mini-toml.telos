@@ -127,7 +127,7 @@ class MiniToml {
       .orElse(statementLine)
     let lines: Rule<TextSource, List<Option<Spanned<MiniStatement>>>> = line.many
     lines.before(Text.end).map |parsedLines| {
-      let statements = List<Spanned<MiniStatement>>.new()
+      let statements = List<Spanned<MiniStatement>>()
       let mut i = 0
       while i < parsedLines.size {
         match parsedLines.get(i) {

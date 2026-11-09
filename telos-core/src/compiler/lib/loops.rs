@@ -101,8 +101,8 @@ impl<'vm> Compiler<'vm> {
         self.compile_canonical_for(for_stmt, specs[0].clone())
     }
 
-    /// Lowers a proven canonical `Iterable` lane to a stateful iterator loop.
-    /// The source is evaluated once, `iterator` and `next` are each selected by
+    /// Lowers a proven canonical `Iterate` lane to a stateful iterator loop.
+    /// The source is evaluated once, `iter` and `next` are each selected by
     /// semantic lowering, and the returned `Option` is retained long enough for
     /// the direct `None` branch and `Some` payload extraction.
     fn compile_canonical_for(

@@ -9,8 +9,12 @@
 //! - [`Ordering`] — Three-way comparison outcomes.
 
 expose .object
+expose .value
+expose .data
+expose .sum_data
 expose .behavior
 expose .class
 expose .metaclass
 expose .ellipsis
 expose .ordering
+expose .traits

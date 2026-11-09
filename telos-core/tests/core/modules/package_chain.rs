@@ -263,7 +263,7 @@ fn cross_project_uuid_version_singleton_reexport_has_consumer_lowering() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from enumdep import UUIDVersion\nlet wrapped: Option<UUIDVersion> = Some(UUIDVersion::Random)\nif not (wrapped === Some(UUIDVersion::Random)) { throw Error.new(\"singleton mismatch\") }\n",
+                "from enumdep import UUIDVersion\nlet wrapped: Option<UUIDVersion> = Some(UUIDVersion::Random)\nif not (wrapped === Some(UUIDVersion::Random)) { throw Error(\"singleton mismatch\") }\n",
             ),
         ],
     );
@@ -335,7 +335,7 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
             (".telos", "expose .main\n"),
             (
                 "main.telos",
-                "from left.left import Left\nfrom right.right import Right\n\nlet total = Left.make.value + Right.make.value\nif total != 7 {\n  throw Error.new(\"diamond total \\(total)\")\n}\nSystem.print(\"diamond total \\(total)\")\n",
+                "from left.left import Left\nfrom right.right import Right\n\nlet total = Left.make.value + Right.make.value\nif total != 7 {\n  throw Error(\"diamond total \\(total)\")\n}\nSystem.print(\"diamond total \\(total)\")\n",
             ),
         ],
     );

@@ -14,7 +14,7 @@
 // 07 candidate.respondsTo(#name) is independent from class reflection.
 // 08 the reflection branch joins labels without strengthening candidate knowledge.
 // 09 Inspector publishes a tuple containing dynamic and boolean observations.
-// 10 Service preserves the independent User.new().name() result as String.
+// 10 Service preserves the independent User().name() result as String.
 // 11 Registry -> Inspector -> Service dependency chain crosses the dynamic boundary.
 // 12 Probe publishes the composed reflection result without treating `.class` as a type.
 
@@ -33,7 +33,7 @@ class Admin is User {}
 class Registry {
   Self.lookup(_ name: String) {
     if name == "user" {
-      User.new("Ada")
+      User("Ada")
     } else {
       mystery()
     }
@@ -61,7 +61,7 @@ class Service {
   Self.run(_ name: String) {
     let mut candidate = Registry.lookup(name)
     let mut reflection = Inspector.inspect(candidate)
-    let mut knownName = User.new("known").name()
+    let mut knownName = User("known").name()
     (reflection, knownName)
   }
 }

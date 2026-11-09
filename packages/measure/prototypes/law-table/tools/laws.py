@@ -109,7 +109,7 @@ if len(sys.argv) > 2:
         for t, l, r, o, f in laws:
             op = "*" if t == 'ProductKind' else "/"
             val.append(f"  if not ({l}().dimension {op} {r}().dimension).equivalent({o}().dimension) {{")
-            val.append(f'    throw InvalidSemanticLawError.new("{l} {op} {r} != {o}")')
+            val.append(f'    throw InvalidSemanticLawError("{l} {op} {r} != {o}")')
             val.append("  }")
         val.append("  true")
         val.append("}")
@@ -129,7 +129,7 @@ if len(sys.argv) > 2:
             out.append(f"  if Equivalent<A, {b}> {{ if Equivalent<B, {a}> {{ return {o} }} }}")
     out.append("  if Conforms<A, ProductKind<B>> { return (<A as ProductKind<B>>::Output) }")
     out.append("  if Conforms<B, ProductKind<A>> { return (<B as ProductKind<A>>::Output) }")
-    out.append('  throw Error.new("MissingKindLaw.product")')
+    out.append('  throw Error("MissingKindLaw.product")')
     out.append("}")
     out.append("")
     out.append("type KindQuotient<C: Type, D: Type>: Type {")
@@ -138,7 +138,7 @@ if len(sys.argv) > 2:
         if a != b:
             out.append(f"  if Equivalent<C, {o}> {{ if Equivalent<D, {b}> {{ return {a} }} }}")
     out.append("  if Conforms<C, QuotientKind<D>> { return (<C as QuotientKind<D>>::Output) }")
-    out.append('  throw Error.new("MissingKindLaw.quotient")')
+    out.append('  throw Error("MissingKindLaw.quotient")')
     out.append("}")
     open(sys.argv[2], "w").write("\n".join(out) + "\n")
     print("rows", len(rows), "wrote", sys.argv[2])

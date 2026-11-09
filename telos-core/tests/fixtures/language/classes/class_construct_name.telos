@@ -12,4 +12,4 @@ class Person {
   name -> String = _name
 }
 
-System.print(Person.new(name: "Ada", age: 7).name)
+System.print(Person(name: "Ada", age: 7).name)

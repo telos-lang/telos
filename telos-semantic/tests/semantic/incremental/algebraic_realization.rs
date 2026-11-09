@@ -23,7 +23,7 @@ fn module() -> ModuleId {
 fn source(my_type_conformance: bool, other_type_conformance: bool) -> String {
     let mut source = String::from(
         r#"
-from universe.numbers.algebra import BasisRealizable, Basis, I
+from universe.numbers.algebra import RealizeBasis, Basis, I
 
 data MyType(_ real: Int, _ imag: Int)
 data OtherType(_ real: Int, _ imag: Int)
@@ -35,7 +35,7 @@ class Probe {
     if my_type_conformance {
         source.push_str(
             r#"
-impl BasisRealizable<Basis<I>> for MyType {
+impl RealizeBasis<Basis<I>> for MyType {
   type Scalar = Int
   Self.along(_ coefficient: Int, _ basis: Basis<I>) -> MyType { MyType(coefficient, 0) }
 }
@@ -45,7 +45,7 @@ impl BasisRealizable<Basis<I>> for MyType {
     if other_type_conformance {
         source.push_str(
             r#"
-impl BasisRealizable<Basis<I>> for OtherType {
+impl RealizeBasis<Basis<I>> for OtherType {
   type Scalar = Int
   Self.along(_ coefficient: Int, _ basis: Basis<I>) -> OtherType { OtherType(coefficient, 0) }
 }
@@ -102,7 +102,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> telos_semantic::wor
         interface: LinkedModuleInterface {
             module: algebra.clone(),
             kind: ModuleKind::Module,
-            exports: ["BasisRealizable", "Basis", "I"].into_iter().map(export).collect(),
+            exports: ["RealizeBasis", "Basis", "I"].into_iter().map(export).collect(),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
@@ -122,14 +122,14 @@ fn input(module: ModuleId, source: &str, generation: u64) -> telos_semantic::wor
         bindings: ModuleBindingLayout {
             local_globals: globals,
             imports: [
-                ("BasisRealizable".into(), ImportBindingId(0)),
+                ("RealizeBasis".into(), ImportBindingId(0)),
                 ("Basis".into(), ImportBindingId(1)),
                 ("I".into(), ImportBindingId(2)),
             ]
             .into_iter()
             .collect(),
         },
-        linked_reads: ["BasisRealizable", "Basis", "I"]
+        linked_reads: ["RealizeBasis", "Basis", "I"]
             .into_iter()
             .map(|name| {
                 LinkedReadSpec::Binding(SymbolId {

@@ -34,7 +34,7 @@ class Normalizer {
 class Pipeline {
   Self.fetch(_ repo: UserRepository, _ fallback: Bool) -> {name: String, score: Int} {
     let mut user = if fallback {
-      User.new("fallback", 0)
+      User("fallback", 0)
     } else {
       repo.load()
     }
@@ -58,7 +58,7 @@ class Probe {
     let mut presented = Presenter.present(record)
     let mut (label, count) = presented
 
-    let mut independent = User.new("ok", 5).score()
+    let mut independent = User("ok", 5).score()
     (label, count, independent)
   }
 }

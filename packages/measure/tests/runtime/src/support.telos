@@ -2,7 +2,7 @@
 /// failed expectation raises, and the harness records that case as failed.
 class Test {
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
-    if not condition { Error.new(message).raise() }
+    if not condition { Error(message).raise() }
   }
 }
 

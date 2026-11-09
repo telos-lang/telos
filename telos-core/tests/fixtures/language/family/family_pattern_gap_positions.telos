@@ -13,7 +13,7 @@ class Router {
   route(bar: Int) -> String = "bar"
 }
 
-let r = Router.new()
+let r = Router()
 let any = (Router >> #route...).bind(r)
 let methods = (Router >> #route(...)).bind(r)
 let prefix = (Router >> #route(_, ...)).bind(r)

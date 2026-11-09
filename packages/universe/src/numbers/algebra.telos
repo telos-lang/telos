@@ -1,7 +1,7 @@
 //! Basis identities and contextual algebraic embedding.
 //!
-//! Defines basis axes [`I`], [`J`], [`K`] and embedding traits [`RealEmbeddable`]
-//! and [`BasisRealizable`].
+//! Defines basis axes [`I`], [`J`], [`K`] and embedding traits [`EmbedReal`]
+//! and [`RealizeBasis`].
 
 /// Nominal basis identities used by contextual algebraic realization.
 data I()
@@ -12,14 +12,14 @@ data K()
 data Basis<Axis>()
 
 /// Explicitly embeds a real scalar into a target algebra.
-trait RealEmbeddable {
+trait EmbedReal {
   type Scalar
 
   Self.fromReal(_ value: Self::Scalar) -> Self
 }
 
 /// Constructs one selected basis component in a target algebra.
-trait BasisRealizable<B> {
+trait RealizeBasis<B> {
   type Scalar
 
   Self.along(_ coefficient: Self::Scalar, _ basis: B) -> Self
@@ -32,4 +32,4 @@ let i = Basis<I>()
 let j = Basis<J>()
 let k = Basis<K>()
 
-export I, J, K, Basis, i, j, k, RealEmbeddable, BasisRealizable
+export I, J, K, Basis, i, j, k, EmbedReal, RealizeBasis

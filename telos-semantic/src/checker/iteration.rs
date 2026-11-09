@@ -2,7 +2,7 @@
 //!
 //! This module deliberately keeps iteration proof separate from ordinary
 //! expression dispatch.  A lane is executable only after the generic evidence
-//! engine has proved the canonical `Iterable`/`Iterator` contracts and the
+//! engine has proved the canonical `Iterate`/`Iter` contracts and the
 //! associated projections have been normalized by the shared projection
 //! normalizer.
 
@@ -234,29 +234,31 @@ fn resolve_implicit_iteration(
     let Some(source_expression) = source_expression else {
         return Err(UnresolvedApplicationReason::DispatchMissing);
     };
-    let iterator_decl = canonical_iteration_declaration(&["collections", "iteration"], "Iterator");
-    let iterable_decl = canonical_iteration_declaration(&["collections", "iteration"], "Iterable");
     let Some(view) = ctx.conformance_semantics else {
         return Err(UnresolvedApplicationReason::DispatchMissing);
     };
-    let Some(iterable_surface) = view.trait_surfaces.get(&iterable_decl) else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
-    };
-    let Some(iterator_surface) = view.trait_surfaces.get(&iterator_decl) else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
-    };
+    let iterable_decl = canonical_iteration_declaration(&["collections", "iteration"], "Iterate");
+    let iterable_surface = view
+        .trait_surfaces
+        .get(&iterable_decl)
+        .ok_or(UnresolvedApplicationReason::DispatchMissing)?;
+    let iterator_decl = canonical_iteration_declaration(&["collections", "iteration"], "Iter");
+    let iterator_surface = view
+        .trait_surfaces
+        .get(&iterator_decl)
+        .ok_or(UnresolvedApplicationReason::DispatchMissing)?;
     let Some(item_requirement) = iterable_surface.associated_type_by_name("Item").map(|item| item.requirement.clone()) else {
         return Err(UnresolvedApplicationReason::DispatchMissing);
     };
-    let Some(iterator_requirement) = iterable_surface.associated_type_by_name("Iterator").map(|item| item.requirement.clone()) else {
+    let Some(cursor_requirement) = iterable_surface
+        .associated_type_by_name("Cursor")
+        .map(|item| item.requirement.clone()) else {
         return Err(UnresolvedApplicationReason::DispatchMissing);
     };
-    let Ok(iterator_selector) = Selector::getter("iterator") else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
-    };
-    let Some(iterator_member) = iterable_surface.get_by_selector(&iterator_selector, DispatchSide::Instance) else {
-        return Err(UnresolvedApplicationReason::DispatchMissing);
-    };
+    let iter_sel = Selector::getter("iter").ok();
+    let (_iterator_selector, iterator_member) = iter_sel
+        .and_then(|sel| iterable_surface.get_by_selector(&sel, DispatchSide::Instance).map(|m| (sel, m)))
+        .ok_or(UnresolvedApplicationReason::DispatchMissing)?;
     let Ok(next_selector) = Selector::getter("next") else {
         return Err(UnresolvedApplicationReason::DispatchMissing);
     };
@@ -275,7 +277,7 @@ fn resolve_implicit_iteration(
     }
 
     let item_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), item_requirement.clone());
-    let iterator_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), iterator_requirement.clone());
+    let iterator_projection = ctx.store.associated_projection(receiver_ty, iterable_ref.clone(), cursor_requirement.clone());
     let norm_item = normalize_projection(ctx, item_projection);
     let norm_iter = normalize_projection(ctx, iterator_projection);
     let Some(item_type) = norm_item.type_id() else {
@@ -326,7 +328,7 @@ fn resolve_implicit_iteration(
     })
 }
 
-/// Resolves one `for` source through the canonical Iterator/Iterable evidence
+/// Resolves one `for` source through the canonical Iter/Iterate evidence
 /// products and returns both its published lane (when usable) and the normal
 /// call result used by the existing flow/diagnostic machinery.
 pub(crate) fn resolve_for_iteration_lane(
@@ -363,7 +365,7 @@ pub(crate) fn resolve_for_iteration_lane(
 }
 
 /// Resolves one positional expansion (`*expr`) source through the canonical
-/// Iterator/Iterable evidence products and returns its published expansion
+/// Iter/Iterate evidence products and returns its published expansion
 /// product when usable.
 pub(crate) fn resolve_positional_expansion(
     ctx: &mut CheckingContext<'_>,

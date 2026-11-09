@@ -1,14 +1,14 @@
 import universe.math as math
 from universe.math import NumericalRangeError, NumericalEvaluationError
-from universe.collections.iteration import Iterable
+from universe.collections.iteration import Iterate
 from .capabilities import HasMass, HasDensity, HasOrderedTails, HasQuantile
 
 class Likelihood {
   Self.iidLogMassLikelihood<D, I>(_ distribution: D, observations: I) -> Float
-    where D |= HasMass, I |= Iterable,
-      <I as Iterable>::Item == <D as HasMass>::Observation
+    where D |= HasMass, I |= Iterate,
+      <I as Iterate>::Item == <D as HasMass>::Observation
   {
-    let mut iterator = observations.iterator
+    let mut iterator = observations.iter
     let mut sum = 0.0
     let mut correction = 0.0
     let mut impossible = false
@@ -17,7 +17,7 @@ class Likelihood {
       let observation = step.match(some: |value| { value }, none: || { None })
       let contribution = distribution.logPmf(observation)
       if contribution.isNaN or contribution == 1.0 / 0.0 {
-        NumericalEvaluationError.new("mass log likelihood returned NaN or positive infinity").raise()
+        NumericalEvaluationError("mass log likelihood returned NaN or positive infinity").raise()
       }
       if contribution == -1.0 / 0.0 {
         impossible = true
@@ -35,16 +35,16 @@ class Likelihood {
     if impossible { return -1.0 / 0.0 }
     let result = sum + correction
     if not result.isFinite {
-      NumericalRangeError.new("mass log likelihood is outside the finite Float range").raise()
+      NumericalRangeError("mass log likelihood is outside the finite Float range").raise()
     }
     return result
   }
 
   Self.iidLogDensityLikelihood<D, I>(_ distribution: D, observations: I) -> Float
-    where D |= HasDensity, I |= Iterable,
-      <I as Iterable>::Item == <D as HasDensity>::Observation
+    where D |= HasDensity, I |= Iterate,
+      <I as Iterate>::Item == <D as HasDensity>::Observation
   {
-    let mut iterator = observations.iterator
+    let mut iterator = observations.iter
     let mut sum = 0.0
     let mut correction = 0.0
     let mut positiveInfinity = false
@@ -54,7 +54,7 @@ class Likelihood {
       let observation = step.match(some: |value| { value }, none: || { None })
       let contribution = distribution.logPdf(observation)
       if contribution.isNaN {
-        NumericalEvaluationError.new("density log likelihood produced an indeterminate NaN").raise()
+        NumericalEvaluationError("density log likelihood produced an indeterminate NaN").raise()
       }
       if contribution == 1.0 / 0.0 {
         positiveInfinity = true
@@ -72,13 +72,13 @@ class Likelihood {
       step = iterator.next
     }
     if positiveInfinity and negativeInfinity {
-      NumericalEvaluationError.new("density log likelihood combines positive and negative infinity").raise()
+      NumericalEvaluationError("density log likelihood combines positive and negative infinity").raise()
     }
     if positiveInfinity { return 1.0 / 0.0 }
     if negativeInfinity { return -1.0 / 0.0 }
     let result = sum + correction
     if not result.isFinite {
-      NumericalRangeError.new("density log likelihood is outside the finite Float range").raise()
+      NumericalRangeError("density log likelihood is outside the finite Float range").raise()
     }
     return result
   }
@@ -98,7 +98,7 @@ class Likelihood {
     where D |= HasQuantile
   {
     if not mass.isFinite or mass <= 0.0 or mass >= 1.0 {
-      ArgumentError.new("interval mass must be finite and in (0, 1)").raise()
+      ArgumentError("interval mass must be finite and in (0, 1)").raise()
     }
     let tail = (1.0 - mass) / 2.0
     return (distribution.quantile(tail), distribution.upperQuantile(tail))

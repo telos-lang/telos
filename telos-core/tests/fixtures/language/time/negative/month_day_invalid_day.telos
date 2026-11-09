@@ -5,4 +5,4 @@
 from universe.time.calendar.month import Month
 from universe.time.calendar.partial import MonthDay
 
-MonthDay.new(Month::April, 31)
+MonthDay(Month::April, 31)

@@ -2,7 +2,7 @@ from measure.dimension.dimension import Dimension
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("dimension")
+let suite = Suite("dimension")
 
 suite.case("cancellation") || {
   let l = Dimension.base("L")

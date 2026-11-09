@@ -96,7 +96,7 @@ data SourceText private(
 )
 
 impl SourceText {
-    Self.new(_ text: String) -> SourceText {
+    Self(text: String) -> SourceText {
         SourceText(text)
     }
 
@@ -227,9 +227,9 @@ class TokenBuffer {
 }
 
 impl TokenBuffer {
-    Self.new(
-        _ source: SourceText,
-        _ tokens: List<Token>
+    Self(
+        source: SourceText,
+        tokens: List<Token>
     ) -> TokenBuffer {
         // Construction authority guarantees an EOF sentinel.
         //
@@ -318,14 +318,14 @@ impl Lexer {
         let lexer = Lexer(
             source: source,
             cursor: 0,
-            tokens: List<Token>.new(),
-            diagnostics: List<Diagnostic>.new()
+            tokens: List<Token>(),
+            diagnostics: List<Diagnostic>()
         )
 
         lexer.run()
 
         (
-            TokenBuffer.new(source, lexer.tokens),
+            TokenBuffer(source: source, tokens: lexer.tokens),
             lexer.diagnostics
         )
     }
@@ -1204,14 +1204,14 @@ class AstArena {
 }
 
 impl AstArena {
-    Self.new() -> AstArena {
+    Self() -> AstArena {
         AstArena(
-            expressions: List<Expr>.new(),
-            statements: List<Stmt>.new(),
-            types: List<TypeExpr>.new(),
-            patterns: List<Pattern>.new(),
-            refinements: List<RefinementExpr>.new(),
-            declarations: List<Decl>.new()
+            expressions: List<Expr>(),
+            statements: List<Stmt>(),
+            types: List<TypeExpr>(),
+            patterns: List<Pattern>(),
+            refinements: List<RefinementExpr>(),
+            declarations: List<Decl>()
         )
     }
 
@@ -1304,9 +1304,9 @@ impl Parser {
     Self.parse(_ tokens: TokenBuffer) -> ParseResult {
         let parser = Parser(
             tokens: tokens,
-            arena: AstArena.new(),
+            arena: AstArena(),
             cursor: 0,
-            diagnostics: List<Diagnostic>.new()
+            diagnostics: List<Diagnostic>()
         )
 
         let declarations = parser.parseModule()
@@ -1319,7 +1319,7 @@ impl Parser {
     }
 
     parseModule -> List<DeclId> {
-        let declarations = List<DeclId>.new()
+        let declarations = List<DeclId>()
 
         skipSeparators()
 
@@ -1482,7 +1482,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let body = List<DeclId>.new()
+        let body = List<DeclId>()
 
         skipSeparators()
 
@@ -1512,7 +1512,7 @@ impl Parser {
 
         expect(LeftParen)
 
-        let fields = List<DataField>.new()
+        let fields = List<DataField>()
 
         if current.kind != RightParen {
             while true {
@@ -1557,7 +1557,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let variants = List<EnumVariantDecl>.new()
+        let variants = List<EnumVariantDecl>()
 
         skipSeparators()
 
@@ -1572,7 +1572,7 @@ impl Parser {
                     LeftParen => {
                         advance
 
-                        let payload = List<TypeExprId>.new()
+                        let payload = List<TypeExprId>()
 
                         if current.kind != RightParen {
                             while true {
@@ -1597,7 +1597,7 @@ impl Parser {
                     LeftBrace => {
                         advance
 
-                        let fields = List<DataField>.new()
+                        let fields = List<DataField>()
 
                         skipSeparators()
 
@@ -1657,7 +1657,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let body = List<DeclId>.new()
+        let body = List<DeclId>()
 
         skipSeparators()
 
@@ -1702,7 +1702,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let body = List<DeclId>.new()
+        let body = List<DeclId>()
 
         skipSeparators()
 
@@ -1786,7 +1786,7 @@ impl Parser {
     }
 
     parseGenericParameters -> List<GenericParameter> {
-        let parameters = List<GenericParameter>.new()
+        let parameters = List<GenericParameter>()
 
         if current.kind != Less {
             return parameters
@@ -1821,7 +1821,7 @@ impl Parser {
     }
 
     parseMethodParameters -> List<MethodParameter> {
-        let parameters = List<MethodParameter>.new()
+        let parameters = List<MethodParameter>()
 
         expect(LeftParen)
 
@@ -1854,7 +1854,7 @@ impl Parser {
     }
 
     parseWhereClause -> List<ConstraintSyntax> {
-        let constraints = List<ConstraintSyntax>.new()
+        let constraints = List<ConstraintSyntax>()
 
         if not atKeyword(Where) {
             return constraints
@@ -2004,7 +2004,7 @@ impl Parser {
 
     parseBlockExpression -> ExprId {
         let open = expect(LeftBrace)
-        let statements = List<StmtId>.new()
+        let statements = List<StmtId>()
         var trailing: Option<ExprId> = None
 
         skipSeparators()
@@ -2234,7 +2234,7 @@ impl Parser {
 
             return arena.addExpr(
                 Expr::Tuple {
-                    elements: List<ExprId>.new(),
+                    elements: List<ExprId>(),
                     span: Span(open.span.start, close.span.end)
                 }
             )
@@ -2247,7 +2247,7 @@ impl Parser {
             return first
         }
 
-        let elements = List<ExprId>.new()
+        let elements = List<ExprId>()
         elements.push(first)
 
         while advanceIf(Comma).isSome {
@@ -2270,7 +2270,7 @@ impl Parser {
 
     parseListExpression -> ExprId {
         let open = expect(LeftBracket)
-        let elements = List<ExprId>.new()
+        let elements = List<ExprId>()
 
         if current.kind != RightBracket {
             while true {
@@ -2320,7 +2320,7 @@ impl Parser {
     }
 
     parseCallExpression(_ callee: ExprId) -> ExprId {
-        let arguments = List<CallArgument>.new()
+        let arguments = List<CallArgument>()
 
         expect(LeftParen)
 
@@ -2436,7 +2436,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let arms = List<MatchArm>.new()
+        let arms = List<MatchArm>()
 
         skipSeparators()
 
@@ -2485,7 +2485,7 @@ impl Parser {
 
     parseClosureExpression -> ExprId {
         let start = expect(Pipe).span.start
-        let parameters = List<ClosureParameter>.new()
+        let parameters = List<ClosureParameter>()
 
         if current.kind != Pipe {
             while true {
@@ -2774,7 +2774,7 @@ impl Parser {
 
             return arena.addType(
                 TypeExpr::Tuple {
-                    elements: List<TupleTypeElement>.new(),
+                    elements: List<TupleTypeElement>(),
                     span: Span(open.span.start, close.span.end)
                 }
             )
@@ -2807,7 +2807,7 @@ impl Parser {
             }
         }
 
-        let elements = List<TupleTypeElement>.new()
+        let elements = List<TupleTypeElement>()
         elements.push(first)
 
         while advanceIf(Comma).isSome {
@@ -2846,7 +2846,7 @@ impl Parser {
 
     parseCallableType -> TypeExprId {
         let start = expect(Pipe).span.start
-        let parameters = List<TypeExprId>.new()
+        let parameters = List<TypeExprId>()
 
         if current.kind != Pipe {
             while true {
@@ -2874,7 +2874,7 @@ impl Parser {
     }
 
     parseTypeArguments -> List<TypeArgument> {
-        let arguments = List<TypeArgument>.new()
+        let arguments = List<TypeArgument>()
 
         expect(Less)
 
@@ -2922,7 +2922,7 @@ impl Parser {
             return first
         }
 
-        let alternatives = List<PatternId>.new()
+        let alternatives = List<PatternId>()
         alternatives.push(first)
 
         while current.kind == Pipe {
@@ -2986,7 +2986,7 @@ impl Parser {
                 }
 
                 if current.kind == LeftParen {
-                    let payload = List<PatternId>.new()
+                    let payload = List<PatternId>()
                     let start = name.span.start
 
                     advance
@@ -3045,7 +3045,7 @@ impl Parser {
 
             LeftParen => {
                 let open = advance
-                let elements = List<PatternId>.new()
+                let elements = List<PatternId>()
 
                 if current.kind != RightParen {
                     while true {

@@ -7,14 +7,14 @@ class IdentityToken {
   _id: Int
 
   /// Stores the fresh ordering key.
-  private init Self.new(id uniqueId: Int) {
+  private init Self(_ uniqueId: Int) {
     _id = uniqueId
   }
 
   /// Allocates a fresh token or tagged identifier.
   Self.fresh -> Self {
     _next = _next + 1
-    Self.new(_next)
+    Self(_next)
   }
 
   /// Compares logical identity rather than the display label.

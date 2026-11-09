@@ -9,6 +9,6 @@ class Formatter {
     return args.size
   }
 }
-let f = Formatter.new()
+let f = Formatter()
 System.print(f.format("x", "a"))
 System.print(f.format("x", "a", "b", "c"))

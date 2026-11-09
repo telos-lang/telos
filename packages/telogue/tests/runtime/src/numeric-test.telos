@@ -9,7 +9,7 @@ from prolog.variable import Variable
 from prolog.errors import LogicDomainError, LogicTypeError
 from .support import Test
 
-let arithmeticEngine = LogicEngine.new(KnowledgeBase.empty)
+let arithmeticEngine = LogicEngine(KnowledgeBase.empty)
 
 let integerValue = Variable<Int>.named(#integerValue)
 let integerResults = arithmeticEngine.solve(Query.of(
@@ -87,7 +87,7 @@ let powerResults = arithmeticEngine.solve(Query.of(
 Test.expect(powerResults.at(0).value(of: powerValue) == 1024, "integer powers remain exact")
 
 let squareRootValue = Variable<Float>.named(#squareRootValue)
-let squareRootArguments = List<Dynamic>.new()
+let squareRootArguments = List<Dynamic>()
 squareRootArguments.append(9.0)
 let squareRootResults = arithmeticEngine.solve(Query.of(
   Goals.is(squareRootValue, ArithmeticExpr.call(#sqrt, squareRootArguments))
@@ -113,7 +113,7 @@ match zeroResults {
   Result::Error(error) => { Test.expect(LogicDomainError.hasInstance(error), "division by zero error kind") }
 }
 
-let invalidArguments = List<Dynamic>.new()
+let invalidArguments = List<Dynamic>()
 invalidArguments.append(-1.0)
 let invalidDomainResults = arithmeticEngine.solve(Query.of(
   Goals.is(

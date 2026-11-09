@@ -19,6 +19,7 @@ use crate::semantic::type_store::{
 };
 use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
+use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::identity::{
     StableAssociatedStaticDomainDeclarationRef, StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef,
     StableFieldRef, StableModuleRef, StableProjectRef, StableVariantRef,
@@ -457,9 +458,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) => Self::StaticFuel,
-                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) => Self::StaticSemanticBytes,
-                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) => Self::StaticCallDepth,
+                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) => Self::StaticFuel,
+                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) => Self::StaticSemanticBytes,
+                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -1838,7 +1839,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
             let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let fields = Vec::<FieldSignatureV1>::read(input)?;
-            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14)) {
+            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) {
                 Vec::<StoredPropertyFactV1>::read(input)?
             } else {
                 Vec::new()
@@ -1892,6 +1893,56 @@ record!(ConstructorInitializationRecordV1 {
     default_fields: Vec<Box<str>>,
     parameter_fields: Vec<ConstructorParamFieldV1>,
 });
+
+/// V15 constructor initialization record with a full-width dependency fingerprint.
+/// V14's u64 field is widened by the schema-aware decoder into this in-memory
+/// form.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConstructorInitializationRecordV2 {
+    pub factory: StableCallableRef,
+    pub initializer: StableCallableRef,
+    pub origin: u8,
+    pub field_input_fingerprint: Fingerprint128,
+    pub default_fields: Vec<Box<str>>,
+    pub parameter_fields: Vec<ConstructorParamFieldV1>,
+}
+
+impl Wire for ConstructorInitializationRecordV2 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.factory.write(out)?;
+        self.initializer.write(out)?;
+        self.origin.write(out)?;
+        self.field_input_fingerprint.write(out)?;
+        self.default_fields.write(out)?;
+        self.parameter_fields.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let factory = StableCallableRef::read(input)?;
+            let initializer = StableCallableRef::read(input)?;
+            let origin = u8::read(input)?;
+            let field_input_fingerprint = read_constructor_input_fingerprint(input)?;
+            let default_fields = Vec::<Box<str>>::read(input)?;
+            let parameter_fields = Vec::<ConstructorParamFieldV1>::read(input)?;
+            Ok(Self {
+                factory,
+                initializer,
+                origin,
+                field_input_fingerprint,
+                default_fields,
+                parameter_fields,
+            })
+        })
+    }
+}
+
+fn read_constructor_input_fingerprint(input: &mut Decode<'_>) -> Result<Fingerprint128, ArtifactError> {
+    match input.semantic_world_schema {
+        Some(schema) if schema < SEMANTIC_WORLD_SCHEMA_V15 => Ok(Fingerprint128::from_u128(u64::read(input)? as u128)),
+        _ => Fingerprint128::read(input),
+    }
+}
 
 tagged!(TypeMemberDomainV1 {
     0 => Kind { kind: ArtifactKindId },
@@ -2310,7 +2361,7 @@ record!(SemanticWorldV3 {
     dispatch_surfaces: Vec<DeclarationSurfaceRecordV1>,
     conditional_inherent_sets: Vec<ConditionalInherentSetV1>,
     conformance_heads: Vec<ConformanceHeadRecordV1>,
-    constructor_initializations: Vec<ConstructorInitializationRecordV1>,
+    constructor_initializations: Vec<ConstructorInitializationRecordV2>,
     type_member_declarations: Vec<TypeMemberDeclarationRecordV1>,
     associated_static_domains: Vec<AssociatedStaticDomainRecordV1>,
     static_case_catalogs: Vec<StaticDomainCaseCatalogRecordV1>,
@@ -4020,6 +4071,8 @@ pub const SEMANTIC_WORLD_SCHEMA_V13: u32 = 13;
 /// Schema V14 preserves per-head conformance identity, supertrait edges, and
 /// inherited trait-requirement provenance.
 pub const SEMANTIC_WORLD_SCHEMA_V14: u32 = 14;
+/// Schema V15 preserves the full 128-bit constructor input fingerprint.
+pub const SEMANTIC_WORLD_SCHEMA_V15: u32 = 15;
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -4038,7 +4091,7 @@ record!(SemanticWorldV4 {
     dispatch_surfaces: Vec<DeclarationSurfaceRecordV1>,
     conditional_inherent_sets: Vec<ConditionalInherentSetV1>,
     conformance_heads: Vec<ConformanceHeadRecordV1>,
-    constructor_initializations: Vec<ConstructorInitializationRecordV1>,
+    constructor_initializations: Vec<ConstructorInitializationRecordV2>,
     type_member_declarations: Vec<TypeMemberDeclarationRecordV1>,
     associated_static_domains: Vec<AssociatedStaticDomainRecordV1>,
     static_case_catalogs: Vec<StaticDomainCaseCatalogRecordV1>,
@@ -4081,7 +4134,7 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V14);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V15);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -4091,7 +4144,7 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V14);
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V15);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -4124,6 +4177,7 @@ impl SemanticWorldV4 {
                     | SEMANTIC_WORLD_SCHEMA_V12
                     | SEMANTIC_WORLD_SCHEMA_V13
                     | SEMANTIC_WORLD_SCHEMA_V14
+                    | SEMANTIC_WORLD_SCHEMA_V15
             ) {
                 return Err(invalid("unsupported semantic world schema"));
             }
@@ -7693,5 +7747,50 @@ mod budget_kind_wire_tests {
                 assert!(decode(SEMANTIC_WORLD_SCHEMA_V8).is_err(), "V8 rejects V9-only {kind:?}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod constructor_initialization_fingerprint_wire_tests {
+    use super::*;
+
+    #[test]
+    fn v15_round_trips_all_bits_and_v14_widens_legacy_u64() {
+        let expected = Fingerprint128::from_u128(0x689a_1121_1193_98a9_89de_4665_f4f8_0a65);
+        let mut current_bytes = BinaryWriter::new();
+        expected.write(&mut current_bytes).expect("V15 fingerprint encodes");
+        let current_bytes = current_bytes.into_vec();
+        assert_eq!(current_bytes.len(), 16);
+
+        let mut current_allocations = AllocationBudget::new(1024);
+        let mut current_input = Decode {
+            reader: BinaryReader::new(&current_bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut current_allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V15),
+        };
+        assert_eq!(read_constructor_input_fingerprint(&mut current_input).expect("V15 fingerprint decodes"), expected);
+        assert!(!current_input.reader.has_remaining());
+
+        let legacy_value = u64::from_be_bytes(expected.0[8..].try_into().expect("fingerprint low half is eight bytes"));
+        let mut legacy_bytes = BinaryWriter::new();
+        legacy_bytes.write_u64(legacy_value);
+        let legacy_bytes = legacy_bytes.into_vec();
+        let mut legacy_allocations = AllocationBudget::new(1024);
+        let mut legacy_input = Decode {
+            reader: BinaryReader::new(&legacy_bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut legacy_allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V14),
+        };
+        assert_eq!(
+            read_constructor_input_fingerprint(&mut legacy_input).expect("V14 fingerprint decodes"),
+            Fingerprint128::from_u128(legacy_value as u128)
+        );
+        assert!(!legacy_input.reader.has_remaining());
     }
 }

@@ -176,7 +176,7 @@ async fn goto_definition_and_workspace_symbol_resolve_across_files() {
     let def_path = workspace.write("mover.telos", "class Mover {\n  move(_ x: Int, to: Int, duration: Int) -> Unit { }\n}\n");
     workspace.write(
         "main.telos",
-        "import .mover as MoverModule\nlet m = MoverModule.Mover.new();\nm.move(1, to: 2, duration: 3);\n",
+        "import .mover as MoverModule\nlet m = MoverModule.Mover();\nm.move(1, to: 2, duration: 3);\n",
     );
 
     let (server_end, mut client_end) = tokio::io::duplex(1 << 16);

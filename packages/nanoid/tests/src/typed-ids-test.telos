@@ -8,7 +8,7 @@ from testkit import Suite
 data UserTag()
 data OrderTag()
 
-let suite = Suite.new("nanoid")
+let suite = Suite("nanoid")
 suite.case("typed-ids") || {
   // Typed generation selects the result-only generic from its expected type.
   let userId: Id<UserTag> = NanoId.typed()
@@ -25,7 +25,7 @@ suite.case("typed-ids") || {
       Test.expectEqual(id.value, userId.value, "parsed value matches")
     }
     Result::Error(e) => {
-      throw Error.new("expected Ok parse, got error: \(e)")
+      throw Error("expected Ok parse, got error: \(e)")
     }
   }
 
@@ -33,7 +33,7 @@ suite.case("typed-ids") || {
   let badLength = Id<UserTag>.parse(userId.value, Alphabet.urlSafe, 10)
   match badLength {
     Result::Ok(_) => {
-      throw Error.new("expected error on length mismatch")
+      throw Error("expected error on length mismatch")
     }
     Result::Error(_) => {
       // Expected
@@ -41,8 +41,8 @@ suite.case("typed-ids") || {
   }
 
   // Invalid character parse
-  let hexAlpha = Alphabet.new("0123456789abcdef")
-  let hexGenerator = NanoIdGenerator.new(hexAlpha, 16)
+  let hexAlpha = Alphabet("0123456789abcdef")
+  let hexGenerator = NanoIdGenerator(hexAlpha, 16)
   let generated: Id<UserTag> = TypedNanoIdGenerator<UserTag>.fromGenerator(hexGenerator).generate()
   Test.expectEqual(generated.value.byteCount, 16, "configured typed generator length")
   let parsedHex: Result<Id<UserTag>, NanoIdParseError> = Id<UserTag>.parse(generated.value, hexAlpha, 16)
@@ -53,7 +53,7 @@ suite.case("typed-ids") || {
   let badChar = Id<UserTag>.parse("0123456789abcdeg", hexAlpha, 16) // 'g' not in hex
   match badChar {
     Result::Ok(_) => {
-      throw Error.new("expected error on invalid character")
+      throw Error("expected error on invalid character")
     }
     Result::Error(_) => {
       // Expected
@@ -62,11 +62,11 @@ suite.case("typed-ids") || {
 
   match badLength {
     Result::Error(NanoIdParseError::InvalidLength(_, _)) => {}
-    _ => { throw Error.new("length failure must be typed") }
+    _ => { throw Error("length failure must be typed") }
   }
   match badChar {
     Result::Error(NanoIdParseError::InvalidCharacter(_)) => {}
-    _ => { throw Error.new("alphabet failure must be typed") }
+    _ => { throw Error("alphabet failure must be typed") }
   }
 }
 

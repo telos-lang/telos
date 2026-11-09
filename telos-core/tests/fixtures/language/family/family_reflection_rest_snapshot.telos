@@ -16,6 +16,6 @@ class Adder {
 
 let methods = Adder >> #sum(...)
 System.print(methods.size)
-let bound = methods.bind(Adder.new())
+let bound = methods.bind(Adder())
 System.print(bound(1, 2))
 System.print(bound(1, 2, 3))

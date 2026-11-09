@@ -13,11 +13,11 @@ class A {
 class B is A {
   mut _slot
   init Self() {
-    super.new()
+    super()
     _slot = "B-slot"
   }
   bValue -> String = _slot
 }
-let b = B.new()
+let b = B()
 System.print(b.aValue)
 System.print(b.bValue)

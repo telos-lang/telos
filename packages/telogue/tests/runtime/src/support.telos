@@ -5,7 +5,7 @@ class Test {
   /// Raises a fixture failure when the condition is false.
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
-      throw Error.new("test failure: \(message)")
+      throw Error("test failure: \(message)")
     }
     ()
   }
@@ -13,7 +13,7 @@ class Test {
   /// Raises a fixture failure including both unequal values.
   Self.expectEqual(_ actual: Object, _ expected: Object) -> Unit {
     if actual != expected {
-      throw Error.new("test failure: expected \(expected), got \(actual)")
+      throw Error("test failure: expected \(expected), got \(actual)")
     }
     ()
   }

@@ -97,7 +97,7 @@ let result = Factory.make(value: 1)
 
 #[test]
 fn applied_type_form_lowers_to_ordinary_class_object_reference() {
-    let source = "let values = Set<Int>.new()";
+    let source = "let values = Set<Int>()";
     let (vm, program, closure) = compile_inline(source).expect("applied class-side construction should compile");
     let lowering = &program.modules[&program.entry].lowering;
     assert!(
@@ -184,8 +184,8 @@ class Box<T> {
   toString -> String = "box"
 }
 
-let integer = Box<Int>.new(1)
-let string = Box<String>.new("value")
+let integer = Box<Int>(1)
+let string = Box<String>("value")
 let rendered = "\(integer) \(string)"
 "#;
     let (vm, program, closure) = compile_inline(source).expect("interpolation source should compile");

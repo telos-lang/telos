@@ -6,10 +6,10 @@ class FieldBase {
 
 class FieldChild is FieldBase {
   _label: String = "child"
-  init Self() { super.new() }
+  init Self() { super() }
   label() -> String = _label
 }
 
-let child = FieldChild.new()
+let child = FieldChild()
 System.print(child.value())
 System.print(child.label())

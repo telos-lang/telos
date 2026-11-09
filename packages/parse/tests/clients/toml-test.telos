@@ -9,7 +9,7 @@ from parse.text import Text
 from testkit import Suite
 
 
-let suite = Suite.new("toml")
+let suite = Suite("toml")
 suite.case("toml") || {
   let ws = Text.whitespaceByte.many
 
@@ -102,36 +102,36 @@ suite.case("toml") || {
   let document = ws.then(keyValue).before(ws).before(Text.end)
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(document, TextSource.new("namespace = \"core\""))),
+    Testing.Test.show(Parse.runAll(document, TextSource("namespace = \"core\""))),
     "ok:namespace = core [0:18]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(document, TextSource.new("port = 8080"))),
+    Testing.Test.show(Parse.runAll(document, TextSource("port = 8080"))),
     "ok:port = 8080 [0:11]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(document, TextSource.new("debug = true"))),
+    Testing.Test.show(Parse.runAll(document, TextSource("debug = true"))),
     "ok:debug = true [0:12]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(document, TextSource.new("a.b.c = 1"))),
+    Testing.Test.show(Parse.runAll(document, TextSource("a.b.c = 1"))),
     "ok:a.b.c = 1 [0:9]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(document, TextSource.new("matrix = [1, 2, 3]"))),
+    Testing.Test.show(Parse.runAll(document, TextSource("matrix = [1, 2, 3]"))),
     "ok:matrix = [1, 2, 3] [0:18]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(document, TextSource.new("nested = [[1, 2], [3]]"))),
+    Testing.Test.show(Parse.runAll(document, TextSource("nested = [[1, 2], [3]]"))),
     "ok:nested = [[1, 2], [3]] [0:22]"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(document, TextSource.new("  spaced . out = 5"))),
+    Testing.Test.show(Parse.runAll(document, TextSource("  spaced . out = 5"))),
     "ok:spaced.out = 5 [2:18]"
   )
 
   // Diagnostics carry grammar contexts.
-  let bad = Testing.Test.show(Parse.runAll(document, TextSource.new("a = ")))
+  let bad = Testing.Test.show(Parse.runAll(document, TextSource("a = ")))
 
   Testing.Test.expect(bad.contains("err:"), "missing value fails")
   Testing.Test.expect(bad.contains("value"), "failure points at the value grammar")

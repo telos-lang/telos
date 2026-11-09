@@ -3,8 +3,10 @@
 //! [`Number`] is the abstract root class for numeric types in Telos, defining
 //! arithmetic operators, comparisons, conversions, and hashing.
 
+from universe.object.value import Value
+
 /// Abstract base class for numeric scalar values.
-native primitive class Number is Object {
+native primitive class Number is Value {
   /// Addition operator.
   ///
   /// @param other — The number to add.

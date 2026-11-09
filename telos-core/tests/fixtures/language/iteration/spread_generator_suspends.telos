@@ -21,9 +21,9 @@ class Receiver {
   collect(_ a: Int, _ b: Int, _ c: Int) -> Int { return a * 100 + b * 10 + c }
 }
 
-let f = Fiber.new || {
-  Receiver.new().collect(*YieldingSource.new())
-}
+let f = Fiber(|| {
+  Receiver().collect(*YieldingSource())
+})
 
 System.print(f.call())
 System.print(f.call())

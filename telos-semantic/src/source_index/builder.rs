@@ -307,6 +307,12 @@ impl TypeReferenceTargetCollector<'_> {
             }
             Statement::Trait(trait_def) => {
                 let trait_bound = self.generic_parameters(bound, &trait_def.generic_parameters);
+                for supertrait in &trait_def.supertraits {
+                    self.annotation(&supertrait.trait_type, &trait_bound);
+                    for specialization in &supertrait.associated_specializations {
+                        self.annotation(&specialization.value, &trait_bound);
+                    }
+                }
                 self.where_clause(trait_def.where_clause.as_ref(), &trait_bound);
                 for trait_member in &trait_def.members {
                     if let Some(member) = trait_member.behavior() {

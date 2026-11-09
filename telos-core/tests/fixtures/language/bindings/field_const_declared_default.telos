@@ -9,4 +9,4 @@ class Origin {
   get -> Int { return _x }
 }
 
-System.print(Origin.new(10).get)
+System.print(Origin(10).get)

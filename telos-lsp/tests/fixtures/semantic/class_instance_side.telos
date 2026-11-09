@@ -1,11 +1,11 @@
 class Widget {
   init Self() {}
-  Self.make() -> Widget = Widget.new()
+  Self.make() -> Widget = Widget()
 
   render() -> Unit {}
 }
 
 Widget./*@class_side*/make()
 
-let widget = Widget.new()
+let widget = Widget()
 widget./*@instance*/render()

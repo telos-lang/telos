@@ -3,7 +3,7 @@ from .support import Test
 from testkit import Suite
 from universe.collections.list import List
 
-let suite = Suite.new("state-access-cache")
+let suite = Suite("state-access-cache")
 
 suite.case("shared and exclusive handles") || {
   let cell = RefCell<Int>(3)

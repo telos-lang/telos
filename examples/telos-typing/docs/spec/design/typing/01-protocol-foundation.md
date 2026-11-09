@@ -32,7 +32,7 @@ creates one first-class `Protocol` descriptor and binds it to `Drawable`. It doe
 This document answers three foundation questions normatively:
 
 1. **What does the declaration create?** A distinct immutable `Protocol` descriptor whose requirements are owned reflective descriptors.
-2. **How can the same protocol be constructed without the decorator?** By calling the public validated `Protocol.new(...)` constructor with explicit owner, requirement drafts, attributes, documentation, and source metadata, then binding the returned descriptor through an ordinary module binding.
+2. **How can the same protocol be constructed without the decorator?** By calling the public validated `Protocol(...)` constructor with explicit owner, requirement drafts, attributes, documentation, and source metadata, then binding the returned descriptor through an ordinary module binding.
 3. **Which parts require compiler or VM authority?** Declaration classification, bodyless-signature parsing, lexical declaration identity, recursive declaration shells, trusted ownership attachment, metadata emission, source-range fidelity, descriptor freezing, and malformed-metadata rejection require compiler or VM authority. Ordinary reflection, filtering, lookup, display, and most validation semantics are standard-library behavior.
 
 ### 1.2 In scope
@@ -117,7 +117,7 @@ Serious options:
 2. A public direct constructor receiving immutable requirement drafts.
 3. A compiler-only constructor with no public manual equivalent.
 
-Decision: **Option 2.** `Protocol.new(...)` is the canonical low-level public API. It validates immutable drafts and returns a complete frozen descriptor. A builder may be added later as convenience, but it must lower to this constructor and may not create different semantics.
+Decision: **Option 2.** `Protocol(...)` is the canonical low-level public API. It validates immutable drafts and returns a complete frozen descriptor. A builder may be added later as convenience, but it must lower to this constructor and may not create different semantics.
 
 ## 2. Terminology
 
@@ -143,7 +143,7 @@ An immutable owned descriptor stating that a candidate must provide a compatible
 
 ### 2.6 Requirement draft
 
-An immutable ownerless input record accepted by `Protocol.new(...)`. Construction validates the draft, creates owned `ProtocolRequirement` descriptors, assigns declaration-order indexes, and freezes the result.
+An immutable ownerless input record accepted by `Protocol(...)`. Construction validates the draft, creates owned `ProtocolRequirement` descriptors, assigns declaration-order indexes, and freezes the result.
 
 ### 2.7 Parameter draft and parameter descriptor
 
@@ -210,7 +210,7 @@ Drawable.requirements.size == 2
 `Drawable` is not a class and cannot allocate values:
 
 ```telos
-Drawable.new()
+Drawable()
 // raises ProtocolInstantiationError
 ```
 
@@ -335,27 +335,27 @@ This document requires the protocol and requirement descriptors to retain type-p
 The same behavioral descriptor can be created without `@protocol`:
 
 ```telos
-const Drawable = Protocol.new(
+const Drawable = Protocol(
   name: #Drawable,
   owner: Module.current,
   typeParameters: const [],
   requirements: const [
-    ProtocolRequirementDraft.new(
+    ProtocolRequirementDraft(
       side: ProtocolRequirementSide.Instance,
       selector: Selector.method(#draw, labels: const []),
       typeParameters: const [],
       parameters: const [],
-      resultType: Some.new(Unit),
+      resultType: Some(Unit),
       attributes: const [],
       documentation: None,
       sourceLocation: None
     ),
-    ProtocolRequirementDraft.new(
+    ProtocolRequirementDraft(
       side: ProtocolRequirementSide.Instance,
       selector: Selector.method(#bounds, labels: const []),
       typeParameters: const [],
       parameters: const [],
-      resultType: Some.new(Rect),
+      resultType: Some(Rect),
       attributes: const [],
       documentation: None,
       sourceLocation: None
@@ -367,7 +367,7 @@ const Drawable = Protocol.new(
 )
 ```
 
-The ordinary `const Drawable = ...` binding is what gives the manually created descriptor a name in the current module. `Protocol.new(...)` does not mutate a module namespace and does not infer an owner from the call stack.
+The ordinary `const Drawable = ...` binding is what gives the manually created descriptor a name in the current module. `Protocol(...)` does not mutate a module namespace and does not infer an owner from the call stack.
 
 ### 3.10 Decorator and manual construction equivalence
 
@@ -397,7 +397,7 @@ They differ intentionally:
 Behavioral equivalence does not imply object identity:
 
 ```telos
-const A = Protocol.new(
+const A = Protocol(
   name: #Drawable,
   owner: Module.current,
   typeParameters: const [],
@@ -407,7 +407,7 @@ const A = Protocol.new(
   sourceLocation: None
 )
 
-const B = Protocol.new(
+const B = Protocol(
   name: #Drawable,
   owner: Module.current,
   typeParameters: const [],
@@ -619,14 +619,14 @@ follows normal dispatch on the `Parsable` descriptor and ordinarily reaches `doe
 A protocol descriptor cannot be used as an allocation origin. The runtime must reject:
 
 ```telos
-Drawable.new()
+Drawable()
 ```
 
 with `ProtocolInstantiationError` and diagnostic code `type.protocol.instantiation`.
 
 The runtime must also reject lower-level attempts to allocate an instance whose behavior/layout descriptor is a `Protocol`. This check is not ordinary type enforcement; it protects the object model from a descriptor that has no layout.
 
-Manual construction of the descriptor itself remains legal because `Protocol.new(...)` is a constructor on the ordinary standard-library class `Protocol`.
+Manual construction of the descriptor itself remains legal because `Protocol(...)` is a constructor on the ordinary standard-library class `Protocol`.
 
 ### 4.13 Structural conformance dependency
 
@@ -759,7 +759,7 @@ Decorator declaration:
 
 Manual construction:
 
-- allocates a normal `Protocol` instance through `Protocol.new(...)`;
+- allocates a normal `Protocol` instance through `Protocol(...)`;
 - validates and completes it synchronously;
 - is rooted according to ordinary object references and bindings;
 - creates no global registry entry unless user code stores it.
@@ -772,7 +772,7 @@ Display is not identity and must not be used as a cache key without the descript
 
 ### 5.10 Manual construction validation order
 
-`Protocol.new(...)` validates in this order so diagnostics are deterministic:
+`Protocol(...)` validates in this order so diagnostics are deterministic:
 
 1. owner is a module accepted by the first-version model;
 2. name is a valid non-empty declaration symbol;
@@ -864,7 +864,7 @@ class ProtocolInstantiationError is ProtocolError {}
 class ProtocolMutationError is ProtocolError {}
 class ProtocolMetadataAuthorityError is ProtocolError {}
 
-// Ownerless immutable input accepted by Protocol.new(...).
+// Ownerless immutable input accepted by Protocol(...).
 @data
 @immutable
 class ProtocolParameterDraft {
@@ -905,7 +905,7 @@ class ProtocolParameterDraft {
 
   @class
   positional(name: Symbol, type: Option<Type>) -> ProtocolParameterDraft {
-    return ProtocolParameterDraft.new(
+    return ProtocolParameterDraft(
       name: name,
       label: None,
       kind: ProtocolParameterKind.Positional,
@@ -921,9 +921,9 @@ class ProtocolParameterDraft {
     label: Symbol,
     type: Option<Type>
   ) -> ProtocolParameterDraft {
-    return ProtocolParameterDraft.new(
+    return ProtocolParameterDraft(
       name: name,
-      label: Some.new(label),
+      label: Some(label),
       kind: ProtocolParameterKind.Labeled,
       type: type,
       attributes: const [],
@@ -932,7 +932,7 @@ class ProtocolParameterDraft {
   }
 }
 
-// Ownerless immutable input accepted by Protocol.new(...).
+// Ownerless immutable input accepted by Protocol(...).
 @data
 @immutable
 class ProtocolRequirementDraft {
@@ -987,7 +987,7 @@ class ProtocolRequirementDraft {
     parameters: const List<ProtocolParameterDraft>,
     resultType: Option<Type>
   ) -> ProtocolRequirementDraft {
-    return ProtocolRequirementDraft.new(
+    return ProtocolRequirementDraft(
       side: ProtocolRequirementSide.Instance,
       selector: selector,
       typeParameters: const [],
@@ -1005,7 +1005,7 @@ class ProtocolRequirementDraft {
     parameters: const List<ProtocolParameterDraft>,
     resultType: Option<Type>
   ) -> ProtocolRequirementDraft {
-    return ProtocolRequirementDraft.new(
+    return ProtocolRequirementDraft(
       side: ProtocolRequirementSide.ClassSide,
       selector: selector,
       typeParameters: const [],
@@ -1233,7 +1233,7 @@ class ProtocolRequirement {
       return None
     }
 
-    return Some.new(_parameters.at(index))
+    return Some(_parameters.at(index))
   }
 
   equivalentTo(other: Object) -> Bool {
@@ -1351,7 +1351,7 @@ class Protocol {
     _attributes = frozenAttributes
     _documentation = documentation
     _sourceLocation = sourceLocation
-    _declarationIdentity = Some.new(declarationIdentity)
+    _declarationIdentity = Some(declarationIdentity)
     _typeParameters = ProtocolRuntime.bindProtocolTypeParameters(
       token: token,
       owner: self,
@@ -1542,7 +1542,7 @@ class ProtocolDeclarationPlan {
 class ProtocolRuntime {
   @class
   details(*items: Object) -> const Map<Symbol, Object> {
-    let result = Map.new()
+    let result = Map()
     let index = 0
 
     while index < items.size {
@@ -1567,8 +1567,8 @@ class ProtocolRuntime {
   @native
   requireConstructionAuthority(token: ProtocolConstructionToken) -> None {
     if token !== self._constructionToken {
-      throw ProtocolMetadataAuthorityError.new(
-        ProtocolDiagnostic.new(
+      throw ProtocolMetadataAuthorityError(
+        ProtocolDiagnostic(
           code: "type.protocol.metadata_authority",
           message: "trusted protocol metadata construction authority is required",
           details: self.details(),
@@ -1960,7 +1960,7 @@ class ProtocolRuntime {
     // 4. reject fields, constructors, bodies, nested declarations, and extends;
     // 5. assign a declaration identity and lexical module owner;
     // 6. return a plan without compiling requirement bodies.
-    return ProtocolDeclarationPlan.new(
+    return ProtocolDeclarationPlan(
       declarationIdentity: declaration.identity,
       name: declaration.name,
       owner: declaration.module,
@@ -1968,7 +1968,7 @@ class ProtocolRuntime {
       requirements: declaration.protocolRequirementDrafts,
       attributes: declaration.retainedAttributes,
       documentation: declaration.documentation,
-      sourceLocation: Some.new(declaration.sourceLocation)
+      sourceLocation: Some(declaration.sourceLocation)
     )
   }
 
@@ -1998,8 +1998,8 @@ class ProtocolRuntime {
     details: const Map<Symbol, Object>,
     sourceLocation: Option<SourceLocation>
   ) -> InvalidProtocolMetadataError {
-    return InvalidProtocolMetadataError.new(
-      ProtocolDiagnostic.new(
+    return InvalidProtocolMetadataError(
+      ProtocolDiagnostic(
         code: code,
         message: message,
         details: details,
@@ -2015,8 +2015,8 @@ class ProtocolRuntime {
     arguments: const List<Object>,
     sourceLocation: Option<SourceLocation>
   ) -> ProtocolInstantiationError {
-    return ProtocolInstantiationError.new(
-      ProtocolDiagnostic.new(
+    return ProtocolInstantiationError(
+      ProtocolDiagnostic(
         code: "type.protocol.instantiation",
         message: "protocol \(protocol.qualifiedName) cannot be instantiated",
         details: self.details(
@@ -2035,13 +2035,13 @@ class ProtocolRuntime {
 
 ### 6.3 Source-model notes
 
-1. `Protocol.new(...)` is intentionally a real public constructor rather than compiler pseudocode.
+1. `Protocol(...)` is intentionally a real public constructor rather than compiler pseudocode.
 2. `ProtocolRequirementDraft` and `ProtocolParameterDraft` are public because they are the safe manual-construction boundary.
 3. Owned descriptors require the module-private `_PROTOCOL_CONSTRUCTION_TOKEN`. Its `_trustedNew()` constructor and the `_constructionToken` selector are reserved native anchors; a native implementation may instead use VM-only allocation entry points or sealed metadata handles, provided user code cannot forge ownership.
 4. `ProtocolRuntime.bindProtocolTypeParameters` and `bindRequirementTypeParameters` return empty lists only as visible bootstrap-floor reference bodies before Document 03 supplies the full implementation. Their selector, ownership, ordering, and immutability contracts are already normative.
 5. `ProtocolAttribute.expand` is compiler-facing. A production compiler may implement expansion directly in Rust rather than instantiate compiler AST objects at runtime, but reflected `@protocol` metadata must still be represented by `ProtocolAttribute`.
 6. The conventional `new` interception supplies a useful diagnostic. The VM-level allocation guard remains mandatory because constructor selectors are ordinary methods and lower-level allocation paths may bypass `new`.
-7. The standard library may add convenience constructors that lower to the full `Protocol.new(...)`; it may not weaken validation or create mutable protocols.
+7. The standard library may add convenience constructors that lower to the full `Protocol(...)`; it may not weaken validation or create mutable protocols.
 
 ## 7. Compiler and AST requirements
 
@@ -2386,7 +2386,7 @@ On any validation, annotation-resolution, attribute-instantiation, metadata-allo
 
 ### 8.9 Manual construction path
 
-`Protocol.new(...)` is ordinary runtime behavior with validation assistance. It must:
+`Protocol(...)` is ordinary runtime behavior with validation assistance. It must:
 
 - allocate one descriptor;
 - validate before exposing it;
@@ -2628,7 +2628,7 @@ Messages may improve without compatibility impact. Codes, field meanings, and pr
 - Invalid attribute: primary range is the attribute.
 - Selector/parameter mismatch: primary range is the mismatching parameter; the selector is secondary when source exists.
 - Instantiation: primary range is the construction send or allocation call; the protocol declaration may be secondary.
-- Manual construction without supplied source locations: primary range is the `Protocol.new(...)` call site when caller-location reflection is available; otherwise the error carries `None` and tools render it as runtime-created metadata.
+- Manual construction without supplied source locations: primary range is the `Protocol(...)` call site when caller-location reflection is available; otherwise the error carries `None` and tools render it as runtime-created metadata.
 
 ### 10.5 Deterministic validation order
 
@@ -2867,10 +2867,10 @@ A conforming compiler retains protocol documentation, requirement documentation,
 const key = ProtocolParameterDraft.labeled(
   name: #key,
   label: #key,
-  type: Some.new(String)
+  type: Some(String)
 )
 
-const Repository = Protocol.new(
+const Repository = Protocol(
   name: #Repository,
   owner: Module.current,
   typeParameters: const [],
@@ -2878,11 +2878,11 @@ const Repository = Protocol.new(
     ProtocolRequirementDraft.instanceMethod(
       selector: Selector.method(#get, labels: const [#key]),
       parameters: const [key],
-      resultType: Some.new(Object)
+      resultType: Some(Object)
     )
   ],
   attributes: const [],
-  documentation: Some.new("A manually constructed repository protocol."),
+  documentation: Some("A manually constructed repository protocol."),
   sourceLocation: None
 )
 
@@ -2900,7 +2900,7 @@ class DeclaredPingable {
   ping() -> Unit
 }
 
-const ManualPingable = Protocol.new(
+const ManualPingable = Protocol(
   name: #ManualPingable,
   owner: Module.current,
   typeParameters: const [],
@@ -2908,7 +2908,7 @@ const ManualPingable = Protocol.new(
     ProtocolRequirementDraft.instanceMethod(
       selector: Selector.method(#ping, labels: const []),
       parameters: const [],
-      resultType: Some.new(Unit)
+      resultType: Some(Unit)
     )
   ],
   attributes: const [],
@@ -3058,7 +3058,7 @@ class Drawable {
   draw() -> Unit
 }
 
-Drawable.new()
+Drawable()
 ```
 
 Runtime error fields include:
@@ -3074,7 +3074,7 @@ argumentCount = 0
 
 ```telos
 const requirements = Drawable.requirements
-const value = Canvas.new()
+const value = Canvas()
 value.draw()
 ```
 
@@ -3197,33 +3197,33 @@ assert(Renderable.methodFor(renderSelector) == None)
 ```telos
 // protocol/manual_protocol_acceptance.telos
 
-const parameter = ProtocolParameterDraft.new(
+const parameter = ProtocolParameterDraft(
   name: #value,
-  label: Some.new(#value),
+  label: Some(#value),
   kind: ProtocolParameterKind.Labeled,
-  type: Some.new(Object),
+  type: Some(Object),
   attributes: const [],
   sourceLocation: None
 )
 
-const draft = ProtocolRequirementDraft.new(
+const draft = ProtocolRequirementDraft(
   side: ProtocolRequirementSide.Instance,
   selector: Selector.method(#accept, labels: const [#value]),
   typeParameters: const [],
   parameters: const [parameter],
-  resultType: Some.new(Bool),
+  resultType: Some(Bool),
   attributes: const [],
-  documentation: Some.new("Accepts a value."),
+  documentation: Some("Accepts a value."),
   sourceLocation: None
 )
 
-const Accepting = Protocol.new(
+const Accepting = Protocol(
   name: #Accepting,
   owner: Module.current,
   typeParameters: const [],
   requirements: const [draft],
   attributes: const [],
-  documentation: Some.new("Runtime-created protocol."),
+  documentation: Some("Runtime-created protocol."),
   sourceLocation: None
 )
 
@@ -3242,7 +3242,7 @@ assert(Accepting.sourceLocation == None)
 ```telos
 // protocol/identity.telos
 
-const EmptyA = Protocol.new(
+const EmptyA = Protocol(
   name: #Empty,
   owner: Module.current,
   typeParameters: const [],
@@ -3252,7 +3252,7 @@ const EmptyA = Protocol.new(
   sourceLocation: None
 )
 
-const EmptyB = Protocol.new(
+const EmptyB = Protocol(
   name: #Empty,
   owner: Module.current,
   typeParameters: const [],
@@ -3430,7 +3430,7 @@ Expected code: `type.protocol.invalid_attribute` at `@native`, with `tier = Nati
 @protocol
 class Empty {}
 
-Empty.new()
+Empty()
 ```
 
 Expected runtime exception:
@@ -3450,10 +3450,10 @@ argumentCount: 0
 
 const wrong = ProtocolParameterDraft.positional(
   name: #value,
-  type: Some.new(Int)
+  type: Some(Int)
 )
 
-Protocol.new(
+Protocol(
   name: #Bad,
   owner: Module.current,
   typeParameters: const [],
@@ -3461,7 +3461,7 @@ Protocol.new(
     ProtocolRequirementDraft.instanceMethod(
       selector: Selector.method(#put, labels: const [#value]),
       parameters: const [wrong],
-      resultType: Some.new(Unit)
+      resultType: Some(Unit)
     )
   ],
   attributes: const [],

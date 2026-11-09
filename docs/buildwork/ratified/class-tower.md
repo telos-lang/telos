@@ -16,7 +16,8 @@ Any                                  answers the universal protocol
 │   └── every `class` declaration, except KERNEL-VALUE
 └── Value                            identity is structure; immutable
     ├── Number (Int, Float)          kernel opaque values
-    ├── String, Symbol
+    ├── String, Symbol, Char         kernel opaque values
+    ├── Nil                          private kernel Value class (VM sentinel only)
     └── Data                         state is exactly the declared components
         ├── Tuple, Record, Pack      recognized products
         ├── Point, Rational …        product declarations
@@ -140,21 +141,29 @@ native primitive class Data is Value {
 
 ## Placement
 
-- **KERNEL-VALUE.** `Number`, `Int`, `Float`, `String` and `Symbol` stay
+- **KERNEL-VALUE.** `Number`, `Int`, `Float`, `String`, `Symbol`, and `Char` stay
   `native primitive class` but sit under `Value`. Their state is opaque, so they
-  fail DATA-MEMBERSHIP. This is the only exception to `class` meaning `Object`.
-- **TOWER-BOOL-SUM.** `Bool` is the closed two-variant value sum
-  `Bool::True | Bool::False` under `SumData`. The VM may preserve its immediate
-  boolean encoding; physical immediacy does not make it an Object or exempt it
+  fail DATA-MEMBERSHIP. `Char` is an opaque kernel `Value` comparing Unicode scalar values.
+  This is the only exception to `class` meaning `Object`.
+- **TOWER-BOOL-SUM.** `Bool` is the canonical closed two-variant value sum:
+  ```telos
+  native data Bool {
+    True
+    False
+  }
+  ```
+  under `SumData`. Inherent behavior is supplied by `impl Bool`. The VM preserves its
+  immediate boolean encoding; physical immediacy does not make it an Object or exempt it
   from ordinary sum/Data semantics.
-- **TOWER-PRIVATE-SENTINEL.** The runtime's private Nil/uninitialized sentinel
-  is not a surface value and has no semantic position under `Any`, `Object`
-  or `Value`. A VM-only nil class/tag is representation metadata, not a source
-  type, class identity or trait-conformance target.
+- **TOWER-PRIVATE-NIL-VALUE.** `Nil` is a private canonical kernel Value class under `Value`.
+  It is not exported, non-constructible, and unavailable to ordinary guest source. Raw sentinel
+  values may not escape the VM across guest-visible boundaries.
+- **EXACT-SUMS.** Generic sum runtime values retain their exact applied semantic type
+  using the canonical runtime semantic-type substrate (`RuntimeTypeRef` / `RuntimeTypeRecipe`).
 
 | Declaration | Position |
 |---|---|
-| `Number`, `Int`, `Float`, `String`, `Symbol` | `Value` |
+| `Number`, `Int`, `Float`, `String`, `Symbol`, `Char` | `Value` |
 | `Tuple`, `Record`, `Pack`, and so `Unit` | `Data` |
 | Product `data`, including descriptors and errors | `Data` |
 | Sum `data`, including `Option`, `Result` and `Ordering` | `SumData` |
@@ -162,7 +171,7 @@ native primitive class Data is Value {
 | `Function`, `Fiber`, `Future`, resource handles | `Object` |
 | `Collection` and its subclasses | `Object` |
 | `Bool` | `SumData` → `Data` → `Value` |
-| private VM Nil/uninitialized sentinel | outside the surface semantic tower |
+| `Nil` | `Value` (private canonical kernel class, not exported) |
 
 - **ANY-UNIVERSAL-SURFACE.** A routed member promised for every value is owned
   by `Any`, not by the identity-bearing `Object` stratum. Protocol syntax

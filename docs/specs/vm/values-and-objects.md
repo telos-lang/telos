@@ -2817,7 +2817,7 @@ A representation patch is incomplete until every applicable question has a delib
 
 ## Bytes construction resource boundary
 
-`Bytes.new(count)` MUST validate a non-negative host-representable index before
+`Bytes(count)` MUST validate a non-negative host-representable index before
 allocating. The VM owns a configurable, finite per-construction byte-buffer
 limit, independent of numeric-object limits. The standard limit is 64 MiB;
 embedders may adjust it. Counts above the active limit MUST fail with a

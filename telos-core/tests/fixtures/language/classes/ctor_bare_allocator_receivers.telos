@@ -4,5 +4,5 @@ class Empty {
 }
 let mut C = Empty
 let mut xs = [Empty]
-System.print(C.new().value)
-System.print(xs[0].new().value)
+System.print(C().value)
+System.print(xs[0]().value)

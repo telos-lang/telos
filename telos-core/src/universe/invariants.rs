@@ -27,13 +27,45 @@ impl Universe {
             }
         }
 
+        let any_metaclass = heap.class(c.any_class).class;
         let object_metaclass = heap.class(c.object_class).class;
+        let value_metaclass = heap.class(c.value_class).class;
+        let data_metaclass = heap.class(c.data_class).class;
+        let sum_data_metaclass = heap.class(c.sum_data_class).class;
         let behavior_metaclass = heap.class(c.behavior_class).class;
         let class_metaclass = heap.class(c.class_class).class;
         let metaclass_metaclass = heap.class(c.metaclass_class).class;
 
+        if any_metaclass == c.any_class {
+            return Err("Any.class must not equal Any itself".to_string());
+        }
         if object_metaclass == c.object_class {
             return Err("Object.class must not equal Object itself".to_string());
+        }
+        if value_metaclass == c.value_class {
+            return Err("Value.class must not equal Value itself".to_string());
+        }
+        if data_metaclass == c.data_class {
+            return Err("Data.class must not equal Data itself".to_string());
+        }
+        if sum_data_metaclass == c.sum_data_class {
+            return Err("SumData.class must not equal SumData itself".to_string());
+        }
+
+        if heap.class(c.any_class).superclass.is_some() {
+            return Err("Any.superclass should be None".to_string());
+        }
+        if heap.class(c.object_class).superclass != Some(c.any_class) {
+            return Err("Object.superclass should be Any".to_string());
+        }
+        if heap.class(c.value_class).superclass != Some(c.any_class) {
+            return Err("Value.superclass should be Any".to_string());
+        }
+        if heap.class(c.data_class).superclass != Some(c.value_class) {
+            return Err("Data.superclass should be Value".to_string());
+        }
+        if heap.class(c.sum_data_class).superclass != Some(c.data_class) {
+            return Err("SumData.superclass should be Data".to_string());
         }
         if heap.class(c.behavior_class).superclass != Some(c.object_class) {
             return Err("Behavior.superclass should be Object".to_string());
@@ -44,12 +76,21 @@ impl Universe {
         if heap.class(c.metaclass_class).superclass != Some(c.behavior_class) {
             return Err("Metaclass.superclass should be Behavior".to_string());
         }
-        if heap.class(c.object_class).superclass.is_some() {
-            return Err("Object.superclass should be None".to_string());
-        }
 
+        if heap.class(any_metaclass).class != c.metaclass_class {
+            return Err("Any.class.class should be Metaclass".to_string());
+        }
         if heap.class(object_metaclass).class != c.metaclass_class {
             return Err("Object.class.class should be Metaclass".to_string());
+        }
+        if heap.class(value_metaclass).class != c.metaclass_class {
+            return Err("Value.class.class should be Metaclass".to_string());
+        }
+        if heap.class(data_metaclass).class != c.metaclass_class {
+            return Err("Data.class.class should be Metaclass".to_string());
+        }
+        if heap.class(sum_data_metaclass).class != c.metaclass_class {
+            return Err("SumData.class.class should be Metaclass".to_string());
         }
         if heap.class(behavior_metaclass).class != c.metaclass_class {
             return Err("Behavior.class.class should be Metaclass".to_string());
@@ -66,8 +107,23 @@ impl Universe {
             return Err("Metaclass.class should be Metaclass class".to_string());
         }
 
-        if heap.class(object_metaclass).superclass != Some(c.class_class) {
-            return Err("Object.class.superclass should be Class".to_string());
+        // Metaclass superclasses:
+        // Root exception: Any.class.superclass == Class
+        if heap.class(any_metaclass).superclass != Some(c.class_class) {
+            return Err("Any.class.superclass should be Class".to_string());
+        }
+        // Parallel rule:
+        if heap.class(object_metaclass).superclass != Some(any_metaclass) {
+            return Err("Object.class.superclass should be Any.class".to_string());
+        }
+        if heap.class(value_metaclass).superclass != Some(any_metaclass) {
+            return Err("Value.class.superclass should be Any.class".to_string());
+        }
+        if heap.class(data_metaclass).superclass != Some(value_metaclass) {
+            return Err("Data.class.superclass should be Value.class".to_string());
+        }
+        if heap.class(sum_data_metaclass).superclass != Some(data_metaclass) {
+            return Err("SumData.class.superclass should be Data.class".to_string());
         }
         if heap.class(behavior_metaclass).superclass != Some(object_metaclass) {
             return Err("Behavior.class.superclass should be Object.class".to_string());
@@ -79,13 +135,31 @@ impl Universe {
             return Err("Metaclass.class.superclass should be Behavior.class".to_string());
         }
 
+        // Strata assertions (B2-STRATUM-01, B2-STRATUM-02)
+        use crate::heap::InstanceStratum;
+        if heap.class(c.any_class).stratum != InstanceStratum::Universal {
+            return Err("Any stratum should be Universal".to_string());
+        }
+        if heap.class(c.object_class).stratum != InstanceStratum::Object {
+            return Err("Object stratum should be Object".to_string());
+        }
+        if heap.class(c.value_class).stratum != InstanceStratum::Value {
+            return Err("Value stratum should be Value".to_string());
+        }
+        if heap.class(c.data_class).stratum != InstanceStratum::Value {
+            return Err("Data stratum should be Value".to_string());
+        }
+        if heap.class(c.sum_data_class).stratum != InstanceStratum::Value {
+            return Err("SumData stratum should be Value".to_string());
+        }
+
         // R-INV-0.2 — the parallel rule ([ADR-0002](../../../docs/adr/accepted/0002-metaclass-tower-parallel-rule.md))
         // holds for *every* ordinary (non-apex) core row, not just `Number`:
         // `X.class.superclass == X.superclass.class`. Includes the U11 `True`/
         // `False` rows (both resolve to `Bool class`) and the absence /
         // collection / message rows. Any newly-added row that breaks the rule
         // fails boot rather than silently mis-dispatching statics.
-        let ordinary_rows: [(&str, ClassId); 45] = [
+        let ordinary_rows: [(&str, ClassId); 44] = [
             ("Number", c.number_class),
             ("Int", c.int_class),
             ("Float", c.float_class),
@@ -108,7 +182,6 @@ impl Universe {
             ("Option", c.option_class),
             ("Some", c.some_class),
             ("None", c.none_class),
-            ("Collection", c.collection_class),
             ("List", c.list_class),
             ("Array", c.array_class),
             ("Vector", c.vector_class),

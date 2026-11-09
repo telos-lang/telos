@@ -226,6 +226,8 @@ pub enum Object {
     Data(Box<super::data::DataObject>),
     /// Reified first-class associated family capability object.
     AssociatedFamily(Box<super::associated::AssociatedFamilyObject>),
+    /// A VM-private carrier for an existential value.
+    Existential(Box<ExistentialCarrierObject>),
 }
 
 /// A bound `&` callable reference (selectors.md §3).
@@ -317,4 +319,11 @@ pub struct BoundMethodObject {
     /// Captured exact trait evidence for a trait-bound reference. Ordinary
     /// method bindings use `EMPTY` and retain their existing behavior.
     pub conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+}
+
+/// VM-private carrier for an existential value.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExistentialCarrierObject {
+    pub underlying: Value,
+    pub evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceId,
 }

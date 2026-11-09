@@ -7,4 +7,4 @@
 // diagnostic (Telos's `None`'s class has no `new()` method at all, unlike
 // Wren's `Null metaclass does not implement 'new()'` message).
 
-None.new()
+None()

@@ -15,14 +15,14 @@ impl Lexer {
         let lexer = Lexer(
             source: source,
             cursor: 0,
-            tokens: List<Token>.new(),
-            diagnostics: List<Diagnostic>.new()
+            tokens: List<Token>(),
+            diagnostics: List<Diagnostic>()
         )
 
         lexer.run()
 
         (
-            TokenBuffer.new(source, lexer.tokens),
+            TokenBuffer(source: source, tokens: lexer.tokens),
             lexer.diagnostics
         )
     }

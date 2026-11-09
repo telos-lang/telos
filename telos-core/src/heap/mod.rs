@@ -74,7 +74,7 @@ pub use bijection::BijectionObject;
 pub use block::BlockObject;
 pub use buffer::{BufferMutationError, BufferObject};
 pub use bytes::BytesObject;
-pub use class::{ClassObject, is_strict_subclass, lookup_method_in_hierarchy, lookup_method_with_definer};
+pub use class::{ClassObject, InstanceStratum, is_strict_subclass, lookup_method_in_hierarchy, lookup_method_with_definer};
 pub use closure::ClosureObject;
 pub use data::DataObject;
 pub use fiber::{FiberConsumer, FiberConsumerMode, FiberObject, FiberStatus};
@@ -84,7 +84,7 @@ pub use list::{ListCapacityError, ListObject, MAX_LIST_CAPACITY, MAX_LIST_CAPACI
 pub use map::MapObject;
 pub use module::{MAIN_MODULE_NAME, MAX_GLOBALS, ModuleId, ModuleKind, ModuleObject, RuntimeExportRef};
 pub use mutable_bag::MutableBagObject;
-pub use object::{BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDispatchEntry, FamilyObject, FamilySpec, MethodFamilyObject, Object};
+pub use object::{BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDispatchEntry, ExistentialCarrierObject, FamilyObject, FamilySpec, MethodFamilyObject, Object};
 pub use ordered_set::OrderedSetObject;
 pub use pack::{PackObject, PackStorage};
 pub use pack_builder::{ArgumentPackBuilderObject, PackBuilderError};
@@ -470,7 +470,17 @@ impl Heap {
 
     /// Allocates a fresh [`Object::AdtCase`] and returns its [`ObjRef`].
     pub fn alloc_adt_case(&mut self, variant: crate::adt::RuntimeVariantId, storage: crate::product::ProductStorage) -> ObjRef {
-        self.insert(Object::AdtCase(Box::new(AdtCaseObject::new(variant, storage))))
+        self.alloc_adt_case_with_specialization(variant, storage, None)
+    }
+
+    /// Allocates a fresh [`Object::AdtCase`] with an optional specialization and returns its [`ObjRef`].
+    pub fn alloc_adt_case_with_specialization(
+        &mut self,
+        variant: crate::adt::RuntimeVariantId,
+        storage: crate::product::ProductStorage,
+        specialization: Option<crate::adt::RuntimeSumSpecializationId>,
+    ) -> ObjRef {
+        self.insert(Object::AdtCase(Box::new(AdtCaseObject::new_with_specialization(variant, storage, specialization))))
     }
 
     /// Allocates a fresh [`Object::AssociatedFamily`] and returns its [`ObjRef`].
@@ -577,6 +587,7 @@ impl Heap {
             Some(Object::AdtCase(_)) => "AdtCase",
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",
             Some(Object::Data(_)) => "Data",
+            Some(Object::Existential(_)) => "Existential",
             None => "<stale>",
         }
     }

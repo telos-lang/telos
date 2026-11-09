@@ -168,80 +168,80 @@ class Probe {
 #[test]
 fn iterator_adapter_fixture_reduces_item_projections_and_chain_equality() {
     let source = r##"
-trait Iterator {
+trait Iter {
   type Item
   next -> Option<Self::Item>
-  flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIterator<Self, S> where S |= Iterable { FlatMapIterator(self, f) }
-  flatten -> FlattenIterator<Self> where Self::Item |= Iterable { FlattenIterator(self) }
-  chain<J>(_ other: J) -> ChainIterator<Self, J> where J |= Iterator, <J as Iterator>::Item == Self::Item { ChainIterator(self, other) }
-  zip<J>(_ other: J) -> StrictZipIterator<Self, J> where J |= Iterator { StrictZipIterator(self, other) }
+  flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIter<Self, S> where S |= Iterate { FlatMapIter(self, f) }
+  flatten -> FlattenIter<Self> where Self::Item |= Iterate { FlattenIter(self) }
+  chain<J>(_ other: J) -> ChainIter<Self, J> where J |= Iter, <J as Iter>::Item == Self::Item { ChainIter(self, other) }
+  zip<J>(_ other: J) -> StrictZipIter<Self, J> where J |= Iter { StrictZipIter(self, other) }
 }
-trait Iterable {
+trait Iterate {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
-  indexed -> IndexedIterator<Self::Iterator> where Self::Iterator |= Iterator { IndexedIterator(self.iterator) }
+  type Cursor
+  iter -> Self::Cursor
+  indexed -> IndexedIter<Self::Cursor> where Self::Cursor |= Iter { IndexedIter(self.iter) }
 }
 class NumberValue {}
 class TextValue {}
-class IntIterator { init Self() {} }
-impl Iterator for IntIterator { type Item = NumberValue
+class IntIter { init Self() {} }
+impl Iter for IntIter { type Item = NumberValue
   next -> Option<NumberValue> { None }
 }
-class OtherIntIterator { init Self() {} }
-impl Iterator for OtherIntIterator { type Item = NumberValue
+class OtherIntIter { init Self() {} }
+impl Iter for OtherIntIter { type Item = NumberValue
   next -> Option<NumberValue> { None }
 }
-class TextIterator { init Self() {} }
-impl Iterator for TextIterator { type Item = TextValue
+class TextIter { init Self() {} }
+impl Iter for TextIter { type Item = TextValue
   next -> Option<TextValue> { None }
 }
 class TextValues { init Self() {} }
-impl Iterable for TextValues { type Item = TextValue
-  type Iterator = TextIterator
-  iterator -> TextIterator { TextIterator() }
+impl Iterate for TextValues { type Item = TextValue
+  type Cursor = TextIter
+  iter -> TextIter { TextIter() }
 }
-class FlatMapIterator<I, S> {
-  init Self(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> S) where I |= Iterator, S |= Iterable {}
-  next -> Option<<S as Iterable>::Item> { None }
+class FlatMapIter<I, S> {
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> S) where I |= Iter, S |= Iterate {}
+  next -> Option<<S as Iterate>::Item> { None }
 }
-impl<I, S> Iterator for FlatMapIterator<I, S> where I |= Iterator, S |= Iterable {
-  type Item = <S as Iterable>::Item
+impl<I, S> Iter for FlatMapIter<I, S> where I |= Iter, S |= Iterate {
+  type Item = <S as Iterate>::Item
 }
-class FlattenIterator<I> {
-  init Self(_ upstream: I) where I |= Iterator, <I as Iterator>::Item |= Iterable {}
-  next -> Option<< <I as Iterator>::Item as Iterable>::Item> { None }
+class FlattenIter<I> {
+  init Self(_ upstream: I) where I |= Iter, <I as Iter>::Item |= Iterate {}
+  next -> Option<< <I as Iter>::Item as Iterate>::Item> { None }
 }
-impl<I> Iterator for FlattenIterator<I> where I |= Iterator, <I as Iterator>::Item |= Iterable {
-  type Item = < <I as Iterator>::Item as Iterable>::Item
+impl<I> Iter for FlattenIter<I> where I |= Iter, <I as Iter>::Item |= Iterate {
+  type Item = < <I as Iter>::Item as Iterate>::Item
 }
-class ChainIterator<I, J> {
-  init Self(_ first: I, _ second: J) where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {}
-  next -> Option<<I as Iterator>::Item> { None }
+class ChainIter<I, J> {
+  init Self(_ first: I, _ second: J) where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item {}
+  next -> Option<<I as Iter>::Item> { None }
 }
-impl<I, J> Iterator for ChainIterator<I, J> where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {
-  type Item = <I as Iterator>::Item
+impl<I, J> Iter for ChainIter<I, J> where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item {
+  type Item = <I as Iter>::Item
 }
-class StrictZipIterator<I, J> {
-  init Self(_ left: I, _ right: J) where I |= Iterator, J |= Iterator {}
-  next -> Option<(<I as Iterator>::Item, <J as Iterator>::Item)> { None }
+class StrictZipIter<I, J> {
+  init Self(_ left: I, _ right: J) where I |= Iter, J |= Iter {}
+  next -> Option<(<I as Iter>::Item, <J as Iter>::Item)> { None }
 }
-impl<I, J> Iterator for StrictZipIterator<I, J> where I |= Iterator, J |= Iterator {
-  type Item = (<I as Iterator>::Item, <J as Iterator>::Item)
+impl<I, J> Iter for StrictZipIter<I, J> where I |= Iter, J |= Iter {
+  type Item = (<I as Iter>::Item, <J as Iter>::Item)
 }
-class IndexedIterator<I> {
-  init Self(_ upstream: I) where I |= Iterator {}
-  next -> Option<(Int, <I as Iterator>::Item)> { None }
+class IndexedIter<I> {
+  init Self(_ upstream: I) where I |= Iter {}
+  next -> Option<(Int, <I as Iter>::Item)> { None }
 }
-impl<I> Iterator for IndexedIterator<I> where I |= Iterator {
-  type Item = (Int, <I as Iterator>::Item)
+impl<I> Iter for IndexedIter<I> where I |= Iter {
+  type Item = (Int, <I as Iter>::Item)
 }
 class Probe {
-  flat(_ source: FlatMapIterator<IntIterator, TextValues>) -> Option<<TextValues as Iterable>::Item> { source.next }
-  flattened(_ source: FlattenIterator<IntIterator>) -> Option<< <IntIterator as Iterator>::Item as Iterable>::Item> { source.next }
-  zipped(_ source: StrictZipIterator<IntIterator, TextIterator>) -> Option<(<IntIterator as Iterator>::Item, <TextIterator as Iterator>::Item)> { source.next }
-  indexed(_ source: IndexedIterator<IntIterator>) -> Option<(Int, <IntIterator as Iterator>::Item)> { source.next }
-  chained(_ left: IntIterator, _ right: OtherIntIterator) -> ChainIterator<IntIterator, OtherIntIterator> { left.chain(right) }
+  flat(_ source: FlatMapIter<IntIter, TextValues>) -> Option<<TextValues as Iterate>::Item> { source.next }
+  flattened(_ source: FlattenIter<IntIter>) -> Option<< <IntIter as Iter>::Item as Iterate>::Item> { source.next }
+  zipped(_ source: StrictZipIter<IntIter, TextIter>) -> Option<(<IntIter as Iter>::Item, <TextIter as Iter>::Item)> { source.next }
+  indexed(_ source: IndexedIter<IntIter>) -> Option<(Int, <IntIter as Iter>::Item)> { source.next }
+  chained(_ left: IntIter, _ right: OtherIntIter) -> ChainIter<IntIter, OtherIntIter> { left.chain(right) }
 }
 "##;
     let fixture = Fixture::new(source);
@@ -276,7 +276,7 @@ class Probe {
     assert_eq!(option_payload(return_type("flat")), fixture.ty("TextValue"));
 
     // `NumberValue` is not Iterable, so only the inner projection reduces.
-    assert_projection(option_payload(return_type("flattened")), fixture.ty("NumberValue"), "Iterable");
+    assert_projection(option_payload(return_type("flattened")), fixture.ty("NumberValue"), "Iterate");
 
     let zipped_item = option_payload(return_type("zipped"));
     let TypeData::Tuple(zipped) = fixture.analysis.snapshot.store.get(zipped_item) else {
@@ -297,32 +297,32 @@ class Probe {
     let TypeData::Applied { origin, arguments } = fixture.analysis.snapshot.store.get(return_type("chained")) else {
         panic!("equal Item types must satisfy the chain contract");
     };
-    assert_eq!(*origin, fixture.ty("ChainIterator"));
-    assert_eq!(arguments[0].as_type_id(), Some(fixture.ty("IntIterator")));
-    assert_eq!(arguments[1].as_type_id(), Some(fixture.ty("OtherIntIterator")));
+    assert_eq!(*origin, fixture.ty("ChainIter"));
+    assert_eq!(arguments[0].as_type_id(), Some(fixture.ty("IntIter")));
+    assert_eq!(arguments[1].as_type_id(), Some(fixture.ty("OtherIntIter")));
 
     let invalid = Fixture::new_allowing_internal_incidents(
         r#"
-trait Iterator {
+trait Iter {
   type Item
   next -> Option<Self::Item>
-  chain<J>(_ other: J) -> ChainIterator<Self, J> where J |= Iterator, <J as Iterator>::Item == Self::Item { ChainIterator(self, other) }
+  chain<J>(_ other: J) -> ChainIter<Self, J> where J |= Iter, <J as Iter>::Item == Self::Item { ChainIter(self, other) }
 }
 class NumberValue {}
 class TextValue {}
 class Left { init Self() {} }
-impl Iterator for Left { type Item = NumberValue
+impl Iter for Left { type Item = NumberValue
   next -> Option<NumberValue> { None }
 }
 class Right { init Self() {} }
-impl Iterator for Right { type Item = TextValue
+impl Iter for Right { type Item = TextValue
   next -> Option<TextValue> { None }
 }
-class ChainIterator<I, J> {
-  init Self(_ first: I, _ second: J) where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item {}
+class ChainIter<I, J> {
+  init Self(_ first: I, _ second: J) where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item {}
 }
 class Probe {
-  invalid(_ left: Left, _ right: Right) -> ChainIterator<Left, Right> { left.chain(right) }
+  invalid(_ left: Left, _ right: Right) -> ChainIter<Left, Right> { left.chain(right) }
 }
 "#,
     );

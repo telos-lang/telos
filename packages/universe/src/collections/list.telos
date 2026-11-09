@@ -3,7 +3,7 @@
 //! [`List<T>`] provides a dynamically resizable array of elements with
 //! constant-time indexing and amortized constant-time append operations.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.errors.argument import ArgumentError, IndexError, SliceError
 from universe.text.builder import StringBuilder
 
@@ -12,7 +12,7 @@ from universe.text.builder import StringBuilder
 /// Elements are stored sequentially and accessed by zero-based integer index.
 ///
 /// @typeparam T — Element type contained in this list.
-native class List<T> is Collection {
+native class List<T> is Object {
 
   native Self.call() -> List<T>
 
@@ -45,7 +45,7 @@ native class List<T> is Collection {
   }
 
   /// Returns a fresh iterator over the list's current elements.
-  iterator -> ListIterator<T> = ListIterator(self)
+  iter -> ListIter<T> = ListIter(self)
 
   at(_ i: Int) -> T {
     return self.rawAt(i)
@@ -309,14 +309,14 @@ native class List<T> is Collection {
 
   toList -> List<T> = self
 
-  toSet -> Set<Dynamic> = self.iterator.toSet
+  toSet -> Set<Dynamic> = self.iter.toSet
 
-  toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> = self.iterator.toMap
+  toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> = self.iter.toMap
 
-  toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> = self.iterator.toMap(merging: block)
+  toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> = self.iter.toMap(merging: block)
 }
 
-class ListIterator<T> {
+class ListIter<T> {
   mut _values: List<T>
   mut _index: Int
 
@@ -333,18 +333,16 @@ class ListIterator<T> {
     }
     None
   }
-
-  iterator -> Self = self
 }
 
-impl<T> CanonicalIterator for ListIterator<T> {
+impl<T> CanonicalIter for ListIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterable for List<T> {
+impl<T> CanonicalIterate for List<T> {
   type Item = T
-  type Iterator = ListIterator<T>
-  iterator -> ListIterator<T> = ListIterator(self)
+  type Cursor = ListIter<T>
+  iter -> ListIter<T> = ListIter(self)
 }
 
 export List

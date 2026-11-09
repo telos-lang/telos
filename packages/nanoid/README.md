@@ -32,10 +32,10 @@ let shortId = NanoId.generate(12)
 from nanoid import Alphabet, NanoIdGenerator
 
 // Define a validated custom alphabet (printable ASCII 0x21..0x7E, unique symbols)
-let hexAlphabet = Alphabet.new("0123456789abcdef")
+let hexAlphabet = Alphabet("0123456789abcdef")
 
 // Construct a reusable generator to amortize configuration
-let hexGen = NanoIdGenerator.new(hexAlphabet, 16)
+let hexGen = NanoIdGenerator(hexAlphabet, 16)
 
 let token = hexGen.generate()
 ```
@@ -53,7 +53,7 @@ let userId: Id<UserTag> = NanoId.typed<UserTag>()
 let orderId: Id<OrderTag> = NanoId.typed<OrderTag>()
 
 // userId cannot be passed where Id<OrderTag> is expected
-let generator = NanoIdGenerator.new(Alphabet.new("0123456789abcdef"), 16)
+let generator = NanoIdGenerator(Alphabet("0123456789abcdef"), 16)
 let hexId: Id<UserTag> = TypedNanoIdGenerator<UserTag>.fromGenerator(generator).generate()
 let checked: Result<Id<UserTag>, NanoIdParseError> =
   Id<UserTag>.parse(hexId.value, generator.alphabet, generator.size)

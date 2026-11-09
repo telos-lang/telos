@@ -7,7 +7,7 @@ from parse.text import Text
 from testkit import Suite
 
 
-let suite = Suite.new("dsl")
+let suite = Suite("dsl")
 suite.case("dsl") || {
   let ws = Text.whitespaceByte.many
 
@@ -75,41 +75,41 @@ suite.case("dsl") || {
   let line = ws.then(command).before(ws).before(Text.end)
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(line, TextSource.new("run worker"))),
+    Testing.Test.show(Parse.runAll(line, TextSource("run worker"))),
     "ok:run:worker"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(line, TextSource.new("  run worker  "))),
+    Testing.Test.show(Parse.runAll(line, TextSource("  run worker  "))),
     "ok:run:worker"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(line, TextSource.new("set limit = 42"))),
+    Testing.Test.show(Parse.runAll(line, TextSource("set limit = 42"))),
     "ok:set:42"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(line, TextSource.new("quit"))),
+    Testing.Test.show(Parse.runAll(line, TextSource("quit"))),
     "ok:quit:0"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.runAll(line, TextSource.new("quit 3"))),
+    Testing.Test.show(Parse.runAll(line, TextSource("quit 3"))),
     "ok:quit:3"
   )
 
   // Unknown commands produce merged, contextual diagnostics.
-  let unknown = Testing.Test.show(Parse.runAll(line, TextSource.new("frobnicate")))
+  let unknown = Testing.Test.show(Parse.runAll(line, TextSource("frobnicate")))
 
   Testing.Test.expect(unknown.contains("err:"), "unknown command fails")
   Testing.Test.expect(unknown.contains("while parsing:"), "failure carries the command context")
   Testing.Test.expect(unknown.contains("command"), "context names the grammar")
 
   // 'run' with a missing target fails after consuming the keyword.
-  let broken = Testing.Test.show(Parse.runAll(line, TextSource.new("run")))
+  let broken = Testing.Test.show(Parse.runAll(line, TextSource("run")))
 
   Testing.Test.expect(broken.contains("err:"), "run without target fails")
 
   // Keywords do not match prefixes of longer identifiers.
   Testing.Test.expect(
-    Testing.Test.show(Parse.runAll(line, TextSource.new("runrunner"))).contains("err:"),
+    Testing.Test.show(Parse.runAll(line, TextSource("runrunner"))).contains("err:"),
     "keyword does not match an identifier prefix"
   )
 

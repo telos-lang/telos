@@ -18,7 +18,11 @@ pub fn universe_declaration(key: UniverseKey) -> DeclarationId {
 /// Canonical declaration IDs for core types and forms.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CoreDeclarationIds {
+    pub any: DeclarationId,
     pub object: DeclarationId,
+    pub value: DeclarationId,
+    pub data: DeclarationId,
+    pub sum_data: DeclarationId,
     pub bool_: DeclarationId,
     pub int: DeclarationId,
     pub float: DeclarationId,
@@ -52,7 +56,11 @@ pub struct CoreDeclarationIds {
 impl Default for CoreDeclarationIds {
     fn default() -> Self {
         Self {
+            any: universe_declaration(UniverseKey::Any),
             object: universe_declaration(UniverseKey::Object),
+            value: universe_declaration(UniverseKey::Value),
+            data: universe_declaration(UniverseKey::Data),
+            sum_data: universe_declaration(UniverseKey::SumData),
             bool_: universe_declaration(UniverseKey::Bool),
             int: universe_declaration(UniverseKey::Int),
             float: universe_declaration(UniverseKey::Float),
@@ -86,8 +94,24 @@ impl Default for CoreDeclarationIds {
 }
 
 impl CoreDeclarationIds {
+    pub fn is_any(&self, declaration: &DeclarationId) -> bool {
+        declaration == &self.any
+    }
+
     pub fn is_object(&self, declaration: &DeclarationId) -> bool {
         declaration == &self.object
+    }
+
+    pub fn is_value(&self, declaration: &DeclarationId) -> bool {
+        declaration == &self.value
+    }
+
+    pub fn is_data(&self, declaration: &DeclarationId) -> bool {
+        declaration == &self.data
+    }
+
+    pub fn is_sum_data(&self, declaration: &DeclarationId) -> bool {
+        declaration == &self.sum_data
     }
 
     pub fn is_callable_supertype(&self, declaration: &DeclarationId) -> bool {
@@ -106,8 +130,12 @@ impl CoreDeclarationIds {
         declaration == &self.ordering
     }
 
+    pub fn is_bool(&self, declaration: &DeclarationId) -> bool {
+        declaration == &self.bool_
+    }
+
     pub fn is_core_adt(&self, declaration: &DeclarationId) -> bool {
-        self.is_option(declaration) || self.is_result(declaration) || self.is_ordering(declaration)
+        self.is_option(declaration) || self.is_result(declaration) || self.is_ordering(declaration) || self.is_bool(declaration)
     }
 }
 

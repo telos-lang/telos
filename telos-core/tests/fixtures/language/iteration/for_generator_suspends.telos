@@ -7,9 +7,9 @@
 // taken path) composes with fiber suspension instead of yielding across a
 // native frame.
 
-let f = Fiber.new || {
+let f = Fiber(|| {
   for x in [1, 2, 3] { Fiber.yield(x) }
-}
+})
 System.print(f.call())
 System.print(f.call())
 System.print(f.call())

@@ -17,7 +17,7 @@ Construction initializes exactly the supplied elements in their input order
 and fails if it cannot produce a valid Array. `size` is constant for the
 lifetime of the value. Indexed access
 is bounds checked; assignment changes only the selected element. Iteration is
-in increasing index order and conforms to the canonical `Iterable<T>` laws.
+in increasing index order and conforms to the canonical `Iterate<T>` laws.
 
 Equality is structural and order-sensitive. Since Array is mutable, mutation
 may change its equality result; it cannot be used as a Map key or Set member

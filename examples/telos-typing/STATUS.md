@@ -12,7 +12,7 @@
 - Class-side requirements are metadata about candidate class objects; they are not methods on the protocol descriptor.
 - Protocol conformance is structurally interpreted later, while protocol identity remains declaration-object identity.
 - Selector identity remains the normal selector, including labels and positional structure; types never become dispatch keys.
-- A public validated `Protocol.new(...)` constructor is the canonical manual-construction API.
+- A public validated `Protocol(...)` constructor is the canonical manual-construction API.
 - Manual construction requires an explicit module owner and creates a fresh identity without automatic namespace binding.
 - Decorator declarations use trusted recursive shells, exact compiler source metadata, and automatic lexical binding.
 - Requirements and parameters are immutable owned descriptors with owner-plus-index identity.

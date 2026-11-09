@@ -3,8 +3,10 @@
 //! [`Symbol`] represents interned, immutable identifier values with fast equality
 //! comparisons and hashing.
 
+from universe.object.value import Value
+
 /// First-class interned symbol scalar value.
-native primitive class Symbol is Object {
+native primitive class Symbol is Value {
   /// String representation of this symbol.
   native toString -> String
 

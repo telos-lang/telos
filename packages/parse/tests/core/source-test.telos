@@ -24,9 +24,9 @@ data SelectedToken {
   Word(_ text: String)
 }
 
-let suite = Suite.new("source")
+let suite = Suite("source")
 suite.case("source") || {
-  let source = TextSource.new("hi")
+  let source = TextSource("hi")
 
   Testing.Test.expect(source.size == 2, "TextSource counts bytes")
   Testing.Test.expect(source.at(0) == 104, "TextSource.at reads bytes")
@@ -37,7 +37,7 @@ suite.case("source") || {
   Testing.Test.expect(position.first == 1, "lineColAt line")
   Testing.Test.expect(position.second == 2, "lineColAt column")
 
-  let multiline = TextSource.new("ab\ncd")
+  let multiline = TextSource("ab\ncd")
 
   let secondLine = multiline.lineColAt(4)
 
@@ -45,7 +45,7 @@ suite.case("source") || {
   Testing.Test.expect(secondLine.second == 2, "lineColAt column after line break")
 
   // Cursor utilities.
-  let cursor = Cursor.new(source, 1)
+  let cursor = Cursor(source, 1)
 
   Testing.Test.expect(cursor.offset == 1, "cursor offset")
   Testing.Test.expect(cursor.advance.offset == 2, "cursor advance")
@@ -56,12 +56,12 @@ suite.case("source") || {
   Testing.Test.expect(cursor.current == Some(105), "cursor current reads the byte")
 
   // ListSource over a token stream.
-  let tokens = List<Token>.new()
+  let tokens = List<Token>()
   tokens.append(Token::Integer(3))
   tokens.append(Token::Comma)
   tokens.append(Token::Word("four"))
 
-  let tokenSource = ListSource<Token>.new(tokens)
+  let tokenSource = ListSource<Token>(tokens)
 
   // The caller's list may mutate afterwards; the source is a snapshot.
   tokens.append(Token::Integer(99))
@@ -69,32 +69,32 @@ suite.case("source") || {
   tokens.remove(at: 3)
   Testing.Test.expect(tokenSource.size == 3, "ListSource snapshots its backing list")
 
-  let tokenCursor = Cursor.new(tokenSource, 0)
+  let tokenCursor = Cursor(tokenSource, 0)
   let expectedCurrent: Option<Token> = Option<Token>::Some(Token::Integer(3))
   let expectedNext: Option<Token> = Option<Token>::Some(Token::Comma)
   match tokenCursor.current {
     Option::Some(Token::Integer(value)) => {
       Testing.Test.expect(value == 3, "cursor current reads snapshot token")
     }
-    _ => { throw Error.new("cursor current should be the snapshot integer") }
+    _ => { throw Error("cursor current should be the snapshot integer") }
   }
   match tokenCursor.advance.current {
     Option::Some(Token::Comma) => {
       ()
     }
-    _ => { throw Error.new("cursor advance should read the next snapshot token") }
+    _ => { throw Error("cursor advance should read the next snapshot token") }
   }
   match expectedCurrent {
     Option::Some(Token::Integer(value)) => {
       Testing.Test.expect(value == 3, "qualified expected cursor token is an integer")
     }
-    _ => { throw Error.new("qualified expected cursor token should be present") }
+    _ => { throw Error("qualified expected cursor token should be present") }
   }
   match expectedNext {
     Option::Some(Token::Comma) => {
       ()
     }
-    _ => { throw Error.new("qualified expected next token should be a comma") }
+    _ => { throw Error("qualified expected next token should be a comma") }
   }
 
   let integerToken = ListSource<Token>.select("integer") |token| {
@@ -152,17 +152,17 @@ suite.case("source") || {
     RunResult::Ok(SelectedToken::Integer(value)) => {
       Testing.Test.expect(value == 3, "integer choice preserves typed payload")
     }
-    _ => { throw Error.new("wordOrInteger should select an integer payload") }
+    _ => { throw Error("wordOrInteger should select an integer payload") }
   }
 
-  let wordTokens = List<Token>.new()
+  let wordTokens = List<Token>()
   wordTokens.append(Token::Word("four"))
-  let wordSource = ListSource<Token>.new(wordTokens)
+  let wordSource = ListSource<Token>(wordTokens)
   match Parse.run(wordOrInteger, wordSource) {
     RunResult::Ok(SelectedToken::Word(text)) => {
       Testing.Test.expect(text == "four", "word choice preserves typed payload")
     }
-    _ => { throw Error.new("wordOrInteger should select a word payload") }
+    _ => { throw Error("wordOrInteger should select a word payload") }
   }
 
   Testing.Test.expectEqual(

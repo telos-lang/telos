@@ -8,5 +8,5 @@
 
 System.print(#move)
 System.print(#move == #move)
-System.print(#move == Symbol.new("move"))
+System.print(#move == Symbol("move"))
 System.print(#move == #size)

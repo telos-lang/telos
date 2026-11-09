@@ -4,8 +4,8 @@ class Base {
 }
 class Derived is Base {
   mut _value
-  init Self(_ value) { super.new(); _value = value }
+  init Self(_ value) { super(); _value = value }
   value -> Int = _value
 }
-System.print(Derived.new().value) // None
-System.print(Derived.new(5).value) // 5
+System.print(Derived().value) // None
+System.print(Derived(5).value) // 5

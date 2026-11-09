@@ -4,14 +4,14 @@
 
 from .substring import (
   Split,
-  SplitIterator,
+  SplitIter,
   SplitWhitespace,
-  SplitWhitespaceIterator
+  SplitWhitespaceIter
 )
 
 export (
   Split,
-  SplitIterator,
+  SplitIter,
   SplitWhitespace,
-  SplitWhitespaceIterator
+  SplitWhitespaceIter
 )

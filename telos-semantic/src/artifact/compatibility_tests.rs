@@ -32,7 +32,7 @@ use telos_compiler_artifact::semantic::world::{
     CallableDefinitionBodyProvenanceV1, CallableDefinitionOriginV1, CallableDefinitionRecordV1, CallableDiagnosticSeverityV1, CallableEvidenceDiagnosticV1,
     CallableExpressionRowV1, CallableExpressionStatusV1, CallableFlowGraphV1, CallableFlowStateSummaryV1, CallableGeneratedBindingReasonV1,
     CallableInitializationStateV1, CallableSignatureRecordV1, CanonicalCheckedStaticApplicationV1, CanonicalStaticProgramV1, ConditionalInherentMemberV1,
-    ConditionalInherentSetV1, ConformanceHeadRecordV1, ConformanceTargetV1, ConstructorInitializationRecordV1, DeclarationSurfaceRecordV1,
+    ConditionalInherentSetV1, ConformanceHeadRecordV1, ConformanceTargetV1, ConstructorInitializationRecordV2, DeclarationSurfaceRecordV1,
     DispatchCallableFactV1, EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, ExactSelectorV1, FieldSignatureV1,
     ImplementationKindV1, InherentImplDomainV1, InherentImplTargetV1, ModuleExecutionAuthorityV1, ModuleStaticBindingIndexV1, ModuleStaticBindingPhaseV1,
     ModuleStaticBindingRecordV1, ModuleStaticBindingVisibleNameV1, NativeLifecycleSpecV1, RaisesSpecV1, ReturnContractValidationV1, ReturnFlowV1,
@@ -1371,11 +1371,11 @@ fn p7_constructor_initialization_reconstructs_as_snapshot_authority_without_read
         .semantic_world
         .callable_signatures
         .sort_by(|left, right| left.callable.cmp(&right.callable));
-    image.semantic_world.constructor_initializations.push(ConstructorInitializationRecordV1 {
+    image.semantic_world.constructor_initializations.push(ConstructorInitializationRecordV2 {
         factory,
         initializer,
         origin: 1,
-        field_input_fingerprint: 0xA11CE,
+        field_input_fingerprint: Fingerprint128::from_u128(0x689a_1121_1193_98a9_89de_4665_f4f8_0a65),
         default_fields: vec![],
         parameter_fields: vec![],
     });
@@ -1388,6 +1388,12 @@ fn p7_constructor_initialization_reconstructs_as_snapshot_authority_without_read
     let imported = import_compiler_image(payload, &limits, &mut import_budget).expect("reconstruct P7 constructor authority");
 
     assert_eq!(imported.constructor_initialization_authority.len(), 1);
+    let (_, constructor) = imported.constructor_initialization_authority.iter().next().expect("imported constructor authority");
+    assert_eq!(
+        constructor.field_input_fingerprint.fingerprint().as_u128(),
+        0x689a_1121_1193_98a9_89de_4665_f4f8_0a65,
+        "constructor input fingerprint retains all 128 bits through artifact import"
+    );
     assert_eq!(
         imported.query_products.len(),
         0,

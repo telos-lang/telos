@@ -38,8 +38,8 @@ pub struct TypingBuiltins {
     pub bound_type: DeclarationId,
     /// `universe.typing.type.SubtypeOf`.
     pub subtype_of: DeclarationId,
-    /// `universe.typing.type.Testable`.
-    pub testable: DeclarationId,
+    /// `universe.typing.type.TestOf`.
+    pub test_of: DeclarationId,
     /// `universe.typing.type.Meta`.
     pub meta: DeclarationId,
     /// `universe.typing.boundary.Boundary`.
@@ -71,8 +71,8 @@ pub enum TypingBuiltin {
     BoundType,
     /// `SubtypeOf<B>`.
     SubtypeOf,
-    /// `Testable<B>`.
-    Testable,
+    /// `TestOf<B>`.
+    TestOf,
     /// `Meta<C>`.
     Meta,
     /// `Boundary`.
@@ -102,9 +102,16 @@ fn typing_module(leaf: &str) -> ModuleId {
 impl TypingBuiltins {
     /// Builds the table from the canonical Universe declaration catalog; fails if any is missing.
     pub fn from_catalog(catalog: &UniverseSourceDeclarationCatalog) -> Result<Self, TypingBuiltinsError> {
+        Self::from_declaration_lookup(|module, name| catalog.contains_declaration(module, name))
+    }
+
+    fn from_declaration_lookup<F>(contains: F) -> Result<Self, TypingBuiltinsError>
+    where
+        F: Fn(&ModuleId, &str) -> bool,
+    {
         let find = |leaf: &'static str, name: &'static str| -> Result<DeclarationId, TypingBuiltinsError> {
             let module = typing_module(leaf);
-            if catalog.contains_declaration(&module, name) {
+            if contains(&module, name) {
                 Ok(DeclarationId::new(module, name.into()))
             } else {
                 Err(TypingBuiltinsError::Missing {
@@ -124,11 +131,38 @@ impl TypingBuiltins {
             binder_mode: find("domain", "BinderMode")?,
             bound_type: find("domain", "BoundType")?,
             subtype_of: find("types", "SubtypeOf")?,
-            testable: find("types", "Testable")?,
+            test_of: find("types", "TestOf")?,
             meta: find("types", "Meta")?,
             boundary: find("boundary", "Boundary")?,
             dynamic: find("boundary", "Dynamic")?,
         })
+    }
+
+    fn from_snapshot(snapshot: &crate::snapshot::SemanticSnapshot) -> Result<Self, TypingBuiltinsError> {
+        Self::from_declaration_lookup(|module, name| {
+            let declaration = DeclarationId::new(module.clone(), name.into());
+            snapshot.declarations.contains(&declaration)
+                || snapshot.type_aliases.contains_key(&declaration)
+                || snapshot.trait_headers.contains(&declaration)
+                || snapshot
+                    .static_constants
+                    .get(&crate::static_constant::StaticConstantId::new(module.clone(), name))
+                    .is_some()
+        })
+    }
+
+    /// Initializes or validates the canonical table from an already loaded Universe snapshot.
+    ///
+    /// Artifact-backed compiler sessions must not recover these identities by parsing source:
+    /// the snapshot is the authority available to that session.
+    pub(crate) fn initialize_from_snapshot(snapshot: &crate::snapshot::SemanticSnapshot) {
+        let built = Arc::new(Self::from_snapshot(snapshot).expect("canonical snapshot must contain every typing builtin"));
+        let existing = CANONICAL_TYPING_BUILTINS.get_or_init(|| built.clone());
+        assert_eq!(
+            existing.as_ref(),
+            built.as_ref(),
+            "canonical typing builtin identities must agree with the loaded snapshot"
+        );
     }
 
     /// Returns the process-wide table, building it from `catalog` on first use.
@@ -153,7 +187,7 @@ impl TypingBuiltins {
             (&self.binder_mode, TypingBuiltin::BinderMode),
             (&self.bound_type, TypingBuiltin::BoundType),
             (&self.subtype_of, TypingBuiltin::SubtypeOf),
-            (&self.testable, TypingBuiltin::Testable),
+            (&self.test_of, TypingBuiltin::TestOf),
             (&self.meta, TypingBuiltin::Meta),
             (&self.boundary, TypingBuiltin::Boundary),
             (&self.dynamic, TypingBuiltin::Dynamic),

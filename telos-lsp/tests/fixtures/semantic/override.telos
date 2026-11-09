@@ -9,5 +9,5 @@ class Child is Parent {
   childOnly() -> Unit {}
 }
 
-let child = Child.new()
+let child = Child()
 child./*@completion*/run()

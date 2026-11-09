@@ -134,7 +134,7 @@ let record_size = empty_record.size
 let empty_positionals = unit.positionals
 let empty_labeled = unit.labeled
 let unit_string = unit.toString == "()"
-let unit_iteration_empty = unit.iterator.next.isNone
+let unit_iteration_empty = unit.iter.next.isNone
 let unit_hash_equal = unit.hash == ().hash
 let record_hash_equal = empty_record.hash == {}.hash
 let unit_equal = unit == ()
@@ -674,9 +674,9 @@ class CustomKey {
 
 data Wrapper(_ key: CustomKey, _ tag: String)
 
-let k1 = CustomKey.new(5)
-let k2 = CustomKey.new(5)
-let k3 = CustomKey.new(6)
+let k1 = CustomKey(5)
+let k2 = CustomKey(5)
+let k3 = CustomKey(6)
 
 let w1 = Wrapper(k1, "alpha")
 let w2 = Wrapper(k2, "alpha")
@@ -731,7 +731,7 @@ let get_id = || {
 
 let fail_name = || {
   order = order + 10
-  throw Error.new("fail")
+  throw Error("fail")
 }
 
 let mut threw = false

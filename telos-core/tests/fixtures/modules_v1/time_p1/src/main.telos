@@ -10,9 +10,9 @@ from universe.time import (
   clock
 )
 
-let mut date = Date.new(2024, Month::February, 29)
-let mut time = Time.new(12, 34, 56, 0)
-let mut dateTime = DateTime.new(date, time)
+let mut date = Date(2024, Month::February, 29)
+let mut time = Time(12, 34, 56, 0)
+let mut dateTime = DateTime(date, time)
 let mut period = Period.months(1) + Period.days(2)
 let mut offset = UtcOffset.seconds(-21_036)
 let mut instant = clock.now
@@ -20,15 +20,15 @@ let mut elapsed = instant.elapsed
 let mut duration = Duration.seconds(5)
 let mut timestamp = Timestamp.now
 
-if date.day != 29 { ArgumentError.new("time_p1: invalid date").raise() }
-if dateTime.date != date { ArgumentError.new("time_p1: invalid DateTime date").raise() }
-if dateTime.time != time { ArgumentError.new("time_p1: invalid DateTime time").raise() }
-if period.months != 1 or period.days != 2 { ArgumentError.new("time_p1: invalid Period").raise() }
-if offset.seconds != -21_036 { ArgumentError.new("time_p1: invalid UtcOffset").raise() }
-if not (elapsed is Duration) { ArgumentError.new("time_p1: clock.now must yield an Instant").raise() }
-if not (duration is Duration) { ArgumentError.new("time_p1: Duration prelude missing").raise() }
-if not (timestamp is Timestamp) { ArgumentError.new("time_p1: Timestamp prelude missing").raise() }
-if not (ImportedDuration === Duration) { ArgumentError.new("time_p1: Duration identity drift").raise() }
-if not (ImportedTimestamp === Timestamp) { ArgumentError.new("time_p1: Timestamp identity drift").raise() }
+if date.day != 29 { ArgumentError("time_p1: invalid date").raise() }
+if dateTime.date != date { ArgumentError("time_p1: invalid DateTime date").raise() }
+if dateTime.time != time { ArgumentError("time_p1: invalid DateTime time").raise() }
+if period.months != 1 or period.days != 2 { ArgumentError("time_p1: invalid Period").raise() }
+if offset.seconds != -21_036 { ArgumentError("time_p1: invalid UtcOffset").raise() }
+if not (elapsed is Duration) { ArgumentError("time_p1: clock.now must yield an Instant").raise() }
+if not (duration is Duration) { ArgumentError("time_p1: Duration prelude missing").raise() }
+if not (timestamp is Timestamp) { ArgumentError("time_p1: Timestamp prelude missing").raise() }
+if not (ImportedDuration === Duration) { ArgumentError("time_p1: Duration identity drift").raise() }
+if not (ImportedTimestamp === Timestamp) { ArgumentError("time_p1: Timestamp identity drift").raise() }
 
 System.print("time_p1 ok")

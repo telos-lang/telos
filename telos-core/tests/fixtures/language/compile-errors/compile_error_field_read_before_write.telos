@@ -10,4 +10,4 @@ class Typo {
   init Self(_ name) { _naem = name }
   name -> String = _name
 }
-System.print(Typo.new("x").name)
+System.print(Typo("x").name)

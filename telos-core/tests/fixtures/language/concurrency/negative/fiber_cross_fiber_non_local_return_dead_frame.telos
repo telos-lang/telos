@@ -11,6 +11,6 @@
 class Maker {
   make() -> () -> Int { return || { return 1 } }
 }
-let escaped = Maker.new().make()
-let f = Fiber.new(escaped)
+let escaped = Maker().make()
+let f = Fiber(escaped)
 f.call()

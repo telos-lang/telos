@@ -3,13 +3,13 @@
 //! [`Range`] represents half-open or closed numeric sequences (`start..end`,
 //! `start..=end`, `..end`, `start..`, etc.) used in iteration and collection slicing.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable, TakeIterator
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate, TakeIter
 from universe.errors.argument import ArgumentError, SliceError
 
 export Range
 
 /// Describes a bounded or unbounded numeric interval.
-native class Range is Collection {
+native class Range is Value {
   internal native rawLower -> Option<Number>
   internal native rawUpper -> Option<Number>
   internal native rawUpperInclusive -> Bool
@@ -90,7 +90,7 @@ native class Range is Collection {
   }
 
   /// Returns a fresh iterator over the range.
-  iterator -> RangeIterator = RangeIterator(self)
+  iter -> RangeIter = RangeIter(self)
 
   /// Returns the lower bound, or raises for an unbounded lower side.
   first -> Number {
@@ -220,7 +220,7 @@ native class Range is Collection {
 
 }
 
-class RangeIterator {
+class RangeIter {
   mut _range: Range
   mut _started: Bool
   mut _done: Bool
@@ -278,9 +278,6 @@ class RangeIterator {
     }
     Some(_nextValue)
   }
-
-  iterator -> Self = self
-
   /// Returns all remaining values as a list.
   toList -> List<Dynamic> {
     let mut result = List<Dynamic>()
@@ -294,15 +291,15 @@ class RangeIterator {
   }
 
   /// Returns the first `n` values from this iterator.
-  take(_ n: Int) -> TakeIterator<Self> = TakeIterator(self, n)
+  take(_ n: Int) -> TakeIter<Self> = TakeIter(self, n)
 }
 
-impl CanonicalIterator for RangeIterator {
+impl CanonicalIter for RangeIter {
   type Item = Number
 }
 
-impl CanonicalIterable for Range {
+impl CanonicalIterate for Range {
   type Item = Number
-  type Iterator = RangeIterator
-  iterator -> RangeIterator = RangeIterator(self)
+  type Cursor = RangeIter
+  iter -> RangeIter = RangeIter(self)
 }

@@ -2,7 +2,7 @@ from testkit import Harness, Suite
 
 class Test {
   Self.run(_ suite: Suite) -> Unit {
-    let harness = Harness.new()
+    let harness = Harness()
     harness.register(suite)
     harness.run
   }

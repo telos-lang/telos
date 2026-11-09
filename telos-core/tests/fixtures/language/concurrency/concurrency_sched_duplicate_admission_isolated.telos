@@ -5,8 +5,8 @@
 // Duplicate admission and a direct public resume must both fail without
 // disturbing an unrelated healthy scheduled fiber.
 
-let f = Fiber.new || { System.print("duplicate-ran") }
-let probe = Fiber.new || { f.call() }
+let f = Fiber(|| { System.print("duplicate-ran") })
+let probe = Fiber(|| { f.call() })
 System.schedule(probe)
 System.schedule(f)
 let duplicate = || { System.schedule(f) }.on(Error) |e| { e.message }

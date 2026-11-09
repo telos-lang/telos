@@ -21,11 +21,11 @@ use std::collections::BTreeMap;
 fn associated_equality_generic_family_routes_forward_caller_evidence() {
     let client_source = r#"
 from .facade import snapshot
-from .helpers import Iterable
+from .helpers import Iterate
 from .helpers import Floats, Helpers
 import .helpers as helpers
 class Client {
-  Self.run<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
+  Self.run<I>(_ input: I) -> Float where I |= Iterate<Item = Float> {
     let local = snapshot
     let a = local(input)
     let b = helpers.snapshot(input)
@@ -43,10 +43,10 @@ let importedResult = snapshot(concrete)
         .module(
             "helpers",
             r#"
-trait Iterable { type Item }
+trait Iterate { type Item }
 class Helpers {
-  Self.snapshot<J>(_ value: J) -> Float where J |= Iterable<Item = Float> { 0.0 }
-  Self.local<I>(_ input: I) -> Float where I |= Iterable<Item = Float> {
+  Self.snapshot<J>(_ value: J) -> Float where J |= Iterate<Item = Float> { 0.0 }
+  Self.local<I>(_ input: I) -> Float where I |= Iterate<Item = Float> {
     let family = &Helpers.snapshot(_)
     let values = family(input)
     values
@@ -54,8 +54,8 @@ class Helpers {
 }
 let snapshot = &Helpers.snapshot(_)
 class Floats { init Self() {} }
-impl Iterable for Floats { type Item = Float }
-export snapshot, Iterable, Floats, Helpers
+impl Iterate for Floats { type Item = Float }
+export snapshot, Iterate, Floats, Helpers
 "#,
         )
         .module("facade", "from .helpers import snapshot\nexport snapshot\n")

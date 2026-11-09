@@ -43,7 +43,7 @@ fn assert_true(vm: &VM, module: ObjRef, names: &[&str]) {
 fn complex_int_arithmetic_preserves_exact_components_and_generic_identity() {
     let (mut vm, module) = run(r#"
 from universe.numbers import Complex
-let z = Complex.new(3, 4)
+let z = Complex(3, 4)
 let direct = Complex(3, 4)
 let rectangular = z.real == 3 and z.imag == 4
 let constructed = direct === z
@@ -82,7 +82,7 @@ let separated = not (Complex(3, 4) === Complex(3.0, 4.0))
 #[test]
 fn complex_third_party_components_use_selected_operation_capabilities() {
     let (vm, module) = run(r#"
-from universe.numbers import Complex, Addable, Subtractable, Multipliable, Negatable
+from universe.numbers import Complex, Add, Sub, Mul, Neg
 data Scalar(_ value: Int)
 impl Scalar {
   +(_ other: Scalar) -> Scalar { Scalar(value + other.value) }
@@ -90,10 +90,10 @@ impl Scalar {
   *(_ other: Scalar) -> Scalar { Scalar(value * other.value) }
   - -> Scalar { Scalar(-value) }
 }
-impl Addable for Scalar {}
-impl Subtractable for Scalar {}
-impl Multipliable for Scalar {}
-impl Negatable for Scalar {}
+impl Add for Scalar {}
+impl Sub for Scalar {}
+impl Mul for Scalar {}
+impl Neg for Scalar {}
 let z = Complex(Scalar(3), Scalar(4))
 let square = z * z
 let exact = square.real.value == -7 and square.imag.value == 24

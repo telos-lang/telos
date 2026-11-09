@@ -228,7 +228,7 @@ impl VM {
             // the established boundary when the source cannot even expose
             // the iteration entry point; canonical compiled programs fail
             // closed before reaching this probe.
-            let iterator = self.interner.intern("iterator");
+            let iterator = self.interner.intern("iter");
             if lookup_method_with_definer(&self.heap, source.class(self), iterator).is_none() {
                 return Err(RuntimeError::NonIterableStarOperand { found: source.type_name() });
             }
@@ -1618,7 +1618,8 @@ impl VM {
     ) -> PhResult<()> {
         let arity = arity as usize;
         let receiver_idx = self.stack.len() - 1 - arity;
-        let receiver = self.stack[receiver_idx];
+        let receiver = self.unwrap_existential(self.stack[receiver_idx]);
+        self.stack[receiver_idx] = receiver;
         let receiver_class = receiver.class(self);
         let selector_val = callable.chunk.constants[selector_idx as usize];
         let selector_sym = selector_val.as_symbol().unwrap();
@@ -1949,128 +1950,278 @@ impl VM {
 
         let mut slots = Vec::with_capacity(recipe.conformance_slots.len());
         for slot_recipe in recipe.conformance_slots.iter() {
-            match slot_recipe {
-                crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                    callable,
-                    selector,
-                    nested_slots,
-                } => {
-                    let method = self.resolve_selected_conformance_method(callable, selector)?;
-                    let nested_environment = if nested_slots.is_empty() {
-                        crate::typing::RuntimeConformanceEnvironmentId::EMPTY
-                    } else {
-                        let mut nested = vec![None; nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0)];
-                        for (slot, nested_recipe) in nested_slots.iter() {
-                            let nested_slot = match nested_recipe {
-                                crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                    callable,
-                                    selector,
-                                    nested_slots,
-                                } => {
-                                    let method = self.resolve_selected_conformance_method(callable, selector)?;
-                                    let conformance_environment = if nested_slots.is_empty() {
-                                        crate::typing::RuntimeConformanceEnvironmentId::EMPTY
-                                    } else {
-                                        return Err(RuntimeError::Internal("nested selected conformance recipes cannot nest recursively".into()).into());
-                                    };
-                                    Some(crate::typing::RuntimeConformanceSlot {
-                                        method,
-                                        type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                                        conformance_environment,
-                                    })
-                                }
-                                crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
-                                    self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot)
-                                }
-                                crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional { .. } => None,
-                            };
-                            nested[*slot as usize] = nested_slot;
-                        }
-                        self.runtime_conformance_environments
-                            .intern(crate::typing::RuntimeConformanceEnvironment::new(nested))
-                    };
-                    slots.push(Some(crate::typing::RuntimeConformanceSlot {
-                        method,
-                        type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                        conformance_environment: nested_environment,
-                    }));
-                }
-                crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
-                    let slot_val = self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot);
-                    slots.push(slot_val);
-                }
-                crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional {
-                    callable,
-                    selector,
-                    type_bindings,
-                    nested_slots,
-                } => {
-                    let method = self.resolve_selected_conformance_method(callable, selector)?;
-
-                    let parent_id = self
-                        .frames
-                        .last()
-                        .map(|frame| frame.type_environment)
-                        .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
-                    let parent = self
-                        .runtime_type_environments
-                        .get(parent_id)
-                        .cloned()
-                        .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
-                    let mut bindings = Vec::with_capacity(type_bindings.len());
-                    for (parameter, type_recipe) in type_bindings.iter().cloned() {
-                        let ty = crate::typing::instantiate_type_recipe(type_recipe, &parent, &mut self.runtime_typing_context, &self.typing_registry)
-                            .ok_or_else(|| RuntimeError::Internal("derived conditional impl type recipe could not be instantiated".into()))?;
-                        bindings.push((parameter, ty));
-                    }
-                    let type_env_id = self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings));
-
-                    let nested_conformance_env_id = if nested_slots.is_empty() {
-                        caller_conformance_env_id
-                    } else {
-                        let mut nested_conformance_slots = vec![None; nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0)];
-                        for (slot, nested_slot_recipe) in nested_slots.iter() {
-                            let nested_slot_val = match nested_slot_recipe {
-                                crate::typing::RuntimeConformanceSlotRecipe::Selection {
-                                    callable,
-                                    selector,
-                                    nested_slots,
-                                } => {
-                                    if !nested_slots.is_empty() {
-                                        return Err(RuntimeError::Internal(
-                                            "derived nested selected conformance recipe cannot require a further nested environment".into(),
-                                        )
-                                        .into());
-                                    }
-                                    let method = self.resolve_selected_conformance_method(callable, selector)?;
-                                    Some(crate::typing::RuntimeConformanceSlot {
-                                        method,
-                                        type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                                        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                                    })
-                                }
-                                crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
-                                    self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot)
-                                }
-                                crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional { .. } => None,
-                            };
-                            nested_conformance_slots[*slot as usize] = nested_slot_val;
-                        }
-                        self.runtime_conformance_environments
-                            .intern(crate::typing::RuntimeConformanceEnvironment::new(nested_conformance_slots))
-                    };
-
-                    slots.push(Some(crate::typing::RuntimeConformanceSlot {
-                        method,
-                        type_environment: type_env_id,
-                        conformance_environment: nested_conformance_env_id,
-                    }));
-                }
-            }
+            slots.push(self.materialize_single_conformance_slot(slot_recipe, caller_conformance_env_id)?);
         }
         Ok(self
             .runtime_conformance_environments
             .intern(crate::typing::RuntimeConformanceEnvironment::new(slots)))
+    }
+
+    pub(crate) fn materialize_single_conformance_slot(
+        &mut self,
+        slot_recipe: &crate::typing::RuntimeConformanceSlotRecipe,
+        caller_conformance_env_id: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> PhResult<Option<crate::typing::RuntimeConformanceSlot>> {
+        match slot_recipe {
+            crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                callable,
+                selector,
+                nested_slots,
+            } => {
+                let method = self.resolve_selected_conformance_method(callable, selector)?;
+                let nested_environment = if nested_slots.is_empty() {
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+                } else {
+                    let mut nested = vec![None; nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0)];
+                    for (slot, nested_recipe) in nested_slots.iter() {
+                        let nested_slot = match nested_recipe {
+                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                callable,
+                                selector,
+                                nested_slots,
+                            } => {
+                                let method = self.resolve_selected_conformance_method(callable, selector)?;
+                                let conformance_environment = if nested_slots.is_empty() {
+                                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY
+                                } else {
+                                    return Err(RuntimeError::Internal("nested selected conformance recipes cannot nest recursively".into()).into());
+                                };
+                                Some(crate::typing::RuntimeConformanceSlot {
+                                    method,
+                                    type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                                    conformance_environment,
+                                })
+                            }
+                            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
+                                self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot)
+                            }
+                            crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional { .. } => None,
+                        };
+                        nested[*slot as usize] = nested_slot;
+                    }
+                    self.runtime_conformance_environments
+                        .intern(crate::typing::RuntimeConformanceEnvironment::new(nested))
+                };
+                Ok(Some(crate::typing::RuntimeConformanceSlot {
+                    method,
+                    type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                    conformance_environment: nested_environment,
+                }))
+            }
+            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
+                Ok(self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot))
+            }
+            crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional {
+                callable,
+                selector,
+                type_bindings,
+                nested_slots,
+            } => {
+                let method = self.resolve_selected_conformance_method(callable, selector)?;
+
+                let parent_id = self
+                    .frames
+                    .last()
+                    .map(|frame| frame.type_environment)
+                    .unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                let parent = self
+                    .runtime_type_environments
+                    .get(parent_id)
+                    .cloned()
+                    .unwrap_or_else(|| crate::typing::RuntimeTypeEnvironment::new(Vec::new()));
+                let mut bindings = Vec::with_capacity(type_bindings.len());
+                for (parameter, type_recipe) in type_bindings.iter().cloned() {
+                    let ty = crate::typing::instantiate_type_recipe(type_recipe, &parent, &mut self.runtime_typing_context, &self.typing_registry)
+                        .ok_or_else(|| RuntimeError::Internal("derived conditional impl type recipe could not be instantiated".into()))?;
+                    bindings.push((parameter, ty));
+                }
+                let type_env_id = self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(bindings));
+
+                let nested_conformance_env_id = if nested_slots.is_empty() {
+                    caller_conformance_env_id
+                } else {
+                    let mut nested_conformance_slots = vec![None; nested_slots.iter().map(|(slot, _)| *slot as usize + 1).max().unwrap_or(0)];
+                    for (slot, nested_slot_recipe) in nested_slots.iter() {
+                        let nested_slot_val = match nested_slot_recipe {
+                            crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                callable,
+                                selector,
+                                nested_slots,
+                            } => {
+                                if !nested_slots.is_empty() {
+                                    return Err(RuntimeError::Internal(
+                                        "derived nested selected conformance recipe cannot require a further nested environment".into(),
+                                    )
+                                    .into());
+                                }
+                                let method = self.resolve_selected_conformance_method(callable, selector)?;
+                                Some(crate::typing::RuntimeConformanceSlot {
+                                    method,
+                                    type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                                    conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                                })
+                            }
+                            crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot) => {
+                                self.runtime_conformance_environments.slot(caller_conformance_env_id, *caller_slot)
+                            }
+                            crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional { .. } => None,
+                        };
+                        nested_conformance_slots[*slot as usize] = nested_slot_val;
+                    }
+                    self.runtime_conformance_environments
+                        .intern(crate::typing::RuntimeConformanceEnvironment::new(nested_conformance_slots))
+                };
+
+                Ok(Some(crate::typing::RuntimeConformanceSlot {
+                    method,
+                    type_environment: type_env_id,
+                    conformance_environment: nested_conformance_env_id,
+                }))
+            }
+        }
+    }
+
+    fn pack_existential(&mut self, callable: &Callable, spec_idx: u16) -> PhResult<()> {
+        let value = self.pop()?;
+        let underlying = self.unwrap_existential(value);
+        let spec = callable.chunk.executable_semantics.existential_pack(spec_idx).clone();
+        let evidence_recipe = match &spec.recipe {
+            crate::modules::semantic_lowering::ExistentialPackRecipe::Exact(recipe)
+            | crate::modules::semantic_lowering::ExistentialPackRecipe::Assumed(recipe)
+            | crate::modules::semantic_lowering::ExistentialPackRecipe::Derived(recipe) => recipe,
+            crate::modules::semantic_lowering::ExistentialPackRecipe::Union { alternatives } => {
+                let mut chosen = None;
+                for (discriminator, recipe) in alternatives.iter() {
+                    if discriminator.matches(self, underlying) {
+                        chosen = Some(recipe);
+                        break;
+                    }
+                }
+                chosen.unwrap_or_else(|| &alternatives.last().expect("union alternatives cannot be empty").1)
+            }
+        };
+
+        let caller_conformance_env_id = self.frames.last().map(|f| f.conformance_environment).unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+        let mut views = Vec::with_capacity(evidence_recipe.views.len());
+        for view_recipe in evidence_recipe.views.iter() {
+            let mut slots = Vec::with_capacity(view_recipe.slots.len());
+            for slot_recipe in view_recipe.slots.iter() {
+                let slot = match slot_recipe {
+                    Some(recipe) => self.materialize_single_conformance_slot(recipe, caller_conformance_env_id)?,
+                    None => None,
+                };
+                slots.push(slot);
+            }
+            views.push(crate::typing::conformance_environment::RuntimeExistentialView::new(
+                view_recipe.trait_ref.clone(),
+                slots,
+            ));
+        }
+
+        let evidence = crate::typing::conformance_environment::RuntimeExistentialEvidence::new(views);
+        let evidence_id = self.runtime_existential_evidence.intern(evidence);
+        let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
+            crate::heap::ExistentialCarrierObject {
+                underlying,
+                evidence: evidence_id,
+            },
+        )));
+        self.stack.push(Value::existential(carrier_ref));
+        Ok(())
+    }
+
+    fn invoke_existential_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> PhResult<()> {
+        let spec = callable.chunk.executable_semantics.existential_requirement_invocation(spec_index).clone();
+        let receiver_idx = self
+            .stack
+            .len()
+            .checked_sub(arity as usize + 1)
+            .ok_or_else(|| RuntimeError::Internal("existential requirement stack underflow".into()))?;
+        let receiver_val = self.stack[receiver_idx];
+        let carrier = self.existential_carrier(receiver_val).ok_or_else(|| {
+            RuntimeError::Internal(format!("existential dispatch target is not an existential carrier: {:?}", receiver_val.tag()))
+        })?;
+        let carrier_evidence = carrier.evidence;
+        let underlying = carrier.underlying;
+        self.stack[receiver_idx] = underlying;
+
+        let slot_entry = {
+            let evidence = self.runtime_existential_evidence.get(carrier_evidence).ok_or_else(|| {
+                RuntimeError::Internal(format!("stale or missing existential evidence {:?}", carrier_evidence))
+            })?;
+
+            let view = evidence
+                .views
+                .get(spec.view_hint as usize)
+                .filter(|v| v.trait_ref == spec.trait_ref)
+                .or_else(|| evidence.view_for(&spec.trait_ref))
+                .ok_or_else(|| RuntimeError::Internal(format!("existential evidence has no view for trait {:?}", spec.trait_ref)))?;
+
+            view.slot(spec.slot).ok_or_else(|| {
+                RuntimeError::Internal(format!("no active conformance target for existential requirement {:?}", spec.requirement))
+            })?
+        };
+
+        let method = if spec.requirement.side == telos_semantic::identity::DispatchSide::Class {
+            slot_entry.method
+        } else {
+            self.dynamic_witness_override(slot_entry.method, underlying)
+        };
+
+        let receiver = if spec.requirement.side == telos_semantic::identity::DispatchSide::Class {
+            if let Some(holder) = self.heap.method(method).holder {
+                self.stack[receiver_idx] = Value::obj(holder);
+                Value::obj(holder)
+            } else {
+                underlying
+            }
+        } else {
+            underlying
+        };
+
+        let selector = self.interner.intern(&spec.requirement.selector.encode());
+        let layout = self.invocation_layout_for_selector(selector, arity as usize)?;
+        let type_environment = if slot_entry.type_environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+            slot_entry.type_environment
+        } else {
+            self.frames.last().map(|frame| frame.type_environment).unwrap_or(crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY)
+        };
+        let method_conf_env = slot_entry.conformance_environment;
+
+        let frame_count_before = self.frames.len();
+        self.call_method_with_selector_as_and_environments(
+            &receiver,
+            method,
+            arity as usize,
+            selector,
+            Some(layout),
+            callable.chunk.span_at(self.frames.last().map(|frame| frame.ip.saturating_sub(1)).unwrap_or(0)),
+            self.current_caller_authority(),
+            type_environment,
+            method_conf_env,
+        )?;
+
+        if spec.erases_self_result {
+            if self.frames.len() > frame_count_before {
+                if let Some(frame) = self.frames.last_mut() {
+                    frame.erases_self_result_with_evidence = Some(carrier_evidence);
+                }
+            } else {
+                if let Some(last) = self.stack.last_mut() {
+                    if !last.is_existential() {
+                        let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
+                            crate::heap::ExistentialCarrierObject {
+                                underlying: *last,
+                                evidence: carrier_evidence,
+                            },
+                        )));
+                        *last = Value::existential(carrier_ref);
+                    }
+                }
+            }
+        }
+
+        Ok(())
     }
 
     /// Executes a compiler-emitted call to an internal runtime helper.
@@ -2662,7 +2813,8 @@ impl VM {
                     // compiler; only the lookup start moves above the closure's
                     // lexical anchor (method-lookup.md §1.14, U-INH §3.4).
                     let receiver_idx = self.stack.len() - 1 - argc;
-                    let receiver = self.stack[receiver_idx];
+                    let receiver = self.unwrap_existential(self.stack[receiver_idx]);
+                    self.stack[receiver_idx] = receiver;
 
                     let anchor = self
                         .heap
@@ -2948,6 +3100,12 @@ impl VM {
                 Bytecode::InvokeTraitRequirement { slot, arity } => {
                     self.invoke_trait_requirement(callable, slot, arity)?;
                 }
+                Bytecode::PackExistential(spec) => {
+                    self.pack_existential(callable, spec)?;
+                }
+                Bytecode::InvokeExistentialRequirement { spec, arity } => {
+                    self.invoke_existential_requirement(callable, spec, arity)?;
+                }
                 Bytecode::InvokeConditional { arity, invocation } => {
                     let descriptor = *callable
                         .chunk
@@ -2993,7 +3151,8 @@ impl VM {
                         .len()
                         .checked_sub(arity + 1)
                         .ok_or(RuntimeError::Internal("bilateral stack underflow".into()))?;
-                    let receiver = self.stack[receiver_idx];
+                    let receiver = self.unwrap_existential(self.stack[receiver_idx]);
+                    self.stack[receiver_idx] = receiver;
                     let selector = callable.chunk.constants[selector as usize].as_symbol().map_err(RuntimeError::Internal)?;
                     if let Some(method) = receiver.lookup_method(self, selector) {
                         self.call_method(&receiver, method, arity, callable.chunk.span_at(ip))?;
@@ -3086,6 +3245,23 @@ impl VM {
                 }
                 Bytecode::LoadVariantSingleton(variant_idx) => {
                     let variant_id = callable.chunk.executable_semantics.variant_target(variant_idx);
+                    let specialization = if let Some(spec) = callable.chunk.variant_construction_at(ip) {
+                        if matches!(spec.type_recipe, crate::typing::RuntimeTypeRecipe::Template(_)) {
+                            Some(self.get_or_bind_sum_specialization(spec)?)
+                        } else if let Some(cache) = callable.chunk.variant_construction_cache_at(ip) {
+                            if let Some(id) = cache.get() {
+                                Some(id)
+                            } else {
+                                let id = self.get_or_bind_sum_specialization(spec)?;
+                                cache.set(Some(id));
+                                Some(id)
+                            }
+                        } else {
+                            Some(self.get_or_bind_sum_specialization(spec)?)
+                        }
+                    } else {
+                        None
+                    };
                     let runtime_var_id = match self.adt_registry.variant_by_semantic(variant_id) {
                         Some(runtime_var_id) => runtime_var_id,
                         None if telos_semantic::core_surface::CoreDeclarationIds::default().is_option(&variant_id.owner)
@@ -3098,24 +3274,40 @@ impl VM {
                             // absence value. Preserve that representation even
                             // when a canonical source closure is loaded before
                             // the optional runtime registry row is materialized.
-                            self.stack.push(Value::none());
+                            self.stack.push(specialization.map_or_else(Value::none, Value::none_with_specialization));
                             continue;
                         }
                         None => return Err(crate::error::RuntimeError::Internal("unregistered variant".into()).into()),
                     };
-                    let vdesc = self.adt_registry.variant_descriptor(runtime_var_id).unwrap();
-                    let val = vdesc.singleton.unwrap_or_else(|| Value::adt_singleton(runtime_var_id));
+                    let val = self.construct_variant_value_with_specialization(runtime_var_id, Vec::new(), specialization)?;
                     self.stack.push(val);
                 }
                 Bytecode::ConstructVariant { variant, arity } => {
                     let variant_id = callable.chunk.executable_semantics.variant_target(variant);
+                    let specialization = if let Some(spec) = callable.chunk.variant_construction_at(ip) {
+                        if matches!(spec.type_recipe, crate::typing::RuntimeTypeRecipe::Template(_)) {
+                            Some(self.get_or_bind_sum_specialization(spec)?)
+                        } else if let Some(cache) = callable.chunk.variant_construction_cache_at(ip) {
+                            if let Some(id) = cache.get() {
+                                Some(id)
+                            } else {
+                                let id = self.get_or_bind_sum_specialization(spec)?;
+                                cache.set(Some(id));
+                                Some(id)
+                            }
+                        } else {
+                            Some(self.get_or_bind_sum_specialization(spec)?)
+                        }
+                    } else {
+                        None
+                    };
                     let runtime_var_id = self
                         .adt_registry
                         .variant_by_semantic(variant_id)
                         .ok_or_else(|| crate::error::RuntimeError::Internal("unregistered variant".into()))?;
                     let argc = arity as usize;
                     let payload: Vec<Value> = self.stack.drain(self.stack.len() - argc..).collect();
-                    let val = self.construct_variant_value(runtime_var_id, payload)?;
+                    let val = self.construct_variant_value_with_specialization(runtime_var_id, payload, specialization)?;
                     self.stack.push(val);
                 }
                 Bytecode::Data(spec_idx) => {
@@ -3248,17 +3440,27 @@ impl VM {
                         return Err(RuntimeError::NotAnAssociatedFamily.into());
                     };
                     match &entry_target {
-                        crate::modules::semantic_lowering::ExecutableFamilyTarget::Singleton { variant } => {
+                        crate::modules::semantic_lowering::ExecutableFamilyTarget::Singleton { variant, construction } => {
                             let runtime_var_id = self.adt_registry.variant_by_semantic(variant).ok_or("unregistered variant")?;
                             self.stack.pop();
-                            let value = self.construct_variant_value(runtime_var_id, Vec::new())?;
+                            let specialization = if let Some(spec) = construction {
+                                Some(self.get_or_bind_sum_specialization(spec)?)
+                            } else {
+                                None
+                            };
+                            let value = self.construct_variant_value_with_specialization(runtime_var_id, Vec::new(), specialization)?;
                             self.stack.push(value);
                         }
-                        crate::modules::semantic_lowering::ExecutableFamilyTarget::VariantConstructor { variant } => {
+                        crate::modules::semantic_lowering::ExecutableFamilyTarget::VariantConstructor { variant, construction } => {
                             let runtime_var_id = self.adt_registry.variant_by_semantic(variant).ok_or("unregistered variant")?;
                             let payload: Vec<Value> = self.stack.drain(callee_idx + 1..).collect();
                             self.stack.pop();
-                            let value = self.construct_variant_value(runtime_var_id, payload)?;
+                            let specialization = if let Some(spec) = construction {
+                                Some(self.get_or_bind_sum_specialization(spec)?)
+                            } else {
+                                None
+                            };
+                            let value = self.construct_variant_value_with_specialization(runtime_var_id, payload, specialization)?;
                             self.stack.push(value);
                         }
                         crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral { target } => {
@@ -3426,6 +3628,21 @@ impl VM {
                     let return_value = self.stack.pop().unwrap_or(Value::nil());
                     let return_value = self.surface_absence(return_value);
                     let popped = self.frames.pop().unwrap();
+                    let return_value = if let Some(evidence_id) = popped.erases_self_result_with_evidence {
+                        if !return_value.is_existential() {
+                            let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(
+                                crate::heap::ExistentialCarrierObject {
+                                    underlying: return_value,
+                                    evidence: evidence_id,
+                                },
+                            )));
+                            Value::existential(carrier_ref)
+                        } else {
+                            return_value
+                        }
+                    } else {
+                        return_value
+                    };
                     // Close any upvalues that still alias this frame's window so
                     // escaping closures survive the frame's disappearance
                     // (ADR-0013). Must run before the stack is truncated.
@@ -3861,7 +4078,8 @@ impl VM {
                         .len()
                         .checked_sub(1)
                         .ok_or(RuntimeError::Internal("missing dynamic super receiver".into()))?;
-                    let receiver = self.stack[receiver_idx];
+                    let receiver = self.unwrap_existential(self.stack[receiver_idx]);
+                    self.stack[receiver_idx] = receiver;
                     let Some(id) = builder.as_obj() else {
                         return Err(RuntimeError::Internal("pack builder is not an object".into()).into());
                     };
@@ -4536,7 +4754,7 @@ mod tests {
         let module = vm.create_module("main", "completion_observer_failure");
         let action = vm.compile_closure_as(module, "42\n", UnitKind::File).expect("action closure should compile");
         let observer = vm
-            .compile_closure_as(module, "Error.new(\"observer boom\").raise()\n", UnitKind::File)
+            .compile_closure_as(module, "Error(\"observer boom\").raise()\n", UnitKind::File)
             .expect("observer closure should compile");
         let root = vm.compile_closure_as(module, "1\n", UnitKind::File).expect("root closure should compile");
         let action_fiber = vm.heap.alloc(Object::Fiber(Box::new(FiberObject::new_entry(action))));

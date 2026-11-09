@@ -26,7 +26,7 @@ class DisposalProbe {
 
 impl Disposable for DisposalProbe {}
 
-let suite = Suite.new("state-disposal")
+let suite = Suite("state-disposal")
 
 suite.case("empty composite reports no owned resources") || {
   let composite = CompositeDisposable()

@@ -174,20 +174,55 @@ class Test {
 }
 
 #[test]
-fn test_bool_remains_primitive_not_enum() {
+fn b2_bool_is_canonical_sum() {
     let source = r#"
 class Test {
     check_bool(_ b: Bool) -> Int {
-        if b { 1 } else { 0 }
+        match b {
+            Bool::True => 1
+            Bool::False => 0
+        }
     }
 }
 "#;
     let case = analyze_adt(source);
     case.assert_no_diagnostics();
 
-    // Verify Bool is nominal type, not registered in enum_semantics
-    let bool_decl = DeclarationId::new(ModuleId::universe_root(), "Bool".into());
-    assert!(case.analysis.snapshot.enum_semantics.enum_info(&bool_decl).is_none());
+    let bool_decl = CoreDeclarationIds::default().bool_;
+    let enum_info = case.analysis.snapshot.enum_semantics.enum_info(&bool_decl).expect("Bool must be registered in enum_semantics");
+    assert_eq!(enum_info.variants.len(), 2);
+}
+
+#[test]
+fn b2_bool_has_exact_two_variants() {
+    let source = r#"
+native data Bool {
+    True
+    False
+}
+
+class Test {
+    check(_ b: Bool) -> Int {
+        match b {
+            True => 1
+            False => 0
+        }
+    }
+}
+"#;
+    let case = analyze_adt(source);
+    case.assert_no_diagnostics();
+
+    let enum_info = case.enum_info("Bool");
+    assert_eq!(enum_info.variants.len(), 2);
+
+    for name in &["True", "False"] {
+        let sel = Selector::getter(*name).unwrap();
+        let var_id = VariantId::new(DeclarationId::new(ModuleId::universe_root(), "Bool".into()), sel);
+        let var_info = case.analysis.snapshot.enum_semantics.variant_info(&var_id).expect("bool variant");
+        assert_eq!(var_info.shape, VariantShape::Singleton);
+        assert_eq!(var_info.fields.len(), 0);
+    }
 }
 
 #[test]
@@ -195,7 +230,7 @@ fn source_and_generated_generic_return_forms_publish_same_canonical_type() {
     let fixture = crate::semantic::support::Fixture::new(
         r#"
 class Probe {
-  Self.keep<T>(_ value: T) -> List<T> { mystery() }
+  native Self.keep<T>(_ value: T) -> List<T>
 
   Self.run(_ value: Int) -> Unit {
     let result = Probe.keep(value)

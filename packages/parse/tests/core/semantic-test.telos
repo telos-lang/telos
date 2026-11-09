@@ -8,7 +8,7 @@ from parse.text import Text
 from testkit import Suite
 
 
-let suite = Suite.new("semantic")
+let suite = Suite("semantic")
 suite.case("semantic") || {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
@@ -17,7 +17,7 @@ suite.case("semantic") || {
   }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(doubled, TextSource.new("4"))),
+    Testing.Test.show(Parse.run(doubled, TextSource("4"))),
     "ok:8"
   )
 
@@ -31,11 +31,11 @@ suite.case("semantic") || {
   }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(spelled, TextSource.new("0zero"))),
+    Testing.Test.show(Parse.run(spelled, TextSource("0zero"))),
     "ok:zero"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(spelled, TextSource.new("7many"))),
+    Testing.Test.show(Parse.run(spelled, TextSource("7many"))),
     "ok:many"
   )
 
@@ -50,11 +50,11 @@ suite.case("semantic") || {
   }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(nonZero, TextSource.new("5"))),
+    Testing.Test.show(Parse.run(nonZero, TextSource("5"))),
     "ok:5"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(nonZero, TextSource.new("0"))),
+    Testing.Test.show(Parse.run(nonZero, TextSource("0"))),
     "err:expected non-zero integer at offset 1"
   )
 
@@ -64,7 +64,7 @@ suite.case("semantic") || {
   }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(takeBytes, TextSource.new("3987654"))),
+    Testing.Test.show(Parse.run(takeBytes, TextSource("3987654"))),
     "ok:[57, 56, 55]"
   )
 

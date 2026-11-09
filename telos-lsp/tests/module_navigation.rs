@@ -119,7 +119,7 @@ async fn goto_definition_on_relative_import_path_and_selective_export() {
     let workspace = ScratchWorkspace::new("rel_import");
     workspace.write(".telos", "");
     let shapes_path = workspace.write("shapes.telos", "class Circle {\n  area() -> Float { 3.14 }\n}\nexport Circle\n");
-    let main_path = workspace.write("main.telos", "import .shapes as shapes\nfrom .shapes import Circle\n\nlet c = Circle.new();\n");
+    let main_path = workspace.write("main.telos", "import .shapes as shapes\nfrom .shapes import Circle\n\nlet c = Circle();\n");
 
     let (server_end, mut client_end) = tokio::io::duplex(1 << 16);
     let (server_read, server_write) = tokio::io::split(server_end);

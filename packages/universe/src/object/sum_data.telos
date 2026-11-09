@@ -1,0 +1,7 @@
+//! Root of sum and variant data types (B2-TOWER-04).
+
+from universe.object.data import Data
+
+native primitive class SumData is Data {}
+
+export SumData

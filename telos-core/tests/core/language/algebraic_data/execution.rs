@@ -93,7 +93,7 @@ data Status {
   Active(code: Int)
 }
 
-let s = Status.new()
+let s = Status()
 "#;
     let res = run_inline(src);
     assert!(res.is_err());

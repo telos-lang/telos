@@ -19,7 +19,7 @@ class CopyGoals {
   ) -> GoalOutcome {
     if goal is CopyTermGoal {
       let branch = substitution.copy
-      let mappings: Map<ScopedVariable, Variable<Dynamic>> = Map<ScopedVariable, Variable<Dynamic>>.new()
+      let mappings: Map<ScopedVariable, Variable<Dynamic>> = Map<ScopedVariable, Variable<Dynamic>>()
       let copied = TermCopy.copyTerm(goal.term, in: scope, substitution: branch, mappings: mappings)
 
       if branch.unify(
@@ -34,13 +34,13 @@ class CopyGoals {
 
     if goal is TermVariablesGoal {
       let branch = substitution.copy
-      let variables = List<Dynamic>.new()
+      let variables = List<Dynamic>()
       TermCopy.appendTermVariables(
         goal.term,
         in: scope,
         substitution: branch,
         into: variables,
-        seen: Set<ScopedVariable>.new()
+        seen: Set<ScopedVariable>()
       )
 
       if branch.unify(

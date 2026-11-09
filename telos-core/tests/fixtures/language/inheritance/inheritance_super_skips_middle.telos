@@ -16,4 +16,4 @@ class C is B {
   init Self() { }
   origin -> String = super.origin + " via C"
 }
-System.print(C.new().origin)
+System.print(C().origin)

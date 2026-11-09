@@ -219,7 +219,7 @@ fn check_classifier(cx: &mut ClassifierContext<'_>, syntax: &ClassifierSyntax, c
     TypeFormationOutcome::Ready(classifier)
 }
 
-/// DOM-CANONICAL-BINDER: `SubtypeOf`, `Testable`, `Meta` and `AnyForm` identify refined carriers.
+/// DOM-CANONICAL-BINDER: `SubtypeOf`, `TestOf`, `Meta` and `AnyForm` identify refined carriers.
 fn refined_carrier(cx: &ClassifierContext<'_>, classifier: TypeId) -> Option<TypingBuiltin> {
     let origin = match cx.store.get(classifier) {
         TypeData::Applied { origin, .. } => *origin,
@@ -230,7 +230,7 @@ fn refined_carrier(cx: &ClassifierContext<'_>, classifier: TypeId) -> Option<Typ
     };
     cx.builtins
         .classify(declaration)
-        .filter(|builtin| matches!(builtin, TypingBuiltin::SubtypeOf | TypingBuiltin::Testable | TypingBuiltin::Meta | TypingBuiltin::AnyForm))
+        .filter(|builtin| matches!(builtin, TypingBuiltin::SubtypeOf | TypingBuiltin::TestOf | TypingBuiltin::Meta | TypingBuiltin::AnyForm))
 }
 
 /// Whether `classifier` is provably empty of static values: `Never`, callables, or unions of those.

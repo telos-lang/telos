@@ -11,7 +11,7 @@ accepted decisions:
   the same public class;
 - `+`, `-`, `*`, `~/`, shifts, and nonnegative integer powers preserve exactness;
 - `/` produces `Float` by explicit language rule;
-- `Int.new(Float)` is not an implicit narrowing door; use `floor`, `ceil`,
+- `Int(Float)` is not an implicit narrowing door; use `floor`, `ceil`,
   `truncated`, `rounded`, or `toIntExact` according to intent.
 
 The existing `normalize_bigint` path and the exact large-integer fixtures are the
@@ -56,7 +56,7 @@ capabilities, not redefine `Rational`.
 V1 Rational operations should include:
 
 ```text
-Rational.new(numerator: Int, denominator: Int) -> Rational
+Rational(numerator: Int, denominator: Int) -> Rational
 Rational.fromInt(value: Int) -> Rational
 numerator -> Int
 inverse -> Rational        // raises for zero
@@ -86,7 +86,7 @@ numeric hash if Telos's numeric-key contract keeps cross-domain numeric equality
 |---|---|
 | `Int -> Rational` | Exact, explicit or constructor-specific; denominator `1` |
 | `Rational -> Int` | Only `toIntExact`; raises for non-integral values; explicit `floor`/`ceil`/`truncated` for narrowing |
-| `Int -> Float` | Explicit `Float.new`; binary64 rounding is accepted and documented |
+| `Int -> Float` | Explicit `Float(Int)`; binary64 rounding is accepted and documented |
 | `Float -> Rational` | Defer general conversion; if added, name it `fromFloatExact` and define that it captures the exact dyadic binary64 value, not the decimal spelling |
 | `Rational -> Float` | Explicit `toFloat`; binary64 approximation and overflow behavior documented |
 | `Complex<T> -> T` | No implicit conversion; `real`/`imag` accessors |

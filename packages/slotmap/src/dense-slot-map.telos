@@ -1,5 +1,6 @@
 from .slot_map import SlotKey
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.errors.argument import IndexError
 
 data DenseSlotState {
   Occupied(_ denseIndex: Int)
@@ -27,9 +28,9 @@ class DenseSlotMap<Tag, T> {
   mut _free: Option<Int>
 
   init Self() {
-    _slots = List<DenseSlot>.new()
-    _keys = List<SlotKey<Tag>>.new()
-    _values = List<T>.new()
+    _slots = List<DenseSlot>()
+    _keys = List<SlotKey<Tag>>()
+    _values = List<T>()
     _free = Option::None
   }
 
@@ -84,7 +85,7 @@ class DenseSlotMap<Tag, T> {
 
         match slot.state {
           DenseSlotState::Occupied(_) => {
-            throw Error.new("dense slotmap invariant violated: freelist points at an occupied slot")
+            throw Error("dense slotmap invariant violated: freelist points at an occupied slot")
           }
 
           DenseSlotState::Vacant(next) => {
@@ -228,7 +229,7 @@ class DenseSlotMap<Tag, T> {
   }
 
 
-  iterator -> DenseSlotMapIterator<Tag, T> {
+  iter -> DenseSlotMapIterator<Tag, T> {
     self.makeIterator
   }
 
@@ -239,7 +240,7 @@ class DenseSlotMap<Tag, T> {
   [_ key: SlotKey<Tag>] -> T {
     match self.get(key) {
       Option::Some(value) => value
-      Option::None => { throw IndexError.new("invalid or stale DenseSlotMap key") }
+      Option::None => { throw IndexError("invalid or stale DenseSlotMap key") }
     }
   }
 }
@@ -267,19 +268,17 @@ class DenseSlotMapIterator<Tag, T> {
     _index = _index + 1
     Option::Some((_keys[index], _values[index]))
   }
-
-  iterator -> Self = self
 }
 
-impl<Tag, T> CanonicalIterator for DenseSlotMapIterator<Tag, T> {
+impl<Tag, T> CanonicalIter for DenseSlotMapIterator<Tag, T> {
   type Item = (SlotKey<Tag>, T)
 }
 
-impl<Tag, T> CanonicalIterable for DenseSlotMap<Tag, T> {
+impl<Tag, T> CanonicalIterate for DenseSlotMap<Tag, T> {
   type Item = (SlotKey<Tag>, T)
-  type Iterator = DenseSlotMapIterator<Tag, T>
+  type Cursor = DenseSlotMapIterator<Tag, T>
 
-  iterator -> DenseSlotMapIterator<Tag, T> {
+  iter -> DenseSlotMapIterator<Tag, T> {
     self.makeIterator
   }
 }

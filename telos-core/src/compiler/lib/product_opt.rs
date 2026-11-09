@@ -363,7 +363,7 @@ impl<'a> ProductPlanner<'a> {
                         leaf_count,
                     });
                 }
-                AssociatedLoweringSpec::ConstructVariant { variant, arity } => {
+                AssociatedLoweringSpec::ConstructVariant { variant, arity, .. } => {
                     if *arity == 0 {
                         return None;
                     }

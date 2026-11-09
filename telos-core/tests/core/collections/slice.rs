@@ -28,12 +28,12 @@ fn slice_buffer_cross_family_views_mutation_gc_and_representation_invariants() {
     let source = r#"
 let array = <Int>[10, 20, 30, 40]
 let vector = <Int, 4>[10, 20, 30, 40]
-let buffer = Buffer<Int>.new(5)
+let buffer = Buffer<Int>(5)
 buffer.push(10)
 buffer.push(20)
 buffer.push(30)
 buffer.push(40)
-let rangeBuffer = Buffer<Int>.new(4)
+let rangeBuffer = Buffer<Int>(4)
 rangeBuffer.push(10)
 rangeBuffer.push(20)
 rangeBuffer.push(30)
@@ -53,41 +53,41 @@ let nestedValue = nestedSlice.at(0)
 let emptySize = emptySlice.size
 let emptyFirstMissing = emptySlice.first.isNone
 let sliceListSize = arraySlice.toList.size
-let iterator = arraySlice.iterator
+let iterator = arraySlice.iter
 let iteratorFirst = iterator.next.unwrapOr(0)
 let iteratorSecond = iterator.next.unwrapOr(0)
 let iteratorEnd = iterator.next.isNone
-let bufferIterator = buffer.iterator
-let bufferIteratorFirst = bufferIterator.next.unwrapOr(0)
-let sameValuesLargerCapacity = Buffer<Int>.new(8)
+let bufferIter = buffer.iter
+let bufferIterFirst = bufferIter.next.unwrapOr(0)
+let sameValuesLargerCapacity = Buffer<Int>(8)
 sameValuesLargerCapacity.push(10)
 sameValuesLargerCapacity.push(20)
 sameValuesLargerCapacity.push(30)
 sameValuesLargerCapacity.push(40)
 let bufferEqualIgnoringCapacity = buffer == sameValuesLargerCapacity
 let bufferListSize = buffer.toList.size
-let allRange = Range.new(None, None, false)
-let lowerOpenRange = Range.new(2, None, false)
-let upperOpenRange = Range.new(None, 2, false)
-let halfOpenRange = Range.new(1, 3, false)
-let inclusiveRange = Range.new(1, 2, true)
-let negativeLowerRange = Range.new(-2, None, false)
-let negativeUpperRange = Range.new(None, -1, false)
-let negativeBothRange = Range.new(-3, -1, false)
-let lowerBeyondRange = Range.new(9, None, false)
-let upperBeyondRange = Range.new(None, 9, false)
-let negativeBeyondRange = Range.new(-9, None, false)
-let zeroLengthRange = Range.new(2, 2, false)
-let reversedRange = Range.new(3, 1, false)
-let lastElementRange = Range.new(-1, -1, true)
-let fractionalRange = Range.new(0.5, 2, false)
+let allRange = Range(None, None, false)
+let lowerOpenRange = Range(2, None, false)
+let upperOpenRange = Range(None, 2, false)
+let halfOpenRange = Range(1, 3, false)
+let inclusiveRange = Range(1, 2, true)
+let negativeLowerRange = Range(-2, None, false)
+let negativeUpperRange = Range(None, -1, false)
+let negativeBothRange = Range(-3, -1, false)
+let lowerBeyondRange = Range(9, None, false)
+let upperBeyondRange = Range(None, 9, false)
+let negativeBeyondRange = Range(-9, None, false)
+let zeroLengthRange = Range(2, 2, false)
+let reversedRange = Range(3, 1, false)
+let lastElementRange = Range(-1, -1, true)
+let fractionalRange = Range(0.5, 2, false)
 let rangeSlice = array.slice(allRange)
 let emptyArray = <Int>[]
 let emptyVector = <Int, 0>[]
-let emptyBuffer = Buffer<Int>.new(0)
+let emptyBuffer = Buffer<Int>(0)
 let oneArray = <Int>[7]
 let oneVector = <Int, 1>[7]
-let oneBuffer = Buffer<Int>.new(1)
+let oneBuffer = Buffer<Int>(1)
 oneBuffer.push(7)
 let oneSlice = rangeSlice.slice(lastElementRange)
 array.at(1, put: 21)
@@ -112,7 +112,7 @@ let fixedSlice = fixedArray.slice(..)
         ("sliceListSize", 2),
         ("iteratorFirst", 20),
         ("iteratorSecond", 30),
-        ("bufferIteratorFirst", 10),
+        ("bufferIterFirst", 10),
         ("bufferListSize", 4),
         ("liveArraySliceValue", 21),
         ("liveBufferSliceValue", 22),

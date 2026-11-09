@@ -11,6 +11,6 @@ class Multi {
   foo(a: Int) -> String { return "a=" + a.toString }
   foo(b: Int) -> String { return "b=" + b.toString }
 }
-let m = Multi.new()
+let m = Multi()
 System.print(m.foo(a: 1))
 System.print(m.foo(b: 2))

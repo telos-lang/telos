@@ -11,7 +11,7 @@ class Widget is Base {
   }
 
   Self.make() -> Widget {
-    Widget.new(42)
+    Widget(42)
   }
 
   value -> Int = _value
@@ -42,5 +42,5 @@ class Widget is Base {
   }
 }
 
-let instance = Widget.new(1)
+let instance = Widget(1)
 instance.move(2, to: 3)

@@ -16,7 +16,7 @@ class Route {
   distance -> Distance {
     let dx = _destination.x - _origin.x
     let dy = _destination.y - _origin.y
-    Distance.new(dx + dy)
+    Distance(dx + dy)
   }
 }
 

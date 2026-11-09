@@ -218,27 +218,27 @@ fn trait_dispatch_query_selects_an_exact_trait_default() {
 fn trait_dispatch_query_accepts_guarded_derived_evidence_without_broadening_ineligible_receivers() {
     let module = test_module();
     let source = r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
     tag -> String { "iterable" }
 }
 
 trait Named { tag -> String { "named" } }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class User {}
-impl Iterator for User { type Item = String }
+impl Iter for User { type Item = String }
 class Other {}
 impl Named for Other {}
 class Neither {}
@@ -262,9 +262,9 @@ class Neither {}
     let selector = Selector::getter("tag").expect("tag selector");
     let resolution = output.snapshot.resolve_trait_evidenced_candidates(user, &selector, DispatchSide::Instance);
     let telos_semantic::TraitDispatchResolution::Found(selection) = resolution else {
-        panic!("expected guarded Iterable default, got {resolution:?}");
+        panic!("expected guarded Iterate default, got {resolution:?}");
     };
-    assert_eq!(selection.requirement.owner.name, "Iterable".into());
+    assert_eq!(selection.requirement.owner.name, "Iterate".into());
     let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence else {
         panic!("expected canonical guarded derived proof, got {:#?}", selection.evidence);
     };
@@ -297,18 +297,18 @@ class Neither {}
 fn symbolic_assumed_iterator_dispatches_guarded_derived_iterable_default() {
     let module = test_module();
     let source = r#"
-trait Iterator { type Item }
-trait Iterable {
-    type Iterator
+trait Iter { type Item }
+trait Iterate {
+    type Cursor
     type Item
     tag -> String { "iterable" }
 }
-impl<T> Iterable for T where T |= Iterator {
-    type Iterator = T
+impl<T> Iterate for T where T |= Iter {
+    type Cursor = T
     type Item = T::Item
 }
 
-class Caller<I> where I |= Iterator {
+class Caller<I> where I |= Iter {
     inspect(_ value: I) -> String { value.tag }
 }
 "#;
@@ -335,7 +335,7 @@ class Caller<I> where I |= Iterator {
             output.snapshot.diagnostics
         );
     };
-    assert_eq!(selection.requirement.owner.name, "Iterable".into());
+    assert_eq!(selection.requirement.owner.name, "Iterate".into());
     let telos_semantic::generic_evidence::GenericConformanceEvidence::Derived(derived) = &selection.evidence else {
         panic!("expected Derived proof, got {:#?}", selection.evidence);
     };
@@ -351,14 +351,14 @@ class Caller<I> where I |= Iterator {
 fn trait_dispatch_does_not_hide_canonical_coherence_conflict_behind_another_selector_candidate() {
     let module = test_module();
     let source = r#"
-trait Iterator {}
-trait Iterable { tag -> String { "iterable" } }
+trait Iter {}
+trait Iterate { tag -> String { "iterable" } }
 trait Independent { tag -> String { "independent" } }
 
-impl<T> Iterable for T where T |= Iterator {}
+impl<T> Iterate for T where T |= Iter {}
 class User {}
-impl Iterator for User {}
-impl Iterable for User {}
+impl Iter for User {}
+impl Iterate for User {}
 impl Independent for User {}
 "#;
     let mut session = SemanticWorkspaceSession::new();
@@ -375,7 +375,7 @@ impl Independent for User {}
         .resolve_trait_evidenced_candidates(user, &Selector::getter("tag").expect("tag selector"), DispatchSide::Instance);
     assert!(
         matches!(resolution, telos_semantic::TraitDispatchResolution::CoherenceConflict(ref impls) if impls.len() == 2),
-        "the canonical Iterable coherence conflict must not be hidden by Independent::tag: {resolution:?}"
+        "the canonical Iterate coherence conflict must not be hidden by Independent::tag: {resolution:?}"
     );
 }
 
@@ -2225,7 +2225,7 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
 #[test]
 fn p1_generic_specialization_matrix_and_iterable_head_stay_at_head_level() {
     let module = test_module();
-    let source = "trait Tagged { tag -> String }\ntrait Iterable<Item, Cursor> {\n  iterate(_ cursor: Cursor) -> Cursor\n  iteratorValue(_ cursor: Cursor) -> Item\n}\nclass Value<T> {}\nclass Text {}\nclass Number {}\nclass Boolish {}\nclass Countdown {}\nimpl Tagged for Value<Text> { tag -> String { \"text\" } }\nimpl Tagged for Value<Number> { tag -> String { \"number\" } }\nimpl Iterable<Countdown, Countdown> for Countdown { iterate(_ cursor: Countdown) -> Countdown { cursor } iteratorValue(_ cursor: Countdown) -> Countdown { cursor } }\n";
+    let source = "trait Tagged { tag -> String }\ntrait Iterate<Item, Cursor> {\n  iterate(_ cursor: Cursor) -> Cursor\n  iteratorValue(_ cursor: Cursor) -> Item\n}\nclass Value<T> {}\nclass Text {}\nclass Number {}\nclass Boolish {}\nclass Countdown {}\nimpl Tagged for Value<Text> { tag -> String { \"text\" } }\nimpl Tagged for Value<Number> { tag -> String { \"number\" } }\nimpl Iterate<Countdown, Countdown> for Countdown { iterate(_ cursor: Countdown) -> Countdown { cursor } iteratorValue(_ cursor: Countdown) -> Countdown { cursor } }\n";
     let mut session = SemanticWorkspaceSession::new();
     let output = session
         .update(single_module_input(module.clone(), source))
@@ -2258,7 +2258,7 @@ fn p1_generic_specialization_matrix_and_iterable_head_stay_at_head_level() {
     assert_eq!(number_match[0].exact_target, value_number);
 
     let iterable = TraitRef::new(
-        DeclarationId::new(module, "Iterable".into()),
+        DeclarationId::new(module, "Iterate".into()),
         vec![countdown_form, countdown_form].into_boxed_slice(),
     );
     let iterable_match = output.snapshot.conformance_index.query_exact(&mut store, countdown_form, &iterable);

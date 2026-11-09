@@ -8,7 +8,7 @@ fn as_bool(value: Value) -> bool {
 #[test]
 fn bag_construction_and_immutability() {
     let source = r#"
-let b0 = Bag<String>.new()
+let b0 = Bag<String>()
 let b0Empty = b0.size == 0 and b0.distinctCount == 0 and b0.count("apple") == 0
 
 let b1 = b0.adding("apple")
@@ -36,7 +36,7 @@ let passed = b0Empty and b1Counts and b0Unchanged and b2Counts and b1Unchanged a
 #[test]
 fn bag_removals_and_argument_errors() {
     let source = r#"
-let b0 = Bag<String>.new().adding("apple", count: 5).adding("banana", count: 3)
+let b0 = Bag<String>().adding("apple", count: 5).adding("banana", count: 3)
 let b1 = b0.removing("apple", count: 2)
 let appleDecreased = b1.count("apple") == 3 and b1.size == 6 and b1.distinctCount == 2
 
@@ -63,8 +63,8 @@ let passed = appleDecreased and bananaSaturated and nonexistentNoOp and negAddCa
 #[test]
 fn bag_multiset_algebra() {
     let source = r#"
-let bA = Bag<String>.new().adding("x", count: 3).adding("y", count: 2)
-let bB = Bag<String>.new().adding("y", count: 4).adding("z", count: 1)
+let bA = Bag<String>().adding("x", count: 3).adding("y", count: 2)
+let bB = Bag<String>().adding("y", count: 4).adding("z", count: 1)
 
 let sum = bA + bB
 let sumOk = sum.count("x") == 3 and sum.count("y") == 6 and sum.count("z") == 1 and sum.size == 10 and sum.distinctCount == 3
@@ -89,9 +89,9 @@ let passed = sumOk and unionOk and interOk and diffOk
 #[test]
 fn bag_equality_and_hash() {
     let source = r#"
-let b1 = Bag<String>.new().adding("a", count: 2).adding("b", count: 3)
-let b2 = Bag<String>.new().adding("b", count: 3).adding("a", count: 2)
-let b3 = Bag<String>.new().adding("a", count: 2).adding("b", count: 2)
+let b1 = Bag<String>().adding("a", count: 2).adding("b", count: 3)
+let b2 = Bag<String>().adding("b", count: 3).adding("a", count: 2)
+let b3 = Bag<String>().adding("a", count: 2).adding("b", count: 2)
 
 let eqCommutative = (b1 == b2) == true
 let hashMatches = b1.hash == b2.hash
@@ -108,8 +108,8 @@ let passed = eqCommutative and hashMatches and notEqDifferentCount
 #[test]
 fn bag_lazy_iteration() {
     let source = r#"
-let bag = Bag<String>.new().adding("first", count: 2).adding("second", count: 1)
-let it = bag.iterator
+let bag = Bag<String>().adding("first", count: 2).adding("second", count: 1)
+let it = bag.iter
 
 let mut count = 0
 let mut step = it.next

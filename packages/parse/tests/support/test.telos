@@ -4,7 +4,7 @@ from parse.core.result import RunResult
 class Test {
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
-      throw Error.new("FAILED: " + message)
+      throw Error("FAILED: " + message)
     }
   }
 
@@ -40,7 +40,7 @@ class Test {
   /// both renderings on mismatch.
   Self.expectEqual(_ actual: String, _ expected: String) -> Unit {
     if actual != expected {
-      throw Error.new("FAILED: expected \"" + expected + "\" but got \"" + actual + "\"")
+      throw Error("FAILED: expected \"" + expected + "\" but got \"" + actual + "\"")
     }
   }
 }

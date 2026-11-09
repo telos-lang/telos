@@ -1,59 +1,53 @@
-//! Iterator and iterable sequence protocols and adapters.
+//! Iter and Iterate sequence protocols and adapters.
 //!
-//! Provides the foundational iteration traits [`Iterator`] and [`Iterable`] along with
+//! Provides the foundational iteration traits [`Iter`] and [`Iterate`] along with
 //! composable sequence combinators (`map`, `filter`, `take`, `skip`, `zip`, `flatten`).
 
 from universe.text.builder import StringBuilder
 from universe.errors.argument import ArgumentError
 from universe.errors.iteration import ZipLengthMismatchError
 
-/// Iterator protocol defining sequential item production.
-trait Iterator {
+/// Iter protocol defining sequential item production.
+trait Iter {
   type Item
 
   next -> Option<Self::Item>
-
-  iterator -> Self = self
-
-  map<U>(_ f: (Self::Item) -> U) -> MappedIterator<Self, U> = MappedIterator(self, f)
-  filter(_ pred: (Self::Item) -> Bool) -> FilterIterator<Self> = FilterIterator(self, pred)
-  filterMap<U>(_ f: (Self::Item) -> Option<U>) -> FilterMapIterator<Self, U> = FilterMapIterator(self, f)
-  flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIterator<Self, S>
-    where S |= Iterable
-  { FlatMapIterator(self, f) }
-  flatten -> FlattenIterator<Self>
-    where Self::Item |= Iterable
-  { FlattenIterator(self) }
-  chain<J>(_ other: J) -> ChainIterator<Self, J>
-    where J |= Iterator, <J as Iterator>::Item == Self::Item
-  { ChainIterator(self, other) }
-  skip(_ n: Int) -> SkipIterator<Self> = SkipIterator(self, n)
-  skipWhile(_ pred: (Self::Item) -> Bool) -> SkipWhileIterator<Self> = SkipWhileIterator(self, pred)
-  take(_ n: Int) -> TakeIterator<Self> = TakeIterator(self, n)
-  takeWhile(_ pred: (Self::Item) -> Bool) -> TakeWhileIterator<Self> = TakeWhileIterator(self, pred)
-  mapWhile<U>(_ f: (Self::Item) -> Option<U>) -> MapWhileIterator<Self, U> = MapWhileIterator(self, f)
-  inspect(_ f: (Self::Item) -> Unit) -> InspectIterator<Self> = InspectIterator(self, f)
-  zip<J>(_ other: J) -> StrictZipIterator<Self, J>
-    where J |= Iterator
-  { StrictZipIterator(self, other) }
+  map<U>(_ f: (Self::Item) -> U) -> MappedIter<Self, U> = MappedIter(self, f)
+  filter(_ pred: (Self::Item) -> Bool) -> FilterIter<Self> = FilterIter(self, pred)
+  filterMap<U>(_ f: (Self::Item) -> Option<U>) -> FilterMapIter<Self, U> = FilterMapIter(self, f)
+  flatMap<S>(_ f: (Self::Item) -> S) -> FlatMapIter<Self, S>
+    where S |= Iterate
+  { FlatMapIter(self, f) }
+  flatten -> FlattenIter<Self>
+    where Self::Item |= Iterate
+  { FlattenIter(self) }
+  chain<J>(_ other: J) -> ChainIter<Self, J>
+    where J |= Iter, <J as Iter>::Item == Self::Item
+  { ChainIter(self, other) }
+  skip(_ n: Int) -> SkipIter<Self> = SkipIter(self, n)
+  skipWhile(_ pred: (Self::Item) -> Bool) -> SkipWhileIter<Self> = SkipWhileIter(self, pred)
+  take(_ n: Int) -> TakeIter<Self> = TakeIter(self, n)
+  takeWhile(_ pred: (Self::Item) -> Bool) -> TakeWhileIter<Self> = TakeWhileIter(self, pred)
+  mapWhile<U>(_ f: (Self::Item) -> Option<U>) -> MapWhileIter<Self, U> = MapWhileIter(self, f)
+  inspect(_ f: (Self::Item) -> Unit) -> InspectIter<Self> = InspectIter(self, f)
+  zip<J>(_ other: J) -> StrictZipIter<Self, J>
+    where J |= Iter
+  { StrictZipIter(self, other) }
 }
 
-trait Iterable
+trait Iterate
   where
-    Self::Iterator |= Iterator,
-    <Self::Iterator as Iterator>::Item == Self::Item
+    Self::Cursor |= Iter,
+    <Self::Cursor as Iter>::Item == Self::Item
 {
   type Item
-  type Iterator
+  type Cursor
 
-  iterator -> Self::Iterator
-
-  iter -> Self::Iterator = self.iterator
-
-  indexed -> IndexedIterator<Self::Iterator> = IndexedIterator(self.iterator)
+  iter -> Self::Cursor
+  indexed -> IndexedIter<Self::Cursor> = IndexedIter(self.iter)
 
   each(_ f: (Self::Item) -> Unit) -> Unit {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -64,7 +58,7 @@ trait Iterable
   }
 
   each(indexed f: (Int, Self::Item) -> Unit) -> Unit {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     let mut index = 0
     while step.isSome {
@@ -77,7 +71,7 @@ trait Iterable
   }
 
   contains(_ x: Self::Item) -> Bool {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -90,7 +84,7 @@ trait Iterable
   includes(_ x: Self::Item) -> Bool = self.contains(x)
 
   count -> Int {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut n = 0
     let mut step = it.next
     while step.isSome {
@@ -101,7 +95,7 @@ trait Iterable
   }
 
   count(where f: (Self::Item) -> Bool) -> Int {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut n = 0
     let mut step = it.next
     while step.isSome {
@@ -113,7 +107,7 @@ trait Iterable
   }
 
   find(where f: (Self::Item) -> Bool) -> Option<Self::Item> {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -124,7 +118,7 @@ trait Iterable
   }
 
   index(where f: (Self::Item) -> Bool) -> Option<Int> {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut index = 0
     let mut step = it.next
     while step.isSome {
@@ -137,7 +131,7 @@ trait Iterable
   }
 
   any(where f: (Self::Item) -> Bool) -> Bool {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -148,7 +142,7 @@ trait Iterable
   }
 
   all(where f: (Self::Item) -> Bool) -> Bool {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -159,7 +153,7 @@ trait Iterable
   }
 
   none(where f: (Self::Item) -> Bool) -> Bool {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -174,7 +168,7 @@ trait Iterable
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError("nth: n must be a non-negative integer")
     }
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut rem = n
     while rem > 0 {
       let mut step = it.next
@@ -185,7 +179,7 @@ trait Iterable
   }
 
   lastOption -> Option<Self::Item> {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     if step.isNone { return None }
     let mut lastVal = step.unwrap
@@ -198,7 +192,7 @@ trait Iterable
   }
 
   fold<R>(initial initial: R, using f: (R, Self::Item) -> R) -> R {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut acc = initial
     let mut step = it.next
     while step.isSome {
@@ -210,7 +204,7 @@ trait Iterable
   }
 
   reduce(using f: (Self::Item, Self::Item) -> Self::Item) -> Option<Self::Item> {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut firstStep = it.next
     if firstStep.isNone { return None }
     let mut acc = firstStep.unwrap
@@ -226,7 +220,7 @@ trait Iterable
   join -> String = self.join("")
 
   join(_ sep: String) -> String {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     if step.isNone { return "" }
     let mut sb = StringBuilder()
@@ -244,7 +238,7 @@ trait Iterable
   }
 
   group(by block: (Self::Item) -> Dynamic) -> Map<Dynamic, Dynamic> {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut result = Map<Dynamic, Dynamic>()
     let mut step = it.next
     while step.isSome {
@@ -271,7 +265,7 @@ trait Iterable
     let mut accepted = List<Dynamic>()
     let mut rejected = List<Dynamic>()
 
-    let mut it = self.iterator
+    let mut it = self.iter
     while let Option::Some(val) = it.next {
       if predicate.call(val) {
         accepted.append(val)
@@ -286,7 +280,7 @@ trait Iterable
   toSet -> Set<Dynamic> {
     let mut result = Set<Dynamic>()
 
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -300,7 +294,7 @@ trait Iterable
   toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
     let mut result = Map<Dynamic, Dynamic>()
 
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut entry = step.unwrap
@@ -315,7 +309,7 @@ trait Iterable
   }
 
   toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> {
-    let mut it = self.iterator
+    let mut it = self.iter
     let mut result = Map<Dynamic, Dynamic>()
     let mut step = it.next
     while step.isSome {
@@ -336,20 +330,20 @@ trait Iterable
     return result
   }
 
-  toList -> List<Self::Item> = IterableSupport.collect(self)
+  toList -> List<Self::Item> = IterSupport.collect(self)
 }
 
-/// Typed helpers for [`Iterable`] defaults. A default method cannot name
+/// Typed helpers for [`Iterate`] defaults. A default method cannot name
 /// `Self::Item` in a local, so the typed result list is built here, where the
 /// iterable is an ordinary type parameter.
-class IterableSupport {
+class IterSupport {
   /// Collects every element of `source` into a list typed by its item.
 
-  Self.collect<I>(_ source: I) -> List< <I as Iterable>::Item>
-    where I |= Iterable
+  Self.collect<I>(_ source: I) -> List< <I as Iterate>::Item>
+    where I |= Iterate
   {
-    let mut it = source.iterator
-    let mut result = List< <I as Iterable>::Item>()
+    let mut it = source.iter
+    let mut result = List< <I as Iterate>::Item>()
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -360,23 +354,23 @@ class IterableSupport {
   }
 }
 
-impl<I> Iterable for I
-  where I |= Iterator
+impl<I> Iterate for I
+  where I |= Iter
 {
-  type Item = <I as Iterator>::Item
-  type Iterator = I
+  type Item = <I as Iter>::Item
+  type Cursor = I
 
-  iterator -> I = self
+  iter -> I = self
 }
 
-class MappedIterator<I, U> {
+class MappedIter<I, U> {
   mut _upstream: I
   mut _mapper
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> U)
-    where I |= Iterator
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> U)
+    where I |= Iter
   {
     _upstream = upstream
     _mapper = mapper
@@ -393,31 +387,29 @@ class MappedIterator<I, U> {
     let mut val = step.unwrap
     Some(_mapper.call(val))
   }
-
-  iterator -> Self = self
 }
 
-impl<I, U> Iterator for MappedIterator<I, U>
-  where I |= Iterator
+impl<I, U> Iter for MappedIter<I, U>
+  where I |= Iter
 {
   type Item = U
 }
 
-class FilterIterator<I> {
+class FilterIter<I> {
   mut _upstream: I
   mut _predicate
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ predicate: (<I as Iterator>::Item) -> Bool)
-    where I |= Iterator
+  init Self(_ upstream: I, _ predicate: (<I as Iter>::Item) -> Bool)
+    where I |= Iter
   {
     _upstream = upstream
     _predicate = predicate
     _done = false
   }
 
-  next -> Option<<I as Iterator>::Item> {
+  next -> Option<<I as Iter>::Item> {
     if _done { return None }
     while true {
       let mut step = _upstream.next
@@ -431,24 +423,22 @@ class FilterIterator<I> {
       }
     }
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for FilterIterator<I>
-  where I |= Iterator
+impl<I> Iter for FilterIter<I>
+  where I |= Iter
 {
-  type Item = <I as Iterator>::Item
+  type Item = <I as Iter>::Item
 }
 
-class FilterMapIterator<I, U> {
+class FilterMapIter<I, U> {
   mut _upstream: I
   mut _mapper
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> Option<U>)
-    where I |= Iterator
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> Option<U>)
+    where I |= Iter
   {
     _upstream = upstream
     _mapper = mapper
@@ -470,25 +460,23 @@ class FilterMapIterator<I, U> {
       }
     }
   }
-
-  iterator -> Self = self
 }
 
-impl<I, U> Iterator for FilterMapIterator<I, U>
-  where I |= Iterator
+impl<I, U> Iter for FilterMapIter<I, U>
+  where I |= Iter
 {
   type Item = U
 }
 
-class FlatMapIterator<I, S> {
+class FlatMapIter<I, S> {
   mut _upstream: I
   mut _mapper
   mut _currentInner
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> S)
-    where I |= Iterator, S |= Iterable
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> S)
+    where I |= Iter, S |= Iterate
   {
     _upstream = upstream
     _mapper = mapper
@@ -496,7 +484,7 @@ class FlatMapIterator<I, S> {
     _done = false
   }
 
-  next -> Option<<S as Iterable>::Item> {
+  next -> Option<<S as Iterate>::Item> {
     if _done { return None }
     while true {
       if not (_currentInner === Option<Dynamic>::None) {
@@ -513,34 +501,32 @@ class FlatMapIterator<I, S> {
       }
       let mut outerVal = step.unwrap
       let mut innerSource = _mapper.call(outerVal)
-      _currentInner = innerSource.iterator
+      _currentInner = innerSource.iter
     }
   }
-
-  iterator -> Self = self
 }
 
-impl<I, S> Iterator for FlatMapIterator<I, S>
-  where I |= Iterator, S |= Iterable
+impl<I, S> Iter for FlatMapIter<I, S>
+  where I |= Iter, S |= Iterate
 {
-  type Item = <S as Iterable>::Item
+  type Item = <S as Iterate>::Item
 }
 
-class FlattenIterator<I> {
+class FlattenIter<I> {
   mut _upstream: I
   mut _currentInner
   mut _done: Bool
 
 
   init Self(_ upstream: I)
-    where I |= Iterator, <I as Iterator>::Item |= Iterable
+    where I |= Iter, <I as Iter>::Item |= Iterate
   {
     _upstream = upstream
     _currentInner = Option<Dynamic>::None
     _done = false
   }
 
-  next -> Option< < <I as Iterator>::Item as Iterable>::Item> {
+  next -> Option< < <I as Iter>::Item as Iterate>::Item> {
     if _done { return None }
     while true {
       if not (_currentInner === Option<Dynamic>::None) {
@@ -556,34 +542,32 @@ class FlattenIterator<I> {
         return None
       }
       let mut innerSource = step.unwrap
-      _currentInner = innerSource.iterator
+      _currentInner = innerSource.iter
     }
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for FlattenIterator<I>
-  where I |= Iterator, <I as Iterator>::Item |= Iterable
+impl<I> Iter for FlattenIter<I>
+  where I |= Iter, <I as Iter>::Item |= Iterate
 {
-  type Item = < <I as Iterator>::Item as Iterable>::Item
+  type Item = < <I as Iter>::Item as Iterate>::Item
 }
 
-class ChainIterator<I, J> {
+class ChainIter<I, J> {
   mut _first: I
   mut _second: J
   mut _phase: Int
 
 
   init Self(_ first: I, _ second: J)
-    where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
+    where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
   {
     _first = first
     _second = second
     _phase = 0
   }
 
-  next -> Option<<I as Iterator>::Item> {
+  next -> Option<<I as Iter>::Item> {
     if _phase == 2 { return None }
     if _phase == 0 {
       let mut step = _first.next
@@ -598,24 +582,22 @@ class ChainIterator<I, J> {
     }
     None
   }
-
-  iterator -> Self = self
 }
 
-impl<I, J> Iterator for ChainIterator<I, J>
-  where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
+impl<I, J> Iter for ChainIter<I, J>
+  where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
 {
-  type Item = <I as Iterator>::Item
+  type Item = <I as Iter>::Item
 }
 
-class SkipIterator<I> {
+class SkipIter<I> {
   mut _upstream: I
   mut _remaining: Int
   mut _done: Bool
 
 
   init Self(_ upstream: I, _ n)
-    where I |= Iterator
+    where I |= Iter
   {
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError("skip: n must be a non-negative integer")
@@ -625,7 +607,7 @@ class SkipIterator<I> {
     _done = false
   }
 
-  next -> Option<<I as Iterator>::Item> {
+  next -> Option<<I as Iter>::Item> {
     if _done { return None }
     while _remaining > 0 {
       let mut step = _upstream.next
@@ -642,25 +624,23 @@ class SkipIterator<I> {
     }
     step
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for SkipIterator<I>
-  where I |= Iterator
+impl<I> Iter for SkipIter<I>
+  where I |= Iter
 {
-  type Item = <I as Iterator>::Item
+  type Item = <I as Iter>::Item
 }
 
-class SkipWhileIterator<I> {
+class SkipWhileIter<I> {
   mut _upstream: I
   mut _predicate
   mut _stillSkipping: Bool
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ predicate: (<I as Iterator>::Item) -> Bool)
-    where I |= Iterator
+  init Self(_ upstream: I, _ predicate: (<I as Iter>::Item) -> Bool)
+    where I |= Iter
   {
     _upstream = upstream
     _predicate = predicate
@@ -668,7 +648,7 @@ class SkipWhileIterator<I> {
     _done = false
   }
 
-  next -> Option<<I as Iterator>::Item> {
+  next -> Option<<I as Iter>::Item> {
     if _done { return None }
     while _stillSkipping {
       let mut step = _upstream.next
@@ -689,24 +669,22 @@ class SkipWhileIterator<I> {
     }
     step
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for SkipWhileIterator<I>
-  where I |= Iterator
+impl<I> Iter for SkipWhileIter<I>
+  where I |= Iter
 {
-  type Item = <I as Iterator>::Item
+  type Item = <I as Iter>::Item
 }
 
-class TakeIterator<I> {
+class TakeIter<I> {
   mut _upstream: I
   mut _remaining: Int
   mut _done: Bool
 
 
   init Self(_ upstream: I, _ n)
-    where I |= Iterator
+    where I |= Iter
   {
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError("take: n must be a non-negative integer")
@@ -716,7 +694,7 @@ class TakeIterator<I> {
     _done = false
   }
 
-  next -> Option<<I as Iterator>::Item> {
+  next -> Option<<I as Iter>::Item> {
     if _done or _remaining <= 0 {
       _done = true
       return None
@@ -729,31 +707,29 @@ class TakeIterator<I> {
     _remaining = _remaining - 1
     step
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for TakeIterator<I>
-  where I |= Iterator
+impl<I> Iter for TakeIter<I>
+  where I |= Iter
 {
-  type Item = <I as Iterator>::Item
+  type Item = <I as Iter>::Item
 }
 
-class TakeWhileIterator<I> {
+class TakeWhileIter<I> {
   mut _upstream: I
   mut _predicate
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ predicate: (<I as Iterator>::Item) -> Bool)
-    where I |= Iterator
+  init Self(_ upstream: I, _ predicate: (<I as Iter>::Item) -> Bool)
+    where I |= Iter
   {
     _upstream = upstream
     _predicate = predicate
     _done = false
   }
 
-  next -> Option<<I as Iterator>::Item> {
+  next -> Option<<I as Iter>::Item> {
     if _done { return None }
     let mut step = _upstream.next
     if step.isNone {
@@ -767,24 +743,22 @@ class TakeWhileIterator<I> {
     _done = true
     None
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for TakeWhileIterator<I>
-  where I |= Iterator
+impl<I> Iter for TakeWhileIter<I>
+  where I |= Iter
 {
-  type Item = <I as Iterator>::Item
+  type Item = <I as Iter>::Item
 }
 
-class MapWhileIterator<I, U> {
+class MapWhileIter<I, U> {
   mut _upstream: I
   mut _mapper
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ mapper: (<I as Iterator>::Item) -> Option<U>)
-    where I |= Iterator
+  init Self(_ upstream: I, _ mapper: (<I as Iter>::Item) -> Option<U>)
+    where I |= Iter
   {
     _upstream = upstream
     _mapper = mapper
@@ -806,31 +780,29 @@ class MapWhileIterator<I, U> {
     _done = true
     None
   }
-
-  iterator -> Self = self
 }
 
-impl<I, U> Iterator for MapWhileIterator<I, U>
-  where I |= Iterator
+impl<I, U> Iter for MapWhileIter<I, U>
+  where I |= Iter
 {
   type Item = U
 }
 
-class InspectIterator<I> {
+class InspectIter<I> {
   mut _upstream: I
   mut _callback
   mut _done: Bool
 
 
-  init Self(_ upstream: I, _ callback: (<I as Iterator>::Item) -> Unit)
-    where I |= Iterator
+  init Self(_ upstream: I, _ callback: (<I as Iter>::Item) -> Unit)
+    where I |= Iter
   {
     _upstream = upstream
     _callback = callback
     _done = false
   }
 
-  next -> Option<<I as Iterator>::Item> {
+  next -> Option<<I as Iter>::Item> {
     if _done { return None }
     let mut step = _upstream.next
     if step.isNone {
@@ -841,31 +813,29 @@ class InspectIterator<I> {
     _callback.call(val)
     step
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for InspectIterator<I>
-  where I |= Iterator
+impl<I> Iter for InspectIter<I>
+  where I |= Iter
 {
-  type Item = <I as Iterator>::Item
+  type Item = <I as Iter>::Item
 }
 
-class StrictZipIterator<I, J> {
+class StrictZipIter<I, J> {
   mut _left: I
   mut _right: J
   mut _done: Bool
 
 
   init Self(_ left: I, _ right: J)
-    where I |= Iterator, J |= Iterator
+    where I |= Iter, J |= Iter
   {
     _left = left
     _right = right
     _done = false
   }
 
-  next -> Option<(<I as Iterator>::Item, <J as Iterator>::Item)> {
+  next -> Option<(<I as Iter>::Item, <J as Iter>::Item)> {
     if _done { return None }
     let mut leftStep = _left.next
     let mut rightStep = _right.next
@@ -881,31 +851,29 @@ class StrictZipIterator<I, J> {
     _done = true
     throw ZipLengthMismatchError("strict zip lanes ended at different times")
   }
-
-  iterator -> Self = self
 }
 
-impl<I, J> Iterator for StrictZipIterator<I, J>
-  where I |= Iterator, J |= Iterator
+impl<I, J> Iter for StrictZipIter<I, J>
+  where I |= Iter, J |= Iter
 {
-  type Item = (<I as Iterator>::Item, <J as Iterator>::Item)
+  type Item = (<I as Iter>::Item, <J as Iter>::Item)
 }
 
-class IndexedIterator<I> {
+class IndexedIter<I> {
   mut _upstream: I
   mut _ordinal: Int
   mut _done: Bool
 
 
   init Self(_ upstream: I)
-    where I |= Iterator
+    where I |= Iter
   {
     _upstream = upstream
     _ordinal = 0
     _done = false
   }
 
-  next -> Option<(Int, <I as Iterator>::Item)> {
+  next -> Option<(Int, <I as Iter>::Item)> {
     if _done { return None }
     let mut step = _upstream.next
     if step.isNone {
@@ -917,14 +885,12 @@ class IndexedIterator<I> {
     _ordinal = _ordinal + 1
     Some((ord, val))
   }
-
-  iterator -> Self = self
 }
 
-impl<I> Iterator for IndexedIterator<I>
-  where I |= Iterator
+impl<I> Iter for IndexedIter<I>
+  where I |= Iter
 {
-  type Item = (Int, <I as Iterator>::Item)
+  type Item = (Int, <I as Iter>::Item)
 }
 
-export Iterator, Iterable, MappedIterator, FilterIterator, FilterMapIterator, FlatMapIterator, FlattenIterator, ChainIterator, SkipIterator, SkipWhileIterator, TakeIterator, TakeWhileIterator, MapWhileIterator, InspectIterator, StrictZipIterator, IndexedIterator
+export Iter, Iterate, MappedIter, FilterIter, FilterMapIter, FlatMapIter, FlattenIter, ChainIter, SkipIter, SkipWhileIter, TakeIter, TakeWhileIter, MapWhileIter, InspectIter, StrictZipIter, IndexedIter

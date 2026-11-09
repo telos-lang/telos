@@ -11,20 +11,20 @@
 // *nested* driver fiber (so the failure is reachable via `try()` rather than
 // escaping uncaught to the top level) raises `NotAllowed`
 // ("cannot resume a finished fiber"), pinned via its caught class/message.
-let acc = Fiber.new || {
+let acc = Fiber(|| {
   let mut total = 0
   total = total + Fiber.yield(total)
   total = total + Fiber.yield(total)
   total = total + Fiber.yield(total)
   "settled:" + total.toString
-}
+})
 System.print(acc.call())
 System.print(acc.call(1))
 System.print(acc.call(2))
 System.print(acc.call(3))
-let driver = Fiber.new || {
+let driver = Fiber(|| {
   acc.call(99)
-}
+})
 let r = driver.try()
 System.print(r.class.name)
 System.print(r.message)

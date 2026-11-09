@@ -4,10 +4,10 @@
 // A late post-await failure rejects the outer Future rather than being
 // mistaken for a nonterminal park.
 
-let dependency = Future.new()
+let dependency = Future()
 let result = Future.async || {
   dependency.await
-  throw Error.new("late failure")
+  throw Error("late failure")
 }
 System.runScheduled()
 System.print("pending: " + result.isReady.toString)

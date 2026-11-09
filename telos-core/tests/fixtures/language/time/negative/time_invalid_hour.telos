@@ -4,4 +4,4 @@
 
 from universe.time.calendar.time import Time
 
-Time.new(24, 0, 0, 0)
+Time(24, 0, 0, 0)

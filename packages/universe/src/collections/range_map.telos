@@ -4,7 +4,7 @@
 //! to values `V` with O(log n) point lookup and structural sharing.
 
 from universe.collections.interval import Bound, Interval
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 
 /// Internal persistent AVL tree node.
 class RangeMapNode<K, V> {
@@ -383,7 +383,7 @@ class RangeMapNode<K, V> {
 }
 
 /// Immutable persistent range map mapping disjoint intervals to values.
-class RangeMap<K, V> is Collection {
+class RangeMap<K, V> is Value {
   _root: Option<RangeMapNode<K, V>>
   _size: Int
 
@@ -533,8 +533,8 @@ class RangeMap<K, V> is Collection {
     result
   }
 
-  iterator -> RangeMapIterator<K, V> {
-    RangeMapIterator<K, V>(self._root)
+  iter -> RangeMapIter<K, V> {
+    RangeMapIter<K, V>(self._root)
   }
 
   ==(_ other: Dynamic) -> Bool {
@@ -580,7 +580,7 @@ class RangeMap<K, V> is Collection {
   }
 }
 
-class RangeMapIterator<K, V> {
+class RangeMapIter<K, V> {
   mut _pending: List<RangeMapNode<K, V>>
 
 
@@ -605,18 +605,15 @@ class RangeMapIterator<K, V> {
     self.pushLeftSpine(entry.right)
     Option::Some((interval: entry.interval, value: entry.value))
   }
-
-  iterator -> Self = self
 }
 
-impl<K, V> CanonicalIterator for RangeMapIterator<K, V> {
+impl<K, V> CanonicalIter for RangeMapIter<K, V> {
   type Item = (interval: Interval<K>, value: V)
 }
 
-impl<K, V> CanonicalIterable for RangeMap<K, V> {
+impl<K, V> CanonicalIterate for RangeMap<K, V> {
   type Item = (interval: Interval<K>, value: V)
-  type Iterator = RangeMapIterator<K, V>
-  iterator -> RangeMapIterator<K, V> = self.iterator
+  type Cursor = RangeMapIter<K, V>
 }
 
-export RangeMap, RangeMapIterator
+export RangeMap, RangeMapIter

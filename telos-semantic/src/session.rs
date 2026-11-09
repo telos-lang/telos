@@ -632,6 +632,8 @@ fn canonical_runtime_support_superclass(root: &str, members: &[String]) -> Optio
     match root {
         "Some" => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Some)),
         "None" => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::None)),
+        "True" => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::True)),
+        "False" => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::False)),
         _ => None,
     }
 }
@@ -3180,7 +3182,7 @@ impl SemanticWorkspaceSession {
                                     range: super_ref.range,
                                 });
                             }
-                        } else if declaration != crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object) {
+                        } else if declaration != crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any) {
                             let object = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
                             semantic_graph.add(SemanticEdge {
                                 from: from_node,
@@ -4615,8 +4617,8 @@ impl SemanticWorkspaceSession {
                             crate::types::annotation::TypeFormResolution::Ready(ty) => {
                                 // The bundled Universe source uses one erased
                                 // generic protocol form for collection
-                                // inheritance (`Iterable` rather than
-                                // `Iterable<T>`). Keep only that exact
+                                // inheritance (`Iterate` rather than
+                                // `Iterate<T>`). Keep only that exact
                                 // source-backed form available for formal body
                                 // queries; user modules retain strict
                                 // proper-type validation below.
@@ -11278,8 +11280,7 @@ pub(crate) fn canonical_erased_superclass_declaration(resolver: &dyn TypeResolve
     let key = telos_native_meta::UniverseKey::from_name(&reference.root)?;
     if !matches!(
         key,
-        telos_native_meta::UniverseKey::Collection
-            | telos_native_meta::UniverseKey::List
+        telos_native_meta::UniverseKey::List
             | telos_native_meta::UniverseKey::Array
             | telos_native_meta::UniverseKey::Map
             | telos_native_meta::UniverseKey::Set
@@ -14634,7 +14635,7 @@ fn advisory_status(status: crate::checker::CallableAnalysisStatus) -> AdvisoryPr
 
 /// Publishes body-derived return summaries into canonical callable signatures,
 /// then refreshes dispatch as a derived lookup projection. The fixed-point pass
-/// is required for calls such as `Probe.run -> Factory.of -> CellNum.new`.
+/// is required for calls such as `Probe.run -> Factory.of -> CellNum(...)`.
 fn member_selector(owner: &DeclarationId, member: &ClassMember) -> Option<Selector> {
     crate::checker::declaration_signature::callable_id_for_member(owner, member).map(|callable| callable.selector)
 }

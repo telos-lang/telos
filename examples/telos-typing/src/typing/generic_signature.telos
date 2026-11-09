@@ -19,13 +19,13 @@ class GenericSignature {
       const parameter = parameters.at(index)
 
       if parameter.owner !== owner {
-        throw Errors.TypeParameterOwnerError.new(
+        throw Errors.TypeParameterOwnerError(
           "parameter \(parameter) belongs to a different declaration"
         )
       }
 
       if parameter.index != index {
-        throw Errors.TypeParameterOwnerError.new(
+        throw Errors.TypeParameterOwnerError(
           "parameter indexes must follow declaration order"
         )
       }
@@ -47,7 +47,7 @@ class GenericSignature {
 
   validate(arguments: const List<Type>) -> None {
     if arguments.size != _parameters.size || {
-      throw Errors.TypeArgumentCountError.new(
+      throw Errors.TypeArgumentCountError(
         "\(_owner) expects \(_parameters.size) type arguments, received \(arguments.size)"
       )
     }

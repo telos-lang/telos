@@ -6,8 +6,8 @@ from geo.route import Route
 
 class Planner {
   Self.plan(_ parcel: Parcel, origin: Point) -> Shipment {
-    let route = Route.new(origin, destination: parcel.destination)
-    Shipment.new(parcel, route: route, status: PlannedStatus.new())
+    let route = Route(origin, destination: parcel.destination)
+    Shipment(parcel, route: route, status: PlannedStatus())
   }
 }
 

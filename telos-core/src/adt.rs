@@ -63,6 +63,8 @@ pub enum RuntimeAdtRepresentation {
     General,
     /// Core Option uses Value's nested Some-depth immediate representation.
     NativeOption,
+    /// Core Bool uses Value's NativeBool immediate representation.
+    NativeBool,
 }
 
 /// A repeated runtime enum registration disagreed with already-published identity.
@@ -100,6 +102,25 @@ pub struct NativeOptionVariantIds {
     pub none: RuntimeVariantId,
 }
 
+/// Bound runtime IDs for native Bool variants.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct NativeBoolVariantIds {
+    pub true_variant: RuntimeVariantId,
+    pub false_variant: RuntimeVariantId,
+}
+
+/// Identifies an interned concrete sum specialization in [`RuntimeAdtRegistry`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(transparent)]
+pub struct RuntimeSumSpecializationId(pub u32);
+
+/// Runtime metadata for one concrete specialization of a sum declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuntimeSumSpecialization {
+    pub enum_id: RuntimeEnumId,
+    pub exact_type: crate::typing::handle::RuntimeTypeRef,
+}
+
 /// Runtime descriptor for an enum root.
 #[derive(Clone, Debug)]
 pub struct RuntimeEnumDescriptor {
@@ -134,6 +155,9 @@ pub struct RuntimeAdtRegistry {
     variant_by_behavior_class: HashMap<ClassId, RuntimeVariantId>,
     enum_by_root_class: HashMap<ClassId, RuntimeEnumId>,
     native_option: Option<NativeOptionVariantIds>,
+    native_bool: Option<NativeBoolVariantIds>,
+    specializations: Vec<RuntimeSumSpecialization>,
+    specialization_by_key: HashMap<(RuntimeEnumId, crate::typing::handle::RuntimeTypeRef), RuntimeSumSpecializationId>,
 }
 
 impl RuntimeAdtRegistry {
@@ -151,6 +175,37 @@ impl RuntimeAdtRegistry {
 
     pub fn native_option_variants(&self) -> Option<NativeOptionVariantIds> {
         self.native_option
+    }
+
+    pub fn bind_native_bool_variants(&mut self, true_variant: RuntimeVariantId, false_variant: RuntimeVariantId) -> Result<(), &'static str> {
+        if self.native_bool.is_some() {
+            return Err("native Bool variant identities already bound");
+        }
+        self.native_bool = Some(NativeBoolVariantIds { true_variant, false_variant });
+        Ok(())
+    }
+
+    pub fn native_bool_variants(&self) -> Option<NativeBoolVariantIds> {
+        self.native_bool
+    }
+
+    pub fn get_or_register_specialization(
+        &mut self,
+        enum_id: RuntimeEnumId,
+        exact_type: crate::typing::handle::RuntimeTypeRef,
+    ) -> RuntimeSumSpecializationId {
+        let key = (enum_id, exact_type);
+        if let Some(&existing) = self.specialization_by_key.get(&key) {
+            return existing;
+        }
+        let id = RuntimeSumSpecializationId(self.specializations.len() as u32);
+        self.specializations.push(RuntimeSumSpecialization { enum_id, exact_type });
+        self.specialization_by_key.insert(key, id);
+        id
+    }
+
+    pub fn specialization(&self, id: RuntimeSumSpecializationId) -> Option<&RuntimeSumSpecialization> {
+        self.specializations.get(id.0 as usize)
     }
 
     /// Registers a new enum root with default general representation.

@@ -1,58 +1,61 @@
 # Iterators and Iterables
 
 > **Status:** Draft normative specification  
-> **Semantic ownership:** the `Iterable` and `Iterator` contracts, traversal state and exhaustion, `for` iteration semantics, indexed and parallel loop lanes, and the standard item types of core iterable families.  
+> **Semantic ownership:** the `Iterate` and `Iter` contracts, traversal state and exhaustion, `for` iteration semantics, indexed and parallel loop lanes, and the standard item types of core iterable families.
 > **Related specifications:** [Traits](objects/traits.md), [Associated Types](associated-types.md), [Dispatch](callables/dispatch.md), [Selectors](callables/selectors.md), and the pattern/control-flow specifications.
 
 > **Static structural iteration boundary**
 >
-> This specification owns ordinary runtime `Iterable`/`Iterator` traversal.
+> This specification owns ordinary runtime `Iterate`/`Iter` traversal.
 > C4 static iteration over Pack/Product/UnorderedShape/Sum reflection is a separate
 > semantic operation owned by [Static Evaluation](static-evaluation.md) and
 > [Structural Products](structural-products.md). Static structural `for` does not
-> send `iterator`/`next` and does not require Product values or Types to conform to
-> `Iterable`.
+> send `iter`/`next` and does not require Product values or Types to conform to
+> `Iterate`.
 >
 Iteration in Telos is trait-based. An **iterable** is a value that can produce a traversal; an **iterator** is one stateful traversal.
 
 ```telos
-trait Iterable {
+trait Iterate
+  where Self::Cursor |= Iter, <Self::Cursor as Iter>::Item == Self::Item
+{
   type Item
-  type Iterator
+  type Cursor
 
-  iterator -> Self::Iterator
+  iter -> Self::Cursor
 }
 
-trait Iterator {
+trait Iter {
   type Item
 
   next -> Option<Self::Item>
-
-  iterator { self }
 }
+```
 
 The relationship between these contracts is realized by the ordinary guarded
 generic-conformance mechanism, not by a special compiler or VM branch:
 
 ```telos
-impl<I> Iterable for I
-    where I |= Iterator
+impl<I> Iterate for I
+    where I |= Iter
 {
-  type Item = <I as Iterator>::Item
-  type Iterator = I
-  iterator { self }
+  type Item = <I as Iter>::Item
+  type Cursor = I
+  iter -> I = self
 }
 ```
 
-This is the canonical source law. Its antecedent is `I |= Iterator`; its
+This is the canonical source law. Its antecedent is `I |= Iter`; its
 associated bindings establish that the iterable item is the iterator item and
 that the iterator type is the subject itself. The rule is subject to ordinary
 trait ownership, evidence, coherence, cycle, and generic-contract rules.
-The standard library may stage this declaration in a transition module while
-legacy cursor classes remain in production; that staging does not change the
-normative law or grant cursor inheritance the `Iterator` or `Iterable` trait
-without conformance evidence.
-```
+Cursor inheritance alone does not establish `Iter` or `Iterate` conformance.
+
+`iter` is the traversal getter. An `Iter` has no separate `iter` method: the
+blanket conformance above makes its subject the `Iterate::Cursor` and returns
+that subject from `iter`. Adapter implementations rely on this conformance
+instead of declaring another `iter` method. A `for` loop evaluates its source
+once, sends `iter` once, then reads `next` until exhaustion.
 
 Every iterator is iterable over itself. Not every iterable is an iterator.
 
@@ -62,67 +65,67 @@ Iteration uses two distinct language mechanisms.
 
 | Form | Semantic category | Meaning |
 |---|---|---|
-| `source.iterator` | Getter message send | obtain a traversal from an iterable |
+| `source.iter` | Getter message send | obtain a traversal from an iterable |
 | `iterator.next` | Getter message send | advance a traversal and obtain its next result |
 | `Self::Item` | associated projection | the item type in the current trait or conformance context |
-| `Self::Iterator` | associated projection | the iterator type in the current `Iterable` context |
-| `Iterable::Item` | associated lookup | the `Item` declaration owned by `Iterable` |
-| `Iterable::Iterator` | associated lookup | the `Iterator` declaration owned by `Iterable` |
-| `Iterator::Item` | associated lookup | the `Item` declaration owned by `Iterator` |
+| `Self::Cursor` | associated projection | the iterator type in the current `Iterate` context |
+| `Iterate::Item` | associated lookup | the `Item` declaration owned by `Iterate` |
+| `Iterate::Cursor` | associated lookup | the `Cursor` declaration owned by `Iterate` |
+| `Iter::Item` | associated lookup | the `Item` declaration owned by `Iter` |
 
-`.` is message-send syntax. `source.iterator` and `iterator.next` are ordinary Getter sends and use ordinary behavioral dispatch.
+`.` is message-send syntax. `source.iter` and `iterator.next` are ordinary Getter sends and use ordinary behavioral dispatch.
 
 `::` is associated lookup or projection syntax. Associated types are not messages and are not recovered through behavioral dispatch.
 
-Getter shape does not imply purity, idempotence, memoization, or absence of state change. Accessing `source.iterator` may construct traversal state. Accessing `iterator.next` advances traversal state.
+Getter shape does not imply purity, idempotence, memoization, or absence of state change. Accessing `source.iter` may construct traversal state. Accessing `iterator.next` advances traversal state.
 
-## `Iterable`
+## `Iterate`
 
-`Iterable` describes a reusable source of traversal.
+`Iterate` describes a reusable source of traversal.
 
 ```telos
-trait Iterable {
+trait Iterate
+  where Self::Cursor |= Iter, <Self::Cursor as Iter>::Item == Self::Item
+{
   type Item
-  type Iterator
+  type Cursor
 
-  iterator -> Self::Iterator
+  iter -> Self::Cursor
 }
 ```
 
-`Iterable::Item` is the type of values produced when the subject is traversed.
+`Iterate::Item` is the type of values produced when the subject is traversed.
 
-`Iterable::Iterator` is the concrete iterator type produced by the subject.
+`Iterate::Cursor` is the concrete iterator type produced by the subject.
 
-The type bound to `Iterable::Iterator` must satisfy the `Iterator` contract, and the iterator's `Iterator::Item` binding must be the same type as the iterable's `Iterable::Item` binding. The generic evidence and constraint syntax by which such relationships are expressed is specified separately.
+The type bound to `Iterate::Cursor` must satisfy the `Iter` contract, and the iterator's `Iter::Item` binding must be the same type as the iterable's `Iterate::Item` binding. The generic evidence and constraint syntax by which such relationships are expressed is specified separately.
 
-For an iterable that is not itself an iterator, each access to `iterator` produces a fresh traversal:
+For an iterable that is not itself an iterator, each access to `iter` produces a fresh traversal:
 
 ```telos
-const a = source.iterator
-const b = source.iterator
+const a = source.iter
+const b = source.iter
 ```
 
 `a` and `b` have independent traversal state. Advancing either traversal does not advance the other.
 
 Freshness is an observable state property, not an allocation requirement. An implementation may optimize iterator allocation provided the independent-traversal semantics are preserved.
 
-A value does not become iterable merely by defining members named `iterator` or `next`. Iterability is established through `Iterable` conformance.
+A value does not become iterable merely by defining members named `iter` or `next`. Iterability is established through `Iterate` conformance.
 
-## `Iterator`
+## `Iter`
 
-`Iterator` describes one stateful, single-pass traversal.
+`Iter` describes one stateful, single-pass traversal.
 
 ```telos
-trait Iterator {
+trait Iter {
   type Item
 
   next -> Option<Self::Item>
-
-  iterator { self }
 }
 ```
 
-`Iterator::Item` is the type yielded by the traversal.
+`Iter::Item` is the type yielded by the traversal.
 
 Traversal position belongs to the iterator. The protocol exposes no separate cursor.
 
@@ -152,24 +155,24 @@ None
 
 Failure while evaluating `next` follows ordinary Telos error propagation. Failure is not encoded as `None`.
 
-The base `Iterator` contract does not specify the iterator's state after a raised error.
+The base `Iter` contract does not specify the iterator's state after a raised error.
 
 ## Iterators are iterable
 
-Every type satisfying `Iterator` also satisfies `Iterable`. This relationship does not imply that every iterable is an iterator.
+Every type satisfying `Iter` also satisfies `Iterate`. This relationship does not imply that every iterable is an iterator.
 
-For an iterator subject, the corresponding `Iterable` contract is determined by the iterator itself:
+For an iterator subject, the corresponding `Iterate` contract is determined by the iterator itself:
 
-| `Iterable` member | Iterator subject |
+| `Iterate` member | Iter subject |
 |---|---|
-| `Iterable::Item` | the same type as `Iterator::Item` |
-| `Iterable::Iterator` | the iterator's own subject type |
-| `iterator` | returns `self` |
+| `Iterate::Item` | the same type as `Iter::Item` |
+| `Iterate::Cursor` | the iterator's own subject type |
+| `iter` | returns `self` through the blanket conformance |
 
 Therefore:
 
 ```telos
-const same = iterator.iterator
+const same = iterator.iter
 ```
 
 refers to the same traversal. It does not restart, clone, copy, or reset it.
@@ -183,7 +186,7 @@ iterator.next
 advances the traversal, then a subsequent:
 
 ```telos
-iterator.iterator.next
+iterator.iter.next
 ```
 
 continues that same traversal.
@@ -223,7 +226,7 @@ for x in xs, y in ys {
 }
 ```
 
-Each lane's source must satisfy `Iterable`.
+Each lane's source must satisfy `Iterate`.
 
 ### Single-lane iteration
 
@@ -235,14 +238,14 @@ for value in source {
 }
 ```
 
-the source expression is evaluated exactly once and its `iterator` Getter is read exactly once before traversal begins.
+the source expression is evaluated exactly once and its `iter` Getter is read exactly once before traversal begins.
 
 The loop then repeatedly reads `next` from that iterator. `Some(item)` binds the loop pattern and executes the body once. `None` terminates the loop.
 
 The observable semantics are equivalent to:
 
 ```telos
-let iterator = source.iterator
+let iterator = source.iter
 
 loop {
   match iterator.next {
@@ -414,7 +417,7 @@ Errors raised while evaluating source expressions, obtaining iterators, reading 
 They compose naturally with iterators:
 
 ```telos
-let iterator = source.iterator
+let iterator = source.iter
 
 while let Some(value) = iterator.next {
   use(value)
@@ -439,9 +442,9 @@ Pattern syntax, binding scope, refutable matching, and the general semantics of 
 
 ## Standard item contracts
 
-The standard iterable families use the following `Iterable::Item` bindings:
+The standard iterable families use the following `Iterate::Item` bindings:
 
-| Iterable family | `Iterable::Item` |
+| Iterate family | `Iterate::Item` |
 |---|---|
 | `List<T>` | `T` |
 | `Set<T>` | `T` |
@@ -488,14 +491,14 @@ There is no public cursor. Traversal position is iterator-owned state.
 
 There is no primitive `hasNext` requirement. Consumers inspect `next`.
 
-There is no primitive reset requirement. A reusable iterable produces another fresh traversal through `iterator`.
+There is no primitive reset requirement. A reusable iterable produces another fresh traversal through `iter`.
 
-`Iterator` does not imply clonability. Copying or cloning traversal state requires a separate capability where provided.
+`Iter` does not imply clonability. Copying or cloning traversal state requires a separate capability where provided.
 
 The base protocol does not define mutation-during-iteration behavior. Collection specifications may impose stronger rules.
 
-Iterator adapters such as mapping, filtering, taking, skipping, flattening, indexing, or zipping may themselves be iterable and iterator-producing abstractions, but their complete APIs are standard-library concerns. They do not change the primitive `Iterable`/`Iterator` contract defined here.
+Iter adapters such as mapping, filtering, taking, skipping, flattening, indexing, or zipping may themselves be iterable and iterator-producing abstractions, but their complete APIs are standard-library concerns. They do not change the primitive `Iterate`/`Iter` contract defined here.
 
-The standard library's `Iterable.lastOption` reads the source iterator to exhaustion. For a finite, nonempty traversal it returns `Option::Some(item)` for the final item; for an empty traversal it returns `Option::None`. An infinite traversal never returns.
+The standard library's `Iterate.lastOption` reads the source iterator to exhaustion. For a finite, nonempty traversal it returns `Option::Some(item)` for the final item; for an empty traversal it returns `Option::None`. An infinite traversal never returns.
 
 The syntax and proof machinery for generic trait-conformance constraints and associated-type equality constraints are specified separately. This specification states only the semantic relationships required by iteration.

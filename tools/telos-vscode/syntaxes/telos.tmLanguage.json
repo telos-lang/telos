@@ -1022,7 +1022,7 @@
 				{
 					"comment": "Declaration and visibility keywords.",
 					"name": "keyword.declaration.telos",
-					"match": "\\b(let|const|fn|class|data|trait|impl|static|construct|type|native|foreign|intrinsic|internal|private|protected|module|package)\\b"
+					"match": "\\b(let|const|fn|class|data|trait|impl|static|construct|type|native|foreign|intrinsic|internal|private|protected|final|module|package)\\b"
 				},
 				{
 					"comment": "Control, module, and constraint keywords.",
@@ -1048,6 +1048,11 @@
 		},
 		"telos.contextual-keyword": {
 			"patterns": [
+				{
+					"comment": "`any` is contextual type syntax and is highlighted only when a trait identifier follows on the same line.",
+					"name": "keyword.control.type.telos",
+					"match": "\\bany(?=[ \\t]+[A-Za-z_][A-Za-z0-9_]*\\b)"
+				},
 				{
 					"comment": "`let` is lexically reserved, while `mut` is contextual; keep this combined declaration form ahead of the general reserved-keyword rule.",
 					"match": "\\b(let)(\\s+)(mut)(?=\\s+[^=:])",

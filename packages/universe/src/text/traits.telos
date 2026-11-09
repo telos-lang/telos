@@ -14,9 +14,9 @@ from universe.text.substring import (
 
 /// A type representing a sequence of UTF-8 encoded text.
 trait Text {
-  /// Iterator type over Unicode scalar characters.
+  /// Iter type over Unicode scalar characters.
   type Chars
-  /// Iterator type over raw UTF-8 bytes.
+  /// Iter type over raw UTF-8 bytes.
   type Bytes
 
   /// The length of the text in bytes.

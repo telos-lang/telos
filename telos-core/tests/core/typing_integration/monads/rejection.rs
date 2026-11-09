@@ -88,7 +88,7 @@ fn unconstrained_constructor_parameter_is_reported_not_invented() {
 class UnderconstrainedConstructor {
 
     Self.fabricate<F: Type -> Type, A>(_ value: A) -> F<A> {
-        throw Error.new("unreachable")
+        throw Error("unreachable")
     }
 }
 

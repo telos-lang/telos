@@ -12,7 +12,7 @@ class ParseError {
   mut _contexts: List<String>
   mut _message: Option<String>
 
-  init Self.new(
+  init Self(
     _ offset: Int,
     _ expected: List<String>,
     _ contexts: List<String>,
@@ -46,14 +46,14 @@ class ParseError {
 
   /// An error expecting a single described token at `offset`.
   Self.expecting(_ offset: Int, _ expected: String) -> ParseError {
-    let expectedList = List<String>.new()
+    let expectedList = List<String>()
     expectedList.append(expected)
-    ParseError.new(offset, expectedList, List<String>.new(), None)
+    ParseError(offset, expectedList, List<String>(), None)
   }
 
   /// A free-form rejection at `offset`, such as a semantic failure.
   Self.messageAt(_ offset: Int, _ message: String) -> ParseError {
-    ParseError.new(offset, List<String>.new(), List<String>.new(), Some(message))
+    ParseError(offset, List<String>(), List<String>(), Some(message))
   }
 
   /// An internal invariant violation, such as a non-progressing repetition.
@@ -85,7 +85,7 @@ class ParseError {
     if _offset > other.offset {
       return self
     }
-    let merged = List<String>.new()
+    let merged = List<String>()
     let left = _expected
     let right = other.expected
     let mut i = 0
@@ -106,7 +106,7 @@ class ParseError {
       Some(text) => { Some(text) }
       None => { other.message }
     }
-    ParseError.new(_offset, merged, _contexts, message)
+    ParseError(_offset, merged, _contexts, message)
   }
 
   /// Pushes a grammar context onto the context stack unless it already
@@ -117,14 +117,14 @@ class ParseError {
         return self
       }
     }
-    let contexts = List<String>.new()
+    let contexts = List<String>()
     contexts.append(context)
     let mut k = 0
     while k < _contexts.size {
       contexts.append(_contexts.at(k))
       k = k + 1
     }
-    ParseError.new(_offset, _expected, contexts, _message)
+    ParseError(_offset, _expected, contexts, _message)
   }
 
   /// Human-oriented rendering of this error.

@@ -12,6 +12,6 @@ class Person {
     _name = v
   }
 }
-let p = Person.new("Ada")
+let p = Person("Ada")
 p.name = "Bob"
 System.print(p.name)

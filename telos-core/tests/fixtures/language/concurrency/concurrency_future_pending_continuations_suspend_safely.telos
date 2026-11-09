@@ -4,8 +4,8 @@
 // Pending then/map/catch callbacks may park, return None or Error as data,
 // adopt a nested Future, and fail after waking.
 
-let source = Future.new()
-let gate = Future.new()
+let source = Future()
+let gate = Future()
 let thenFuture = source.then |value| {
   System.print("then-start")
   gate.await
@@ -16,14 +16,14 @@ let mapFuture = source.map |value| {
   gate.await
   None
 }
-let rejected = Future.new()
+let rejected = Future()
 let catchFuture = rejected.catch |error| {
   System.print("catch-start")
   gate.await
-  Error.new("data")
+  Error("data")
 }
 source.settleValue(3)
-rejected.settleError(Error.new("source"))
+rejected.settleError(Error("source"))
 System.runScheduled()
 System.print("pending: " + thenFuture.isReady.toString + "," + mapFuture.isReady.toString + "," + catchFuture.isReady.toString)
 gate.settleValue(1)
@@ -32,8 +32,8 @@ System.print(thenFuture.await)
 System.print(mapFuture.await)
 System.print("catch-data: " + catchFuture.await.message)
 
-let nestedSource = Future.new()
-let nestedGate = Future.new()
+let nestedSource = Future()
+let nestedGate = Future()
 let nested = nestedSource.then |value| {
   nestedGate.await
   Future.value("nested-done")
@@ -45,11 +45,11 @@ nestedGate.settleValue(5)
 System.runScheduled()
 System.print(nested.await)
 
-let failSource = Future.new()
-let failGate = Future.new()
+let failSource = Future()
+let failGate = Future()
 let failed = failSource.then |value| {
   failGate.await
-  throw Error.new("callback-failure")
+  throw Error("callback-failure")
 }
 failSource.settleValue(6)
 System.runScheduled()

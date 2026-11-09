@@ -13,4 +13,4 @@ class Id {
   get -> Int { return _id }
 }
 
-System.print(Id.new(7).get)
+System.print(Id(7).get)

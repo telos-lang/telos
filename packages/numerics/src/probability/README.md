@@ -1,7 +1,7 @@
 # `numerics.probability`
 
 Status: substantial source implementation, not yet accepted. The generic
-`Iterable` helper signatures and single-pass normalization are present, alongside
+`Iterate` helper signatures and single-pass normalization are present, alongside
 the mass/density/tail/quantile capabilities, V1 scalar-law source, explicit RNG
 sampling helpers, concrete support metadata, likelihood operations, bounded
 conjugate updates, and a separate Monte Carlo facade. No Telos source compile
@@ -20,7 +20,7 @@ The normalization helpers depend only on Universe math and canonical collection
 protocols and carry no RNG state. Distribution implementations use the sibling
 `numerics.special` module for advanced kernels.
 
-Inputs are `Iterable` values with Float items. A normalization consumes its input
+Inputs are `Iterate` values with Float items. A normalization consumes its input
 once into a private List, validates it, and returns a fresh List in input order.
 Linear weights must be nonnegative finite Floats; logs may be finite or negative
 infinity. Empty input raises ArgumentError; all-zero/all-impossible input raises

@@ -1,6 +1,6 @@
 //! ADT Case Heap Object (Part 4).
 
-use crate::adt::RuntimeVariantId;
+use crate::adt::{RuntimeSumSpecializationId, RuntimeVariantId};
 use crate::product::ProductStorage;
 
 /// Heap object representing a fresh constructor case result with immutable payload values.
@@ -8,10 +8,23 @@ use crate::product::ProductStorage;
 pub struct AdtCaseObject {
     pub variant: RuntimeVariantId,
     pub storage: ProductStorage,
+    pub specialization: Option<RuntimeSumSpecializationId>,
 }
 
 impl AdtCaseObject {
     pub fn new(variant: RuntimeVariantId, storage: ProductStorage) -> Self {
-        Self { variant, storage }
+        Self::new_with_specialization(variant, storage, None)
+    }
+
+    pub fn new_with_specialization(
+        variant: RuntimeVariantId,
+        storage: ProductStorage,
+        specialization: Option<RuntimeSumSpecializationId>,
+    ) -> Self {
+        Self {
+            variant,
+            storage,
+            specialization,
+        }
     }
 }

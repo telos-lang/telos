@@ -14,7 +14,6 @@ from ..float_kernel import FloatMathKernel as F
 class ComplexMathKernel {
   Self.powInt(_ z: Complex<Float>, _ exponent: Int) -> Complex<Float> = z ** exponent
 
-
   Self.pow(_ z: Complex<Float>, _ exponent: Complex<Float>) -> Complex<Float> {
     if exponent.real == 0.0 and exponent.imag == 0.0 { return Complex<Float>(1.0, 0.0) }
     if z.real == 0.0 and z.imag == 0.0 {
@@ -24,7 +23,6 @@ class ComplexMathKernel {
     }
     return ComplexMathKernel.exp(exponent * ComplexMathKernel.log(z))
   }
-
 
   Self.sqrt(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real
@@ -49,7 +47,6 @@ class ComplexMathKernel {
     if x >= 0.0 { return Complex<Float>(s, H.copySign(d, y)) }
     return Complex<Float>(d, H.copySign(s, y))
   }
-
 
   Self.log(_ z: Complex<Float>) -> Complex<Float> {
     let x = z.real

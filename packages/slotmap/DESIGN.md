@@ -12,7 +12,7 @@ ordinary Telos facilities:
 - mutable `List`;
 - pattern matching;
 - higher-order callables;
-- canonical `Iterable` / `Iterator`;
+- canonical `Iterate` / `Iter`;
 - checked indexing.
 
 The Rust reference implementation needs an occupied/vacant union, manual-drop

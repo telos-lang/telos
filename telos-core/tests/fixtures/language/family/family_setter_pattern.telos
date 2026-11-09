@@ -9,7 +9,7 @@ class Box {
   value=(_ next: Int) -> Unit { _value = next }
 }
 
-let box = Box.new()
+let box = Box()
 let setter = (Box >> #value=(_)).bind(box)
 setter(12)
 System.print(box.value)

@@ -9,14 +9,14 @@ trait Iterator {
 
   next -> Option<Self::Item>
 
-  iterator -> Self = self
+  iter -> Self = self
 }
 
 trait Iterable {
   type Item
   type Iterator
 
-  iterator -> Self::Iterator
+  iter -> Self::Iterator
 }
 
 // C6 must supply the ordinary evidence relationships:

@@ -20,7 +20,7 @@
 //     parse_list_literal, never to a postfix-index production).
 // ============================================================
 
-let mut chars = List.new().add(" ").add(".").add(":").add(";").add("+").add("=").add("x").add("X").add("$").add("&")
+let mut chars = List().add(" ").add(".").add(":").add(";").add("+").add("=").add("x").add("X").add("$").add("&")
 
 let mut yMin = 0 - 0.2
 let mut yMax = 0.1

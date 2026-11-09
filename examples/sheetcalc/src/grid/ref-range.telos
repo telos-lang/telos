@@ -1,11 +1,11 @@
-/// RefRange: a rectangle of cell references. Implements Iterable for for/map/where.
+/// RefRange: a rectangle of cell references. Implements Iterate for for/map/where.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 import .num as NumModule
 import .ref as RefModule
 
 /// A rectangle of cell references from one corner to another. Normalizes corner
-/// order (B7:A1 == A1:B7). Implements Iterable so it works with for/map/where
+/// order (B7:A1 == A1:B7). Implements Iterate so it works with for/map/where
 /// (REQ-GRID-7, REQ-GRID-8). Iterates in row-major order.
 class RefRange is Collection {
   mut _minCol: Float
@@ -34,7 +34,7 @@ class RefRange is Collection {
   maxRow -> Float = _maxRow
   width -> Float = _width
 
-  iterator -> RefRangeIterator = RefRangeIterator.new(self)
+  iter -> RefRangeIterator = RefRangeIterator(self)
 
   /// Test whether a Ref is in this range.
   contains(_ ref: Ref) -> Bool {
@@ -77,15 +77,15 @@ class RefRangeIterator {
     return Some(ref)
   }
 
-  iterator -> RefRangeIterator = self
+  iter -> RefRangeIterator = self
 }
 
-impl CanonicalIterator for RefRangeIterator {
+impl CanonicalIter for RefRangeIterator {
   type Item = Dynamic
 }
 
-impl CanonicalIterable for RefRange {
+impl CanonicalIterate for RefRange {
   type Item = Dynamic
-  type Iterator = RefRangeIterator
-  iterator -> RefRangeIterator = RefRangeIterator.new(self)
+  type Cursor = RefRangeIterator
+  iter -> RefRangeIterator = RefRangeIterator(self)
 }

@@ -4,7 +4,7 @@ from nanoid.generator import NanoIdGenerator
 from .support.test import Test
 from testkit import Suite
 
-let suite = Suite.new("nanoid")
+let suite = Suite("nanoid")
 suite.case("basic") || {
   // Test default length
   let id = NanoId.generate()

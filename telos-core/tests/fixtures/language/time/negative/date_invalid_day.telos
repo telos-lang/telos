@@ -5,4 +5,4 @@
 from universe.time.calendar.date import Date
 from universe.time.calendar.month import Month
 
-Date.new(2024, Month::January, 0)
+Date(2024, Month::January, 0)

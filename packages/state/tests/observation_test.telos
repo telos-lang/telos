@@ -37,7 +37,7 @@ class ProbeSignal<T> {
 
 impl<T> Signal<T> for ProbeSignal<T> {}
 
-let suite = Suite.new("state-observation")
+let suite = Suite("state-observation")
 
 suite.case("watch dispatch queues reentrant changes and cancellation") || {
   let cell = WatchCell<Int>(0)

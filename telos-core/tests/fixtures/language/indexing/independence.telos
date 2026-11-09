@@ -3,5 +3,5 @@ class OnlyIndex {
   init Self() {}
   [_ i: Int] -> Int = i * 2
 }
-let obj = OnlyIndex.new()
+let obj = OnlyIndex()
 System.print(obj[3])

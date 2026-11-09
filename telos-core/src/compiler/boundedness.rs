@@ -63,7 +63,7 @@ pub(crate) fn infer_source_facts(expr: &Expr, const_env: &HashMap<String, Source
         },
         Expr::BracketLiteral(_) | Expr::TupleLiteral(_) | Expr::MapLiteral(_) | Expr::SetLiteral(_) => concrete(Boundedness::Bounded),
         Expr::Var { value, .. } => const_env.get(value).copied().unwrap_or(UNKNOWN),
-        Expr::GetProperty(property) if property.property == "iter" || property.property == "iterator" => {
+        Expr::GetProperty(property) if property.property == "iter" => {
             let source = infer_source_facts(&property.object, const_env);
             match source.mode {
                 IterationMode::Concrete | IterationMode::LazyPipeline => lazy(source.boundedness),
@@ -243,10 +243,10 @@ mod tests {
         }))
     }
 
-    fn iterator_prop(expr: Expr) -> Expr {
+    fn iter_prop(expr: Expr) -> Expr {
         Expr::GetProperty(Box::new(GetPropertyExpr {
             object: expr,
-            property: "iterator".into(),
+            property: "iter".into(),
             property_range: None,
             interpolation_site: None,
             range: EmptySourceRange,
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(infer_source_facts(&range(true, false), &env), concrete(Boundedness::Unbounded));
         assert_eq!(infer_source_facts(&range(false, true), &env), concrete(Boundedness::Unknown));
         assert_eq!(infer_source_facts(&iter(range(true, false)), &env), lazy(Boundedness::Unbounded));
-        assert_eq!(infer_source_facts(&iterator_prop(range(true, false)), &env), lazy(Boundedness::Unbounded));
+        assert_eq!(infer_source_facts(&iter_prop(range(true, false)), &env), lazy(Boundedness::Unbounded));
         assert_eq!(infer_source_facts(&call(iter(range(true, false)), "map"), &env), lazy(Boundedness::Unbounded));
         assert_eq!(
             infer_source_facts(&call(iter(range(true, false)), "filter"), &env),

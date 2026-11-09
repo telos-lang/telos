@@ -1,4 +1,4 @@
-from universe.numbers import Addable, Subtractable, Multipliable, Zero
+from universe.numbers import Add, Sub, Mul, Zero
 from ..buffer import Sized
 
 /// N is a static extent; Space is a nominal coordinate-space tag. Equal extents
@@ -12,13 +12,13 @@ impl<S, N: Int, Space> Vector<S, N, Space> {
   Self.zero -> Vector<S, N, Space> where S |= Zero { Vector<S, N, Space>.tabulate(|_| { S.zero }) }
   coordinates -> Sized<S, N> = self.coordinates
   at(_ index: Int) -> S = self.coordinates.at(index)
-  +(_ other: Vector<S, N, Space>) -> Vector<S, N, Space> where S |= Addable {
+  +(_ other: Vector<S, N, Space>) -> Vector<S, N, Space> where S |= Add {
     Vector<S, N, Space>.from(self.coordinates.zipWith(other.coordinates, combine: |left, right| { left + right }))
   }
-  -(_ other: Vector<S, N, Space>) -> Vector<S, N, Space> where S |= Subtractable {
+  -(_ other: Vector<S, N, Space>) -> Vector<S, N, Space> where S |= Sub {
     Vector<S, N, Space>.from(self.coordinates.zipWith(other.coordinates, combine: |left, right| { left - right }))
   }
-  scaled(by factor: S) -> Vector<S, N, Space> where S |= Multipliable {
+  scaled(by factor: S) -> Vector<S, N, Space> where S |= Mul {
     Vector<S, N, Space>.from(self.coordinates.map(|value| { value * factor }))
   }
   /// Componentwise transform preserves the coordinate space and extent.
@@ -26,7 +26,7 @@ impl<S, N: Int, Space> Vector<S, N, Space> {
   /// Coordinate dot product assumes the standard Euclidean metric in this basis.
   /// It is not a metric inferred from the space tag or from physical dimensions.
   dotEuclidean(_ other: Vector<S, N, Space>) -> S
-    where S |= Addable, S |= Multipliable, S |= Zero
+    where S |= Add, S |= Mul, S |= Zero
   {
     self.coordinates.zipWith(other.coordinates, combine: |left, right| { left * right }).values.fold(
       initial: S.zero, using: |sum, value| { sum + value })
@@ -39,10 +39,10 @@ data Point<S, N: Int, Space> private(_ coordinates: Sized<S, N>)
 impl<S, N: Int, Space> Point<S, N, Space> {
   Self.from(_ coordinates: Sized<S, N>) -> Point<S, N, Space> = Point<S, N, Space>(coordinates)
   coordinates -> Sized<S, N> = self.coordinates
-  -(_ other: Point<S, N, Space>) -> Vector<S, N, Space> where S |= Subtractable {
+  -(_ other: Point<S, N, Space>) -> Vector<S, N, Space> where S |= Sub {
     Vector<S, N, Space>.from(self.coordinates.zipWith(other.coordinates, combine: |left, right| { left - right }))
   }
-  translated(by displacement: Vector<S, N, Space>) -> Point<S, N, Space> where S |= Addable {
+  translated(by displacement: Vector<S, N, Space>) -> Point<S, N, Space> where S |= Add {
     Point<S, N, Space>.from(self.coordinates.zipWith(displacement.coordinates, combine: |left, right| { left + right }))
   }
 }

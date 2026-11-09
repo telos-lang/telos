@@ -11,7 +11,7 @@ trait QuotientLaw<Rhs> { type Output }
 
 type Product<A: Type, B: Type>: Type {
   if not standardKeysValid {
-    throw InvalidSemanticLawError.new("invalid standard law table")
+    throw InvalidSemanticLawError("invalid standard law table")
   }
   for law in StandardLaws {
     if Equivalent<law[1], A> {
@@ -26,18 +26,18 @@ type Product<A: Type, B: Type>: Type {
   } else {
     if Conforms<A, ProductLaw<B>> {
       if Conforms<B, ProductLaw<A>> {
-        throw InvalidSemanticLawError.new("ambiguous product law")
+        throw InvalidSemanticLawError("ambiguous product law")
       }
       return (<A as ProductLaw<B>>::Output)
     }
     if Conforms<B, ProductLaw<A>> { return (<B as ProductLaw<A>>::Output) }
   }
-  throw InvalidSemanticLawError.new("missing product law")
+  throw InvalidSemanticLawError("missing product law")
 }
 
 type Quotient<C: Type, D: Type>: Type {
   if not standardKeysValid {
-    throw InvalidSemanticLawError.new("invalid standard law table")
+    throw InvalidSemanticLawError("invalid standard law table")
   }
   for law in StandardLaws {
     if Equivalent<law[0], C> {
@@ -46,7 +46,7 @@ type Quotient<C: Type, D: Type>: Type {
     }
   }
   if Conforms<C, QuotientLaw<D>> { return (<C as QuotientLaw<D>>::Output) }
-  throw InvalidSemanticLawError.new("missing quotient law")
+  throw InvalidSemanticLawError("missing quotient law")
 }
 
 export ProductLaw, QuotientLaw, Product, Quotient

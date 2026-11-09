@@ -10,7 +10,7 @@ class Counter {
   get -> Int { return _n }
 }
 
-let c = Counter.new()
+let c = Counter()
 c.bump
 c.bump
 System.print(c.get)

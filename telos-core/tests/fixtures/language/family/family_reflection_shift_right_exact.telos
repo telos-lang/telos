@@ -11,7 +11,7 @@ class Reflector {
 }
 class Empty {}
 
-let receiver = Reflector.new()
+let receiver = Reflector()
 let getter = Reflector >> #value
 let nullary = Reflector >> #value()
 let double = Reflector >> #double(_)

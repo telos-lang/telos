@@ -58,7 +58,7 @@ use crate::primitive::number::{
 };
 use crate::primitive::object::{
     message_args, message_labels, message_name, message_selector, object_class, object_does_not_understand, object_eq, object_hash, object_invariant_enter,
-    object_invariant_exit, object_matches, object_method_for, object_name, object_neq, object_perform_shape, object_responds_to, object_same, object_set_class,
+    object_invariant_exit, object_matches, object_method_for, object_name, object_neq, object_perform_shape, object_responds_to, object_set_class,
     object_to_string, object_understands,
 };
 use crate::primitive::option::{option_match_shape, some_call};
@@ -104,20 +104,15 @@ use super::Universe;
 impl Universe {
     /// Installs every native primitive method onto the core classes.
     pub fn install_primitives(vm: &mut VM) {
+        let any_cls = vm.universe.classes.any_class;
         let object_cls = vm.universe.classes.object_class;
-        primitive!(vm, object_cls, "name", SignatureKind::Getter, object_name);
-        primitive!(vm, object_cls, "class", SignatureKind::Getter, object_class);
-        primitive!(vm, object_cls, "class", SignatureKind::Setter, object_set_class);
-        primitive!(vm, object_cls, "toString", SignatureKind::Getter, object_to_string);
-        // Identity `hash` (object-model.md §8, ADR-0023): immediates override it
-        // per-type below; every heap object inherits this handle digest.
-        primitive!(vm, object_cls, "hash", SignatureKind::Getter, object_hash);
-        // U5 (control-flow.md §1): `==`/`!=` are ordinary sends, not opcodes.
-        primitive!(vm, object_cls, "==", SignatureKind::Method(1), object_eq);
-        primitive!(vm, object_cls, "!=", SignatureKind::Method(1), object_neq);
-        primitive!(vm, object_cls, "===", SignatureKind::Method(1), object_same);
-        primitive!(vm, object_cls, "matches", SignatureKind::Method(1), object_matches);
-        primitive!(vm, object_cls, "understands", SignatureKind::Method(1), object_understands);
+        primitive!(vm, any_cls, "class", SignatureKind::Getter, object_class);
+        primitive!(vm, any_cls, "toString", SignatureKind::Getter, object_to_string);
+        // Universal equality / inequality / pattern matching / reflection
+        primitive!(vm, any_cls, "==", SignatureKind::Method(1), object_eq);
+        primitive!(vm, any_cls, "!=", SignatureKind::Method(1), object_neq);
+        primitive!(vm, any_cls, "matches", SignatureKind::Method(1), object_matches);
+        primitive!(vm, any_cls, "understands", SignatureKind::Method(1), object_understands);
         // Reflective-send + miss-handler surface (U8, messages-and-selectors.md
         // §5, method-lookup.md §2, ADR-0012). `doesNotUnderstand(_:)` is the
         // terminal miss fallback the `Bytecode::Invoke` handler forwards to;
@@ -125,7 +120,7 @@ impl Universe {
         // intercept. `respondsTo(_:)` is a pure probe that never triggers dNU.
         primitive_rest!(
             vm,
-            object_cls,
+            any_cls,
             "perform",
             "perform(_,***)",
             SignatureKind::Method(1),
@@ -133,12 +128,18 @@ impl Universe {
             RestLayout::new(1, Box::new([]), RestMode::Complete { param_index: 0 }),
             object_perform_shape
         );
-        primitive!(vm, object_cls, "respondsTo", SignatureKind::Method(1), object_responds_to);
-        primitive!(vm, object_cls, "doesNotUnderstand", SignatureKind::Method(1), object_does_not_understand);
+        primitive!(vm, any_cls, "respondsTo", SignatureKind::Method(1), object_responds_to);
+        primitive!(vm, any_cls, "doesNotUnderstand", SignatureKind::Method(1), object_does_not_understand);
         // `Method` reflection surface (U-CORE-3, ADR-0028): reifies the
         // resolved `MethodObject` for a selector, a pure probe like
         // `respondsTo` (never fires dNU on a miss).
-        primitive!(vm, object_cls, "methodFor", SignatureKind::Method(1), object_method_for);
+        primitive!(vm, any_cls, "methodFor", SignatureKind::Method(1), object_method_for);
+
+        primitive!(vm, object_cls, "name", SignatureKind::Getter, object_name);
+        primitive!(vm, object_cls, "class", SignatureKind::Setter, object_set_class);
+        // Identity `hash` (object-model.md §8, ADR-0023): immediates override it
+        // per-type below; every heap object inherits this handle digest.
+        primitive!(vm, object_cls, "hash", SignatureKind::Getter, object_hash);
         // `@invariant` re-entrancy guard (U-ANNOT-CONTRACTS, ADR-0052 Fix 1):
         // a receiver-scoped native pair the woven prologue/epilogue call —
         // never `.telos`-authored, never part of any public protocol.
@@ -341,7 +342,6 @@ impl Universe {
         let selector_cls = vm.universe.classes.selector_class;
         primitive_static!(vm, selector_cls, "call", SignatureKind::Method(1), selector_class_call);
         primitive_static!(vm, selector_cls, "from", SignatureKind::Method(1), selector_class_from);
-        primitive_static!(vm, selector_cls, "new", SignatureKind::Method(1), selector_class_new);
         primitive!(vm, selector_cls, "base", SignatureKind::Getter, selector_base);
         primitive!(vm, selector_cls, "kind", SignatureKind::Getter, selector_kind);
         primitive!(vm, selector_cls, "slots", SignatureKind::Getter, selector_slots);
@@ -352,7 +352,6 @@ impl Universe {
         let selector_pattern_cls = vm.universe.classes.selector_pattern_class;
         primitive_static!(vm, selector_pattern_cls, "call", SignatureKind::Method(1), selector_pattern_class_call);
         primitive_static!(vm, selector_pattern_cls, "from", SignatureKind::Method(1), selector_pattern_class_from);
-        primitive_static!(vm, selector_pattern_cls, "new", SignatureKind::Method(1), selector_pattern_class_new);
         primitive!(vm, selector_pattern_cls, "base", SignatureKind::Getter, selector_pattern_base);
         primitive!(vm, selector_pattern_cls, "matches", SignatureKind::Method(1), selector_pattern_matches);
         primitive!(vm, selector_pattern_cls, "toString", SignatureKind::Getter, selector_pattern_to_string);
@@ -704,7 +703,7 @@ impl Universe {
         // ordinary selectors. Bulk no-user-code operations are native
         // under the container bulk-op posture; every block-taking selector
         // (`each`/`map`/`filter`/`reduce`) stays `.telos`-inherited from
-        // `Iterable` so `Fiber#yield` works mid-iteration (bytes.md §3.1) —
+        // `Iterate` so `Fiber#yield` works mid-iteration (bytes.md §3.1) —
         // do NOT add native combinators here.
         let bytes_cls = vm.universe.classes.bytes_class;
         primitive_static!(vm, bytes_cls, "call", SignatureKind::Method(1), bytes_class_new);
@@ -973,7 +972,6 @@ fn validate_native_surface(vm: &VM) {
         classes.option_class,
         classes.some_class,
         classes.none_class,
-        classes.collection_class,
         classes.list_class,
         classes.map_class,
         classes.set_class,

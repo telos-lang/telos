@@ -2,7 +2,7 @@
 
 `List<T>` is a mutable, dynamically resizable sequence. Its generic argument
 describes the source-level element type; it does not imply a numeric conversion
-or a separate collection identity for each runtime allocation. `List.new()`
+or a separate collection identity for each runtime allocation. `List()`
 creates a fresh empty list. `List.withCapacity(n)` creates an empty list after
 reserving capacity and requires a nonnegative `n`.
 
@@ -20,8 +20,8 @@ reserving capacity and requires a nonnegative `n`.
 - `append`, `prepend`, `insert`, `remove`, `swap`, `removeAll`, indexed
   assignment, and `replace` mutate the receiver. `append` and the insertion
   operations do not change the identity of the List.
-- `iterator` returns a fresh iterator beginning at the first current element.
-  The canonical `Iterator`/`Iterable` laws are owned by
+- `iter` returns a fresh iterator beginning at the first current element.
+  The canonical `Iter`/`Iterate` laws are owned by
   [`../iterator.md`](../iterator.md).
 
 `join` builds a String by calling each element's string conversion, with an

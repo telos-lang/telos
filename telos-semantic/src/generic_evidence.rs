@@ -2285,7 +2285,7 @@ mod refinement_tests {
         }
 
         let mut store = TypeStore::new();
-        let owner = declaration("Iterator");
+        let owner = declaration("Iter");
         let trait_ref = TraitRef::new(owner.clone(), Vec::<TypeId>::new());
         let surface = crate::traits::TraitSurface::new(owner.clone(), None);
         let mut surfaces = TraitSurfaceTable::new();

@@ -8,11 +8,11 @@ from universe.time.calendar.month import Month
 from universe.time.calendar.partial import MonthDay, YearMonth
 from universe.time.calendar.time import Time
 
-let date = Date.new(2024, Month::February, 29)
-let time = Time.new(23, 59, 58, 123)
-let datetime = DateTime.new(date, time)
-let yearMonth = YearMonth.new(2024, Month::February)
-let monthDay = MonthDay.new(Month::February, 29)
+let date = Date(2024, Month::February, 29)
+let time = Time(23, 59, 58, 123)
+let datetime = DateTime(date, time)
+let yearMonth = YearMonth(2024, Month::February)
+let monthDay = MonthDay(Month::February, 29)
 
 System.print(date.dayOfYear)
 System.print(date.weekday.number)

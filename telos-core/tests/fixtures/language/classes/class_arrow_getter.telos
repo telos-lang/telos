@@ -9,4 +9,4 @@ class Circle {
   }
   radius -> Int = _r
 }
-System.print(Circle.new(9).radius)
+System.print(Circle(9).radius)

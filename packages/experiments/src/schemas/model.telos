@@ -30,10 +30,10 @@ impl<P, N: Int> ModelSchema<P, N> where P |= Product {
   /// Append in declaration order. M must be the successor extent; it is checked
   /// before composition, avoiding a claim of symbolic arithmetic normalization.
   append<T, M: Int>(_ parameter: Parameter<P, T>) -> ModelSchema<P, M> {
-    if M != N + 1 { ArgumentError.new("ModelSchema.append: output extent must be input extent plus one").raise() }
+    if M != N + 1 { ArgumentError("ModelSchema.append: output extent must be input extent plus one").raise() }
     let column = parameter.column
     if not self.columns.values.filter(|existing| { existing.name == column.name }).isEmpty {
-      ArgumentError.new("ModelSchema: duplicate parameter name").raise()
+      ArgumentError("ModelSchema: duplicate parameter name").raise()
     }
     let columns = Sized<Column, M>.from(self.columns.values.append(Chain<Column>::Empty.prepend(column)))
     ModelSchema<P, M>(columns,

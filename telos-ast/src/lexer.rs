@@ -342,6 +342,9 @@ impl<'input> Lexer<'input> {
             if suffix.is_empty() {
                 return Ok(token);
             }
+            if suffix.len() > 1 && matches!(suffix.as_bytes()[0], b'i' | b'j' | b'k') {
+                return Err(LexicalError::NumericLiteral(start..self.pos));
+            }
             let coefficient = match token {
                 Token::Int { digits, radix } => crate::token::ImaginaryCoefficient::Int { digits, radix },
                 Token::Float(value) => crate::token::ImaginaryCoefficient::Float(value),

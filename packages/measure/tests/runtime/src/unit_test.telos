@@ -4,7 +4,7 @@ from measure.standard.si.mechanics import mps, kmph, N
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("unit")
+let suite = Suite("unit")
 
 suite.case("cancellation") || {
   Test.expect((m / h * h).equivalent(m.expression), "unit cancellation")

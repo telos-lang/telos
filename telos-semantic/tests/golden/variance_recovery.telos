@@ -17,9 +17,9 @@ class Producer<+T> {
 class Shelter {
   Self.choose(_ flag: Bool) -> Producer<Cat> | Producer<Dog> {
     if flag {
-      Producer<Cat>.new(Cat.new())
+      Producer<Cat>(Cat())
     } else {
-      Producer<Dog>.new(Dog.new())
+      Producer<Dog>(Dog())
     }
   }
 }

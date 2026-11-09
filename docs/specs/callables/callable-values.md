@@ -86,7 +86,7 @@ class Counter {
   }
 }
 
-const counter = Counter.new()
+const counter = Counter()
 const result = counter(2)
 ```
 

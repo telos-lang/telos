@@ -213,7 +213,7 @@ fn string_chars_iteration_and_codepoint_sequence() {
     let source = r#"
 let s = "Aé中🙂"
 let chars_view = s.chars
-let mut it = chars_view.iterator
+let mut it = chars_view.iter
 let c0 = it.next
 let c1 = it.next
 let c2 = it.next

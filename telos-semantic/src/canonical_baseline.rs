@@ -105,12 +105,17 @@ impl CanonicalUniverseSemanticBaseline {
     pub(crate) fn build_with_store(provider: telos_modules::UniverseSourceProvider, mut store: TypeStore) -> Self {
         let mut base_declarations = bootstrap_universe_declarations(&mut store, &crate::core_surface::universe_declaration);
 
-        // `Some` and `None` are runtime support classes for the canonical
-        // Option enum rather than exported class bindings. They still need
+        // `Some`, `None`, `True`, and `False` are runtime support classes for the canonical
+        // Option and Bool enums rather than exported class bindings. They still need
         // declaration-backed forms so superclass checks can report the
-        // canonical sealed-inheritance diagnostic without making `None` a
+        // canonical sealed-inheritance diagnostic without making `None` or `False` a
         // value binding in expression resolution.
-        for key in [telos_native_meta::UniverseKey::Some, telos_native_meta::UniverseKey::None] {
+        for key in [
+            telos_native_meta::UniverseKey::Some,
+            telos_native_meta::UniverseKey::None,
+            telos_native_meta::UniverseKey::True,
+            telos_native_meta::UniverseKey::False,
+        ] {
             let declaration = crate::core_surface::universe_declaration(key);
             let form = store.nominal_type(declaration.clone());
             let class_object_type = store.class_object_type(declaration.clone());
@@ -323,7 +328,12 @@ impl CanonicalUniverseSemanticBaseline {
                         generic_signature,
                         supertype_template: None,
                     });
-                    base_hierarchy.insert(decl_id, crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object));
+                    let super_key = if data_def.is_sum() {
+                        telos_native_meta::UniverseKey::SumData
+                    } else {
+                        telos_native_meta::UniverseKey::Data
+                    };
+                    base_hierarchy.insert(decl_id, crate::core_surface::universe_declaration(super_key));
                 }
             }
         }

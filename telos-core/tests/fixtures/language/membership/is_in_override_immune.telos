@@ -11,7 +11,7 @@ class Shape {
   is(_ cls: Dynamic) -> Bool { true }
 }
 
-let s = Shape.new()
+let s = Shape()
 System.print(s is in (Drawable, String))
 System.print(s is not in (Drawable, String))
 System.print(s is! in (Drawable, String))

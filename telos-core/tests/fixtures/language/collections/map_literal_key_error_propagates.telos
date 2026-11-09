@@ -9,7 +9,7 @@ let mut trace: List<String> = []
 class ExplodingKey {
   hash -> Int {
     trace.append("hash")
-    throw Error.new("hash failed")
+    throw Error("hash failed")
   }
 }
 
@@ -17,7 +17,7 @@ let value = || { trace.append("value"); 1 }
 let later = || { trace.append("later"); 2 }
 let caught = || {
   let ignored = Map {
-    [ExplodingKey.new()]: value.call(),
+    [ExplodingKey()]: value.call(),
     [#later]: later.call(),
   }
 }.on(Error) |e| { e.message }

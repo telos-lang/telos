@@ -4,7 +4,8 @@
 //! This module provides string manipulation, searching, trimming, character iteration,
 //! and Unicode scalar decoding.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.object.value import Value
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.errors.argument import ArgumentError, IndexError
 from universe.scalar.string_index import StringIndex
 from universe.text.errors import Utf8Error
@@ -20,7 +21,7 @@ from universe.text.substring import (
 /// Strings represent text sequences encoded as UTF-8. Slicing and indexing operations
 /// are specified at byte granularity, while codepoint accessors provide decoded
 /// Unicode scalar values.
-native primitive class String is Object {
+native primitive class String is Value {
   const native +(_ other: String) -> String
   native hash -> Int
 
@@ -87,7 +88,7 @@ native primitive class String is Object {
   /// Number of Unicode scalar values in the string (O(n)).
   charCount -> Int {
     let mut count = 0
-    let mut it = chars.iterator
+    let mut it = chars.iter
     while let Option::Some(_) = it.next {
       count = count + 1
     }
@@ -895,10 +896,10 @@ class StringChars {
 
   decodeCharAt(_ byteOffset: Int) -> Option<Char> = _string.decodeCharAt(byteOffset)
 
-  iterator -> StringCharIterator = StringCharIterator(self)
+  iter -> StringCharIter = StringCharIter(self)
 
   each(_ f: (Char) -> Unit) -> Unit {
-    let mut it = iterator
+    let mut it = self.iter
     while let Option::Some(ch) = it.next {
       f.call(ch)
     }
@@ -906,7 +907,7 @@ class StringChars {
 }
 
 /// Iterator over decoded Unicode scalar `Char` values of a string.
-class StringCharIterator {
+class StringCharIter {
   _source: StringChars
   mut _byteOffset: Int
   mut _done: Bool
@@ -935,18 +936,16 @@ class StringCharIterator {
       }
     }
   }
-
-  iterator -> Self = self
 }
 
-impl CanonicalIterator for StringCharIterator {
+impl CanonicalIter for StringCharIter {
   type Item = Char
 }
 
-impl CanonicalIterable for StringChars {
+impl CanonicalIterate for StringChars {
   type Item = Char
-  type Iterator = StringCharIterator
-  iterator -> StringCharIterator = StringCharIterator(self)
+  type Cursor = StringCharIter
+  iter -> StringCharIter = StringCharIter(self)
 }
 
 /// Byte-level sequence view over a UTF-8 string.
@@ -955,7 +954,7 @@ class StringByteSequence {
 
   init Self(_ s) { _string = s }
 
-  iterator -> StringByteIterator = StringByteIterator(self)
+  iter -> StringByteIter = StringByteIter(self)
 
   size -> Int = _string.rawByteCount
 
@@ -986,7 +985,7 @@ class StringByteSequence {
 }
 
 /// Iterator over raw byte values of a string.
-class StringByteIterator {
+class StringByteIter {
   mut _source: StringByteSequence
   mut _offset: Int
   mut _done: Bool
@@ -1008,18 +1007,16 @@ class StringByteIterator {
     _offset = _offset + 1
     value
   }
-
-  iterator -> Self = self
 }
 
-impl CanonicalIterator for StringByteIterator {
+impl CanonicalIter for StringByteIter {
   type Item = Int
 }
 
-impl CanonicalIterable for StringByteSequence {
+impl CanonicalIterate for StringByteSequence {
   type Item = Int
-  type Iterator = StringByteIterator
-  iterator -> StringByteIterator = StringByteIterator(self)
+  type Cursor = StringByteIter
+  iter -> StringByteIter = StringByteIter(self)
 
   each(_ f: (Int) -> Unit) -> Unit {
     let mut i = 0
@@ -1037,12 +1034,12 @@ class StringCodePointSequence {
 
   init Self(_ s) { _string = s }
 
-  iterator -> StringCodePointIterator = StringCodePointIterator(self)
+  iter -> StringCodePointIter = StringCodePointIter(self)
 
   /// Number of Unicode code points in the string.
   size -> Int {
     let mut n = 0
-    let mut it = _string.chars.iterator
+    let mut it = _string.chars.iter
     while let Option::Some(_) = it.next {
       n = n + 1
     }
@@ -1053,7 +1050,7 @@ class StringCodePointSequence {
     if ordinal < 0 {
       return None
     }
-    let mut it = _string.chars.iterator
+    let mut it = _string.chars.iter
     let mut idx = 0
     while let Option::Some(ch) = it.next {
       if idx == ordinal {
@@ -1073,7 +1070,7 @@ class StringCodePointSequence {
   internal rawLeadByteLen(_ byteOffset: Int) -> Option<Int> = _string.leadByteLen(byteOffset)
 
   each(_ f: (Int) -> Unit) -> Unit {
-    let mut it = _string.chars.iterator
+    let mut it = _string.chars.iter
     while let Option::Some(ch) = it.next {
       f.call(ch.codePoint)
     }
@@ -1081,7 +1078,7 @@ class StringCodePointSequence {
 }
 
 /// Iterator over decoded Unicode scalar values of a string.
-class StringCodePointIterator {
+class StringCodePointIter {
   mut _source: StringCodePointSequence
   mut _offset: Int
   mut _done: Bool
@@ -1110,25 +1107,23 @@ class StringCodePointIterator {
       }
     }
   }
-
-  iterator -> Self = self
 }
 
-impl CanonicalIterator for StringCodePointIterator {
+impl CanonicalIter for StringCodePointIter {
   type Item = Int
 }
 
-impl CanonicalIterable for StringCodePointSequence {
+impl CanonicalIterate for StringCodePointSequence {
   type Item = Int
-  type Iterator = StringCodePointIterator
-  iterator -> StringCodePointIterator = StringCodePointIterator(self)
+  type Cursor = StringCodePointIter
+  iter -> StringCodePointIter = StringCodePointIter(self)
 }
 
 export (
   StringChars,
-  StringCharIterator,
+  StringCharIter,
   StringByteSequence,
-  StringByteIterator,
+  StringByteIter,
   StringCodePointSequence,
-  StringCodePointIterator
+  StringCodePointIter
 )

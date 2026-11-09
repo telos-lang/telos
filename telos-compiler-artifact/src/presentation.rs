@@ -1877,7 +1877,7 @@ impl PresentationSectionV1 {
                         (_, None) => false,
                     };
                     let root_ok = *superclass_origin != PortableApiSuperclassOriginV1::Root
-                        || (effective_superclass.is_none() && owner.path.last().is_some_and(|name| name.as_ref() == "Object"));
+                        || (effective_superclass.is_none() && owner.path.last().is_some_and(|name| name.as_ref() == "Any"));
                     meta_ok && superclass_ok && super_ok && root_ok
                 }
                 (
@@ -1889,8 +1889,8 @@ impl PresentationSectionV1 {
                     },
                 ) => {
                     let instance_ok = matches!(reference_at(*instance_class)?, PortableApiEntityRefV1::Declaration(target) if target == owner);
-                    let root_object = owner.path.last().is_some_and(|name| name.as_ref() == "Object");
-                    let superclass_ok = match (root_object, reference_at(*effective_superclass)?) {
+                    let root_any = owner.path.last().is_some_and(|name| name.as_ref() == "Any");
+                    let superclass_ok = match (root_any, reference_at(*effective_superclass)?) {
                         (true, PortableApiEntityRefV1::Declaration(target)) => target.path.last().is_some_and(|name| name.as_ref() == "Class"),
                         (false, PortableApiEntityRefV1::Metaclass(_)) => true,
                         _ => false,

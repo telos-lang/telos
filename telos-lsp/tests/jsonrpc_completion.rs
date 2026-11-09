@@ -29,7 +29,7 @@ async fn completion_is_receiver_aware_for_a_constructed_user_class() {
         "  move(_ x: Int, to dest: Int) -> Unit { }\n",
         "  speed -> Unit { }\n",
         "}\n",
-        "let m = Mover.new();\n",
+        "let m = Mover();\n",
         "m.\n",
     );
 
@@ -71,7 +71,7 @@ async fn completion_follows_constructor_assigned_field() {
         "  send() -> Unit { }\n",
         "}\n",
         "class Service {\n",
-        "  init Self() { _client = Client.new() }\n",
+        "  init Self() { _client = Client() }\n",
         "  run() -> Unit {\n",
         "    _client.\n",
         "  }\n",
@@ -93,7 +93,7 @@ async fn completion_follows_constructor_assigned_field() {
 #[tokio::test]
 async fn completion_marks_partial_union_coverage() {
     let uri = "file:///workspace/union.telos";
-    let text = "class Circle {\n  init Self() {}\n  stroke() -> Unit { }\n}\nclass Rectangle {\n  init Self() {}\n  fill() -> Unit { }\n}\nclass Canvas {\n  init Self() {}\n  draw(_ shape: Circle | Rectangle) -> Unit {\n    shape.\n  }\n}\nCanvas.new().draw(Circle.new())\nCanvas.new().draw(Rectangle.new())\n";
+    let text = "class Circle {\n  init Self() {}\n  stroke() -> Unit { }\n}\nclass Rectangle {\n  init Self() {}\n  fill() -> Unit { }\n}\nclass Canvas {\n  init Self() {}\n  draw(_ shape: Circle | Rectangle) -> Unit {\n    shape.\n  }\n}\nCanvas().draw(Circle())\nCanvas().draw(Rectangle())\n";
 
     let mut lsp = TestLsp::start().await;
     lsp.initialize(None).await;

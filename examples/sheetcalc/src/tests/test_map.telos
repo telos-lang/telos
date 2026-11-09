@@ -1,8 +1,8 @@
 class Main {
   Self.main -> Unit {
     System.print("Testing Map")
-    let m = Map.new()
-    System.print("Map.new() created")
+    let m = Map()
+    System.print("Map() created")
     let key = "test"
     m.at(key, put: "value")
     System.print("Map.at(key, put: value) done")

@@ -7,7 +7,8 @@ use crate::error::{PhError, PhResult, RuntimeError};
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionKind, AnonymousProductConstructionLoweringSpec, DataComponentLoweringSpec, DataConstructionLoweringSpec,
     DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidate, ExecutableFamilyCandidateSet, ExecutableFamilyDescriptor, ExecutableFamilyEntry,
-    ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, TraitRequirementInvocationSpec, VariantFieldLoweringSpec, VariantLoweringSpec,
+    ExecutableFamilyTarget, ExecutableInvocationTarget, ExecutableRestMode, ExistentialEvidenceRecipe, ExistentialPackRecipe, ExistentialPackSpec,
+    ExistentialRequirementInvocationSpec, ExistentialViewRecipe, RuntimeDiscriminator, TraitRequirementInvocationSpec, VariantFieldLoweringSpec, VariantLoweringSpec,
 };
 use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
 use crate::typing::{
@@ -180,6 +181,26 @@ impl<'a> SemanticPoolRelocator<'a> {
             });
         }
 
+        for row in &self.source.existential_requirement_invocations {
+            let decl = from_stable_declaration(&row.trait_ref).map_err(internal)?;
+            output.existential_requirement_invocations.push(ExistentialRequirementInvocationSpec {
+                trait_ref: telos_semantic::traits::TraitRef {
+                    declaration: decl,
+                    arguments: Box::new([]),
+                },
+                requirement: trait_requirement(&row.requirement)?,
+                view_hint: row.view_hint,
+                slot: row.slot,
+                erases_self_result: row.erases_self_result,
+            });
+        }
+
+        for row in &self.source.existential_packs {
+            let target_decl = from_stable_declaration(&row.target_trait_ref).map_err(internal)?;
+            let pack_spec = self.existential_pack(row, target_decl)?;
+            output.existential_packs.push(pack_spec);
+        }
+
         output.type_parameter_class_receivers = self
             .source
             .type_parameter_class_receivers
@@ -200,6 +221,7 @@ impl<'a> SemanticPoolRelocator<'a> {
         let representation = match &row.representation {
             portable::PortableAdtRepresentationV1::OptionImmediate => crate::adt::RuntimeAdtRepresentation::NativeOption,
             portable::PortableAdtRepresentationV1::TaggedHeap => crate::adt::RuntimeAdtRepresentation::General,
+            portable::PortableAdtRepresentationV1::BoolImmediate => crate::adt::RuntimeAdtRepresentation::NativeBool,
         };
         let variants = row
             .variants
@@ -346,6 +368,62 @@ impl<'a> SemanticPoolRelocator<'a> {
         })
     }
 
+    fn existential_pack(
+        &mut self,
+        row: &portable::PortableExistentialPackSpecV1,
+        target_decl: telos_semantic::identity::DeclarationId,
+    ) -> PhResult<ExistentialPackSpec> {
+        let recipe = if row.alternatives.len() == 1 && row.alternatives[0].discriminator.is_none() {
+            let ev = self.existential_evidence(&row.alternatives[0].evidence)?;
+            ExistentialPackRecipe::Exact(ev)
+        } else {
+            let mut alternatives = Vec::with_capacity(row.alternatives.len());
+            for alt in &row.alternatives {
+                let disc = match &alt.discriminator {
+                    Some(decl) => RuntimeDiscriminator::Class(decl.clone()),
+                    None => RuntimeDiscriminator::Any,
+                };
+                let ev = self.existential_evidence(&alt.evidence)?;
+                alternatives.push((disc, ev));
+            }
+            ExistentialPackRecipe::Union {
+                alternatives: alternatives.into_boxed_slice(),
+            }
+        };
+        Ok(ExistentialPackSpec {
+            target_trait_ref: telos_semantic::traits::TraitRef {
+                declaration: target_decl,
+                arguments: Box::new([]),
+            },
+            recipe,
+        })
+    }
+
+    fn existential_evidence(
+        &mut self,
+        row: &portable::PortableExistentialEvidenceRecipeV1,
+    ) -> PhResult<ExistentialEvidenceRecipe> {
+        let mut views = Vec::with_capacity(row.views.len());
+        for view_row in &row.views {
+            let decl = from_stable_declaration(&view_row.trait_ref).map_err(internal)?;
+            let max_slot = view_row.slots.iter().map(|s| s.slot as usize).max().map(|m| m + 1).unwrap_or(0);
+            let mut slots: Vec<Option<RuntimeConformanceSlotRecipe>> = vec![None; max_slot];
+            for slot_entry in &view_row.slots {
+                slots[slot_entry.slot as usize] = Some(self.conformance_slot(&slot_entry.recipe)?);
+            }
+            views.push(ExistentialViewRecipe {
+                trait_ref: telos_semantic::traits::TraitRef {
+                    declaration: decl,
+                    arguments: Box::new([]),
+                },
+                slots: slots.into_boxed_slice(),
+            });
+        }
+        Ok(ExistentialEvidenceRecipe {
+            views: views.into_boxed_slice(),
+        })
+    }
+
     fn invocation_target(&mut self, row: &portable::PortableInvocationTargetV1) -> PhResult<ExecutableInvocationTarget> {
         Ok(match row {
             portable::PortableInvocationTargetV1::Behavioral {
@@ -381,12 +459,14 @@ impl<'a> SemanticPoolRelocator<'a> {
         Ok(match row {
             portable::PortableFamilyTargetV1::Singleton { variant } => ExecutableFamilyTarget::Singleton {
                 variant: from_stable_variant(variant).map_err(internal)?,
+                construction: None,
             },
             portable::PortableFamilyTargetV1::Behavioral { target } => ExecutableFamilyTarget::Behavioral {
                 target: self.invocation_target(target)?,
             },
             portable::PortableFamilyTargetV1::VariantConstructor { variant } => ExecutableFamilyTarget::VariantConstructor {
                 variant: from_stable_variant(variant).map_err(internal)?,
+                construction: None,
             },
             portable::PortableFamilyTargetV1::DataConstructor { constructor, construction } => {
                 let owner = from_stable_declaration(constructor).map_err(internal)?;

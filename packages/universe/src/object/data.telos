@@ -1,0 +1,7 @@
+//! Root of product and structural data types (B2-TOWER-04).
+
+from universe.object.value import Value
+
+native primitive class Data is Value {}
+
+export Data

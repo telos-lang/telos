@@ -4,7 +4,8 @@ use crate::heap::ClassId;
 use crate::interner::Symbol;
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionLoweringSpec, DataConstructionLoweringSpec, DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidateSet,
-    ExecutableFamilyDescriptor, ExecutableInvocationTarget, TraitInvocationSpec, TraitRequirementInvocationSpec,
+    ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec, TraitInvocationSpec,
+    TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
 };
 use crate::typing::RuntimeCallEnvironmentRecipe;
 use crate::value::Value;
@@ -170,6 +171,8 @@ pub struct ExecutableSemanticPool {
     /// Runtime projection consumed by the VM and reconstructible from .telosc.
     pub runtime_trait_invocations: Vec<ExecutableTraitInvocationSpec>,
     pub trait_requirement_invocations: Vec<TraitRequirementInvocationSpec>,
+    pub existential_requirement_invocations: Vec<ExistentialRequirementInvocationSpec>,
+    pub existential_packs: Vec<ExistentialPackSpec>,
     pub type_parameter_class_receivers: Vec<StableTypeParameterRef>,
 }
 
@@ -192,7 +195,10 @@ impl ExecutableSemanticPool {
         if let Some(&index) = self.variant_target_index.get(variant) {
             return Ok(index);
         }
-        let index = u16::try_from(self.variant_targets.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow { kind: "VariantTarget", span })?;
+        let index = u16::try_from(self.variant_targets.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "VariantTarget",
+            span,
+        })?;
         self.variant_targets.push(variant.clone());
         self.variant_target_index.insert(variant.clone(), index);
         Ok(index)
@@ -376,6 +382,32 @@ impl ExecutableSemanticPool {
         &self.trait_requirement_invocations[index as usize]
     }
 
+    pub fn add_existential_requirement_invocation(&mut self, spec: ExistentialRequirementInvocationSpec, span: SourceRange) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.existential_requirement_invocations.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "ExistentialRequirementInvocation",
+            span,
+        })?;
+        self.existential_requirement_invocations.push(spec);
+        Ok(index)
+    }
+
+    pub fn existential_requirement_invocation(&self, index: u16) -> &ExistentialRequirementInvocationSpec {
+        &self.existential_requirement_invocations[index as usize]
+    }
+
+    pub fn add_existential_pack(&mut self, spec: ExistentialPackSpec, span: SourceRange) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.existential_packs.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "ExistentialPack",
+            span,
+        })?;
+        self.existential_packs.push(spec);
+        Ok(index)
+    }
+
+    pub fn existential_pack(&self, index: u16) -> &ExistentialPackSpec {
+        &self.existential_packs[index as usize]
+    }
+
     pub fn add_type_parameter_class_receiver(&mut self, parameter: StableTypeParameterRef, span: SourceRange) -> Result<u16, CompilerError> {
         let index = u16::try_from(self.type_parameter_class_receivers.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
             kind: "TypeParameterClassReceiver",
@@ -450,6 +482,10 @@ pub struct Chunk {
     /// same instruction, and a single union would pay for the wider variant at
     /// every site.
     pub gcaches: Vec<Cell<Option<GlobalCache>>>,
+    /// Variant construction specs keyed by instruction index (`ip`).
+    pub variant_constructions: HashMap<usize, Arc<VariantConstructionLoweringSpec>>,
+    /// Specialization caches keyed by instruction index (`ip`).
+    pub variant_construction_caches: HashMap<usize, Cell<Option<crate::adt::RuntimeSumSpecializationId>>>,
     /// Typed pool of executable semantic specifications.
     pub executable_semantics: ExecutableSemanticPool,
 }
@@ -470,8 +506,23 @@ impl Chunk {
             source_id: 0,
             caches: Vec::new(),
             gcaches: Vec::new(),
+            variant_constructions: HashMap::new(),
+            variant_construction_caches: HashMap::new(),
             executable_semantics: ExecutableSemanticPool::new(),
         }
+    }
+
+    pub fn register_variant_construction_at(&mut self, ip: usize, construction: Arc<VariantConstructionLoweringSpec>) {
+        self.variant_constructions.insert(ip, construction);
+        self.variant_construction_caches.insert(ip, Cell::new(None));
+    }
+
+    pub fn variant_construction_at(&self, ip: usize) -> Option<&VariantConstructionLoweringSpec> {
+        self.variant_constructions.get(&ip).map(|c| c.as_ref())
+    }
+
+    pub fn variant_construction_cache_at(&self, ip: usize) -> Option<&Cell<Option<crate::adt::RuntimeSumSpecializationId>>> {
+        self.variant_construction_caches.get(&ip)
     }
 
     /// Appends an instruction, keeping `caches.len() == gcaches.len() == code.len()`.

@@ -18,6 +18,9 @@ impl Value {
     /// heap object renders via its debug form. Returns an owned [`String`]
     /// rather than allocating a heap object.
     pub fn to_string(&self, vm: &VM) -> String {
+        if self.is_existential() {
+            return vm.unwrap_existential(*self).to_string(vm);
+        }
         if self.is_uninitialized_binding() {
             panic!("uninitialized binding reached user string conversion");
         }
@@ -162,6 +165,10 @@ impl Value {
     /// Renders this value for display (`System.print`) by sending it a
     /// `toString` message, unconditionally.
     pub fn to_display_string(&self, vm: &mut VM) -> PhResult<String> {
+        if self.is_existential() {
+            let unwrapped = vm.unwrap_existential(*self);
+            return unwrapped.to_display_string(vm);
+        }
         if self.is_int() {
             if vm.universe.int_tostring_pristine {
                 return Ok(self.to_string(vm));
@@ -192,6 +199,9 @@ impl Value {
     /// Identical to [`Value::to_string`] except that a symbol renders as
     /// `<symbol N>`.
     pub fn to_debug(&self, vm: &VM) -> String {
+        if self.is_existential() {
+            return vm.unwrap_existential(*self).to_debug(vm);
+        }
         if self.is_uninitialized_binding() {
             panic!("uninitialized binding reached user print representation");
         }
@@ -294,6 +304,7 @@ impl Value {
                         format!("<data {:?}>", data.descriptor)
                     }
                 }
+                Object::Existential(carrier) => carrier.underlying.to_debug(vm),
             };
         }
         "<invalid value>".to_string()
@@ -345,6 +356,7 @@ fn fmt_base_value(f: &mut fmt::Formatter<'_>, base: Value) -> fmt::Result {
         ValueTag::None => write!(f, "None"),
         ValueTag::AdtSingleton => write!(f, "<singleton {:?}>", base.as_adt_singleton()),
         ValueTag::DataSingleton => write!(f, "<data singleton {:?}>", base.as_data_singleton()),
+        ValueTag::Existential => write!(f, "<existential>"),
         ValueTag::UninitializedBinding => write!(f, "<uninitialized binding>"),
     }
 }

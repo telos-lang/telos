@@ -8055,7 +8055,7 @@ fn validate_and_import_semantic_world_inner_scoped(
             2 => crate::signature::ConstructorOrigin::DataPrimary,
             _ => crate::signature::ConstructorOrigin::DefaultOnly,
         };
-        let field_input_fingerprint = crate::db::ProductFingerprint::new(rec.field_input_fingerprint);
+        let field_input_fingerprint = crate::db::ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(rec.field_input_fingerprint.0));
         let mut default_fields = allocations.vector(rec.default_fields.len()).map_err(allocation_error)?;
         for name in &rec.default_fields {
             default_fields.push(crate::identity::FieldId::new(

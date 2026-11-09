@@ -11,13 +11,13 @@ class Values {
   Self.parse(_ input: String) -> TomlValue {
     match Toml.parseValue(input) {
       RunResult::Ok(parsed) => { parsed }
-      RunResult::Err(error) => { throw Error.new("Unexpected value failure for " + input + ": " + error.describe) }
+      RunResult::Err(error) => { throw Error("Unexpected value failure for " + input + ": " + error.describe) }
     }
   }
 
   Self.rejects(_ input: String, _ message: String) -> Unit {
     match Toml.parseValue(input) {
-      RunResult::Ok(parsed) => { throw Error.new("Expected failure: " + message) }
+      RunResult::Ok(parsed) => { throw Error("Expected failure: " + message) }
       RunResult::Err(error) => {}
     }
   }
@@ -25,28 +25,28 @@ class Values {
   Self.str(_ input: String, _ expected: String) -> Unit {
     match Values.parse(input) {
       TomlValue::Str(text) => { Testing.Test.expect(text == expected, "string payload of " + input) }
-      _ => { throw Error.new("Expected TomlValue::Str for " + input) }
+      _ => { throw Error("Expected TomlValue::Str for " + input) }
     }
   }
 
   Self.integer(_ input: String, _ expected: Int) -> Unit {
     match Values.parse(input) {
       TomlValue::Integer(number) => { Testing.Test.expect(number == expected, "integer payload of " + input) }
-      _ => { throw Error.new("Expected TomlValue::Integer for " + input) }
+      _ => { throw Error("Expected TomlValue::Integer for " + input) }
     }
   }
 
   Self.boolean(_ input: String, _ expected: Bool) -> Unit {
     match Values.parse(input) {
       TomlValue::Boolean(flag) => { Testing.Test.expect(flag == expected, "Boolean payload of " + input) }
-      _ => { throw Error.new("Expected TomlValue::Boolean for " + input) }
+      _ => { throw Error("Expected TomlValue::Boolean for " + input) }
     }
   }
 
   Self.arraySize(_ input: String) -> Int {
     match Values.parse(input) {
       TomlValue::Array(items) => { items.size }
-      _ => { throw Error.new("Expected TomlValue::Array for " + input) }
+      _ => { throw Error("Expected TomlValue::Array for " + input) }
     }
   }
 
@@ -60,12 +60,12 @@ class Values {
           entries.size.toString
         }
       }
-      _ => { throw Error.new("Expected TomlValue::InlineTable for " + input) }
+      _ => { throw Error("Expected TomlValue::InlineTable for " + input) }
     }
   }
 }
 
-let suite = Suite.new("toml-values")
+let suite = Suite("toml-values")
 suite.case("strings") || {
   Values.str("\"demo\"", "demo")
   Values.str("\"a\\tb\"", "a\tb")

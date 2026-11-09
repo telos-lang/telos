@@ -8,7 +8,7 @@ from parse.text import Text
 from testkit import Suite
 
 
-let suite = Suite.new("recursion")
+let suite = Suite("recursion")
 suite.case("recursion") || {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
@@ -21,21 +21,21 @@ suite.case("recursion") || {
   expression.define(actual)
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource.new("5"))),
+    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource("5"))),
     "ok:5"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource.new("((7))"))),
+    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource("((7))"))),
     "ok:7"
   )
   Testing.Test.expect(
-    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource.new("((7)"))).contains("err:"),
+    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource("((7)"))).contains("err:"),
     "unbalanced parentheses fail"
   )
 
   // Deeply nested recursion.
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource.new("((((((9))))))"))),
+    Testing.Test.show(Parse.run(expression.before(Text.end), TextSource("((((((9))))))"))),
     "ok:9"
   )
 
@@ -45,7 +45,7 @@ suite.case("recursion") || {
   let mut caughtProgress = false
 
   try {
-    let probe = Parse.run(dangerous, TextSource.new("x"))
+    let probe = Parse.run(dangerous, TextSource("x"))
     caughtProgress = false
   } catch progressError {
     caughtProgress = true
@@ -58,7 +58,7 @@ suite.case("recursion") || {
   let mut caughtUndefined = false
 
   try {
-    let probe = Parse.run(undefined, TextSource.new("1"))
+    let probe = Parse.run(undefined, TextSource("1"))
     caughtUndefined = false
   } catch undefinedError {
     caughtUndefined = true

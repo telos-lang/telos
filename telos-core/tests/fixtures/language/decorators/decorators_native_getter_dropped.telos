@@ -9,7 +9,7 @@ class Gizmo {
 }
 
 try {
-  Gizmo.new().shown
+  Gizmo().shown
 } on MessageNotUnderstood e {
   System.print(e.message)
 }

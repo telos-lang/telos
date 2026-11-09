@@ -6,7 +6,7 @@ This child facade provides bounded conjugate updates and evidence calculations
 for the supported Bernoulli, binomial, and Poisson observation models. It
 reuses the distribution descriptors in
 [`../probability.md`](../probability.md), the special-function package, and
-canonical `Iterable` inputs. It does not create a general Bayesian modeling
+canonical `Iterate` inputs. It does not create a general Bayesian modeling
 language or hidden random state.
 
 ## Sufficient-statistic values

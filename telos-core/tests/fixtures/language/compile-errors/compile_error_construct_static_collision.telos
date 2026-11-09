@@ -11,9 +11,9 @@ class Foo {
   init Self() {
     _x = 1
   }
-  Self.new() -> String {
+  Self() -> String {
     return "shadowed"
   }
   x -> Int = _x
 }
-System.print(Foo.new().x)
+System.print(Foo().x)

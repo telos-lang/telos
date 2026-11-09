@@ -8,7 +8,7 @@ representation and tracing requirements.
 
 ## 1. Shared rules
 
-These three types are mutable `Collection` and `Iterable` implementations.
+These three types are mutable `Collection` and `Iterate` implementations.
 Their generic parameters are invariant. They use Telos `hash` and `==` for
 membership and key comparison, including the existing numeric SameValueZero
 key rule. They do not gain a `Hashable` or `Comparable` requirement. A mutable
@@ -43,7 +43,7 @@ propagate.
 `MutableBag<T>` records a positive exact integer multiplicity for each distinct
 member. Its `size` and `totalCount` are the total number of occurrences;
 `distinctCount` is the number of distinct members. Empty counts are zero.
-`from<I>(_ source: I)` consumes an `Iterable` of `T` in source order and counts
+`from<I>(_ source: I)` consumes an `Iterate` of `T` in source order and counts
 repeated equal values. It stops at the first iteration, hash, equality, or
 count error.
 
@@ -60,7 +60,7 @@ count error.
 | `remove(_ value: T) -> Self` | Remove up to one occurrence; absence is a no-op. |
 | `remove(_ value: T, count n: Int) -> Self` | Remove up to `n`; excess saturates at zero; zero is a no-op; negative raises `ArgumentError`. |
 | `clear -> Unit` | Remove all members and counts. |
-| `iterator -> MutableBagIterator<T>` | Iterate every occurrence in first-admission order under the shared live-iteration rule. |
+| `iter -> MutableBagIter<T>` | Iterate every occurrence in first-admission order under the shared live-iteration rule. |
 | `entries -> MutableBagEntriesView<T>` | Live positional view of labeled `(value: T, count: Int)` entries in first-admission order. |
 | `==(_ other: Self) -> Bool` | Compare multiplicity functions independent of encounter order. |
 
@@ -97,7 +97,7 @@ requesting later entries.
 | `removeAt(_ i: Int) -> Result<(key: K, value: V), Error>` | Remove and return the entry at a position. |
 | `remove(_ key: K) -> Self` | Remove the key if present; absence is a no-op. |
 | `clear -> Unit` | Remove all entries. |
-| `iterator -> IndexedDictIterator<K,V>` | Iterate labeled entries in current positional order. |
+| `iter -> IndexedDictIter<K,V>` | Iterate labeled entries in current positional order. |
 | `==(_ other: Self) -> Bool` | Compare ordered entry sequences; key positions use key equivalence and values use Telos equality. |
 
 For a collection of length `n`, a negative positional index `i` normalizes to
@@ -135,7 +135,7 @@ position. Positional insertion is strict and rejects an existing member.
 | `remove(_ value: T) -> Self` | Remove a member if present; absence is a no-op. |
 | `removeAt(_ i: Int) -> Result<T, Error>` | Remove and return the member at a position. |
 | `clear -> Unit` | Remove all members. |
-| `iterator -> OrderedSetIterator<T>` | Iterate in current positional order. |
+| `iter -> OrderedSetIter<T>` | Iterate in current positional order. |
 | `==(_ other: Self) -> Bool` | Compare members position by position using key/member equivalence. |
 
 Positional indices, including negative indices, use the same exact
@@ -145,13 +145,13 @@ remains unchanged and order-insensitive.
 
 ## 5. `Bag<T>`
 
-`Bag<T>` is a persistent immutable multiset implementation of `Collection` and `Iterable`.
+`Bag<T>` is a persistent immutable multiset implementation of `Collection` and `Iterate`.
 It records an exact positive integer multiplicity for each distinct member.
 
 | Selector | Contract |
 |---|---|
 | `new() -> Self` | Construct an empty bag. |
-| `from<I>(_ source: I) -> Self` | Construct by counting occurrences from an `Iterable<T>`. |
+| `from<I>(_ source: I) -> Self` | Construct by counting occurrences from an `Iterate<T>`. |
 | `size`, `totalCount -> Int` | Exact total occurrence count across all distinct members. |
 | `distinctCount -> Int` | Number of distinct members stored. |
 | `count(_ value: T) -> Int` | Exact multiplicity, or zero when absent. |
@@ -166,7 +166,7 @@ It records an exact positive integer multiplicity for each distinct member.
 | `difference(_ other: Self) -> Self` | Truncated multiset subtraction (`count = max(0, countA - countB)`). |
 | `==(_ other: Dynamic) -> Bool` | Multiplicity equality independent of insertion or internal traversal order. |
 | `hash -> Int` | Order-independent value hash based on member and count pairs. |
-| `iterator -> BagIterator<T>` | Lazy iterator yielding each occurrence in accordance with member multiplicity. |
+| `iter -> BagIter<T>` | Lazy iterator yielding each occurrence in accordance with member multiplicity. |
 | `entries -> Array<(value: T, count: Int)>` | Snapshot array of labeled distinct value and count pairs. |
 
 ## 6. `Bijection<K,V>`
@@ -191,7 +191,7 @@ It maintains dual persistent hash roots and guarantees `forward[k] == v` if and 
 | `inverse -> Bijection<V,K>` | O(1) root swap producing inverse bijection. |
 | `==(_ other: Dynamic) -> Bool` | Extensional mapping equality: identical size and identical associations. |
 | `hash -> Int` | Order-independent directional association hash. |
-| `iterator -> BijectionIterator<K,V>` | Lazy iterator over labeled `(key: K, value: V)` tuples. |
+| `iter -> BijectionIter<K,V>` | Lazy iterator over labeled `(key: K, value: V)` tuples. |
 | `keys -> Array<K>` | Snapshot array of forward keys. |
 | `values -> Array<V>` | Snapshot array of forward values. |
 
@@ -283,7 +283,7 @@ data Interval<T>(_ lower: Bound<T>, _ upper: Bound<T>)
 | `inserting(_ interval: Interval<K>, _ value: V) -> Self` | Strict insertion: inserts `interval -> value`. Rejects invalid or empty intervals with `InvalidIntervalError`. Rejects any overlap with existing entries with `RangeOverlapError`. Adjoining non-overlapping intervals are permitted. |
 | `removing(_ interval: Interval<K>) -> Self` | Coverage subtraction: removes all coverage of `interval`. Discards fully covered entries, truncates partially covered entries, and splits an interior-covered entry into left and right remainders. Empty interval is identity; invalid interval raises `InvalidIntervalError`. |
 | `overlaying(_ interval: Interval<K>, _ value: V) -> Self` | Range overlay: replaces mapping over `interval` with `value`. Truncates or splits overlapping existing entries to preserve unaffected remainders outside `interval`. Architected as $O(\log n + k)$ where $k$ is the number of overlapped entries. Empty interval is identity; invalid interval raises `InvalidIntervalError`. |
-| `iterator -> RangeMapIterator<K,V>` | In-order traversal by canonical lower bound yielding labeled `(interval: Interval<K>, value: V)` tuples. |
+| `iter -> RangeMapIter<K,V>` | In-order traversal by canonical lower bound yielding labeled `(interval: Interval<K>, value: V)` tuples. |
 | `entries -> Array<(interval: Interval<K>, value: V)>` | Snapshot array of in-order logical entries. |
 | `==(_ other: Dynamic) -> Bool` | Extensional equality: identical normalized logical entries in canonical order, independent of internal tree topology. |
 | `hash -> Int` | Deterministic fold over normalized logical entries. |

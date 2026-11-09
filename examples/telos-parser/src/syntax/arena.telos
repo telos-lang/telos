@@ -11,14 +11,14 @@ class AstArena {
 }
 
 impl AstArena {
-    Self.new() -> AstArena {
+    Self() -> AstArena {
         AstArena(
-            expressions: List<Expr>.new(),
-            statements: List<Stmt>.new(),
-            types: List<TypeExpr>.new(),
-            patterns: List<Pattern>.new(),
-            refinements: List<RefinementExpr>.new(),
-            declarations: List<Decl>.new()
+            expressions: List<Expr>(),
+            statements: List<Stmt>(),
+            types: List<TypeExpr>(),
+            patterns: List<Pattern>(),
+            refinements: List<RefinementExpr>(),
+            declarations: List<Decl>()
         )
     }
 

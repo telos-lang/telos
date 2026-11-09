@@ -421,8 +421,10 @@ impl ExecutableImageCapture {
     }
 
     fn capture_generated_class_layouts(&mut self, vm: &VM, module: &telos_modules::ModuleId) -> Result<(), ExecutableCaptureError> {
-        let object_class = self.class_reference(vm, vm.universe.classes.object_class)?;
-        let object_class_side = self.class_reference(vm, vm.heap.class(vm.universe.classes.object_class).class)?;
+        let sum_data_class = self.class_reference(vm, vm.universe.classes.sum_data_class)?;
+        let sum_data_class_side = self.class_reference(vm, vm.heap.class(vm.universe.classes.sum_data_class).class)?;
+        let data_class = self.class_reference(vm, vm.universe.classes.data_class)?;
+        let data_class_side = self.class_reference(vm, vm.heap.class(vm.universe.classes.data_class).class)?;
         let metaclass_instance = self.class_reference(vm, vm.universe.classes.metaclass_class)?;
 
         let enum_owners = self
@@ -438,10 +440,10 @@ impl ExecutableImageCapture {
             .map(|(owner, _)| telos_semantic::metadata::stable_identity::to_stable_declaration(owner))
             .collect::<Vec<_>>();
         for declaration in enum_owners {
-            self.capture_generated_nominal_layout(declaration, false, &object_class, &object_class_side, &metaclass_instance);
+            self.capture_generated_nominal_layout(declaration, false, &sum_data_class, &sum_data_class_side, &metaclass_instance);
         }
         for declaration in data_owners {
-            self.capture_generated_nominal_layout(declaration, true, &object_class, &object_class_side, &metaclass_instance);
+            self.capture_generated_nominal_layout(declaration, true, &data_class, &data_class_side, &metaclass_instance);
         }
         Ok(())
     }
@@ -1190,8 +1192,12 @@ impl ExecutableImageCapture {
         self.image.primordial_roles.sort_by(|left, right| left.role.cmp(&right.role));
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
-        self.image.compatibility = ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
-            .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
+        self.image.compatibility = if self.image.requires_executable_schema_v3() {
+            ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else {
+            ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        }
+        .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
         self.release_roots(vm);
         Ok(self.image.clone())
     }
@@ -1396,6 +1402,8 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         trait_invocations: Vec::new(),
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
+        existential_requirement_invocations: Vec::new(),
+        existential_packs: Vec::new(),
         provenance: None,
     }
 }
@@ -1457,6 +1465,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::AdtCase(_) => "ADT case",
         Object::Data(_) => "data instance",
         Object::AssociatedFamily(_) => "associated family",
+        Object::Existential(_) => "existential carrier",
     }
 }
 

@@ -3,14 +3,14 @@
 ## Scope and input rules
 
 The module provides finite-Float descriptive statistics over a single-pass
-`Iterable<Float>`, paired statistics over two such inputs, and one exact
+`Iterate<Float>`, paired statistics over two such inputs, and one exact
 integer-valued operation. Inputs are consumed once in encounter order and are
 not mutated. Paired inputs must have equal lengths. Non-finite observations,
 invalid weights, and unsupported counts are rejected rather than silently
 filtered.
 
 `sumInts` sums `Int` values exactly. `meanExact` returns the exact `Rational`
-mean of a nonempty `Iterable<Int>`. Float-based operations use Float arithmetic
+mean of a nonempty `Iterate<Int>`. Float-based operations use Float arithmetic
 and may round; see [`numeric-types.md`](../numeric-types.md) and
 [`numeric-math.md`](../numeric-math.md).
 

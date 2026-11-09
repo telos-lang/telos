@@ -11,7 +11,7 @@ from measure.standard.si.photometry import lm
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("standard")
+let suite = Suite("standard")
 
 suite.case("international mile exactness") || {
   Test.expect(mi(1).in(m) == Rational.of(201168, over: 125), "international mile exactness")

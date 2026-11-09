@@ -7,5 +7,5 @@ class Router {
   route() -> Int = 0
   route(_ value: Int) -> Int = value
 }
-let family = (Router >> #route(_, ...)).bind(Router.new())
+let family = (Router >> #route(_, ...)).bind(Router())
 System.print(family())

@@ -1,6 +1,6 @@
 // Ported from wren/test/benchmark/for.wren. `0...1000000` range-in-for has no
 // parser production — replaced with a while-counter.
-let list = List.new()
+let list = List()
 
 let i = 0
 while (i < 1000000) {

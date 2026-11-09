@@ -6,12 +6,12 @@ data Sized<T, N: Int> private(_ values: Chain<T>)
 impl<T, N: Int> Sized<T, N> {
   Self.from(_ values: Chain<T>) -> Sized<T, N> {
     if N < 0 or values.size != N {
-      ArgumentError.new("Sized: values must have the declared nonnegative extent").raise()
+      ArgumentError("Sized: values must have the declared nonnegative extent").raise()
     }
     Sized<T, N>(values)
   }
   Self.tabulate(_ f: (Int) -> T) -> Sized<T, N> {
-    if N < 0 { ArgumentError.new("Sized: extent must be nonnegative").raise() }
+    if N < 0 { ArgumentError("Sized: extent must be nonnegative").raise() }
     let mut values = Chain<T>::Empty
     let mut index = 0
     while index < N {
@@ -25,7 +25,7 @@ impl<T, N: Int> Sized<T, N> {
   at(_ index: Int) -> T {
     match self.values.at(index) {
       Option::Some(value) => value
-      Option::None => { ArgumentError.new("Sized.at: index outside extent").raise() }
+      Option::None => { ArgumentError("Sized.at: index outside extent").raise() }
     }
   }
   map<U>(_ f: (T) -> U) -> Sized<U, N> = Sized<U, N>.from(self.values.map(f))

@@ -10,4 +10,4 @@ class B is A {
   init Self() { }
   go -> Dynamic = super.missingThing()
 }
-System.print(B.new().go)
+System.print(B().go)

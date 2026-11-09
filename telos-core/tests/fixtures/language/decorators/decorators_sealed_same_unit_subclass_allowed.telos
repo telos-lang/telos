@@ -12,5 +12,5 @@
 class Square is Shape { area -> Int = 4
 }
 
-System.print(Square.new().area)
-System.print(Shape.hasInstance(Square.new()))
+System.print(Square().area)
+System.print(Shape.hasInstance(Square()))

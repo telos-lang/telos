@@ -11,9 +11,9 @@ class Dog is Animal { init Self() {} }
 class Factory {
   Self.pair(_ flag: Bool) -> (Cat | Dog, Int) {
     if flag {
-      (Cat.new(), 1)
+      (Cat(), 1)
     } else {
-      (Dog.new(), 2)
+      (Dog(), 2)
     }
   }
 }

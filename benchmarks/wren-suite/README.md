@@ -66,7 +66,7 @@ against Wren, per-row slowdown), or run a single row by name.
   *literal* syntax exists. `list[i]` → `list.at(i)`; `map[k] = v` →
   `map.at(k, put: v)`; `map[k]` → `map.at(k)`.
 - **`{}` is the empty-block literal, not empty-map** (spec §6 — Telos's
-  own doc comment says so explicitly). `var map = {}` → `var map = Map.new()`.
+  own doc comment says so explicitly). `var map = {}` → `var map = Map()`.
 - **Multi-line list literal parser bug**, found porting `map_string.telos`:
   `[a, b\n]` (no trailing comma before the newline-then-`]`) is a hard parse
   error; `[a, b,\n]` (trailing comma) parses fine. Every multi-line list in
@@ -85,6 +85,6 @@ against Wren, per-row slowdown), or run a single row by name.
 new(...)`, getters
   (`value => _state` / `value { _state }`), setters (`name=(value) { }`),
   `super.propName` (no-paren super property read), closures, `Fiber.new{}`/
-  `.call()`, `while`, string `+` concat, `List.new().add(...)`, `Map`'s
+  `.call()`, `while`, string `+` concat, `List().add(...)`, `Map`'s
   `.at`/`.at(_,put:)`/`.remove`/`.includes` — ported with **zero** semantic
   change from the Wren source.

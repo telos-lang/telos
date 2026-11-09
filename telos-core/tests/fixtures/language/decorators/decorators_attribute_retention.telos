@@ -30,5 +30,5 @@ class Engine {
 System.print(Engine.attributesOfType(Author).at(0).name)
 System.print(Engine.attributes.size)
 
-let e = Engine.new()
-System.print(e.methodFor(Symbol.new("run()")).attributesOfType(Tag).at(0).label)
+let e = Engine()
+System.print(e.methodFor(Symbol("run()")).attributesOfType(Tag).at(0).label)

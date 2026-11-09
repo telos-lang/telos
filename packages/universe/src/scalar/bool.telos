@@ -1,20 +1,18 @@
 //! Boolean logic and truth values.
 //!
-//! `Bool` is the abstract base class for boolean logic values `true` and `false`.
+//! Bool is the canonical closed two-variant truth-value sum.
+//! The VM may represent both variants as immediates.
 
 from universe.text.errors import BoolParseError
 
-/// Abstract base class representing boolean truth values.
-///
-/// `Bool` provides core logical operations (`and`, `or`, `not`) and string conversion.
-native primitive class Bool is Object {
+native data Bool {
+  True
+  False
+}
 
+impl Bool {
   native Self.call() -> Bool
-
-
   native Self.call(_ value: Dynamic) -> Bool
-
-  /// Parses a boolean from text (`"true"` or `"false"`).
 
   Self.parse(_ text: Dynamic) -> Result<Bool, BoolParseError> {
     let s = text.toString
@@ -30,23 +28,20 @@ native primitive class Bool is Object {
   native and(_ other: Bool) -> Bool
   native or(_ other: Bool) -> Bool
   const native not -> Bool
+
   native ifTrue(_ then: Dynamic) -> Dynamic
   native ifFalse(_ otherwise: Dynamic) -> Dynamic
   native ifTrue(_ then: Dynamic, ifFalse: Dynamic) -> Dynamic
+
   native hash -> Int
 
-  /// Returns the string representation (`"true"` or `"false"`).
   toString -> String {
-    if self {
-      "true"
-    } else {
-      "false"
+    match self {
+      Bool::True => "true"
+      Bool::False => "false"
     }
   }
 }
 
-/// Concrete singleton class for the boolean value `true`.
-native primitive class True is Bool {}
+export Bool
 
-/// Concrete singleton class for the boolean value `false`.
-native primitive class False is Bool {}

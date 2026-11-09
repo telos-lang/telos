@@ -6,7 +6,7 @@
 // identical-instance) element is deduped by structural `==`/`hash`, not
 // reference identity.
 
-let s = Set.new()
+let s = Set()
 System.print(s.size)
 System.print(s.includes(1))
 s.remove(1)

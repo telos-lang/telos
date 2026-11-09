@@ -1,70 +1,70 @@
 from parse_kernel import ByteSet, TextSpan
 from testkit import Suite
 
-let suite = Suite.new("parse-kernel.text.span-byte-set")
+let suite = Suite("parse-kernel.text.span-byte-set")
 
 suite.case("byte sets cover inclusive ranges and UTF-8 bytes") || {
   let digits = ByteSet.range(48, 57)
   if not digits.contains(48) or not digits.contains(57) or digits.contains(47) or digits.contains(58) {
-    throw Error.new("byte range includes both endpoints and excludes adjacent bytes")
+    throw Error("byte range includes both endpoints and excludes adjacent bytes")
   }
 
   let letters = ByteSet.fromBytes("aZ")
   if not letters.contains(97) or not letters.contains(90) or letters.contains(98) {
-    throw Error.new("fromBytes includes exactly the source bytes")
+    throw Error("fromBytes includes exactly the source bytes")
   }
 
   let unicode = ByteSet.fromBytes("é")
   if not unicode.contains(195) or not unicode.contains(169) {
-    throw Error.new("fromBytes treats UTF-8 source as its encoded bytes")
+    throw Error("fromBytes treats UTF-8 source as its encoded bytes")
   }
 
-  if ByteSet.empty.contains(0) { throw Error.new("empty byte set contains no bytes") }
+  if ByteSet.empty.contains(0) { throw Error("empty byte set contains no bytes") }
   if ByteSet.asciiDigit.contains(57) != true or ByteSet.asciiDigit.contains(65) {
-    throw Error.new("ASCII digit class contains decimal bytes only")
+    throw Error("ASCII digit class contains decimal bytes only")
   }
   if ByteSet.asciiAlpha.contains(65) != true or ByteSet.asciiAlpha.contains(48) {
-    throw Error.new("ASCII alpha class contains letter bytes only")
+    throw Error("ASCII alpha class contains letter bytes only")
   }
   if ByteSet.asciiAlphanumeric.contains(57) != true or ByteSet.asciiAlphanumeric.contains(65) != true {
-    throw Error.new("ASCII alphanumeric class combines digit and letter bytes")
+    throw Error("ASCII alphanumeric class combines digit and letter bytes")
   }
   if ByteSet.hexDigit.contains(70) != true or ByteSet.hexDigit.contains(71) {
-    throw Error.new("hex digit class accepts A through F but not G")
+    throw Error("hex digit class accepts A through F but not G")
   }
   if not ByteSet.whitespace.contains(32) or not ByteSet.whitespace.contains(9) or
       not ByteSet.whitespace.contains(10) or not ByteSet.whitespace.contains(13) or ByteSet.whitespace.contains(97) {
-    throw Error.new("whitespace class accepts ASCII whitespace and excludes letters")
+    throw Error("whitespace class accepts ASCII whitespace and excludes letters")
   }
   if digits.contains(-1) or digits.contains(256) {
-    throw Error.new("byte set rejects values outside the byte domain")
+    throw Error("byte set rejects values outside the byte domain")
   }
 }
 
 suite.case("spans slice only valid in-range UTF-8 boundaries") || {
   let source = "aéz"
   let wholeScalar = TextSpan(1, 3)
-  if wholeScalar.size != 2 or wholeScalar.isEmpty { throw Error.new("span size is measured in bytes") }
-  if not wholeScalar.isValidFor(source) { throw Error.new("complete multi-byte scalar boundaries are valid") }
-  if wholeScalar.slice(source) != Some("é") { throw Error.new("span slices a complete multi-byte scalar") }
+  if wholeScalar.size != 2 or wholeScalar.isEmpty { throw Error("span size is measured in bytes") }
+  if not wholeScalar.isValidFor(source) { throw Error("complete multi-byte scalar boundaries are valid") }
+  if wholeScalar.slice(source) != Some("é") { throw Error("span slices a complete multi-byte scalar") }
 
   if TextSpan(2, 3).isValidFor(source) or TextSpan(1, 2).isValidFor(source) {
-    throw Error.new("span validation rejects endpoints inside a UTF-8 scalar")
+    throw Error("span validation rejects endpoints inside a UTF-8 scalar")
   }
   if TextSpan(2, 3).slice(source) != Option<String>::None {
-    throw Error.new("span slicing rejects a start inside a UTF-8 scalar")
+    throw Error("span slicing rejects a start inside a UTF-8 scalar")
   }
   if TextSpan(1, 2).slice(source) != Option<String>::None {
-    throw Error.new("span slicing rejects an end inside a UTF-8 scalar")
+    throw Error("span slicing rejects an end inside a UTF-8 scalar")
   }
   if TextSpan(-1, 1).slice(source) != Option<String>::None or
       TextSpan(0, 5).slice(source) != Option<String>::None {
-    throw Error.new("span slicing rejects negative and out-of-range bounds")
+    throw Error("span slicing rejects negative and out-of-range bounds")
   }
 
   let empty = TextSpan(3, 3)
   if not empty.isEmpty or empty.size != 0 or empty.slice(source) != Some("") {
-    throw Error.new("empty spans preserve their boundary and materialize empty text")
+    throw Error("empty spans preserve their boundary and materialize empty text")
   }
 }
 

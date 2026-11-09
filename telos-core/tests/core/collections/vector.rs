@@ -75,7 +75,7 @@ let values = <Int, _>[10, 20, 30]
 let last = values[-1]
 let missing = values.get(5)
 let first = values.first
-let iter = values.iterator
+let iter = values.iter
 let iterFirst = iter.next
 let same = values == <Int, 3>[10, 20, 30]
 let reordered = values == <Int, 3>[30, 20, 10]
@@ -136,7 +136,7 @@ fn vector_is_immutable_and_nested_storage_survives_gc() {
         r#"
 let values = <String, 2>["retained-first", "retained-second"]
 let nested = <Vector<String, 2>, 1>[values]
-let iterator = <String, 1>["iterator-owned"].iterator
+let iterator = <String, 1>["iterator-owned"].iter
 "#,
     )
     .expect("nested Vector program");
@@ -168,12 +168,12 @@ fn vector_structural_keys_preserve_map_and_set_laws() {
 let first = <Int, 2>[1, 2]
 let equal = <Int, 2>[1, 2]
 let different = <Int, 2>[2, 1]
-let map = Map<Vector<Int, 2>, Int>.new()
+let map = Map<Vector<Int, 2>, Int>()
 map[first] = 10
 map[equal] = 20
 map[different] = 30
 let mapSize = map.size
-let set = Set<Vector<Int, 2>>.new()
+let set = Set<Vector<Int, 2>>()
 set.add(first)
 set.add(equal)
 set.add(different)

@@ -503,6 +503,16 @@ impl NativeSourceIndex {
             return Err(format!("native enum {} is declared outside canonical source module", enum_def.name));
         }
 
+        let superclass = universe_key
+            .and_then(|key| {
+                UNIVERSE_CLASS_RELATIONS
+                    .iter()
+                    .find(|relation| relation.class == key)
+                    .and_then(|relation| relation.superclass)
+                    .map(|sc| sc.name().to_owned())
+            })
+            .or_else(|| Some("SumData".to_string()));
+
         if let Some(key) = universe_key {
             let row = UniverseClassRow {
                 module: module.clone(),
@@ -510,7 +520,7 @@ impl NativeSourceIndex {
                 range: enum_def.range,
                 universe_key: Some(key),
                 native: has_native_modifier,
-                superclass: Some("Object".to_string()),
+                superclass: superclass.clone(),
                 documented: false,
             };
             if self.census.classes.iter().any(|existing| existing.universe_key == Some(key)) {
@@ -525,7 +535,7 @@ impl NativeSourceIndex {
                 range: enum_def.range,
                 universe_key: None,
                 native: has_native_modifier,
-                superclass: Some("Object".to_string()),
+                superclass: superclass.clone(),
                 documented: false,
             });
         }
@@ -535,7 +545,7 @@ impl NativeSourceIndex {
                 let anchor = NativeClassAnchor {
                     name: enum_def.name.clone(),
                     universe_key: uk,
-                    superclass: Some("Object".to_string()),
+                    superclass,
                     range: enum_def.range,
                 };
                 if self.classes.insert(uk, anchor).is_some() {
@@ -900,7 +910,7 @@ mod tests {
         ));
         let index = NativeSourceIndex::from_program_at(&module, &program).expect("intrinsic runtime facade indexes");
         let class = index.presentations.get(&UniverseKey::Tuple).expect("canonical Tuple presentation");
-        assert_eq!(class.superclass.as_deref(), Some("Collection"));
+        assert_eq!(class.superclass.as_deref(), Some("Data"));
         assert!(index.classes.contains_key(&UniverseKey::Tuple));
         let key = NativeMemberKey {
             owner: UniverseKey::Tuple,

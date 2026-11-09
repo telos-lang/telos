@@ -30,7 +30,7 @@ class Runner {
   }
 }
 
-let res = Runner.run(Box.new(1))
+let res = Runner.run(Box(1))
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("combined conformance execution");
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "firstsecond");
@@ -95,7 +95,7 @@ class Discharger {
   }
 }
 
-let b = Box.new(User.new())
+let b = Box(User())
 let res = Discharger.display(b)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("conditional generic execution");
@@ -142,7 +142,7 @@ class Discharger {
   }
 }
 
-let b = Box.new(User.new())
+let b = Box(User())
 let res = Discharger.display_label(b)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("conditional default execution");
@@ -202,8 +202,8 @@ class Discharger {
   }
 }
 
-let u = User.new()
-let b = Box.new(u)
+let u = User()
+let b = Box(u)
 let res = Discharger.display(b)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("nested evidence execution");
@@ -259,12 +259,12 @@ class Wrapper {
   Self.wrap_and_display<T>(_ item: T) -> String
     where T |= Printable
   {
-    let b = Box.new(item)
+    let b = Box(item)
     Helper.call_print(b)
   }
 }
 
-let u = User.new()
+let u = User()
 let res = Wrapper.wrap_and_display(u)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("generic assumed evidence execution");
@@ -313,7 +313,7 @@ class Consumer {
   }
 }
 
-let b = Box.new(User.new())
+let b = Box(User())
 let res = Consumer.run(b)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("type env substitution execution");
@@ -387,7 +387,7 @@ class Runner {
   }
 }
 
-let p = Pair.new(Alpha.new(), Beta.new())
+let p = Pair(Alpha(), Beta())
 let res = Runner.run(p)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("slot isolation execution");
@@ -433,8 +433,8 @@ class Caller {
   }
 }
 
-const b1 = Box.new(User.new())
-const b2 = Box.new(User.new())
+const b1 = Box(User())
+const b2 = Box(User())
 let r1 = Caller.run(b1)
 let r2 = Caller.run(b2)
 "#;
@@ -469,7 +469,7 @@ class Discharger {
   }
 }
 
-let res = Discharger.run(Item.new())
+let res = Discharger.run(Item())
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("anti-authority execution");
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "item");
@@ -528,7 +528,7 @@ class Consumer {
   }
 }
 
-let b = Box.new(User.new())
+let b = Box(User())
 let res = Consumer.run(b)
 "#;
     let (mut vm, module) = vm_support::run_inline(source).expect("gc execution");
@@ -597,7 +597,7 @@ export Printable, User, Box, Discharger
         r#"
 from .provider import User, Box, Discharger
 
-let b = Box.new(User.new())
+let b = Box(User())
 let result = Discharger.display(b)
 "#,
     )

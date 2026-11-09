@@ -1,7 +1,7 @@
 // status: PENDING
 from universe.functional import Arrow, Either, Validation, NonEmpty
-let increment = Arrow<Int, Int>.new(|n| { n + 1 })
-let double = Arrow<Int, Int>.new(|n| { n * 2 })
+let increment = Arrow<Int, Int>(|n| { n + 1 })
+let double = Arrow<Int, Int>(|n| { n * 2 })
 System.print(increment.then(double).call(3))
 System.print(increment.first<String>().call((3, "kept"))[0])
 System.print(increment.first<String>().call((3, "kept"))[1])
@@ -9,7 +9,7 @@ let parts = increment.fanout(double).call(3)
 System.print(parts[0])
 System.print(parts[1])
 let mut calls = 0
-let length = Arrow<String, Int>.new(|s| { calls = calls + 1; s.rawByteCount })
+let length = Arrow<String, Int>(|s| { calls = calls + 1; s.rawByteCount })
 let dispatch = increment.choose(length)
 System.print(dispatch.call(Either<Int, String>::Left(3)).merge)
 System.print(calls)

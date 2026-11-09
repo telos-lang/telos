@@ -16,7 +16,7 @@ impl Prefix {
   /// Constructs a new prefix with the given symbol and scale.
   const Self.define(_ symbol: String, scale: Rational) -> Prefix {
     if scale <= Rational.zero {
-      throw UnitDefinitionError.new("prefix scale must be positive")
+      throw UnitDefinitionError("prefix scale must be positive")
     }
     Prefix(symbol, scale)
   }

@@ -94,7 +94,7 @@ fn assert_generic_target(analysis: &SemanticAnalysis, module: &ModuleId, method:
 fn strange_realization_source(value_body: &str, include_conformance: bool) -> String {
     let mut source = String::from(
         r#"
-from universe.numbers import BasisRealizable, Basis, I, Complex
+from universe.numbers import RealizeBasis, Basis, I, Complex
 
 data Strange<Marker, S>(_ real: S, _ imag: S)
 data Tag()
@@ -104,7 +104,7 @@ data Tag()
     if include_conformance {
         source.push_str(
             r#"
-impl<Marker, S> BasisRealizable<Basis<I>> for Strange<Marker, S> {
+impl<Marker, S> RealizeBasis<Basis<I>> for Strange<Marker, S> {
   type Scalar = S
   Self.along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
 }
@@ -119,11 +119,11 @@ impl<Marker, S> BasisRealizable<Basis<I>> for Strange<Marker, S> {
 #[test]
 fn explicit_user_algebra_resolves_from_associated_scalar_type() {
     let source = r#"
-from universe.numbers import BasisRealizable, Basis, I, i
+from universe.numbers import RealizeBasis, Basis, I, i
 
 data Strange<Marker, S>(_ real: S, _ imag: S)
 data Tag()
-impl<Marker, S> BasisRealizable<Basis<I>> for Strange<Marker, S> {
+impl<Marker, S> RealizeBasis<Basis<I>> for Strange<Marker, S> {
   type Scalar = S
   Self.along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
 }
@@ -145,11 +145,11 @@ class Probe {
 #[test]
 fn integer_imaginary_literal_does_not_realize_against_float_scalar() {
     let source = r#"
-from universe.numbers import BasisRealizable, Basis, I
+from universe.numbers import RealizeBasis, Basis, I
 
 data Strange<Marker, S>(_ real: S, _ imag: S)
 data Tag()
-impl<Marker, S> BasisRealizable<Basis<I>> for Strange<Marker, S> {
+impl<Marker, S> RealizeBasis<Basis<I>> for Strange<Marker, S> {
   type Scalar = S
   Self.along(_ coefficient: S, _ basis: Basis<I>) -> Strange<Marker, S> { Strange(coefficient, coefficient) }
 }

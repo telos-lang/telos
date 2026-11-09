@@ -137,7 +137,7 @@ associativity for Float.
 
 ### Exact rational reduction
 
-`Rational.new(a, b)` needs `gcd`, sign normalization, exact multiplication, and
+`Rational(a, b)` needs `gcd`, sign normalization, exact multiplication, and
 division. This is a concrete consumer of `EuclideanInteger`, justifying that
 capability more strongly than a full `Ring` hierarchy.
 

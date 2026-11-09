@@ -1,30 +1,30 @@
 //! Arithmetic capability and algebraic operator traits.
 //!
-//! Provides granular algebraic capability traits: [`Addable`], [`Subtractable`],
-//! [`Multipliable`], [`Negatable`], [`IntegerPower`], [`Zero`], and [`One`].
+//! Provides granular algebraic capability traits: [`Add`], [`Sub`],
+//! [`Mul`], [`Neg`], [`Pow`], [`Zero`], and [`One`].
 
 /// Closed addition; exactness and rounding follow the conforming type.
-trait Addable {
+trait Add {
   +(_ other: Self) -> Self
 }
 
 /// Closed subtraction, independent of addition or ordering.
-trait Subtractable {
+trait Sub {
   -(_ other: Self) -> Self
 }
 
 /// Closed multiplication, independent of division or ordering.
-trait Multipliable {
+trait Mul {
   *(_ other: Self) -> Self
 }
 
 /// Additive inverse, independent of a numerical order.
-trait Negatable {
+trait Neg {
   - -> Self
 }
 
 /// Integer-exponent power. Negative-exponent policy belongs to the conforming type.
-trait IntegerPower {
+trait Pow {
   **(_ exponent: Int) -> Self
 }
 
@@ -38,14 +38,14 @@ trait One {
   Self.one -> Self
 }
 
-impl Addable for Int {}
-impl Subtractable for Int {}
-impl Multipliable for Int {}
-impl Negatable for Int {}
-impl Addable for Float {}
-impl Subtractable for Float {}
-impl Multipliable for Float {}
-impl Negatable for Float {}
+impl Add for Int {}
+impl Sub for Int {}
+impl Mul for Int {}
+impl Neg for Int {}
+impl Add for Float {}
+impl Sub for Float {}
+impl Mul for Float {}
+impl Neg for Float {}
 
 impl Zero for Int {
   Self.zero -> Int = 0
@@ -60,4 +60,4 @@ impl One for Float {
   Self.one -> Float = 1.0
 }
 
-export Addable, Subtractable, Multipliable, Negatable, IntegerPower, Zero, One
+export Add, Sub, Mul, Neg, Pow, Zero, One

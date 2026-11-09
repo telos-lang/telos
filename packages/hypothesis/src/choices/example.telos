@@ -4,7 +4,7 @@ import .choice as Choices
 class Example {
   _choices: List<Choices.Choice>
 
-  init Self.new(choices: List<Choices.Choice>) {
+  init Self(choices: List<Choices.Choice>) {
     // Keep a private deep copy so mutating the source list or byte values
     // cannot change a previously recorded example.
     _choices = ExampleCopies.choices(values: choices)
@@ -26,13 +26,13 @@ class Example {
     let mut next = ExampleCopies.choices(values: _choices)
     next[index] = choice.copy
 
-    Example.new(choices: next)
+    Example(choices: next)
   }
 }
 
 class ExampleCopies {
   Self.choices(values: List<Choices.Choice>) -> List<Choices.Choice> {
-    let mut copied = List.new()
+    let mut copied = List()
     let mut index = 0
 
     while index < values.size {

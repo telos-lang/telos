@@ -4,6 +4,6 @@ class Pair deriving Init {
   first -> Int = _first
   second -> Int = _second
 }
-let mut p = Pair.new(first: 1, second: 2)
+let mut p = Pair(first: 1, second: 2)
 System.print(p.first)
 System.print(p.second)

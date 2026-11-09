@@ -8,7 +8,7 @@ class Vec {
   mut _x
   init Self(_ x) { _x = x }
   x -> Int = _x
-  +(_ other: Vec) -> Vec { return Vec.new(_x + other.x) }
+  +(_ other: Vec) -> Vec { return Vec(_x + other.x) }
 }
 class Vec3 is Vec {
   +(_ other: Vec3) -> Int {
@@ -16,6 +16,6 @@ class Vec3 is Vec {
     return r.x;
   }
 }
-let a = Vec3.new(2)
-let b = Vec3.new(3)
+let a = Vec3(2)
+let b = Vec3(3)
 System.print(a.+(b))

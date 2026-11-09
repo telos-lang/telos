@@ -172,37 +172,24 @@ fn is_record_row_kind(node: &KindNode) -> bool {
     matches!(node, KindNode::RecordRow | KindNode::Row { .. })
 }
 
+/// Whether `node` represents the requested pack lane in either the legacy or current schema.
+fn is_pack_kind_for_lane(node: &KindNode, lane: PackLaneRef) -> bool {
+    match node {
+        KindNode::TypePack => lane == PackLaneRef::Positional,
+        KindNode::LabeledTypePack => lane == PackLaneRef::Labeled,
+        KindNode::CompleteTypePack => lane == PackLaneRef::Complete,
+        KindNode::PackRepr { lane: actual, .. } => *actual == lane,
+        _ => false,
+    }
+}
+
 /// Whether a binder collecting arguments in `mode` may be classified by `node`.
 fn pack_mode_accepts_kind(mode: GenericParameterModeRef, node: &KindNode) -> bool {
     match mode {
         GenericParameterModeRef::Single => true,
-        GenericParameterModeRef::PositionalPack => matches!(
-            node,
-            KindNode::TypePack
-                | KindNode::PackRepr {
-                    lane: PackLaneRef::Positional,
-                    ..
-                }
-        ),
-        GenericParameterModeRef::LabeledPack => {
-            matches!(node, KindNode::LabeledTypePack)
-                || is_record_row_kind(node)
-                || matches!(
-                    node,
-                    KindNode::PackRepr {
-                        lane: PackLaneRef::Labeled,
-                        ..
-                    }
-                )
-        }
-        GenericParameterModeRef::CompletePack => matches!(
-            node,
-            KindNode::CompleteTypePack
-                | KindNode::PackRepr {
-                    lane: PackLaneRef::Complete,
-                    ..
-                }
-        ),
+        GenericParameterModeRef::PositionalPack => is_pack_kind_for_lane(node, PackLaneRef::Positional),
+        GenericParameterModeRef::LabeledPack => is_pack_kind_for_lane(node, PackLaneRef::Labeled) || is_record_row_kind(node),
+        GenericParameterModeRef::CompletePack => is_pack_kind_for_lane(node, PackLaneRef::Complete),
     }
 }
 
@@ -1534,6 +1521,9 @@ pub fn validate_metadata_bundle_with_budget(
                 }
             }
             TypeNode::TypePack(elements) => {
+                if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Positional) {
+                    return Err(MetadataValidationError::Malformed("TypePack node has wrong entry kind".to_string()));
+                }
                 for &el in elements.iter() {
                     if el.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: el.0 });
@@ -1541,6 +1531,9 @@ pub fn validate_metadata_bundle_with_budget(
                 }
             }
             TypeNode::LabeledTypePack(elements) => {
+                if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Labeled) {
+                    return Err(MetadataValidationError::Malformed("LabeledTypePack node has wrong entry kind".to_string()));
+                }
                 for el in elements.iter() {
                     if el.element.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation {
@@ -1559,22 +1552,21 @@ pub fn validate_metadata_bundle_with_budget(
                         });
                     }
                 }
-                if !matches!(bundle.kinds[entry.kind.0 as usize].node, KindNode::CompleteTypePack) {
+                if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Complete) {
                     return Err(MetadataValidationError::Malformed("complete type pack node has wrong entry kind".to_string()));
                 }
-                if !matches!(bundle.kinds[bundle.types[positionals.0 as usize].kind.0 as usize].node, KindNode::TypePack)
-                    || !matches!(bundle.kinds[bundle.types[labeled.0 as usize].kind.0 as usize].node, KindNode::LabeledTypePack)
+                if !is_pack_kind_for_lane(
+                    &bundle.kinds[bundle.types[positionals.0 as usize].kind.0 as usize].node,
+                    PackLaneRef::Positional,
+                ) || !is_pack_kind_for_lane(&bundle.kinds[bundle.types[labeled.0 as usize].kind.0 as usize].node, PackLaneRef::Labeled)
                 {
                     return Err(MetadataValidationError::Malformed("complete type pack children have wrong kinds".to_string()));
                 }
             }
             TypeNode::TypePackConcat(children) | TypeNode::LabeledTypePackConcat(children) => {
                 let positional = matches!(&entry.form, TypeNode::TypePackConcat(_));
-                let valid_entry_kind = if positional {
-                    matches!(bundle.kinds[entry.kind.0 as usize].node, KindNode::TypePack)
-                } else {
-                    matches!(bundle.kinds[entry.kind.0 as usize].node, KindNode::LabeledTypePack)
-                };
+                let lane = if positional { PackLaneRef::Positional } else { PackLaneRef::Labeled };
+                let valid_entry_kind = is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, lane);
                 if !valid_entry_kind {
                     return Err(MetadataValidationError::Malformed("pack concat node has wrong entry kind".to_string()));
                 }
@@ -1586,12 +1578,7 @@ pub fn validate_metadata_bundle_with_budget(
                         });
                     }
                     let kind = &bundle.kinds[bundle.types[child.0 as usize].kind.0 as usize].node;
-                    let valid_child_kind = if positional {
-                        matches!(kind, KindNode::TypePack)
-                    } else {
-                        matches!(kind, KindNode::LabeledTypePack)
-                    };
-                    if !valid_child_kind {
+                    if !is_pack_kind_for_lane(kind, lane) {
                         return Err(MetadataValidationError::Malformed("pack concat child has wrong kind".to_string()));
                     }
                 }
@@ -1608,6 +1595,18 @@ pub fn validate_metadata_bundle_with_budget(
                         index: i as u32,
                         target: labeled.0,
                     });
+                }
+                let pos_kind = &bundle.kinds[bundle.types[positionals.0 as usize].kind.0 as usize].node;
+                if !is_pack_kind_for_lane(pos_kind, PackLaneRef::Positional) {
+                    return Err(MetadataValidationError::Malformed(
+                        "TupleFromPacks positionals must have positional pack kind".to_string(),
+                    ));
+                }
+                let lab_kind = &bundle.kinds[bundle.types[labeled.0 as usize].kind.0 as usize].node;
+                if !is_pack_kind_for_lane(lab_kind, PackLaneRef::Labeled) {
+                    return Err(MetadataValidationError::Malformed(
+                        "TupleFromPacks labeled must have labeled pack kind".to_string(),
+                    ));
                 }
             }
             TypeNode::CallableFromPacks {
@@ -1632,6 +1631,18 @@ pub fn validate_metadata_bundle_with_budget(
                         index: i as u32,
                         target: return_type.0,
                     });
+                }
+                let pos_kind = &bundle.kinds[bundle.types[positionals.0 as usize].kind.0 as usize].node;
+                if !is_pack_kind_for_lane(pos_kind, PackLaneRef::Positional) {
+                    return Err(MetadataValidationError::Malformed(
+                        "CallableFromPacks positionals must have positional pack kind".to_string(),
+                    ));
+                }
+                let lab_kind = &bundle.kinds[bundle.types[labeled.0 as usize].kind.0 as usize].node;
+                if !is_pack_kind_for_lane(lab_kind, PackLaneRef::Labeled) {
+                    return Err(MetadataValidationError::Malformed(
+                        "CallableFromPacks labeled must have labeled pack kind".to_string(),
+                    ));
                 }
             }
             TypeNode::TypeMemberProjection(proj) => {
@@ -1765,13 +1776,13 @@ pub fn validate_metadata_bundle_with_budget(
                     });
                 }
                 let pos_kind = &bundle.kinds[bundle.types[positionals.0 as usize].kind.0 as usize].node;
-                if !matches!(pos_kind, KindNode::TypePack) {
+                if !is_pack_kind_for_lane(pos_kind, PackLaneRef::Positional) {
                     return Err(MetadataValidationError::Malformed(
                         "PackFromPacks positionals must have kind TypePack".to_string(),
                     ));
                 }
                 let lab_kind = &bundle.kinds[bundle.types[labeled.0 as usize].kind.0 as usize].node;
-                if !matches!(lab_kind, KindNode::LabeledTypePack) {
+                if !is_pack_kind_for_lane(lab_kind, PackLaneRef::Labeled) {
                     return Err(MetadataValidationError::Malformed(
                         "PackFromPacks labeled must have kind LabeledTypePack".to_string(),
                     ));
@@ -2078,6 +2089,9 @@ pub fn validate_metadata_bundle_with_budget(
                 lambda_param_kinds.push(parameter_kinds.as_ref());
             }
             ScopedTypeNode::TypePack(elements) => {
+                if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Positional) {
+                    return Err(MetadataValidationError::Malformed("Scoped TypePack node has wrong entry kind".to_string()));
+                }
                 for &el in elements.iter() {
                     if el.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation { index: i as u32, target: el.0 });
@@ -2089,6 +2103,11 @@ pub fn validate_metadata_bundle_with_budget(
                 }
             }
             ScopedTypeNode::LabeledTypePack(elements) => {
+                if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Labeled) {
+                    return Err(MetadataValidationError::Malformed(
+                        "Scoped LabeledTypePack node has wrong entry kind".to_string(),
+                    ));
+                }
                 for el in elements.iter() {
                     if el.element.0 as usize >= i {
                         return Err(MetadataValidationError::TopologicalOrderViolation {
@@ -2117,14 +2136,19 @@ pub fn validate_metadata_bundle_with_budget(
                         target: labeled.0,
                     });
                 }
+                if !is_pack_kind_for_lane(&bundle.kinds[entry.kind.0 as usize].node, PackLaneRef::Complete) {
+                    return Err(MetadataValidationError::Malformed(
+                        "Scoped CompleteTypePack node has wrong entry kind".to_string(),
+                    ));
+                }
                 let pos_kind = &bundle.kinds[bundle.scoped_types[positionals.0 as usize].kind.0 as usize].node;
-                if !matches!(pos_kind, KindNode::TypePack) {
+                if !is_pack_kind_for_lane(pos_kind, PackLaneRef::Positional) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped CompleteTypePack positionals must have kind TypePack".to_string(),
                     ));
                 }
                 let lab_kind = &bundle.kinds[bundle.scoped_types[labeled.0 as usize].kind.0 as usize].node;
-                if !matches!(lab_kind, KindNode::LabeledTypePack) {
+                if !is_pack_kind_for_lane(lab_kind, PackLaneRef::Labeled) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped CompleteTypePack labeled must have kind LabeledTypePack".to_string(),
                     ));
@@ -2139,7 +2163,7 @@ pub fn validate_metadata_bundle_with_budget(
                         });
                     }
                     let seg_kind = &bundle.kinds[bundle.scoped_types[seg.0 as usize].kind.0 as usize].node;
-                    if !matches!(seg_kind, KindNode::TypePack) {
+                    if !is_pack_kind_for_lane(seg_kind, PackLaneRef::Positional) {
                         return Err(MetadataValidationError::Malformed(
                             "Scoped TypePackConcat segment must have kind TypePack".to_string(),
                         ));
@@ -2155,7 +2179,7 @@ pub fn validate_metadata_bundle_with_budget(
                         });
                     }
                     let seg_kind = &bundle.kinds[bundle.scoped_types[seg.0 as usize].kind.0 as usize].node;
-                    if !matches!(seg_kind, KindNode::LabeledTypePack) {
+                    if !is_pack_kind_for_lane(seg_kind, PackLaneRef::Labeled) {
                         return Err(MetadataValidationError::Malformed(
                             "Scoped LabeledTypePackConcat segment must have kind LabeledTypePack".to_string(),
                         ));
@@ -2176,13 +2200,13 @@ pub fn validate_metadata_bundle_with_budget(
                     });
                 }
                 let pos_kind = &bundle.kinds[bundle.scoped_types[positionals.0 as usize].kind.0 as usize].node;
-                if !matches!(pos_kind, KindNode::TypePack) {
+                if !is_pack_kind_for_lane(pos_kind, PackLaneRef::Positional) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped TupleFromPacks positionals must have kind TypePack".to_string(),
                     ));
                 }
                 let lab_kind = &bundle.kinds[bundle.scoped_types[labeled.0 as usize].kind.0 as usize].node;
-                if !matches!(lab_kind, KindNode::LabeledTypePack) {
+                if !is_pack_kind_for_lane(lab_kind, PackLaneRef::Labeled) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped TupleFromPacks labeled must have kind LabeledTypePack".to_string(),
                     ));
@@ -2212,13 +2236,13 @@ pub fn validate_metadata_bundle_with_budget(
                     });
                 }
                 let pos_kind = &bundle.kinds[bundle.scoped_types[positionals.0 as usize].kind.0 as usize].node;
-                if !matches!(pos_kind, KindNode::TypePack) {
+                if !is_pack_kind_for_lane(pos_kind, PackLaneRef::Positional) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped CallableFromPacks positionals must have kind TypePack".to_string(),
                     ));
                 }
                 let lab_kind = &bundle.kinds[bundle.scoped_types[labeled.0 as usize].kind.0 as usize].node;
-                if !matches!(lab_kind, KindNode::LabeledTypePack) {
+                if !is_pack_kind_for_lane(lab_kind, PackLaneRef::Labeled) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped CallableFromPacks labeled must have kind LabeledTypePack".to_string(),
                     ));
@@ -2241,21 +2265,21 @@ pub fn validate_metadata_bundle_with_budget(
                 let res_kind = &bundle.kinds[entry.kind.0 as usize].node;
                 match lane {
                     crate::scoped_type::ScopedPackProjectionLaneRef::Positionals => {
-                        if !matches!(subj_kind, KindNode::CompleteTypePack) || !matches!(res_kind, KindNode::TypePack) {
+                        if !is_pack_kind_for_lane(subj_kind, PackLaneRef::Complete) || !is_pack_kind_for_lane(res_kind, PackLaneRef::Positional) {
                             return Err(MetadataValidationError::Malformed(
                                 "Invalid scoped PackProjection Positionals lane kinds".to_string(),
                             ));
                         }
                     }
                     crate::scoped_type::ScopedPackProjectionLaneRef::Labeled => {
-                        if !matches!(subj_kind, KindNode::CompleteTypePack) || !matches!(res_kind, KindNode::LabeledTypePack) {
+                        if !is_pack_kind_for_lane(subj_kind, PackLaneRef::Complete) || !is_pack_kind_for_lane(res_kind, PackLaneRef::Labeled) {
                             return Err(MetadataValidationError::Malformed(
                                 "Invalid scoped PackProjection Labeled lane kinds".to_string(),
                             ));
                         }
                     }
                     crate::scoped_type::ScopedPackProjectionLaneRef::Complete => {
-                        if !matches!(subj_kind, KindNode::CompleteTypePack) || !matches!(res_kind, KindNode::CompleteTypePack) {
+                        if !is_pack_kind_for_lane(subj_kind, PackLaneRef::Complete) || !is_pack_kind_for_lane(res_kind, PackLaneRef::Complete) {
                             return Err(MetadataValidationError::Malformed(
                                 "Invalid scoped PackProjection Complete lane kinds".to_string(),
                             ));
@@ -2389,13 +2413,13 @@ pub fn validate_metadata_bundle_with_budget(
                     });
                 }
                 let pos_kind = &bundle.kinds[bundle.scoped_types[positionals.0 as usize].kind.0 as usize].node;
-                if !matches!(pos_kind, KindNode::TypePack) {
+                if !is_pack_kind_for_lane(pos_kind, PackLaneRef::Positional) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped PackFromPacks positionals must have kind TypePack".to_string(),
                     ));
                 }
                 let lab_kind = &bundle.kinds[bundle.scoped_types[labeled.0 as usize].kind.0 as usize].node;
-                if !matches!(lab_kind, KindNode::LabeledTypePack) {
+                if !is_pack_kind_for_lane(lab_kind, PackLaneRef::Labeled) {
                     return Err(MetadataValidationError::Malformed(
                         "Scoped PackFromPacks labeled must have kind LabeledTypePack".to_string(),
                     ));

@@ -5,15 +5,15 @@
 // await receives a new generation and the old Future cannot resume the later
 // suspension.
 
-let first = Future.new()
-let second = Future.new()
-let worker = Fiber.new || {
+let first = Future()
+let second = Future()
+let worker = Fiber(|| {
   System.print("park-a")
   first.await
   System.print("park-b")
   second.await
   System.print("done")
-}
+})
 System.schedule(worker)
 System.runScheduled()
 first.settleValue(1)

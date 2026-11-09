@@ -56,6 +56,8 @@ pub(crate) fn project_semantic_pool(
         runtime_trait_invocations: _,
         trait_requirement_invocations: _,
         type_parameter_class_receivers: _,
+        existential_requirement_invocations: _,
+        existential_packs: _,
     } = source;
     if source.trait_invocations.len() != source.runtime_trait_invocations.len() {
         return fail(
@@ -179,6 +181,19 @@ pub(crate) fn project_semantic_pool(
             requirement: portable_trait_requirement(&invocation.requirement),
             requirement_slot: invocation.requirement_slot,
         });
+    }
+    for invocation in &source.existential_requirement_invocations {
+        project.output.existential_requirement_invocations.push(PortableExistentialRequirementInvocationV1 {
+            trait_ref: to_stable_declaration(&invocation.trait_ref.declaration),
+            requirement: portable_trait_requirement(&invocation.requirement),
+            view_hint: invocation.view_hint,
+            slot: invocation.slot,
+            erases_self_result: invocation.erases_self_result,
+        });
+    }
+    for pack in &source.existential_packs {
+        let portable = project.existential_pack(pack)?;
+        project.output.existential_packs.push(portable);
     }
     let mut output = project.output;
     canonicalize_type_recipe_ids(&mut output)?;
@@ -678,6 +693,15 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
             remap_type_binding(binding, &remap)?;
         }
     }
+    for pack in &mut pool.existential_packs {
+        for alt in &mut pack.alternatives {
+            for view in &mut alt.evidence.views {
+                for slot in &mut view.slots {
+                    remap_conformance_slot(&mut slot.recipe, &remap)?;
+                }
+            }
+        }
+    }
     Ok(())
 }
 
@@ -771,6 +795,7 @@ impl SemanticPoolProjector<'_> {
             representation: match spec.representation {
                 crate::adt::RuntimeAdtRepresentation::NativeOption => PortableAdtRepresentationV1::OptionImmediate,
                 crate::adt::RuntimeAdtRepresentation::General => PortableAdtRepresentationV1::TaggedHeap,
+                crate::adt::RuntimeAdtRepresentation::NativeBool => PortableAdtRepresentationV1::BoolImmediate,
             },
             variants,
         })
@@ -836,13 +861,13 @@ impl SemanticPoolProjector<'_> {
 
     fn family_target(&mut self, target: &ExecutableFamilyTarget) -> ProjectionResult<PortableFamilyTargetV1> {
         Ok(match target {
-            ExecutableFamilyTarget::Singleton { variant } => PortableFamilyTargetV1::Singleton {
+            ExecutableFamilyTarget::Singleton { variant, .. } => PortableFamilyTargetV1::Singleton {
                 variant: to_stable_variant(variant),
             },
             ExecutableFamilyTarget::Behavioral { target } => PortableFamilyTargetV1::Behavioral {
                 target: self.invocation_target(target)?,
             },
-            ExecutableFamilyTarget::VariantConstructor { variant } => PortableFamilyTargetV1::VariantConstructor {
+            ExecutableFamilyTarget::VariantConstructor { variant, .. } => PortableFamilyTargetV1::VariantConstructor {
                 variant: to_stable_variant(variant),
             },
             ExecutableFamilyTarget::DataConstructor { constructor, construction } => PortableFamilyTargetV1::DataConstructor {
@@ -1419,6 +1444,58 @@ impl SemanticPoolProjector<'_> {
         self.output.kind_recipes.push(recipe);
         Ok(id)
     }
+
+    fn existential_pack(&mut self, spec: &crate::modules::semantic_lowering::ExistentialPackSpec) -> ProjectionResult<PortableExistentialPackSpecV1> {
+        let alternatives = match &spec.recipe {
+            crate::modules::semantic_lowering::ExistentialPackRecipe::Exact(ev)
+            | crate::modules::semantic_lowering::ExistentialPackRecipe::Assumed(ev)
+            | crate::modules::semantic_lowering::ExistentialPackRecipe::Derived(ev) => {
+                vec![PortableExistentialAlternativeV1 {
+                    discriminator: None,
+                    evidence: self.existential_evidence(ev)?,
+                }]
+            }
+            crate::modules::semantic_lowering::ExistentialPackRecipe::Union { alternatives } => {
+                alternatives
+                    .iter()
+                    .map(|(disc, ev)| {
+                        let discriminator = match disc {
+                            crate::modules::semantic_lowering::RuntimeDiscriminator::Class(decl) => Some(decl.clone()),
+                            crate::modules::semantic_lowering::RuntimeDiscriminator::Any => None,
+                        };
+                        Ok(PortableExistentialAlternativeV1 {
+                            discriminator,
+                            evidence: self.existential_evidence(ev)?,
+                        })
+                    })
+                    .collect::<ProjectionResult<Vec<_>>>()?
+            }
+        };
+        Ok(PortableExistentialPackSpecV1 {
+            target_trait_ref: to_stable_declaration(&spec.target_trait_ref.declaration),
+            alternatives,
+        })
+    }
+
+    fn existential_evidence(&mut self, ev: &crate::modules::semantic_lowering::ExistentialEvidenceRecipe) -> ProjectionResult<PortableExistentialEvidenceRecipeV1> {
+        let mut views = Vec::with_capacity(ev.views.len());
+        for view in ev.views.iter() {
+            let mut slots = Vec::new();
+            for (idx, slot) in view.slots.iter().enumerate() {
+                if let Some(recipe) = slot {
+                    slots.push(PortableExistentialViewSlotV1 {
+                        slot: idx as u16,
+                        recipe: self.conformance_slot(recipe)?,
+                    });
+                }
+            }
+            views.push(PortableExistentialViewRecipeV1 {
+                trait_ref: to_stable_declaration(&view.trait_ref.declaration),
+                slots,
+            });
+        }
+        Ok(PortableExistentialEvidenceRecipeV1 { views })
+    }
 }
 
 fn empty_pool() -> PortableSemanticPoolV1 {
@@ -1440,6 +1517,8 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         trait_invocations: Vec::new(),
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
+        existential_requirement_invocations: Vec::new(),
+        existential_packs: Vec::new(),
         provenance: None,
     }
 }

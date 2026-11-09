@@ -3,7 +3,7 @@ from measure.standard.si.temperature import degC, degF, deltaC
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("temperature")
+let suite = Suite("temperature")
 
 suite.case("affine observation") || {
   let freezingC = degC(0)

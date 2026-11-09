@@ -118,7 +118,7 @@ class TermInspection {
 
   /// Collects a closed logic list, rejecting open or improper tails.
   internal Self.properList(_ value: Dynamic) -> Option<List<Dynamic>> {
-    let result = List<Dynamic>.new()
+    let result = List<Dynamic>()
     let mut current = value
 
     while current is LogicList {
@@ -171,7 +171,7 @@ class TermInspection {
 
   /// Decomposes a term into a logic list of functor followed by arguments.
   internal Self.termComponents(_ value: Dynamic) -> LogicList {
-    let values = List<Dynamic>.new()
+    let values = List<Dynamic>()
     values.append(self.termFunctor(value))
     let mut index = 0
 

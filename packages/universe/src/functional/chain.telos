@@ -1,5 +1,5 @@
 //! Persistent sequences: constant-time prepend and shared immutable tails.
-from universe.collections.iteration import Iterator, Iterable
+from universe.collections.iteration import Iter, Iterate
 
 /// An immutable homogeneous sequence. Link shares its tail without copying.
 /// Iteration and the operations below use loops rather than recursive calls.
@@ -13,10 +13,10 @@ impl<T> Chain<T> {
 
 
   Self.fromIterable<I>(_ values: I) -> Chain<T>
-    where I |= Iterable, <I as Iterable>::Item == T
+    where I |= Iterate, <I as Iterate>::Item == T
   {
     let mut result: Chain<T> = Chain<T>::Empty
-    let iterator = values.iterator
+    let iterator = values.iter
     let mut step: Option<T> = iterator.next
     while step.isSome {
       match step {
@@ -196,7 +196,7 @@ impl<T> Chain<T> {
     self.drop(index).first
   }
 
-  iterator -> ChainIterator<T> = ChainIterator<T>(self)
+  iter -> ChainIter<T> = ChainIter<T>(self)
 
   /// Finds the first matching value; no later predicate is evaluated.
   find(_ predicate: (T) -> Bool) -> Option<T> {
@@ -217,7 +217,7 @@ impl<T> Chain<T> {
   partition(_ predicate: (T) -> Bool) -> Partition<T> {
     let mut matching: Chain<T> = Chain<T>::Empty
     let mut remaining: Chain<T> = Chain<T>::Empty
-    let iterator = self.iterator
+    let iterator = self.iter
     let mut step: Option<T> = iterator.next
     while step.isSome {
       match step {
@@ -274,7 +274,7 @@ impl<T> Chain<T> {
 
 data Partition<T>(matching: Chain<T>, remaining: Chain<T>)
 
-class ChainIterator<T> {
+class ChainIter<T> {
   mut _remaining: Chain<T>
   init Self(_ values: Chain<T>) { _remaining = values }
   next -> Option<T> {
@@ -285,13 +285,13 @@ class ChainIterator<T> {
   }
 }
 
-impl<T> Iterator for ChainIterator<T> {
+impl<T> Iter for ChainIter<T> {
   type Item = T
 }
-impl<T> Iterable for Chain<T> {
+impl<T> Iterate for Chain<T> {
   type Item = T
-  type Iterator = ChainIterator<T>
-  iterator -> ChainIterator<T> = ChainIterator<T>(self)
+  type Cursor = ChainIter<T>
+  iter -> ChainIter<T> = ChainIter<T>(self)
 }
 
 /// A sequence with a statically required first element.
@@ -325,7 +325,7 @@ impl<T> NonEmpty<T> {
   /// Filtering may remove every value, so the result deliberately is Chain<U>.
   filterMap<U>(_ f: (T) -> Option<U>) -> Chain<U> = self.toChain.filterMap(f)
   filter(_ predicate: (T) -> Bool) -> Chain<T> = self.toChain.filter(predicate)
-  iterator -> ChainIterator<T> = self.toChain.iterator
+  iter -> ChainIter<T> = self.toChain.iter
   ==(_ other: Dynamic) -> Bool {
     if not NonEmpty.hasInstance(other) { return false }
     self.head == other.head and self.tail == other.tail
@@ -334,10 +334,10 @@ impl<T> NonEmpty<T> {
   hash -> Int = self.toChain.hash
 }
 
-impl<T> Iterable for NonEmpty<T> {
+impl<T> Iterate for NonEmpty<T> {
   type Item = T
-  type Iterator = ChainIterator<T>
-  iterator -> ChainIterator<T> = self.toChain.iterator
+  type Cursor = ChainIter<T>
+  iter -> ChainIter<T> = self.toChain.iter
 }
 
-export Chain, ChainIterator, NonEmpty, Partition
+export Chain, ChainIter, NonEmpty, Partition

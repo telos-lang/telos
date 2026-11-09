@@ -5,10 +5,14 @@ use std::collections::BTreeSet;
 
 use super::compatibility::{ExecutableCompatibilityV1, PortableNativeAnchorV1, PrimordialRoleV1, native_executable_abi_digest};
 use super::constant::ConstantRecipeV1;
+use super::instruction::PortableInstructionV1;
 use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableDetachedMethodV1, PortableModuleV1, PortableSourceMapV1};
 use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, PrototypeOwnerV1};
 use super::semantic::*;
-use super::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, VM_OPERAND_FRAME_ABI_V1};
+use super::{
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
+    PORTABLE_BYTECODE_ABI_V3, VM_OPERAND_FRAME_ABI_V1,
+};
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
@@ -67,7 +71,30 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    /// Returns whether this image contains existential portable forms that
+    /// require executable schema 3 and portable bytecode ABI 3.
+    pub fn requires_executable_schema_v3(&self) -> bool {
+        self.semantic_pools
+            .iter()
+            .any(|pool| !pool.existential_requirement_invocations.is_empty() || !pool.existential_packs.is_empty())
+            || self.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| {
+                matches!(
+                    instruction,
+                    PortableInstructionV1::PackExistential { .. } | PortableInstructionV1::InvokeExistentialRequirement { .. }
+                )
+            })
+    }
+
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
+        self.validate_structure(&ExecutableImageLimitsV1::default())?;
+        self.validate_native_abi_digest()?;
+        self.encode_unchecked()
+    }
+
+    /// Encodes the executable image into its portable wire format without
+    /// pre-validating structure or digests. Used by test harnesses constructing
+    /// intentionally malformed payloads to test validator boundaries.
+    pub fn encode_unchecked(&self) -> Result<Vec<u8>, ArtifactError> {
         let Self {
             compatibility,
             modules,
@@ -81,8 +108,6 @@ impl ExecutableImageV1 {
             detached_methods,
             bootstrap,
         } = self;
-        self.validate_structure(&ExecutableImageLimitsV1::default())?;
-        self.validate_native_abi_digest()?;
         let mut out = BinaryWriter::new();
         out.write_u32(self.compatibility.executable_schema);
         compatibility.write(&mut out)?;
@@ -94,7 +119,11 @@ impl ExecutableImageV1 {
             out.write_bytes(&row);
         }
         constants.write(&mut out)?;
-        semantic_pools.write(&mut out)?;
+        if compatibility.executable_schema < EXECUTABLE_SCHEMA_V3 {
+            write_legacy_semantic_pools(semantic_pools, &mut out)?;
+        } else {
+            semantic_pools.write(&mut out)?;
+        }
         classes.write(&mut out)?;
         native_anchors.write(&mut out)?;
         primordial_roles.write(&mut out)?;
@@ -137,8 +166,12 @@ impl ExecutableImageV1 {
     }
 
     fn validate_structure_inner(&self, caps: &ExecutableImageLimitsV1, allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
-        if !matches!(self.compatibility.executable_schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2)
-            || self.compatibility.portable_bytecode_abi != PORTABLE_BYTECODE_ABI_V2
+        let compatible_abi = match self.compatibility.executable_schema {
+            EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V2,
+            EXECUTABLE_SCHEMA_V3 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V3,
+            _ => false,
+        };
+        if !compatible_abi
             || self.compatibility.emitter_abi != EMITTER_ABI_V1
             || self.compatibility.native_runtime_abi != NATIVE_RUNTIME_ABI_V1
             || self.compatibility.vm_operand_frame_abi != VM_OPERAND_FRAME_ABI_V1
@@ -152,6 +185,9 @@ impl ExecutableImageV1 {
                 .any(|constant| matches!(constant, ConstantRecipeV1::DetachedMethodRef { .. }))
         {
             return Err(invalid("schema 1 executable image contains a detached-method reference"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V3 && self.requires_executable_schema_v3() {
+            return Err(invalid("existential executable forms require schema 3 and portable bytecode ABI 3"));
         }
         check_count(self.modules.len(), caps.max_modules, "executable modules")?;
         check_count(self.prototypes.len(), caps.max_prototypes, "executable prototypes")?;
@@ -598,6 +634,15 @@ impl ExecutableImageV1 {
                     check_trait_selection_owner(&antecedent.target, admitted)?;
                 }
             }
+            for pack in &pool.existential_packs {
+                for alt in &pack.alternatives {
+                    for view in &alt.evidence.views {
+                        for slot in &view.slots {
+                            check_conformance_slot_owner(&slot.recipe, admitted)?;
+                        }
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -621,7 +666,7 @@ fn decode_inner(
         semantic_world_schema: None,
     };
     let schema = input.reader.read_u32()?;
-    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2) {
+    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
     let compatibility = ExecutableCompatibilityV1::read(&mut input)?;
@@ -663,7 +708,11 @@ fn decode_inner(
     let image_items_left = input.items_left;
     let semantic_items_left = image_items_left.min(caps.max_total_semantic_rows);
     input.items_left = semantic_items_left;
-    let semantic_pools = read_vec_with_cap::<PortableSemanticPoolV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?;
+    let semantic_pools = if schema < EXECUTABLE_SCHEMA_V3 {
+        read_legacy_semantic_pools(&mut input, caps.max_semantic_pools)?
+    } else {
+        read_vec_with_cap::<PortableSemanticPoolV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+    };
     let semantic_items_used = semantic_items_left - input.items_left;
     input.items_left = image_items_left
         .checked_sub(semantic_items_used)
@@ -705,6 +754,19 @@ fn read_vec_with_cap<T: Wire>(input: &mut Decode<'_>, limit: usize, item: &'stat
         }
         Ok(rows)
     })
+}
+
+fn write_legacy_semantic_pools(pools: &[PortableSemanticPoolV1], out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+    let legacy = pools
+        .iter()
+        .map(PortableSemanticPoolPreExistentialV1::try_from)
+        .collect::<Result<Vec<_>, _>>()?;
+    legacy.write(out)
+}
+
+fn read_legacy_semantic_pools(input: &mut Decode<'_>, limit: usize) -> Result<Vec<PortableSemanticPoolV1>, ArtifactError> {
+    read_vec_with_cap::<PortableSemanticPoolPreExistentialV1>(input, limit, "executable semantic pools")
+        .map(|pools| pools.into_iter().map(Into::into).collect())
 }
 
 fn read_bootstrap(input: &mut Decode<'_>, caps: &ExecutableImageLimitsV1) -> Result<PortableBootstrapPlanV1, ArtifactError> {
@@ -923,6 +985,8 @@ impl PortableSemanticPoolV1 {
             self.family_candidate_sets.len(),
             self.trait_invocations.len(),
             self.trait_requirement_invocations.len(),
+            self.existential_requirement_invocations.len(),
+            self.existential_packs.len(),
             self.type_parameter_class_receivers.len(),
         ]
         .into_iter()
@@ -1021,6 +1085,18 @@ impl PortableSemanticPoolV1 {
             add(invocation.requirement_targets.len())?;
             add(invocation.antecedent_slots.len())?;
             add(invocation.type_bindings.len())?;
+        }
+        for pack in &self.existential_packs {
+            add(pack.alternatives.len())?;
+            for alt in &pack.alternatives {
+                add(alt.evidence.views.len())?;
+                for view in &alt.evidence.views {
+                    add(view.slots.len())?;
+                    for slot in &view.slots {
+                        add(conformance_slot_rows(&slot.recipe)?)?;
+                    }
+                }
+            }
         }
         Some(rows)
     }
@@ -1156,6 +1232,15 @@ impl PortableSemanticPoolV1 {
             }
             for slot in &invocation.antecedent_slots {
                 check_trait_selection_target(&slot.target, type_len)?;
+            }
+        }
+        for pack in &self.existential_packs {
+            for alt in &pack.alternatives {
+                for view in &alt.evidence.views {
+                    for slot in &view.slots {
+                        check_conformance_slot(&slot.recipe, type_len)?;
+                    }
+                }
             }
         }
         Ok(())

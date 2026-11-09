@@ -9,13 +9,13 @@ use telos_semantic::types::store::TypeData;
 fn associated_specialization_elaborates_to_conforms_and_equivalent() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class Tools {
   Self.first<I, T>(_ iterator: I) -> Option<T>
-    where I |= Iterator<Item = T>
+    where I |= Iter<Item = T>
   {
     nil
   }
@@ -30,7 +30,7 @@ class Tools {
     assert_eq!(generics.parameters.len(), 2);
     let i_param = generics.parameters[0];
     let t_param = generics.parameters[1];
-    let iter_trait = fixture.decl("Iterator");
+    let iter_trait = fixture.decl("Iter");
 
     // We expect: Conforms(I, Iterator) and Equivalent(<I as Iterator>::Item, T)
     let mut has_conforms = false;
@@ -70,8 +70,8 @@ class Tools {
         }
     }
 
-    assert!(has_conforms, "Expected Conforms(I, Iterator)");
-    assert!(has_equivalent, "Expected Equivalent(<I as Iterator>::Item, T)");
+    assert!(has_conforms, "Expected Conforms(I, Iter)");
+    assert!(has_equivalent, "Expected Equivalent(<I as Iter>::Item, T)");
 }
 
 #[test]
@@ -149,13 +149,13 @@ fn generic_evidence_environment_tracks_equivalences_and_refinements() {
 
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class Tools {
   Self.first<I, T>(_ iterator: I) -> Option<T>
-    where I |= Iterator<Item = T>
+    where I |= Iter<Item = T>
   {
     nil
   }
@@ -175,7 +175,7 @@ class Tools {
     let mut store = (*fixture.analysis.snapshot.store).clone();
     let i_ty = store.parameter_form(i_param);
     let t_ty = store.parameter_form(t_param);
-    let iter_trait = fixture.decl("Iterator");
+    let iter_trait = fixture.decl("Iter");
     let trait_ref = TraitRef::new(iter_trait.clone(), vec![].into_boxed_slice());
     let req_id = AssociatedTypeRequirementId::new(iter_trait, 0);
 
@@ -212,13 +212,13 @@ class Tools {
 fn contextual_projection_in_method_signature_forms_with_generic_evidence() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class Tools {
   Self.copy<I>(_ iterator: I, _ value: I::Item) -> I::Item
-    where I |= Iterator
+    where I |= Iter
   {
     value
   }
@@ -236,7 +236,7 @@ class Tools {
     assert_eq!(val_ty, ret_ty);
     match fixture.analysis.snapshot.store.get(val_ty) {
         TypeData::AssociatedProjection(proj) => {
-            assert_eq!(proj.trait_ref.declaration, fixture.decl("Iterator"));
+            assert_eq!(proj.trait_ref.declaration, fixture.decl("Iter"));
         }
         other => panic!("expected AssociatedProjection, got {:?}", other),
     }
@@ -246,12 +246,12 @@ class Tools {
 fn owner_and_method_evidence_compose_for_projection() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class Pipeline<I>
-  where I |= Iterator
+  where I |= Iter
 {
   @instance
   transform<U>(_ value: I::Item, _ mapper: (I::Item) -> U) -> U {
@@ -273,7 +273,7 @@ class Pipeline<I>
     let val_ty = transform_sig.parameters[0].declared_type.to_knowledge().ty().expect("value type");
     match fixture.analysis.snapshot.store.get(val_ty) {
         TypeData::AssociatedProjection(proj) => {
-            assert_eq!(proj.trait_ref.declaration, fixture.decl("Iterator"));
+            assert_eq!(proj.trait_ref.declaration, fixture.decl("Iter"));
         }
         other => panic!("expected AssociatedProjection, got {:?}", other),
     }
@@ -283,27 +283,27 @@ class Pipeline<I>
 fn infer_generic_method_call_with_associated_specialization() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class User {}
 
-class UserIterator {}
+class UserIter {}
 
-impl Iterator for UserIterator {
+impl Iter for UserIter {
   type Item = User
 }
 
 class Tools {
   Self.first<I, T>(_ iter: I) -> Option<T>
-    where I |= Iterator<Item = T>
+    where I |= Iter<Item = T>
   {
     None
   }
 
   Self.testCall() -> Unit {
-    let it = UserIterator()
+    let it = UserIter()
     let res = Tools.first(it)
   }
 }
@@ -318,27 +318,27 @@ class Tools {
 fn projection_in_parameter_participates_in_inference() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class User {}
 
-class UserIterator {}
+class UserIter {}
 
-impl Iterator for UserIterator {
+impl Iter for UserIter {
   type Item = User
 }
 
 class Tools {
   Self.consume<I>(_ iter: I, _ item: I::Item) -> I::Item
-    where I |= Iterator
+    where I |= Iter
   {
     item
   }
 
   Self.testCall() -> Unit {
-    let it = UserIterator()
+    let it = UserIter()
     let u = User()
     let res = Tools.consume(it, u)
   }
@@ -354,21 +354,21 @@ class Tools {
 fn unconstrained_projection_subject_does_not_reverse_search() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class User {}
 
-class UserIterator {}
+class UserIter {}
 
-impl Iterator for UserIterator {
+impl Iter for UserIter {
   type Item = User
 }
 
 class Tools {
   Self.produce<I>(_ dummy: Int) -> I::Item
-    where I |= Iterator
+    where I |= Iter
   {
     User()
   }
@@ -393,13 +393,13 @@ fn stable_metadata_roundtrips_associated_projections() {
 
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
 class Tools {
   Self.first<I, T>(_ iterator: I) -> Option<T>
-    where I |= Iterator<Item = T>
+    where I |= Iter<Item = T>
   {
     nil
   }
@@ -560,19 +560,19 @@ fn deferred_projection_with_generic_substitution_normalizes_to_symbolic() {
 
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
 }
 
-class ListIterator<T> {}
+class ListIter<T> {}
 
-impl<T> Iterator for ListIterator<T> {
+impl<T> Iter for ListIter<T> {
   type Item = T
 }
 
 class TestBox<T> {
   Self.testProj<I>(_ it: I, _ x: I::Item) -> I::Item
-    where I |= Iterator
+    where I |= Iter
   {
     x
   }
@@ -593,12 +593,12 @@ class TestBox<T> {
         telos_semantic::KindId::TYPE,
     ));
     let t_ty = store.parameter_form(t_param);
-    let list_iter_decl = fixture.decl("ListIterator");
+    let list_iter_decl = fixture.decl("ListIter");
     let list_iter_kind = fixture.analysis.snapshot.declarations.get(&list_iter_decl).unwrap().kind;
     let list_iter_nominal = store.intern_with_kind(TypeData::Nominal { declaration: list_iter_decl }, list_iter_kind);
     let applied_list_iter = store.apply_type_form(list_iter_nominal, &[t_ty]).unwrap();
 
-    let iter_trait = fixture.decl("Iterator");
+    let iter_trait = fixture.decl("Iter");
     let trait_ref = TraitRef::new(iter_trait.clone(), vec![].into_boxed_slice());
     let req_id = AssociatedTypeRequirementId::new(iter_trait, 0);
 
@@ -636,7 +636,7 @@ fn exact_associated_binding_survives_a_concrete_generic_conformance_assumption()
 
     let fixture = Fixture::new(
         r#"
-trait Iterable {
+trait Iterate {
   type Item
 }
 
@@ -644,7 +644,7 @@ class Item {}
 class Iter<T> {}
 class Owner {}
 
-impl<T> Iterable for Iter<T> {
+impl<T> Iterate for Iter<T> {
   type Item = T
 }
 "#,
@@ -656,7 +656,7 @@ impl<T> Iterable for Iter<T> {
     let iter_form = store.intern_with_kind(TypeData::Nominal { declaration: iter_decl }, iter_kind);
     let item_ty = store.nominal(fixture.decl("Item"));
     let iter_ty = store.apply_type_form(iter_form, &[item_ty]).expect("Iter<Item>");
-    let trait_ref = TraitRef::new(fixture.decl("Iterable"), Vec::<telos_semantic::types::id::TypeId>::new().into_boxed_slice());
+    let trait_ref = TraitRef::new(fixture.decl("Iterate"), Vec::<telos_semantic::types::id::TypeId>::new().into_boxed_slice());
     let item_requirement = AssociatedTypeRequirementId::new(trait_ref.declaration.clone(), 0);
     let projection = store.associated_projection(iter_ty, trait_ref.clone(), item_requirement);
     let conformance = GenericConstraint::Conforms {
@@ -692,15 +692,15 @@ impl<T> Iterable for Iter<T> {
 fn trait_method_binders_do_not_become_associated_projection_trait_arguments() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
-  chain<I, J>(_ first: I, _ second: J) -> ChainIterator<I, J>
-    where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
+  chain<I, J>(_ first: I, _ second: J) -> ChainIter<I, J>
+    where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
 }
 
-class ChainIterator<I, J> {
+class ChainIter<I, J> {
   init Self(_ first: I, _ second: J)
-    where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
+    where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
   {}
 }
 "#,
@@ -712,8 +712,8 @@ class ChainIterator<I, J> {
         fixture.analysis.snapshot.diagnostics
     );
 
-    let iterator = fixture.decl("Iterator");
-    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterator).expect("Iterator surface");
+    let iterator = fixture.decl("Iter");
+    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterator).expect("Iter surface");
     let chain = surface
         .members
         .values()
@@ -737,7 +737,7 @@ class ChainIterator<I, J> {
         };
         assert!(
             projection.trait_ref.arguments.is_empty(),
-            "the non-generic Iterator application must remain empty for method-local J: {projection:#?}"
+            "the non-generic Iter application must remain empty for method-local J: {projection:#?}"
         );
     }
 }
@@ -746,24 +746,24 @@ class ChainIterator<I, J> {
 fn matching_associated_equality_proves_generic_constructor_call() {
     let fixture = Fixture::new(
         r#"
-trait Iterator { type Item }
+trait Iter { type Item }
 
 class NumberValue {}
-class LeftIterator { init Self() {} }
-class RightIterator { init Self() {} }
+class LeftIter { init Self() {} }
+class RightIter { init Self() {} }
 
-impl Iterator for LeftIterator { type Item = NumberValue }
-impl Iterator for RightIterator { type Item = NumberValue }
+impl Iter for LeftIter { type Item = NumberValue }
+impl Iter for RightIter { type Item = NumberValue }
 
-class ChainIterator<I, J> {
+class ChainIter<I, J> {
   init Self(_ first: I, _ second: J)
-    where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
+    where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
   {}
 }
 
 class Probe {
-  Self.build() -> ChainIterator<LeftIterator, RightIterator> {
-    ChainIterator<LeftIterator, RightIterator>(LeftIterator(), RightIterator())
+  Self.build() -> ChainIter<LeftIter, RightIter> {
+    ChainIter<LeftIter, RightIter>(LeftIter(), RightIter())
   }
 }
 "#,
@@ -776,7 +776,7 @@ class Probe {
     let callable = fixture.callable("Probe", "build", DispatchSide::Class);
     let constructor_call = fixture.expression(
         callable,
-        "ChainIterator<LeftIterator, RightIterator>(LeftIterator(), RightIterator())",
+        "ChainIter<LeftIter, RightIter>(LeftIter(), RightIter())",
     );
     assert!(
         constructor_call.call_specialization.is_some(),
@@ -788,16 +788,16 @@ class Probe {
 fn generic_iterator_chain_uses_distinct_argument_bindings_with_lexical_equality() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
-  chain<J>(_ other: J) -> ChainIterator<Self, J>
-    where J |= Iterator, <J as Iterator>::Item == Self::Item
-  { ChainIterator(self, other) }
+  chain<J>(_ other: J) -> ChainIter<Self, J>
+    where J |= Iter, <J as Iter>::Item == Self::Item
+  { ChainIter(self, other) }
 }
 
-class ChainIterator<I, J> {
+class ChainIter<I, J> {
   init Self(_ first: I, _ second: J)
-    where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
+    where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
   {}
 }
 "#,
@@ -807,8 +807,8 @@ class ChainIterator<I, J> {
         "diagnostics: {:#?}",
         fixture.analysis.snapshot.diagnostics
     );
-    let chain = fixture.callable("Iterator", "chain", DispatchSide::Instance);
-    let call = fixture.expression(chain, "ChainIterator(self, other)");
+    let chain = fixture.callable("Iter", "chain", DispatchSide::Instance);
+    let call = fixture.expression(chain, "ChainIter(self, other)");
     let specialization = call.call_specialization.as_ref().expect("chain constructor specialization");
     assert_eq!(
         specialization.bindings.len(),
@@ -887,24 +887,24 @@ trait Converter<Target> {
 fn chain_constructor_equality_without_caller_evidence_is_rejected() {
     let fixture = Fixture::new(
         r#"
-trait Iterator { type Item }
+trait Iter { type Item }
 
-class ChainIterator<I, J> {
+class ChainIter<I, J> {
   init Self(_ first: I, _ second: J)
-    where I |= Iterator, J |= Iterator, <J as Iterator>::Item == <I as Iterator>::Item
+    where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
   {}
 }
 
 class Probe {
-  Self.build<I, J>(_ first: I, _ second: J) -> ChainIterator<I, J>
-    where I |= Iterator, J |= Iterator
-  { ChainIterator<I, J>(first, second) }
+  Self.build<I, J>(_ first: I, _ second: J) -> ChainIter<I, J>
+    where I |= Iter, J |= Iter
+  { ChainIter<I, J>(first, second) }
 }
 "#,
     );
 
     let callable = fixture.callable("Probe", "build", DispatchSide::Class);
-    let constructor_call = fixture.expression(callable, "ChainIterator<I, J>(first, second)");
+    let constructor_call = fixture.expression(callable, "ChainIter<I, J>(first, second)");
     assert!(
         constructor_call.call_specialization.is_none(),
         "rejected constructor must not publish specialization: {constructor_call:#?}"

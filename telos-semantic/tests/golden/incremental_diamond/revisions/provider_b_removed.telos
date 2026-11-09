@@ -6,6 +6,6 @@ import app.base.Packet
 
 class PrivateProvider {
   Self.load(_ value: Int) -> Packet<Int> {
-    Packet<Int>.new(value)
+    Packet<Int>(value)
   }
 }

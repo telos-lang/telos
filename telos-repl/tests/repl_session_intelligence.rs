@@ -201,7 +201,7 @@ fn arity_zero_inserts_bare_name() {
         session.eval("class Widget {\n  init Self() {}\n  spin -> Int { return 1 }\n}"),
         CellOutcome::Unit
     ));
-    assert!(matches!(session.eval("let w = Widget.new()"), CellOutcome::Unit));
+    assert!(matches!(session.eval("let w = Widget()"), CellOutcome::Unit));
 
     let completions = complete_for(&session, "w.sp");
     assert!(completions.iter().any(|c| c == "spin"), "arity-0 member must insert bare; got {completions:?}");
@@ -220,7 +220,7 @@ fn arity_n_inserts_call_opening() {
         session.eval("class Widget {\n  init Self() {}\n  scale(_ n: Int) -> Int { return n }\n}"),
         CellOutcome::Unit
     ));
-    assert!(matches!(session.eval("let w = Widget.new()"), CellOutcome::Unit));
+    assert!(matches!(session.eval("let w = Widget()"), CellOutcome::Unit));
 
     let completions = complete_for(&session, "w.sc");
     assert!(
@@ -327,7 +327,7 @@ fn value_echo_sends_tostring() {
     let res1 = session.eval("class Custom {\n  init Self() {}\n  toString -> String { return \"MARKER-7f3a\" }\n}");
     assert!(matches!(res1, CellOutcome::Unit), "class cell should succeed, got {res1:?}");
 
-    match session.eval("Custom.new()") {
+    match session.eval("Custom()") {
         CellOutcome::Value(val) => {
             let rendered = val.to_string_guarded(&mut session.vm);
             assert_eq!(rendered, "MARKER-7f3a", "value echo must send `toString`; got the native rendering instead");
@@ -340,13 +340,13 @@ fn value_echo_sends_tostring() {
 fn value_echo_survives_raising_tostring() {
     // The §S4 hazard. Note the earlier version used `1 / 0` as the "raising" body —
     // Telos numbers are f64, so that yields `inf` and raises nothing. A genuine
-    // raise needs `Error.new(_).raise()`.
+    // raise needs `Error(_).raise()`.
     let mut session = ReplSession::start(PathBuf::from("."));
 
-    let res1 = session.eval("class BadString {\n  init Self() {}\n  toString -> String { return Error.new(\"boom\").raise() }\n}");
+    let res1 = session.eval("class BadString {\n  init Self() {}\n  toString -> String { return Error(\"boom\").raise() }\n}");
     assert!(matches!(res1, CellOutcome::Unit), "class cell should succeed, got {res1:?}");
 
-    match session.eval("BadString.new()") {
+    match session.eval("BadString()") {
         CellOutcome::Value(val) => {
             let rendered = val.to_string_guarded(&mut session.vm);
             // Exact, not `contains("BadString")`. The native renderer's debug form is
@@ -381,7 +381,7 @@ fn reload_survives_declarations() {
     assert!(matches!(r1, CellOutcome::Unit), "Cell 1 failed: {r1:?}");
     let r2 = session.eval("class Foo {\n  init Self() {}\n}");
     assert!(matches!(r2, CellOutcome::Unit), "Cell 2 failed: {r2:?}");
-    let r3 = session.eval("let f = Foo.new()");
+    let r3 = session.eval("let f = Foo()");
     assert!(matches!(r3, CellOutcome::Unit), "Cell 3 failed: {r3:?}");
 
     let ok = session.reload();

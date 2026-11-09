@@ -211,6 +211,9 @@ pub(crate) fn validate_class_const_receivers(ctx: &mut CheckingContext<'_>, clas
             validate_const_native(ctx, &callable, range);
             continue;
         }
+        if signature.implementation == telos_common::modifier::ImplementationKind::Intrinsic && ctx.current_module.project.is_universe() {
+            continue;
+        }
         if callable.side == crate::identity::DispatchSide::Instance {
             ctx.diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),

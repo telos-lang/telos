@@ -4,4 +4,4 @@ class Positive {
   init Self(_ value) { _value = value }
   value -> Int = _value
 }
-System.print(Positive.new(3).value)
+System.print(Positive(3).value)

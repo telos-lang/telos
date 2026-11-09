@@ -3,4 +3,4 @@ class Canonical {
   init Self(_ value) { _value = value }
   value -> Int = _value
 }
-System.print(Canonical.new(6).value)
+System.print(Canonical(6).value)

@@ -3,8 +3,8 @@
 //! [`Quaternion<T>`] provides hypercomplex numbers with four components (`real`, `i`, `j`, `k`),
 //! supporting non-commutative multiplication and 3D spatial rotations.
 
-from .capabilities import Addable, Subtractable, Multipliable, Negatable, Zero, One
-from .algebra import Basis, I, J, K, BasisRealizable, RealEmbeddable
+from .capabilities import Add, Sub, Mul, Neg, Zero, One
+from .algebra import Basis, I, J, K, RealizeBasis, EmbedReal
 from .complex import Complex
 
 /// Immutable Hamilton quaternion with four components of one scalar type.
@@ -31,7 +31,7 @@ impl<T> One for Quaternion<T> where T |= Zero, T |= One {
   }
 }
 
-impl<T> RealEmbeddable for Quaternion<T> where T |= Zero {
+impl<T> EmbedReal for Quaternion<T> where T |= Zero {
   type Scalar = T
 
   Self.fromReal(_ value: T) -> Quaternion<T> {
@@ -39,7 +39,7 @@ impl<T> RealEmbeddable for Quaternion<T> where T |= Zero {
   }
 }
 
-impl<T> BasisRealizable<Basis<I>> for Quaternion<T> where T |= Zero, T |= One {
+impl<T> RealizeBasis<Basis<I>> for Quaternion<T> where T |= Zero, T |= One {
   type Scalar = T
 
   Self.along(_ coefficient: T, _ basis: Basis<I>) -> Quaternion<T> {
@@ -47,7 +47,7 @@ impl<T> BasisRealizable<Basis<I>> for Quaternion<T> where T |= Zero, T |= One {
   }
 }
 
-impl<T> BasisRealizable<Basis<J>> for Quaternion<T> where T |= Zero, T |= One {
+impl<T> RealizeBasis<Basis<J>> for Quaternion<T> where T |= Zero, T |= One {
   type Scalar = T
 
   Self.along(_ coefficient: T, _ basis: Basis<J>) -> Quaternion<T> {
@@ -55,7 +55,7 @@ impl<T> BasisRealizable<Basis<J>> for Quaternion<T> where T |= Zero, T |= One {
   }
 }
 
-impl<T> BasisRealizable<Basis<K>> for Quaternion<T> where T |= Zero, T |= One {
+impl<T> RealizeBasis<Basis<K>> for Quaternion<T> where T |= Zero, T |= One {
   type Scalar = T
 
   Self.along(_ coefficient: T, _ basis: Basis<K>) -> Quaternion<T> {
@@ -63,7 +63,7 @@ impl<T> BasisRealizable<Basis<K>> for Quaternion<T> where T |= Zero, T |= One {
   }
 }
 
-impl<T> Quaternion<T> where T |= Addable {
+impl<T> Quaternion<T> where T |= Add {
   +(_ other: Quaternion<T>) -> Quaternion<T> {
     Quaternion<T>(self.real + other.real,
                   self.i + other.i,
@@ -72,7 +72,7 @@ impl<T> Quaternion<T> where T |= Addable {
   }
 }
 
-impl<T> Quaternion<T> where T |= Subtractable {
+impl<T> Quaternion<T> where T |= Sub {
   -(_ other: Quaternion<T>) -> Quaternion<T> {
     Quaternion<T>(self.real - other.real,
                   self.i - other.i,
@@ -81,18 +81,18 @@ impl<T> Quaternion<T> where T |= Subtractable {
   }
 }
 
-impl<T> Quaternion<T> where T |= Negatable {
+impl<T> Quaternion<T> where T |= Neg {
   - -> Quaternion<T> = Quaternion<T>(-self.real, -self.i, -self.j, -self.k)
   conjugate -> Quaternion<T> = Quaternion<T>(self.real, -self.i, -self.j, -self.k)
 }
 
-impl<T> Quaternion<T> where T |= Addable, T |= Multipliable {
+impl<T> Quaternion<T> where T |= Add, T |= Mul {
   normSquared -> T {
     self.real * self.real + self.i * self.i + self.j * self.j + self.k * self.k
   }
 }
 
-impl<T> Quaternion<T> where T |= Addable, T |= Subtractable, T |= Multipliable {
+impl<T> Quaternion<T> where T |= Add, T |= Sub, T |= Mul {
   *(_ other: Quaternion<T>) -> Quaternion<T> {
     Quaternion<T>(
       self.real * other.real - self.i * other.i - self.j * other.j - self.k * other.k,

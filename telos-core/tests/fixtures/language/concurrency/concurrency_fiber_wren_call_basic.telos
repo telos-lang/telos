@@ -6,9 +6,9 @@
 // whole body, since there is no `Fiber.yield`) before control returns to
 // the caller.
 
-let fiber = Fiber.new || {
+let fiber = Fiber(|| {
   System.print("fiber")
-}
+})
 
 System.print("before")
 fiber.call()

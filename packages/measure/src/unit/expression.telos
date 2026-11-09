@@ -22,7 +22,7 @@ trait UnitLike {
 impl UnitExpr {
   const Self.define(_ dimension: Dimension, scale: Rational, symbol: String) -> UnitExpr {
     if scale <= Rational.zero {
-      throw UnitDefinitionError.new("linear unit scale must be positive")
+      throw UnitDefinitionError("linear unit scale must be positive")
     }
     UnitExpr(dimension, scale, symbol)
   }
@@ -74,7 +74,7 @@ impl UnitExpr {
 
   const scaled(by factor: Rational, symbol: String) -> UnitExpr {
     if factor <= Rational.zero {
-      throw UnitDefinitionError.new("linear unit scale factor must be positive")
+      throw UnitDefinitionError("linear unit scale factor must be positive")
     }
     UnitExpr(self.dimension, self.scale * factor, symbol)
   }

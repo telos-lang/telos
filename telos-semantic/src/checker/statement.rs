@@ -314,11 +314,20 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             }
 
             validate_declaration_pattern(ctx, &binding.pattern);
+            let bound_knowledge = if let Some(contract) = contract.as_ref() {
+                if matches!(ctx.store.get(contract.ty), crate::types::store::TypeData::Existential { .. }) {
+                    TypeKnowledge::assumed(contract.ty, EvidenceOrigin::DeveloperAnnotation)
+                } else {
+                    reconciliation.current
+                }
+            } else {
+                reconciliation.current
+            };
             bind_declaration_pattern(
                 ctx,
                 &binding.pattern,
                 ValueSemanticFact {
-                    knowledge: reconciliation.current,
+                    knowledge: bound_knowledge,
                     denotation: val_typed.denotation,
                 },
                 contract,

@@ -12,7 +12,9 @@ use std::hash::{Hash, Hasher};
 const TAG_MASK: u64 = 0xff;
 const DEPTH_SHIFT: u32 = 8;
 const DEPTH_MASK: u64 = 0xffff_ffffu64 << DEPTH_SHIFT;
-const RESERVED_MASK: u64 = !(TAG_MASK | DEPTH_MASK);
+pub(crate) const SPEC_SHIFT: u32 = 40;
+pub(crate) const SPEC_MASK: u64 = 0x00ff_ffffu64 << SPEC_SHIFT;
+const RESERVED_MASK: u64 = !(TAG_MASK | DEPTH_MASK | SPEC_MASK);
 
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -31,6 +33,7 @@ pub(crate) enum ValueTag {
     UninitializedBinding = 11,
     EmptyPack = 12,
     Char = 13,
+    Existential = 14,
 }
 
 impl ValueTag {
@@ -51,6 +54,7 @@ impl ValueTag {
             11 => Self::UninitializedBinding,
             12 => Self::EmptyPack,
             13 => Self::Char,
+            14 => Self::Existential,
             _ => panic!("invalid ValueTag"),
         }
     }
@@ -155,6 +159,23 @@ impl Value {
     }
 
     #[inline]
+    pub const fn none_with_specialization(specialization: crate::adt::RuntimeSumSpecializationId) -> Self {
+        Self {
+            payload: (specialization.0 as u64) + 1,
+            meta: ValueTag::None as u64,
+        }
+    }
+
+    #[inline]
+    pub fn none_specialization(self) -> Option<crate::adt::RuntimeSumSpecializationId> {
+        if self.is_none() && self.payload != 0 {
+            Some(crate::adt::RuntimeSumSpecializationId((self.payload - 1) as u32))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
     pub const fn uninitialized_binding() -> Self {
         Self {
             payload: 0,
@@ -171,6 +192,17 @@ impl Value {
     }
 
     #[inline]
+    pub const fn adt_singleton_with_specialization(
+        variant: crate::adt::RuntimeVariantId,
+        specialization: crate::adt::RuntimeSumSpecializationId,
+    ) -> Self {
+        Self {
+            payload: (variant.0 as u64) | (((specialization.0 as u64) + 1) << 32),
+            meta: ValueTag::AdtSingleton as u64,
+        }
+    }
+
+    #[inline]
     pub fn is_adt_singleton(self) -> bool {
         self.tag() == ValueTag::AdtSingleton && self.some_depth_raw() == 0
     }
@@ -179,6 +211,20 @@ impl Value {
     pub fn as_adt_singleton(self) -> Option<crate::adt::RuntimeVariantId> {
         if self.is_adt_singleton() {
             Some(crate::adt::RuntimeVariantId(self.payload as u32))
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn adt_singleton_specialization(self) -> Option<crate::adt::RuntimeSumSpecializationId> {
+        if self.is_adt_singleton() {
+            let high = (self.payload >> 32) as u32;
+            if high != 0 {
+                Some(crate::adt::RuntimeSumSpecializationId(high - 1))
+            } else {
+                None
+            }
         } else {
             None
         }
@@ -236,8 +282,51 @@ impl Value {
 
     #[inline]
     pub(crate) fn without_some_wrappers(self) -> Self {
-        let meta = self.meta & !DEPTH_MASK;
+        let meta = self.meta & !(DEPTH_MASK | SPEC_MASK);
         Self { payload: self.payload, meta }
+    }
+
+    #[inline]
+    pub(crate) fn with_some_specialization(self, specialization: crate::adt::RuntimeSumSpecializationId) -> Self {
+        let spec_bits = (((specialization.0 as u64) + 1) & 0x00ff_ffff) << SPEC_SHIFT;
+        let meta = (self.meta & !SPEC_MASK) | spec_bits;
+        Self { payload: self.payload, meta }
+    }
+
+    #[inline]
+    pub(crate) fn some_specialization(self) -> Option<crate::adt::RuntimeSumSpecializationId> {
+        if self.is_some() {
+            let spec_bits = ((self.meta & SPEC_MASK) >> SPEC_SHIFT) as u32;
+            if spec_bits != 0 {
+                Some(crate::adt::RuntimeSumSpecializationId(spec_bits - 1))
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn existential(carrier: ObjRef) -> Self {
+        Self {
+            payload: carrier.to_opaque_u64(),
+            meta: ValueTag::Existential as u64,
+        }
+    }
+
+    #[inline]
+    pub fn is_existential(self) -> bool {
+        self.tag() == ValueTag::Existential && self.some_depth_raw() == 0
+    }
+
+    #[inline]
+    pub fn as_existential(self) -> Option<ObjRef> {
+        if self.is_existential() {
+            Some(ObjRef::from_opaque_u64(self.payload))
+        } else {
+            None
+        }
     }
 
     #[inline]
@@ -338,7 +427,7 @@ impl Value {
 
     #[inline]
     pub fn gc_obj_ref(&self) -> Option<ObjRef> {
-        if self.tag() == ValueTag::Obj {
+        if self.tag() == ValueTag::Obj || self.tag() == ValueTag::Existential {
             Some(ObjRef::from_opaque_u64(self.payload))
         } else {
             None
@@ -371,7 +460,7 @@ impl PartialEq for Value {
                 f1 == f2
             }
             ValueTag::Symbol => (self.payload as u32) == (other.payload as u32),
-            ValueTag::Obj => self.payload == other.payload,
+            ValueTag::Obj | ValueTag::Existential => self.payload == other.payload,
             ValueTag::AdtSingleton | ValueTag::DataSingleton => (self.payload as u32) == (other.payload as u32),
             ValueTag::UninitializedBinding => {
                 debug_assert!(false, "uninitialized binding reached Value::eq");
@@ -404,7 +493,7 @@ impl Hash for Value {
                 }
             }
             ValueTag::Symbol => (self.payload as u32).hash(state),
-            ValueTag::Obj => self.payload.hash(state),
+            ValueTag::Obj | ValueTag::Existential => self.payload.hash(state),
             ValueTag::AdtSingleton | ValueTag::DataSingleton => (self.payload as u32).hash(state),
             ValueTag::UninitializedBinding => {
                 debug_assert!(false, "uninitialized binding reached Value::hash");

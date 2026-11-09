@@ -6,11 +6,11 @@
 // rather than the placeholder `catch (e: T) {} finally {}` JS-style spelling
 // the pending draft carried before ADR-0031 fixed the actual grammar.
 class ArgumentError is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
 
 try {
-  throw ArgumentError.new("age must be >= 0")
+  throw ArgumentError("age must be >= 0")
 } on ArgumentError e {
   System.print(e.message)
 } ensure {

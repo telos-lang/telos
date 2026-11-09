@@ -347,7 +347,7 @@ class Box<T> {
   from(value: Object) -> Box<T> {
     const application = Type.currentApplication
     // During Box<Int>.from(value), application is Some(Box<Int>).
-    return Box.new(value: value)
+    return Box(value: value)
   }
 }
 ```
@@ -1004,7 +1004,7 @@ An implementation may use native core methods instead of literal forwarding bodi
 class TypeRuntime {
   @class
   details(*items: Object) -> const Map<Symbol, Object> {
-    let result = Map.new()
+    let result = Map()
     let index = 0
 
     while index < items.size {
@@ -1029,8 +1029,8 @@ class TypeRuntime {
     token: TypeDescriptorConstructionToken
   ) -> None {
     if token !== _TYPE_DESCRIPTOR_CONSTRUCTION_TOKEN {
-      throw TypeDescriptorAuthorityError.new(
-        TypeExpressionDiagnostic.new(
+      throw TypeDescriptorAuthorityError(
+        TypeExpressionDiagnostic(
           code: "type.expression.construction_authority",
           message: "type descriptor construction requires trusted authority",
           details: self.details(),
@@ -1062,8 +1062,8 @@ class TypeRuntime {
     // kind is not trusted, return UntrustedTypeDescriptorError with code
     // type.expression.untrusted_descriptor. Otherwise return
     // InvalidTypeExpressionError with code type.expression.invalid.
-    return InvalidTypeExpressionError.new(
-      TypeExpressionDiagnostic.new(
+    return InvalidTypeExpressionError(
+      TypeExpressionDiagnostic(
         code: "type.expression.invalid",
         message: "value is not a recognized type expression",
         details: self.details(#candidate, candidate),
@@ -1175,8 +1175,8 @@ class TypeRuntime {
     receiver: TypeDescriptor,
     selector: Selector
   ) -> TypeExpressionError {
-    return InvalidTypeExpressionError.new(
-      TypeExpressionDiagnostic.new(
+    return InvalidTypeExpressionError(
+      TypeExpressionDiagnostic(
         code: "type.expression.subclass_responsibility",
         message: "concrete type descriptor must implement \(selector)",
         details: self.details(
@@ -1192,8 +1192,8 @@ class TypeRuntime {
   invalidSubstitutionImplementation(
     descriptor: TypeDescriptor
   ) -> TypeSubstitutionError {
-    return TypeSubstitutionError.new(
-      TypeExpressionDiagnostic.new(
+    return TypeSubstitutionError(
+      TypeExpressionDiagnostic(
         code: "type.expression.invalid_substitution",
         message: "open descriptor does not implement recursive substitution",
         details: self.details(#descriptor, descriptor),
@@ -1204,8 +1204,8 @@ class TypeRuntime {
 
   @class
   invalidBuiltinReceiver(receiver: Object) -> InvalidTypeExpressionError {
-    return InvalidTypeExpressionError.new(
-      TypeExpressionDiagnostic.new(
+    return InvalidTypeExpressionError(
+      TypeExpressionDiagnostic(
         code: "type.expression.invalid_builtin_receiver",
         message: "built-in type semantics require Class or Protocol",
         details: self.details(#receiver, receiver),
@@ -1458,7 +1458,7 @@ For the exact canonical `Type` receiver, lookup of the getter selector `currentA
 For every other receiver, the ordinary object-model lookup path applies. Name equality is insufficient:
 
 ```telos
-const OtherType = Protocol.new(
+const OtherType = Protocol(
   owner: CurrentModule,
   name: #Type,
   typeParameters: const [],
@@ -1792,7 +1792,7 @@ System.assert(normalized.class === Protocol)
 ### 12.3 Separately declared protocols are not equivalent
 
 ```telos
-const First = Protocol.new(
+const First = Protocol(
   owner: CurrentModule,
   name: #Readable,
   typeParameters: const [],
@@ -1802,7 +1802,7 @@ const First = Protocol.new(
   sourceLocation: None
 )
 
-const Second = Protocol.new(
+const Second = Protocol(
   owner: CurrentModule,
   name: #Readable,
   typeParameters: const [],
@@ -1821,7 +1821,7 @@ System.assert(First.equivalentTo(Second).not)
 ```telos
 class Item {}
 
-const ItemProtocol = Protocol.new(
+const ItemProtocol = Protocol(
   owner: CurrentModule,
   name: #Item,
   typeParameters: const [],
@@ -1904,7 +1904,7 @@ System.assert(Type.currentApplication == None)
 ```telos
 class Service {
   parse(text: String) -> Serializable {
-    throw NotImplementedError.new()
+    throw NotImplementedError()
   }
 }
 
@@ -1932,7 +1932,7 @@ System.assert(method.returnType == None)
 ### 12.13 Invalid annotation object
 
 ```telos
-const NotAType = Object.new()
+const NotAType = Object()
 
 class Invalid {
   value(input: NotAType) {
@@ -1975,7 +1975,7 @@ class Box<T> {
   }
 }
 
-const value: Box<Int> = Box.new(value: "text")
+const value: Box<Int> = Box(value: "text")
 
 // Ordinary runtime execution permits this. An optional checker may diagnose it.
 System.assert(value.class === Box)
@@ -2007,7 +2007,7 @@ class PretendType {
   equivalentTo(other: Type) -> Bool { return self === other }
 }
 
-const pretend = PretendType.new()
+const pretend = PretendType()
 TypeRuntime.normalize(pretend)
 // UntrustedTypeDescriptorError in the first-version compiler/runtime contract.
 ```
@@ -2172,7 +2172,7 @@ if A.equivalentTo(B) {
 ### 13.14 Negative fixture: forged construction authority
 
 ```telos
-TypeDescriptor._trustedNew(token: Object.new())
+TypeDescriptor._trustedNew(token: Object())
 ```
 
 Expected diagnostic:

@@ -83,12 +83,12 @@ impl Normal {
   }
 
   Self.survival(_ x: Float) -> Float {
-    if x.isNaN { ArgumentError.new("Normal.survival requires a non-NaN Float").raise() }
+    if x.isNaN { ArgumentError("Normal.survival requires a non-NaN Float").raise() }
     0.5 * SpecialKernel.erfc(x * 0.7071067811865475)
   }
 
   Self.logSurvival(_ x: Float) -> Float {
-    if x.isNaN { ArgumentError.new("Normal.logSurvival requires a non-NaN Float").raise() }
+    if x.isNaN { ArgumentError("Normal.logSurvival requires a non-NaN Float").raise() }
     SpecialKernel.logErfc(x * 0.7071067811865475) - 0.6931471805599453
   }
 }

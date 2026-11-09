@@ -224,7 +224,7 @@ fn system_gc_collects_garbage_from_source() {
         class UnusedClass {}
         let mut i = 0
         while (i < 10) {
-            UnusedClass.new()
+            UnusedClass()
             i = i + 1
         }
         System.gc
@@ -288,7 +288,7 @@ fn automatic_safepoint_fires() {
         class Trash {}
         let mut i = 0
         while (i < 15000) {
-            Trash.new()
+            Trash()
             i = i + 1
         }
         "#,
@@ -345,7 +345,7 @@ fn suspended_fiber_roots_its_stack() {
 
     vm.interpret_source(
         module,
-        "class RootItem {}\nlet fiber = Fiber.new || {\nlet item = RootItem.new()\nFiber.yield(item)\n}\nfiber.call()\n",
+        "class RootItem {}\nlet fiber = Fiber(|| {\nlet item = RootItem()\nFiber.yield(item)\n})\nfiber.call()\n",
     )
     .expect("interpret_source failed");
 
@@ -436,7 +436,7 @@ fn ensure_outcome_survives_collecting_cleanup() {
         }.ensure(|| {
           let i = 0
           while (i < 6000) {
-            List.new()
+            List()
             i = i + 1
           }
         })
@@ -472,11 +472,11 @@ fn ensure_raised_error_survives_collecting_cleanup() {
         r#"
         let caught = || {
           || {
-            Error.new("boom").raise()
+            Error("boom").raise()
           }.ensure(|| {
             let mut i = 0
             while (i < 6000) {
-              List.new()
+              List()
               i = i + 1
             }
           })

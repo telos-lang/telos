@@ -23,7 +23,7 @@
 
 class Inspector {
   riskyOperation(_ x) {
-    (x < 0).ifTrue { throw ArgumentError.new("x must be >= 0") }
+    (x < 0).ifTrue { throw ArgumentError("x must be >= 0") }
     return x
   }
 

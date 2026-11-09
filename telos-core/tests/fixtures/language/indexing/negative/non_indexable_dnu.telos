@@ -1,5 +1,5 @@
 class A {
   init Self() {}
 }
-let a = A.new()
+let a = A()
 a[0]

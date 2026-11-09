@@ -14,8 +14,8 @@ class Proxy2 {
     return "proxied"
   }
 }
-let s = Speaker.new()
-let p = Proxy2.new()
+let s = Speaker()
+let p = Proxy2()
 System.print(s.say)
 System.print(p.whatever)
 System.print(s.say)

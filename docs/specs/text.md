@@ -73,7 +73,7 @@ occurrences of a non-empty `String` needle with a `String` replacement. Unlike
 the pattern-based operations, it rejects a needle of another type or an empty
 needle.
 
-The split, whitespace-split, and line sequences conform to the canonical `Iterable`/`Iterator` contracts. Their detailed traversal and exhaustion rules are owned by [Iterators and Iterables](iterator.md).
+The split, whitespace-split, and line sequences conform to the canonical `Iterate`/`Iter` contracts. Their detailed traversal and exhaustion rules are owned by [Iterators and Iterables](iterator.md).
 
 ## 6. Text construction, parsing, and formatting
 

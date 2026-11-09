@@ -39,6 +39,8 @@ pub enum OperandDomainV1 {
     SymbolConstant,
     TraitInvocation,
     TraitRequirementInvocation,
+    ExistentialPack,
+    ExistentialRequirementInvocation,
     TypeParameterReceiver,
     Upvalue,
     VariantTarget,
@@ -122,6 +124,8 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::FamilyOperation
         | Domain::TraitInvocation
         | Domain::TraitRequirementInvocation
+        | Domain::ExistentialPack
+        | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::VariantTarget => Some(RelocationRequirementV1::SemanticPoolEntry),
         Domain::Access
@@ -160,6 +164,8 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         | Domain::FamilyOperation
         | Domain::TraitInvocation
         | Domain::TraitRequirementInvocation
+        | Domain::ExistentialPack
+        | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::VariantTarget => ValidatorRequirementV1::SemanticPoolReference,
         Domain::Component => ValidatorRequirementV1::SemanticComponentReference,
@@ -500,6 +506,8 @@ instructions! {
     129 => TypeTestClasses => Fallthrough { count: u16 => Count, negated: bool => Flag },
     130 => LoadStaticConstant => Fallthrough { operand0: u16 => SymbolConstant },
     131 => TypeTestAnyOf => Fallthrough { strict: bool => Flag, negated: bool => Flag },
+    132 => PackExistential => Fallthrough { spec: u16 => ExistentialPack },
+    133 => InvokeExistentialRequirement => Fallthrough { spec: u16 => ExistentialRequirementInvocation, arity: u8 => Arity },
 }
 
 const _: () = {
@@ -526,7 +534,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 131);
+        assert_eq!(variants.len(), 133);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();

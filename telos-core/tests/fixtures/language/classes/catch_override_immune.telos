@@ -6,17 +6,17 @@
 // true for everything, yet `on Other` must not match an `Oops` error.
 
 class Oops is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 
   is(_ cls: Dynamic) -> Bool { true }
 }
 
 class Other is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
 
 try {
-  throw Oops.new("boom")
+  throw Oops("boom")
 } on Other e {
   System.print("wrong handler: " + e.message)
 } catch e {

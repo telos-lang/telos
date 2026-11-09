@@ -10,7 +10,7 @@ impl QuantityKind for Area { Self.canonical -> Area = Area() }
 type KindProduct<A: Type, B: Type>: Type {
   if Equivalent<A, Length> { if Equivalent<B, Length> { return Area } }
   if Conforms<A, ProductKind<B>> { return (<A as ProductKind<B>>::Output) }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 data Q<K>(_ kind: K, _ magnitude: Int)

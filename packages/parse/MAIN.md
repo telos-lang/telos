@@ -1042,7 +1042,7 @@ where S |= Source
         (Cursor<S>)
             -> ParseResult<S, T>
 
-    init Self.new(
+    init Self(
         run:
             (Cursor<S>)
                 -> ParseResult<S, T>

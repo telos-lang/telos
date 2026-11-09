@@ -171,7 +171,7 @@ pub(crate) fn new_fiber_ref(vm: &mut VM, entry: Value) -> PhResult<ObjRef> {
     let mut fiber = crate::heap::FiberObject::new_entry(entry_id);
     // Display id (traceback implementation spec §6): the constructor above
     // leaves `seq` at its `0` placeholder, since it has no `VM` to draw from.
-    // This is the one seam every spawn — `Fiber.new` and `System.schedule` alike
+    // This is the one seam every spawn — `Fiber(...)` and `System.schedule` alike
     // — funnels through, so it is the only place that needs to touch the
     // counter.
     fiber.seq = vm.next_fiber_seq;

@@ -215,7 +215,7 @@ pub fn decode_label_component(component: &str) -> String {
 ///
 /// This is **total**: it never panics. A string that matches no argumentful
 /// shape (no `(`, no `[`) decodes to a [`SignatureKind::Getter`], because an
-/// arbitrary user selector (e.g. from `Symbol.new("garbage")` sent via
+/// arbitrary user selector (e.g. from `Symbol("garbage")` sent via
 /// `perform`, then missed) can reach here through the dNU path and must not
 /// crash the VM.
 ///

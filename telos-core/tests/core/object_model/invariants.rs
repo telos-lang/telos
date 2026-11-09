@@ -45,10 +45,14 @@ use std::collections::HashSet;
 ///
 /// Used by the R-INV-0.x audit substrate to enumerate every class whose own —
 /// or whose metaclass's own — method dictionary can carry a floor binding.
-fn core_class_rows(vm: &VM) -> [(&'static str, ClassId); 40] {
+fn core_class_rows(vm: &VM) -> Vec<(&'static str, ClassId)> {
     let c = vm.universe.classes;
-    [
+    vec![
+        ("Any", c.any_class),
         ("Object", c.object_class),
+        ("Value", c.value_class),
+        ("Data", c.data_class),
+        ("SumData", c.sum_data_class),
         ("Behavior", c.behavior_class),
         ("Class", c.class_class),
         ("Metaclass", c.metaclass_class),
@@ -491,10 +495,41 @@ fn object_class_class_is_metaclass() {
 }
 
 #[test]
-fn object_has_no_superclass() {
+fn any_has_no_superclass_and_b2_root_topology() {
     let vm = VM::new();
+    let any_class = vm.universe.classes.any_class;
     let object_class = vm.universe.classes.object_class;
-    assert!(vm.heap.class(object_class).superclass.is_none(), "Object.superclass should be None");
+    let value_class = vm.universe.classes.value_class;
+    let data_class = vm.universe.classes.data_class;
+    let sum_data_class = vm.universe.classes.sum_data_class;
+    let class_class = vm.universe.classes.class_class;
+
+    assert!(vm.heap.class(any_class).superclass.is_none(), "Any.superclass should be None");
+    assert_eq!(vm.heap.class(object_class).superclass, Some(any_class), "Object.superclass should be Any");
+    assert_eq!(vm.heap.class(value_class).superclass, Some(any_class), "Value.superclass should be Any");
+    assert_eq!(vm.heap.class(data_class).superclass, Some(value_class), "Data.superclass should be Value");
+    assert_eq!(vm.heap.class(sum_data_class).superclass, Some(data_class), "SumData.superclass should be Data");
+
+    let any_meta = vm.heap.class(any_class).class;
+    let object_meta = vm.heap.class(object_class).class;
+    let value_meta = vm.heap.class(value_class).class;
+    let data_meta = vm.heap.class(data_class).class;
+    let sum_data_meta = vm.heap.class(sum_data_class).class;
+
+    // Root exception: Any.class.superclass == Class
+    assert_eq!(vm.heap.class(any_meta).superclass, Some(class_class), "Any.class.superclass should be Class");
+    // Parallel rule
+    assert_eq!(vm.heap.class(object_meta).superclass, Some(any_meta), "Object.class.superclass should be Any.class");
+    assert_eq!(vm.heap.class(value_meta).superclass, Some(any_meta), "Value.class.superclass should be Any.class");
+    assert_eq!(vm.heap.class(data_meta).superclass, Some(value_meta), "Data.class.superclass should be Value.class");
+    assert_eq!(vm.heap.class(sum_data_meta).superclass, Some(data_meta), "SumData.class.superclass should be Data.class");
+
+    // Stratum checks
+    assert_eq!(vm.heap.class(any_class).stratum, telos_core::heap::InstanceStratum::Universal);
+    assert_eq!(vm.heap.class(object_class).stratum, telos_core::heap::InstanceStratum::Object);
+    assert_eq!(vm.heap.class(value_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(data_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(sum_data_class).stratum, telos_core::heap::InstanceStratum::Value);
 }
 
 #[test]
@@ -511,18 +546,36 @@ fn core_classes_have_correct_metaclass_and_superclass() {
     let metaclass = vm.universe.classes.metaclass_class;
     let object_class = vm.universe.classes.object_class;
     let object_meta = vm.heap.class(object_class).class;
+    let value_class = vm.universe.classes.value_class;
+    let value_meta = vm.heap.class(value_class).class;
 
-    let core = [
+    let core_values = [
         ("Number", vm.universe.classes.number_class),
         ("String", vm.universe.classes.string_class),
         ("Nil", vm.universe.classes.nil_class),
-        ("Bool", vm.universe.classes.bool_class),
         ("Symbol", vm.universe.classes.symbol_class),
+        ("Char", vm.universe.classes.char_class),
+    ];
+
+    for (name, class) in core_values {
+        let class_meta = vm.heap.class(class).class;
+        assert_eq!(vm.heap.class(class_meta).class, metaclass, "{name}.class.class should be Metaclass");
+        let sup = vm.heap.class(class).superclass.unwrap_or_else(|| panic!("{name}.superclass should be set"));
+        assert_eq!(sup, value_class, "{name}.superclass should be Value");
+        let meta_sup = vm
+            .heap
+            .class(class_meta)
+            .superclass
+            .unwrap_or_else(|| panic!("{name}.class.superclass should be set"));
+        assert_eq!(meta_sup, value_meta, "{name}.class.superclass should be Value.class (parallel rule)");
+    }
+
+    let core_objects = [
         ("Module", vm.universe.classes.module_class),
         ("System", vm.universe.classes.system_class),
     ];
 
-    for (name, class) in core {
+    for (name, class) in core_objects {
         let class_meta = vm.heap.class(class).class;
         assert_eq!(vm.heap.class(class_meta).class, metaclass, "{name}.class.class should be Metaclass");
         let sup = vm.heap.class(class).superclass.unwrap_or_else(|| panic!("{name}.superclass should be set"));
@@ -815,21 +868,21 @@ fn floor_census_matches_installed_bindings() {
     // installed on the class's metaclass. Selectors are the interned `_:` form
     // (floor-census §1.2).
     let bindings: Vec<(ClassId, bool, &str)> = vec![
+        // §2.0 Any
+        (c.any_class, false, "class"),
+        (c.any_class, false, "toString"),
+        (c.any_class, false, "==(_)"),
+        (c.any_class, false, "!=(_)"),
+        (c.any_class, false, "perform(_,***)"),
+        (c.any_class, false, "respondsTo(_)"),
+        (c.any_class, false, "doesNotUnderstand(_)"),
+        (c.any_class, false, "methodFor(_)"),
+        (c.any_class, false, "matches(_)"),
+        (c.any_class, false, "understands(_)"),
         // §2.1 Object
         (c.object_class, false, "name"),
-        (c.object_class, false, "class"),
         (c.object_class, false, "class=(_)"),
-        (c.object_class, false, "toString"),
         (c.object_class, false, "hash"), // NEW (ADR-0023)
-        (c.object_class, false, "==(_)"),
-        (c.object_class, false, "!=(_)"),
-        (c.object_class, false, "perform(_,***)"),
-        (c.object_class, false, "respondsTo(_)"),
-        (c.object_class, false, "doesNotUnderstand(_)"),
-        (c.object_class, false, "methodFor(_)"), // NEW (ADR-0028)
-        (c.object_class, false, "===(_)"),
-        (c.object_class, false, "matches(_)"),
-        (c.object_class, false, "understands(_)"),
         (c.object_class, false, "invariantEnter()"),   // NEW_INVARIANT_GUARD (ADR-0052)
         (c.object_class, false, "invariantExit()"),    // NEW_INVARIANT_GUARD (ADR-0052)
         (c.object_class, false, "attachAttribute(_)"), // NEW_ATTR_ROOT (M-ATTR-ROOT)
@@ -912,7 +965,6 @@ fn floor_census_matches_installed_bindings() {
         // §2.7.1 Selector
         (c.selector_class, true, "call(_)"),
         (c.selector_class, true, "from(_)"),
-        (c.selector_class, true, "new(_)"),
         (c.selector_class, false, "base"),
         (c.selector_class, false, "kind"),
         (c.selector_class, false, "slots"),
@@ -922,7 +974,6 @@ fn floor_census_matches_installed_bindings() {
         // §2.7.2 SelectorPattern
         (c.selector_pattern_class, true, "call(_)"),
         (c.selector_pattern_class, true, "from(_)"),
-        (c.selector_pattern_class, true, "new(_)"),
         (c.selector_pattern_class, false, "base"),
         (c.selector_pattern_class, false, "matches(_)"),
         (c.selector_pattern_class, false, "toString"),
@@ -1480,7 +1531,7 @@ fn callable_tower_and_reflection_protocol() {
     let module = vm.create_module("main", "callable_tower_and_reflection_protocol");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1517,7 +1568,7 @@ fn callable_tower_and_reflection_protocol() {
 fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "invoke_on_preserves_dead_frame_fencing_for_escaping_blocks");
-    vm.interpret_source(module, "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker.new()\n")
+    vm.interpret_source(module, "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n")
         .expect("class + instance should compile and run");
 
     let maker_sym = vm.interner.intern("maker");
@@ -1542,11 +1593,11 @@ fn cross_fiber_non_local_return_raises_dead_frame_error() {
     let module = vm.create_module("main", "cross_fiber_non_local_return_raises_dead_frame_error");
     vm.interpret_source(
         module,
-        "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker.new().make()\n",
+        "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker().make()\n",
     )
     .expect("class + escaping block should compile and run");
 
-    let result = vm.interpret_source(module, "let f = Fiber.new(escaped)\nf.call()\n");
+    let result = vm.interpret_source(module, "let f = Fiber(escaped)\nf.call()\n");
     match result {
         Err(PhError::Runtime(RuntimeError::Raise { error, .. })) => {
             let msg_sym = vm.get_or_intern("message");
@@ -1563,7 +1614,7 @@ fn invoke_on_and_bind_call_are_equivalent() {
     let module = vm.create_module("main", "invoke_on_and_bind_call_are_equivalent");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1590,7 +1641,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
     let module = vm.create_module("main", "invoke_on_and_bind_call_reject_arity_mismatch");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1618,7 +1669,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
 fn bind_allows_foreign_receiver_for_representation_independent_method() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "bind_allows_foreign_receiver_for_representation_independent_method");
-    vm.interpret_source(module, "class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter.new()\n")
+    vm.interpret_source(module, "class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n")
         .expect("class + instance should run");
     let g = vm.heap.module(module).get(vm.interner.intern("g")).expect("`g` global should exist");
     let selector = vm.get_or_intern("greet(_)");
@@ -1661,7 +1712,7 @@ fn value_tostring_message_agrees_with_print_path() {
 fn value_object_default_tostring_is_angle_bracket_class_name() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "value_object_default_tostring_is_angle_bracket_class_name");
-    vm.interpret_source(module, "class Foo {}\nlet f = Foo.new()\n")
+    vm.interpret_source(module, "class Foo {}\nlet f = Foo()\n")
         .expect("class + instance should compile and run");
     let f_sym = vm.interner.intern("f");
     let f = vm.heap.module(module).get(f_sym).expect("`f` global should exist");
@@ -1877,7 +1928,7 @@ fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
     let module = vm.create_module("main", "overriding_does_not_understand_still_intercepts_before_the_default_raise");
     vm.interpret_source(
         module,
-        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy.new()\n",
+        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n",
     )
     .expect("class + instance should compile and run");
     let p_sym = vm.interner.intern("p");
@@ -1901,7 +1952,7 @@ fn on_catch_restore_survives_a_deep_throw_and_the_vm_stays_healthy() {
         r#"
 class DeepErr is Error {
 
-  init Self(msg) { super.new(msg) }
+  init Self(msg) { super(msg) }
 }
 class M {
   deep(_ n: Int) -> Unit {
@@ -1909,10 +1960,10 @@ class M {
     return self.deep(n - 1)
   }
   boom() -> Unit {
-    throw DeepErr.new("deep")
+    throw DeepErr("deep")
   }
 }
-let r = || { M.new().deep(30) }.on(Error) |e| {
+let r = || { M().deep(30) }.on(Error) |e| {
   let y = "handled:" + e.message
   y
 }
@@ -1950,13 +2001,13 @@ fn on_isa_match_walks_the_superclass_chain() {
         r#"
 class BaseErr is Error {
 
-  init Self(msg) { super.new(msg) }
+  init Self(msg) { super(msg) }
 }
 class SubErr is BaseErr {
 
-  init Self(msg) { super.new(msg) }
+  init Self(msg) { super(msg) }
 }
-let r = || { throw SubErr.new("leaf") }.on(BaseErr) |e| { "caught:" + e.message }
+let r = || { throw SubErr("leaf") }.on(BaseErr) |e| { "caught:" + e.message }
 "#,
     )
     .expect("on(Super) should catch a thrown Sub instance");
@@ -2122,4 +2173,403 @@ fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
         stable(&metaclass_decl),
         PortableApiRelationshipKind::InstanceOf
     ));
+}
+
+#[test]
+fn b2_same_has_no_dispatch_target() {
+    let mut vm = VM::new();
+    let same_sym = vm.get_or_intern("===(_)");
+    let c = vm.universe.classes;
+
+    // Neither Any, Object, nor Number has a runtime method for ===(_)
+    assert!(vm.heap.class(c.any_class).methods.get(&same_sym).is_none());
+    assert!(vm.heap.class(c.object_class).methods.get(&same_sym).is_none());
+    assert!(vm.heap.class(c.number_class).methods.get(&same_sym).is_none());
+    assert!(vm.heap.class(c.string_class).methods.get(&same_sym).is_none());
+}
+
+#[test]
+fn b2_same_cannot_be_overridden() {
+    let mut vm = VM::new();
+    let module = vm.create_module("test_same", "b2_same_cannot_be_overridden");
+    let source = "class Foo {\n  ===(other) { true }\n}\n";
+    let res = vm.interpret_source(module, source);
+    assert!(res.is_err(), "declaring === in a class must be rejected");
+}
+
+#[test]
+fn b2_same_cannot_be_declared_in_impl() {
+    let mut vm = VM::new();
+    let module = vm.create_module("test_same_impl", "b2_same_cannot_be_declared_in_impl");
+    let source = "class Bar {}\nimpl Bar {\n  ===(other) { true }\n}\n";
+    let res = vm.interpret_source(module, source);
+    assert!(res.is_err(), "declaring === in an impl must be rejected");
+}
+
+#[test]
+fn b2_kernel_values_reparenting_and_universal_surface() {
+    let mut vm = VM::new();
+    let c = vm.universe.classes;
+
+    // Check strata
+    assert_eq!(vm.heap.class(c.number_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.string_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.char_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.nil_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.symbol_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // Check superclasses
+    assert_eq!(vm.heap.class(c.number_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.string_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.char_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.nil_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.symbol_class).superclass, Some(c.value_class));
+
+    // Universal operations evaluate successfully on Values via Bytecode / Any
+    let module = vm.create_module("test_val_ops", "b2_kernel_values_reparenting_and_universal_surface");
+    let script = "let c1 = 1.class\nlet s1 = 1.toString\nlet eq1 = (1 == 1)\nlet same1 = (1 === 1)\nlet same_str = (\"abc\" === \"abc\")\n";
+    vm.interpret_source(module, script).expect("universal operations on Value instances must succeed");
+
+    let int_class = vm.universe.classes.resolve(telos_native_meta::UniverseKey::Int);
+    let c1_sym = vm.interner.intern("c1");
+    let c1_val = vm.heap.module(module).get(c1_sym).expect("c1");
+    assert_eq!(c1_val, Value::obj(int_class));
+
+    let s1_sym = vm.interner.intern("s1");
+    let s1_val = vm.heap.module(module).get(s1_sym).expect("s1");
+    assert!(s1_val.as_obj().and_then(|id| vm.heap.as_string(id)).is_some());
+
+    let eq1_sym = vm.interner.intern("eq1");
+    let eq1_val = vm.heap.module(module).get(eq1_sym).expect("eq1");
+    assert_eq!(eq1_val, Value::bool(true));
+
+    let same1_sym = vm.interner.intern("same1");
+    let same1_val = vm.heap.module(module).get(same1_sym).expect("same1");
+    assert_eq!(same1_val, Value::bool(true));
+
+    let same_str_sym = vm.interner.intern("same_str");
+    let same_str_val = vm.heap.module(module).get(same_str_sym).expect("same_str");
+    assert_eq!(same_str_val, Value::bool(true));
+}
+
+#[test]
+fn b2_variant_metaclass_parallel_rule() {
+    let mut vm = VM::new();
+    let c = vm.universe.classes;
+
+    // 1. Built-in Sum roots & cases
+    // Option: Some, None
+    assert_eq!(vm.heap.class(c.some_class).superclass, Some(c.option_class));
+    assert_eq!(vm.heap.class(c.none_class).superclass, Some(c.option_class));
+    let some_meta = vm.heap.class(c.some_class).class;
+    let none_meta = vm.heap.class(c.none_class).class;
+    let opt_meta = vm.heap.class(c.option_class).class;
+    assert_eq!(vm.heap.class(some_meta).superclass, Some(opt_meta));
+    assert_eq!(vm.heap.class(none_meta).superclass, Some(opt_meta));
+    assert_eq!(vm.heap.class(c.some_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.none_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // Bool: True, False
+    assert_eq!(vm.heap.class(c.true_class).superclass, Some(c.bool_class));
+    assert_eq!(vm.heap.class(c.false_class).superclass, Some(c.bool_class));
+    let true_meta = vm.heap.class(c.true_class).class;
+    let false_meta = vm.heap.class(c.false_class).class;
+    let bool_meta = vm.heap.class(c.bool_class).class;
+    assert_eq!(vm.heap.class(true_meta).superclass, Some(bool_meta));
+    assert_eq!(vm.heap.class(false_meta).superclass, Some(bool_meta));
+    assert_eq!(vm.heap.class(c.true_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.false_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.bool_class).superclass, Some(c.sum_data_class));
+    assert_eq!(vm.heap.class(c.bool_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // SumData <: Data <: Value
+    assert_eq!(vm.heap.class(c.option_class).superclass, Some(c.sum_data_class));
+    assert_eq!(vm.heap.class(c.result_class).superclass, Some(c.sum_data_class));
+    assert_eq!(vm.heap.class(c.ordering_class).superclass, Some(c.sum_data_class));
+    assert_eq!(vm.heap.class(c.sum_data_class).superclass, Some(c.data_class));
+    assert_eq!(vm.heap.class(c.data_class).superclass, Some(c.value_class));
+
+    assert_eq!(vm.heap.class(c.option_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.result_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.ordering_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.sum_data_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.data_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // 2. Product types under Data
+    assert_eq!(vm.heap.class(c.tuple_class).superclass, Some(c.data_class));
+    assert_eq!(vm.heap.class(c.record_class).superclass, Some(c.data_class));
+    assert_eq!(vm.heap.class(c.pack_class).superclass, Some(c.data_class));
+    assert_eq!(vm.heap.class(c.tuple_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.record_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.pack_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // 3. Collections under Value
+    assert_eq!(vm.heap.class(c.range_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.vector_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.bag_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.bijection_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.range_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.vector_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.bag_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.bijection_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // 4. Collections under Object
+    assert_eq!(vm.heap.class(c.list_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.array_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.map_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.set_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.mutable_bag_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.indexed_dict_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.ordered_set_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.bytes_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.list_class).stratum, telos_core::heap::InstanceStratum::Object);
+    assert_eq!(vm.heap.class(c.array_class).stratum, telos_core::heap::InstanceStratum::Object);
+    assert_eq!(vm.heap.class(c.map_class).stratum, telos_core::heap::InstanceStratum::Object);
+    assert_eq!(vm.heap.class(c.set_class).stratum, telos_core::heap::InstanceStratum::Object);
+
+    // 5. Collection eliminated
+    assert!(telos_native_meta::UNIVERSE_BINDINGS.iter().all(|spec| spec.name != "Collection"));
+
+    // 6. User-defined general enum / sum data: variant metaclass parallel rule
+    let script = "data TrafficLight {\n  Red\n  Amber(duration: Int)\n}\nlet r = TrafficLight::Red\nlet a = TrafficLight::Amber(duration: 10)\n";
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(script.into()),
+    )
+    .expect("user data sum must compile");
+    vm.run_compiled(&program).expect("user data sum must execute");
+    let entry_id = program.initialization_order.last().expect("entry module");
+    let module = vm.module_registry.get(entry_id).unwrap().object;
+
+    let r_sym = vm.interner.intern("r");
+    let r_val = vm.heap.module(module).get(r_sym).expect("r");
+    let red_class = r_val.class(&vm);
+
+    let red_super = vm.heap.class(red_class).superclass.expect("red superclass");
+    let red_meta = vm.heap.class(red_class).class;
+    let root_meta = vm.heap.class(red_super).class;
+
+    assert_eq!(vm.heap.class(red_class).superclass, Some(red_super));
+    assert_eq!(vm.heap.class(red_meta).superclass, Some(root_meta));
+    assert_eq!(vm.heap.class(red_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(red_super).superclass, Some(c.sum_data_class));
+    assert_eq!(vm.heap.class(red_super).stratum, telos_core::heap::InstanceStratum::Value);
+
+    let a_sym = vm.interner.intern("a");
+    let a_val = vm.heap.module(module).get(a_sym).expect("a");
+    let amber_class = a_val.class(&vm);
+
+    let amber_meta = vm.heap.class(amber_class).class;
+    assert_eq!(vm.heap.class(amber_class).superclass, Some(red_super));
+    assert_eq!(vm.heap.class(amber_meta).superclass, Some(root_meta));
+    assert_eq!(vm.heap.class(amber_class).stratum, telos_core::heap::InstanceStratum::Value);
+}
+
+#[test]
+fn b2_bool_immediate_is_registered_variant() {
+    let mut vm = VM::new();
+    let c = vm.universe.classes;
+
+    // Compile and register Universe Bool
+    let script = r#"
+native data Bool {
+    True
+    False
+}
+
+let t = true
+let f = false
+"#;
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(script.into()),
+    )
+    .expect("bool script must compile");
+    vm.run_compiled(&program).expect("bool script must execute");
+
+    let true_val = Value::bool(true);
+    let false_val = Value::bool(false);
+
+    let true_var = vm.runtime_variant_of(true_val).expect("true variant must resolve");
+    let false_var = vm.runtime_variant_of(false_val).expect("false variant must resolve");
+    assert_ne!(true_var, false_var);
+
+    assert_eq!(vm.case_behavior_class(true_val), Some(c.true_class));
+    assert_eq!(vm.case_behavior_class(false_val), Some(c.false_class));
+
+    assert_eq!(vm.case_payload_len(true_val), Some(0));
+    assert_eq!(vm.case_payload_len(false_val), Some(0));
+    assert!(vm.case_payload_at(true_val, 0).is_err());
+    assert!(vm.case_payload_at(false_val, 0).is_err());
+
+    // Constructing does not allocate
+    let constructed_true = vm.construct_variant_value(true_var, vec![]).expect("construct True");
+    assert_eq!(constructed_true, true_val);
+    assert!(constructed_true.as_obj().is_none());
+
+    let constructed_false = vm.construct_variant_value(false_var, vec![]).expect("construct False");
+    assert_eq!(constructed_false, false_val);
+    assert!(constructed_false.as_obj().is_none());
+}
+
+#[test]
+fn b2_bool_variant_classes_obey_parallel_meta() {
+    let vm = VM::new();
+    let c = vm.universe.classes;
+
+    // True and False classes have Bool as superclass
+    assert_eq!(vm.heap.class(c.true_class).superclass, Some(c.bool_class));
+    assert_eq!(vm.heap.class(c.false_class).superclass, Some(c.bool_class));
+
+    // True and False classes are stratum Value
+    assert_eq!(vm.heap.class(c.true_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.false_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // Bool class itself has SumData as superclass and stratum Value
+    assert_eq!(vm.heap.class(c.bool_class).superclass, Some(c.sum_data_class));
+    assert_eq!(vm.heap.class(c.bool_class).stratum, telos_core::heap::InstanceStratum::Value);
+
+    // Parallel rule: metaclasses of True and False parallel Bool.class
+    let true_meta = vm.heap.class(c.true_class).class;
+    let false_meta = vm.heap.class(c.false_class).class;
+    let bool_meta = vm.heap.class(c.bool_class).class;
+
+    assert_eq!(vm.heap.class(true_meta).superclass, Some(bool_meta));
+    assert_eq!(vm.heap.class(false_meta).superclass, Some(bool_meta));
+}
+
+#[test]
+fn b2_bool_construct_does_not_allocate() {
+    let mut vm = VM::new();
+    let ids = vm.adt_registry.native_bool_variants().expect("native bool variants bound");
+
+    let true_val = vm.construct_variant_value(ids.true_variant, vec![]).expect("construct true");
+    assert_eq!(true_val, Value::bool(true));
+    assert!(true_val.as_obj().is_none());
+
+    let false_val = vm.construct_variant_value(ids.false_variant, vec![]).expect("construct false");
+    assert_eq!(false_val, Value::bool(false));
+    assert!(false_val.as_obj().is_none());
+}
+
+#[test]
+fn b2_option_none_retains_int_specialization() {
+    let mut vm = VM::new();
+    let script = r#"
+let none_int: Option<Int> = Option::None
+"#;
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(script.into()),
+    )
+    .expect("script must compile");
+    vm.run_compiled(&program).expect("script must execute");
+
+    let entry_id = program.initialization_order.last().expect("entry module");
+    let module = vm.module_registry.get(entry_id).unwrap().object;
+    let val = vm.heap.module(module).get(vm.interner.intern("none_int")).expect("none_int");
+    assert!(val.is_none());
+    let spec_id = vm.runtime_sum_specialization_of(val).expect("specialization ID must be present for Option<Int>::None");
+    let spec = vm.adt_registry.specialization(spec_id).expect("specialization descriptor");
+    assert_eq!(spec.enum_id, vm.adt_registry.enum_by_declaration(&telos_semantic::core_surface::CoreDeclarationIds::default().option).unwrap());
+}
+
+#[test]
+fn b2_option_none_int_differs_from_string_specialization() {
+    let mut vm = VM::new();
+    let script = r#"
+let none_int: Option<Int> = Option::None
+let none_str: Option<String> = Option::None
+"#;
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(script.into()),
+    )
+    .expect("script must compile");
+    vm.run_compiled(&program).expect("script must execute");
+
+    let entry_id = program.initialization_order.last().expect("entry module");
+    let module = vm.module_registry.get(entry_id).unwrap().object;
+    let none_int = vm.heap.module(module).get(vm.interner.intern("none_int")).expect("none_int");
+    let none_str = vm.heap.module(module).get(vm.interner.intern("none_str")).expect("none_str");
+
+    assert!(none_int.is_none());
+    assert!(none_str.is_none());
+
+    let spec_int = vm.runtime_sum_specialization_of(none_int).expect("spec int");
+    let spec_str = vm.runtime_sum_specialization_of(none_str).expect("spec str");
+
+    assert_ne!(spec_int, spec_str, "Option<Int>::None and Option<String>::None must have distinct specializations");
+}
+
+#[test]
+fn b2_some_retains_exact_application() {
+    let mut vm = VM::new();
+    let script = r#"
+let some_int: Option<Int> = Option::Some(42)
+let some_str: Option<String> = Option::Some("hello")
+"#;
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(script.into()),
+    )
+    .expect("script must compile");
+    vm.run_compiled(&program).expect("script must execute");
+
+    let entry_id = program.initialization_order.last().expect("entry module");
+    let module = vm.module_registry.get(entry_id).unwrap().object;
+    let some_int = vm.heap.module(module).get(vm.interner.intern("some_int")).expect("some_int");
+    let some_str = vm.heap.module(module).get(vm.interner.intern("some_str")).expect("some_str");
+
+    assert!(some_int.is_some());
+    assert!(some_str.is_some());
+
+    let spec_int = vm.runtime_sum_specialization_of(some_int).expect("spec int");
+    let spec_str = vm.runtime_sum_specialization_of(some_str).expect("spec str");
+
+    assert_ne!(spec_int, spec_str);
+}
+
+#[test]
+fn b2_generic_result_retains_exact_application() {
+    let mut vm = VM::new();
+    let script = r#"
+let r1: Result<Int, String> = Result::Ok(1)
+let r2: Result<Float, String> = Result::Ok(1.0)
+"#;
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(script.into()),
+    )
+    .expect("script must compile");
+    vm.run_compiled(&program).expect("script must execute");
+
+    let entry_id = program.initialization_order.last().expect("entry module");
+    let module = vm.module_registry.get(entry_id).unwrap().object;
+    let r1 = vm.heap.module(module).get(vm.interner.intern("r1")).expect("r1");
+    let r2 = vm.heap.module(module).get(vm.interner.intern("r2")).expect("r2");
+
+    let spec_r1 = vm.runtime_sum_specialization_of(r1).expect("spec r1");
+    let spec_r2 = vm.runtime_sum_specialization_of(r2).expect("spec r2");
+
+    assert_ne!(spec_r1, spec_r2);
+}
+
+#[test]
+fn b2_generic_sum_direct_and_family_construction_agree() {
+    let mut vm = VM::new();
+    let script = r#"
+let direct: Option<Int> = Option::Some(42)
+let thunk = &Option<Int>::Some(_)
+let via_thunk: Option<Int> = thunk(42)
+"#;
+    let program = telos_core::modules::compile::ProgramCompiler::compile_entry_selection(
+        telos_core::modules::compile::EntrySelection::Inline(script.into()),
+    )
+    .expect("script must compile");
+    vm.run_compiled(&program).expect("script must execute");
+
+    let entry_id = program.initialization_order.last().expect("entry module");
+    let module = vm.module_registry.get(entry_id).unwrap().object;
+    let direct = vm.heap.module(module).get(vm.interner.intern("direct")).expect("direct");
+    let via_thunk = vm.heap.module(module).get(vm.interner.intern("via_thunk")).expect("via_thunk");
+
+    let spec_direct = vm.runtime_sum_specialization_of(direct).expect("spec direct");
+    let spec_thunk = vm.runtime_sum_specialization_of(via_thunk).expect("spec thunk");
+
+    assert_eq!(spec_direct, spec_thunk, "direct and family/thunk construction must produce identical RuntimeSumSpecializationId");
 }

@@ -17,7 +17,7 @@ fn global(vm: &VM, module: ObjRef, name: &str) -> Value {
 #[test]
 fn buffer_is_bounded_typed_mutable_and_gc_traced() {
     let source = r#"
-let buffer = Buffer<Int>.new(2)
+let buffer = Buffer<Int>(2)
 let initialSize = buffer.size
 let initialCapacity = buffer.capacity
 let firstPush = buffer.push(11)
@@ -32,7 +32,7 @@ let first = buffer.at(0)
 let setResult = buffer.set(-1, 44)
 let last = buffer.at(-1)
 let sizeAfterSet = buffer.size
-let empty = Buffer<Int>.new(0)
+let empty = Buffer<Int>(0)
 let emptyPush = empty.push(1)
 let emptyPushFailed = emptyPush.isErr
 "#;

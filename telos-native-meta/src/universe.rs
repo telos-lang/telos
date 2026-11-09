@@ -13,7 +13,11 @@ pub struct UniverseClassRelationSpec {
 /// Stable VM-free enumeration of every canonical built-in class.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 pub enum UniverseKey {
+    Any,
     Object,
+    Value,
+    Data,
+    SumData,
     Behavior,
     Class,
     Metaclass,
@@ -46,7 +50,6 @@ pub enum UniverseKey {
     None,
     EmptyRecord,
 
-    Collection,
     List,
     Array,
     Vector,
@@ -112,8 +115,24 @@ pub enum UniverseKey {
 /// Source-only helper classes are intentionally absent.
 pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     UniverseClassRelationSpec {
-        class: UniverseKey::Object,
+        class: UniverseKey::Any,
         superclass: None,
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::Object,
+        superclass: Some(UniverseKey::Any),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::Value,
+        superclass: Some(UniverseKey::Any),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::Data,
+        superclass: Some(UniverseKey::Value),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::SumData,
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Behavior,
@@ -129,7 +148,7 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Number,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Int,
@@ -141,19 +160,19 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::String,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Char,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Nil,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Bool,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::SumData),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::True,
@@ -165,7 +184,7 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Symbol,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Selector,
@@ -177,15 +196,15 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Option,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::SumData),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Result,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::SumData),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Ordering,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::SumData),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Some,
@@ -224,76 +243,72 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
         superclass: Some(UniverseKey::Function),
     },
     UniverseClassRelationSpec {
-        class: UniverseKey::Collection,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
         class: UniverseKey::List,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Array,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Vector,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Slice,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Buffer,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Map,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Set,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::MutableBag,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::IndexedDict,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::OrderedSet,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Bag,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Bijection,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Tuple,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Pack,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Record,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Range,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Bytes,
-        superclass: Some(UniverseKey::Collection),
+        superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Module,
@@ -406,7 +421,11 @@ impl UniverseKey {
     /// support class. The path is semantic identity, not a leaf-name lookup.
     pub const fn source_path(&self) -> &'static [&'static str] {
         match self {
+            Self::Any => &["typing", "types"],
             Self::Object => &["object", "object"],
+            Self::Value => &["object", "value"],
+            Self::Data => &["object", "data"],
+            Self::SumData => &["object", "sum_data"],
             Self::Behavior => &["object", "behavior"],
             Self::Class => &["object", "class"],
             Self::Metaclass => &["object", "metaclass"],
@@ -426,7 +445,6 @@ impl UniverseKey {
             Self::Option | Self::Some | Self::None => &["option"],
             Self::Result => &["result"],
             Self::Ordering => &["object", "ordering"],
-            Self::Collection => &["collections", "collection"],
             Self::List => &["collections", "list"],
             Self::Array => &["collections", "array"],
             Self::Vector => &["collections", "vector"],
@@ -475,7 +493,11 @@ impl UniverseKey {
 
     pub const fn name(&self) -> &'static str {
         match self {
+            Self::Any => "Any",
             Self::Object => "Object",
+            Self::Value => "Value",
+            Self::Data => "Data",
+            Self::SumData => "SumData",
             Self::Behavior => "Behavior",
             Self::Class => "Class",
             Self::Metaclass => "Metaclass",
@@ -503,7 +525,6 @@ impl UniverseKey {
             Self::Ordering => "Ordering",
             Self::Some => "Some",
             Self::None => "None",
-            Self::Collection => "Collection",
             Self::List => "List",
             Self::Array => "Array",
             Self::Vector => "Vector",
@@ -558,7 +579,11 @@ impl UniverseKey {
 
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
+            "Any" => Some(Self::Any),
             "Object" => Some(Self::Object),
+            "Value" => Some(Self::Value),
+            "Data" => Some(Self::Data),
+            "SumData" => Some(Self::SumData),
             "Behavior" => Some(Self::Behavior),
             "Class" => Some(Self::Class),
             "Metaclass" => Some(Self::Metaclass),
@@ -586,7 +611,6 @@ impl UniverseKey {
             "Ordering" => Some(Self::Ordering),
             "Some" => Some(Self::Some),
             "None" => Some(Self::None),
-            "Collection" => Some(Self::Collection),
             "List" => Some(Self::List),
             "Array" => Some(Self::Array),
             "Vector" => Some(Self::Vector),
@@ -663,8 +687,36 @@ pub struct UniverseBindingSpec {
 /// Canonical catalog of built-in universe bindings.
 pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
     UniverseBindingSpec {
+        key: UniverseKey::Any,
+        name: "Any",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: true,
+    },
+    UniverseBindingSpec {
         key: UniverseKey::Object,
         name: "Object",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: true,
+    },
+    UniverseBindingSpec {
+        key: UniverseKey::Value,
+        name: "Value",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: true,
+    },
+    UniverseBindingSpec {
+        key: UniverseKey::Data,
+        name: "Data",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: true,
+    },
+    UniverseBindingSpec {
+        key: UniverseKey::SumData,
+        name: "SumData",
         kind: UniverseBindingKind::Class,
         exported: true,
         prelude: true,
@@ -729,7 +781,7 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         key: UniverseKey::Nil,
         name: "Nil",
         kind: UniverseBindingKind::Class,
-        exported: true,
+        exported: false,
         prelude: false,
     },
     UniverseBindingSpec {
@@ -742,15 +794,15 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
     UniverseBindingSpec {
         key: UniverseKey::True,
         name: "True",
-        kind: UniverseBindingKind::Class,
-        exported: true,
+        kind: UniverseBindingKind::RuntimeSupportClass,
+        exported: false,
         prelude: false,
     },
     UniverseBindingSpec {
         key: UniverseKey::False,
         name: "False",
-        kind: UniverseBindingKind::Class,
-        exported: true,
+        kind: UniverseBindingKind::RuntimeSupportClass,
+        exported: false,
         prelude: false,
     },
     UniverseBindingSpec {
@@ -857,13 +909,6 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         kind: UniverseBindingKind::RuntimeSupportClass,
         exported: false,
         prelude: false,
-    },
-    UniverseBindingSpec {
-        key: UniverseKey::Collection,
-        name: "Collection",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: true,
     },
     UniverseBindingSpec {
         key: UniverseKey::List,
@@ -1335,12 +1380,86 @@ mod collection_tests {
                 .iter()
                 .find(|relation| relation.class == key)
                 .expect("canonical class relation");
-            assert_eq!(relation.superclass, Some(UniverseKey::Collection));
+            assert_eq!(relation.superclass, Some(UniverseKey::Object));
 
             let form = UNIVERSE_TYPE_FORMS.iter().find(|form| form.owner == key).expect("canonical generic type form");
             assert_eq!(form.parameters.len(), 1);
             assert_eq!(form.parameters[0].name, "T");
             assert_eq!(form.parameters[0].kind, KindSpec::Type);
         }
+    }
+
+    #[test]
+    fn b2_product_sum_placement_and_collection_elimination() {
+        assert_eq!(UniverseKey::from_name("Collection"), None);
+        assert!(!UNIVERSE_BINDINGS.iter().any(|b| b.name == "Collection"));
+        assert!(!UNIVERSE_CLASS_RELATIONS.iter().any(|r| r.class.name() == "Collection"));
+
+        for (key, name, expected_super) in [
+            (UniverseKey::Tuple, "Tuple", Some(UniverseKey::Data)),
+            (UniverseKey::Pack, "Pack", Some(UniverseKey::Data)),
+            (UniverseKey::Record, "Record", Some(UniverseKey::Data)),
+            (UniverseKey::Option, "Option", Some(UniverseKey::SumData)),
+            (UniverseKey::Result, "Result", Some(UniverseKey::SumData)),
+            (UniverseKey::Ordering, "Ordering", Some(UniverseKey::SumData)),
+            (UniverseKey::Bool, "Bool", Some(UniverseKey::SumData)),
+            (UniverseKey::Range, "Range", Some(UniverseKey::Value)),
+            (UniverseKey::Vector, "Vector", Some(UniverseKey::Value)),
+            (UniverseKey::Bag, "Bag", Some(UniverseKey::Value)),
+            (UniverseKey::Bijection, "Bijection", Some(UniverseKey::Value)),
+            (UniverseKey::List, "List", Some(UniverseKey::Object)),
+            (UniverseKey::Array, "Array", Some(UniverseKey::Object)),
+            (UniverseKey::Slice, "Slice", Some(UniverseKey::Object)),
+            (UniverseKey::Buffer, "Buffer", Some(UniverseKey::Object)),
+            (UniverseKey::Map, "Map", Some(UniverseKey::Object)),
+            (UniverseKey::Set, "Set", Some(UniverseKey::Object)),
+            (UniverseKey::MutableBag, "MutableBag", Some(UniverseKey::Object)),
+            (UniverseKey::IndexedDict, "IndexedDict", Some(UniverseKey::Object)),
+            (UniverseKey::OrderedSet, "OrderedSet", Some(UniverseKey::Object)),
+            (UniverseKey::Bytes, "Bytes", Some(UniverseKey::Object)),
+        ] {
+            assert_eq!(key.name(), name);
+            assert_eq!(UniverseKey::from_name(name), Some(key));
+            let relation = UNIVERSE_CLASS_RELATIONS
+                .iter()
+                .find(|relation| relation.class == key)
+                .unwrap_or_else(|| panic!("canonical class relation for {name}"));
+            assert_eq!(relation.superclass, expected_super, "superclass for {name}");
+        }
+    }
+
+    #[test]
+    fn b2_root_topology_and_nil_privacy() {
+        for (key, name, expected_super) in [
+            (UniverseKey::Any, "Any", None),
+            (UniverseKey::Object, "Object", Some(UniverseKey::Any)),
+            (UniverseKey::Value, "Value", Some(UniverseKey::Any)),
+            (UniverseKey::Data, "Data", Some(UniverseKey::Value)),
+            (UniverseKey::SumData, "SumData", Some(UniverseKey::Data)),
+            (UniverseKey::Behavior, "Behavior", Some(UniverseKey::Object)),
+            (UniverseKey::Number, "Number", Some(UniverseKey::Value)),
+            (UniverseKey::Int, "Int", Some(UniverseKey::Number)),
+            (UniverseKey::Float, "Float", Some(UniverseKey::Number)),
+            (UniverseKey::String, "String", Some(UniverseKey::Value)),
+            (UniverseKey::Char, "Char", Some(UniverseKey::Value)),
+            (UniverseKey::Nil, "Nil", Some(UniverseKey::Value)),
+            (UniverseKey::Symbol, "Symbol", Some(UniverseKey::Value)),
+        ] {
+            assert_eq!(key.name(), name);
+            assert_eq!(UniverseKey::from_name(name), Some(key));
+            let relation = UNIVERSE_CLASS_RELATIONS
+                .iter()
+                .find(|relation| relation.class == key)
+                .unwrap_or_else(|| panic!("canonical class relation for {name}"));
+            assert_eq!(relation.superclass, expected_super, "superclass for {name}");
+        }
+
+        let nil_binding = UNIVERSE_BINDINGS
+            .iter()
+            .find(|b| b.key == UniverseKey::Nil)
+            .expect("canonical Nil binding");
+        assert_eq!(nil_binding.name, "Nil");
+        assert!(!nil_binding.exported, "Nil must not be exported");
+        assert!(!nil_binding.prelude, "Nil must not be in the prelude");
     }
 }

@@ -640,7 +640,7 @@ pub fn install(vm: &mut VM) {
     primitive_static!(vm, typing, "contextFor", crate::method::SignatureKind::Method(1), typing_context_for);
 
     let context = vm.universe.typing_classes.get("TypingContext").expect("TypingContext");
-    primitive_static!(vm, context, "new", crate::method::SignatureKind::Method(0), typing_context_new);
+    primitive_static!(vm, context, "call", crate::method::SignatureKind::Method(0), typing_context_new);
     primitive!(vm, context, "profile", crate::method::SignatureKind::Getter, typing_context_profile);
     primitive!(vm, context, "capabilities", crate::method::SignatureKind::Getter, typing_context_capabilities);
     primitive!(vm, context, "restrictTo", crate::method::SignatureKind::Method(1), typing_context_restrict);
@@ -2927,14 +2927,14 @@ fn typing_context_construct(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
         .tuple_view(tuple_id)
         .ok_or_else(|| RuntimeError::Internal("Tuple descriptor is unavailable".to_string()))?
         .values();
-    let new_selector = vm.get_or_intern(match ctor_args.len() {
-        0 => "new()",
-        1 => "new(_)",
-        2 => "new(_,_)",
-        _ => "new()",
+    let call_selector = vm.get_or_intern(match ctor_args.len() {
+        0 => "call()",
+        1 => "call(_)",
+        2 => "call(_,_)",
+        _ => "call()",
     });
 
-    let result = vm.send_dynamic(Value::obj(class_id), new_selector, &ctor_args)?;
+    let result = vm.send_dynamic(Value::obj(class_id), call_selector, &ctor_args)?;
     alloc_variant(vm, "TypingKnown", Some(result))
 }
 

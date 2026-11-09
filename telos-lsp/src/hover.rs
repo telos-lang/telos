@@ -38,17 +38,19 @@ use telos_semantic::identity::DeclarationId;
 /// only by convention, not by reserved-word status: they lex as
 /// [`Token::Identifier`], not a dedicated `Token` variant
 /// (error-handling.md §4, iteration.md, object-model.md's Option/Result
-/// eliminator).
+/// eliminator). Existential `any` is handled separately because its hover
+/// depends on the following same-line trait identifier.
 const CONTEXTUAL_WORDS: &[&str] = &["on", "catch", "ensure", "match"];
 
-/// One-line blurbs for every keyword [`Token`] variant, plus
-/// [`CONTEXTUAL_WORDS`], keyed by their exact surface spelling.
+/// One-line blurbs for every keyword [`Token`] variant and contextual marker,
+/// keyed by their exact surface spelling. Existential `any` is looked up only
+/// when [`crate::contextual::contextual_any_ranges`] recognizes its syntax.
 ///
 /// Entries already present in `tools/telos-vscode/src/hover.ts`'s `keywordDocs`
 /// (`class`, `extends`, `super`, `self`, `static`, `try`, `catch`, `on`,
 /// `ensure`, `throw`, `break`, `continue`, `match`, `return`, `while`, `for`,
 /// `var`) are ported **verbatim** — that file is the source of truth for
-/// this prose. The remaining keyword variants (`let`, `fn`, `true`, `false`,
+/// this prose. The remaining keyword variants (`let`, `fn`, `final`, `true`, `false`,
 /// `if`, `else`, `import`, `in`, `as`, `is`, `and`, `or`, `not`, `construct`)
 /// have no `hover.ts` entry and are authored here, grounded in
 /// `docs/spec/v0.2/lexical-structure.md`, `control-flow.md`, `classes.md`,
@@ -180,6 +182,14 @@ const KEYWORD_DOCS: &[(&str, &str)] = &[
     ("module", "Restricts a member to its exact declaring module."),
     ("package", "Restricts a member to declarations in its exact owning package."),
     ("internal", "Restricts a member to declarations in its exact owning project."),
+    (
+        "final",
+        "Marks a class or trait member as non-overridable. It applies to methods, getters, setters, and index accessors.",
+    ),
+    (
+        "any",
+        "Introduces a dispatchable existential trait type in a type position, for example `any Error`. Outside that form, `any` remains an ordinary identifier.",
+    ),
 ];
 
 /// Maps a keyword [`Token`] variant to its exact surface spelling, or `None`
@@ -221,6 +231,7 @@ fn keyword_spelling(token: &Token) -> Option<&'static str> {
         Token::Internal => Some("internal"),
         Token::Throw => Some("throw"),
         Token::Try => Some("try"),
+        Token::Final => Some("final"),
         Token::Identifier(name) => CONTEXTUAL_WORDS.iter().find(|word| **word == name.as_str()).copied(),
         _ => None,
     }
@@ -245,6 +256,7 @@ pub fn keyword_blurb(word: &str) -> Option<&'static str> {
 /// contextual word (e.g. an ordinary identifier, a literal, or punctuation).
 pub fn keyword_at_offset(text: &str, offset: usize) -> Option<(&'static str, std::ops::Range<usize>)> {
     let contextual_mut = crate::contextual::contextual_mut_ranges(text);
+    let contextual_any = crate::contextual::contextual_any_ranges(text);
     for item in Lexer::new(text) {
         let Ok((start, token, end)) = item else {
             continue;
@@ -253,10 +265,33 @@ pub fn keyword_at_offset(text: &str, offset: usize) -> Option<(&'static str, std
             if contextual_mut.contains(&(start, end)) {
                 return Some(("mut", start..end));
             }
+            if contextual_any.contains(&(start, end)) {
+                return Some(("any", start..end));
+            }
             return keyword_spelling(&token).map(|spelling| (spelling, start..end));
         }
     }
     None
+}
+
+#[cfg(test)]
+mod contextual_keyword_tests {
+    use super::{keyword_at_offset, keyword_blurb};
+
+    #[test]
+    fn final_and_existential_any_have_contextual_hover_docs() {
+        let text = "final run -> Int\nlet value: any Error\nlet any = 1";
+        let final_start = text.find("final").expect("final keyword");
+        assert_eq!(keyword_at_offset(text, final_start), Some(("final", final_start..final_start + 5)));
+        assert!(keyword_blurb("final").is_some());
+
+        let any_start = text.find("any Error").expect("existential prefix");
+        assert_eq!(keyword_at_offset(text, any_start), Some(("any", any_start..any_start + 3)));
+        assert!(keyword_blurb("any").is_some());
+
+        let identifier_start = text.rfind("any").expect("ordinary identifier");
+        assert_eq!(keyword_at_offset(text, identifier_start), None);
+    }
 }
 
 /// Returns the ordinary identifier token containing `offset`.

@@ -14,7 +14,8 @@ use telos_compiler_artifact::executable::prototype::{
     UpvalueCaptureV1,
 };
 use telos_compiler_artifact::executable::semantic::{
-    PortableCallEnvironmentV1, PortableConformanceSlotV1, PortableSemanticPoolV1, PortableTraitInvocationV1, PortableTraitRequirementSlotV1,
+    PortableCallEnvironmentV1, PortableConformanceSlotV1, PortableExistentialAlternativeV1, PortableExistentialEvidenceRecipeV1, PortableExistentialPackSpecV1,
+    PortableExistentialViewRecipeV1, PortableExistentialViewSlotV1, PortableSemanticPoolV1, PortableTraitInvocationV1, PortableTraitRequirementSlotV1,
     PortableTraitRequirementV1, PortableTraitSelectionTargetV1,
 };
 use telos_compiler_artifact::executable::staging::StagedExecutableSectionV1;
@@ -73,6 +74,8 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         family_candidate_sets: Vec::new(),
         trait_invocations: Vec::new(),
         trait_requirement_invocations: Vec::new(),
+        existential_requirement_invocations: Vec::new(),
+        existential_packs: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
         provenance: None,
     }
@@ -429,6 +432,8 @@ fn staged_executable_section_is_optional_until_validation_authorizes_it() {
 fn schema_two_round_trips_foreign_detached_method_references_and_schema_one_remains_readable() {
     let callable = dependency_callable();
     let mut current = image();
+    current.compatibility.executable_schema = telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V2;
+    current.compatibility.portable_bytecode_abi = telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V2;
     current.constants.push(ConstantRecipeV1::DetachedMethodRef { callable: callable.clone() });
     let bytes = current.encode().expect("encode schema two image");
     assert_eq!(
@@ -458,6 +463,7 @@ fn schema_two_round_trips_foreign_detached_method_references_and_schema_one_rema
 
     let mut legacy = image();
     legacy.compatibility.executable_schema = telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V1;
+    legacy.compatibility.portable_bytecode_abi = telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V2;
     let legacy_bytes = legacy.encode().expect("encode legacy schema one image");
     let mut legacy_budget = AllocationBudget::new(64 * 1024);
     let legacy_decoded = ExecutableImageV1::decode(
@@ -570,6 +576,76 @@ fn conformance_witness_must_name_an_admitted_conformance_owner() {
     assert!(
         not_conformance.to_string().contains("is not a conformance of the admitted world"),
         "{not_conformance}"
+    );
+}
+
+#[test]
+fn existential_pack_witness_must_name_an_admitted_conformance_owner() {
+    let witness_owner = conformance_owner(7);
+    let mut witnessed = image();
+    witnessed.semantic_pools[0].existential_packs.push(PortableExistentialPackSpecV1 {
+        target_trait_ref: StableDeclarationRef {
+            module: module_ref(),
+            path: Box::new(["Readable".into()]),
+        },
+        alternatives: vec![PortableExistentialAlternativeV1 {
+            discriminator: None,
+            evidence: PortableExistentialEvidenceRecipeV1 {
+                views: vec![PortableExistentialViewRecipeV1 {
+                    trait_ref: StableDeclarationRef {
+                        module: module_ref(),
+                        path: Box::new(["Readable".into()]),
+                    },
+                    slots: vec![PortableExistentialViewSlotV1 {
+                        slot: 0,
+                        recipe: PortableConformanceSlotV1::Selection {
+                            callable: StableCallableRef {
+                                owner: StableCallableOwnerRef::Conformance(witness_owner.clone()),
+                                side: StableDispatchSide::Instance,
+                                selector: "read".into(),
+                            },
+                            selector: SelectorPatternV1 {
+                                base: SelectorBaseV1::Named { name: "read".into() },
+                                kind: SelectorKindPatternV1::AnyNamed,
+                                prefix: Vec::new(),
+                                suffix: Vec::new(),
+                                has_gap: false,
+                            },
+                            nested: Vec::new(),
+                        },
+                    }],
+                }],
+            },
+        }],
+    });
+    witnessed.compatibility =
+        ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).expect("schema 3 compatibility header is valid");
+    witnessed
+        .validate_structure(&ExecutableImageLimitsV1::default())
+        .expect("existential pack row has valid structure");
+
+    witnessed
+        .validate_conformance_owners_over(&BTreeSet::from([witness_owner]))
+        .expect("admitted conformance owner resolves the existential pack witness");
+    let absent = witnessed.validate_conformance_owners_over(&BTreeSet::new()).unwrap_err();
+    assert!(absent.to_string().contains("is not a conformance of the admitted world"), "{absent}");
+    let not_conformance = witnessed.validate_conformance_owners_over(&BTreeSet::from([conformance_owner(3)])).unwrap_err();
+    assert!(
+        not_conformance.to_string().contains("is not a conformance of the admitted world"),
+        "{not_conformance}"
+    );
+
+    let bytes = witnessed.encode().expect("schema 3 encodes existential recipes");
+    let mut budget = AllocationBudget::new(64 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget)
+        .expect("schema 3 decodes existential recipes");
+    assert_eq!(decoded.semantic_pools[0].existential_packs, witnessed.semantic_pools[0].existential_packs);
+
+    witnessed.compatibility.executable_schema = telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V2;
+    witnessed.compatibility.portable_bytecode_abi = telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V2;
+    assert!(
+        witnessed.validate_structure(&ExecutableImageLimitsV1::default()).is_err(),
+        "existential recipes cannot be emitted under the older schema"
     );
 }
 

@@ -29,8 +29,8 @@ class A {
   }
 }
 
-let b = B.new(10)
-let a = A.new(b)
+let b = B(10)
+let a = A(b)
 
 a.poke(3)
 System.print(b.val)

@@ -39,6 +39,8 @@ pub enum LoweringSiteKind {
     ConditionalInvoke,
     TraitInvoke,
     TraitRequirementInvoke,
+    ExistentialRequirementInvoke,
+    ExistentialPack,
     IfLetPattern,
     WhileLetPattern,
     ForLanePattern,
@@ -156,12 +158,14 @@ pub enum RuntimeTypeFormValueSpec {
 pub enum ExecutableFamilyTarget {
     Singleton {
         variant: VariantId,
+        construction: Option<Arc<VariantConstructionLoweringSpec>>,
     },
     Behavioral {
         target: ExecutableInvocationTarget,
     },
     VariantConstructor {
         variant: VariantId,
+        construction: Option<Arc<VariantConstructionLoweringSpec>>,
     },
     DataConstructor {
         constructor: DataConstructorId,
@@ -210,13 +214,29 @@ pub struct ExecutableConditionalFamilyEntry {
     pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
 }
 
+/// Variant construction lowering specification.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VariantConstructionLoweringSpec {
+    pub variant: VariantId,
+    pub arity: u8,
+    pub exact_type: Option<Arc<telos_type_meta::SemanticMetadataBundle>>,
+    pub type_recipe: RuntimeTypeRecipe,
+}
+
 /// Lowering specification for an associated expression site.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AssociatedLoweringSpec {
     /// Canonical singleton variant load (immediate value).
-    SingletonLoad { variant: VariantId },
+    SingletonLoad {
+        variant: VariantId,
+        construction: Option<Arc<VariantConstructionLoweringSpec>>,
+    },
     /// Fresh constructor case allocation.
-    ConstructVariant { variant: VariantId, arity: u8 },
+    ConstructVariant {
+        variant: VariantId,
+        arity: u8,
+        construction: Option<Arc<VariantConstructionLoweringSpec>>,
+    },
     /// Data object construction.
     ConstructData {
         constructor: DataConstructorId,
@@ -233,7 +253,11 @@ pub enum AssociatedLoweringSpec {
     /// Exact behavioral member reification as BoundMethod.
     MakeResolvedBoundMethod { target: ExecutableInvocationTarget },
     /// Exact variant constructor reification as closure thunk.
-    MakeVariantConstructorThunk { variant: VariantId, operation: FamilyOperationShape },
+    MakeVariantConstructorThunk {
+        variant: VariantId,
+        operation: FamilyOperationShape,
+        construction: Option<Arc<VariantConstructionLoweringSpec>>,
+    },
     /// Exact data constructor reification as closure thunk.
     MakeDataConstructorThunk {
         constructor: DataConstructorId,
@@ -392,7 +416,11 @@ pub enum CallableReferenceLoweringSpec {
     /// Exact associated behavioral member reification as a bound method.
     MakeResolvedBoundMethod { target: ExecutableInvocationTarget },
     /// Exact associated variant constructor reification as a closure thunk.
-    MakeVariantConstructorThunk { variant: VariantId, operation: FamilyOperationShape },
+    MakeVariantConstructorThunk {
+        variant: VariantId,
+        operation: FamilyOperationShape,
+        construction: Option<Arc<VariantConstructionLoweringSpec>>,
+    },
     /// Exact associated data constructor reification as a closure thunk.
     MakeDataConstructorThunk {
         constructor: DataConstructorId,
@@ -615,6 +643,68 @@ pub struct TraitRequirementInvocationSpec {
     pub requirement_slot: u16,
 }
 
+/// Trait requirement invocation through an existential receiver (`any Tr`).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExistentialRequirementInvocationSpec {
+    pub trait_ref: telos_semantic::traits::TraitRef,
+    pub requirement: telos_semantic::traits::TraitRequirementId,
+    pub view_hint: u16,
+    pub slot: u16,
+    pub erases_self_result: bool,
+}
+
+/// Runtime discriminator for union-member selection during existential pack.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimeDiscriminator {
+    Class(telos_type_meta::StableDeclarationRef),
+    Any,
+}
+
+impl RuntimeDiscriminator {
+    pub fn matches(&self, vm: &crate::vm::VM, value: crate::value::Value) -> bool {
+        match self {
+            Self::Class(decl) => {
+                let Some(class_id) = vm.typing_registry.resolve_nominal(decl) else {
+                    return false;
+                };
+                crate::typing::membership::value_in_class_ancestry(vm, value, class_id)
+            }
+            Self::Any => true,
+        }
+    }
+}
+
+/// Executable view recipe for one trait application within an existential bundle.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExistentialViewRecipe {
+    pub trait_ref: telos_semantic::traits::TraitRef,
+    pub slots: Box<[Option<crate::typing::RuntimeConformanceSlotRecipe>]>,
+}
+
+/// Executable evidence recipe for constructing a `RuntimeExistentialEvidence` bundle.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExistentialEvidenceRecipe {
+    pub views: Box<[ExistentialViewRecipe]>,
+}
+
+/// Lowered recipe for packing a value into an existential type carrier.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ExistentialPackRecipe {
+    Exact(ExistentialEvidenceRecipe),
+    Assumed(ExistentialEvidenceRecipe),
+    Derived(ExistentialEvidenceRecipe),
+    Union {
+        alternatives: Box<[(RuntimeDiscriminator, ExistentialEvidenceRecipe)]>,
+    },
+}
+
+/// Complete spec for an existential pack operation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ExistentialPackSpec {
+    pub target_trait_ref: telos_semantic::traits::TraitRef,
+    pub recipe: ExistentialPackRecipe,
+}
+
 /// One executable requirement used by the canonical `for` lowering.
 /// Exact/derived evidence is lowered through the selected-trait path; an
 /// assumed generic obligation is lowered through the active conformance slot.
@@ -721,6 +811,8 @@ pub struct ModuleLoweringSemantics {
     pub conditional_invocations: BTreeMap<LoweringSite, ConditionalInvocationSpec>,
     pub trait_invocations: BTreeMap<LoweringSite, TraitInvocationSpec>,
     pub trait_requirement_invocations: BTreeMap<LoweringSite, TraitRequirementInvocationSpec>,
+    pub existential_requirement_invocations: BTreeMap<LoweringSite, ExistentialRequirementInvocationSpec>,
+    pub existential_packs: BTreeMap<SourceRange, ExistentialPackSpec>,
     pub for_iteration_lanes: BTreeMap<SourceRange, ForIterationLoweringSpec>,
     pub positional_expansions: BTreeMap<SourceRange, PositionalExpansionLoweringSpec>,
     pub known_invalid_positional_expansions: BTreeMap<SourceRange, TypeId>,
@@ -847,6 +939,8 @@ impl ModuleLoweringSemantics {
             conditional_invocations: BTreeMap::new(),
             trait_invocations: BTreeMap::new(),
             trait_requirement_invocations: BTreeMap::new(),
+            existential_requirement_invocations: BTreeMap::new(),
+            existential_packs: BTreeMap::new(),
             for_iteration_lanes: BTreeMap::new(),
             positional_expansions: BTreeMap::new(),
             known_invalid_positional_expansions: BTreeMap::new(),
@@ -985,6 +1079,43 @@ fn contains_exact_case_in_row(store: &telos_semantic::types::TypeStore, row_id: 
                 contains_exact_case(store, key_type) || contains_exact_case(store, value_type)
             }
         }
+}
+
+fn build_variant_construction_spec(
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    variant: &VariantId,
+    result_type: TypeId,
+    arity: u8,
+    portable_runtime_type: Option<RuntimeTypeRef>,
+) -> Result<Arc<VariantConstructionLoweringSpec>, ProjectionError> {
+    let exporter =
+        telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
+            .with_project_universe(projects)
+            .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_associated_static_domains(snapshot.associated_static_domains.as_ref());
+    let metadata = exporter
+        .build_bundle(&[(&variant.owner.module, "variant", result_type)])
+        .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+    let runtime_root = metadata
+        .runtime_roots
+        .first()
+        .ok_or_else(|| ProjectionError::DataTypeMetadata("missing runtime sum type root".to_string()))?;
+    let runtime_type = portable_runtime_type.unwrap_or(RuntimeTypeRef::Base {
+        pool: crate::typing::MetadataPoolId(u32::MAX),
+        node: runtime_root.form,
+    });
+    let type_recipe = if telos_semantic::checker::associated::contains_any_type_parameter(&snapshot.store, result_type) {
+        RuntimeTypeRecipe::Template(runtime_type)
+    } else {
+        RuntimeTypeRecipe::Closed(runtime_type)
+    };
+    Ok(Arc::new(VariantConstructionLoweringSpec {
+        variant: variant.clone(),
+        arity,
+        exact_type: Some(Arc::new(metadata)),
+        type_recipe,
+    }))
 }
 
 fn build_data_construction_spec(
@@ -1349,6 +1480,8 @@ pub(crate) fn project_module_lowering_with_source(
         }
         let representation = if core_ids.is_option(owner) {
             crate::adt::RuntimeAdtRepresentation::NativeOption
+        } else if core_ids.is_bool(owner) {
+            crate::adt::RuntimeAdtRepresentation::NativeBool
         } else {
             crate::adt::RuntimeAdtRepresentation::General
         };
@@ -1480,6 +1613,8 @@ pub(crate) fn project_module_lowering_with_source(
     let mut conditional_invocations = BTreeMap::new();
     let mut trait_invocations = BTreeMap::new();
     let mut trait_requirement_invocations = BTreeMap::new();
+    let mut existential_requirement_invocations = BTreeMap::new();
+    let mut existential_packs = BTreeMap::new();
     let mut contextual_realizations = BTreeMap::new();
     let mut for_iteration_lanes = BTreeMap::new();
     let mut positional_expansions = BTreeMap::new();
@@ -1796,7 +1931,52 @@ pub(crate) fn project_module_lowering_with_source(
                     );
                 }
                 Some(telos_semantic::trait_dispatch::TraitDispatchSite::Existential(selection)) => {
-                    return Err(ProjectionError::ExistentialDispatchUnsupported(selection.requirement.clone()));
+                    let surface = snapshot
+                        .trait_surfaces
+                        .get(&selection.trait_ref.declaration)
+                        .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing trait surface for target trait {:?}", selection.trait_ref.declaration)))?;
+                    let (view_hint, target_trait_ref) = if selection.requirement.owner == selection.trait_ref.declaration {
+                        (0u16, selection.trait_ref.clone())
+                    } else {
+                        let supertrait_match = surface
+                            .transitive_supertraits
+                            .iter()
+                            .enumerate()
+                            .find(|(_, st)| st.declaration == selection.requirement.owner);
+                        if let Some((idx, st)) = supertrait_match {
+                            let substituted_st = substitute_supertrait_ref(surface, &selection.trait_ref.arguments, st, &snapshot.store);
+                            ((idx + 1) as u16, substituted_st)
+                        } else {
+                            (0u16, selection.trait_ref.clone())
+                        }
+                    };
+                    let req_surface = snapshot
+                        .trait_surfaces
+                        .get(&selection.requirement.owner)
+                        .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing trait surface for requirement owner {:?}", selection.requirement.owner)))?;
+                    let slot = req_surface
+                        .requirement_slot(&selection.requirement)
+                        .map(|s| s as u16)
+                        .or_else(|| requirement_slots.get(&selection.requirement).copied())
+                        .ok_or_else(|| ProjectionError::MissingTraitRequirementSlot(selection.requirement.clone()))?;
+                    let erases_self_result = selection
+                        .signature
+                        .declared_return
+                        .canonical_type()
+                        .map_or(false, |ret_ty| {
+                            matches!(snapshot.store.get(ret_ty), TypeData::Existential { .. })
+                        });
+                    let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ExistentialRequirementInvoke);
+                    existential_requirement_invocations.insert(
+                        site,
+                        ExistentialRequirementInvocationSpec {
+                            trait_ref: target_trait_ref,
+                            requirement: selection.requirement.clone(),
+                            view_hint,
+                            slot,
+                            erases_self_result,
+                        },
+                    );
                 }
                 None => {}
             }
@@ -1877,6 +2057,13 @@ pub(crate) fn project_module_lowering_with_source(
                 );
             }
         }
+
+        for (range, coercion) in analysis.existential_coercions.iter() {
+            if coercion.kind == telos_semantic::checker::existential_coercion::ExistentialCoercionKind::Pack {
+                let spec = project_existential_pack(coercion, callable_id, &generic_evidence, snapshot)?;
+                existential_packs.insert(*range, spec);
+            }
+        }
     }
 
     let anonymous_products = source_program
@@ -1946,6 +2133,8 @@ pub(crate) fn project_module_lowering_with_source(
         conditional_invocations,
         trait_invocations,
         trait_requirement_invocations,
+        existential_requirement_invocations,
+        existential_packs,
         for_iteration_lanes,
         positional_expansions,
         known_invalid_positional_expansions,
@@ -1974,6 +2163,190 @@ fn project_type_test(test: &telos_semantic::checker::type_test::TypeTestAnalysis
         negated: test.negated,
         operation,
     }
+}
+
+fn project_existential_evidence_for_subject(
+    subj_ty: TypeId,
+    all_views: &[telos_semantic::traits::TraitRef],
+    caller_callable: &CallableId,
+    caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    snapshot: &SemanticSnapshot,
+) -> Result<ExistentialEvidenceRecipe, ProjectionError> {
+    let mut views = Vec::with_capacity(all_views.len());
+    for view_trait_ref in all_views {
+        let view_surface = snapshot
+            .trait_surfaces
+            .get(&view_trait_ref.declaration)
+            .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing trait surface for {:?}", view_trait_ref.declaration)))?;
+        let max_slot = view_surface.requirement_layout.ordered_requirements().len();
+        let mut slots: Vec<Option<crate::typing::RuntimeConformanceSlotRecipe>> = vec![None; max_slot];
+
+        if let Some(evidence) = snapshot.conformance_evidence_for(subj_ty, view_trait_ref) {
+            for (req_id, selection) in evidence.requirements.iter() {
+                let callable = match selection {
+                    telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                    | telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }
+                    | telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => callable.clone(),
+                    telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { candidate, .. } => candidate.callable.clone(),
+                    telos_semantic::impls::RequirementSelectionTemplate::DataComponent { .. } => continue,
+                };
+                let selector = req_id.selector.clone();
+                let nested_slots = match selection {
+                    telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable } => {
+                        let layout = trait_default_body_evidence_layout(callable, snapshot)?;
+                        let callee_generic_evidence_len = layout.len() as u16;
+                        let self_term = telos_semantic::types::parameter::TypeTerm::SelfType(telos_semantic::types::parameter::SelfTypeTerm {
+                            owner: view_trait_ref.declaration.clone(),
+                            side: telos_semantic::identity::DispatchSide::Instance,
+                            role: telos_semantic::types::parameter::SelfRole::InstanceType,
+                        });
+                        let self_conformance = telos_semantic::generic_evidence::GenericConformanceKey::new(self_term, view_trait_ref.clone());
+
+                        let mut default_nested = Vec::new();
+                        for (nested_req_id, nested_sel) in evidence.requirements.iter() {
+                            let nested_callable = match nested_sel {
+                                telos_semantic::impls::RequirementSelectionTemplate::ConformanceCallable { callable }
+                                | telos_semantic::impls::RequirementSelectionTemplate::TraitDefault { callable }
+                                | telos_semantic::impls::RequirementSelectionTemplate::InherentCallable { callable, .. } => callable.clone(),
+                                telos_semantic::impls::RequirementSelectionTemplate::ConditionalInherent { candidate, .. } => candidate.callable.clone(),
+                                telos_semantic::impls::RequirementSelectionTemplate::DataComponent { .. } => continue,
+                            };
+                            let nested_recipe = crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                                callable: nested_callable,
+                                selector: nested_req_id.selector.clone(),
+                                nested_slots: Box::new([]),
+                            };
+                            if let Some(raw_slot) = view_surface.requirement_slot(nested_req_id) {
+                                default_nested.push((callee_generic_evidence_len + raw_slot as u16, nested_recipe.clone()));
+                            }
+                            let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(self_conformance.clone(), nested_req_id.clone());
+                            if let Some(layout_slot) = layout.slot_for(&slot_key) {
+                                default_nested.push((layout_slot, nested_recipe));
+                            }
+                        }
+                        default_nested.into_boxed_slice()
+                    }
+                    _ => Box::new([]),
+                };
+                if let Some(slot_idx) = view_surface.requirement_slot(req_id) {
+                    let idx = slot_idx as usize;
+                    if idx < slots.len() {
+                        slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::Selection {
+                            callable,
+                            selector,
+                            nested_slots,
+                        });
+                    }
+                }
+            }
+        } else {
+            for (req_id, _) in view_surface.members.iter() {
+                let slot_key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(
+                    telos_semantic::generic_evidence::GenericConformanceKey::new(
+                        telos_semantic::types::parameter::TypeTerm::Canonical(subj_ty),
+                        view_trait_ref.clone(),
+                    ),
+                    req_id.clone(),
+                );
+                if let Some(caller_slot) = caller_evidence_slot_for(caller_evidence, caller_callable, &slot_key, snapshot) {
+                    if let Some(slot_idx) = view_surface.requirement_slot(req_id) {
+                        let idx = slot_idx as usize;
+                        if idx < slots.len() {
+                            slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::Forwarded(caller_slot));
+                        }
+                    }
+                }
+            }
+        }
+
+        views.push(ExistentialViewRecipe {
+            trait_ref: view_trait_ref.clone(),
+            slots: slots.into_boxed_slice(),
+        });
+    }
+    Ok(ExistentialEvidenceRecipe {
+        views: views.into_boxed_slice(),
+    })
+}
+
+fn substitute_supertrait_ref(
+    surface: &telos_semantic::traits::TraitSurface,
+    applied_args: &[TypeId],
+    supertrait_ref: &telos_semantic::traits::TraitRef,
+    store: &TypeStore,
+) -> telos_semantic::traits::TraitRef {
+    let Some(signature) = &surface.generic_signature else {
+        return supertrait_ref.clone();
+    };
+    if signature.parameters.is_empty() || applied_args.is_empty() {
+        return supertrait_ref.clone();
+    }
+    let mut subst = telos_semantic::types::substitution::TypeSubstitution::new();
+    for (&param, &arg) in signature.parameters.iter().zip(applied_args.iter()) {
+        subst.bind(param, arg);
+    }
+    let mut store = (*store).clone();
+    telos_semantic::generic_evidence::substitute_trait_ref(supertrait_ref, &subst, &mut store)
+}
+
+fn project_existential_pack(
+    coercion: &telos_semantic::checker::existential_coercion::ExistentialCoercionAnalysis,
+    caller_callable: &CallableId,
+    caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    snapshot: &SemanticSnapshot,
+) -> Result<ExistentialPackSpec, ProjectionError> {
+    let target_trait_ref = match snapshot.store.get(coercion.target_type) {
+        TypeData::Existential { trait_ref, .. } => trait_ref.clone(),
+        _ => {
+            return Err(ProjectionError::GenericEvidenceLayout(
+                "target type of existential pack is not an existential".into(),
+            ));
+        }
+    };
+    let target_surface = snapshot
+        .trait_surfaces
+        .get(&target_trait_ref.declaration)
+        .ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing trait surface for target trait {:?}", target_trait_ref.declaration)))?;
+
+    let mut all_views = Vec::with_capacity(1 + target_surface.transitive_supertraits.len());
+    all_views.push(target_trait_ref.clone());
+    for st in target_surface.transitive_supertraits.iter() {
+        all_views.push(substitute_supertrait_ref(target_surface, &target_trait_ref.arguments, st, &snapshot.store));
+    }
+
+    let recipe = match snapshot.store.get(coercion.subject_type) {
+        TypeData::Union(members) => {
+            let mut alternatives = Vec::with_capacity(members.len());
+            for &member_ty in members.iter() {
+                let nominal_decl = match snapshot.store.get(member_ty) {
+                    TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => Some(declaration.clone()),
+                    TypeData::Applied { origin, .. } => match snapshot.store.get(*origin) {
+                        TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => Some(declaration.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let discriminator = match nominal_decl {
+                    Some(decl) => RuntimeDiscriminator::Class(telos_semantic::metadata::stable_identity::to_stable_declaration(&decl)),
+                    None => RuntimeDiscriminator::Any,
+                };
+                let evidence = project_existential_evidence_for_subject(member_ty, &all_views, caller_callable, caller_evidence, snapshot)?;
+                alternatives.push((discriminator, evidence));
+            }
+            ExistentialPackRecipe::Union {
+                alternatives: alternatives.into_boxed_slice(),
+            }
+        }
+        _ => {
+            let evidence = project_existential_evidence_for_subject(coercion.subject_type, &all_views, caller_callable, caller_evidence, snapshot)?;
+            ExistentialPackRecipe::Exact(evidence)
+        }
+    };
+
+    Ok(ExistentialPackSpec {
+        target_trait_ref,
+        recipe,
+    })
 }
 
 pub(crate) fn project_static_constants(
@@ -3608,7 +3981,20 @@ fn project_associated_resolution(
     match &resolution.kind {
         AssociatedResolutionKind::ExactValue { member, value_type } => {
             let spec = match member {
-                AssociatedMemberId::Variant(v) => AssociatedLoweringSpec::SingletonLoad { variant: v.clone() },
+                AssociatedMemberId::Variant(v) => {
+                    let construction = build_variant_construction_spec(
+                        snapshot,
+                        projects,
+                        v,
+                        *value_type,
+                        0,
+                        None,
+                    ).ok();
+                    AssociatedLoweringSpec::SingletonLoad {
+                        variant: v.clone(),
+                        construction,
+                    }
+                }
                 AssociatedMemberId::DataComponent(dc) => AssociatedLoweringSpec::GetDataComponent {
                     component: dc.clone(),
                     logical_index: dc.index,
@@ -3654,10 +4040,27 @@ fn project_associated_resolution(
                         rest_mode: executable_rest_mode(snapshot, c),
                     },
                 },
-                InvocationTargetId::VariantConstructor(vc) => AssociatedLoweringSpec::MakeVariantConstructorThunk {
-                    variant: vc.variant.clone(),
-                    operation: variant_constructor_operation(snapshot, &vc.variant)?,
-                },
+                InvocationTargetId::VariantConstructor(vc) => {
+                    let vinfo = snapshot.enum_semantics.variant_info(&vc.variant);
+                    let arity = vinfo.map_or(0, |i| i.fields.len() as u8);
+                    let result_type = match snapshot.store.get(*callable_type) {
+                        telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
+                        _ => *callable_type,
+                    };
+                    let construction = build_variant_construction_spec(
+                        snapshot,
+                        projects,
+                        &vc.variant,
+                        result_type,
+                        arity,
+                        None,
+                    ).ok();
+                    AssociatedLoweringSpec::MakeVariantConstructorThunk {
+                        variant: vc.variant.clone(),
+                        operation: variant_constructor_operation(snapshot, &vc.variant)?,
+                        construction,
+                    }
+                }
                 InvocationTargetId::DataConstructor(dc) => {
                     let target = project_data_constructor_target(snapshot, projects, dc, *callable_type, None, runtime_data_type_roots)?;
                     let construction = match target {
@@ -3678,7 +4081,15 @@ fn project_associated_resolution(
             for member in members.iter() {
                 let (target, member_kind) = match (&member.member, &member.target) {
                     (AssociatedMemberId::Variant(variant), None) => {
-                        (ExecutableFamilyTarget::Singleton { variant: variant.clone() }, FamilyMemberTypeKind::Value)
+                        let construction = build_variant_construction_spec(
+                            snapshot,
+                            projects,
+                            variant,
+                            member.value_type,
+                            0,
+                            None,
+                        ).ok();
+                        (ExecutableFamilyTarget::Singleton { variant: variant.clone(), construction }, FamilyMemberTypeKind::Value)
                     }
                     (AssociatedMemberId::DataConstructor(dc), _) | (_, Some(InvocationTargetId::DataConstructor(dc))) => {
                         let target = project_data_constructor_target(snapshot, projects, dc, member.value_type, None, runtime_data_type_roots)?;
@@ -3700,10 +4111,26 @@ fn project_associated_resolution(
                     (AssociatedMemberId::StaticDomain(_) | AssociatedMemberId::TypeMember(_), _) => {
                         continue;
                     }
-                    (_, Some(InvocationTargetId::VariantConstructor(vc))) => (
-                        ExecutableFamilyTarget::VariantConstructor { variant: vc.variant.clone() },
-                        FamilyMemberTypeKind::Callable,
-                    ),
+                    (_, Some(InvocationTargetId::VariantConstructor(vc))) => {
+                        let vinfo = snapshot.enum_semantics.variant_info(&vc.variant);
+                        let arity = vinfo.map_or(0, |i| i.fields.len() as u8);
+                        let result_type = match snapshot.store.get(member.value_type) {
+                            telos_semantic::types::store::TypeData::Callable(call) => call.return_type,
+                            _ => member.value_type,
+                        };
+                        let construction = build_variant_construction_spec(
+                            snapshot,
+                            projects,
+                            &vc.variant,
+                            result_type,
+                            arity,
+                            None,
+                        ).ok();
+                        (
+                            ExecutableFamilyTarget::VariantConstructor { variant: vc.variant.clone(), construction },
+                            FamilyMemberTypeKind::Callable,
+                        )
+                    }
                     (_, Some(InvocationTargetId::Behavioral(c))) => (
                         ExecutableFamilyTarget::Behavioral {
                             target: ExecutableInvocationTarget::Behavioral {
@@ -3743,9 +4170,18 @@ fn project_associated_resolution(
                         .variant_info(&vc.variant)
                         .ok_or_else(|| ProjectionError::MissingVariantMetadata(vc.variant.clone()))?;
                     let arity = u8::try_from(vinfo.fields.len()).map_err(|_| ProjectionError::ArityOverflow(vinfo.fields.len()))?;
+                    let construction = build_variant_construction_spec(
+                        snapshot,
+                        projects,
+                        &vc.variant,
+                        *result_type,
+                        arity,
+                        None,
+                    ).ok();
                     AssociatedLoweringSpec::ConstructVariant {
                         variant: vc.variant.clone(),
                         arity,
+                        construction,
                     }
                 }
                 InvocationTargetId::DataConstructor(dc) => {
@@ -3868,8 +4304,8 @@ fn project_callable_reference_resolution(
             let (_, spec) = project_associated_resolution(associated, snapshot, projects, runtime_data_type_roots)?;
             match spec {
                 AssociatedLoweringSpec::MakeResolvedBoundMethod { target } => Ok(CallableReferenceLoweringSpec::MakeResolvedBoundMethod { target }),
-                AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, operation } => {
-                    Ok(CallableReferenceLoweringSpec::MakeVariantConstructorThunk { variant, operation })
+                AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, operation, construction } => {
+                    Ok(CallableReferenceLoweringSpec::MakeVariantConstructorThunk { variant, operation, construction })
                 }
                 AssociatedLoweringSpec::MakeDataConstructorThunk {
                     constructor,
@@ -4912,8 +5348,11 @@ mod tests {
         requirements: BTreeMap<TraitRequirementId, RequirementSelectionTemplate>,
     ) -> Arc<ConformanceEvidence> {
         let module = ModuleId::universe_root();
+        let source_impl = ImplId::new(module, ImplLocalId(0));
+        let source_head = telos_semantic::identity::ConformanceHeadId::new(source_impl.clone(), 0);
         Arc::new(ConformanceEvidence {
-            source_impl: ImplId::new(module, ImplLocalId(0)),
+            source_head,
+            source_impl,
             exact_target: TypeId::DUMMY,
             exact_trait_ref: TraitRef::new(trait_declaration, Box::<[TypeId]>::default()),
             impl_environment: TypeEnvironment::default(),

@@ -7,7 +7,7 @@
 // exception. A second drain proves the report is consumed exactly once.
 System.schedule || {
   System.print("failing task")
-  Error.new("scheduled boom").raise()
+  Error("scheduled boom").raise()
 }
 
 System.schedule || {

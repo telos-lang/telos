@@ -8,7 +8,7 @@
 class Animal {}
 class Dog is Animal {}
 
-let d = Dog.new()
+let d = Dog()
 System.print(d is in (Animal, 3))
 
 try {

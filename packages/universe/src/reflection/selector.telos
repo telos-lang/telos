@@ -18,12 +18,6 @@ native class Selector is Object {
 
   native Self.from(_ value: Dynamic) -> Selector
 
-  /// Allocates a new [`Selector`] from `value`.
-  ///
-  /// @param value — The selector representation.
-
-  native Self.new(_ value: Dynamic) -> Selector
-
   /// The base identifier of this selector without parameter slots.
   native base -> Symbol
 
@@ -58,12 +52,6 @@ native class SelectorPattern is Object {
   /// @param value — Pattern specification.
 
   native Self.from(_ value: Dynamic) -> SelectorPattern
-
-  /// Allocates a new [`SelectorPattern`] from `value`.
-  ///
-  /// @param value — Pattern specification.
-
-  native Self.new(_ value: Dynamic) -> SelectorPattern
 
   /// Base symbol pattern.
   native base -> Symbol

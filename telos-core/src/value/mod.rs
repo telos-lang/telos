@@ -96,6 +96,9 @@ impl Value {
     /// closure handle (closures are never surface values).
     #[inline]
     pub fn class(&self, vm: &VM) -> ClassId {
+        if self.is_existential() {
+            return vm.unwrap_existential(*self).class(vm);
+        }
         if self.is_none() {
             return vm.universe.classes.none_class;
         }
@@ -103,16 +106,18 @@ impl Value {
             return vm.universe.classes.some_class;
         }
         if let Some(rid) = self.as_adt_singleton() {
-            if let Some(vdesc) = vm.adt_registry.variant_descriptor(rid) {
-                return vdesc.behavior_class;
-            }
-            return vm.universe.classes.object_class;
+            return vm
+                .adt_registry
+                .variant_descriptor(rid)
+                .expect("registered variant descriptor for ADT singleton")
+                .behavior_class;
         }
         if let Some(did) = self.as_data_singleton() {
-            if let Some(desc) = vm.data_registry.descriptor(did) {
-                return desc.behavior_class;
-            }
-            return vm.universe.classes.object_class;
+            return vm
+                .data_registry
+                .descriptor(did)
+                .expect("registered data descriptor for data singleton")
+                .behavior_class;
         }
         if self.is_nil() {
             return vm.universe.classes.nil_class;
@@ -200,24 +205,23 @@ impl Value {
                 Object::Uri(_) => vm.universe.classes.uri_class,
                 Object::Typing(t) => t.class,
                 Object::AdtCase(case) => {
-                    if let Some(vdesc) = vm.adt_registry.variant_descriptor(case.variant) {
-                        vdesc.behavior_class
-                    } else {
-                        vm.universe.classes.object_class
-                    }
+                    vm.adt_registry
+                        .variant_descriptor(case.variant)
+                        .expect("registered variant descriptor for ADT case")
+                        .behavior_class
                 }
                 Object::Data(data) => {
-                    if let Some(desc) = vm.data_registry.descriptor(data.descriptor) {
-                        desc.behavior_class
-                    } else {
-                        vm.universe.classes.object_class
-                    }
+                    vm.data_registry
+                        .descriptor(data.descriptor)
+                        .expect("registered data descriptor for Data object")
+                        .behavior_class
                 }
                 Object::AssociatedFamily(_) => vm.universe.classes.family_class,
                 Object::Upvalue(_) => panic!("upvalues are not surface values"),
                 Object::PackBuilder(_) => panic!("pack builders are not surface values"),
                 Object::RecordLiteralBuilder(_) => panic!("Record literal builders are not surface values"),
                 Object::PersistentHashNode(_) => panic!("persistent hash nodes are not surface values"),
+                Object::Existential(carrier) => carrier.underlying.class(vm),
             };
         }
         panic!("invalid Value tag in class()")
@@ -228,11 +232,10 @@ impl Value {
     /// Returns the resolved [`MethodObject`](crate::method::MethodObject) handle,
     /// or `None` if no class in the chain defines it.
     ///
-    /// A class receiver needs no constructor-specific fallback here:
-    /// constructors install on the metaclass under the ordinary selector their
-    /// call sites encode, so the plain hierarchy walk resolves `Foo.new()` to
-    /// `Foo`'s constructor — shadowing the bare allocator `Class >> new()` at
-    /// the tower root — exactly as it resolves any other class-side method.
+    /// Class-object application has no constructor-specific fallback:
+    /// the ordinary hierarchy walk finds the initializer on the receiver's
+    /// metaclass, shadowing inherited class-object allocation at the root
+    /// just as it resolves any other class-side call.
     pub fn lookup_method(&self, vm: &VM, selector: Symbol) -> Option<ObjRef> {
         let class = self.class(vm);
         lookup_method_in_hierarchy(&vm.heap, class, selector)
@@ -305,6 +308,7 @@ impl Value {
                 Object::Class(_) => CallContext::Class { class: id },
                 Object::Module(_) => CallContext::Module { module: id },
                 Object::Upvalue(_) => panic!("upvalues are not surface receivers"),
+                Object::Existential(carrier) => carrier.underlying.to_context(heap),
             }
         } else {
             CallContext::Immediate { value: *self }

@@ -46,7 +46,7 @@ from parse.text import Text
 let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 let number = digitValue.many1.map |digits| { /* fold */ ... }
 
-match Parse.runAll(number, TextSource.new("1234")) {
+match Parse.runAll(number, TextSource("1234")) {
   RunResult::Ok(value) => { System.print(value) }
   RunResult::Err(error) => { System.print(error.describe) }
 }

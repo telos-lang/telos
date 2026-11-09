@@ -5,7 +5,7 @@
 let mut i = 0
 let mut acc = 0
 while (i < 500000) {
-  let mut f = Fiber.new || { i }
+  let mut f = Fiber(|| { i })
   acc = acc + f.call()
   i = i + 1
 }

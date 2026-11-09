@@ -10,7 +10,7 @@
 let inner: List<Int> = []
 inner.append(1)
 inner.append(2)
-let outer = List<Dynamic>.new()
+let outer = List<Dynamic>()
 outer.append(inner)
 outer.append(3)
 System.print(outer.toString)

@@ -56,13 +56,13 @@ fn editor_facade_fails_closed_for_unknown_receiver() {
 #[test]
 fn associated_type_declaration_and_binding_lhs_share_canonical_source_target() {
     let source =
-        "trait Iterable { type Item\n next -> Option<Self::Item> }\nclass Box {}\nimpl Iterable for Box { type Item = Int\n next -> Option<Int> { None } }\n";
+        "trait Iterate { type Item\n next -> Option<Self::Item> }\nclass Box {}\nimpl Iterate for Box { type Item = Int\n next -> Option<Int> { None } }\n";
     let parsed = parse(source, 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
     let module = ModuleId::universe_root();
     let analysis = analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program)).expect("semantic test analysis should succeed");
     assert!(!analysis.snapshot.has_errors(), "semantic diagnostics: {:?}", analysis.snapshot.diagnostics);
-    let trait_declaration = DeclarationId::new(module.clone(), "Iterable".into());
+    let trait_declaration = DeclarationId::new(module.clone(), "Iterate".into());
     let requirement = analysis
         .snapshot
         .trait_surfaces

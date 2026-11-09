@@ -1,11 +1,11 @@
 // status: PENDING
 from universe.functional import Iso, Prism
 data Wrapper(value: Int)
-let iso = Iso<Wrapper, Int>.new(forward: |source| { source.value }, backward: |n| { Wrapper(value: n) })
+let iso = Iso<Wrapper, Int>(forward: |source| { source.value }, backward: |n| { Wrapper(value: n) })
 System.print(iso.convert(Wrapper(value: 4)))
 System.print(iso.inverse.convert(5).value)
 System.print(iso.asLens.modify(Wrapper(value: 4), using: |n| { n + 3 }).value)
-let some = Prism<Option<Int>, Int>.new(
+let some = Prism<Option<Int>, Int>(
   preview: |source| { source },
   review: |value| { Option<Int>::Some(value) }
 )

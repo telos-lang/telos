@@ -3,7 +3,7 @@
 //! [`Array<T>`] provides a fixed-size contiguous sequence of elements with
 //! indexed lookup, slice projections, and iteration.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.errors.argument import IndexError
 
 export Array
@@ -11,7 +11,7 @@ export Array
 /// Fixed-capacity indexed array of elements.
 ///
 /// @typeparam T — Element type contained in this array.
-native class Array<T> is Collection {
+native class Array<T> is Object {
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> Dynamic
   internal native rawSet(_ index: Int, _ value: Dynamic) -> Dynamic
@@ -30,7 +30,7 @@ native class Array<T> is Collection {
     return Some(self.at(self.size - 1))
   }
 
-  iterator -> ArrayIterator<T> = ArrayIterator(self)
+  iter -> ArrayIter<T> = ArrayIter(self)
 
   slice(_ range: Range) -> Slice<T> {
     return range.rawSliceBounds(self.size).match(
@@ -140,7 +140,7 @@ native class Array<T> is Collection {
   }
 }
 
-class ArrayIterator<T> {
+class ArrayIter<T> {
   mut _values: Array<T>
   mut _index: Int
 
@@ -157,16 +157,14 @@ class ArrayIterator<T> {
     }
     None
   }
-
-  iterator -> Self = self
 }
 
-impl<T> CanonicalIterator for ArrayIterator<T> {
+impl<T> CanonicalIter for ArrayIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterable for Array<T> {
+impl<T> CanonicalIterate for Array<T> {
   type Item = T
-  type Iterator = ArrayIterator<T>
-  iterator -> ArrayIterator<T> = ArrayIterator(self)
+  type Cursor = ArrayIter<T>
+  iter -> ArrayIter<T> = ArrayIter(self)
 }

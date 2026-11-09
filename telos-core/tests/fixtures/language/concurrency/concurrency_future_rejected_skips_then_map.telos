@@ -7,7 +7,7 @@
 // `value` is `None`; the original rejection reason is only reachable via
 // `catch(_)`, confirmed here by feeding the *same* rejected future through
 // both `then` and `catch` and observing the identical captured `Error`.
-let boom = Error.new()
+let boom = Error()
 let rejected = Future.error(boom)
 let skipped = rejected.then |v| { Future.value(v + 1) }
 System.print(skipped.isReady)

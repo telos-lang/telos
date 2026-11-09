@@ -15,9 +15,9 @@ fn run_project(source: &str) -> (telos_core::vm::VM, telos_core::heap::ObjRef) {
 
     let program =
         telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Project(root.to_path_buf()))
-            .expect("Range.last and generic Iterable.lastOption should compile");
+            .expect("Range.last and generic Iterate.lastOption should compile");
     let mut vm = vm_support::universe_vm();
-    vm.run_compiled(&program).expect("Range.last and generic Iterable.lastOption should execute");
+    vm.run_compiled(&program).expect("Range.last and generic Iterate.lastOption should execute");
     let entry_id = program.initialization_order.last().expect("entry module");
     let module = vm.module_registry.get(entry_id).expect("entry module registered").object;
     (vm, module)
@@ -26,24 +26,24 @@ fn run_project(source: &str) -> (telos_core::vm::VM, telos_core::heap::ObjRef) {
 #[test]
 fn range_last_stays_scalar_while_generic_iterable_last_option_is_optional() {
     let source = r#"
-from universe.collections.iteration import Iterable
+from universe.collections.iteration import Iterate
 
 class LastOptionProbe {
-  Self.observeLast<I>(_ values: I) -> Option<<I as Iterable>::Item>
-    where I |= Iterable
+  Self.observeLast<I>(_ values: I) -> Option<<I as Iterate>::Item>
+    where I |= Iterate
   {
     values.lastOption
   }
 }
 
-let empty: List<Int> = List<Int>.new()
-let populated: List<Int> = List<Int>.new()
+let empty: List<Int> = List<Int>()
+let populated: List<Int> = List<Int>()
 populated.append(2)
 populated.append(5)
 
 let emptyLast: Option<Int> = LastOptionProbe.observeLast(empty)
 let populatedLast: Option<Int> = LastOptionProbe.observeLast(populated)
-let rangeLast: Number = Range.new(2, 8, false).last
+let rangeLast: Number = Range(2, 8, false).last
 let result = rangeLast == 7 and emptyLast.isNone and populatedLast.isSome and populatedLast.unwrap == 5
 "#;
 

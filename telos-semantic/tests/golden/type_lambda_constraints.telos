@@ -23,11 +23,11 @@ class Constrained<T> where T <: Animal {
 
 class Factory {
   Self.cat() -> BoxOf<Cat> {
-    Box<Cat>.new(Cat.new())
+    Box<Cat>(Cat())
   }
 
   Self.constrained() -> Constrained<Cat> {
-    Constrained<Cat>.new(Cat.new())
+    Constrained<Cat>(Cat())
   }
 }
 

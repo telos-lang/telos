@@ -32,7 +32,7 @@ from .state import State, StateStep
 from .reader import Reader
 from .validation import Validation
 from .lens import Lens
-from .chain import Chain, ChainIterator, NonEmpty, Partition
+from .chain import Chain, ChainIter, NonEmpty, Partition
 from .algebra import Semigroup, Monoid, Additive, Multiplicative, AllTrue, AnyTrue, First, Last, Dual, Endo
 from .writer import Writer
 from .journal import Journal
@@ -50,7 +50,7 @@ export State, StateStep
 export Reader
 export Validation
 export Lens
-export Chain, ChainIterator, NonEmpty, Partition
+export Chain, ChainIter, NonEmpty, Partition
 export Semigroup, Monoid, Additive, Multiplicative, AllTrue, AnyTrue, First, Last, Dual, Endo
 export Writer
 export Journal

@@ -998,7 +998,7 @@ use telos_compiler_artifact::semantic::world::{
     CallableInitializationStateV1, CallableParameterIdentityV1, CallableParameterV1 as PortableCallableParameter, CallableRefutationReasonV1,
     CallableRequirementIdentityV1, CallableSignatureRecordV1, CallableStaticArgumentBindingV1, CallableSuppressionCauseV1, CapturedAssociatedMemberV1,
     CapturedBehavioralMemberV1, CaseRequirementResultV1, CaseRequirementStatusV1, ConditionalDispatchSelectionV1, ConformanceHeadRecordV1, ConformanceTargetV1,
-    ConstructorInitializationRecordV1, ConstructorParamFieldV1, CoveringImplParameterBindingV1, CoveringImplSubstitutionV1, DeclarationSurfaceRecordV1,
+    ConstructorInitializationRecordV2, ConstructorParamFieldV1, CoveringImplParameterBindingV1, CoveringImplSubstitutionV1, DeclarationSurfaceRecordV1,
     EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, EvidenceOriginV1, EvidenceSetV1, EvidenceStatusV1, ExactSelectorV1,
     FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, IntrinsicTypeOperationV1, InvocationTargetV1,
     LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV1, ParameterContractV1, ParameterTupleSpecV1, RaisesSpecV1,
@@ -5563,7 +5563,7 @@ pub fn export_semantic_world_scoped(
             crate::signature::ConstructorOrigin::DataPrimary => 2,
             crate::signature::ConstructorOrigin::DefaultOnly => 3,
         };
-        let field_input_fingerprint = product.field_input_fingerprint.raw();
+        let field_input_fingerprint = telos_type_meta::fingerprint::Fingerprint128(*product.field_input_fingerprint.fingerprint().as_bytes());
         let default_fields = product.default_fields.iter().map(|f| f.name.clone()).collect();
         let parameter_fields = product
             .parameter_fields
@@ -5577,7 +5577,7 @@ pub fn export_semantic_world_scoped(
                 },
             })
             .collect();
-        constructor_initializations.push(ConstructorInitializationRecordV1 {
+        constructor_initializations.push(ConstructorInitializationRecordV2 {
             factory,
             initializer,
             origin,

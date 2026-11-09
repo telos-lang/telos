@@ -21,7 +21,7 @@ class NthToggle is Toggle {
   mut _countMax
   mut _count
   init Self(_ startState: Bool, _ maxCounter: Int) {
-    super.new(startState)
+    super(startState)
     _countMax = maxCounter
     _count = 0
   }
@@ -39,7 +39,7 @@ class NthToggle is Toggle {
 
 let mut n = 100000
 let mut val = true
-let mut toggle = Toggle.new(val)
+let mut toggle = Toggle(val)
 
 let mut i = 0
 while (i < n) {
@@ -59,7 +59,7 @@ while (i < n) {
 System.print(toggle.value)
 
 val = true
-let mut ntoggle = NthToggle.new(val, 3)
+let mut ntoggle = NthToggle(val, 3)
 
 i = 0
 while (i < n) {

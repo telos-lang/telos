@@ -3,7 +3,7 @@ import .example as Examples
 
 /// Mutable choice storage owned by one generation or replay attempt.
 class ChoiceBuffer {
-  mut _choices: List<Choices.Choice> = List.new()
+  mut _choices: List<Choices.Choice> = List()
 
   /// Number of choices currently stored.
   size -> Int = _choices.size
@@ -15,7 +15,7 @@ class ChoiceBuffer {
 
   /// Freezes the current choices into an independent example snapshot.
   snapshot -> Examples.Example {
-    Examples.Example.new(choices: _choices)
+    Examples.Example(choices: _choices)
   }
 }
 

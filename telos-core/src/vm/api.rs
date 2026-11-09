@@ -68,6 +68,11 @@ impl VM {
 
         let class = self.create_single_class(name, superclass);
         self.heap.class_mut(class).set_class(metaclass);
+        if let Some(sc) = superclass {
+            if self.heap.class(sc).stratum == crate::heap::InstanceStratum::Value {
+                self.heap.class_mut(class).stratum = crate::heap::InstanceStratum::Value;
+            }
+        }
 
         let name_sym = self.interner.intern(name);
         let meta_sym = self.interner.intern(&metaclass_name);

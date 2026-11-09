@@ -3,7 +3,7 @@
 //! [`OrderedSet<T>`] maintains a set of unique elements with fast lookup
 //! and index-based positioning, moves, and replacements.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.errors.argument import ArgumentError, IndexError
 
 export OrderedSet
@@ -11,7 +11,7 @@ export OrderedSet
 /// Ordered set supporting position-based access and reordering.
 ///
 /// @typeparam T — Element type.
-native class OrderedSet<T> is Collection {
+native class OrderedSet<T> is Object {
 
   native Self.call() -> OrderedSet<T>
   internal native rawSize -> Int
@@ -92,14 +92,14 @@ native class OrderedSet<T> is Collection {
   }
 
   clear -> Unit = self.rawClear
-  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>(self)
+  iter -> OrderedSetIter<T> = OrderedSetIter<T>(self)
 
 
   Self.from<I>(_ source: I) -> OrderedSet<T>
-  where I |= CanonicalIterable, <I as CanonicalIterable>::Item == T
+  where I |= CanonicalIterate, <I as CanonicalIterate>::Item == T
   {
     let mut result = OrderedSet<T>()
-    let mut it = source.iterator
+    let mut it = source.iter
     let mut step = it.next
     while step.isSome {
       let mut value = step.unwrap
@@ -143,7 +143,7 @@ native class OrderedSet<T> is Collection {
   }
 }
 
-class OrderedSetIterator<T> {
+class OrderedSetIter<T> {
   mut _source: OrderedSet<T>
   mut _index: Int
 
@@ -158,16 +158,14 @@ class OrderedSetIterator<T> {
     if value.isSome { _index = _index + 1 }
     return value
   }
-
-  iterator -> Self = self
 }
 
-impl<T> CanonicalIterator for OrderedSetIterator<T> {
+impl<T> CanonicalIter for OrderedSetIter<T> {
   type Item = T
 }
 
-impl<T> CanonicalIterable for OrderedSet<T> {
+impl<T> CanonicalIterate for OrderedSet<T> {
   type Item = T
-  type Iterator = OrderedSetIterator<T>
-  iterator -> OrderedSetIterator<T> = OrderedSetIterator<T>(self)
+  type Cursor = OrderedSetIter<T>
+  iter -> OrderedSetIter<T> = OrderedSetIter<T>(self)
 }

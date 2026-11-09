@@ -13,7 +13,7 @@ from prolog.sequence import LogicSequence
 from .support import Test
 
 // Published sequences and terms do not retain their callers' mutable lists.
-let input = List<Dynamic>.new()
+let input = List<Dynamic>()
 input.append(1)
 let sequence = LogicSequence<Dynamic>.fromList(input)
 let structure = Structure.fromList(#point, input)
@@ -42,8 +42,8 @@ let query = Query.of(Goals.succeed)
 let exportedGoals = query.goalList
 exportedGoals.clear
 Test.expectEqual(query.size, 1)
-Test.expect(LogicEngine.new(KnowledgeBase.empty).proves(query).unwrap, "query survives list mutation")
-Test.expect(LogicEngine.new(KnowledgeBase.empty).proves(Query.of()).unwrap, "empty conjunction succeeds")
+Test.expect(LogicEngine(KnowledgeBase.empty).proves(query).unwrap, "query survives list mutation")
+Test.expect(LogicEngine(KnowledgeBase.empty).proves(Query.of()).unwrap, "empty conjunction succeeds")
 
 // Facts are relationships; a tuple spells the ordered body of a Horn rule.
 let parent = Predicate<*(Symbol, Symbol)>.named(#parent)
@@ -57,7 +57,7 @@ let family = KnowledgeBase.of(
   grandparent(x, z).when((parent(x, y), parent(y, z)))
 )
 let who = Variable<Symbol>.named(#Who)
-let answers = LogicEngine.new(family).solve(Query.of(grandparent(#alice, who))).unwrap
+let answers = LogicEngine(family).solve(Query.of(grandparent(#alice, who))).unwrap
 Test.expectEqual(answers.size, 1)
 Test.expectEqual(answers.at(0).value(of: who), #charlie)
 
@@ -79,7 +79,7 @@ Test.expectEqual(extended.clause(at: 2), third)
 
 // Both existing and future answers belong to the stream's initial database.
 let live = KnowledgeBase.of(first, second)
-let engine = LogicEngine.new(live)
+let engine = LogicEngine(live)
 let value = Variable<Int>.named(#Value)
 let stream = engine.stream(Query.of(choice(value)))
 live.assertLast(choice(4))
@@ -105,7 +105,7 @@ Test.expectEqual(alternatives.at(1).value(of: value), 20)
 // Failure must roll back the entire attempt, including those early bindings.
 let scope = VariableScopeId.fresh
 let unbound = Variable<Int>.named(#Unbound)
-let state = Substitution.new()
+let state = Substitution()
 Test.expect(not state.unify(
   ScopedTerm(value: Structure.named(#pair, unbound, 1), scope: scope),
   with: ScopedTerm(value: Structure.named(#pair, 2, 3), scope: scope)
@@ -127,15 +127,15 @@ let cutBase = KnowledgeBase.of(
   first,
   second
 )
-Test.expectEqual(LogicEngine.new(cutBase).solve(Query.of(committed(value))).unwrap.size, 0)
+Test.expectEqual(LogicEngine(cutBase).solve(Query.of(committed(value))).unwrap.size, 0)
 
 // Nested control forwards resource errors to the caller.
 let loop = Predicate<*Int>.named(#loop)
 let recursive = KnowledgeBase.of(loop(value).when((loop(value),)))
 let nested = Goals.not(Query.of(loop(1)))
-let limited = LogicEngine.new(recursive).solve(
+let limited = LogicEngine(recursive).solve(
   Query.of(nested),
-  limits: SearchLimits.new(maxSteps: 8, maxDepth: 0, maxSolutions: 0)
+  limits: SearchLimits(maxSteps: 8, maxDepth: 0, maxSolutions: 0)
 )
 match limited {
   Result::Ok(_) => { Test.expect(false, "nested search must return exhaustion") }

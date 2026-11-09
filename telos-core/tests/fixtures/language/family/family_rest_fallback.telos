@@ -11,6 +11,6 @@ class Adder {
   }
 }
 
-let family = (Adder >> #sum(...)).bind(Adder.new())
+let family = (Adder >> #sum(...)).bind(Adder())
 System.print(family(1, 2))
 System.print(family(1, 2, 3))

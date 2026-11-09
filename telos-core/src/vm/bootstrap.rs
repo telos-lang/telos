@@ -63,7 +63,7 @@ impl VM {
             // Phase 1 is a pure refactor).
             let current = heap.alloc(Object::Fiber(Box::new(crate::heap::FiberObject::root())));
 
-            Self {
+            let mut vm = Self {
                 heap,
                 frames: Vec::with_capacity(256),
                 stack: Vec::with_capacity(1024),
@@ -88,6 +88,7 @@ impl VM {
                 pending_metadata_project_universe: None,
                 runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry::new(),
                 runtime_conformance_environments: crate::typing::RuntimeConformanceEnvironmentRegistry::new(),
+                runtime_existential_evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceRegistry::new(),
                 detached_method_objects: HashMap::new(),
                 runtime_typing_context: crate::typing::TypingContextData::new(Box::new([])),
                 runtime_roots: None,
@@ -136,7 +137,10 @@ impl VM {
 
                 #[cfg(feature = "fiber-pool")]
                 fiber_pool: Vec::new(),
-            }
+            };
+            let _ = vm.ensure_canonical_universe_enum_registered(&telos_semantic::core_surface::CoreDeclarationIds::default().option);
+            let _ = vm.ensure_canonical_universe_enum_registered(&telos_semantic::core_surface::CoreDeclarationIds::default().bool_);
+            vm
         })
     }
 
@@ -766,7 +770,6 @@ impl VM {
             let some_key = crate::vm::ClassKey { module: m, name: some_sym };
             self.sealed_classes.insert(some_key, m);
         }
-        add_class!(collection_class);
         add_class!(list_class);
         // `Map`/`Set` (ADR-0039, U-COLLTYPES Phase 1): ordinary class globals,
         // native heap arms mirroring `List`.

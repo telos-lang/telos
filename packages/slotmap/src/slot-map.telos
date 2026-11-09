@@ -1,4 +1,5 @@
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.errors.argument import IndexError
 
 /// A stable generational handle into a slot map.
 ///
@@ -42,7 +43,7 @@ class SlotMap<Tag, T> {
   mut _len: Int
 
   init Self() {
-    _slots = List<Slot<T>>.new()
+    _slots = List<Slot<T>>()
     _free = Option::None
     _len = 0
   }
@@ -103,7 +104,7 @@ class SlotMap<Tag, T> {
 
         match slot.state {
           SlotState::Occupied(_) => {
-            throw Error.new("slotmap invariant violated: freelist points at an occupied slot")
+            throw Error("slotmap invariant violated: freelist points at an occupied slot")
           }
 
           SlotState::Vacant(next) => {
@@ -241,7 +242,7 @@ class SlotMap<Tag, T> {
   }
 
   /// A fresh iterator over live `(key, value)` pairs.
-  iterator -> SlotMapIterator<Tag, T> {
+  iter -> SlotMapIterator<Tag, T> {
     SlotMapIterator<Tag, T>(_slots)
   }
 
@@ -253,12 +254,12 @@ class SlotMap<Tag, T> {
   [_ key: SlotKey<Tag>] -> T {
     match self.get(key) {
       Option::Some(value) => value
-      Option::None => { throw IndexError.new("invalid or stale SlotMap key") }
+      Option::None => { throw IndexError("invalid or stale SlotMap key") }
     }
   }
 }
 
-/// Iterator for sparse SlotMap storage.
+/// Iter for sparse SlotMap storage.
 ///
 /// Structural mutation of the underlying map while iterating is intentionally
 /// unsupported. Ordinary read-only iteration and value observation are safe.
@@ -294,19 +295,17 @@ class SlotMapIterator<Tag, T> {
 
     Option::None
   }
-
-  iterator -> Self = self
 }
 
-impl<Tag, T> CanonicalIterator for SlotMapIterator<Tag, T> {
+impl<Tag, T> CanonicalIter for SlotMapIterator<Tag, T> {
   type Item = (SlotKey<Tag>, T)
 }
 
-impl<Tag, T> CanonicalIterable for SlotMap<Tag, T> {
+impl<Tag, T> CanonicalIterate for SlotMap<Tag, T> {
   type Item = (SlotKey<Tag>, T)
-  type Iterator = SlotMapIterator<Tag, T>
+  type Cursor = SlotMapIterator<Tag, T>
 
-  iterator -> SlotMapIterator<Tag, T> {
+  iter -> SlotMapIterator<Tag, T> {
     self.makeIterator
   }
 }

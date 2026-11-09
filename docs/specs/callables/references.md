@@ -185,20 +185,20 @@ It does not defer `makeRenderer()` until the Family is later called.
 This applies equally when the receiver expression itself contains calls or other ordinary evaluation:
 
 ```telos
-&Router.new().route(_)
+&Router().route(_)
 ```
 
 means conceptually:
 
 ```telos
-const receiver = Router.new()
+const receiver = Router()
 const reference = &receiver.route(_)
 ```
 
 It does not mean:
 
 ```text
-take a reference to Router.new()
+take a reference to Router()
 then send route(_) to that reference
 ```
 
@@ -530,7 +530,7 @@ Associated reference syntax does not turn `::` into class-side message dispatch.
 For example:
 
 ```telos
-&Fiber.new()
+&Fiber()
 ```
 
 is a bound reference to ordinary Method `new()` on the class object `Fiber`.

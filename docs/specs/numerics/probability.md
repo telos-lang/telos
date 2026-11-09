@@ -5,7 +5,7 @@
 This optional module adds probability evaluation to descriptors and helper
 operations. It reuses the canonical explicit-RNG
 [`Generator` and `Distribution`](../randomness.md) contracts, the canonical
-collections and `Iterable` protocol, and the special-function owner
+collections and `Iterate` protocol, and the special-function owner
 [`numerics.special`](special.md). It has no hidden generator state, automatic
 numeric conversion, or competing sampling trait.
 
@@ -78,7 +78,7 @@ finite-precision sampler can realize every point in the support.
 The module-level transformations are `logit`, `logOdds`, `odds`, and
 `invLogit`. `logit` and `logOdds` are aliases for the log-odds transformation.
 Normalization helpers are `normalizeWeights`, `normalizeLogWeights`, and
-`normalizedLogWeights`. They consume one `Iterable<Float>` once and return a
+`normalizedLogWeights`. They consume one `Iterate<Float>` once and return a
 fresh List in input order. Empty input raises `ArgumentError`; all-zero or
 all-impossible weights raise `UndefinedNormalizationError`. Invalid negative,
 non-finite, or otherwise unsupported weights are rejected. Positive normalized
@@ -94,7 +94,7 @@ negative count and reserves its List output before drawing; a reservation
 ## Likelihood operations
 
 `iidLogMassLikelihood(distribution, observations)` sums log masses for an
-`Iterable` whose item type matches `HasMass.Observation`.
+`Iterate` whose item type matches `HasMass.Observation`.
 `iidLogDensityLikelihood` does the same for a `HasDensity` law. Inputs are
 consumed once. A zero-likelihood observation yields negative infinity; an
 invalid observation follows the law's own evaluation contract.

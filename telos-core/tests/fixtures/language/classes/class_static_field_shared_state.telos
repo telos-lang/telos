@@ -11,7 +11,7 @@ class Counter {
   init Self() { class.bump() }
   Self.count -> Int = _count
 }
-Counter.new()
-Counter.new()
-Counter.new()
+Counter()
+Counter()
+Counter()
 System.print(Counter.count)

@@ -18,11 +18,11 @@ class CollisionPoint {
   hash -> Int = _x * 31 + _y
   ==(_ other: CollisionPoint) -> Bool = _x == other.x and _y == other.y
 }
-let first = CollisionPoint.new(1, 32)
-let second = CollisionPoint.new(2, 1)
-let duplicate = CollisionPoint.new(1, 32)
+let first = CollisionPoint(1, 32)
+let second = CollisionPoint(2, 1)
+let duplicate = CollisionPoint(1, 32)
 
-let ordered = OrderedSet<CollisionPoint>.new()
+let ordered = OrderedSet<CollisionPoint>()
 ordered.add(first)
 ordered.add(second)
 
@@ -30,7 +30,7 @@ let sizeTwo = ordered.size == 2
 let containsFirst = ordered.contains(first)
 let containsSecond = ordered.contains(second)
 let containsDuplicate = ordered.contains(duplicate)
-let fallback = CollisionPoint.new(0, 0)
+let fallback = CollisionPoint(0, 0)
 let atFirst = ordered.at(0).unwrapOr(fallback) == first
 let atSecond = ordered.at(1).unwrapOr(fallback) == second
 let indexFirst = ordered.indexOf(first).unwrapOr(-1) == 0
@@ -63,14 +63,14 @@ class CollisionKey {
   hash -> Int = 42
   ==(_ other: CollisionKey) -> Bool = _id == other.id
 }
-let A = CollisionKey.new("A")
-let B = CollisionKey.new("B")
-let C = CollisionKey.new("C")
-let D = CollisionKey.new("D")
-let E = CollisionKey.new("E")
-let fallback = CollisionKey.new("none")
+let A = CollisionKey("A")
+let B = CollisionKey("B")
+let C = CollisionKey("C")
+let D = CollisionKey("D")
+let E = CollisionKey("E")
+let fallback = CollisionKey("none")
 
-let set = OrderedSet<CollisionKey>.new()
+let set = OrderedSet<CollisionKey>()
 set.add(A)
 set.add(B)
 set.add(C)
@@ -107,11 +107,11 @@ class CollisionKey {
   hash -> Int = 42
   ==(_ other: CollisionKey) -> Bool = _id == other.id
 }
-let A = CollisionKey.new("A")
-let B = CollisionKey.new("B")
-let fallback = CollisionKey.new("none")
+let A = CollisionKey("A")
+let B = CollisionKey("B")
+let fallback = CollisionKey("none")
 
-let set = OrderedSet<CollisionKey>.new()
+let set = OrderedSet<CollisionKey>()
 set.add(A)
 set.add(B)
 
@@ -136,7 +136,7 @@ let passed = dupFailed and statePreserved and sameOk
 #[test]
 fn ordered_set_numeric_key_equivalence() {
     let source = r#"
-let numSet = OrderedSet<Float>.new()
+let numSet = OrderedSet<Float>()
 numSet.add(0.0)
 numSet.add(-0.0)
 let zeroDeduplicated = numSet.size == 1 and numSet.contains(0.0) and numSet.contains(-0.0)
@@ -159,10 +159,10 @@ class SnapshotKey {
   hash -> Int = 0
   ==(_ other: SnapshotKey) -> Bool { _left.clear; _right.clear; true }
 }
-let mut left = OrderedSet<SnapshotKey>.new()
-let mut right = OrderedSet<SnapshotKey>.new()
-left.add(SnapshotKey.new(left, right))
-right.add(SnapshotKey.new(left, right))
+let mut left = OrderedSet<SnapshotKey>()
+let mut right = OrderedSet<SnapshotKey>()
+left.add(SnapshotKey(left, right))
+right.add(SnapshotKey(left, right))
 let passed = left == right and left.size == 0 and right.size == 0
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("OrderedSet snapshot equality compiles and runs");

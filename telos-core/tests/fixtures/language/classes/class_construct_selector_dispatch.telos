@@ -2,8 +2,8 @@
 // spec: classes.md; selectors.md; object-model.md
 // status: PASS
 
-// Two `new` constructors are distinguished by SELECTOR, not arity hacks:
-// `new(name:city:)` and `new(name:)` are two distinct Initializer selectors.
+// Two primary constructors are distinguished by SELECTOR, not arity hacks:
+// `call(name:city:)` and `call(name:)` are distinct Initializer selectors.
 class Person {
   mut _name
   mut _city
@@ -11,5 +11,5 @@ class Person {
   init Self(name) { _name = name; _city = "Unknown" }
   city -> String = _city
 }
-System.print(Person.new(name: "Ada", city: "London").city)
-System.print(Person.new(name: "Bob").city)
+System.print(Person(name: "Ada", city: "London").city)
+System.print(Person(name: "Bob").city)

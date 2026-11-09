@@ -208,12 +208,12 @@ A conforming implementation may precompute effective member surfaces, dispatch t
 A guarded generic-target conformance is a distinct conformance form:
 
 ```telos
-impl<I> Iterable for I
-    where I |= Iterator
+impl<I> Iterate for I
+    where I |= Iter
 {
-  type Item = <I as Iterator>::Item
-  type Iterator = I
-  iterator { self }
+  type Item = <I as Iter>::Item
+  type Cursor = I
+  iter -> I = self
 }
 ```
 

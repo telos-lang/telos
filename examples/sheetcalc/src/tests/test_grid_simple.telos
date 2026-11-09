@@ -6,7 +6,7 @@ import sheetcalc.value.cell_value as Value
 class Main {
   Self.main -> Unit {
     System.print("Simple Grid test")
-    let grid = Grid.Grid.new()
+    let grid = Grid.Grid()
     System.print("Grid created, type: " + grid.toString)
     System.print("Grid.isEmpty = " + grid.isEmpty.toString)
 

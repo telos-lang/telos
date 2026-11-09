@@ -5,7 +5,7 @@ class RetryWriter {
   write(_ src: Bytes) -> Future<Int> {
     if (_reject) {
       _reject = false
-      throw Error.new("not accepted")
+      throw Error("not accepted")
     }
     return Future.value(src.size)
   }
@@ -13,8 +13,8 @@ class RetryWriter {
   close -> Result<Unit, Error> = Result::Ok(None)
 }
 
-let mut writer = RetryWriter.new()
-let mut bw = BufferedWriter.new(writer)
+let mut writer = RetryWriter()
+let mut bw = BufferedWriter(writer)
 bw.write(Bytes.fromString("hello"))
 
 let failure = || { bw.flush }.on(Error) |e| { e.message }

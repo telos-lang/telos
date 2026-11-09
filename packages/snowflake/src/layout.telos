@@ -9,7 +9,7 @@ impl SnowflakeLayout {
 
   Self.configured(epochMillis: Int, nodeBits: Int, sequenceBits: Int) -> SnowflakeLayout {
     if nodeBits < 0 or sequenceBits < 0 or nodeBits + sequenceBits > 22 {
-      throw ArgumentError.new("Snowflake layout requires 0..22 node/sequence bits totaling at most 22")
+      throw ArgumentError("Snowflake layout requires 0..22 node/sequence bits totaling at most 22")
     }
     SnowflakeLayout(epochMillis, nodeBits, sequenceBits)
   }

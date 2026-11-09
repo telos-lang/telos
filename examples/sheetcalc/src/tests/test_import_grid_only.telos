@@ -3,7 +3,7 @@ import sheetcalc.grid.grid as GridMod
 class Main {
   Self.main -> Unit {
     System.print("Testing Grid import")
-    let g = GridMod.Grid.new()
+    let g = GridMod.Grid()
     System.print("Grid created: " + g.toString)
     System.print("Grid.isEmpty: " + g.isEmpty.toString)
   }

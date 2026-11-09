@@ -24,23 +24,21 @@ class Rational {
   mut _den
   /// Construct a reduced rational from a numerator and denominator.
   ///
-  /// Allocates, then delegates to `init(_,_)` to sign-normalise and reduce.
+  /// Constructs through the primary initializer, which sign-normalises and reduces.
   /// @param n — the numerator (any integer-valued Number)
   /// @param d — the denominator; its sign is moved onto the numerator
   /// @returns a `Rational` in lowest terms with `den > 0`
-  /// @see #init(_,_)
+  /// @see #init Self(_,_)
   /// @example
   /// System.print(Rational.of(2, 4) == Rational.of(1, 2))   // true
   Self.of(_ n: Int, _ d: Int) -> Rational {
-    let r = self.new()
-    r.init(n, d)
-    return r
+    return Rational(n, d)
   }
 
   /// Sign-normalise and reduce this rational in place. Internal — prefer `of(_,_)`.
   /// @param n — the raw numerator
   /// @param d — the raw denominator (may be negative)
-  init(_ n: Int, _ d: Int) -> Unit {
+  init Self(_ n: Int, _ d: Int) {
     let mut nn = n
     let mut dd = d
     if (dd < 0) { nn = 0 - nn; dd = 0 - dd }   // keep denominator positive

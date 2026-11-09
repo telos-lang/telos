@@ -797,13 +797,13 @@ class Forwarder {
 
 #[test]
 fn associated_equality_caller_forwards_evidence_to_generic_helper() {
-    for bounds in ["I |= Iterable, <I as Iterable>::Item == Float", "I |= Iterable<Item = Float>"] {
+    for bounds in ["I |= Iterate, <I as Iterate>::Item == Float", "I |= Iterate<Item = Float>"] {
         let fixture = Fixture::new(&format!(
             r#"
-trait Iterable {{ type Item }}
+trait Iterate {{ type Item }}
 class FloatReduction {{
   Self.snapshot<J>(_ input: J) -> Float
-    where J |= Iterable, <J as Iterable>::Item == Float {{ 0.0 }}
+    where J |= Iterate, <J as Iterate>::Item == Float {{ 0.0 }}
   Self.reduce<I>(_ input: I) -> Float where {bounds} {{
     let values = FloatReduction.snapshot(input)
     values
@@ -843,13 +843,13 @@ class FloatReduction {{
 fn associated_equality_rejects_insufficient_or_contradictory_caller_evidence() {
     use telos_semantic::diagnostic::DiagnosticCode;
     let mut failures = Vec::new();
-    for bounds in ["I |= Iterable", "I |= Iterable<Item = Int>"] {
+    for bounds in ["I |= Iterate", "I |= Iterate<Item = Int>"] {
         let fixture = Fixture::new(&format!(
             r#"
-trait Iterable {{ type Item }}
+trait Iterate {{ type Item }}
 class FloatReduction {{
   Self.snapshot<J>(_ input: J) -> Float
-    where J |= Iterable<Item = Float> {{ 0.0 }}
+    where J |= Iterate<Item = Float> {{ 0.0 }}
   Self.reduce<I>(_ input: I) -> Float where {bounds} {{
     let values = FloatReduction.snapshot(input)
     0.0
@@ -923,18 +923,18 @@ fn trait_default_method_forwards_evidence_to_bounded_constructor() {
 
     let positive = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
-  skip(_ n: Int) -> SkipIterator<Self> { SkipIterator(self, n) }
+  skip(_ n: Int) -> SkipIter<Self> { SkipIter(self, n) }
 }
-class SkipIterator<I> {
-  init Self(_ upstream: I, _ n: Int) where I |= Iterator {}
+class SkipIter<I> {
+  init Self(_ upstream: I, _ n: Int) where I |= Iter {}
 }
 "#,
     );
     positive.assert_no_error_diagnostics();
-    let skip = positive.callable("Iterator", "skip", DispatchSide::Instance);
-    let call = positive.expression(skip, "SkipIterator(self, n)");
+    let skip = positive.callable("Iter", "skip", DispatchSide::Instance);
+    let call = positive.expression(skip, "SkipIter(self, n)");
     let specialization = call
         .call_specialization
         .as_ref()
@@ -956,7 +956,7 @@ class SkipIterator<I> {
         telos_common::selector::Selector::method("call", vec![telos_common::selector::SelectorSlot::Positional; 2]).expect("constructor selector");
     let dispatch_signature = positive.analysis.snapshot.dispatch.resolve_dispatch_on_owner(
         positive.analysis.snapshot.hierarchy.as_ref(),
-        &positive.decl("SkipIterator"),
+        &positive.decl("SkipIter"),
         DispatchSide::Class,
         &constructor_selector,
     );
@@ -977,27 +977,27 @@ class SkipIterator<I> {
     assert_eq!(
         caller_conformance.subject,
         TypeTerm::SelfType(telos_semantic::types::parameter::SelfTypeTerm {
-            owner: positive.decl("Iterator"),
+            owner: positive.decl("Iter"),
             side: DispatchSide::Instance,
             role: telos_semantic::types::parameter::SelfRole::InstanceType,
         })
     );
-    assert_eq!(caller_conformance.trait_ref.declaration, positive.decl("Iterator"));
+    assert_eq!(caller_conformance.trait_ref.declaration, positive.decl("Iter"));
 
     let negative = Fixture::new_allowing_internal_incidents(
         r#"
-trait Iterator { type Item }
-class SkipIterator<I> {
-  init Self(_ upstream: I) where I |= Iterator {}
+trait Iter { type Item }
+class SkipIter<I> {
+  init Self(_ upstream: I) where I |= Iter {}
 }
 class Probe {
-  Self.run<T>(_ upstream: T) -> SkipIterator<T> { SkipIterator(upstream) }
+  Self.run<T>(_ upstream: T) -> SkipIter<T> { SkipIter(upstream) }
 }
 "#,
     );
     negative.assert_diagnostic(DiagnosticCode::GenericConstraintUnsatisfied, 1);
     let run = negative.callable("Probe", "run", DispatchSide::Class);
-    let call = negative.expression(run, "SkipIterator(upstream)");
+    let call = negative.expression(run, "SkipIter(upstream)");
     assert!(
         call.call_specialization.is_none(),
         "unproved constructor constraint must not publish runtime evidence: {call:#?}"

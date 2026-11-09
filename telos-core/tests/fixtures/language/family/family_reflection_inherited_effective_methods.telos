@@ -14,6 +14,6 @@ class Child is Base {
 
 let family = Child >> #route(...)
 System.print(family.size)
-let bound = family.bind(Child.new())
+let bound = family.bind(Child())
 System.print(bound(1))
 System.print(bound(to: 2))

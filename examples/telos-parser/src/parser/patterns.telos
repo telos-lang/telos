@@ -13,7 +13,7 @@ impl Parser {
             return first
         }
 
-        let alternatives = List<PatternId>.new()
+        let alternatives = List<PatternId>()
         alternatives.push(first)
 
         while current.kind == Pipe {
@@ -105,7 +105,7 @@ impl Parser {
         let start = name.span.start
         advance
 
-        let payload = List<PatternId>.new()
+        let payload = List<PatternId>()
 
         if current.kind != RightParen {
             while true {
@@ -165,7 +165,7 @@ impl Parser {
 
     parsePatternAtom(_ kind: LeftParen) -> PatternId {
         let open = advance
-        let elements = List<PatternId>.new()
+        let elements = List<PatternId>()
 
         if current.kind != RightParen {
             while true {

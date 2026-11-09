@@ -186,7 +186,7 @@ pub struct ContextualRealization {
     pub source_type: TypeId,
     pub target_type: TypeId,
     pub operation: ContextualRealizationOperation,
-    /// Selected class-side `BasisRealizable` or `RealEmbeddable` requirement.
+    /// Selected class-side `RealizeBasis` or `EmbedReal` requirement.
     pub realization: RealizationCapabilitySelection,
 }
 
@@ -289,7 +289,7 @@ pub struct ForIterationLaneResolution {
 pub enum ForIterationRequirementResolution {
     /// A requirement selected by exact, assumed, or derived conformance
     /// evidence.  Keeping the evidence variant intact is important for
-    /// generic callers and for derived `Iterator => Iterable` dispatch.
+    /// generic callers and for derived `Iter => Iterate` dispatch.
     Evidence {
         conformance: crate::generic_evidence::GenericConformanceKey,
         evidence: crate::generic_evidence::GenericConformanceEvidence,
@@ -324,7 +324,7 @@ pub struct PositionalExpansionIterationResolution {
 pub type PositionalExpansionIterationResolutionIndex = AnalysisMap<ExpressionId, PositionalExpansionIterationResolution>;
 
 /// A statically known positional expansion source for which canonical
-/// Iterable/Iterator evidence was not available. Lowering consumes this
+/// Iterate/Iter evidence was not available. Lowering consumes this
 /// product to fail closed without re-solving the semantic question.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KnownInvalidPositionalExpansion {

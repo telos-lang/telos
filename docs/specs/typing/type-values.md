@@ -157,7 +157,7 @@ static type (DOM-EXACT). `List<Int>` in value position has type `exact(List<Int>
 
 ```telos
 const Key = Symbol | String
-let index: Map<Key, Int> = Map.new()
+let index: Map<Key, Int> = Map()
 ```
 
 The formatter prefers `type Key = Symbol | String`; the two spellings are semantically
@@ -312,7 +312,7 @@ returned; it does not create a different semantic type.
 ## 9. Materialization
 
 A type value is materialized only when a type expression escapes as a value. A type used
-only as a send receiver (`List<Int>.new()`) or in an annotation materializes nothing.
+only as a send receiver (`List<Int>()`) or in an annotation materializes nothing.
 Representation (immediate, class object, or descriptor), interning, and caching are not
 observable beyond the identity and hashing rules of §8.
 

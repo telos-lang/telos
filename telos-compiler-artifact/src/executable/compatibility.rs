@@ -1,7 +1,10 @@
 //! Executable compatibility is independent from compiler-image compatibility.
 
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
-use crate::executable::{EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, VM_OPERAND_FRAME_ABI_V1};
+use crate::executable::{
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3,
+    VM_OPERAND_FRAME_ABI_V1,
+};
 use crate::module_world::{Decode, Wire, record, tagged};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
 
@@ -34,16 +37,49 @@ record!(ExecutableCompatibilityV1 {
 });
 
 impl ExecutableCompatibilityV1 {
-    /// Builds the current compatibility header from canonically ordered ABI
-    /// anchors. Canonical Universe builds use [`CompilationProfileV1::Debug`].
+    /// Builds the schema 2 compatibility header from canonically ordered ABI
+    /// anchors. Use [`Self::current_with_existentials`] when the executable
+    /// contains existential pack or requirement-invocation recipes.
     pub fn current(
         compilation_profile: CompilationProfileV1,
         native_anchors: &[PortableNativeAnchorV1],
         primordial_roles: &[PrimordialRoleV1],
     ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V2,
+            PORTABLE_BYTECODE_ABI_V2,
+        )
+    }
+
+    /// Builds the compatibility header used when executable pools contain
+    /// existential pack or requirement-invocation recipes.
+    pub fn current_with_existentials(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V3,
+            PORTABLE_BYTECODE_ABI_V3,
+        )
+    }
+
+    fn current_for_schema(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+        executable_schema: u32,
+        portable_bytecode_abi: u32,
+    ) -> Result<Self, ArtifactError> {
         Ok(Self {
-            executable_schema: EXECUTABLE_SCHEMA_V2,
-            portable_bytecode_abi: PORTABLE_BYTECODE_ABI_V2,
+            executable_schema,
+            portable_bytecode_abi,
             emitter_abi: EMITTER_ABI_V1,
             native_runtime_abi: NATIVE_RUNTIME_ABI_V1,
             native_executable_abi_digest: native_executable_abi_digest(NATIVE_RUNTIME_ABI_V1, native_anchors, primordial_roles)?,

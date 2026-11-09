@@ -9,12 +9,12 @@ from parse.source.text_source import TextSource
 class Toml {
   /// Parses a whole TOML document.
   Self.parse(_ input: String) -> RunResult<TomlDocument> {
-    Parse.runAll(TomlGrammar.document, TextSource.new(input))
+    Parse.runAll(TomlGrammar.document, TextSource(input))
   }
 
   /// Parses a single TOML value.
   Self.parseValue(_ input: String) -> RunResult<TomlValue> {
-    Parse.runAll(TomlGrammar.value, TextSource.new(input))
+    Parse.runAll(TomlGrammar.value, TextSource(input))
   }
 }
 

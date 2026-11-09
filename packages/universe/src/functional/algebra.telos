@@ -1,6 +1,6 @@
 //! Algebraic accumulation with explicit nominal conformance.
 from .chain import Chain, NonEmpty
-from universe.numbers.capabilities import Addable, Multipliable, Zero, One
+from universe.numbers.capabilities import Add, Mul, Zero, One
 
 /// An associative combination under an explicitly chosen equivalence.
 /// Function values can use extensional equivalence; this is not a promise that
@@ -21,18 +21,18 @@ impl<T> Semigroup for NonEmpty<T> {
 /// Numeric bounds ensure operations exist; their algebraic laws still depend
 /// on T. In particular, floating-point rounding can violate associativity.
 data Additive<T>(_ value: T)
-impl<T> Semigroup for Additive<T> where T |= Addable {
+impl<T> Semigroup for Additive<T> where T |= Add {
   combine(_ other: Additive<T>) -> Additive<T> = Additive<T>(self.value + other.value)
 }
-impl<T> Monoid for Additive<T> where T |= Addable, T |= Zero {
+impl<T> Monoid for Additive<T> where T |= Add, T |= Zero {
   Self.empty -> Additive<T> = Additive<T>(T.zero)
 }
 
 data Multiplicative<T>(_ value: T)
-impl<T> Semigroup for Multiplicative<T> where T |= Multipliable {
+impl<T> Semigroup for Multiplicative<T> where T |= Mul {
   combine(_ other: Multiplicative<T>) -> Multiplicative<T> = Multiplicative<T>(self.value * other.value)
 }
-impl<T> Monoid for Multiplicative<T> where T |= Multipliable, T |= One {
+impl<T> Monoid for Multiplicative<T> where T |= Mul, T |= One {
   Self.empty -> Multiplicative<T> = Multiplicative<T>(T.one)
 }
 

@@ -9,5 +9,5 @@
 class Maker {
   make() -> () -> Int { return || { return 1 } }
 }
-let escaped = Maker.new().make()
+let escaped = Maker().make()
 System.print(escaped.call())

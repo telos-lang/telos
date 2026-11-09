@@ -315,6 +315,11 @@ impl<'vm> Compiler<'vm> {
                 && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
                 && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
         })
+        || lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
+            site.range == range
+                && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)
+                && spec.requirement.side == telos_semantic::identity::DispatchSide::Class
+        })
         || lowering.trait_invocations.iter().any(|(site, spec)| {
             site.range == range
                 && (interpolation_site.is_none() || site.interpolation_site == interpolation_site)

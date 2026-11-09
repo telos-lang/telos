@@ -23,10 +23,10 @@ Test.expect(TermOrder.compare(0.0, positiveInfinity) == Ordering::Less, "finite 
 Test.expect(TermOrder.compare(positiveInfinity, nan) == Ordering::Less, "positive infinity precedes NaN")
 Test.expect(TermOrder.compare(#alpha, #beta) == Ordering::Less, "atoms compare lexically")
 
-let leftArguments = List<Dynamic>.new()
+let leftArguments = List<Dynamic>()
 leftArguments.append(1)
 leftArguments.append(2)
-let rightArguments = List<Dynamic>.new()
+let rightArguments = List<Dynamic>()
 rightArguments.append(1)
 rightArguments.append(3)
 let leftPoint = Structure.fromList(#point, leftArguments)
@@ -40,7 +40,7 @@ let firstRelationship = firstPredicate(1)
 let secondRelationship = secondPredicate(1)
 Test.expect(TermOrder.compare(firstRelationship, secondRelationship) == Ordering::Less, "predicate identity breaks relationship ties")
 
-let engine = LogicEngine.new(KnowledgeBase.empty)
+let engine = LogicEngine(KnowledgeBase.empty)
 let compared = Variable<Symbol>.named(#compared)
 let compareResult = engine.solve(Query.of(
   Goals.compare(compared, #left, #right)

@@ -15,7 +15,7 @@ Elements evaluate eagerly from left to right. A trailing comma is allowed and
 `[]` constructs an empty List. Literal syntax constructs a value; it does not
 define indexed access or indexed assignment on arbitrary expressions.
 
-The list literal is semantically equivalent to starting with `List.new()` and
+The list literal is semantically equivalent to starting with `List()` and
 adding each evaluated element in order. Implementations may use a different
 lowering if the observable evaluation order and fresh mutable List result are
 preserved.
@@ -24,7 +24,7 @@ preserved.
 
 `{key: value, ...}` is a map literal when its contents are one or more
 comma-separated key/value pairs. `{}` and brace groups containing statements or
-block parameters remain blocks; construct an empty map with `Map.new()`.
+block parameters remain blocks; construct an empty map with `Map()`.
 
 A bare identifier key denotes the corresponding Symbol. String and numeric
 literal keys denote those values. A parenthesized expression key is evaluated

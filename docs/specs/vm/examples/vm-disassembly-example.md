@@ -400,7 +400,7 @@ The VM implementation pops positional values from the operand stack, reverses th
 The critical semantic property is that the tuple literal is constructed directly through a VM tuple-building instruction. It is not compiled as a normal source-level send equivalent to:
 
 ```telos
-Tuple.new(5, 6)
+Tuple(5, 6)
 ```
 
 The resulting value is the native tuple/product value:
@@ -495,7 +495,7 @@ The semantic intent is:
 
 ```text
 if not (local[0].class same Tuple):
-    Error.new("pattern expected Tuple").raise()
+    Error("pattern expected Tuple").raise()
 ```
 
 This is an exact-class check, not a structural protocol test and not an `isA(Tuple)` subclass test.
@@ -806,7 +806,7 @@ constants[5] -> Symbol(raise())
 The semantic operation is:
 
 ```telos
-Error.new("pattern expected Tuple").raise()
+Error("pattern expected Tuple").raise()
 ```
 
 ### 16.1 `GetLinked(22)`
@@ -1054,7 +1054,7 @@ Constant `9` is:
 Semantically:
 
 ```telos
-Error.new(
+Error(
     "destructuring pattern expected a 2-element Tuple"
 ).raise()
 ```
@@ -1574,7 +1574,7 @@ value.class same Tuple
 and raises:
 
 ```telos
-Error.new("pattern expected Tuple").raise()
+Error("pattern expected Tuple").raise()
 ```
 
 on failure.
@@ -1923,7 +1923,7 @@ constants:
 0010 Jump(5)                                # success -> 0016
 
 0011 GetLinked(22)                          # Error in this chunk
-0012 InvokeConst(3, 1, new(_))              # Error.new(message)
+0012 InvokeConst(3, 1, new(_))              # Error(message)
 0013 [shadowed] Invoke(1, 4)
 0014 Invoke(raise(), 0)                     # raise class mismatch
 0015 Pop                                    # unreachable balancing pop
@@ -1935,7 +1935,7 @@ constants:
 0020 JumpIfFalse(5)                         # false => correct size => 0026
 
 0021 GetLinked(22)                          # Error
-0022 InvokeConst(9, 1, new(_))              # Error.new(arity message)
+0022 InvokeConst(9, 1, new(_))              # Error(arity message)
 0023 [shadowed] Invoke(1, 10)
 0024 Invoke(raise(), 0)
 0025 Pop
@@ -1996,13 +1996,13 @@ None
 
 This worked example establishes the following implementation facts for the audited reference VM:
 
-1. A tuple literal is constructed with `BuildTuple`, not an ordinary `Tuple.new(...)` send.
+1. A tuple literal is constructed with `BuildTuple`, not an ordinary class call such as `Tuple(...)`.
 2. Structured destructuring evaluates its initializer once and retains it in compiler scratch storage.
 3. Module-level destructuring leaves become module globals.
 4. Required tuple destructuring performs an explicit exact-class check.
 5. Exact tuple arity is checked at runtime before projection.
 6. Pattern projection uses ordinary `at(_)` sends.
-7. Generated mismatch failures use ordinary `Error.new(...).raise()` behavior.
+7. Generated mismatch failures use ordinary `Error(...).raise()` behavior.
 8. Linked-read indexes are chunk/module linkage coordinates, not global object identifiers.
 9. `InvokeLocal` is semantically `GetLocal + Invoke`.
 10. `InvokeConst` is semantically `Constant + Invoke`; the constant is not inherently the receiver.

@@ -32,7 +32,7 @@ fn test_json_traceback_format() {
     let file_path = std::env::temp_dir().join(format!("traceback_json_{}.telos", std::process::id()));
     fs::write(
         &file_path,
-        "class Test {\n  init Self() {}\n  foo -> Dynamic { return self.bar }\n  bar -> Dynamic { return 1.missing }\n}\nTest.new().foo\n",
+        "class Test {\n  init Self() {}\n  foo -> Dynamic { return self.bar }\n  bar -> Dynamic { return 1.missing }\n}\nTest().foo\n",
     )
     .unwrap();
 
@@ -50,7 +50,7 @@ fn test_list_spread_traceback_includes_spread_site() {
     let file_path = std::env::temp_dir().join(format!("traceback_list_spread_{}.telos", std::process::id()));
     fs::write(
         &file_path,
-        "from universe.collections.iteration import Iterator, Iterable\n\nclass BrokenIterator {\n  init Self() {}\n  next -> Option<Int> { throw Error.new(\"iterator value boom\") }\n}\nimpl Iterator for BrokenIterator { type Item = Int }\n\nclass Broken {\n  init Self() {}\n  iterator -> BrokenIterator { BrokenIterator.new() }\n}\nimpl Iterable for Broken {\n  type Item = Int\n  type Iterator = BrokenIterator\n}\n\n[*Broken.new()]\n",
+        "from universe.collections.iteration import Iter, Iterate\n\nclass BrokenIter {\n  init Self() {}\n  next -> Option<Int> { throw Error(\"iterator value boom\") }\n}\nimpl Iter for BrokenIter { type Item = Int }\n\nclass Broken {\n  init Self() {}\n  iter -> BrokenIter { BrokenIter() }\n}\nimpl Iterate for Broken {\n  type Item = Int\n  type Cursor = BrokenIter\n}\n\n[*Broken()]\n",
     )
     .unwrap();
 
@@ -68,7 +68,7 @@ fn test_labeled_spread_traceback_includes_spread_site() {
     let file_path = std::env::temp_dir().join(format!("traceback_labeled_spread_{}.telos", std::process::id()));
     fs::write(
         &file_path,
-        "class BadKey {\n  init Self() { _enabled = false }\n  enable() -> Unit { _enabled = true }\n  hash -> Int { if (_enabled) { throw Error.new(\"hash boom\") }; 1 }\n}\nconst key = BadKey.new()\nconst source = Map { [key]: 1 }\nkey.enable()\nMap { **source }\n",
+        "class BadKey {\n  init Self() { _enabled = false }\n  enable() -> Unit { _enabled = true }\n  hash -> Int { if (_enabled) { throw Error(\"hash boom\") }; 1 }\n}\nconst key = BadKey()\nconst source = Map { [key]: 1 }\nkey.enable()\nMap { **source }\n",
     )
     .unwrap();
 
@@ -90,7 +90,7 @@ fn test_recursion_collapse() {
     // In Telos, MAX_CALL_DEPTH is 256. 256 > 3, so repeat collapse should trigger.
     fs::write(
         &file_path,
-        "class Boom {\n  init Self() {}\n  go(_ n: Int) -> Int { return self.go(n + 1) }\n}\nBoom.new().go(0)\n",
+        "class Boom {\n  init Self() {}\n  go(_ n: Int) -> Int { return self.go(n + 1) }\n}\nBoom().go(0)\n",
     )
     .unwrap();
 
@@ -113,7 +113,7 @@ fn test_budget_elision() {
             code.push_str(&format!("  f{}(_ n: Int) -> Dynamic {{ return self.f{}(n) }}\n", i, i + 1));
         }
     }
-    code.push_str("}\nBoom.new().f0(0)\n");
+    code.push_str("}\nBoom().f0(0)\n");
     fs::write(&file_path, code).unwrap();
 
     let output = run_bin(&[file_path.to_str().unwrap()]);
@@ -180,14 +180,14 @@ fn assert_color_invariance(source: &str, extra_args: &[&str]) {
 #[test]
 fn test_color_invariance_runtime_base() {
     assert_color_invariance(
-        "class Test {\n  init Self() {}\n  foo -> Dynamic { return self.bar }\n  bar -> Dynamic { return 1.missing }\n}\nTest.new().foo\n",
+        "class Test {\n  init Self() {}\n  foo -> Dynamic { return self.bar }\n  bar -> Dynamic { return 1.missing }\n}\nTest().foo\n",
         &[],
     );
 }
 
 #[test]
 fn test_color_invariance_runtime_fiber() {
-    assert_color_invariance("let worker = Fiber.new {\n  1.missing\n}\nworker.call()\n", &[]);
+    assert_color_invariance("let worker = Fiber(|| {\n  1.missing\n})\nworker.call()\n", &[]);
 }
 
 #[test]

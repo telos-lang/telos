@@ -12,4 +12,4 @@ class Dog is Animal {
   init Self() { }
   speak -> String = super.speak + " woof"
 }
-System.print(Dog.new().speak)
+System.print(Dog().speak)

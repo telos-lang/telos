@@ -4,7 +4,7 @@ from .support import FiniteSupport
 
 class BernoulliSupport {
   Self.of(_ distribution: Bernoulli) -> FiniteSupport<Bool> {
-    let values = List<Bool>.new()
+    let values = List<Bool>()
     if distribution.probability < 1.0 { values.append(false) }
     if distribution.probability > 0.0 { values.append(true) }
     return FiniteSupport.from(values)

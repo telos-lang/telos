@@ -5,8 +5,8 @@ import hypothesis.choices.choice as Choices
 import hypothesis.choices.example as Examples
 import hypothesis_tests.support.test as Testing
 
-let choices: List<Choices.Choice> = List.new()
-let example = Examples.Example.new(choices: choices)
+let choices: List<Choices.Choice> = List()
+let example = Examples.Example(choices: choices)
 let failure = Failure(
   exampleIndex: 0,
   phase: Phase::Generate,
@@ -23,25 +23,25 @@ match passed {
     Testing.Test.expect(value == 7, "passed status must retain its value")
     Testing.Test.expect(recorded.size == 0, "passed status must retain its example")
   }
-  ExampleStatus::Discarded(_) => { throw Error.new("expected passed status") }
-  ExampleStatus::Falsified(_, _, _) => { throw Error.new("expected passed status") }
-  ExampleStatus::Errored(_) => { throw Error.new("expected passed status") }
+  ExampleStatus::Discarded(_) => { throw Error("expected passed status") }
+  ExampleStatus::Falsified(_, _, _) => { throw Error("expected passed status") }
+  ExampleStatus::Errored(_) => { throw Error("expected passed status") }
 }
 
 let discarded: ExampleStatus<Int> = ExampleStatus::Discarded("assumption")
 match discarded {
-  ExampleStatus::Passed(_, _) => { throw Error.new("expected discarded status") }
+  ExampleStatus::Passed(_, _) => { throw Error("expected discarded status") }
   ExampleStatus::Discarded(reason) =>
     Testing.Test.expect(reason == "assumption", "discarded status must retain its reason")
-  ExampleStatus::Falsified(_, _, _) => { throw Error.new("expected discarded status") }
-  ExampleStatus::Errored(_) => { throw Error.new("expected discarded status") }
+  ExampleStatus::Falsified(_, _, _) => { throw Error("expected discarded status") }
+  ExampleStatus::Errored(_) => { throw Error("expected discarded status") }
 }
 
 let falsified: ExampleStatus<Int> = ExampleStatus::Falsified(7, failure, example)
 match falsified {
-  ExampleStatus::Passed(_, _) => { throw Error.new("expected falsified status") }
-  ExampleStatus::Discarded(_) => { throw Error.new("expected falsified status") }
-  ExampleStatus::Errored(_) => { throw Error.new("expected falsified status") }
+  ExampleStatus::Passed(_, _) => { throw Error("expected falsified status") }
+  ExampleStatus::Discarded(_) => { throw Error("expected falsified status") }
+  ExampleStatus::Errored(_) => { throw Error("expected falsified status") }
   ExampleStatus::Falsified(value, observed, recorded) => {
     Testing.Test.expect(value == 7, "falsified status must retain its value")
     Testing.Test.expect(

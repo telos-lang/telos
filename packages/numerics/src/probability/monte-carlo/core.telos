@@ -19,15 +19,15 @@ impl MonteCarloEstimate {
   internal Self.fromSummary(_ count: Int, _ summary: MomentSummary) -> MonteCarloEstimate {
     let sampleVariance = summary.sampleVariance.match(
       some: |value| { value },
-      none: || { UndefinedStatisticError.new("Monte Carlo estimate requires at least two values").raise() }
+      none: || { UndefinedStatisticError("Monte Carlo estimate requires at least two values").raise() }
     )
     let mean = summary.mean.match(
       some: |value| { value },
-      none: || { UndefinedStatisticError.new("Monte Carlo estimate requires an observed value").raise() }
+      none: || { UndefinedStatisticError("Monte Carlo estimate requires an observed value").raise() }
     )
-    let standardError = math.sqrt(sampleVariance / Float.new(count))
+    let standardError = math.sqrt(sampleVariance / Float(count))
     if not standardError.isFinite {
-      NumericalRangeError.new("Monte Carlo standard error is outside Float range").raise()
+      NumericalRangeError("Monte Carlo standard error is outside Float range").raise()
     }
     MonteCarloEstimate(count, mean, sampleVariance, standardError, summary)
   }
@@ -38,17 +38,17 @@ class MonteCarlo {
       evaluate f: (<D as Distribution>::Output) -> Float) -> MonteCarloEstimate
     where D |= Distribution, G |= Generator
   {
-    if n < 2 { ArgumentError.new("Monte Carlo expectation requires at least two samples").raise() }
+    if n < 2 { ArgumentError("Monte Carlo expectation requires at least two samples").raise() }
     if n > maxMonteCarloCount {
-      NumericalRangeError.new("Monte Carlo sample count exceeds exact Float count range").raise()
+      NumericalRangeError("Monte Carlo sample count exceeds exact Float count range").raise()
     }
-    let moments = RunningMoments.new()
+    let moments = RunningMoments()
     let mut remaining = n
     while remaining > 0 {
       let sample = distribution.sample(using: generator)
       let value = f.call(sample)
       if not value.isFinite {
-        ArgumentError.new("Monte Carlo callback must return finite Float values").raise()
+        ArgumentError("Monte Carlo callback must return finite Float values").raise()
       }
       moments.push(value)
       remaining = remaining - 1

@@ -3,11 +3,12 @@
 //! [`Char`] represents an individual 21-bit Unicode scalar value, distinct from
 //! integer codes and multi-byte string sequences.
 
+from universe.object.value import Value
 from universe.text.substring import Substring
 
 /// A Unicode scalar value, distinct from Int and String.
 @sealed
-native primitive class Char is Object {
+native primitive class Char is Value {
   /// The 21-bit integer Unicode code point value.
   native primitive codePoint -> Int
 

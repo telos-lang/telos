@@ -90,6 +90,8 @@ impl<'vm> Compiler<'vm> {
             let core_ids = telos_semantic::core_surface::CoreDeclarationIds::default();
             let representation = if core_ids.is_option(&owner) {
                 crate::adt::RuntimeAdtRepresentation::NativeOption
+            } else if core_ids.is_bool(&owner) {
+                crate::adt::RuntimeAdtRepresentation::NativeBool
             } else {
                 crate::adt::RuntimeAdtRepresentation::General
             };

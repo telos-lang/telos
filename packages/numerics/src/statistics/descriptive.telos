@@ -1,7 +1,7 @@
 import universe.math as math
 from universe.numbers import Rational
 from universe.math import NumericalRangeError
-from universe.collections.iteration import Iterable
+from universe.collections.iteration import Iterate
 from .moments import MomentKernel, MomentSummary
 from .covariance import CovarianceKernel
 from ..errors import UndefinedStatisticError
@@ -13,19 +13,19 @@ const maxApproximateCount: Int = 9007199254740991
 /// Descriptive Float statistics. Inputs are consumed once and never mutated.
 class Descriptive {
   private Self.snapshot<I>(_ input: I) -> List<Float>
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
-    let result = List<Float>.new()
-    let mut iterator = input.iterator
+    let result = List<Float>()
+    let mut iterator = input.iter
     let mut ordinal = 0
     let mut step = iterator.next
     while step.isSome {
       let value: Float = step.match(some: |x| { x }, none: || { 0.0 })
       if not value.isFinite {
-        ArgumentError.new("statistics require finite Float observations").raise()
+        ArgumentError("statistics require finite Float observations").raise()
       }
       if ordinal >= maxApproximateCount {
-        NumericalRangeError.new("observation count exceeds the exact Float count range").raise()
+        NumericalRangeError("observation count exceeds the exact Float count range").raise()
       }
       result.append(value)
       ordinal = ordinal + 1
@@ -35,14 +35,14 @@ class Descriptive {
   }
 
   Self.sum<I>(_ values: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   { math.sum(values) }
 
   Self.sumInts<I>(_ values: I) -> Int
-    where I |= Iterable, <I as Iterable>::Item == Int
+    where I |= Iterate, <I as Iterate>::Item == Int
   {
     let mut total = 0
-    let mut iterator = values.iterator
+    let mut iterator = values.iter
     let mut step = iterator.next
     while step.isSome {
       let value: Int = step.match(some: |x| { x }, none: || { 0 })
@@ -53,11 +53,11 @@ class Descriptive {
   }
 
   Self.meanExact<I>(_ values: I) -> Rational
-    where I |= Iterable, <I as Iterable>::Item == Int
+    where I |= Iterate, <I as Iterate>::Item == Int
   {
     let mut total = 0
     let mut count = 0
-    let mut iterator = values.iterator
+    let mut iterator = values.iter
     let mut step = iterator.next
     while step.isSome {
       let value: Int = step.match(some: |x| { x }, none: || { 0 })
@@ -65,28 +65,28 @@ class Descriptive {
       count = count + 1
       step = iterator.next
     }
-    if count == 0 { EmptyInputError.new("meanExact requires a nonempty input").raise() }
-    return Rational.new(total, count)
+    if count == 0 { EmptyInputError("meanExact requires a nonempty input").raise() }
+    return Rational(total, count)
   }
 
   Self.mean<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let result: Option<Float> = math.meanOption(input)
     return result.match(
       some: |value| { value },
       none: || {
-        EmptyInputError.new("mean requires a nonempty input").raise()
+        EmptyInputError("mean requires a nonempty input").raise()
         0.0
       }
     )
   }
 
   Self.minimum<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let values = Descriptive.snapshot(input)
-    if values.size == 0 { EmptyInputError.new("minimum requires a nonempty input").raise() }
+    if values.size == 0 { EmptyInputError("minimum requires a nonempty input").raise() }
     let mut result: Float = values.at(0)
     let mut i = 1
     while i < values.size {
@@ -98,10 +98,10 @@ class Descriptive {
   }
 
   Self.maximum<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let values = Descriptive.snapshot(input)
-    if values.size == 0 { EmptyInputError.new("maximum requires a nonempty input").raise() }
+    if values.size == 0 { EmptyInputError("maximum requires a nonempty input").raise() }
     let mut result: Float = values.at(0)
     let mut i = 1
     while i < values.size {
@@ -113,10 +113,10 @@ class Descriptive {
   }
 
   Self.extrema<I>(_ input: I) -> Tuple<***(Float, Float)>
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let values = Descriptive.snapshot(input)
-    if values.size == 0 { EmptyInputError.new("extrema requires a nonempty input").raise() }
+    if values.size == 0 { EmptyInputError("extrema requires a nonempty input").raise() }
     let mut low: Float = values.at(0)
     let mut high: Float = values.at(0)
     let mut i = 1
@@ -130,24 +130,24 @@ class Descriptive {
   }
 
   Self.span<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let bounds = Descriptive.extrema(input)
     let result = bounds[1] - bounds[0]
     if not result.isFinite {
-      NumericalRangeError.new("span is outside the finite Float range").raise()
+      NumericalRangeError("span is outside the finite Float range").raise()
     }
     return result
   }
 
   Self.populationVariance<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let summary = MomentKernel.from(input)
     let result: Float = match summary.populationVariance {
       Option::Some(value) => value
       Option::None => {
-        EmptyInputError.new("population variance requires a nonempty input").raise()
+        EmptyInputError("population variance requires a nonempty input").raise()
         0.0
       }
     }
@@ -155,13 +155,13 @@ class Descriptive {
   }
 
   Self.sampleVariance<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     let summary = MomentKernel.from(input)
     let result: Float = match summary.sampleVariance {
       Option::Some(value) => value
       Option::None => {
-        UndefinedStatisticError.new("sample variance requires at least two values").raise()
+        UndefinedStatisticError("sample variance requires at least two values").raise()
         0.0
       }
     }
@@ -169,22 +169,22 @@ class Descriptive {
   }
 
   Self.populationStddev<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   { math.sqrt(Descriptive.populationVariance(input)) }
 
   Self.sampleStddev<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   { math.sqrt(Descriptive.sampleVariance(input)) }
 
   Self.populationCovariance<I, J>(_ xs: I, with ys: J) -> Float
-    where I |= Iterable, J |= Iterable,
-      <I as Iterable>::Item == Float, <J as Iterable>::Item == Float
+    where I |= Iterate, J |= Iterate,
+      <I as Iterate>::Item == Float, <J as Iterate>::Item == Float
   {
     let summary = CovarianceKernel.from(xs, with: ys)
     let result: Float = match summary.populationCovariance {
       Option::Some(value) => value
       Option::None => {
-        EmptyInputError.new("population covariance requires a nonempty input").raise()
+        EmptyInputError("population covariance requires a nonempty input").raise()
         0.0
       }
     }
@@ -192,14 +192,14 @@ class Descriptive {
   }
 
   Self.sampleCovariance<I, J>(_ xs: I, with ys: J) -> Float
-    where I |= Iterable, J |= Iterable,
-      <I as Iterable>::Item == Float, <J as Iterable>::Item == Float
+    where I |= Iterate, J |= Iterate,
+      <I as Iterate>::Item == Float, <J as Iterate>::Item == Float
   {
     let summary = CovarianceKernel.from(xs, with: ys)
     let result: Float = match summary.sampleCovariance {
       Option::Some(value) => value
       Option::None => {
-        UndefinedStatisticError.new("sample covariance requires at least two pairs").raise()
+        UndefinedStatisticError("sample covariance requires at least two pairs").raise()
         0.0
       }
     }
@@ -207,14 +207,14 @@ class Descriptive {
   }
 
   Self.correlation<I, J>(_ xs: I, with ys: J) -> Float
-    where I |= Iterable, J |= Iterable,
-      <I as Iterable>::Item == Float, <J as Iterable>::Item == Float
+    where I |= Iterate, J |= Iterate,
+      <I as Iterate>::Item == Float, <J as Iterate>::Item == Float
   {
     let summary = CovarianceKernel.from(xs, with: ys)
     let result: Float = match summary.correlation {
       Option::Some(value) => value
       Option::None => {
-        UndefinedStatisticError.new("correlation requires at least two pairs and positive variance on both sides").raise()
+        UndefinedStatisticError("correlation requires at least two pairs and positive variance on both sides").raise()
         0.0
       }
     }
@@ -222,25 +222,25 @@ class Descriptive {
   }
 
   Self.median<I>(_ input: I) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   { Descriptive.quantile(input, probability: 0.5) }
 
   Self.quantile<I>(_ input: I, probability q: Float) -> Float
-    where I |= Iterable, <I as Iterable>::Item == Float
+    where I |= Iterate, <I as Iterate>::Item == Float
   {
     if not q.isFinite or q < 0.0 or q > 1.0 {
-      ArgumentError.new("quantile probability must be finite and in [0, 1]").raise()
+      ArgumentError("quantile probability must be finite and in [0, 1]").raise()
     }
     let values = Descriptive.snapshot(input)
-    if values.size == 0 { EmptyInputError.new("quantile requires a nonempty input").raise() }
+    if values.size == 0 { EmptyInputError("quantile requires a nonempty input").raise() }
     Descriptive.heapSort(values)
     if values.size == 1 or q == 0.0 { return values.at(0) }
     if q == 1.0 { return values.at(values.size - 1) }
 
-    let position = Float.new(values.size - 1) * q
+    let position = Float(values.size - 1) * q
     let lowerIndex = position.floor
     let upperIndex = lowerIndex + 1
-    let fraction = position - Float.new(lowerIndex)
+    let fraction = position - Float(lowerIndex)
     let lower: Float = values.at(lowerIndex)
     let upper: Float = values.at(upperIndex)
     if lower <= 0.0 and upper >= 0.0 or lower >= 0.0 and upper <= 0.0 {
@@ -250,15 +250,15 @@ class Descriptive {
   }
 
   Self.weightedMean<I, W>(_ input: I, weights weightInput: W) -> Float
-    where I |= Iterable, W |= Iterable,
-      <I as Iterable>::Item == Float, <W as Iterable>::Item == Float
+    where I |= Iterate, W |= Iterate,
+      <I as Iterate>::Item == Float, <W as Iterate>::Item == Float
   {
     let values = Descriptive.snapshot(input)
     let weights = Descriptive.snapshot(weightInput)
     if values.size != weights.size {
-      ArgumentError.new("weightedMean requires equal-length values and weights").raise()
+      ArgumentError("weightedMean requires equal-length values and weights").raise()
     }
-    if values.size == 0 { EmptyInputError.new("weightedMean requires a nonempty input").raise() }
+    if values.size == 0 { EmptyInputError("weightedMean requires a nonempty input").raise() }
 
     let mut maxWeight = 0.0
     let mut scale = 0.0
@@ -266,13 +266,13 @@ class Descriptive {
     while i < values.size {
       let weight: Float = weights.at(i)
       let value: Float = values.at(i)
-      if weight < 0.0 { ArgumentError.new("weights must be nonnegative").raise() }
+      if weight < 0.0 { ArgumentError("weights must be nonnegative").raise() }
       if weight > maxWeight { maxWeight = weight }
       if value.abs > scale { scale = value.abs }
       i = i + 1
     }
     if maxWeight == 0.0 {
-      UndefinedStatisticError.new("weightedMean requires at least one positive weight").raise()
+      UndefinedStatisticError("weightedMean requires at least one positive weight").raise()
     }
 
     let mut denominator = 0.0
@@ -306,7 +306,7 @@ class Descriptive {
     let normalized = (numerator + numeratorCorrection) / (denominator + denominatorCorrection)
     let result = scale * normalized
     if not result.isFinite {
-      NumericalRangeError.new("weighted mean is outside the finite Float range").raise()
+      NumericalRangeError("weighted mean is outside the finite Float range").raise()
     }
     return result
   }

@@ -129,9 +129,9 @@ fn persistent_hash_cv05_06_07_full_hash_collisions() {
           }
         }
 
-        let k1 = CollidingKey.new(1)
-        let k2 = CollidingKey.new(2)
-        let k3 = CollidingKey.new(3)
+        let k1 = CollidingKey(1)
+        let k2 = CollidingKey(2)
+        let k3 = CollidingKey(3)
         "#,
     )
     .expect("compile CollidingKey");
@@ -258,7 +258,7 @@ fn persistent_hash_cv14_15_callback_error_recovery() {
     let (mut vm, module) = super::vm_support::run_inline(
         r#"
         class HashThrowKey {
-          hash -> Int { throw Error.new("hash boom") }
+          hash -> Int { throw Error("hash boom") }
         }
 
         class EqThrowKey {
@@ -273,13 +273,13 @@ fn persistent_hash_cv14_15_callback_error_recovery() {
                 return true
               }
             }
-            throw Error.new("eq boom")
+            throw Error("eq boom")
           }
         }
 
-        let badHash = HashThrowKey.new()
-        let eq1 = EqThrowKey.new(1)
-        let eq2 = EqThrowKey.new(2)
+        let badHash = HashThrowKey()
+        let eq1 = EqThrowKey(1)
+        let eq2 = EqThrowKey(2)
         "#,
     )
     .expect("compile test classes");
@@ -337,8 +337,8 @@ fn persistent_hash_cv16_17_reentrant_read_and_forced_gc() {
           }
         }
 
-        let r1 = ReentrantKey.new(1)
-        let r2 = ReentrantKey.new(2)
+        let r1 = ReentrantKey(1)
+        let r2 = ReentrantKey(2)
         "#,
     )
     .expect("compile ReentrantKey");

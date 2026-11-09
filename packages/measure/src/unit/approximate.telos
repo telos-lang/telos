@@ -20,7 +20,7 @@ impl<K> ApproximateUnit<K>
 {
   Self.define(_ kind: K, _ symbol: String, scale: Float) -> ApproximateUnit<K> {
     if not scale.isFinite or scale <= 0.0 {
-      throw UnitDefinitionError.new("approximate unit scale must be finite and positive")
+      throw UnitDefinitionError("approximate unit scale must be finite and positive")
     }
     ApproximateUnit(kind, symbol, scale)
   }

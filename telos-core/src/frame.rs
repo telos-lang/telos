@@ -108,6 +108,9 @@ pub struct CallFrame {
     pub type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
     /// Compact active conformance environment for trait-default calls.
     pub conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    /// If this frame was invoked via an existential requirement that erases `Self` to `any Tr`,
+    /// the returned value is packed with this evidence before reaching caller.
+    pub erases_self_result_with_evidence: Option<crate::typing::conformance_environment::RuntimeExistentialEvidenceId>,
 }
 
 impl CallFrame {
@@ -125,6 +128,7 @@ impl CallFrame {
             foreign_receiver_guard: None,
             type_environment: crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
             conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+            erases_self_result_with_evidence: None,
         }
     }
 

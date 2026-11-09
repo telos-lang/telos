@@ -86,19 +86,6 @@ pub fn selector_class_from(vm: &mut VM, _receiver: &Value, args: &[Value]) -> Ph
     construct_selector(vm, args)
 }
 
-/// Signature: `Selector.class::new(_)`
-#[telos_native_macros::primitive(
-    Selector,
-    "new(_)",
-    params = [Object],
-    returns = Selector,
-    types = "(Object) -> Selector",
-    side = class
-)]
-pub fn selector_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    construct_selector(vm, args)
-}
-
 fn expect_selector(vm: &VM, receiver: &Value) -> PhResult<SelectorObject> {
     let Some(id) = receiver.as_obj() else {
         return Err(RuntimeError::Type {

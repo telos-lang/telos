@@ -273,12 +273,12 @@ impl<'a> ExecutableValidationContext<'a> {
             }
         }
 
-        let declarations = metadata
+        let mut declarations = metadata
             .declarations
             .iter()
             .map(|record| record.declaration.clone())
             .chain(metadata.aliases.iter().map(|record| record.declaration.clone()))
-            .collect();
+            .collect::<BTreeSet<_>>();
         let class_declarations = metadata
             .declarations
             .iter()
@@ -289,6 +289,10 @@ impl<'a> ExecutableValidationContext<'a> {
         let fields = metadata.fields.iter().map(|record| record.field.clone()).collect();
         let mut implementations = BTreeSet::new();
         let snapshot = formal_image.snapshot();
+        // Trait declarations are owned by the canonical trait-surface table;
+        // generic parameter recipes can name them even when no ordinary
+        // declaration metadata record is emitted.
+        declarations.extend(snapshot.trait_surfaces.iter().map(|(declaration, _)| to_stable_declaration(declaration)));
         // Abstract requirements are canonical trait-surface identities, not
         // necessarily executable callables in RuntimePublic metadata.
         let trait_requirements = snapshot
@@ -1412,6 +1416,8 @@ fn validate_instruction_operand(
         | OperandDomainV1::FamilyOperation
         | OperandDomainV1::TraitInvocation
         | OperandDomainV1::TraitRequirementInvocation
+        | OperandDomainV1::ExistentialPack
+        | OperandDomainV1::ExistentialRequirementInvocation
         | OperandDomainV1::TypeParameterReceiver
         | OperandDomainV1::VariantTarget => {
             let Some(index) = unsigned_operand(value).and_then(|value| usize::try_from(value).ok()) else {
@@ -1741,7 +1747,7 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(0, 0))
         }
-        I::MakeFamily { .. } | I::MakeConditionalFamily { .. } => {
+        I::MakeFamily { .. } | I::MakeConditionalFamily { .. } | I::PackExistential { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -1805,7 +1811,8 @@ fn instruction_stack_transfer(
         I::InvokeAssociatedFamilyStatic { arity, .. }
         | I::InvokeConditional { arity, .. }
         | I::InvokeTraitSelected { arity, .. }
-        | I::InvokeTraitRequirement { arity, .. } => {
+        | I::InvokeTraitRequirement { arity, .. }
+        | I::InvokeExistentialRequirement { arity, .. } => {
             let operands = usize::from(arity).checked_add(1).ok_or(ExecutableValidationError::StackDepthOverflow {
                 prototype,
                 instruction: instruction_index,
@@ -3830,6 +3837,8 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         OperandDomainV1::FamilyOperation => pool.family_operations.len(),
         OperandDomainV1::TraitInvocation => pool.trait_invocations.len(),
         OperandDomainV1::TraitRequirementInvocation => pool.trait_requirement_invocations.len(),
+        OperandDomainV1::ExistentialPack => pool.existential_packs.len(),
+        OperandDomainV1::ExistentialRequirementInvocation => pool.existential_requirement_invocations.len(),
         OperandDomainV1::TypeParameterReceiver => pool.type_parameter_class_receivers.len(),
         OperandDomainV1::VariantTarget => pool.variant_targets.len(),
         OperandDomainV1::Access
@@ -3885,6 +3894,8 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::SymbolConstant => "symbol constant",
         OperandDomainV1::TraitInvocation => "trait invocation reference",
         OperandDomainV1::TraitRequirementInvocation => "trait-requirement invocation reference",
+        OperandDomainV1::ExistentialPack => "existential pack reference",
+        OperandDomainV1::ExistentialRequirementInvocation => "existential-requirement invocation reference",
         OperandDomainV1::TypeParameterReceiver => "type-parameter receiver reference",
         OperandDomainV1::Upvalue => "upvalue operand",
         OperandDomainV1::VariantTarget => "variant target reference",
@@ -4838,6 +4849,8 @@ mod tests {
             trait_invocations: vec![],
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
+            existential_requirement_invocations: vec![],
+            existential_packs: vec![],
             provenance: None,
         }];
 
@@ -4883,6 +4896,8 @@ mod tests {
             trait_invocations: vec![],
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
+            existential_requirement_invocations: vec![],
+            existential_packs: vec![],
             provenance: None,
         }];
 
@@ -5255,6 +5270,111 @@ mod tests {
     }
 
     #[test]
+    fn existential_instruction_validation_rejects_out_of_bounds_and_stack_underflow() {
+        use PortableInstructionV1 as I;
+        use telos_compiler_artifact::executable::prototype::{ParameterShapeV1, PrototypeId, SemanticPoolId, SourceMapId};
+
+        let image = empty_image();
+        let context = ExecutableValidationContext::default();
+
+        let oob_pack_proto = PortablePrototypeV1 {
+            owner: PrototypeOwnerV1::Nested {
+                parent: PrototypeId(0),
+                ordinal: 0,
+            },
+            code: vec![I::Nil {}, I::PackExistential { spec: 0 }, I::Return {}],
+            constants: vec![],
+            max_slots: 2,
+            arity: 0,
+            upvalues: vec![],
+            parameters: ParameterShapeV1 {
+                fixed_positionals: 0,
+                fixed_labels: vec![],
+                rest: None,
+            },
+            name: "oob_pack".into(),
+            local_names: vec![],
+            source: SourceMapId(0),
+            semantics: SemanticPoolId(0),
+            spans: vec![],
+        };
+        let err = validate_prototype_operands(&image, &context, 0, &oob_pack_proto).unwrap_err();
+        assert!(matches!(err, ExecutableValidationError::InvalidInstruction { .. }), "{err:?}");
+
+        let oob_invoke_proto = PortablePrototypeV1 {
+            owner: PrototypeOwnerV1::Nested {
+                parent: PrototypeId(0),
+                ordinal: 0,
+            },
+            code: vec![I::Nil {}, I::InvokeExistentialRequirement { spec: 0, arity: 0 }, I::Return {}],
+            constants: vec![],
+            max_slots: 2,
+            arity: 0,
+            upvalues: vec![],
+            parameters: ParameterShapeV1 {
+                fixed_positionals: 0,
+                fixed_labels: vec![],
+                rest: None,
+            },
+            name: "oob_invoke".into(),
+            local_names: vec![],
+            source: SourceMapId(0),
+            semantics: SemanticPoolId(0),
+            spans: vec![],
+        };
+        let err = validate_prototype_operands(&image, &context, 0, &oob_invoke_proto).unwrap_err();
+        assert!(matches!(err, ExecutableValidationError::InvalidInstruction { .. }), "{err:?}");
+
+        let underflow_pack_proto = PortablePrototypeV1 {
+            owner: PrototypeOwnerV1::Nested {
+                parent: PrototypeId(0),
+                ordinal: 0,
+            },
+            code: vec![I::PackExistential { spec: 0 }, I::Return {}],
+            constants: vec![],
+            max_slots: 2,
+            arity: 0,
+            upvalues: vec![],
+            parameters: ParameterShapeV1 {
+                fixed_positionals: 0,
+                fixed_labels: vec![],
+                rest: None,
+            },
+            name: "underflow_pack".into(),
+            local_names: vec![],
+            source: SourceMapId(0),
+            semantics: SemanticPoolId(0),
+            spans: vec![],
+        };
+        let err = validate_prototype_stack(&image, 0, &underflow_pack_proto, PrototypeActivationRoles::default()).unwrap_err();
+        assert!(matches!(err, ExecutableValidationError::StackUnderflow { .. }), "{err:?}");
+
+        let underflow_invoke_proto = PortablePrototypeV1 {
+            owner: PrototypeOwnerV1::Nested {
+                parent: PrototypeId(0),
+                ordinal: 0,
+            },
+            code: vec![I::Nil {}, I::InvokeExistentialRequirement { spec: 0, arity: 2 }, I::Return {}],
+            constants: vec![],
+            max_slots: 2,
+            arity: 0,
+            upvalues: vec![],
+            parameters: ParameterShapeV1 {
+                fixed_positionals: 0,
+                fixed_labels: vec![],
+                rest: None,
+            },
+            name: "underflow_invoke".into(),
+            local_names: vec![],
+            source: SourceMapId(0),
+            semantics: SemanticPoolId(0),
+            spans: vec![],
+        };
+        let err = validate_prototype_stack(&image, 0, &underflow_invoke_proto, PrototypeActivationRoles::default()).unwrap_err();
+        assert!(matches!(err, ExecutableValidationError::StackUnderflow { .. }), "{err:?}");
+    }
+
+    #[test]
     fn class_tower_accepts_metaclass_instances_and_object_class_superclass() {
         use telos_compiler_artifact::executable::module::PortableClassRecipeV1;
         use telos_modules::{interface::LinkedModuleInterface, linker::ModuleBindingLayout, source::ModuleKind};
@@ -5350,6 +5470,8 @@ mod tests {
             trait_invocations: vec![],
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
+            existential_requirement_invocations: vec![],
+            existential_packs: vec![],
             provenance: None,
         }
     }
@@ -5420,11 +5542,11 @@ mod tests {
         let module = test_module();
         let owner = StableDeclarationRef {
             module: module.clone(),
-            path: Box::new(["Iterable".into()]),
+            path: Box::new(["Iterate".into()]),
         };
         let requirement = PortableTraitRequirementV1 {
             owner: owner.clone(),
-            selector: "iterator".into(),
+            selector: "iter".into(),
             side: StableDispatchSide::Instance,
         };
         let identity = StableCallableRef {
@@ -5489,17 +5611,17 @@ mod tests {
         };
         let owner = StableDeclarationRef {
             module: module.clone(),
-            path: Box::new(["Iterable".into()]),
+            path: Box::new(["Iterate".into()]),
         };
         let requirement = PortableTraitRequirementV1 {
             owner: owner.clone(),
-            selector: "iterator".into(),
+            selector: "iter".into(),
             side: StableDispatchSide::Instance,
         };
         let exact = StableCallableRef {
             owner: StableCallableOwnerRef::Declaration(owner.clone()),
             side: StableDispatchSide::Instance,
-            selector: "iterator".into(),
+            selector: "iter".into(),
         };
         let invocation = |selection| PortableTraitInvocationV1 {
             source_impl: StableImplRef {

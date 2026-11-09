@@ -103,8 +103,8 @@ Append copies the left spine and shares the right. `zipWith` stops at the
 shorter sequence. Negative indexing gives None; nonpositive take/drop counts
 give an empty sequence/the original sequence respectively.
 
-`ChainIterator<T>` conforms to Iterator; Chain and `NonEmpty<T>` conform to
-Iterable with an exact associated Item type. `fromIterable` requires canonical
+`ChainIter<T>` conforms to Iter; Chain and `NonEmpty<T>` conform to
+Iterate with an exact associated Item type. `fromIterable` requires canonical
 equivalence between that associated Item and T. NonEmpty stores a required
 head and a Chain tail; map and flatMap preserve nonemptiness, while filtering
 returns Chain because every value might be removed.
@@ -137,7 +137,7 @@ Semigroup. They do not conform to Monoid because enum conformances cannot
 satisfy class-side trait requirements under the current language rules.
 
 NonEmpty supplies Semigroup without an empty identity. Numeric wrapper
-operations require only their corresponding Addable/Multipliable and Zero/One
+operations require only their corresponding Add/Mul and Zero/One
 capabilities. `Writer<W, T>` stores labeled value/log components, maps either
 component, and combines logs left to right in flatMap and zipWith. Those
 operations require W |= Semigroup; pure and tell also require W |= Monoid.
@@ -184,7 +184,7 @@ introduced.
 ## Folds, traversal, and error-aware computation
 
 Fold<S, A, B> has a fresh initializer, a step function, and a final projection.
-run requires an Iterable whose associated Item is equivalent to A. map,
+run requires an Iterate whose associated Item is equivalent to A. map,
 contramap, dimap, and filter adapt a fold. zipWith pairs accumulator types in an
 exact Tuple and runs both folds in one traversal. FoldFactory supplies count,
 collect, sum, any, all, first, and last. any/all skip later predicate calls once

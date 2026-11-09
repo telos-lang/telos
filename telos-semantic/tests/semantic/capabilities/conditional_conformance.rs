@@ -168,7 +168,7 @@ impl<T> Marker for Box<T>
 fn cv05_specialization_conforms_and_equivalent() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 trait Printable {}
@@ -176,14 +176,14 @@ trait Printable {}
 class Stream<I> {}
 
 impl<I> Printable for Stream<I>
-    where I |= Iterator, <I as Iterator>::Item |= Printable
+    where I |= Iter, <I as Iter>::Item |= Printable
 {}
 "#,
     );
 
     fixture.assert_no_error_diagnostics();
     let printable_trait = fixture.decl("Printable");
-    let iterator_trait = fixture.decl("Iterator");
+    let iterator_trait = fixture.decl("Iter");
     let stream_decl = fixture.decl("Stream");
 
     let contribution = fixture

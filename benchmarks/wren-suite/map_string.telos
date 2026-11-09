@@ -82,7 +82,7 @@ let animals = [
   "wallaby", "wildebeest",
 ]
 
-let keys = List.new()
+let keys = List()
 for (animal in animals) {
   for (adjective in adjectives) {
     for (adverb in adverbs) {
@@ -91,7 +91,7 @@ for (animal in animals) {
   }
 }
 
-let map = Map.new()
+let map = Map()
 
 let i = 0
 for (key in keys) {

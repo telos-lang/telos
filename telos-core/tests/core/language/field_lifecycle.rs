@@ -16,7 +16,7 @@ class Cell {
   observe() -> Int { _value }
 }
 
-let cell = Cell.new()
+let cell = Cell()
 "#;
 
     let error = match vm_support::run_inline(source) {
@@ -37,7 +37,7 @@ class Cell {
   read() -> Int { _value }
 }
 
-let cell = Cell.new()
+let cell = Cell()
 let result = cell.read()
 "#;
 

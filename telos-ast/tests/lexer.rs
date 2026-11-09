@@ -112,10 +112,12 @@ fn whitespace_keeps_identifier_separate_from_imaginary_suffix() {
 fn invalid_imaginary_suffix_is_one_lexical_error() {
     use telos_ast::token::LexicalError;
 
-    assert!(matches!(
-        Lexer::new("2iq").next().unwrap(),
-        Err(LexicalError::NumericLiteral(range)) if range == (0..3)
-    ));
+    for source in ["2iq", "3jvalue", "4k2"] {
+        assert!(matches!(
+            Lexer::new(source).next().unwrap(),
+            Err(LexicalError::NumericLiteral(range)) if range == (0..source.len())
+        ), "invalid imaginary suffix should be one lexical error: {source:?}");
+    }
 }
 
 #[test]

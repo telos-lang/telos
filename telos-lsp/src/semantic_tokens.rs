@@ -527,6 +527,7 @@ pub fn tokens_for_request(request: &RequestContext) -> Vec<SemanticToken> {
     let mut raw = Vec::new();
     collect_tokens(&request.document.text, 0, &mut raw);
     apply_contextual_mut_overrides(&request.document.text, &mut raw);
+    apply_contextual_any_overrides(&request.document.text, &mut raw);
     apply_symbol_operator_overrides(&request.document.text, &mut raw);
     if matches!(request.source_match, SourceMatch::Exact)
         && let (Some(compiler), Some(module)) = (request.compiler.as_deref(), request.compiler_module())
@@ -545,6 +546,15 @@ pub fn tokens_for_request(request: &RequestContext) -> Vec<SemanticToken> {
 
 fn apply_contextual_mut_overrides(text: &str, raw: &mut [RawToken]) {
     let ranges = crate::contextual::contextual_mut_ranges(text);
+    for token in raw {
+        if ranges.contains(&(token.start, token.end)) {
+            token.kind = SemanticTokenKind::Keyword;
+        }
+    }
+}
+
+fn apply_contextual_any_overrides(text: &str, raw: &mut [RawToken]) {
+    let ranges = crate::contextual::contextual_any_ranges(text);
     for token in raw {
         if ranges.contains(&(token.start, token.end)) {
             token.kind = SemanticTokenKind::Keyword;
@@ -1160,5 +1170,29 @@ fn collect_pack_item_overrides(items: &[telos_ast::ast::PackItem], out: &mut Vec
             | telos_ast::ast::PackItem::Labeled { value: expr, .. }
             | telos_ast::ast::PackItem::Expand { expr, .. } => collect_decl_names_in_expr(expr, out),
         }
+    }
+}
+
+#[cfg(test)]
+mod contextual_tests {
+    use super::{RawToken, SemanticTokenKind, apply_contextual_any_overrides, collect_tokens};
+
+    #[test]
+    fn existential_any_is_a_keyword_but_an_ordinary_any_is_a_variable() {
+        let source = "let value: any Error\nlet any = 1";
+        let mut tokens = Vec::<RawToken>::new();
+        collect_tokens(source, 0, &mut tokens);
+        apply_contextual_any_overrides(source, &mut tokens);
+
+        let existential = source.find("any Error").expect("existential prefix");
+        let ordinary = source.rfind("any").expect("ordinary identifier");
+        assert_eq!(
+            tokens.iter().find(|token| token.start == existential).map(|token| token.kind),
+            Some(SemanticTokenKind::Keyword)
+        );
+        assert_eq!(
+            tokens.iter().find(|token| token.start == ordinary).map(|token| token.kind),
+            Some(SemanticTokenKind::Variable)
+        );
     }
 }

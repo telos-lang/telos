@@ -282,27 +282,27 @@ fn image_backed_canonical_trait_resolution_authority_is_seeded_without_source_sy
         .trait_headers
         .iter()
         .map(|(declaration, _)| declaration)
-        .find(|declaration| declaration.name.as_ref() == "Iterator")
-        .expect("canonical Iterator trait header");
+        .find(|declaration| declaration.name.as_ref() == "Iter")
+        .expect("canonical Iter trait header");
     let iterable = image
         .snapshot()
         .trait_headers
         .iter()
         .map(|(declaration, _)| declaration)
-        .find(|declaration| declaration.name.as_ref() == "Iterable")
-        .expect("canonical Iterable trait header");
+        .find(|declaration| declaration.name.as_ref() == "Iterate")
+        .expect("canonical Iterate trait header");
 
     assert!(known_declarations.contains(iterator));
     assert!(known_declarations.contains(iterable));
     let iterator_item = associated_types
         .get(iterator)
         .and_then(|members| members.get("Item"))
-        .expect("Iterator associated Item requirement");
+        .expect("Iter associated Item requirement");
     assert_eq!(&iterator_item.owner, iterator);
     let iterable_item = associated_types
         .get(iterable)
         .and_then(|members| members.get("Item"))
-        .expect("Iterable associated Item requirement");
+        .expect("Iterate associated Item requirement");
     assert_eq!(&iterable_item.owner, iterable);
 }
 

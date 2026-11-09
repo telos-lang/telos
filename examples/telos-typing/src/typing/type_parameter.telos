@@ -24,19 +24,19 @@ class TypeParameter is Descriptors.TypeDescriptor || {
     constraints: const List<Type>
   ) {
     if index < 0 {
-      throw Errors.TypeDeclarationError.new(
+      throw Errors.TypeDeclarationError(
         "type parameter index must be non-negative"
       )
     }
 
     if bound != None and constraints.isEmpty.not || {
-      throw Errors.TypeDeclarationError.new(
+      throw Errors.TypeDeclarationError(
         "a type parameter cannot declare both a bound and constraints"
       )
     }
 
     if constraints.duplicates.isEmpty.not || {
-      throw Errors.TypeDeclarationError.new(
+      throw Errors.TypeDeclarationError(
         "type parameter constraints must be unique"
       )
     }
@@ -50,7 +50,7 @@ class TypeParameter is Descriptors.TypeDescriptor || {
   }
 
   Self.invariant(name: Symbol, owner: TypeParameterOwner, index: Int) -> TypeParameter {
-    return TypeParameter.new(
+    return TypeParameter(
       name: name,
       owner: owner,
       index: index,
@@ -95,7 +95,7 @@ class TypeParameter is Descriptors.TypeDescriptor || {
   validate(argument: Type) -> None {
     if _bound != None {
       if Runtime.TypeRuntime.isSubtype(argument, of: _bound.unwrap).not || {
-        throw Errors.TypeBoundError.new(
+        throw Errors.TypeBoundError(
           "\(argument) does not satisfy bound \(_bound.unwrap) for \(self)"
         )
       }
@@ -107,7 +107,7 @@ class TypeParameter is Descriptors.TypeDescriptor || {
       })
 
       if accepted.not || {
-        throw Errors.TypeConstraintError.new(
+        throw Errors.TypeConstraintError(
           "\(argument) is not an allowed argument for \(self)"
         )
       }

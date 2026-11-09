@@ -1,7 +1,7 @@
 import universe.math as math
 import ...special as special
 from universe.math import NumericalRangeError
-from universe.collections.iteration import Iterable
+from universe.collections.iteration import Iterate
 from universe.random import Bernoulli
 from ..gamma_beta import Beta, Gamma
 
@@ -11,15 +11,15 @@ data BernoulliCounts private(_ successes: Int, _ failures: Int)
 
 impl BernoulliCounts {
   Self.fromBools<I>(_ values: I) -> BernoulliCounts
-    where I |= Iterable, <I as Iterable>::Item == Bool
+    where I |= Iterate, <I as Iterate>::Item == Bool
   {
     let mut successes = 0
     let mut failures = 0
-    let mut iterator = values.iterator
+    let mut iterator = values.iter
     let mut step = iterator.next
     while step.isSome {
       if successes + failures >= maxApproximateCount {
-        NumericalRangeError.new("Bernoulli observation count exceeds exact Float range").raise()
+        NumericalRangeError("Bernoulli observation count exceeds exact Float range").raise()
       }
       let value: Bool = step.match(some: |x| { x }, none: || { false })
       if value { successes = successes + 1 } else { failures = failures + 1 }
@@ -37,7 +37,7 @@ impl BernoulliCounts {
 
   merged(_ other: BernoulliCounts) -> BernoulliCounts {
     if self.count > maxApproximateCount - other.count {
-      NumericalRangeError.new("merged Bernoulli count exceeds exact Float range").raise()
+      NumericalRangeError("merged Bernoulli count exceeds exact Float range").raise()
     }
     return BernoulliCounts(self.successes + other.successes, self.failures + other.failures)
   }
@@ -46,9 +46,9 @@ impl BernoulliCounts {
 data BinomialObservation private(_ trials: Int, _ successes: Int)
 
 impl BinomialObservation {
-  Self.new(trials: Int, successes: Int) -> BinomialObservation {
+  Self(trials: Int, successes: Int) -> BinomialObservation {
     if trials < 0 or trials > maxApproximateCount or successes < 0 or successes > trials {
-      ArgumentError.new("BinomialObservation requires 0 <= successes <= trials <= 2^53-1").raise()
+      ArgumentError("BinomialObservation requires 0 <= successes <= trials <= 2^53-1").raise()
     }
     return BinomialObservation(trials, successes)
   }
@@ -58,17 +58,17 @@ data PoissonCounts private(_ observations: Int, _ totalCount: Int)
 
 impl PoissonCounts {
   Self.fromCounts<I>(_ counts: I) -> PoissonCounts
-    where I |= Iterable, <I as Iterable>::Item == Int
+    where I |= Iterate, <I as Iterate>::Item == Int
   {
     let mut observations = 0
     let mut totalCount = 0
-    let mut iterator = counts.iterator
+    let mut iterator = counts.iter
     let mut step = iterator.next
     while step.isSome {
       let count: Int = step.match(some: |x| { x }, none: || { 0 })
-      if count < 0 { ArgumentError.new("PoissonCounts requires nonnegative observations").raise() }
+      if count < 0 { ArgumentError("PoissonCounts requires nonnegative observations").raise() }
       if observations >= maxApproximateCount or count > maxApproximateCount - totalCount {
-        NumericalRangeError.new("Poisson sufficient statistics exceed exact Float count range").raise()
+        NumericalRangeError("Poisson sufficient statistics exceed exact Float count range").raise()
       }
       observations = observations + 1
       totalCount = totalCount + count
@@ -79,7 +79,7 @@ impl PoissonCounts {
 
   merged(_ other: PoissonCounts) -> PoissonCounts {
     if self.observations > maxApproximateCount - other.observations or self.totalCount > maxApproximateCount - other.totalCount {
-      NumericalRangeError.new("merged Poisson sufficient statistics exceed exact Float count range").raise()
+      NumericalRangeError("merged Poisson sufficient statistics exceed exact Float count range").raise()
     }
     return PoissonCounts(self.observations + other.observations, self.totalCount + other.totalCount)
   }
@@ -88,36 +88,36 @@ impl PoissonCounts {
 class Bayes {
   Self.betaBernoulli(prior: Beta, counts: BernoulliCounts) -> Beta {
     if counts.count == 0 { return prior }
-    let alpha = prior.alpha + Float.new(counts.successes)
-    let beta = prior.beta + Float.new(counts.failures)
+    let alpha = prior.alpha + Float(counts.successes)
+    let beta = prior.beta + Float(counts.failures)
     if not alpha.isFinite or not beta.isFinite or (counts.successes > 0 and alpha == prior.alpha) or (counts.failures > 0 and beta == prior.beta) {
-      NumericalRangeError.new("Beta-Bernoulli posterior parameters are not representable").raise()
+      NumericalRangeError("Beta-Bernoulli posterior parameters are not representable").raise()
     }
-    return Beta.new(alpha: alpha, beta: beta)
+    return Beta(alpha: alpha, beta: beta)
   }
 
   Self.betaBinomial(prior: Beta, observation: BinomialObservation) -> Beta {
     if observation.trials == 0 { return prior }
-    let alpha = prior.alpha + Float.new(observation.successes)
+    let alpha = prior.alpha + Float(observation.successes)
     let failures = observation.trials - observation.successes
-    let beta = prior.beta + Float.new(failures)
+    let beta = prior.beta + Float(failures)
     if not alpha.isFinite or not beta.isFinite or (observation.successes > 0 and alpha == prior.alpha) or (failures > 0 and beta == prior.beta) {
-      NumericalRangeError.new("Beta-Binomial posterior parameters are not representable").raise()
+      NumericalRangeError("Beta-Binomial posterior parameters are not representable").raise()
     }
-    return Beta.new(alpha: alpha, beta: beta)
+    return Beta(alpha: alpha, beta: beta)
   }
 
   Self.bernoulliPredictive(_ posterior: Beta) -> Bernoulli {
-    return Bernoulli.new(posterior.mean)
+    return Bernoulli(posterior.mean)
   }
 
   Self.logBernoulliSequenceEvidence(prior: Beta, counts: BernoulliCounts) -> Float {
     let result = special.Beta.log(
-      prior.alpha + Float.new(counts.successes),
-      prior.beta + Float.new(counts.failures)
+      prior.alpha + Float(counts.successes),
+      prior.beta + Float(counts.failures)
     ) - special.Beta.log(prior.alpha, prior.beta)
     if not result.isFinite {
-      NumericalRangeError.new("Bernoulli sequence evidence is outside Float range").raise()
+      NumericalRangeError("Bernoulli sequence evidence is outside Float range").raise()
     }
     return result
   }
@@ -125,24 +125,24 @@ class Bayes {
   Self.logBinomialEvidence(prior: Beta, observation: BinomialObservation) -> Float {
     let result = special.logChoose(observation.trials, observation.successes)
       + special.Beta.log(
-        prior.alpha + Float.new(observation.successes),
-        prior.beta + Float.new(observation.trials - observation.successes)
+        prior.alpha + Float(observation.successes),
+        prior.beta + Float(observation.trials - observation.successes)
       )
       - special.Beta.log(prior.alpha, prior.beta)
     if not result.isFinite {
-      NumericalRangeError.new("Binomial evidence is outside Float range").raise()
+      NumericalRangeError("Binomial evidence is outside Float range").raise()
     }
     return result
   }
 
   Self.gammaPoisson(prior: Gamma, counts: PoissonCounts) -> Gamma {
     if counts.observations == 0 and counts.totalCount == 0 { return prior }
-    let shape = prior.shape + Float.new(counts.totalCount)
-    let rate = prior.rate + Float.new(counts.observations)
+    let shape = prior.shape + Float(counts.totalCount)
+    let rate = prior.rate + Float(counts.observations)
     if not shape.isFinite or not rate.isFinite or (counts.totalCount > 0 and shape == prior.shape) or (counts.observations > 0 and rate == prior.rate) {
-      NumericalRangeError.new("Gamma-Poisson posterior parameters are not representable").raise()
+      NumericalRangeError("Gamma-Poisson posterior parameters are not representable").raise()
     }
-    return Gamma.new(shape: shape, rate: rate)
+    return Gamma(shape: shape, rate: rate)
   }
 }
 

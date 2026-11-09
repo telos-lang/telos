@@ -14,7 +14,7 @@ class Point {
   }
 }
 
-let p = Point.new(0, 0)
+let p = Point(0, 0)
 
 let labeled = (Point >> #move(to, duration)).bind(p)
 let positional = (Point >> #move(_,_)).bind(p)

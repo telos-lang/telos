@@ -2,44 +2,44 @@ from semver.version import Version
 from semver.errors import VersionComponent, VersionParseError
 from testkit import Suite
 
-let suite = Suite.new("semver.version")
+let suite = Suite("semver.version")
 
 suite.case("strict parsing and byte positions") || {
   match Version.parse("") {
     Result::Error(VersionParseError::Empty) => {}
-    _ => { throw Error.new("empty version must be rejected") }
+    _ => { throw Error("empty version must be rejected") }
   }
   match Version.parse("v1.2.3") {
     Result::Error(VersionParseError::ExpectedDigit(position)) => {
-      if position != 0 { throw Error.new("prefix error position") }
+      if position != 0 { throw Error("prefix error position") }
     }
-    _ => { throw Error.new("leading version prefix must be rejected at byte zero") }
+    _ => { throw Error("leading version prefix must be rejected at byte zero") }
   }
   match Version.parse("1.2") {
     Result::Error(VersionParseError::ExpectedDot(position)) => {
-      if position != 3 { throw Error.new("missing patch error position") }
+      if position != 3 { throw Error("missing patch error position") }
     }
-    _ => { throw Error.new("missing patch must be rejected at byte three") }
+    _ => { throw Error("missing patch must be rejected at byte three") }
   }
   match Version.parse("01.2.3") {
     Result::Error(VersionParseError::LeadingZero(component, position)) => {
       if component != VersionComponent::Major or position != 0 {
-        throw Error.new("leading zero error identifies the major at byte zero")
+        throw Error("leading zero error identifies the major at byte zero")
       }
     }
-    _ => { throw Error.new("leading zero in major must be rejected") }
+    _ => { throw Error("leading zero in major must be rejected") }
   }
   match Version.parse("1.2.3-01") {
     Result::Error(VersionParseError::LeadingZeroInPrerelease(position)) => {
-      if position != 6 { throw Error.new("numeric prerelease error position") }
+      if position != 6 { throw Error("numeric prerelease error position") }
     }
-    _ => { throw Error.new("leading zero in numeric prerelease must be rejected") }
+    _ => { throw Error("leading zero in numeric prerelease must be rejected") }
   }
   match Version.parse("1.2.3-ß") {
     Result::Error(VersionParseError::InvalidPrereleaseIdentifier(position)) => {
-      if position != 6 { throw Error.new("non-ASCII error position") }
+      if position != 6 { throw Error("non-ASCII error position") }
     }
-    _ => { throw Error.new("non-ASCII prerelease identifier must report its byte offset") }
+    _ => { throw Error("non-ASCII prerelease identifier must report its byte offset") }
   }
 }
 
@@ -47,14 +47,14 @@ suite.case("prerelease ordering and build equality") || {
   let short = Version.parse("1.2.3-alpha").unwrap
   let longer = Version.parse("1.2.3-alpha.1").unwrap
   let numeric = Version.parse("1.2.3-1").unwrap
-  if not short.precedes(longer) { throw Error.new("equal-prefix prerelease sequence ordering") }
-  if not numeric.precedes(short) { throw Error.new("numeric prerelease identifiers sort before text") }
+  if not short.precedes(longer) { throw Error("equal-prefix prerelease sequence ordering") }
+  if not numeric.precedes(short) { throw Error("numeric prerelease identifiers sort before text") }
 
   let firstBuild = Version.parse("1.2.3+linux.01").unwrap
   let secondBuild = Version.parse("1.2.3+linux.02").unwrap
-  if firstBuild.same(secondBuild) { throw Error.new("build metadata participates in exact equality") }
-  if not firstBuild.samePrecedence(secondBuild) { throw Error.new("build metadata is ignored for precedence") }
-  if firstBuild.toString != "1.2.3+linux.01" { throw Error.new("build identifier spelling must be retained") }
+  if firstBuild.same(secondBuild) { throw Error("build metadata participates in exact equality") }
+  if not firstBuild.samePrecedence(secondBuild) { throw Error("build metadata is ignored for precedence") }
+  if firstBuild.toString != "1.2.3+linux.01" { throw Error("build identifier spelling must be retained") }
 }
 
 export suite

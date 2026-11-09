@@ -8,7 +8,7 @@ fn as_bool(value: Value) -> bool {
 #[test]
 fn indexed_dict_duplicate_result_preserves_state() {
     let source = r#"
-let mut dict = IndexedDict<String, Int>.new()
+let mut dict = IndexedDict<String, Int>()
 dict.insert(10, for: "A")
 dict.insert(20, for: "B")
 
@@ -43,7 +43,7 @@ let passed = dupIsError and sizeUnchanged and key0 and val0 and key1 and val1 an
 #[test]
 fn indexed_dict_invalid_index_result_preserves_state() {
     let source = r#"
-let mut dict = IndexedDict<String, Int>.new()
+let mut dict = IndexedDict<String, Int>()
 dict.insert(10, for: "A")
 dict.insert(20, for: "B")
 
@@ -84,12 +84,12 @@ class CollisionKey {
   hash -> Int = 77
   ==(_ other: CollisionKey) -> Bool = _id == other.id
 }
-let A = CollisionKey.new("A")
-let B = CollisionKey.new("B")
-let C = CollisionKey.new("C")
-let D = CollisionKey.new("D")
+let A = CollisionKey("A")
+let B = CollisionKey("B")
+let C = CollisionKey("C")
+let D = CollisionKey("D")
 
-let mut dict = IndexedDict<CollisionKey, Int>.new()
+let mut dict = IndexedDict<CollisionKey, Int>()
 dict.insert(100, for: A)
 dict.insert(200, for: B)
 dict.insert(300, for: C)
@@ -119,7 +119,7 @@ let passed = initOk and overwriteOk and moveOk and removeOk and insertOk
 #[test]
 fn indexed_dict_key_lookup_is_not_positional_lookup() {
     let source = r#"
-let mut dict = IndexedDict<Int, String>.new()
+let mut dict = IndexedDict<Int, String>()
 dict.insert("zero_key", for: 100)
 dict.insert("one_key", for: 0)
 
@@ -156,9 +156,9 @@ class ReentrantOverwriteKey {
     true
   }
 }
-let mut dict = IndexedDict<ReentrantOverwriteKey, String>.new()
-let k1 = ReentrantOverwriteKey.new(dict)
-let k2 = ReentrantOverwriteKey.new(dict)
+let mut dict = IndexedDict<ReentrantOverwriteKey, String>()
+let k1 = ReentrantOverwriteKey(dict)
+let k2 = ReentrantOverwriteKey(dict)
 dict.insert("initial", for: k1)
 
 let outerRes = dict.insert("outer", for: k2)

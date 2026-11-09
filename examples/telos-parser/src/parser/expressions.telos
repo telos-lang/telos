@@ -285,7 +285,7 @@ impl Parser {
 
             return arena.addExpr(
                 Expr::Tuple {
-                    elements: List<ExprId>.new(),
+                    elements: List<ExprId>(),
                     span: Span(open.span.start, close.span.end)
                 }
             )
@@ -298,7 +298,7 @@ impl Parser {
             return first
         }
 
-        let elements = List<ExprId>.new()
+        let elements = List<ExprId>()
         elements.push(first)
 
         while advanceIf(Comma).isSome {
@@ -321,7 +321,7 @@ impl Parser {
 
     parseListExpression -> ExprId {
         let open = expect(LeftBracket)
-        let elements = List<ExprId>.new()
+        let elements = List<ExprId>()
 
         if current.kind != RightBracket {
             while true {
@@ -367,7 +367,7 @@ impl Parser {
     unaryOperator(_ kind: Ampersand) -> UnaryOperator = Reference
 
     parseCallExpression(_ callee: ExprId) -> ExprId {
-        let arguments = List<CallArgument>.new()
+        let arguments = List<CallArgument>()
         expect(LeftParen)
 
         if current.kind != RightParen {
@@ -479,7 +479,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let arms = List<MatchArm>.new()
+        let arms = List<MatchArm>()
         skipSeparators()
 
         while current.kind != RightBrace
@@ -524,7 +524,7 @@ impl Parser {
 
     parseClosureExpression -> ExprId {
         let start = expect(Pipe).span.start
-        let parameters = List<ClosureParameter>.new()
+        let parameters = List<ClosureParameter>()
 
         if current.kind != Pipe {
             while true {

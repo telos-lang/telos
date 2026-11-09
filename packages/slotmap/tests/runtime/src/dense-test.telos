@@ -4,7 +4,7 @@ from testkit import Suite
 
 data Concepts()
 
-let suite = Suite.new("dense-slotmap")
+let suite = Suite("dense-slotmap")
 suite.case("basic") || {
   let map = DenseSlotMap<Concepts, String>()
 
@@ -31,7 +31,7 @@ suite.case("basic") || {
   Test.expectEqual(map.get(essence), Option::Some("Essence"))
 
   // Dense iteration visits len entries and is independent of stable-slot holes.
-  let iterator = map.iterator
+  let iterator = map.iter
   let mut seen = 0
 
   while let Option::Some((key, value)) = iterator.next {

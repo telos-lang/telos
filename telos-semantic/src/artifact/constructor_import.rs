@@ -9,7 +9,7 @@ use super::identity::StableOwnerCatalog;
 use crate::db::ProductFingerprint;
 use crate::identity::{CallableId, CallableOwnerId, CallableParameterId, DispatchSide, FieldId};
 use crate::signature::{ConstructorInitializationProduct, ConstructorOrigin, ConstructorParameterField};
-use telos_compiler_artifact::semantic::world::ConstructorInitializationRecordV1;
+use telos_compiler_artifact::semantic::world::ConstructorInitializationRecordV2;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
 
@@ -51,7 +51,7 @@ impl ImportedConstructorInitializationAuthority {
 /// Port of P7 constructor-initialization import with current exact owner
 /// relocation and additional canonical callable-signature checks.
 pub(crate) fn reconstruct_constructor_initializations(
-    records: &[ConstructorInitializationRecordV1],
+    records: &[ConstructorInitializationRecordV2],
     callables: &ImportedCallableAuthority,
     owners: &StableOwnerCatalog<'_>,
     allocations: &mut AllocationBudget,
@@ -124,7 +124,7 @@ pub(crate) fn reconstruct_constructor_initializations(
             factory: factory.clone(),
             initializer,
             origin,
-            field_input_fingerprint: ProductFingerprint::new(record.field_input_fingerprint),
+            field_input_fingerprint: ProductFingerprint::from_fingerprint(crate::db::QueryFingerprint::new(record.field_input_fingerprint.0)),
             default_fields: allocations.boxed_slice(default_fields).map_err(ArtifactError::Allocation)?,
             parameter_fields: allocations.boxed_slice(parameter_fields).map_err(ArtifactError::Allocation)?,
         };

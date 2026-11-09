@@ -8,6 +8,6 @@ class Weight {
   units -> Int = _units
 }
 
-let weight: Int = Weight.new(5).units
+let weight: Int = Weight(5).units
 
 export Weight

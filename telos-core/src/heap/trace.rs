@@ -484,5 +484,8 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 trace_value(owner, push);
             }
         }
+        Object::Existential(carrier) => {
+            trace_value(carrier.underlying, push);
+        }
     }
 }

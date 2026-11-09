@@ -22,7 +22,7 @@ impl<K> LinearUnit<K>
 {
   const Self.define(_ kind: K, _ symbol: String, _ expression: UnitExpr) -> LinearUnit<K> {
     if not expression.dimension.equivalent(kind.dimension) {
-      throw UnitDefinitionError.new("unit \(symbol) does not match quantity kind \(kind.name)")
+      throw UnitDefinitionError("unit \(symbol) does not match quantity kind \(kind.name)")
     }
     LinearUnit(
       kind,

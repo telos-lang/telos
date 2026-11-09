@@ -1,0 +1,46 @@
+//! Core capability traits for equality, hashing, ordering, and enums.
+
+from universe.typing.types import Any
+from universe.object.ordering import Ordering
+
+/// Equivalence relation on Self: reflexive, symmetric, and transitive.
+trait Eq {
+  ==(_ other: Any) -> Bool
+}
+
+/// Stable while the value is stored. Equivalent keys hash equally.
+trait Hash {
+  hash -> Int
+}
+
+/// Companion trait for custom key-equivalence when Eq is not implemented.
+trait KeyEq {
+  keyEquivalent(_ other: Any) -> Bool
+}
+
+/// Partial ordering with three-way comparison.
+trait PartialOrd {
+  <=>(_ other: Self) -> Ordering
+  <(_ other: Self) -> Bool = (self <=> other) === Ordering::Less
+  <=(_ other: Self) -> Bool {
+    let mut order = (self <=> other)
+    (order === Ordering::Less) or (order === Ordering::Equal)
+  }
+  >(_ other: Self) -> Bool = (self <=> other) === Ordering::Greater
+  >=(_ other: Self) -> Bool {
+    let mut order = (self <=> other)
+    (order === Ordering::Greater) or (order === Ordering::Equal)
+  }
+}
+
+/// Total ordering consistent with Eq.
+trait Ord where Self |= PartialOrd, Self |= Eq {
+  min(_ other: Self) -> Self
+  max(_ other: Self) -> Self
+  clamp(_ low: Self, _ high: Self) -> Self
+}
+
+/// Closed enumerable classification.
+trait Enum {}
+
+export Eq, Hash, KeyEq, PartialOrd, Ord, Enum

@@ -30,13 +30,13 @@ fn impl_id(module: &ModuleId) -> telos_semantic::identity::ConformanceHeadId {
 fn associated_binding_replacement_removal_readdition_matches_cold_products() {
     let module = module();
     let source_a = r#"
-trait Iterable {
+trait Iterate {
   type Item
   next -> Self::Item
 }
 class Box {}
 class Other {}
-impl Iterable for Box {
+impl Iterate for Box {
   type Item = Int
   next -> Int { 0 }
 }
@@ -55,7 +55,7 @@ impl Iterable for Box {
     let first_plan = first.snapshot.conformance_witness_plans.get(&impl_id(&module)).expect("initial witness plan");
     let first_binding_fingerprint = first_plan.associated_type_plan.fingerprint;
     assert!(first_plan.associated_type_plan.failures.is_empty());
-    let trait_ref = telos_semantic::traits::TraitRef::new(DeclarationId::new(module.clone(), "Iterable".into()), Vec::new().into_boxed_slice());
+    let trait_ref = telos_semantic::traits::TraitRef::new(DeclarationId::new(module.clone(), "Iterate".into()), Vec::new().into_boxed_slice());
     let box_declaration = DeclarationId::new(module.clone(), "Box".into());
     let first_box = first.snapshot.declarations.form(&box_declaration).expect("initial Box form");
     let first_evidence = first.snapshot.conformance_evidence_for(first_box, &trait_ref).expect("initial exact evidence");
@@ -63,7 +63,7 @@ impl Iterable for Box {
         .snapshot
         .trait_surfaces
         .get(&trait_ref.declaration)
-        .expect("Iterable surface")
+        .expect("Iterate surface")
         .get_by_selector(
             &Selector::getter("next").expect("next selector"),
             telos_semantic::identity::DispatchSide::Instance,
@@ -175,9 +175,9 @@ impl Iterable for Box {
 #[test]
 fn trait_default_body_edit_preserves_associated_identity_and_contract_product() {
     let module = module();
-    let source_a = "trait Iterable { type Item\n render -> Int { 1 } }\n";
+    let source_a = "trait Iterate { type Item\n render -> Int { 1 } }\n";
     let source_b = source_a.replace("{ 1 }", "{ 2 }");
-    let declaration = DeclarationId::new(module.clone(), "Iterable".into());
+    let declaration = DeclarationId::new(module.clone(), "Iterate".into());
 
     let mut session = SemanticWorkspaceSession::new();
     let first = session
@@ -202,24 +202,24 @@ fn trait_default_body_edit_preserves_associated_identity_and_contract_product() 
 fn projection_bearing_trait_method_addition_and_removal_updates_exact_products() {
     let module = module();
     let source_without_method = r#"
-trait Iterable {
+trait Iterate {
   type Item
 }
 class Box {}
-impl Iterable for Box { type Item = Int }
+impl Iterate for Box { type Item = Int }
 "#;
     let source_with_method = r#"
-trait Iterable {
+trait Iterate {
   type Item
   next -> Self::Item
 }
 class Box {}
-impl Iterable for Box {
+impl Iterate for Box {
   type Item = Int
   next -> Int { 0 }
 }
 "#;
-    let trait_declaration = DeclarationId::new(module.clone(), "Iterable".into());
+    let trait_declaration = DeclarationId::new(module.clone(), "Iterate".into());
     let box_declaration = DeclarationId::new(module.clone(), "Box".into());
     let trait_ref = telos_semantic::traits::TraitRef::new(trait_declaration.clone(), Vec::new().into_boxed_slice());
     let mut session = SemanticWorkspaceSession::new();
@@ -306,18 +306,18 @@ impl Iterable for Box {
 fn associated_type_rename_republishes_projection_occurrences_with_canonical_identity() {
     let module = module();
     let source_a = r#"
-trait Iterable {
+trait Iterate {
   type Item
   next -> Self::Item
 }
 class Box {}
-impl Iterable for Box {
+impl Iterate for Box {
   type Item = Int
   next -> Int { 0 }
 }
 "#;
     let source_b = source_a.replace("Item", "Element");
-    let declaration = DeclarationId::new(module.clone(), "Iterable".into());
+    let declaration = DeclarationId::new(module.clone(), "Iterate".into());
     let mut session = SemanticWorkspaceSession::new();
     let first = session
         .update(single_module_input(module.clone(), source_a, 1))

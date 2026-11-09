@@ -311,12 +311,12 @@ Assumed generic evidence is not a fabricated concrete `impl`, witness, or exact 
 A guarded generic-target conformance rule has the form:
 
 ```telos
-impl<I> Iterable for I
-    where I |= Iterator
+impl<I> Iterate for I
+    where I |= Iter
 {
-  type Item = <I as Iterator>::Item
-  type Iterator = I
-  iterator { self }
+  type Item = <I as Iter>::Item
+  type Cursor = I
+  iter -> I = self
 }
 ```
 
@@ -358,13 +358,13 @@ No combined trait is created. Operand order is irrelevant.
 Associated specialization binds inside its immediate trait requirement:
 
 ```telos
-where T |= Iterator<Item = A> + Printable
+where T |= Iter<Item = A> + Printable
 ```
 
 means:
 
 ```text
-T |= Iterator<Item = A>
+T |= Iter<Item = A>
 T |= Printable
 ```
 
@@ -398,14 +398,14 @@ Here `A` and `B` are ordinary arguments and `Error = E` constrains `Converts::Er
 A bound:
 
 ```telos
-where I |= Iterator<Item = User>
+where I |= Iter<Item = User>
 ```
 
 states:
 
 ```text
-I |= Iterator
-<I as Iterator>::Item == User
+I |= Iter
+<I as Iter>::Item == User
 ```
 
 Single `=` is used only for this structured specialization syntax. General equivalence uses `==`.
@@ -413,15 +413,15 @@ Single `=` is used only for this structured specialization syntax. General equiv
 The same associated requirement may appear at most once in one trait application:
 
 ```telos
-Iterator<Item = A, Item = B>   // invalid
-Iterator<Item = A, Item = A>   // invalid
+Iter<Item = A, Item = B>   // invalid
+Iter<Item = A, Item = A>   // invalid
 ```
 
 Associated specialization expresses exact equivalence only. Other relations remain top-level constraints:
 
 ```telos
 where
-    I |= Iterator,
+    I |= Iter,
     I::Item <: Entity,
 ```
 
@@ -444,10 +444,10 @@ Self::Item
 
 A contextual projection is valid only when the available semantic evidence identifies exactly one applicable associated requirement with that name for the subject.
 
-If both `Iterator` and `Collection` provide distinct `Item` requirements:
+If both `Iter` and `Collection` provide distinct `Item` requirements:
 
 ```telos
-where T |= Iterator + Collection
+where T |= Iter + Collection
 ```
 
 then `T::Item` is ambiguous. Source order must not choose one.
@@ -455,7 +455,7 @@ then `T::Item` is ambiguous. Source order must not choose one.
 ### Qualified
 
 ```telos
-<T as Iterator>::Item
+<T as Iter>::Item
 <T as Converts<A, B>>::Error
 ```
 
@@ -467,7 +467,7 @@ Thus:
 
 ```telos
 where
-    <T as Iterator>::Item == <T as Collection>::Item
+    <T as Iter>::Item == <T as Collection>::Item
 ```
 
 requires both qualifying conformances and then equality of the projected types.
@@ -497,14 +497,14 @@ Equivalence constraints participate in generic inference. Associated evidence ma
 ```telos
 class IteratorTools {
   first<I, T>(_ iterator: I) -> T
-      where I |= Iterator<Item = T>
+      where I |= Iter<Item = T>
   {
     ...
   }
 }
 ```
 
-If concrete evidence establishes `<I as Iterator>::Item == User`, the constraint may determine `T = User`.
+If concrete evidence establishes `<I as Iter>::Item == User`, the constraint may determine `T = User`.
 
 Equivalence propagates information only when the combined constraints determine it. It does not choose arbitrary substitutions from an underdetermined solution set.
 
@@ -631,8 +631,8 @@ The direct compiler-owned proof predicates `Conforms`, `Equivalent`, and
 regions ([Static Evaluation §7.1](static-evaluation.md#71-proof-refining-conditions),
 [TDR-0106](../decisions/accepted/0106-proof-predicates-are-proof-refining-conditions.md)).
 The positive region treats a proven goal like an assumed generic obligation.
-For example, a proven `Conforms<T, Iterator>` may justify forming
-`<T as Iterator>::Item` in that region without selecting an exact conformance
+For example, a proven `Conforms<T, Iter>` may justify forming
+`<T as Iter>::Item` in that region without selecting an exact conformance
 for abstract `T`.
 
 These assumptions are limited to the region and to static contexts. A
@@ -686,12 +686,12 @@ does not authorize the compiler to choose an arbitrary printable type for otherw
 Associated specialization and equivalence may constrain inference once their subject is known:
 
 ```telos
-where I |= Iterator<Item = T>
+where I |= Iter<Item = T>
 ```
 
 may determine `T` from `I`'s associated evidence.
 
-The reverse does not authorize open-world existential search. Knowing `T = User` does not permit searching for an arbitrary `I` satisfying `I |= Iterator<Item = User>`.
+The reverse does not authorize open-world existential search. Knowing `T = User` does not permit searching for an arbitrary `I` satisfying `I |= Iter<Item = User>`.
 
 ### Contextual inference for empty list literals
 
@@ -700,9 +700,9 @@ though it contributes no element-value evidence. When a generic parameter is
 constrained by a canonical `List<T>` conformance and its associated binding
 determines `T`, inference may use that binding to specialize the literal. For
 example, an empty list passed to a parameter `I` with
-`I |= Iterable, <I as Iterable>::Item == Float` may be inferred as
-`List<Float>` when the canonical `List<T> |= Iterable` conformance binds
-`Iterable::Item` to `T`.
+`I |= Iterate, <I as Iterate>::Item == Float` may be inferred as
+`List<Float>` when the canonical `List<T> |= Iterate` conformance binds
+`Iterate::Item` to `T`.
 
 This rule does not search for an arbitrary type satisfying the conformance
 bound. The literal fixes the candidate constructor as `List`; only its element
@@ -710,7 +710,7 @@ argument is inferred from the uniquely applicable canonical conformance and
 associated equality. The resulting call must carry the ordinary canonical
 conformance evidence for `List<Float>`. If the context does not uniquely
 determine the element type, the literal remains underconstrained. A bare
-`Iterable` bound, without an item equality or other element evidence, does not
+`Iterate` bound, without an item equality or other element evidence, does not
 authorize choosing an element type.
 
 ---
@@ -788,8 +788,8 @@ Canonical meaning is independent of source ordering, `+` grouping, and duplicate
 A constrained alias retains its generic contract:
 
 ```telos
-type Items<I> = List<<I as Iterator>::Item>
-    where I |= Iterator
+type Items<I> = List<<I as Iter>::Item>
+    where I |= Iter
 ```
 
 Using the alias requires its instantiated constraints to hold. Alias expansion does not discard them.
@@ -817,7 +817,7 @@ where Self |= SomeTrait
 ```
 
 ```telos
-where <Self as Iterator>::Item == T
+where <Self as Iter>::Item == T
 ```
 
 `where` never introduces `Self`.
@@ -850,7 +850,7 @@ where T::Item = User
 is invalid as standalone equivalence; use `T::Item == User`.
 
 ```telos
-where T |= Iterator<Item == User>
+where T |= Iter<Item == User>
 ```
 
 is invalid specialization syntax; use `Item = User`.
@@ -905,15 +905,15 @@ T |= Printable
 T |= A + B
     two independent conformance obligations on T
 
-I |= Iterator<Item = User>
-    I |= Iterator
+I |= Iter<Item = User>
+    I |= Iter
     AND
-    <I as Iterator>::Item == User
+    <I as Iter>::Item == User
 
 T::Item
     contextual associated projection; requires a unique applicable requirement
 
-<T as Iterator>::Item
+<T as Iter>::Item
     explicitly qualified associated projection
 
 A == B

@@ -22,4 +22,4 @@ class D is C {
   init Self() { }
   tag -> String = super.tag + "D"
 }
-System.print(D.new().tag)
+System.print(D().tag)

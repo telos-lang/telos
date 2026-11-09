@@ -11,7 +11,7 @@
 // both Map and Set yield keys via the cursor; there is no `MapEntry`
 // wrapper — Wren's `MapEntry` has no Telos analog).
 
-let m = Map.new()
+let m = Map()
 m.at("one", put: 1)
 
 let mut c = m.iterate(None)
@@ -25,7 +25,7 @@ m.at("one", put: "updated")
 System.print(m["one"])
 
 // Full traversal to the end.
-let m2 = Map.new()
+let m2 = Map()
 m2.at(1, put: "a")
 m2.at(2, put: "b")
 let mut cursor = m2.iterate(None)
@@ -41,4 +41,4 @@ System.print(seen)
 System.print(m2.iterate(cursor))
 
 // Nothing to iterate in an empty map.
-System.print(Map.new().iterate(None))
+System.print(Map().iterate(None))

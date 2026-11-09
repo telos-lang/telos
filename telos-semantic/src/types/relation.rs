@@ -627,7 +627,7 @@ fn check_subtype_impl(
                 }
             }
             (TypeData::Nominal { declaration: sub_decl }, TypeData::Nominal { declaration: sup_decl }) => {
-                if hierarchy.is_subclass(&sub_decl, &sup_decl) || CoreDeclarationIds::default().is_object(&sup_decl) {
+                if hierarchy.is_subclass(&sub_decl, &sup_decl) {
                     RelationOutcome::proven(())
                 } else {
                     RelationOutcome::Refuted(RelationFailure::IncompatibleNominal {
@@ -967,7 +967,6 @@ fn check_subtype_impl(
                 },
             ) => check_existential_upcast(store, hierarchy, sub, sup, &sub_ref, &sub_associated, &sup_ref, &sup_associated),
             (_, TypeData::Existential { trait_ref, associated }) => check_existential_pack(store, hierarchy, sub, sup, &trait_ref, &associated),
-            (_, TypeData::Nominal { declaration: sup_decl }) if CoreDeclarationIds::default().is_object(&sup_decl) => RelationOutcome::proven(()),
             (TypeData::Unit, TypeData::Unit) => RelationOutcome::proven(()),
             _ => RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup }),
         }

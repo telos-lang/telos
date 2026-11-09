@@ -17,7 +17,7 @@ class GenericComparisonProbe<K> {
     }
 }
 
-let probe = GenericComparisonProbe<Int>.new()
+let probe = GenericComparisonProbe<Int>()
 let r1 = probe.compare(10, 20) === Ordering::Less
 let r2 = probe.compare(20, 20) === Ordering::Equal
 let r3 = probe.compare(30, 20) === Ordering::Greater
@@ -48,8 +48,8 @@ class CustomDomain {
     val -> Int { self._val }
 }
 
-let c1 = CustomDomain.new(10)
-let c2 = CustomDomain.new(20)
+let c1 = CustomDomain(10)
+let c2 = CustomDomain(20)
 
 let r1 = (c1 <=> c2) === Ordering::Less
 let r2 = (c2 <=> c1) === Ordering::Greater
@@ -84,9 +84,9 @@ class PartiallyOrdered {
     tag -> Int { self._tag }
 }
 
-let p0 = PartiallyOrdered.new(0)
-let p1 = PartiallyOrdered.new(1)
-let p2 = PartiallyOrdered.new(2)
+let p0 = PartiallyOrdered(0)
+let p1 = PartiallyOrdered(1)
+let p2 = PartiallyOrdered(2)
 
 let rUnordered = (p0 <=> p1) === Ordering::Unordered
 let rOrdered = (p1 <=> p2) === Ordering::Less
@@ -158,12 +158,12 @@ class NodeProbe<T> {
     height -> Int { self._height }
 
     withLeft(_ newLeft: Option<NodeProbe<T>>) -> NodeProbe<T> {
-        NodeProbe<T>.new(self._value, left: newLeft, right: self._right, height: self._height + 1)
+        NodeProbe<T>(self._value, left: newLeft, right: self._right, height: self._height + 1)
     }
 }
 
-let n0 = NodeProbe<Int>.new(10, left: None, right: None, height: 1)
-let nChild = NodeProbe<Int>.new(5, left: None, right: None, height: 1)
+let n0 = NodeProbe<Int>(10, left: None, right: None, height: 1)
+let nChild = NodeProbe<Int>(5, left: None, right: None, height: 1)
 let n1 = n0.withLeft(Some(nChild))
 
 let n0Unchanged = n0.left == None and n0.height == 1
@@ -180,7 +180,7 @@ let passed = n0Unchanged and n1Updated
 #[test]
 fn probe_t0_p7_source_collection_wrapper() {
     let source = r#"
-class RangeMapProbe<K, V> is Collection {
+class RangeMapProbe<K, V> is Value {
     _size: Int
 
 
@@ -192,11 +192,11 @@ class RangeMapProbe<K, V> is Collection {
     isEmpty -> Bool = self._size == 0
 }
 
-let m0 = RangeMapProbe<Int, String>.new(0)
-let m1 = RangeMapProbe<Int, String>.new(1)
+let m0 = RangeMapProbe<Int, String>(0)
+let m1 = RangeMapProbe<Int, String>(1)
 
-let m0Ok = m0.isEmpty and m0.size == 0 and m0 is Collection
-let m1Ok = not m1.isEmpty and m1.size == 1 and m1 is Collection
+let m0Ok = m0.isEmpty and m0.size == 0 and m0 is Value
+let m1Ok = not m1.isEmpty and m1.size == 1 and m1 is Value
 
 let passed = m0Ok and m1Ok
 "#;

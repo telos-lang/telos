@@ -1,12 +1,14 @@
 //! Associated expression lowering to direct bytecodes and family objects (Part 4).
 
+use std::sync::Arc;
+
 use crate::bytecode::Bytecode;
 use crate::chunk::{ConditionalFamilyDescriptor, ConditionalFamilyEntry};
 use crate::compiler::lib::error::CompilerError;
 use crate::compiler::lib::{Compiler, checked_send_arity};
 use crate::modules::semantic_lowering::{
     AssociatedLoweringSpec, CallableReferenceLoweringSpec, DataConstructionLoweringSpec, ExecutableConditionalFamilyEntry, ExecutableFamilyCandidateSet,
-    FamilyApplicationLoweringSpec, LoweringSiteKind,
+    FamilyApplicationLoweringSpec, LoweringSiteKind, VariantConstructionLoweringSpec,
 };
 use crate::parameters::ParameterShape;
 use crate::value::Value;
@@ -197,8 +199,8 @@ impl<'vm> Compiler<'vm> {
                     .add_associated_target(target, expr.range)?;
                 self.emit(Bytecode::MakeResolvedBoundMethod(target_idx), expr.range);
             }
-            CallableReferenceLoweringSpec::MakeVariantConstructorThunk { variant, .. } => {
-                self.compile_variant_constructor_thunk(&variant, expr.range)?;
+            CallableReferenceLoweringSpec::MakeVariantConstructorThunk { variant, construction, .. } => {
+                self.compile_variant_constructor_thunk(&variant, construction.as_ref(), expr.range)?;
             }
             CallableReferenceLoweringSpec::MakeDataConstructorThunk {
                 constructor,
@@ -238,7 +240,7 @@ impl<'vm> Compiler<'vm> {
 
         if let Some(spec) = spec {
             match spec {
-                AssociatedLoweringSpec::SingletonLoad { variant } => {
+                AssociatedLoweringSpec::SingletonLoad { variant, construction } => {
                     let var_idx = self
                         .functions
                         .last_mut()
@@ -246,7 +248,11 @@ impl<'vm> Compiler<'vm> {
                         .chunk
                         .executable_semantics
                         .add_variant_target(&variant, range)?;
+                    let ip = self.functions.last().unwrap().chunk.code.len();
                     self.emit(Bytecode::LoadVariantSingleton(var_idx), range);
+                    if let Some(construction) = construction {
+                        self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
+                    }
                     return Ok(());
                 }
                 AssociatedLoweringSpec::GetDataComponent { logical_index, .. } => {
@@ -259,8 +265,8 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::GetDataProductSlot(logical_index as u16), range);
                     return Ok(());
                 }
-                AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, .. } => {
-                    return self.compile_variant_constructor_thunk(&variant, range);
+                AssociatedLoweringSpec::MakeVariantConstructorThunk { variant, construction, .. } => {
+                    return self.compile_variant_constructor_thunk(&variant, construction.as_ref(), range);
                 }
                 AssociatedLoweringSpec::MakeDataConstructorThunk {
                     constructor,
@@ -309,7 +315,7 @@ impl<'vm> Compiler<'vm> {
 
         if let Some(spec) = spec {
             match spec {
-                AssociatedLoweringSpec::SingletonLoad { variant } => {
+                AssociatedLoweringSpec::SingletonLoad { variant, construction } => {
                     let var_idx = self
                         .functions
                         .last_mut()
@@ -317,10 +323,14 @@ impl<'vm> Compiler<'vm> {
                         .chunk
                         .executable_semantics
                         .add_variant_target(&variant, expr.range)?;
+                    let ip = self.functions.last().unwrap().chunk.code.len();
                     self.emit(Bytecode::LoadVariantSingleton(var_idx), expr.range);
+                    if let Some(construction) = construction {
+                        self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
+                    }
                     return Ok(());
                 }
-                AssociatedLoweringSpec::ConstructVariant { variant, .. } => {
+                AssociatedLoweringSpec::ConstructVariant { variant, construction, .. } => {
                     for arg in &expr.args {
                         self.compile_pack_item(arg.clone())?;
                     }
@@ -332,7 +342,11 @@ impl<'vm> Compiler<'vm> {
                         .chunk
                         .executable_semantics
                         .add_variant_target(&variant, expr.range)?;
+                    let ip = self.functions.last().unwrap().chunk.code.len();
                     self.emit(Bytecode::ConstructVariant { variant: var_idx, arity }, expr.range);
+                    if let Some(construction) = construction {
+                        self.functions.last_mut().unwrap().chunk.register_variant_construction_at(ip, construction);
+                    }
                     return Ok(());
                 }
                 AssociatedLoweringSpec::ConstructData {
@@ -409,7 +423,12 @@ impl<'vm> Compiler<'vm> {
     }
 
     /// Emits a callable thunk that constructs a variant instance when called.
-    fn compile_variant_constructor_thunk(&mut self, variant: &VariantId, range: SourceRange) -> Result<(), CompilerError> {
+    fn compile_variant_constructor_thunk(
+        &mut self,
+        variant: &VariantId,
+        construction: Option<&Arc<VariantConstructionLoweringSpec>>,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
         let arity = checked_send_arity("variant constructor thunk", variant.selector.slots.len(), range)?;
         let name_sym = self.vm.interner.intern(&format!("thunk::{}", variant.selector));
         let param_names = (0..arity).map(|i| format!("_{i}")).collect();
@@ -433,7 +452,11 @@ impl<'vm> Compiler<'vm> {
         for slot in 1..=u16::from(arity) {
             callable.chunk.add_instruction(Bytecode::GetLocal(slot), range);
         }
+        let ip = callable.chunk.code.len();
         callable.chunk.add_instruction(Bytecode::ConstructVariant { variant: var_idx, arity }, range);
+        if let Some(construction) = construction {
+            callable.chunk.register_variant_construction_at(ip, construction.clone());
+        }
         callable.chunk.add_instruction(Bytecode::Return, range);
         callable.max_slots = (arity as usize) + 2;
         cls.callable = std::rc::Rc::new(callable);

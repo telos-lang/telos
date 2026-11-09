@@ -604,8 +604,8 @@ fn ia1_import_product_root_is_retained_and_replaced_by_exact_delta() {
 fn alias_dual_relation() {
     let mut session = SemanticWorkspaceSession::new();
     let input = two_module_input(
-        "class Foo { Self.make() -> Int { 1 }\nSelf.new() -> Foo { Foo.new() } }\nexport Foo\n",
-        "from provider import Foo as Bar\nclass Consumer { run() -> Int { Bar.make(); Bar.new(); 0 } }\n",
+        "class Foo { Self.make() -> Int { 1 }\ninit Self() {} }\nexport Foo\n",
+        "from provider import Foo as Bar\nclass Consumer { run() -> Int { Bar.make(); Bar(); 0 } }\n",
         true,
         1,
     );
@@ -630,7 +630,7 @@ fn alias_dual_relation() {
 
     // Bar uses are local lexical references to Bar
     let bar_lexical_refs = query.reference_sites_in_domain(&bar_target, ReferenceDomain::Lexical);
-    assert_eq!(bar_lexical_refs.len(), 2, "Bar.make() and Bar.new()");
+    assert_eq!(bar_lexical_refs.len(), 2, "Bar.make() and Bar()");
 
     // Bar uses are semantic references to Foo from consumer module (1 import site + 2 call sites)
     let foo_semantic_refs = query.reference_sites_in_domain(&foo_target, ReferenceDomain::Semantic);

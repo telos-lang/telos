@@ -122,6 +122,8 @@ mod execution_binding_init;
 mod execution_compiler_authority;
 #[path = "execution/depth_limits.rs"]
 mod execution_depth_limits;
+#[path = "execution/existential_runtime.rs"]
+mod execution_existential_runtime;
 #[path = "execution/family_runtime.rs"]
 mod execution_family_runtime;
 #[path = "execution/repair_regressions.rs"]

@@ -63,10 +63,26 @@ fn assert_constructor_parent_coverage(
     let artifact_canonical = constructor_products_where(artifact_image.snapshot().constructor_initializations.as_ref(), |callable| {
         callable.owner.module().project.is_universe()
     });
-    assert_eq!(
-        source_canonical, artifact_canonical,
-        "source and imported artifact canonical constructor images must match exactly"
-    );
+    if source_canonical != artifact_canonical {
+        let source_differences = source_canonical
+            .iter()
+            .filter_map(|(callable, source_product)| {
+                let artifact_product = artifact_canonical.get(callable);
+                (artifact_product != Some(source_product)).then_some((callable, source_product, artifact_product))
+            })
+            .take(8)
+            .collect::<Vec<_>>();
+        let artifact_only = artifact_canonical
+            .keys()
+            .filter(|callable| !source_canonical.contains_key(*callable))
+            .take(8)
+            .collect::<Vec<_>>();
+        panic!(
+            "source and imported artifact canonical constructor images must match exactly; source={}, artifact={}, source differences={source_differences:#?}, artifact-only={artifact_only:#?}",
+            source_canonical.len(),
+            artifact_canonical.len(),
+        );
+    }
 
     for module in &source_modules {
         let source_table = &source.modules[module].lowering.constructor_initializations;
@@ -782,7 +798,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
 
     // Also compile user code exercising Universe prelude types (Option, String):
     let compiled_user = loaded
-        .compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Option.some(s); print(opt);".into()))
+        .compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Some(s); print(opt);".into()))
         .expect("compiling user program exercising Universe prelude types must succeed");
     assert!(!compiled_user.modules.is_empty());
 
@@ -791,7 +807,7 @@ fn build_and_load_universe_telosc_compiles_source_free_inline_user_entry() {
     std::fs::write(pkg_dir.path().join(".telos"), "expose .main\n").expect("write .telos");
     std::fs::write(
         pkg_dir.path().join("main.telos"),
-        "let message = \"package user program\";\nlet opt = Option.some(message);\nprint(opt);\n",
+        "let message = \"package user program\";\nlet opt = Some(message);\nprint(opt);\n",
     )
     .expect("write main.telos");
     let compiled_pkg = loaded
@@ -1086,7 +1102,7 @@ fn fresh_process_target_runner() {
     let compiled_runtime = loaded
         .compile_user_entry(EntrySelection::Project(std::path::PathBuf::from(slotmap_path).join("tests/runtime")))
         .expect("compile SlotMap runtime test project against loaded artifact with canonical source denied");
-    assert_eq!(compiled_runtime.modules.len(), 8);
+    assert_eq!(compiled_runtime.modules.len(), 11);
     eprintln!("source-denied SlotMap runtime project compilation: {} modules", compiled_runtime.modules.len());
 
     // Verify 0 source bootstrap attempts after package compilation
@@ -1094,6 +1110,83 @@ fn fresh_process_target_runner() {
         telos_semantic::canonical_image::canonical_universe_formal_image_build_count(),
         0,
         "source bootstrap build count after package compilation must be 0"
+    );
+}
+
+fn fresh_process_universe_artifact_path() -> (Option<tempfile::TempDir>, std::path::PathBuf) {
+    if let Ok(path) = std::env::var("TELOS_UNIVERSE_TELOSC_FOR_TEST").map(std::path::PathBuf::from) {
+        if path.is_file() {
+            return (None, path);
+        }
+    }
+    let program = canonical_universe_program().expect("canonical universe program");
+    let view = program.compiler_image_view().expect("compiler image view");
+    let limits = ValidationLimits::default();
+    let built = build_universe_telosc(&view, &limits).expect("build_universe_telosc must succeed");
+    let dir = tempdir().unwrap();
+    let telosc_path = dir.path().join("universe.telosc");
+    write_universe_telosc(&telosc_path, &built).expect("write_universe_telosc must succeed");
+    (Some(dir), telosc_path)
+}
+
+#[test]
+fn fresh_process_minimal_target_runner() {
+    let Some(path) = std::env::var_os("TELOS_TEST_TELOSC_PATH") else {
+        return;
+    };
+    assert_eq!(std::env::var("TELOS_DENY_SOURCE_BOOTSTRAP").as_deref(), Ok("1"));
+    let bootstrap_count = telos_semantic::canonical_image::canonical_universe_formal_image_build_count;
+    assert_eq!(bootstrap_count(), 0, "before artifact load");
+    let loaded = load_universe_telosc(&std::path::PathBuf::from(path), &ValidationLimits::default())
+        .expect("load Universe artifact in source-denied child");
+    assert!(loaded.formal_image.sources().is_empty(), "loaded image must contain no sources");
+    assert!(loaded.formal_image.snapshot().is_source_free_artifact_complete());
+    assert_eq!(bootstrap_count(), 0, "after artifact load");
+
+    let package_path = std::env::var("TELOS_TEST_PACKAGE_PATH").expect("TELOS_TEST_PACKAGE_PATH must be set");
+    let compiled = loaded
+        .compile_user_entry(EntrySelection::Package(std::path::PathBuf::from(package_path)))
+        .expect("compile a package against the loaded artifact with canonical source denied");
+    assert!(!compiled.modules.is_empty(), "compiled package modules must be non-empty");
+    assert!(
+        telos_semantic::typing_builtins::TypingBuiltins::shared().is_some(),
+        "typing builtin identities must initialize from the artifact snapshot"
+    );
+    assert_eq!(bootstrap_count(), 0, "after artifact-backed package compilation");
+}
+
+#[test]
+fn fresh_process_source_denied_minimal_artifact_compilation() {
+    let (_artifact_dir, telosc_path) = fresh_process_universe_artifact_path();
+    let pkg_dir = tempdir().unwrap();
+    std::fs::write(pkg_dir.path().join(".telos"), "expose .main\n").expect("write .telos");
+    std::fs::write(
+        pkg_dir.path().join("main.telos"),
+        "let message = \"fresh process verification\";\nlet opt = Option::Some(message);\n",
+    )
+    .expect("write main.telos");
+
+    for operation in SOURCE_DENIAL_OPERATIONS {
+        assert_source_bootstrap_denied(operation);
+    }
+    assert_provider_new_remains_inert_under_source_denial();
+
+    let current_exe = std::env::current_exe().expect("current test executable");
+    let output = std::process::Command::new(current_exe)
+        .arg("--exact")
+        .arg("modules_canonical_artifact::fresh_process_minimal_target_runner")
+        .arg("--nocapture")
+        .env("TELOS_DENY_SOURCE_BOOTSTRAP", "1")
+        .env("TELOS_TEST_TELOSC_PATH", &telosc_path)
+        .env("TELOS_TEST_PACKAGE_PATH", pkg_dir.path())
+        .output()
+        .expect("spawn fresh source-denied minimal target runner");
+    assert!(
+        output.status.success(),
+        "fresh source-denied minimal process failed with code {:?}:\nstdout: {}\nstderr: {}",
+        output.status.code(),
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
     );
 }
 
@@ -1111,35 +1204,13 @@ fn fresh_process_target_runner() {
 ///   or parse sources; it initializes the prelude directly from the artifact snapshot.
 #[test]
 fn fresh_process_source_denied_artifact_compilation() {
-    let (_dir, telosc_path) = if let Ok(path) = std::env::var("TELOS_UNIVERSE_TELOSC_FOR_TEST").map(std::path::PathBuf::from) {
-        if path.is_file() {
-            (None, path)
-        } else {
-            let program = canonical_universe_program().expect("canonical universe program");
-            let view = program.compiler_image_view().expect("compiler image view");
-            let limits = ValidationLimits::default();
-            let built = build_universe_telosc(&view, &limits).expect("build_universe_telosc must succeed");
-            let dir = tempdir().unwrap();
-            let telosc_path = dir.path().join("universe.telosc");
-            write_universe_telosc(&telosc_path, &built).expect("write_universe_telosc must succeed");
-            (Some(dir), telosc_path)
-        }
-    } else {
-        let program = canonical_universe_program().expect("canonical universe program");
-        let view = program.compiler_image_view().expect("compiler image view");
-        let limits = ValidationLimits::default();
-        let built = build_universe_telosc(&view, &limits).expect("build_universe_telosc must succeed");
-        let dir = tempdir().unwrap();
-        let telosc_path = dir.path().join("universe.telosc");
-        write_universe_telosc(&telosc_path, &built).expect("write_universe_telosc must succeed");
-        (Some(dir), telosc_path)
-    };
+    let (_dir, telosc_path) = fresh_process_universe_artifact_path();
 
     let pkg_dir = tempdir().unwrap();
     std::fs::write(pkg_dir.path().join(".telos"), "expose .main\n").expect("write .telos");
     std::fs::write(
         pkg_dir.path().join("main.telos"),
-        "let message = \"fresh process verification\";\nlet opt = Option.some(message);\nprint(opt);\n",
+        "let message = \"fresh process verification\";\nlet opt = Option::Some(message);\n",
     )
     .expect("write main.telos");
 
@@ -1210,7 +1281,7 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
     let slotmap_parity = compare_compiled_programs(&src_slotmap, &art_slotmap);
     assert!(slotmap_parity.is_empty(), "SlotMap parity: {slotmap_parity:#?}");
 
-    // 2. Real package: packages/slotmap/tests/runtime (8 modules)
+    // 2. Real package: packages/slotmap/tests/runtime with its reachable error modules.
     let slotmap_tests_pkg = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .unwrap()
@@ -1219,8 +1290,8 @@ fn source_backed_and_artifact_backed_compiler_program_parity() {
     let entry = EntrySelection::Project(slotmap_tests_pkg);
     let src_tests = ProgramCompiler::compile_entry_selection(entry.clone()).expect("source compilation of slotmap runtime tests");
     let art_tests = loaded.compile_user_entry(entry).expect("artifact compilation of slotmap runtime tests");
-    assert_eq!(src_tests.modules.len(), 8);
-    assert_eq!(art_tests.modules.len(), 8);
+    assert_eq!(src_tests.modules.len(), 11);
+    assert_eq!(art_tests.modules.len(), 11);
     assert_constructor_parent_coverage(&src_tests, &art_tests, view.formal, &loaded.formal_image);
     report_user_universe_runtime_requirements("source slot_map runtime tests", &src_tests);
     report_user_universe_runtime_requirements("artifact slot_map runtime tests", &art_tests);
@@ -1246,7 +1317,7 @@ fn artifact_backed_compiler_output_runs_on_ordinary_vm() {
     assert!(slotmap_tests_pkg.exists(), "packages/slotmap/tests/runtime must exist");
     let entry = EntrySelection::Project(slotmap_tests_pkg);
     let art_tests = loaded.compile_user_entry(entry).expect("artifact compilation of slotmap runtime tests");
-    assert_eq!(art_tests.modules.len(), 8);
+    assert_eq!(art_tests.modules.len(), 11);
 
     let mut vm = telos_core::vm::VM::new();
     vm.run_compiled(&art_tests)
@@ -1430,7 +1501,7 @@ class Parent {
 }
 class Child is Parent {
   init Self() {
-    super.new(42)
+    super(42)
   }
 }
 "#;

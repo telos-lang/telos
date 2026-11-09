@@ -4429,35 +4429,7 @@ fn term_mentions_param(store: &TypeStore, term: &TypeTerm, param: TypeParameterI
 }
 
 fn type_id_mentions_param(store: &TypeStore, ty: TypeId, param: TypeParameterId) -> bool {
-    match store.get(ty) {
-        TypeData::Parameter(p) => *p == param,
-        TypeData::Applied { origin, arguments } => {
-            type_id_mentions_param(store, *origin, param)
-                || arguments
-                    .iter()
-                    .any(|a| a.as_type_id().is_some_and(|a| type_id_mentions_param(store, a, param)))
-        }
-        TypeData::AssociatedProjection(proj) => {
-            type_id_mentions_param(store, proj.subject, param) || proj.trait_ref.arguments.iter().any(|&a| type_id_mentions_param(store, a, param))
-        }
-        TypeData::TypeMemberProjection(proj) => {
-            let subject_has = match &proj.subject {
-                crate::types::type_member::ProjectionSubject::Type(ty) => type_id_mentions_param(store, *ty, param),
-                crate::types::type_member::ProjectionSubject::RecordRow(_) => false,
-            };
-            subject_has
-                || proj.arguments.iter().any(|arg| match arg {
-                    crate::types::type_member::TypeMemberArgument::Type(ty) => type_id_mentions_param(store, *ty, param),
-                    _ => false,
-                })
-        }
-        TypeData::Tuple(elements) => elements.elements.iter().any(|e| type_id_mentions_param(store, e.ty, param)),
-        TypeData::Union(types) => types.iter().any(|&t| type_id_mentions_param(store, t, param)),
-        TypeData::Callable(callable) => {
-            type_id_mentions_param(store, callable.return_type, param) || callable.parameters.iter().any(|p| type_id_mentions_param(store, p.ty, param))
-        }
-        _ => false,
-    }
+    store.contains_type_parameter(ty, param)
 }
 
 fn constraint_mentions_param(store: &TypeStore, constraint: &GenericConstraint, param: TypeParameterId) -> bool {

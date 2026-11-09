@@ -336,13 +336,22 @@ fn callable_reference_matrix_keeps_bound_and_associated_targets_distinct() {
         "&object.method(_, _, ...)",
         "&object.method(..., _, param)",
         "&Fiber.new",
-        "&Fiber.new(_)",
+        "&Fiber(_)",
     ] {
         assert!(
             matches!(parse_expr_stmt(source), Expr::CallableReference(_)),
             "bound reference should parse: {source:?}"
         );
     }
+
+    let Expr::CallableReference(reference) = parse_expr_stmt("&Fiber(_)") else {
+        panic!("primary data-constructor reference should parse");
+    };
+    assert!(matches!(
+        reference.target,
+        CallableReferenceTarget::PrimaryDataConstructor { receiver, .. }
+            if matches!(*receiver, Expr::TypeForm(_))
+    ));
 
     for source in ["&Option::Some", "&Option::Some(_)", "&Option::Some(...)", "&Option<Int>::Some(_)"] {
         let Expr::CallableReference(reference) = parse_expr_stmt(source) else {

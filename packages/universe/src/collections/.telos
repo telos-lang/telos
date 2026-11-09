@@ -8,7 +8,6 @@
 //! - Ranges and Intervals: [`Range`], [`Interval`], [`RangeMap`]
 //! - Iteration protocols: [`universe.collections.iteration`]
 
-expose .collection
 expose .iteration
 expose .list
 expose .array

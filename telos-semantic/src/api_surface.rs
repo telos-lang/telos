@@ -2977,14 +2977,14 @@ pub fn build_api_surface(
                             )
                         })
                         .transpose()?;
-                    let object_root = *decl_id == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
-                    if effective_superclass.is_none() && !object_root {
+                    let any_root = *decl_id == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
+                    if effective_superclass.is_none() && !any_root {
                         return Err(ApiSurfaceError::MissingEffectiveSuperclass {
                             declaration: symbol_id.clone().into(),
                         });
                     }
 
-                    let meta_superclass_entity = if object_root {
+                    let meta_superclass_entity = if any_root {
                         let class = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Class);
                         PortableApiEntityRefV1::Declaration(crate::metadata::stable_identity::to_stable_declaration_with_context(&class, identity_context))
                     } else {
@@ -2993,7 +2993,7 @@ pub fn build_api_surface(
                             identity_context,
                         ))
                     };
-                    let meta_superclass_id = if object_root {
+                    let meta_superclass_id = if any_root {
                         declaration_symbol_id(&crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Class))
                     } else {
                         format!(
@@ -3001,7 +3001,7 @@ pub fn build_api_surface(
                             declaration_symbol_id(superclass_declaration.expect("non-root classes have a semantic superclass"))
                         )
                     };
-                    let meta_superclass_name = if object_root {
+                    let meta_superclass_name = if any_root {
                         "Class".to_owned()
                     } else {
                         format!("{} class", superclass_declaration.expect("non-root classes have a semantic superclass").name)
@@ -3060,7 +3060,7 @@ pub fn build_api_surface(
                         },
                         members: Box::new([]),
                     });
-                    let superclass_origin = if object_root {
+                    let superclass_origin = if any_root {
                         PortableApiSuperclassOriginV1::Root
                     } else if source_class_has_explicit_superclass(snapshot, decl_id) == Some(false) {
                         PortableApiSuperclassOriginV1::ImplicitObject

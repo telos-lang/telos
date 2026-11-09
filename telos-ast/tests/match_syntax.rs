@@ -314,7 +314,7 @@ fn review_ast_03_source_ranges_cover_gap_and_label_tokens() {
 
 #[test]
 fn match_arm_return_and_throw_statements_are_wrapped_in_lexical_blocks() {
-    let source = "match x {\n  A => return 42\n  B => throw Error.new(\"boom\")\n  C => 100\n}";
+    let source = "match x {\n  A => return 42\n  B => throw Error(\"boom\")\n  C => 100\n}";
     let program = parse_source(source, 0).expect("match with return and throw arms should parse");
     let Statement::Expr {
         expr: Expr::Match(match_expr), ..
@@ -332,7 +332,7 @@ fn match_arm_return_and_throw_statements_are_wrapped_in_lexical_blocks() {
     assert_eq!(block0.body.len(), 1);
     assert!(matches!(&block0.body[0], Statement::Return(ret) if ret.value.is_some()));
 
-    // Arm 1: B => throw Error.new("boom") -> wrapped in MatchArmBody::Block with Statement::Throw
+    // Arm 1: B => throw Error("boom") -> wrapped in MatchArmBody::Block with Statement::Throw
     let arm1 = &match_expr.arms[1];
     let MatchArmBody::Block(ref block1) = arm1.branch else {
         panic!("expected MatchArmBody::Block for throw arm, got {:?}", arm1.branch);

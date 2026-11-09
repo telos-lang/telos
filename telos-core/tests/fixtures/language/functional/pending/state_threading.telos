@@ -4,7 +4,7 @@
 from universe.functional import State, StateStep
 
 let mut calls = 0
-let increment = State<Int, Int>.new(|state| {
+let increment = State<Int, Int>(|state| {
   calls = calls + 1
   StateStep<Int, Int>(state: state + 1, value: state)
 })

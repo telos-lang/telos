@@ -371,9 +371,9 @@ let floatExact = floatImag === Complex(0.0, 1.0)
 fn open_world_real_embedding_keeps_exact_user_target_type() {
     on_algebraic_stack("algebraic-realization-open-world", || {
         let (vm, module) = run(r#"
-from universe.numbers import RealEmbeddable, Zero
+from universe.numbers import EmbedReal, Zero
 data Plane<T>(_ x: T, _ y: T)
-impl<T> RealEmbeddable for Plane<T> where T |= Zero {
+impl<T> EmbedReal for Plane<T> where T |= Zero {
   type Scalar = T
   Self.fromReal(_ value: T) -> Plane<T> { Plane(value, T.zero) }
 }

@@ -956,11 +956,28 @@ pub fn query_hierarchy_edge(
     db.metrics().record_provider_execution(crate::db::QueryKind::HierarchyEdge);
     let (super_decl, mut captured_dependencies) = if let Some(class_def) = class_def {
         crate::checker::context::resolve_source_class_superclass(&class_decl, class_def, resolver)
+    } else if enum_definition_for(&unit, &class_decl).is_some() {
+        (Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SumData)), BTreeSet::new())
+    } else if data_definition_for(&unit, &class_decl).is_some() {
+        (Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Data)), BTreeSet::new())
     } else {
-        (
-            Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object)),
-            BTreeSet::new(),
-        )
+        let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
+        let object = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
+        let value = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Value);
+        let data = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Data);
+        let sum_data = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SumData);
+        let fallback = if class_decl == any {
+            None
+        } else if class_decl == object || class_decl == value {
+            Some(any)
+        } else if class_decl == data {
+            Some(value)
+        } else if class_decl == sum_data {
+            Some(data)
+        } else {
+            Some(object)
+        };
+        (fallback, BTreeSet::new())
     };
     // The data-superclass rejection reads the superclass's declaration kind,
     // which the resolved super's shell carries; record it so reuse sees a

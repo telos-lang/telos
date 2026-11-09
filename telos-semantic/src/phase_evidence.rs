@@ -939,7 +939,7 @@ fn collect_attribute_block_roots(statements: &[Statement], roots: &mut Vec<Strin
 }
 
 /// Finds loop-control statements whose target loop lives in an outer compiler
-/// function. Core emits `Error.new(...).raise()` for those materialized-block
+/// function. Core emits the class-call form `Error(...).raise()` for those materialized-block
 /// paths. Direct loop control remains a local jump and must not create an
 /// `Error` runtime dependency.
 fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Vec<telos_common::range::SourceRange> {

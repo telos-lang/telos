@@ -79,14 +79,14 @@ impl<*Ts> Relationship<*Ts> {
           self.argumentIn(rest.positionalView, at: index - 1)
         }
       }
-      PositionalPackView::Empty => { IndexError.new("relationship argument out of bounds").raise() }
+      PositionalPackView::Empty => { IndexError("relationship argument out of bounds").raise() }
     }
   }
 
   /// Reads a zero-based positional argument, rejecting negative indices.
   argument(at index: Int) -> Dynamic {
     if index < 0 {
-      IndexError.new("relationship argument out of bounds").raise()
+      IndexError("relationship argument out of bounds").raise()
     }
     self.argumentIn(args.positionalView, at: index)
   }
@@ -111,7 +111,7 @@ impl<*Ts> Goal for Relationship<*Ts> {
   /// Reads a zero-based positional argument, rejecting negative indices.
   argument(at index: Int) -> Dynamic {
     if index < 0 {
-      IndexError.new("relationship argument out of bounds").raise()
+      IndexError("relationship argument out of bounds").raise()
     }
     self.argumentIn(args.positionalView, at: index)
   }

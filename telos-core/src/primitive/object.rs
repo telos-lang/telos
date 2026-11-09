@@ -34,9 +34,9 @@ pub fn object_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<V
     Ok(vm.alloc_string_value(name))
 }
 
-/// Signature: `Object::class` — returns the receiver's class.
+/// Signature: `Any::class` — returns the receiver's class.
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "class",
     params = [],
     returns = Class,
@@ -47,10 +47,10 @@ pub fn object_class(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<
     Ok(Value::obj(receiver.class(vm)))
 }
 
-/// Signature: `Object::toString` — the default display string (U-CORE-4,
+/// Signature: `Any::toString` — the default display string (U-CORE-4,
 /// [ADR-0015](../../../docs/adr/accepted/0015-object-default-tostring.md)).
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "toString",
     params = [],
     returns = String,
@@ -198,13 +198,13 @@ fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> PhResult<Option<bool>> {
     Ok(Some(false))
 }
 
-/// Signature: `Object::==(_)` — the base equality send (U5, control-flow.md
+/// Signature: `Any::==(_)` — the base equality send (U5, control-flow.md
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "==(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     effects = pure
 )]
 pub fn object_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -214,15 +214,7 @@ pub fn object_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Valu
     Ok(Value::bool(receiver.value_eq(&args[0], &vm.heap)))
 }
 
-/// Signature: `Object::===(_)` — exact representation/identity sameness.
-#[telos_native_macros::primitive(
-    Object,
-    "===(_)",
-    params = [Object],
-    returns = Bool,
-    types = "(Object) -> Bool",
-    effects = pure
-)]
+/// Helper for exact representation/identity sameness (now intrinsic Bytecode::Same).
 pub fn object_same(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::bool(vm.semantic_same(*receiver, args[0])))
 }
@@ -230,11 +222,11 @@ pub fn object_same(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 /// Default value-pattern relation. The RHS is the receiver at the lowered
 /// call site, so ordinary objects behave as equality patterns.
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "matches(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     effects = pure
 )]
 pub fn object_matches(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -248,7 +240,7 @@ pub fn object_matches(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult
 /// accepting rest-family method. This intentionally bypasses DNU and never
 /// invokes the selected method.
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "understands(_)",
     params = [Symbol],
     returns = Bool,
@@ -276,13 +268,13 @@ pub fn object_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     Ok(Value::bool(accepts_rest))
 }
 
-/// Signature: `Object::!=(_)` — the base inequality send; the logical
+/// Signature: `Any::!=(_)` — the base inequality send; the logical
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "!=(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     effects = pure
 )]
 pub fn object_neq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -292,10 +284,10 @@ pub fn object_neq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     Ok(Value::bool(!receiver.value_eq(&args[0], &vm.heap)))
 }
 
-/// Shape-aware `Object#perform(_,***)` gateway. The first positional value is
+/// Shape-aware `Any#perform(_,***)` gateway. The first positional value is
 /// the complete selector; all remaining values retain their canonical
 /// positional/labeled lanes and enter ordinary dispatch directly.
-#[telos_native_macros::primitive(Object, "perform(_,***)", abi = shape)]
+#[telos_native_macros::primitive(Any, "perform(_,***)", abi = shape)]
 pub fn object_perform_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
     let selector_value = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "perform",
@@ -323,9 +315,9 @@ pub fn object_perform_shape(vm: &mut VM, receiver: Value, args: ArgumentView) ->
     )
 }
 
-/// Signature: `Object::respondsTo(_)` — returns whether the receiver's class
+/// Signature: `Any::respondsTo(_)` — returns whether the receiver's class
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "respondsTo(_)",
     params = [Symbol],
     returns = Bool,
@@ -340,9 +332,9 @@ pub fn object_responds_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     Ok(Value::bool(responds))
 }
 
-/// Signature: `Object::methodFor(_)` — reifies the
+/// Signature: `Any::methodFor(_)` — reifies the
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "methodFor(_)",
     params = [Symbol],
     returns = "Option<Method>",
@@ -358,9 +350,9 @@ pub fn object_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
     }
 }
 
-/// Signature: `Object::doesNotUnderstand(_)` — the *default* miss handler
+/// Signature: `Any::doesNotUnderstand(_)` — the *default* miss handler
 #[telos_native_macros::primitive(
-    Object,
+    Any,
     "doesNotUnderstand(_)",
     params = [Message],
     returns = Never,

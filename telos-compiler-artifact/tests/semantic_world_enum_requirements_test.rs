@@ -56,6 +56,8 @@ fn root_requirement(selector: &str) -> StableCallableRef {
 fn callable_signature(callable: StableCallableRef) -> CallableSignatureRecordV1 {
     CallableSignatureRecordV1 {
         static_call_contract: StaticCallContractV1::RuntimeOrdinary,
+        is_final: false,
+        is_intrinsic: false,
         owner: declaration(),
         side: 0,
         selector: callable.selector.clone(),

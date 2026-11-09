@@ -11,7 +11,7 @@ use crate::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataSectionV1};
 use crate::module_world::{MODULE_WORLD_SCHEMA_V2, ModuleWorldV2};
 use crate::query::{QUERY_IMAGE_SCHEMA_V5, QueryImageV4};
 use crate::section::{SectionFlags, SectionKind};
-use crate::semantic::world::{DependencyPhaseV1, RuntimeRequirementTargetV1, SEMANTIC_WORLD_SCHEMA_V14, SemanticWorldV4};
+use crate::semantic::world::{DependencyPhaseV1, RuntimeRequirementTargetV1, SEMANTIC_WORLD_SCHEMA_V15, SemanticWorldV4};
 use telos_type_meta::allocation::AllocationBudget;
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
 
@@ -41,7 +41,7 @@ impl CompilerArtifactPayload {
 
         let mut builder = TeloscContainerBuilder::new(header);
         builder.add_section(SectionKind::ModuleWorld, MODULE_WORLD_SCHEMA_V2, SectionFlags::REQUIRED, module_bytes);
-        builder.add_section(SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V14, SectionFlags::REQUIRED, semantic_bytes);
+        builder.add_section(SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V15, SectionFlags::REQUIRED, semantic_bytes);
         builder.add_section(SectionKind::QueryImage, QUERY_IMAGE_SCHEMA_V5, SectionFlags::REQUIRED, query_bytes);
         builder.add_section(SectionKind::Metadata, METADATA_SECTION_SCHEMA_V1, SectionFlags::REQUIRED, metadata_bytes);
 

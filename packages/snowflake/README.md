@@ -8,7 +8,7 @@ Snowflakes are compact, sortable IDs; they are **not** random or secret tokens.
 ```telos
 from snowflake import SnowflakeNode, SnowflakeId, SnowflakeLayout
 
-let node = SnowflakeNode.new(1) // node IDs must be unique across generators
+let node = SnowflakeNode(nodeId: 1) // node IDs must be unique across generators
 let id = node.generate()
 let parsed = SnowflakeId.parse(id.toString) // Result<SnowflakeId, SnowflakeParseError>
 

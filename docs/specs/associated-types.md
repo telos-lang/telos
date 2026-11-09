@@ -17,7 +17,7 @@ Associated types are trait-owned type requirements whose concrete meaning is sup
 conformance.
 
 ```telos
-trait Iterator {
+trait Iter {
   type Item
   next -> Option<Self::Item>
 }
@@ -28,7 +28,7 @@ A conformance supplies a binding for the associated declaration:
 ```telos
 class SequenceIterator<T> {}
 
-impl<T> Iterator for SequenceIterator<T> {
+impl<T> Iter for SequenceIterator<T> {
   type Item = T
 
   next -> Option<Self::Item> {
@@ -37,8 +37,8 @@ impl<T> Iterator for SequenceIterator<T> {
 }
 ```
 
-For the exact conformance of `SequenceIterator<Int>` to `Iterator`, the associated value of
-`Iterator::Item` is `Int`.
+For the exact conformance of `SequenceIterator<Int>` to `Iter`, the associated value of
+`Iter::Item` is `Int`.
 
 The governing model is:
 
@@ -88,7 +88,7 @@ This specification does not define:
 - the general generic constraint grammar;
 - the `|=` conformance relation;
 - generic-subject projection syntax such as `T::Item`;
-- explicit trait-qualified projection syntax such as `<T as Iterator>::Item`;
+- explicit trait-qualified projection syntax such as `<T as Iter>::Item`;
 - associated-type equality constraints;
 - associated specialization inside generic trait bounds;
 - conditional-conformance proof search;
@@ -566,7 +566,7 @@ evidence.
 Inside an abstract trait:
 
 ```telos
-trait Iterator {
+trait Iter {
   type Item
   next -> Option<Self::Item>
 }
@@ -984,7 +984,7 @@ trait/conformance context.
 That specification owns forms such as:
 
 ```telos
-where T |= Iterator
+where T |= Iter
 ```
 
 ```telos
@@ -992,7 +992,7 @@ T::Item
 ```
 
 ```telos
-<T as Iterator>::Item
+<T as Iter>::Item
 ```
 
 ```telos
@@ -1002,7 +1002,7 @@ where T::Item == Element
 and associated specialization inside a conformance requirement:
 
 ```telos
-where T |= Iterator<Item = Element>
+where T |= Iter<Item = Element>
 ```
 
 These forms do not introduce a second associated-type model.

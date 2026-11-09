@@ -6,10 +6,10 @@
 // (error-handling.md §5's worked example).
 
 class AttErr is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
 
 System.print(|| { 21 * 2 }.attempt().toString)
-System.print(|| { throw AttErr.new("x") }.attempt().toString)
+System.print(|| { throw AttErr("x") }.attempt().toString)
 System.print(|| { 21 * 2 }.attempt().map |n| { n + 1 }.unwrapOr(0))
-System.print(|| { throw AttErr.new("x") }.attempt().map |n| { n + 1 }.unwrapOr(0))
+System.print(|| { throw AttErr("x") }.attempt().map |n| { n + 1 }.unwrapOr(0))

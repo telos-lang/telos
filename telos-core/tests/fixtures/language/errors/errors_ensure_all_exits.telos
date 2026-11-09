@@ -6,7 +6,7 @@
 // `throw`. Observable side-effect order pins each.
 
 class EErr is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
 
 // (a) normal completion
@@ -19,11 +19,11 @@ class M {
     return "unreached"
   }
 }
-System.print(M.new().run())
+System.print(M().run())
 
 // (c) a caught throw (ensure runs, then the outer `on` catches)
 try {
-  || { throw EErr.new("boom") }.ensure || { System.print("throw-cleanup") }
+  || { throw EErr("boom") }.ensure || { System.print("throw-cleanup") }
 } catch e {
   System.print("caught: " + e.message)
 }

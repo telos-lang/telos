@@ -291,6 +291,8 @@ pub struct VM {
     pub runtime_type_environments: crate::typing::RuntimeTypeEnvironmentRegistry,
     /// Interned executable conformance environments selected by semantics.
     pub runtime_conformance_environments: crate::typing::RuntimeConformanceEnvironmentRegistry,
+    /// Interned existential conformance evidence bundles.
+    pub runtime_existential_evidence: crate::typing::conformance_environment::RuntimeExistentialEvidenceRegistry,
     /// Executable semantic methods that are intentionally absent from target
     /// class dictionaries: conformance witnesses, trait defaults, and proven
     /// conditional inherent members. Keyed by canonical callable identity and
@@ -356,7 +358,7 @@ pub struct VM {
     /// to newly spawned fibers (traceback implementation spec §6). The root
     /// fiber's `seq` is hardcoded to `1` in
     /// [`crate::heap::FiberObject::root`], so this counter starts at `2` — the
-    /// first `Fiber.new`/`System.schedule` spawn gets the next id, and every
+    /// first `Fiber(...)`/`System.schedule` spawn gets the next id, and every
     /// rendered surface (traceback fiber chains, the fiber-switch log, the JSON
     /// trace stream) uses `seq` rather than the recyclable `ObjRef` handle.
     pub(crate) next_fiber_seq: u32,
@@ -476,7 +478,7 @@ pub struct VM {
     pub strict_resources: bool,
     /// Phase-1 reactor managing timers, worker pool, and external completions.
     pub reactor: crate::reactor::Reactor,
-    /// Maximum octets in a single source-requested `Bytes.new` allocation.
+    /// Maximum octets in a single source-requested `Bytes(...)` allocation.
     /// Separate from numeric budgets; embedders may lower or raise this limit.
     pub max_byte_buffer_len: usize,
     /// Numeric budget/resource policy.
@@ -500,8 +502,36 @@ pub struct VM {
 }
 
 impl VM {
+    /// Unwraps an existential carrier value to its underlying semantic value.
+    pub fn unwrap_existential(&self, mut value: Value) -> Value {
+        while let Some(carrier_ref) = value.as_existential() {
+            match self.heap.get(carrier_ref) {
+                crate::heap::Object::Existential(carrier) => {
+                    value = carrier.underlying;
+                }
+                _ => break,
+            }
+        }
+        value
+    }
+
+    /// Borrows the existential carrier object for a value, if it is an existential.
+    pub fn existential_carrier(&self, value: Value) -> Option<&crate::heap::ExistentialCarrierObject> {
+        let carrier_ref = value.as_existential()?;
+        match self.heap.get(carrier_ref) {
+            crate::heap::Object::Existential(carrier) => Some(carrier),
+            _ => None,
+        }
+    }
+
+    /// Returns the underlying semantic value (unwrapping any existential carrier).
+    pub fn semantic_value(&self, value: Value) -> Value {
+        self.unwrap_existential(value)
+    }
+
     /// Checks language-level exact sameness (`===`).
     ///
+    /// Values are first unwrapped of any existential carrier representation.
     /// For data values (both `DataSingleton` and heap `DataObject`), equality is
     /// representation-independent: exact semantic descriptor match and recursive
     /// component-wise `semantic_same`. Tuple and Record products likewise compare
@@ -510,6 +540,8 @@ impl VM {
     /// representations, without numeric coercion. Other values retain
     /// representation identity semantics.
     pub fn semantic_same(&self, lhs: Value, rhs: Value) -> bool {
+        let lhs = self.unwrap_existential(lhs);
+        let rhs = self.unwrap_existential(rhs);
         if lhs.same_as(&rhs) {
             return true;
         }
@@ -520,6 +552,14 @@ impl VM {
             (Some(left), Some(right)) => return left == right,
             (Some(left), None) => return rhs.as_int().is_some_and(|right| left == &num_bigint::BigInt::from(right)),
             (None, Some(right)) => return lhs.as_int().is_some_and(|left| &num_bigint::BigInt::from(left) == right),
+            (None, None) => {}
+        }
+
+        let lhs_string = lhs.as_obj().and_then(|id| self.heap.as_string(id));
+        let rhs_string = rhs.as_obj().and_then(|id| self.heap.as_string(id));
+        match (lhs_string, rhs_string) {
+            (Some(left), Some(right)) => return left == right,
+            (Some(_), None) | (None, Some(_)) => return false,
             (None, None) => {}
         }
 

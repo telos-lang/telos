@@ -292,7 +292,7 @@ pub fn int_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult
                 Err(RuntimeError::NumericConversion {
                     expected: "Int",
                     found: "String",
-                    operation: "Int.new",
+                    operation: "Int(...)",
                 }
                 .into())
             }
@@ -300,7 +300,7 @@ pub fn int_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult
             Err(RuntimeError::NumericConversion {
                 expected: "Int",
                 found: arg.type_name(),
-                operation: "Int.new",
+                operation: "Int(...)",
             }
             .into())
         }
@@ -308,7 +308,7 @@ pub fn int_class_new(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult
         Err(RuntimeError::NumericConversion {
             expected: "Int",
             found: arg.type_name(),
-            operation: "Int.new",
+            operation: "Int(...)",
         }
         .into())
     }

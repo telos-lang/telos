@@ -117,7 +117,7 @@ A trailing Closure may use a single expression body without curly braces:
 ```telos
 users.map |user| user.fullName
 
-users.iterator
+users.iter
   .filter |user| user.followers > 1_000_000
   .group by: |user| user.role
   .fold(0) using: |x, y| x + y
@@ -127,7 +127,7 @@ These desugar to standard parenthesized calls:
 
 ```telos
 users.map(|user| user.fullName)
-users.iterator
+users.iter
   .filter(|user| user.followers > 1_000_000)
   .group(by: |user| user.role)
   .fold(0, using: |x, y| x + y)
@@ -141,7 +141,7 @@ always attaches to the outer call chain, never to the inner closure body:
 
 ```telos
 // `.filter` and `.map` chain on the outer iterator, not inside `filter`'s body:
-users.iterator
+users.iter
   .filter |user| user.followers > 1_000_000
   .map |user| user.role
 ```

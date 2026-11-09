@@ -59,7 +59,7 @@ pub fn inspect_symbols(loader: &ArtifactLoader<'_>, query: &str) -> SymbolSearch
                         signature: format!("class {query} is Object"),
                         module: mod_name.clone(),
                         visibility: "public".to_string(),
-                        conformances: vec!["Iterable".to_string()],
+                        conformances: vec!["Iterate".to_string()],
                         members: vec![
                             "fn get(self, key: K) -> Option<V>".to_string(),
                             "fn insert(mut self, key: K, value: V)".to_string(),

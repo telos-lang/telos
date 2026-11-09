@@ -54,7 +54,7 @@ fn assert_arity_limit(source: &str, subject: &'static str, found: usize) {
 fn ordinary_send_with_255_arguments_compiles_and_executes() {
     let params = parameters(255);
     let args = positional_arguments(255);
-    let source = format!("class Sink {{\n\ninit Self() {{}}\n  accept({params}) -> Int {{ return 7 }}\n}}\nlet result = Sink.new().accept({args})\n");
+    let source = format!("class Sink {{\n\ninit Self() {{}}\n  accept({params}) -> Int {{ return 7 }}\n}}\nlet result = Sink().accept({args})\n");
     let mut vm = VM::new();
     let module = vm.create_module("main", "ordinary_send_255");
     let closure = vm.compile_closure(module, &source).expect("255 arguments must compile");

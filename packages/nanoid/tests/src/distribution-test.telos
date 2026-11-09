@@ -3,12 +3,12 @@ from nanoid.generator import NanoIdGenerator
 from .support.test import Test
 from testkit import Suite
 
-let suite = Suite.new("nanoid")
+let suite = Suite("nanoid")
 suite.case("distribution") || {
   // Statistical smoke test on a 4-character alphabet ("ABCD")
   // Generate 1200 characters and check that all 4 symbols occur reasonably
-  let alpha = Alphabet.new("ABCD")
-  let gen = NanoIdGenerator.new(alpha, 1200)
+  let alpha = Alphabet("ABCD")
+  let gen = NanoIdGenerator(alpha, 1200)
   let text = gen.generate()
 
   let bytes = Bytes.fromString(text)
@@ -26,7 +26,7 @@ suite.case("distribution") || {
     } else if b == 68 {
       counts.at(3, put: counts.at(3) + 1)
     } else {
-      throw Error.new("unexpected character in output: \(b)")
+      throw Error("unexpected character in output: \(b)")
     }
     i = i + 1
   }

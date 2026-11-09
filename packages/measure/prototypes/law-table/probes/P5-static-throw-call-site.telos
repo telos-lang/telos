@@ -1,5 +1,5 @@
 type Product<A: Type, B: Type>: Type {
-  throw Error.new("MissingKindLaw.product: no semantic product law")
+  throw Error("MissingKindLaw.product: no semantic product law")
 }
 
 type MissingProduct: Type = Product<Int, String>

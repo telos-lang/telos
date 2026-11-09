@@ -16,6 +16,14 @@ use std::collections::{HashMap, HashSet};
 /// Selector → [`MethodObject`](crate::method::MethodObject) handle table.
 type MethodsMap = IndexMap<Symbol, ObjRef>;
 
+/// The semantic stratum governing instances of a class (B2-STRATUM-01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Ord, PartialOrd)]
+pub enum InstanceStratum {
+    Universal,
+    Object,
+    Value,
+}
+
 /// A class or metaclass row in the object-model tower.
 ///
 /// Both `class` (the metaclass) and `superclass` are [`ClassId`] handles into the
@@ -76,6 +84,8 @@ pub struct ClassObject {
     /// Refusal flag for abstract classes (e.g. Number, Bool, Function, Option, Behavior)
     /// that cannot be allocated via generic InstanceObject::new (new_).
     pub is_abstract: bool,
+    /// The stratum of instances of this class (Universal, Object, or Value).
+    pub stratum: InstanceStratum,
 }
 
 /// Walks `class` and its superclasses for a method bound to `selector`.
@@ -142,6 +152,7 @@ impl ClassObject {
             attributes_frozen: false,
             native_repr: false,
             is_abstract: false,
+            stratum: InstanceStratum::Object,
         }
     }
 
@@ -184,6 +195,11 @@ impl ClassObject {
     /// Sets this class's metaclass (`class`) handle.
     pub fn set_class(&mut self, class: ClassId) {
         self.class = class;
+    }
+
+    /// Sets this class's instance stratum.
+    pub fn set_stratum(&mut self, stratum: InstanceStratum) {
+        self.stratum = stratum;
     }
 
     /// Binds `method` under `selector`, replacing any prior binding.

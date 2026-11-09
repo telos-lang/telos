@@ -5538,6 +5538,12 @@ pub(crate) fn apply_binary_operation_from_typed(
     expected: &ExpectedType,
     range: SourceRange,
 ) -> TypedExpression {
+    if matches!(op, BinaryOp::Same) {
+        let bool_decl = ctx.core_ids.bool_.clone();
+        let bool_type = ctx.core_type(&bool_decl).unwrap_or_else(|| ctx.store.any());
+        return TypedExpression::established(bool_type, EvidenceOrigin::DeclarationSemantics, range);
+    }
+
     let op_name = match op {
         BinaryOp::Add => "+",
         BinaryOp::Subtract => "-",

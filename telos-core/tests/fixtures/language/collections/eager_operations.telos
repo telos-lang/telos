@@ -65,7 +65,7 @@ System.print(setVal.includes(4))
 System.print(setVal.includes(5))
 
 System.print("--- toMap ---")
-let entries = [Entry.new("a", 1), Entry.new("b", 2)]
+let entries = [Entry("a", 1), Entry("b", 2)]
 let mapResult = entries.toMap
 System.print(mapResult.isOk)
 let m1 = mapResult.unwrap
@@ -74,10 +74,10 @@ System.print(m1["a"])
 System.print(m1["b"])
 
 let entriesWithDupes = [
-  Entry.new("a", 1),
-  Entry.new("b", 2),
-  Entry.new("a", 3),
-  Entry.new("b", 4)
+  Entry("a", 1),
+  Entry("b", 2),
+  Entry("a", 3),
+  Entry("b", 4)
 ]
 let badResult = entriesWithDupes.toMap
 System.print(badResult.isErr)
@@ -86,18 +86,18 @@ System.print(err.class == DuplicateKeyError)
 System.print(err.key)
 System.print(err.message)
 
-let entriesWithNone = [Entry.new("a", None)]
+let entriesWithNone = [Entry("a", None)]
 let noneMapRes = entriesWithNone.toMap
 System.print(noneMapRes.isOk)
 System.print(noneMapRes.unwrap["a"] == None)
 
 System.print("--- toMap(merging:) ---")
 let entriesForMerge = [
-  Entry.new("a", 1),
-  Entry.new("b", 2),
-  Entry.new("a", 10),
-  Entry.new("c", 3),
-  Entry.new("b", 20)
+  Entry("a", 1),
+  Entry("b", 2),
+  Entry("a", 10),
+  Entry("c", 3),
+  Entry("b", 20)
 ]
 let mergedMap = entriesForMerge.toMap(merging: |v1, v2| { v1 + v2 })
 System.print(mergedMap)

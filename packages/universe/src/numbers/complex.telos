@@ -3,8 +3,8 @@
 //! [`Complex<T>`] provides immutable complex numbers parameterized over
 //! a scalar component type `T`.
 
-from .capabilities import Addable, Subtractable, Multipliable, Negatable, IntegerPower, Zero, One
-from .algebra import Basis, I, BasisRealizable, RealEmbeddable
+from .capabilities import Add, Sub, Mul, Neg, Pow, Zero, One
+from .algebra import Basis, I, RealizeBasis, EmbedReal
 from .rational import Rational
 from .float_complex import FloatComplex as FC
 from ..math.float_kernel import FloatMathKernel as F
@@ -67,13 +67,13 @@ impl<T> One for Complex<T> where T |= Zero, T |= One {
   Self.one -> Complex<T> = Complex<T>(T.one, T.zero)
 }
 
-impl<T> RealEmbeddable for Complex<T> where T |= Zero {
+impl<T> EmbedReal for Complex<T> where T |= Zero {
   type Scalar = T
 
   Self.fromReal(_ value: T) -> Complex<T> = Complex<T>(value, T.zero)
 }
 
-impl<T> BasisRealizable<Basis<I>> for Complex<T> where T |= Zero, T |= One {
+impl<T> RealizeBasis<Basis<I>> for Complex<T> where T |= Zero, T |= One {
   type Scalar = T
 
   Self.along(_ coefficient: T, _ basis: Basis<I>) -> Complex<T> {
@@ -81,29 +81,29 @@ impl<T> BasisRealizable<Basis<I>> for Complex<T> where T |= Zero, T |= One {
   }
 }
 
-impl<T> Complex<T> where T |= Addable {
+impl<T> Complex<T> where T |= Add {
   +(_ other: Complex<T>) -> Complex<T> {
     Complex<T>(self.real + other.real, self.imag + other.imag)
   }
 }
 
-impl<T> Complex<T> where T |= Subtractable {
+impl<T> Complex<T> where T |= Sub {
   -(_ other: Complex<T>) -> Complex<T> {
     Complex<T>(self.real - other.real, self.imag - other.imag)
   }
 }
 
-impl<T> Complex<T> where T |= Negatable {
+impl<T> Complex<T> where T |= Neg {
   - -> Complex<T> = Complex<T>(-self.real, -self.imag)
   conjugate -> Complex<T> = Complex<T>(self.real, -self.imag)
 }
 
-impl<T> Complex<T> where T |= Addable, T |= Multipliable {
+impl<T> Complex<T> where T |= Add, T |= Mul {
   /// Algebraic squared norm; Float component products can overflow.
   normSquared -> T = self.real * self.real + self.imag * self.imag
 }
 
-impl<T> Complex<T> where T |= Addable, T |= Subtractable, T |= Multipliable {
+impl<T> Complex<T> where T |= Add, T |= Sub, T |= Mul {
   *(_ other: Complex<T>) -> Complex<T> {
     Complex<T>(self.real * other.real - self.imag * other.imag,
                self.real * other.imag + self.imag * other.real)
@@ -132,7 +132,7 @@ impl Complex<Float> {
   isInfinite -> Bool = self.real.isInfinite or self.imag.isInfinite
 }
 
-impl IntegerPower for Complex<Rational> {
+impl Pow for Complex<Rational> {
   **(_ exponent: Int) -> Complex<Rational> {
     let one = Rational.fromInt(1)
     let zero = Rational.fromInt(0)
@@ -152,7 +152,7 @@ impl IntegerPower for Complex<Rational> {
   }
 }
 
-impl IntegerPower for Complex<Int> {
+impl Pow for Complex<Int> {
   **(_ exponent: Int) -> Complex<Int> {
     if exponent < 0 { ArgumentError("Complex<Int> power requires a non-negative exponent").raise() }
     let mut n = exponent
@@ -173,7 +173,7 @@ impl IntegerPower for Complex<Int> {
   }
 }
 
-impl IntegerPower for Complex<Float> {
+impl Pow for Complex<Float> {
   **(_ exponent: Int) -> Complex<Float> {
     let mut n = if exponent < 0 { -exponent } else { exponent }
     let mut result = Complex<Float>(1.0, 0.0)

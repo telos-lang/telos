@@ -9,7 +9,7 @@ class Verifier {
   const Self.verify() -> Bool {
     // Deliberate defect: expects 181 instead of 180.
     if not distanceKm.isEqualTo(Rational.whole(181)) {
-      throw Error.new("distance mismatch")
+      throw Error("distance mismatch")
     }
     true
   }

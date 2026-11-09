@@ -7,29 +7,29 @@ from parse.text import Text
 from testkit import Suite
 
 
-let suite = Suite.new("choice")
+let suite = Suite("choice")
 suite.case("choice") || {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
   let bracketed = digitValue.between(Text.char("["), Text.char("]"))
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(bracketed, TextSource.new("[4]"))),
+    Testing.Test.show(Parse.run(bracketed, TextSource("[4]"))),
     "ok:4"
   )
 
   let digitOrDash = digitValue.orElse(Text.char("-").map |byte| { -1 })
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitOrDash, TextSource.new("-"))),
+    Testing.Test.show(Parse.run(digitOrDash, TextSource("-"))),
     "ok:-1"
   )
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.before(Text.end), TextSource.new("9"))),
+    Testing.Test.show(Parse.run(digitValue.before(Text.end), TextSource("9"))),
     "ok:9"
   )
   Testing.Test.expect(
-    Testing.Test.show(Parse.runAll(digitValue, TextSource.new("91"))).contains("end of input"),
+    Testing.Test.show(Parse.runAll(digitValue, TextSource("91"))).contains("end of input"),
     "runAll reports trailing input"
   )
 
@@ -40,22 +40,22 @@ suite.case("choice") || {
   let abFallback = Text.literal("ab").map |text| { "AB" }
 
   Testing.Test.expect(
-    Testing.Test.show(Parse.run(abThenC.orElse(abFallback), TextSource.new("ab"))).contains("err:"),
+    Testing.Test.show(Parse.run(abThenC.orElse(abFallback), TextSource("ab"))).contains("err:"),
     "committed failure blocks the alternative"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(abThenC.attempt.orElse(abFallback), TextSource.new("ab"))),
+    Testing.Test.show(Parse.run(abThenC.attempt.orElse(abFallback), TextSource("ab"))),
     "ok:AB"
   )
 
   // cut converts an uncommitted failure into a committed one, blocking an
   // alternative that would otherwise succeed.
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(Text.char("[").orElse(digitValue), TextSource.new("7"))),
+    Testing.Test.show(Parse.run(Text.char("[").orElse(digitValue), TextSource("7"))),
     "ok:7"
   )
   Testing.Test.expect(
-    Testing.Test.show(Parse.run(Text.char("[").cut.orElse(digitValue), TextSource.new("7"))).contains("err:"),
+    Testing.Test.show(Parse.run(Text.char("[").cut.orElse(digitValue), TextSource("7"))).contains("err:"),
     "cut blocks the alternative branch"
   )
 
@@ -64,21 +64,21 @@ suite.case("choice") || {
   let peekThenRead = peek.zip(digitValue).map |pair| { pair.first * 100 + pair.second }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(peekThenRead, TextSource.new("5"))),
+    Testing.Test.show(Parse.run(peekThenRead, TextSource("5"))),
     "ok:5305"
   )
 
   // notFollowedBy guards keyword boundaries.
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(Text.literal("true"), TextSource.new("trueX"))),
+    Testing.Test.show(Parse.run(Text.literal("true"), TextSource("trueX"))),
     "ok:true"
   )
   Testing.Test.expect(
-    Testing.Test.show(Parse.run(Text.keyword("true"), TextSource.new("trueX"))).contains("err:"),
+    Testing.Test.show(Parse.run(Text.keyword("true"), TextSource("trueX"))).contains("err:"),
     "keyword rejects identifier prefixes"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(Text.keyword("true"), TextSource.new("true"))),
+    Testing.Test.show(Parse.run(Text.keyword("true"), TextSource("true"))),
     "ok:true"
   )
 

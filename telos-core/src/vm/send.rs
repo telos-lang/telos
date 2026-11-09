@@ -1460,18 +1460,27 @@ impl VM {
             .ok_or(RuntimeError::AssociatedFamilyNoMatchingCandidate)?;
 
         match entry.target {
-            crate::modules::semantic_lowering::ExecutableFamilyTarget::Singleton { variant } => {
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::Singleton { variant, construction } => {
                 let runtime_var_id = self.adt_registry.variant_by_semantic(&variant).ok_or("unregistered variant")?;
-                let vdesc = self.adt_registry.variant_descriptor(runtime_var_id).unwrap();
-                let value = vdesc.singleton.unwrap_or_else(|| Value::adt_singleton(runtime_var_id));
+                let specialization = if let Some(spec) = construction {
+                    Some(self.get_or_bind_sum_specialization(&spec)?)
+                } else {
+                    None
+                };
+                let value = self.construct_variant_value_with_specialization(runtime_var_id, Vec::new(), specialization)?;
                 self.stack.truncate(receiver_idx);
                 self.stack.push(value);
                 Ok(CallOutcome::Returned(value))
             }
-            crate::modules::semantic_lowering::ExecutableFamilyTarget::VariantConstructor { variant } => {
+            crate::modules::semantic_lowering::ExecutableFamilyTarget::VariantConstructor { variant, construction } => {
                 let runtime_var_id = self.adt_registry.variant_by_semantic(&variant).ok_or("unregistered variant")?;
                 let payload: Vec<Value> = self.stack.drain(receiver_idx + 1..).collect();
-                let value = self.construct_variant_value(runtime_var_id, payload)?;
+                let specialization = if let Some(spec) = construction {
+                    Some(self.get_or_bind_sum_specialization(&spec)?)
+                } else {
+                    None
+                };
+                let value = self.construct_variant_value_with_specialization(runtime_var_id, payload, specialization)?;
                 self.stack.truncate(receiver_idx);
                 self.stack.push(value);
                 Ok(CallOutcome::Returned(value))
@@ -2177,7 +2186,7 @@ mod tests {
     fn invoke_method_object_rejects_inaccessible_method_without_stack_mutation() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "invoke_method_object_access_check");
-        vm.interpret_source(module, "class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault.new()\n")
+        vm.interpret_source(module, "class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault()\n")
             .expect("class and instance should compile and run");
 
         let vault_symbol = vm.interner.intern("vault");
@@ -2199,7 +2208,7 @@ mod tests {
     fn compiler_internal_authority_does_not_escape_generated_dispatch() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "compiler_internal_authority");
-        vm.interpret_source(module, "class Vault {}\nlet vault = Vault.new()\n")
+        vm.interpret_source(module, "class Vault {}\nlet vault = Vault()\n")
             .expect("class compilation should use and release its internal authority");
 
         let vault_symbol = vm.interner.intern("vault");
@@ -2218,7 +2227,7 @@ mod tests {
     fn module_export_distinguishes_getter_from_zero_argument_method() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "module_export_selector_kind");
-        vm.interpret_source(module, "class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable.new()\n")
+        vm.interpret_source(module, "class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable()\n")
             .expect("callable export fixture should compile and run");
 
         let exported_sym = vm.interner.intern("exported");

@@ -2,7 +2,7 @@
 // spec: docs/specs/collection-families.md §4
 // status: PASS
 
-let mut values = OrderedSet<Int>.new()
+let mut values = OrderedSet<Int>()
 values.add(10)
 values.add(20)
 values.add(10)
@@ -24,7 +24,7 @@ System.print(removed.unwrapOr(-1))
 values.remove(20)
 System.print(values.contains(20))
 
-let mut iterator = values.iterator
+let mut iterator = values.iter
 System.print(iterator.next.unwrapOr(-1))
 System.print(iterator.next.unwrapOr(-1))
 System.print(iterator.next.isNone)

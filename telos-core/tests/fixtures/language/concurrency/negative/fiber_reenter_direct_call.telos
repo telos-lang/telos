@@ -8,8 +8,8 @@
 
 let mut fiber = None
 
-fiber = Fiber.new || {
+fiber = Fiber(|| {
   fiber.call()
-}
+})
 
 fiber.call()

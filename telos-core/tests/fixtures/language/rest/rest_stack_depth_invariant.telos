@@ -11,7 +11,7 @@ class Summer {
     return total
   }
 }
-let s = Summer.new()
+let s = Summer()
 let mut i = 0
 let mut last = 0
 while (i < 200) {

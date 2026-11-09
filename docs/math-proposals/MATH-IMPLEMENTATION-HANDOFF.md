@@ -94,7 +94,7 @@ the result. Workspace formatting reports existing unrelated formatting drift.
 Workspace build/test/clippy and release certification were deferred.
 
 The generic `logSumExp` restoration was tested but remains blocked. A typed
-`List<Float>.new()` and its iterator pass the canonical constraint discriminator,
+`List<Float>()` and its iterator pass the canonical constraint discriminator,
 while a Float list literal in the same call fails despite final `List<Float>`
 knowledge. The generic empty-list reduction reached execution without usable
 Iterable evidence. The detailed follow-up incident and decision request are in

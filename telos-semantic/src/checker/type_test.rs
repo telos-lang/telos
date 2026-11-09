@@ -375,9 +375,9 @@ fn warn_constant(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, subject: Op
 
 /// Returns whether `declaration` participates in the single-inheritance
 /// runtime class hierarchy. Traits have no superclass edge, so only classes
-/// rooted at `Object` qualify.
+/// rooted at `Any` qualify.
 pub(crate) fn is_runtime_class(hierarchy: &dyn TypeHierarchy, declaration: &DeclarationId) -> bool {
-    *declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object) || hierarchy.superclass(declaration).is_some()
+    *declaration == crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any) || hierarchy.superclass(declaration).is_some()
 }
 
 /// The runtime class declaration whose instances include every inhabitant

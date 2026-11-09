@@ -3,7 +3,7 @@
 //! [`Tuple`] provides ordered heterogeneous product types carrying positional
 //! and labeled components with compile-time index and label access.
 
-from universe.collections.iteration import Iterator as CanonicalIterator, Iterable as CanonicalIterable
+from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.errors.argument import IndexError, KeyError
 from universe.errors.error import MessageNotUnderstood
 from universe.errors.iteration import ZipLengthMismatchError
@@ -198,8 +198,8 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
     throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
   }
 
-  iterator -> TupleIterator<Tuple<***Es>, Tuple<***Es>::Element> =
-    TupleIterator<Tuple<***Es>, Tuple<***Es>::Element>.call(
+  iter -> TupleIter<Tuple<***Es>, Tuple<***Es>::Element> =
+    TupleIter<Tuple<***Es>, Tuple<***Es>::Element>.call(
       self,
       self.size,
       |source, index| source.rawAt(index)
@@ -250,7 +250,7 @@ impl<***Es: CompleteTypePack> Tuple<***Es> {
 
 // Keep the factory generic over ordinary source/item types so it does not
 // need to infer Tuple's CompleteTypePack; the accessor preserves Element.
-class TupleIterator<Source, ItemType> {
+class TupleIter<Source, ItemType> {
   mut _source: Source
   mut _size: Int
   mut _at: (Source, Int) -> ItemType
@@ -275,19 +275,17 @@ class TupleIterator<Source, ItemType> {
     _index = _index + 1
     Some(value)
   }
-
-  iterator -> Self = self
 }
 
-impl<Source, ItemType> CanonicalIterator for TupleIterator<Source, ItemType> {
+impl<Source, ItemType> CanonicalIter for TupleIter<Source, ItemType> {
   type Item = ItemType
 }
 
-impl<***Es: CompleteTypePack> CanonicalIterable for Tuple<***Es> {
+impl<***Es: CompleteTypePack> CanonicalIterate for Tuple<***Es> {
   type Item = Tuple<***Es>::Element
-  type Iterator = TupleIterator<Tuple<***Es>, Tuple<***Es>::Element>
-  iterator -> TupleIterator<Tuple<***Es>, Tuple<***Es>::Element> =
-    TupleIterator<Tuple<***Es>, Tuple<***Es>::Element>.call(
+  type Cursor = TupleIter<Tuple<***Es>, Tuple<***Es>::Element>
+  iter -> TupleIter<Tuple<***Es>, Tuple<***Es>::Element> =
+    TupleIter<Tuple<***Es>, Tuple<***Es>::Element>.call(
       self,
       self.size,
       |source, index| source.rawAt(index)
@@ -295,7 +293,7 @@ impl<***Es: CompleteTypePack> CanonicalIterable for Tuple<***Es> {
 }
 
 /// Strict zip produces runtime-shaped tuples because the input lane count is known only at runtime.
-class TupleZipIterator {
+class TupleZipIter {
   mut _iterators: List<Dynamic>
   mut _done: Bool
 
@@ -304,7 +302,7 @@ class TupleZipIterator {
     _iterators = List<Dynamic>()
     let mut i = 0
     while i < tuple.size {
-      _iterators.rawPush(tuple[i].iterator)
+      _iterators.rawPush(tuple[i].iter)
       i = i + 1
     }
     _done = false
@@ -342,26 +340,23 @@ class TupleZipIterator {
     }
     return Some(Tuple.rawFromList(items))
   }
-
-  iterator -> Self = self
 }
 
 /// A strict zip view whose element Tuple shape depends on the runtime source Tuple.
-class TupleZipView is Collection {
+class TupleZipView is Object {
   mut _tuple: Dynamic
 
 
   init Self(_ tuple: Dynamic) { super(); _tuple = tuple }
 
-  iterator -> TupleZipIterator = TupleZipIterator(_tuple)
+  iter -> TupleZipIter = TupleZipIter(_tuple)
 }
 
-impl CanonicalIterator for TupleZipIterator {
+impl CanonicalIter for TupleZipIter {
   type Item = Dynamic
 }
 
-impl CanonicalIterable for TupleZipView {
+impl CanonicalIterate for TupleZipView {
   type Item = Dynamic
-  type Iterator = TupleZipIterator
-  iterator -> TupleZipIterator = self.iterator
+  type Cursor = TupleZipIter
 }

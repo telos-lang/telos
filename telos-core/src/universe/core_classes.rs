@@ -13,53 +13,94 @@ impl Universe {
     /// Step 7 (`verify_invariants`) is run by the caller ([`crate::vm::VM::new`]) once
     /// primitives are installed.
     pub fn create_core_classes(heap: &mut Heap) -> CoreClasses {
-        // 1. Allocate the 8 apex rows bare (object-model.md §6 step 1).
+        // 1. Allocate apex rows bare (object-model.md §6 step 1).
+        let any_class = heap.alloc_class(crate::heap::ClassObject::bare("Any"));
+        let any_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("Any class"));
         let object_class = heap.alloc_class(crate::heap::ClassObject::bare("Object"));
-        let behavior_class = heap.alloc_class(crate::heap::ClassObject::bare("Behavior"));
-        let class_class = heap.alloc_class(crate::heap::ClassObject::bare("Class"));
-        let metaclass_class = heap.alloc_class(crate::heap::ClassObject::bare("Metaclass"));
         let object_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("Object class"));
+        let value_class = heap.alloc_class(crate::heap::ClassObject::bare("Value"));
+        let value_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("Value class"));
+        let data_class = heap.alloc_class(crate::heap::ClassObject::bare("Data"));
+        let data_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("Data class"));
+        let sum_data_class = heap.alloc_class(crate::heap::ClassObject::bare("SumData"));
+        let sum_data_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("SumData class"));
+        let behavior_class = heap.alloc_class(crate::heap::ClassObject::bare("Behavior"));
         let behavior_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("Behavior class"));
+        let class_class = heap.alloc_class(crate::heap::ClassObject::bare("Class"));
         let class_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("Class class"));
+        let metaclass_class = heap.alloc_class(crate::heap::ClassObject::bare("Metaclass"));
         let metaclass_metaclass = heap.alloc_class(crate::heap::ClassObject::bare("Metaclass class"));
 
         // 2. Wire instance-of (§6 step 2): every metaclass is an instance of
         //    Metaclass; Metaclass itself is an instance of Metaclass class,
         //    closing the loop; each ordinary class is an instance of its own
         //    metaclass.
+        heap.class_mut(any_metaclass).class = metaclass_class;
         heap.class_mut(object_metaclass).class = metaclass_class;
+        heap.class_mut(value_metaclass).class = metaclass_class;
+        heap.class_mut(data_metaclass).class = metaclass_class;
+        heap.class_mut(sum_data_metaclass).class = metaclass_class;
         heap.class_mut(behavior_metaclass).class = metaclass_class;
         heap.class_mut(class_metaclass).class = metaclass_class;
         heap.class_mut(metaclass_metaclass).class = metaclass_class;
         heap.class_mut(metaclass_class).class = metaclass_metaclass;
+        heap.class_mut(any_class).class = any_metaclass;
         heap.class_mut(object_class).class = object_metaclass;
+        heap.class_mut(value_class).class = value_metaclass;
+        heap.class_mut(data_class).class = data_metaclass;
+        heap.class_mut(sum_data_class).class = sum_data_metaclass;
         heap.class_mut(behavior_class).class = behavior_metaclass;
         heap.class_mut(class_class).class = class_metaclass;
 
         // 3. Wire instance-side superclasses (§6 step 3).
-        heap.class_mut(object_class).superclass = None;
+        heap.class_mut(any_class).superclass = None;
+        heap.class_mut(object_class).superclass = Some(any_class);
+        heap.class_mut(value_class).superclass = Some(any_class);
+        heap.class_mut(data_class).superclass = Some(value_class);
+        heap.class_mut(sum_data_class).superclass = Some(data_class);
         heap.class_mut(behavior_class).superclass = Some(object_class);
         heap.class_mut(class_class).superclass = Some(behavior_class);
         heap.class_mut(metaclass_class).superclass = Some(behavior_class);
 
-        // 4. Wire metaclass-side superclasses by the parallel rule (§6 step 4,
-        //    ADR-0002): (X class).superclass == (X.superclass) class.
-        heap.class_mut(object_metaclass).superclass = Some(class_class);
+        // 4. Wire metaclass-side superclasses:
+        //    Root exception (B2-META-01): Any.class.superclass == Class.
+        //    Parallel rule (B2-META-02): (X class).superclass == (X.superclass) class.
+        heap.class_mut(any_metaclass).superclass = Some(class_class);
+        heap.class_mut(object_metaclass).superclass = Some(any_metaclass);
+        heap.class_mut(value_metaclass).superclass = Some(any_metaclass);
+        heap.class_mut(data_metaclass).superclass = Some(value_metaclass);
+        heap.class_mut(sum_data_metaclass).superclass = Some(data_metaclass);
         heap.class_mut(behavior_metaclass).superclass = Some(object_metaclass);
         heap.class_mut(class_metaclass).superclass = Some(behavior_metaclass);
         heap.class_mut(metaclass_metaclass).superclass = Some(behavior_metaclass);
 
+        // Wire strata and abstract flags (B2-STRATUM-01, B2-STRATUM-02).
+        use crate::heap::InstanceStratum;
+        heap.class_mut(any_class).stratum = InstanceStratum::Universal;
+        heap.class_mut(object_class).stratum = InstanceStratum::Object;
+        heap.class_mut(value_class).stratum = InstanceStratum::Value;
+        heap.class_mut(data_class).stratum = InstanceStratum::Value;
+        heap.class_mut(sum_data_class).stratum = InstanceStratum::Value;
+        heap.class_mut(behavior_class).stratum = InstanceStratum::Object;
+        heap.class_mut(class_class).stratum = InstanceStratum::Object;
+        heap.class_mut(metaclass_class).stratum = InstanceStratum::Object;
+
+        heap.class_mut(any_class).is_abstract = true;
+        heap.class_mut(value_class).is_abstract = true;
+        heap.class_mut(data_class).is_abstract = true;
+        heap.class_mut(sum_data_class).is_abstract = true;
+
         // 5. The remaining core classes, each with its own metaclass wired by
         //    the same parallel rule (§6 step 5).
-        let number_class = make_core_class(heap, "Number", object_class, metaclass_class);
+        let number_class = make_core_class(heap, "Number", value_class, metaclass_class);
         let int_class = make_core_class(heap, "Int", number_class, metaclass_class);
         let float_class = make_core_class(heap, "Float", number_class, metaclass_class);
         heap.class_mut(number_class).is_abstract = true;
         heap.class_mut(behavior_class).is_abstract = true;
-        let string_class = make_core_class(heap, "String", object_class, metaclass_class);
-        let char_class = make_core_class(heap, "Char", object_class, metaclass_class);
-        let nil_class = make_core_class(heap, "Nil", object_class, metaclass_class);
-        let bool_class = make_core_class(heap, "Bool", object_class, metaclass_class);
+        let string_class = make_core_class(heap, "String", value_class, metaclass_class);
+        let char_class = make_core_class(heap, "Char", value_class, metaclass_class);
+        let nil_class = make_core_class(heap, "Nil", value_class, metaclass_class);
+        let bool_class = make_core_class(heap, "Bool", sum_data_class, metaclass_class);
         heap.class_mut(bool_class).is_abstract = true;
         // The boolean tower (ADR-0004): `Bool` is abstract — no value is ever
         // *directly* an instance of it. Its two concrete singleton subclasses,
@@ -84,7 +125,7 @@ impl Universe {
         let method_family_class = make_core_class(heap, "MethodFamily", object_class, metaclass_class);
         let bound_method_family_class = make_core_class(heap, "BoundMethodFamily", function_class, metaclass_class);
         let method_class = make_core_class(heap, "Method", object_class, metaclass_class);
-        let symbol_class = make_core_class(heap, "Symbol", object_class, metaclass_class);
+        let symbol_class = make_core_class(heap, "Symbol", value_class, metaclass_class);
         let selector_class = make_core_class(heap, "Selector", object_class, metaclass_class);
         let selector_pattern_class = make_core_class(heap, "SelectorPattern", object_class, metaclass_class);
         let module_class = make_core_class(heap, "Module", object_class, metaclass_class);
@@ -93,59 +134,41 @@ impl Universe {
         // Option is the language declaration/root runtime class.
         // Some and None are runtime case behavior classes for the canonical
         // Option variants. They are not independent semantic declarations.
-        let option_class = make_core_class(heap, "Option", object_class, metaclass_class);
+        let option_class = make_core_class(heap, "Option", sum_data_class, metaclass_class);
         heap.class_mut(option_class).is_abstract = true;
         let some_class = make_core_class(heap, "Some", option_class, metaclass_class);
         let none_class = make_core_class(heap, "None", option_class, metaclass_class);
-        let result_class = make_core_class(heap, "Result", object_class, metaclass_class);
+        let result_class = make_core_class(heap, "Result", sum_data_class, metaclass_class);
         heap.class_mut(result_class).is_abstract = true;
-        let ordering_class = make_core_class(heap, "Ordering", object_class, metaclass_class);
+        let ordering_class = make_core_class(heap, "Ordering", sum_data_class, metaclass_class);
 
-        // Kernel `List` (ADR-0020): a native heap variant, not an
-        // `InstanceObject`, so it has no field layout and needs no `construct`
-        // lowering — created here the same way `Option`/`Bool`/`String` are,
-        // positioned after the absence type per ADR-0020's load order
-        // (`Bool, Option, Number, Symbol, String → List → …`) and before
-        // anything that will depend on it (`Message.args` and method rest capture).
-        let collection_class = make_core_class(heap, "Collection", object_class, metaclass_class);
-        heap.class_mut(collection_class).is_abstract = true;
-        let list_class = make_core_class(heap, "List", collection_class, metaclass_class);
-        let array_class = make_core_class(heap, "Array", collection_class, metaclass_class);
-        let vector_class = make_core_class(heap, "Vector", collection_class, metaclass_class);
-        let slice_class = make_core_class(heap, "Slice", collection_class, metaclass_class);
-        let buffer_class = make_core_class(heap, "Buffer", collection_class, metaclass_class);
+        // Kernel collections (Buildwork B2):
+        // `List`, `Array`, `Slice`, `Buffer`, `Map`, `Set`, `MutableBag`,
+        // `IndexedDict`, `OrderedSet`, `Bytes` sit under `Object`.
+        // `Vector`, `Bag`, `Bijection`, `Range` sit under `Value`.
+        // `Tuple`, `Record`, `Pack` sit under `Data` (under `Value`).
+        // `Collection` is eliminated.
+        let list_class = make_core_class(heap, "List", object_class, metaclass_class);
+        let array_class = make_core_class(heap, "Array", object_class, metaclass_class);
+        let vector_class = make_core_class(heap, "Vector", value_class, metaclass_class);
+        let slice_class = make_core_class(heap, "Slice", object_class, metaclass_class);
+        let buffer_class = make_core_class(heap, "Buffer", object_class, metaclass_class);
 
-        // Kernel `Map`/`Set` (ADR-0032 §1, ADR-0039, U-COLLTYPES): native heap
-        // variants over the shared `MapObject` ordered-hash backing struct
-        // (DEC-CT-B) — distinct `Object::Map`/`Object::Set` arms, distinct
-        // classes, positioned directly after `List` (same "no field layout,
-        // no `.telos` construct" load-order rationale as ADR-0020).
-        let map_class = make_core_class(heap, "Map", collection_class, metaclass_class);
-        let set_class = make_core_class(heap, "Set", collection_class, metaclass_class);
-        let mutable_bag_class = make_core_class(heap, "MutableBag", collection_class, metaclass_class);
-        let indexed_dict_class = make_core_class(heap, "IndexedDict", collection_class, metaclass_class);
-        let ordered_set_class = make_core_class(heap, "OrderedSet", collection_class, metaclass_class);
-        let bag_class = make_core_class(heap, "Bag", collection_class, metaclass_class);
-        let bijection_class = make_core_class(heap, "Bijection", collection_class, metaclass_class);
+        let map_class = make_core_class(heap, "Map", object_class, metaclass_class);
+        let set_class = make_core_class(heap, "Set", object_class, metaclass_class);
+        let mutable_bag_class = make_core_class(heap, "MutableBag", object_class, metaclass_class);
+        let indexed_dict_class = make_core_class(heap, "IndexedDict", object_class, metaclass_class);
+        let ordered_set_class = make_core_class(heap, "OrderedSet", object_class, metaclass_class);
+        let bag_class = make_core_class(heap, "Bag", value_class, metaclass_class);
+        let bijection_class = make_core_class(heap, "Bijection", value_class, metaclass_class);
 
-        // Kernel `Tuple` (ADR-0032 §1, ADR-0039, U-COLLTYPES Phase 2): a fixed
-        // immutable slice — the opposite mutability corner from `List`/`Map`/
-        // `Set` (Q5: immutable ⇒ value-hashable, a valid `Map`/`Set` key).
-        let tuple_class = make_core_class(heap, "Tuple", collection_class, metaclass_class);
-        let record_class = make_core_class(heap, "Record", object_class, metaclass_class);
-        let pack_class = make_core_class(heap, "Pack", object_class, metaclass_class);
+        let tuple_class = make_core_class(heap, "Tuple", data_class, metaclass_class);
+        let record_class = make_core_class(heap, "Record", data_class, metaclass_class);
+        let pack_class = make_core_class(heap, "Pack", data_class, metaclass_class);
 
-        // Kernel `Range` (ADR-0032 §1, ADR-0039, U-COLLTYPES Phase 3): a lazy
-        // numeric interval, three bound fields, no element storage (RG-2).
-        // Immutable ⇒ value-hashable, a valid `Map`/`Set` key (Q5).
-        let range_class = make_core_class(heap, "Range", collection_class, metaclass_class);
+        let range_class = make_core_class(heap, "Range", value_class, metaclass_class);
 
-        // Kernel `Bytes` (PDR-0011, U-BYTES): the native fixed-length octet
-        // buffer. Same "no field layout, no `.telos` construct" load-order
-        // rationale as `List`; placed after `String` (its `utf8_`/`fromString_`
-        // primitives mint/consume `Str`) and under `Collection` (bytes.md §1).
-        // Mutable contents ⇒ identity hash, not a valid `Map`/`Set` key.
-        let bytes_class = make_core_class(heap, "Bytes", collection_class, metaclass_class);
+        let bytes_class = make_core_class(heap, "Bytes", object_class, metaclass_class);
 
         // Kernel `Message` (method-lookup.md §2, ADR-0012): the reified miss
         // send handed to `doesNotUnderstand(_:)`. An ordinary fixed-slot
@@ -203,7 +226,11 @@ impl Universe {
         let uri_class = make_core_class(heap, "Uri", object_class, metaclass_class);
 
         let res = CoreClasses {
+            any_class,
             object_class,
+            value_class,
+            data_class,
+            sum_data_class,
             behavior_class,
             class_class,
             metaclass_class,
@@ -234,7 +261,6 @@ impl Universe {
             none_class,
             result_class,
             ordering_class,
-            collection_class,
             list_class,
             array_class,
             vector_class,
@@ -285,7 +311,7 @@ impl Universe {
             let class = res.resolve(relation.class);
             let superclass = relation.superclass.map(|key| res.resolve(key));
             heap.class_mut(class).superclass = superclass;
-            if relation.class != telos_native_meta::UniverseKey::Object {
+            if relation.class != telos_native_meta::UniverseKey::Any {
                 let metaclass = heap.class(class).class;
                 let metaclass_superclass = superclass.map(|parent| heap.class(parent).class);
                 heap.class_mut(metaclass).superclass = metaclass_superclass;
@@ -366,6 +392,33 @@ impl Universe {
     }
 }
 
+/// Allocates a class and its companion metaclass, wiring the parallel rule.
+pub(crate) fn make_class_pair(
+    heap: &mut Heap,
+    name: &str,
+    superclass: ClassId,
+    metaclass_class: ClassId,
+    stratum: crate::heap::InstanceStratum,
+) -> ClassId {
+    let metaclass_superclass = heap.class(superclass).class;
+
+    let metaclass = heap.alloc_class(crate::heap::ClassObject::bare(&format!("{name} class")));
+    {
+        let meta = heap.class_mut(metaclass);
+        meta.class = metaclass_class;
+        meta.superclass = Some(metaclass_superclass);
+        meta.stratum = crate::heap::InstanceStratum::Object;
+    }
+    let class = heap.alloc_class(crate::heap::ClassObject::bare(name));
+    {
+        let class_ref = heap.class_mut(class);
+        class_ref.class = metaclass;
+        class_ref.superclass = Some(superclass);
+        class_ref.stratum = stratum;
+    }
+    class
+}
+
 /// Allocates a core class `name` (with its own metaclass) and wires it.
 ///
 /// The metaclass `"{name} class"` is an instance of `metaclass_class` with
@@ -374,28 +427,27 @@ impl Universe {
 /// class itself is an instance of that metaclass with the given
 /// `superclass`. `superclass` must already have its `class` link wired.
 pub(crate) fn make_core_class(heap: &mut Heap, name: &str, superclass: ClassId, metaclass_class: ClassId) -> ClassId {
-    let metaclass_superclass = heap.class(superclass).class;
-
-    let metaclass = heap.alloc_class(crate::heap::ClassObject::bare(&format!("{name} class")));
-    {
-        let meta = heap.class_mut(metaclass);
-        meta.class = metaclass_class;
-        meta.superclass = Some(metaclass_superclass);
-    }
-    let class = heap.alloc_class(crate::heap::ClassObject::bare(name));
-    {
-        let class_ref = heap.class_mut(class);
-        class_ref.class = metaclass;
-        class_ref.superclass = Some(superclass);
-    }
-    class
+    let super_stratum = heap.class(superclass).stratum;
+    let stratum = match super_stratum {
+        crate::heap::InstanceStratum::Value => crate::heap::InstanceStratum::Value,
+        _ => crate::heap::InstanceStratum::Object,
+    };
+    make_class_pair(heap, name, superclass, metaclass_class, stratum)
 }
 
 /// Handles to the bootstrapped kernel classes and their metaclasses.
 #[derive(Debug, Clone, Copy)]
 pub struct CoreClasses {
-    /// The root class, `Object`.
+    /// The universal root class, `Any`.
+    pub any_class: ClassId,
+    /// The root class of the object stratum, `Object`.
     pub object_class: ClassId,
+    /// The root class of the value stratum, `Value`.
+    pub value_class: ClassId,
+    /// The root class of product data, `Data`.
+    pub data_class: ClassId,
+    /// The root class of sum data, `SumData`.
+    pub sum_data_class: ClassId,
     /// `Behavior`, the shared abstract superclass of `Class` and `Metaclass`
     /// ([ADR-0003](../../../docs/adr/accepted/0003-introduce-behavior-kernel-class.md)).
     pub behavior_class: ClassId,
@@ -468,8 +520,6 @@ pub struct CoreClasses {
     pub result_class: ClassId,
     /// `Ordering`, the canonical four-state comparison ADT root.
     pub ordering_class: ClassId,
-    /// `Collection`, the abstract kernel collection root.
-    pub collection_class: ClassId,
     /// `List`, the native array-backed kernel list
     /// ([ADR-0020](../../../docs/adr/accepted/0020-kernel-list-native-array-protocol.md)).
     /// A dedicated [`crate::heap::Object::List`] heap variant, not an
@@ -606,7 +656,11 @@ impl CoreClasses {
     pub fn resolve(&self, key: telos_native_meta::UniverseKey) -> ClassId {
         use telos_native_meta::UniverseKey;
         match key {
+            UniverseKey::Any => self.any_class,
             UniverseKey::Object => self.object_class,
+            UniverseKey::Value => self.value_class,
+            UniverseKey::Data => self.data_class,
+            UniverseKey::SumData => self.sum_data_class,
             UniverseKey::Behavior => self.behavior_class,
             UniverseKey::Class => self.class_class,
             UniverseKey::Metaclass => self.metaclass_class,
@@ -635,7 +689,6 @@ impl CoreClasses {
             UniverseKey::Some => self.some_class,
             UniverseKey::None => self.none_class,
             UniverseKey::EmptyRecord => self.record_class,
-            UniverseKey::Collection => self.collection_class,
             UniverseKey::List => self.list_class,
             UniverseKey::Array => self.array_class,
             UniverseKey::Vector => self.vector_class,
@@ -704,7 +757,11 @@ impl CoreClasses {
     /// like this one. Do not replace it with field accesses.
     pub fn each_handle(&self, push: &mut impl FnMut(ObjRef)) {
         let CoreClasses {
+            any_class,
             object_class,
+            value_class,
+            data_class,
+            sum_data_class,
             behavior_class,
             class_class,
             metaclass_class,
@@ -735,7 +792,6 @@ impl CoreClasses {
             none_class,
             result_class,
             ordering_class,
-            collection_class,
             list_class,
             array_class,
             vector_class,
@@ -779,7 +835,11 @@ impl CoreClasses {
         } = self;
 
         for handle in [
+            any_class,
             object_class,
+            value_class,
+            data_class,
+            sum_data_class,
             behavior_class,
             class_class,
             metaclass_class,
@@ -810,7 +870,6 @@ impl CoreClasses {
             none_class,
             result_class,
             ordering_class,
-            collection_class,
             list_class,
             array_class,
             vector_class,

@@ -12,4 +12,4 @@ class Base {
 
 class Derived is Base {}
 
-let mut d = Derived.new()
+let mut d = Derived()

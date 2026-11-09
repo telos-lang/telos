@@ -116,7 +116,7 @@ fn array_structural_equality() {
     let a2 = eval_expr(&mut vm, "<Int>[1, 2, 3]");
     let a3 = eval_expr(&mut vm, "<Int>[1, 2, 4]");
     let a4 = eval_expr(&mut vm, "<Int>[1, 2]");
-    let list = eval_expr(&mut vm, "List<Int>.new()");
+    let list = eval_expr(&mut vm, "List<Int>()");
 
     // Same elements -> equal
     let eq = send1(&mut vm, a1, "==(_)", a2);
@@ -171,7 +171,7 @@ fn array_iterator_and_live_view() {
     let mut vm = VM::new();
     let script = r#"
 let a = <Int>[1, 2, 3]
-let it = a.iterator
+let it = a.iter
 let first = it.next.match(some: |v| v, none: || 0)
 a[1] = 42
 let second = it.next.match(some: |v| v, none: || 0)
@@ -200,7 +200,7 @@ fn array_rejected_as_map_and_set_key() {
     let mut vm = VM::new();
     let script_map = r#"
 let a = <Int>[1, 2, 3]
-let m = Map.new()
+let m = Map()
 m.put(a, 999)
 "#;
     let module_map = vm.create_module("map-key-test", "map-key-test");
@@ -209,7 +209,7 @@ m.put(a, 999)
 
     let script_set = r#"
 let a = <Int>[1, 2, 3]
-let s = Set.new()
+let s = Set()
 s.add(a)
 "#;
     let module_set = vm.create_module("set-key-test", "set-key-test");

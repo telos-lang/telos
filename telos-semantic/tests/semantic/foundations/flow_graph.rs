@@ -207,7 +207,7 @@ fn test_predicate_extraction_from_ast() {
 fn type_test_refinements_require_supported_proper_targets_and_respect_exactness() {
     let (mut store, mut hierarchy, resolver, decls, module) = setup_test_env();
     let string_decl = DeclarationId::new(module.clone(), "String".into());
-    let subclass_decl = DeclarationId::new(module.clone(), "StringSubclassForTypeTest".into());
+    let subclass_decl = DeclarationId::new(module.clone(), "StringSubclassForNarrow".into());
     hierarchy.insert(subclass_decl.clone(), string_decl.clone());
     let mut ctx = telos_semantic::checker::context::CheckingContext::new(&mut store, &hierarchy, &resolver, &decls, module.clone());
     let binding = match ctx.bind_pattern_binding(

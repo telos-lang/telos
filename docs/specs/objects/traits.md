@@ -454,7 +454,7 @@ The same selector rules apply when matching a requirement to a witness.
 A trait may declare an **associated type** whose concrete binding depends on conformance.
 
 ```telos
-trait Iterator {
+trait Iter {
   type Item
 }
 ```
@@ -464,7 +464,7 @@ The associated type declaration is owned by the trait and has stable identity ac
 A conformance binds that declaration:
 
 ```telos
-impl<T> Iterator for List<T> {
+impl<T> Iter for List<T> {
   type Item = T
   ...
 }
@@ -473,10 +473,10 @@ impl<T> Iterator for List<T> {
 Conceptually:
 
 ```text
-Iterator.Item
+Iter.Item
     associated type declaration
 
-Iterator for List<T>
+Iter for List<T>
     Item = T
 ```
 
@@ -499,11 +499,11 @@ requirement with result domain `Type`, no default, no member-local parameters,
 and no additional trait-bound syntax:
 
 ```telos
-trait Iterator {
+trait Iter {
   type Item
 }
 
-impl<T> Iterator for List<T> {
+impl<T> Iter for List<T> {
   type Item = T
 }
 ```
@@ -918,8 +918,8 @@ conformance rule. It is a separate conformance category from an ordinary exact
 conformance declaration:
 
 ```text
-impl<I> Iterable for I
-    where I |= Iterator
+impl<I> Iterate for I
+    where I |= Iter
 ```
 
 The rule's consequent trait owns the derived relation. Its generic signature is

@@ -12,9 +12,9 @@ class Money {
   mut _currency
 }
 
-let a = Money.new(cents: 500, currency: "USD")
-let b = Money.new(cents: 500, currency: "USD")
-let c = Money.new(cents: 100, currency: "USD")
+let a = Money(cents: 500, currency: "USD")
+let b = Money(cents: 500, currency: "USD")
+let c = Money(cents: 100, currency: "USD")
 
 System.print(a.toString)
 System.print(a == b)

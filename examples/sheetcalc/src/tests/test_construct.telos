@@ -10,9 +10,9 @@ class MyGrid {
 
 class Main {
   Self.main -> Unit {
-    System.print("About to call MyGrid.new()")
-    let g = MyGrid.new()
-    System.print("Called MyGrid.new()")
+    System.print("About to call MyGrid()")
+    let g = MyGrid()
+    System.print("Called MyGrid()")
     System.print("g.x = " + g.x.toString)
   }
 }

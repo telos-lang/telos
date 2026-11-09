@@ -228,7 +228,7 @@ class Parent {
 }
 
 class Child is Parent {
-  init Self() { super.new(); _child_second = 4; _child_first = 3 }
+  init Self() { super(); _child_second = 4; _child_first = 3 }
   Self.touch() -> Unit { _child_shared_second = 2; _child_shared_first = 1 }
 }
 "#;
@@ -266,7 +266,7 @@ class Child is Parent {
   mut _child_first: Int
   mut Self._child_shared_second: Int
   mut Self._child_shared_first: Int
-  init Self() { super.new(); _child_second = 4; _child_first = 3 }
+  init Self() { super(); _child_second = 4; _child_first = 3 }
   Self.touch() -> Unit { _child_shared_second = 2; _child_shared_first = 1 }
 }
 
@@ -385,13 +385,13 @@ class ParentDefaults {
 
 class ChildDefaults is ParentDefaults {
   _own: Int = 2
-  init Self() { super.new() }
+  init Self() { super() }
 }
 
-let made = Constructed.new(required: 7)
-let data_value = DataValue.new(item: 3)
-let parent = ParentDefaults.new()
-let child = ChildDefaults.new()
+let made = Constructed(required: 7)
+let data_value = DataValue(item: 3)
+let parent = ParentDefaults()
+let child = ChildDefaults()
 "#;
     let (mut vm, program, closure) = compile_inline(source).expect("constructor projections should compile");
     let module = vm.entry_module().expect("entry module materialized");
@@ -490,7 +490,7 @@ let child = ChildDefaults.new()
 
 #[test]
 fn compiler_lowering_receives_resolved_parent_initializer_call_site() {
-    let source = "class Parent { _base: Int = 1 }\nclass Child is Parent { init Self() { super.new() } }\n";
+    let source = "class Parent { _base: Int = 1 }\nclass Child is Parent { init Self() { super() } }\n";
     let (_vm, program, _closure) = compile_inline(source).expect("explicit parent initializer should compile");
     let lowering = &program.modules[&program.entry].lowering;
     assert_eq!(lowering.constructor_super_initializers.len(), 1);

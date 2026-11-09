@@ -7,7 +7,7 @@ type Product<A: Type, B: Type>: Type {
       return Bool
     }
   }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 trait ProductOperation {

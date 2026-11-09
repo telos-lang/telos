@@ -6,7 +6,7 @@ import nanoid_tests.error_handling_test as ErrorHandlingTest
 import nanoid_tests.distribution_test as DistributionTest
 import nanoid_tests.typed_ids_test as TypedIdsTest
 
-let harness = Harness.new()
+let harness = Harness()
 harness.register(BasicTest.suite)
 harness.register(AlphabetsTest.suite)
 harness.register(BoundariesTest.suite)

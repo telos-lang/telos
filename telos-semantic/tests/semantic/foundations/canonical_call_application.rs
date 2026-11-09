@@ -506,29 +506,29 @@ class Probe {
 fn canonical_iterator_getter_and_next_use_associated_item_contract() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
   type Item
   next -> Option<Self::Item>
 }
-trait Iterable {
+trait Iterate {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
-class StreamIterator {
+class StreamIter {
   next -> Option<String> { None }
 }
-impl Iterator for StreamIterator { type Item = String }
+impl Iter for StreamIter { type Item = String }
 class Stream {
-  iterator -> StreamIterator { StreamIterator() }
+  iter -> StreamIter { StreamIter() }
 }
-impl Iterable for Stream {
+impl Iterate for Stream {
   type Item = String
-  type Iterator = StreamIterator
+  type Cursor = StreamIter
 }
 class Probe {
   run(stream: Stream) -> Unit {
-    let item = stream.iterator.next
+    let item = stream.iter.next
     const copy: Option<String> = item
   }
 }
@@ -544,7 +544,7 @@ fn missing_iterable_conformance_fails_closed_without_cursor_protocol() {
     let fixture = Fixture::new(
         r#"
 class Stream {
-  iterator -> String { "item" }
+  iter -> String { "item" }
 }
 class Probe {
   run(stream: Stream) -> Unit {
@@ -560,7 +560,7 @@ class Probe {
     assert_eq!(item.current, TypeKnowledge::Unknown(UnknownReason::DynamicMessageSend));
     assert!(
         run.for_iteration_lanes.is_empty(),
-        "missing Iterable evidence must not publish a canonical lane"
+        "missing Iterate evidence must not publish a canonical lane"
     );
 }
 

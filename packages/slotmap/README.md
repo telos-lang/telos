@@ -10,7 +10,7 @@ storage intrinsics, or runtime-specific representation tricks.
 - `SlotKey<Tag>` — stable handle = slot index + generation.
 - `SlotMap<Tag, T>` — sparse stable-slot storage.
 - `DenseSlotMap<Tag, T>` — compact value storage behind stable slots.
-- Canonical `Iterable` / `Iterator` conformances for both maps.
+- Canonical `Iterate` / `Iter` conformances for both maps.
 - `insertWithKey` for values that store their own handle.
 - `retain`, `clear`, checked indexing, `containsKey`, `get`, `remove`.
 
@@ -167,7 +167,7 @@ slotmap/
 The package is written against the current Telos/Telos repository conventions
 observed on `main`: `Archon.toml`, `.telos` modules, `src/.telos`, bare data
 cases, `init Self`, and class-side `Self.` heads. It also uses `List` indexed
-mutation and canonical `Iterable` / `Iterator` conformances.
+mutation and canonical `Iterate` / `Iter` conformances.
 
 The execution environment used to produce this archive does not contain a local
 Telos compiler checkout/binary, so the archive has not been compiler-executed

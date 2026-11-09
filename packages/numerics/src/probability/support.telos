@@ -1,4 +1,4 @@
-from universe.collections.iteration import Iterable
+from universe.collections.iteration import Iterate
 
 /// Runtime support descriptions. These describe mathematical membership,
 /// independently of whether a finite-precision sampler can resolve every point.
@@ -12,14 +12,14 @@ data RealSupport private(
 impl RealSupport {
   Self.closed(_ lower: Float, _ upper: Float) -> RealSupport {
     if not lower.isFinite or not upper.isFinite or lower > upper {
-      ArgumentError.new("closed real support requires finite lower <= upper").raise()
+      ArgumentError("closed real support requires finite lower <= upper").raise()
     }
     return RealSupport(lower, upper, true, true)
   }
 
   Self.atLeast(_ lower: Float) -> RealSupport {
     if not lower.isFinite {
-      ArgumentError.new("real support lower bound must be finite").raise()
+      ArgumentError("real support lower bound must be finite").raise()
     }
     return RealSupport(lower, 1.0 / 0.0, true, false)
   }
@@ -42,7 +42,7 @@ data IntegerSupport private(_ lower: Int, _ upperBound: Option<Int>)
 
 impl IntegerSupport {
   Self.closed(_ lower: Int, _ upper: Int) -> IntegerSupport {
-    if lower > upper { ArgumentError.new("integer support requires lower <= upper").raise() }
+    if lower > upper { ArgumentError("integer support requires lower <= upper").raise() }
     IntegerSupport(lower, Some(upper))
   }
 
@@ -68,29 +68,29 @@ data FiniteSupport<T> private(_ labels: List<T>, _ members: Set<T>)
 
 impl<T> FiniteSupport<T> {
   Self.from<I>(_ values: I) -> FiniteSupport<T>
-    where I |= Iterable, <I as Iterable>::Item == T
+    where I |= Iterate, <I as Iterate>::Item == T
   {
-    let labels = List<T>.new()
-    let members = Set<T>.new()
-    let mut iterator = values.iterator
+    let labels = List<T>()
+    let members = Set<T>()
+    let mut iterator = values.iter
     let mut step = iterator.next
     while step.isSome {
       let value: T = step.match(some: |item| { item }, none: || { None })
       if members.contains(value) {
-        ArgumentError.new("finite support labels must be unique under stable equality").raise()
+        ArgumentError("finite support labels must be unique under stable equality").raise()
       }
       labels.append(value)
       members.add(value)
       step = iterator.next
     }
-    if labels.size == 0 { ArgumentError.new("finite support must be nonempty").raise() }
+    if labels.size == 0 { ArgumentError("finite support must be nonempty").raise() }
     return FiniteSupport(labels, members)
   }
 
   contains(_ value: T) -> Bool = self.members.contains(value)
 
   values -> List<T> {
-    let result = List<T>.new()
+    let result = List<T>()
     let mut i = 0
     while i < self.labels.size {
       result.append(self.labels.at(i))

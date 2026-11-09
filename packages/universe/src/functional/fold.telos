@@ -1,7 +1,7 @@
 //! Composable one-pass folds with fresh per-run state and typed projections.
 from .chain import Chain
-from universe.collections.iteration import Iterable
-from universe.numbers.capabilities import Addable, Zero
+from universe.collections.iteration import Iterate
+from universe.numbers.capabilities import Add, Zero
 
 /// A fold with private accumulator S, input A, and output B.
 /// initialize runs once per run; step once per input; finish once at completion.
@@ -14,9 +14,9 @@ impl<S, A, B> Fold<S, A, B> {
     Fold<S, A, B>(initialize, step, finish)
   }
 
-  run<I>(_ source: I) -> B where I |= Iterable, <I as Iterable>::Item == A {
+  run<I>(_ source: I) -> B where I |= Iterate, <I as Iterate>::Item == A {
     let mut state = self.initialize.call()
-    let iterator = source.iterator
+    let iterator = source.iter
     while let Option::Some(value) = iterator.next {
       state = self.step.call(state, value)
     }
@@ -83,7 +83,7 @@ class FoldFactory {
       finish: |values| { values.reverse }
     )
   }
-  Self.sum<A>() -> Fold<A, A, A> where A |= Addable, A |= Zero {
+  Self.sum<A>() -> Fold<A, A, A> where A |= Add, A |= Zero {
     Fold<A, A, A>.call(initialize: || { A.zero }, step: |total, value| { total + value }, finish: |total| { total })
   }
   /// Skips predicate calls after the first true value; traversal still completes.

@@ -723,8 +723,8 @@ fn resolve_capability(
     }
     let (trait_name, trait_path): (&str, &[&str]) = match member_name {
         "one" => ("One", &["numbers", "capabilities"]),
-        "fromReal" => ("RealEmbeddable", &["numbers", "algebra"]),
-        _ => ("BasisRealizable", &["numbers", "algebra"]),
+        "fromReal" => ("EmbedReal", &["numbers", "algebra"]),
+        _ => ("RealizeBasis", &["numbers", "algebra"]),
     };
     let trait_declaration = standard_math_declaration(trait_path, trait_name)?;
     let view = ctx.conformance_semantics?;

@@ -153,7 +153,7 @@ async fn contextual_mut_tokens_preserve_identifier_named_mut() {
 
 #[tokio::test]
 async fn operator_symbols_and_named_family_references_follow_parser_syntax() {
-    let src = "class Value { move(_ item: Dynamic) -> Dynamic { item } }\nlet value = Value.new()\nconst bare = #+\nconst exact = #+(_)\nconst family = &value.move\nconst pattern = &value.move(_, ...)\n";
+    let src = "class Value { move(_ item: Dynamic) -> Dynamic { item } }\nlet value = Value()\nconst bare = #+\nconst exact = #+(_)\nconst family = &value.move\nconst pattern = &value.move(_, ...)\n";
     let uri = "file:///test_operator_symbols_and_families.telos";
 
     let mut lsp = TestLsp::start().await;

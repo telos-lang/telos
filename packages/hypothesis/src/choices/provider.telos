@@ -7,7 +7,7 @@ from .choice import Choice
 class SeededRandom {
   mut _state: Int
 
-  init Self.new(seed: Int) {
+  init Self(seed: Int) {
     let normalizedSeed = seed % 2147483646
     _state = if normalizedSeed < 0 {
       normalizedSeed + 2147483646
@@ -19,7 +19,7 @@ class SeededRandom {
   /// Returns a pseudo-random integer from the inclusive range.
   nextIntIn(min: Int, max: Int) -> Int {
     if min > max {
-      throw Error.new("invalid random integer range")
+      throw Error("invalid random integer range")
     }
 
     _state = (_state * 48271) % 2147483647
@@ -44,7 +44,7 @@ trait ChoiceProvider {
 class ChoiceProviderFactory<P> {
   _create: (Int) -> P
 
-  init Self.new(create: (Int) -> P) {
+  init Self(create: (Int) -> P) {
     _create = create
   }
 
@@ -59,8 +59,8 @@ class SystemRandomChoiceProvider {
   _random: SeededRandom
   mut _consumedChoices: Int = 0
 
-  init Self.new(seed: Int) {
-    _random = SeededRandom.new(seed: seed)
+  init Self(seed: Int) {
+    _random = SeededRandom(seed: seed)
   }
 
   consumedChoiceCount -> Int = _consumedChoices
@@ -81,7 +81,7 @@ impl ChoiceProvider for SystemRandomChoiceProvider {
     match request {
       Requests.ChoiceRequest::Integer(min, max, target) => {
         if min > max or target < min or target > max {
-          throw Error.new("invalid integer choice request")
+          throw Error("invalid integer choice request")
         }
 
         Choice::Integer(randomIntIn(min: min, max: max), min, max, target)
@@ -92,7 +92,7 @@ impl ChoiceProvider for SystemRandomChoiceProvider {
 
       Requests.ChoiceRequest::Index(size, target) => {
         if size <= 0 or target < 0 or target >= size {
-          throw Error.new("invalid index choice request")
+          throw Error("invalid index choice request")
         }
 
         Choice::Index(randomIntIn(min: 0, max: size - 1), size, target)
@@ -101,11 +101,11 @@ impl ChoiceProvider for SystemRandomChoiceProvider {
       Requests.ChoiceRequest::Bytes(minSize, maxSize, target) => {
         if minSize < 0 or minSize > maxSize or
           target.size < minSize or target.size > maxSize {
-          throw Error.new("invalid byte choice request")
+          throw Error("invalid byte choice request")
         }
 
         let length = randomIntIn(min: minSize, max: maxSize)
-        let bytes = Bytes.new(length)
+        let bytes = Bytes(length)
         let mut index = 0
 
         while index < length {
@@ -127,7 +127,7 @@ class ScriptedChoiceProvider {
   _script: List<Choices.Choice>
   mut _cursor: Int = 0
 
-  init Self.new(script: List<Choices.Choice>) {
+  init Self(script: List<Choices.Choice>) {
     _script = ProviderCopies.choices(values: script)
   }
 
@@ -145,7 +145,7 @@ class ScriptedChoiceProvider {
 impl ChoiceProvider for ScriptedChoiceProvider {
   choose(request: Requests.ChoiceRequest) -> Choices.Choice {
     if consumedChoiceCount >= scriptSize {
-      throw Error.new("scripted provider ran out of choices")
+      throw Error("scripted provider ran out of choices")
     }
 
     let source = nextChoice
@@ -164,7 +164,7 @@ class ReplayChoiceProvider {
   _example: Examples.Example
   mut _cursor: Int = 0
 
-  init Self.new(example: Examples.Example) {
+  init Self(example: Examples.Example) {
     _example = example
   }
 
@@ -184,7 +184,7 @@ class ReplayChoiceProvider {
 impl ChoiceProvider for ReplayChoiceProvider {
   choose(request: Requests.ChoiceRequest) -> Choices.Choice {
     if not hasNext {
-      throw Error.new("replay tape ended before the draw sequence completed")
+      throw Error("replay tape ended before the draw sequence completed")
     }
 
     let source = nextChoice
@@ -202,7 +202,7 @@ impl ChoiceProvider for ReplayChoiceProvider {
 class SystemRandomChoiceProviderFactory {
   _seed: Int
 
-  init Self.new(seed: Int) {
+  init Self(seed: Int) {
     _seed = seed
   }
 
@@ -212,9 +212,9 @@ impl SystemRandomChoiceProviderFactory {
   providerFactory -> ChoiceProviderFactory<SystemRandomChoiceProvider> {
     // Each example gets a repeatable stream independent of earlier consumption.
     let seed = _seed
-    ChoiceProviderFactory<SystemRandomChoiceProvider>.new(
+    ChoiceProviderFactory<SystemRandomChoiceProvider>(
       create: |exampleIndex| {
-        SystemRandomChoiceProvider.new(seed: seed + exampleIndex)
+        SystemRandomChoiceProvider(seed: seed + exampleIndex)
       }
     )
   }
@@ -224,7 +224,7 @@ impl SystemRandomChoiceProviderFactory {
 class ScriptedChoiceProviderFactory {
   _script: List<Choices.Choice>
 
-  init Self.new(script: List<Choices.Choice>) {
+  init Self(script: List<Choices.Choice>) {
     _script = ProviderCopies.choices(values: script)
   }
 
@@ -237,9 +237,9 @@ impl ScriptedChoiceProviderFactory {
   /// Creates providers with independent cursors over defensive tape copies.
   providerFactory -> ChoiceProviderFactory<ScriptedChoiceProvider> {
     let script = scriptCopy
-    ChoiceProviderFactory<ScriptedChoiceProvider>.new(
+    ChoiceProviderFactory<ScriptedChoiceProvider>(
       create: |exampleIndex| {
-        ScriptedChoiceProvider.new(script: script)
+        ScriptedChoiceProvider(script: script)
       }
     )
   }
@@ -258,14 +258,14 @@ class ChoiceNormalization {
           Choices.Choice::Integer(value, _, _, _) => {
             if min > max or target < min or target > max or
               value < min or value > max {
-              throw Error.new("integer choice is outside the requested bounds")
+              throw Error("integer choice is outside the requested bounds")
             }
 
             Choice::Integer(value, min, max, target)
           }
 
           _ => {
-            throw Error.new("choice kind does not match its request")
+            throw Error("choice kind does not match its request")
           }
         }
 
@@ -275,7 +275,7 @@ class ChoiceNormalization {
             Choice::Boolean(value, target)
 
           _ => {
-            throw Error.new("choice kind does not match its request")
+            throw Error("choice kind does not match its request")
           }
         }
 
@@ -284,14 +284,14 @@ class ChoiceNormalization {
           Choices.Choice::Index(value, _, _) => {
             if size <= 0 or target < 0 or target >= size or
               value < 0 or value >= size {
-              throw Error.new("index choice is outside the requested domain")
+              throw Error("index choice is outside the requested domain")
             }
 
             Choice::Index(value, size, target)
           }
 
           _ => {
-            throw Error.new("choice kind does not match its request")
+            throw Error("choice kind does not match its request")
           }
         }
 
@@ -301,14 +301,14 @@ class ChoiceNormalization {
             if minSize < 0 or minSize > maxSize or
               target.size < minSize or target.size > maxSize or
               value.size < minSize or value.size > maxSize {
-              throw Error.new("byte choice is outside the requested size bounds")
+              throw Error("byte choice is outside the requested size bounds")
             }
 
             Choice::Bytes(value, minSize, maxSize, target).copy
           }
 
           _ => {
-            throw Error.new("choice kind does not match its request")
+            throw Error("choice kind does not match its request")
           }
         }
     }
@@ -317,7 +317,7 @@ class ChoiceNormalization {
 
 class ProviderCopies {
   Self.choices(values: List<Choices.Choice>) -> List<Choices.Choice> {
-    let mut copied = List.new()
+    let mut copied = List()
     let mut index = 0
 
     while index < values.size {

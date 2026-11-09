@@ -7,7 +7,7 @@
 // (U-ITERABLE, unlanded) — `isA(_)` is the current membership test, and
 // `.class` the current type-identity read (Wren's `.type`).
 
-let r = Range.new(2, 5, true)
+let r = Range(2, 5, true)
 System.print(Range.hasInstance(r))
 System.print(Object.hasInstance(r))
 System.print(String.hasInstance(r))

@@ -33,7 +33,7 @@ data SourceText private(
 )
 
 impl SourceText {
-    Self.new(_ text: String) -> SourceText {
+    Self(text: String) -> SourceText {
         SourceText(text)
     }
 

@@ -276,6 +276,7 @@ impl PreludeTypeMap {
 
     /// Initializes the process-stable canonical prelude map from an authoritative snapshot.
     pub fn initialize_from_snapshot(snapshot: &crate::snapshot::SemanticSnapshot) {
+        crate::typing_builtins::TypingBuiltins::initialize_from_snapshot(snapshot);
         let snapshot_prelude = Arc::new(Self::from_declarations(|decl| {
             snapshot.declarations.contains(decl)
                 || snapshot.type_aliases.contains_key(decl)

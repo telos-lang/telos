@@ -3,8 +3,8 @@
 // status: PASS
 // Future.async settles only after an action completes all of its awaits.
 
-let first = Future.new()
-let second = Future.new()
+let first = Future()
+let second = Future()
 let result = Future.async || {
   System.print("async-start")
   first.await

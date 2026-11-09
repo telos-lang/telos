@@ -183,7 +183,8 @@ fn is_bootstrap_declaration(declaration: &DeclarationId) -> bool {
 /// create a dependency on a query product, because it has no runtime owner.
 fn is_builtin_type_test_callable(callable: &CallableId) -> bool {
     callable.side == DispatchSide::Instance
-        && callable.declaration_owner() == &crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object)
+        && (callable.declaration_owner() == &crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any)
+            || callable.declaration_owner() == &crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object))
         && matches!(&callable.selector.base, telos_common::selector::SelectorBase::Named(name) if name.as_str() == "is")
         && matches!(callable.selector.kind, telos_common::selector::SelectorKind::Method)
         && callable.selector.slots.len() == 1
@@ -330,12 +331,21 @@ pub(crate) fn resolve_source_class_superclass(
         let resolved = resolved.or_else(|| match (super_ref.root.as_str(), members.is_empty()) {
             ("Some", true) => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Some)),
             ("None", true) => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::None)),
+            ("True", true) => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::True)),
+            ("False", true) => Some(crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::False)),
             _ => None,
         });
         return (resolved, dependencies);
     } else {
+        let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
         let object = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object);
-        (class_decl != &object).then_some(object)
+        if class_decl == &any {
+            None
+        } else if class_decl == &object {
+            Some(any)
+        } else {
+            Some(object)
+        }
     };
     (super_decl, BTreeSet::new())
 }

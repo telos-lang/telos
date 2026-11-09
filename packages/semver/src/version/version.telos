@@ -47,7 +47,7 @@ impl VersionCursor {
 impl Version {
   const Self.of(_ major: Int, _ minor: Int, _ patch: Int) -> Version {
     if major < 0 or minor < 0 or patch < 0 {
-      throw ArgumentError.new("semantic version components must be non-negative")
+      throw ArgumentError("semantic version components must be non-negative")
     }
     Version(major, minor, patch, Prerelease::Release, BuildMetadata::None)
   }
@@ -76,12 +76,12 @@ impl Version {
     match Version.parsePrerelease(VersionCursor(text, 0)) {
       Result::Ok(parsed) => {
         if not parsed.cursor.atEnd {
-          throw ArgumentError.new("invalid semantic version prerelease")
+          throw ArgumentError("invalid semantic version prerelease")
         }
         Version(self.majorValue, self.minorValue, self.patchValue, parsed.value, self.metadata)
       }
       Result::Error(_) => {
-        throw ArgumentError.new("invalid semantic version prerelease")
+        throw ArgumentError("invalid semantic version prerelease")
       }
     }
   }
@@ -93,7 +93,7 @@ impl Version {
         Version(self.majorValue, self.minorValue, self.patchValue, self.identifiers, build)
       }
       Result::Error(_) => {
-        throw ArgumentError.new("invalid semantic version build metadata")
+        throw ArgumentError("invalid semantic version build metadata")
       }
     }
   }
@@ -109,7 +109,7 @@ impl Version {
   /// Appends a numeric identifier, or starts a numeric prerelease on a release.
   const appendingPrereleaseNumber(_ number: Int) -> Version {
     if number < 0 {
-      throw ArgumentError.new("prerelease number must be non-negative")
+      throw ArgumentError("prerelease number must be non-negative")
     }
     Version(
       self.majorValue, self.minorValue, self.patchValue,

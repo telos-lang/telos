@@ -23,9 +23,9 @@ fn run_universe_iterator_project(source: &str) -> (telos_core::vm::VM, telos_cor
 
     let program =
         telos_core::modules::compile::ProgramCompiler::compile_entry_selection(telos_core::modules::compile::EntrySelection::Project(root.to_path_buf()))
-            .expect("canonical Universe Iterator law project compiles");
+            .expect("canonical Universe Iter law project compiles");
     let mut vm = vm_support::universe_vm();
-    vm.run_compiled(&program).expect("canonical Universe Iterator law execution");
+    vm.run_compiled(&program).expect("canonical Universe Iter law execution");
     let entry_id = program.initialization_order.last().expect("entry module");
     let module = vm.module_registry.get(entry_id).expect("entry module registered").object;
     (vm, module)
@@ -41,8 +41,8 @@ trait Stepper {
 
 trait Stream {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
 class CounterIter {
@@ -62,8 +62,8 @@ impl<I> Stream for I
   where I |= Stepper
 {
   type Item = <I as Stepper>::Item
-  type Iterator = I
-  iterator -> I {
+  type Cursor = I
+  iter -> I {
     self
   }
 }
@@ -73,11 +73,11 @@ class Probe {
   Self.same<I>(_ iter: I) -> Bool
     where I |= Stream
   {
-    iter.iterator === iter
+    iter.iter === iter
   }
 }
 
-let c = CounterIter.new(10)
+let c = CounterIter(10)
 let res = Probe.same(c)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("derived conformance identity execution");
@@ -94,8 +94,8 @@ trait Stepper {
 
 trait Stream {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
 class CounterIter {
@@ -112,8 +112,8 @@ impl<I> Stream for I
   where I |= Stepper
 {
   type Item = <I as Stepper>::Item
-  type Iterator = I
-  iterator -> I {
+  type Cursor = I
+  iter -> I {
     self
   }
 }
@@ -134,7 +134,7 @@ class Consumer {
   }
 }
 
-let c = CounterIter.new()
+let c = CounterIter()
 let res = Consumer.forward(c)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("generic callee accepts derived evidence");
@@ -151,8 +151,8 @@ trait Stepper {
 
 trait Stream {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
 class TokenIter {
@@ -173,8 +173,8 @@ impl<I> Stream for I
   where I |= Stepper
 {
   type Item = <I as Stepper>::Item
-  type Iterator = I
-  iterator -> I {
+  type Cursor = I
+  iter -> I {
     self
   }
 }
@@ -184,12 +184,12 @@ class Invoker {
   Self.run<S>(_ stream: S) -> String
     where S |= Stream
   {
-    let it = stream.iterator
+    let it = stream.iter
     "ok"
   }
 }
 
-let t = TokenIter.new("abc")
+let t = TokenIter("abc")
 let res = Invoker.run(t)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("derived witness type env execution");
@@ -206,8 +206,8 @@ trait Stepper {
 
 trait Stream {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
 class MyIter {
@@ -233,8 +233,8 @@ impl<I> Stream for I
   where I |= Stepper
 {
   type Item = <I as Stepper>::Item
-  type Iterator = I
-  iterator -> I {
+  type Cursor = I
+  iter -> I {
     let msg = Helper.read(self)
     self
   }
@@ -245,12 +245,12 @@ class Discharger {
   Self.run<S>(_ stream: S) -> Bool
     where S |= Stream
   {
-    let it = stream.iterator
+    let it = stream.iter
     it === stream
   }
 }
 
-let m = MyIter.new()
+let m = MyIter()
 let res = Discharger.run(m)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("nested conformance env execution");
@@ -267,8 +267,8 @@ trait Stepper {
 
 trait Stream {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
 class CounterIter {
@@ -285,8 +285,8 @@ impl<I> Stream for I
   where I |= Stepper
 {
   type Item = <I as Stepper>::Item
-  type Iterator = I
-  iterator -> I {
+  type Cursor = I
+  iter -> I {
     self
   }
 }
@@ -296,13 +296,13 @@ class Discharger {
   Self.run<S>(_ stream: S) -> Bool
     where S |= Stream
   {
-    let it = stream.iterator
+    let it = stream.iter
     it === stream
   }
 }
 
-const c1 = CounterIter.new()
-const c2 = CounterIter.new()
+const c1 = CounterIter()
+const c2 = CounterIter()
 let r1 = Discharger.run(c1)
 let r2 = Discharger.run(c2)
 let r3 = Discharger.run(c1)
@@ -323,8 +323,8 @@ trait Stepper {
 
 trait Stream {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
 class CounterIter {
@@ -345,8 +345,8 @@ impl<I> Stream for I
   where I |= Stepper
 {
   type Item = <I as Stepper>::Item
-  type Iterator = I
-  iterator -> I {
+  type Cursor = I
+  iter -> I {
     self
   }
 }
@@ -356,12 +356,12 @@ class Discharger {
   Self.run<S>(_ stream: S) -> Bool
     where S |= Stream
   {
-    let it = stream.iterator
+    let it = stream.iter
     it === stream
   }
 }
 
-let c = CounterIter.new("gc_preserved")
+let c = CounterIter("gc_preserved")
 let res = Discharger.run(c)
 "#;
     let (mut vm, module) = vm_support::run_inline(source).expect("gc execution");
@@ -379,8 +379,8 @@ trait Stepper {
 
 trait Stream {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
 class Iter {
@@ -397,8 +397,8 @@ impl<I> Stream for I
   where I |= Stepper
 {
   type Item = <I as Stepper>::Item
-  type Iterator = I
-  iterator -> I {
+  type Cursor = I
+  iter -> I {
     self
   }
 }
@@ -408,12 +408,12 @@ class Probe {
   Self.check<S>(_ stream: S) -> Bool
     where S |= Stream
   {
-    let it = stream.iterator
+    let it = stream.iter
     it === stream
   }
 }
 
-let res = Probe.check(Iter.new())
+let res = Probe.check(Iter())
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("vm execution without solver");
     assert_eq!(named(&vm, module, "res").expect("res").as_bool(), Some(true));
@@ -423,7 +423,7 @@ let res = Probe.check(Iter.new())
 fn universe_iterator_derives_iterable() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iterator, Iterable
+from universe.collections.iteration import Iter, Iterate
 
 class OneIter {
 
@@ -431,20 +431,20 @@ class OneIter {
   next -> Option<Int> { None }
 }
 
-impl Iterator for OneIter {
+impl Iter for OneIter {
   type Item = Int
 }
 
 class Probe {
 
   Self.sameTraversal<I>(_ iterator: I) -> Bool
-    where I |= Iterable
+    where I |= Iterate
   {
-    iterator.iterator === iterator
+    iterator.iter === iterator
   }
 }
 
-let res = Probe.sameTraversal(OneIter.new())
+let res = Probe.sameTraversal(OneIter())
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").as_bool(), Some(true));
@@ -454,7 +454,7 @@ let res = Probe.sameTraversal(OneIter.new())
 fn universe_iterator_trait_loads() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iterator
+from universe.collections.iteration import Iter
 
 class OneIter {
 
@@ -462,8 +462,8 @@ class OneIter {
   next -> Option<Int> { Some(1) }
 }
 
-impl Iterator for OneIter { type Item = Int }
-let res = OneIter.new().next
+impl Iter for OneIter { type Item = Int }
+let res = OneIter().next
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "Some(1)");
@@ -473,26 +473,26 @@ let res = OneIter.new().next
 fn universe_iterable_trait_contract_loads() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iterator, Iterable
+from universe.collections.iteration import Iter, Iterate
 
 class OneIter {
 
   init Self() {}
   next -> Option<Int> { None }
 }
-impl Iterator for OneIter { type Item = Int }
+impl Iter for OneIter { type Item = Int }
 
 class Source {
 
   init Self() {}
-  iterator -> OneIter { OneIter.new() }
+  iter -> OneIter { OneIter() }
 }
-impl Iterable for Source {
+impl Iterate for Source {
   type Item = Int
-  type Iterator = OneIter
+  type Cursor = OneIter
 }
 
-let res = Source.new().iterator.next
+let res = Source().iter.next
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "None");
@@ -502,16 +502,16 @@ let res = Source.new().iterator.next
 fn universe_iterator_derived_item_projection_is_int() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iterator, Iterable
+from universe.collections.iteration import Iter, Iterate
 
 class OneIter {
 
   init Self() {}
   next -> Option<Int> { Some(7) }
 }
-impl Iterator for OneIter { type Item = Int }
+impl Iter for OneIter { type Item = Int }
 
-let res = OneIter.new().iterator.next
+let res = OneIter().iter.next
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "Some(7)");

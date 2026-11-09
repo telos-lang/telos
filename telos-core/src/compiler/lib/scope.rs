@@ -109,6 +109,11 @@ impl<'vm> Compiler<'vm> {
         self.emit_trait_requirement_at_site(arity, range, None)
     }
 
+    /// Emits an existential requirement invocation if present at the given expression site.
+    pub(crate) fn emit_existential_requirement_if_present(&mut self, arity: u8, range: SourceRange) -> Result<bool, CompilerError> {
+        self.emit_existential_requirement_at_site(arity, range, None)
+    }
+
     fn emit_trait_requirement_at_site(
         &mut self,
         arity: u8,
@@ -132,6 +137,32 @@ impl<'vm> Compiler<'vm> {
             .executable_semantics
             .add_trait_requirement_invocation(spec, range)?;
         self.emit(Bytecode::InvokeTraitRequirement { slot: index, arity }, range);
+        Ok(true)
+    }
+
+    fn emit_existential_requirement_at_site(
+        &mut self,
+        arity: u8,
+        range: SourceRange,
+        interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
+    ) -> Result<bool, CompilerError> {
+        let Some(lowering) = self.lowering() else { return Ok(false) };
+        let Some((_, spec)) = lowering.existential_requirement_invocations.iter().find(|(site, _)| {
+            site.range == range
+                && site.interpolation_site == interpolation_site
+                && site.kind == crate::modules::semantic_lowering::LoweringSiteKind::ExistentialRequirementInvoke
+        }) else {
+            return Ok(false);
+        };
+        let spec = spec.clone();
+        let index = self
+            .functions
+            .last_mut()
+            .expect("compiler always has an active function")
+            .chunk
+            .executable_semantics
+            .add_existential_requirement_invocation(spec, range)?;
+        self.emit(Bytecode::InvokeExistentialRequirement { spec: index, arity }, range);
         Ok(true)
     }
 
@@ -161,6 +192,9 @@ impl<'vm> Compiler<'vm> {
         let trait_selected = lowering.trait_invocations.iter().any(|(site, spec)| {
             site.range == range && site.interpolation_site == interpolation_site && spec.selection.requirement.selector.to_string() == selector_text
         });
+        let existential = lowering.existential_requirement_invocations.iter().any(|(site, spec)| {
+            site.range == range && site.interpolation_site == interpolation_site && spec.requirement.selector.to_string() == selector_text
+        });
         let conditional = lowering
             .conditional_invocations
             .iter()
@@ -172,6 +206,9 @@ impl<'vm> Compiler<'vm> {
         }
         if trait_selected {
             return self.emit_trait_invoke_at_site(arity, range, interpolation_site);
+        }
+        if existential {
+            return self.emit_existential_requirement_at_site(arity, range, interpolation_site);
         }
         let Some(spec) = conditional else { return Ok(false) };
         let declaring_sym = self.vm.interner.intern(&spec.declaring_owner.name);

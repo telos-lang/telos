@@ -19,21 +19,21 @@ expose .errors
 from .substring import (
   Substring,
   SubstringChars,
-  SubstringCharIterator,
+  SubstringCharIter,
   SubstringBytes,
-  SubstringByteIterator
+  SubstringByteIter
 )
 from .traits import Text
 from .patterns import TextPattern
 from .split import (
   Split,
-  SplitIterator,
+  SplitIter,
   SplitWhitespace,
-  SplitWhitespaceIterator
+  SplitWhitespaceIter
 )
 from .lines import (
   Lines,
-  LinesIterator
+  LinesIter
 )
 from .writer import TextWriter
 from .builder import StringBuilder
@@ -52,17 +52,17 @@ from .errors import (
 export (
   Substring,
   SubstringChars,
-  SubstringCharIterator,
+  SubstringCharIter,
   SubstringBytes,
-  SubstringByteIterator,
+  SubstringByteIter,
   Text,
   TextPattern,
   Split,
-  SplitIterator,
+  SplitIter,
   SplitWhitespace,
-  SplitWhitespaceIterator,
+  SplitWhitespaceIter,
   Lines,
-  LinesIterator,
+  LinesIter,
   TextWriter,
   StringBuilder,
   TextCursor,

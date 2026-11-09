@@ -7113,7 +7113,7 @@ impl<'source> Parser<'source> {
         let Some(range) = const_range else {
             return;
         };
-        if implementation == ImplementationKind::Native {
+        if implementation == ImplementationKind::Native || implementation == ImplementationKind::Intrinsic {
             return;
         }
         let is_class_side = side == crate::ast::MemberSideSyntax::Class;
@@ -9798,7 +9798,12 @@ impl<'source> Parser<'source> {
                     receiver = self.parse_optional_send(receiver, receiver_start)?;
                 }
                 Token::LParen => {
-                    if matches!(&receiver, Expr::TypeForm(_)) {
+                    let is_primary_data_constructor = matches!(&receiver, Expr::TypeForm(_))
+                        || matches!(
+                            &receiver,
+                            Expr::Var { value, .. } if value.chars().next().is_some_and(char::is_uppercase)
+                        );
+                    if is_primary_data_constructor {
                         let selector_start = self.cur_start();
                         self.advance();
                         let (prefix, suffix, gap_range, end) = self.parse_selector_spec_slots(Token::RParen)?;
@@ -9810,6 +9815,13 @@ impl<'source> Parser<'source> {
                         }
                         let mut slots = prefix;
                         slots.extend(suffix);
+                        let receiver = match receiver {
+                            receiver @ Expr::TypeForm(_) => receiver,
+                            receiver => Expr::TypeForm(Box::new(
+                                Self::expr_to_type_annotation(&receiver)
+                                    .expect("uppercase primary constructor head is a type reference"),
+                            )),
+                        };
                         let range = (start..end).into();
                         return Ok(Expr::CallableReference(Box::new(CallableReferenceExpr {
                             ampersand_range,
@@ -13305,11 +13317,11 @@ mod tests {
     fn lang006_declaration_modifiers_and_ast_storage() {
         let source = r#"
 native class NativeClass is Object {
-    private foo() {}
-    protected bar() {}
-    module baz() {}
-    package qux() {}
-    internal quux() {}
+    private foo() -> Unit {}
+    protected bar() -> Unit {}
+    module baz() -> Unit {}
+    package qux() -> Unit {}
+    internal quux() -> Unit {}
     native corge() -> Int
     private native grault() -> Int
     module native garply() -> Int

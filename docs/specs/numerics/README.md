@@ -22,7 +22,7 @@ automatically part of the API.
 
 ## Shared contracts
 
-- Public iterables use the canonical `Iterable` protocol and are consumed in
+- Public iterables use the canonical `Iterate` protocol and are consumed in
   encounter order. A single-pass input is not silently traversed twice.
 - Float-based estimators and probability functions have explicitly documented
   domains. They do not imply exact arithmetic.

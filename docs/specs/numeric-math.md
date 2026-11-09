@@ -35,7 +35,7 @@ wrappers. The contract does not promise identical last bits across hosts.
 
 ## Reductions and log-domain operations
 
-The iterable reductions accept a single-pass `Iterable<Float>` and consume it
+The iterable reductions accept a single-pass `Iterate<Float>` and consume it
 in encounter order. They do not mutate the input.
 
 | Operation | Contract |

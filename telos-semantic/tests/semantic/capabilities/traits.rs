@@ -476,7 +476,7 @@ fn associated_type_surface_uses_trait_owned_identity_and_exact_binding_evidence(
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Iterable {
+            r#"trait Iterate {
   type Item
 }
 
@@ -488,7 +488,7 @@ class Use {
   take_text(_ box: Box<String>) -> Unit
 }
 
-impl<T> Iterable for Box<T> {
+impl<T> Iterate for Box<T> {
   type Item = T
 }
 "#,
@@ -500,7 +500,7 @@ impl<T> Iterable for Box<T> {
         fixture.analysis.snapshot.diagnostics
     );
 
-    let trait_declaration = fixture.decl("main", "Iterable");
+    let trait_declaration = fixture.decl("main", "Iterate");
     let surface = fixture.analysis.snapshot.trait_surfaces.get(&trait_declaration).expect("trait surface");
     assert_eq!(surface.associated_types.len(), 1);
     let requirement = surface.associated_type_by_name("Item").expect("Item requirement");
@@ -566,14 +566,14 @@ fn associated_type_binding_validation_is_part_of_conformance_completeness() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Iterable {
+            r#"trait Iterate {
   type Item
 }
 
 class Box {
 }
 
-impl Iterable for Box {
+impl Iterate for Box {
 }
 "#,
         )
@@ -608,7 +608,7 @@ impl Iterable for Box {
             .snapshot
             .conformance_evidence_for(
                 fixture.analysis.snapshot.declarations.form(&fixture.decl("main", "Box")).expect("Box form"),
-                &TraitRef::new(fixture.decl("main", "Iterable"), Vec::new().into_boxed_slice()),
+                &TraitRef::new(fixture.decl("main", "Iterate"), Vec::new().into_boxed_slice()),
             )
             .is_none()
     );
@@ -715,14 +715,14 @@ fn associated_type_binding_negative_matrix_is_deterministic() {
     let duplicate = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Iterable {
+            r#"trait Iterate {
   type Item
 }
 
 class Box {
 }
 
-impl Iterable for Box {
+impl Iterate for Box {
   type Item = Int
   type Item = String
 }
@@ -740,14 +740,14 @@ impl Iterable for Box {
     let unknown = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Iterable {
+            r#"trait Iterate {
   type Item
 }
 
 class Box {
 }
 
-impl Iterable for Box {
+impl Iterate for Box {
   type Extra = Int
 }
 "#,
@@ -764,14 +764,14 @@ impl Iterable for Box {
     let invalid = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Iterable {
+            r#"trait Iterate {
   type Item
 }
 
 class Box {
 }
 
-impl Iterable for Box {
+impl Iterate for Box {
   type Item = Missing
 }
 "#,
@@ -1421,20 +1421,20 @@ fn exact_projection_normalization_consumes_published_associated_evidence() {
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Iterable {
+            r#"trait Iterate {
   type Item
 }
 
 class Box<T> {
 }
 
-impl<T> Iterable for Box<T> {
+impl<T> Iterate for Box<T> {
   type Item = T
 }
 "#,
         )
         .analyze();
-    let trait_declaration = fixture.decl("main", "Iterable");
+    let trait_declaration = fixture.decl("main", "Iterate");
     let target_declaration = fixture.decl("main", "Box");
     let int = fixture
         .analysis
@@ -1491,7 +1491,7 @@ fn exact_projection_integration_normalizes_parameter_and_return_witness_contract
     let fixture = WorkspaceFixture::new()
         .module(
             "main",
-            r#"trait Iterator {
+            r#"trait Iter {
   type Item
   next -> Option<Self::Item>
   accept(_ value: Self::Item) -> Self::Item
@@ -1500,7 +1500,7 @@ fn exact_projection_integration_normalizes_parameter_and_return_witness_contract
 class List<T> {
 }
 
-impl<T> Iterator for List<T> {
+impl<T> Iter for List<T> {
   type Item = T
   next -> Option<T> { None }
   accept(_ value: T) -> T { value }
@@ -1508,7 +1508,7 @@ impl<T> Iterator for List<T> {
 "#,
         )
         .analyze();
-    let iterator = fixture.decl("main", "Iterator");
+    let iterator = fixture.decl("main", "Iter");
     let list = fixture.decl("main", "List");
     let int = fixture
         .analysis
@@ -1531,14 +1531,14 @@ impl<T> Iterator for List<T> {
         &trait_ref,
     ) {
         telos_semantic::impls::ConformanceResolution::Proven(evidence) => evidence,
-        other => panic!("expected exact Iterator evidence, got {other:?}"),
+        other => panic!("expected exact Iter evidence, got {other:?}"),
     };
     let item = fixture
         .analysis
         .snapshot
         .trait_surfaces
         .get(&iterator)
-        .expect("Iterator surface")
+        .expect("Iter surface")
         .associated_type_by_name("Item")
         .expect("Item requirement")
         .requirement
@@ -1548,7 +1548,7 @@ impl<T> Iterator for List<T> {
         telos_semantic::impls::AssociatedTypeBindingValue::Type(int)
     );
 
-    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterator).expect("Iterator surface");
+    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterator).expect("Iter surface");
     let next = surface
         .get_by_selector(&Selector::getter("next").expect("next selector"), DispatchSide::Instance)
         .expect("next requirement")

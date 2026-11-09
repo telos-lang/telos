@@ -6,7 +6,7 @@ from measure.standard.si.temperature import degC, degF, deltaC
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("static_agreement")
+let suite = Suite("static_agreement")
 
 suite.case("runtime calculations agree with static algebra values") || {
   let runtimeDistance = kmph(90) * h(2)

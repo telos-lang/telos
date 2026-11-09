@@ -45,10 +45,10 @@ trait Stepper {
 }
 
 trait Stream
-    where Self::Iterator |= Stepper
+    where Self::Cursor |= Stepper
 {
     type Item
-    type Iterator
+    type Cursor
 }
 "#,
     );
@@ -187,11 +187,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 "#,
     );
@@ -267,11 +267,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 "#,
     );
@@ -284,11 +284,11 @@ trait Stepper {
 
 trait Stream
     where
-        <Self::Iterator as Stepper>::Item == Self::Item,
-        Self::Iterator |= Stepper
+        <Self::Cursor as Stepper>::Item == Self::Item,
+        Self::Cursor |= Stepper
 {
     type Item
-    type Iterator
+    type Cursor
 }
 "#,
     );
@@ -330,13 +330,13 @@ trait Stepper {
     type Item
 }
 
-trait Iterable
+trait Iterate
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 "#,
     );
@@ -355,11 +355,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 
 class IntStepper {}
@@ -372,7 +372,7 @@ class IntStream {}
 
 impl Stream for IntStream {
     type Item = Int
-    type Iterator = IntStepper
+    type Cursor = IntStepper
 }
 "#,
     );
@@ -391,11 +391,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 
 class NotStepper {}
@@ -404,7 +404,7 @@ class BadStream {}
 
 impl Stream for BadStream {
     type Item = Int
-    type Iterator = NotStepper
+    type Cursor = NotStepper
 }
 "#,
     );
@@ -427,11 +427,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 
 class StringStepper {}
@@ -444,7 +444,7 @@ class BadStream {}
 
 impl Stream for BadStream {
     type Item = Int
-    type Iterator = StringStepper
+    type Cursor = StringStepper
 }
 "#,
     );
@@ -467,11 +467,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 
 class Inspector {
@@ -527,7 +527,7 @@ class Inspector {
     );
 
     let proof = telos_semantic::generic_evidence::prove_conformance_with_context(&key, &mut context);
-    assert!(proof.is_proven(), "expected assumed Stream to entail Iterator |= Stepper, got: {:?}", proof);
+    assert!(proof.is_proven(), "expected assumed Stream to entail Iter |= Stepper, got: {:?}", proof);
 }
 
 #[test]
@@ -540,11 +540,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 
 class Inspector {
@@ -632,11 +632,11 @@ trait Stepper {
 
 trait Stream
     where
-        Self::Iterator |= Stepper,
-        <Self::Iterator as Stepper>::Item == Self::Item
+        Self::Cursor |= Stepper,
+        <Self::Cursor as Stepper>::Item == Self::Item
 {
     type Item
-    type Iterator
+    type Cursor
 }
 "#,
     );
@@ -714,21 +714,21 @@ class Probe<T> {
 fn guarded_generic_target_conformance_forms_rule() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
+trait Iterate {
     type Item
-    type Iterator
-    iterator() -> Self::Iterator
+    type Cursor
+    iterator() -> Self::Cursor
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
     type Item = T::Item
-    type Iterator = T
+    type Cursor = T
 
     iterator() -> T {
         self
@@ -740,9 +740,9 @@ impl<T> Iterable for T
     let diags = fixture.analysis.snapshot.all_diagnostics().collect::<Vec<_>>();
     assert!(diags.is_empty(), "unexpected diagnostics: {:?}", diags);
 
-    let iterable_decl = fixture.decl("Iterable");
+    let iterable_decl = fixture.decl("Iterate");
     let rules = fixture.analysis.snapshot.derived_conformance_rules.rules_for_trait(&iterable_decl);
-    assert_eq!(rules.len(), 1, "expected 1 derived conformance rule for Iterable");
+    assert_eq!(rules.len(), 1, "expected 1 derived conformance rule for Iterate");
     let rule = &rules[0];
     assert_eq!(rule.trait_ref.declaration, iterable_decl);
     assert_eq!(rule.requirements.len(), 1);
@@ -901,25 +901,25 @@ impl<T> Target for T
 fn generic_target_rule_associated_binding_uses_trait_owned_requirement() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
+trait Iterate {
     type Item
-    type Iterator
+    type Cursor
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
     type Item = T::Item
-    type Iterator = T
+    type Cursor = T
 }
 "#,
     );
 
-    let iterable_decl = fixture.decl("Iterable");
+    let iterable_decl = fixture.decl("Iterate");
     let rule = &fixture.analysis.snapshot.derived_conformance_rules.rules_for_trait(&iterable_decl)[0];
 
     for req in rule.associated_type_plan.bindings.keys() {
@@ -931,16 +931,16 @@ impl<T> Iterable for T
 fn generic_target_rule_witness_does_not_enter_inherent_surface() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
+trait Iterate {
     iterator() -> Self
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
     iterator() -> T {
         self
@@ -958,7 +958,7 @@ class NumberStream {}
             .instance
             .callables_by_selector
             .keys()
-            .any(|s| matches!(&s.base, telos_common::selector::SelectorBase::Named(name) if name == "iterator")),
+            .any(|s| matches!(&s.base, telos_common::selector::SelectorBase::Named(name) if name == "iter")),
         "rule witness must not leak into inherent surface of arbitrary types"
     );
 }
@@ -1034,26 +1034,26 @@ impl<T> Target for T
 fn exact_iterator_derives_iterable() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class ItemType {}
 class Counter {}
 
-impl Iterator for Counter {
+impl Iter for Counter {
     type Item = ItemType
 }
 "#,
@@ -1062,7 +1062,7 @@ impl Iterator for Counter {
     fixture.assert_no_error_diagnostics();
 
     let counter_ty = fixture.ty("Counter");
-    let iterable_decl = fixture.decl("Iterable");
+    let iterable_decl = fixture.decl("Iterate");
     let trait_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
@@ -1100,19 +1100,19 @@ impl Iterator for Counter {
 fn non_iterator_does_not_derive_iterable() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
@@ -1123,7 +1123,7 @@ class User {}
     fixture.assert_no_error_diagnostics();
 
     let user_ty = fixture.ty("User");
-    let iterable_decl = fixture.decl("Iterable");
+    let iterable_decl = fixture.decl("Iterate");
     let trait_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
@@ -1148,24 +1148,24 @@ class User {}
 fn assumed_iterator_derives_iterable() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class Container<T>
-    where T |= Iterator
+    where T |= Iter
 {}
 "#,
     );
@@ -1173,8 +1173,8 @@ class Container<T>
     fixture.assert_no_error_diagnostics();
 
     let container_decl = fixture.decl("Container");
-    let iterable_decl = fixture.decl("Iterable");
-    let iterator_decl = fixture.decl("Iterator");
+    let iterable_decl = fixture.decl("Iterate");
+    let iterator_decl = fixture.decl("Iter");
 
     let container_info = fixture.analysis.snapshot.declarations.get(&container_decl).expect("container decl");
     let generics = container_info.generic_signature.as_ref().expect("generics on Container");
@@ -1229,25 +1229,25 @@ fn conditional_iterator_feeds_derived_iterable() {
         r#"
 trait Element {}
 
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class Box<T> {}
 
-impl<T> Iterator for Box<T>
+impl<T> Iter for Box<T>
     where T |= Element
 {
     type Item = T
@@ -1263,7 +1263,7 @@ impl Element for GoodElem {}
 
     let box_form = fixture.ty("Box");
     let good_elem_ty = fixture.ty("GoodElem");
-    let iterable_decl = fixture.decl("Iterable");
+    let iterable_decl = fixture.decl("Iterate");
     let trait_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
@@ -1559,22 +1559,22 @@ impl Req1 for HalfCandidate {}
 fn explicit_and_derived_exact_relation_conflict() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {}
-trait Iterable {}
+trait Iter {}
+trait Iterate {}
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {}
 
 class MyType {}
 
-impl Iterator for MyType {}
-impl Iterable for MyType {}
+impl Iter for MyType {}
+impl Iterate for MyType {}
 "#,
     );
 
     let my_ty = fixture.ty("MyType");
-    let iterable_decl = fixture.decl("Iterable");
+    let iterable_decl = fixture.decl("Iterate");
     let iterable_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
@@ -1604,26 +1604,26 @@ impl Iterable for MyType {}
 fn derived_associated_item_normalizes_through_antecedent_evidence() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class ItemType {}
 class Counter {}
 
-impl Iterator for Counter {
+impl Iter for Counter {
     type Item = ItemType
 }
 "#,
@@ -1633,8 +1633,8 @@ impl Iterator for Counter {
 
     let counter_ty = fixture.ty("Counter");
     let item_ty = fixture.ty("ItemType");
-    let iterable_decl = fixture.decl("Iterable");
-    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterable surface");
+    let iterable_decl = fixture.decl("Iterate");
+    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterate surface");
     let item_req = surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
@@ -1664,26 +1664,26 @@ impl Iterator for Counter {
 fn derived_associated_iterator_is_exact_subject() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class ItemType {}
 class Counter {}
 
-impl Iterator for Counter {
+impl Iter for Counter {
     type Item = ItemType
 }
 "#,
@@ -1692,9 +1692,9 @@ impl Iterator for Counter {
     fixture.assert_no_error_diagnostics();
 
     let counter_ty = fixture.ty("Counter");
-    let iterable_decl = fixture.decl("Iterable");
-    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterable surface");
-    let iter_req = surface.associated_type_by_name("Iterator").expect("Iterator requirement").requirement.clone();
+    let iterable_decl = fixture.decl("Iterate");
+    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterate surface");
+    let iter_req = surface.associated_type_by_name("Iter").expect("Iter requirement").requirement.clone();
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
     let trait_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
@@ -1723,26 +1723,26 @@ impl Iterator for Counter {
 fn derived_projection_normalizes_inside_nested_type() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class ItemType {}
 class Counter {}
 
-impl Iterator for Counter {
+impl Iter for Counter {
     type Item = ItemType
 }
 "#,
@@ -1752,8 +1752,8 @@ impl Iterator for Counter {
 
     let counter_ty = fixture.ty("Counter");
     let item_ty = fixture.ty("ItemType");
-    let iterable_decl = fixture.decl("Iterable");
-    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterable surface");
+    let iterable_decl = fixture.decl("Iterate");
+    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterate surface");
     let item_req = surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
@@ -1799,24 +1799,24 @@ impl Iterator for Counter {
 fn generic_derived_associated_projection_remains_symbolic() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class Container<T>
-    where T |= Iterator
+    where T |= Iter
 {}
 "#,
     );
@@ -1824,8 +1824,8 @@ class Container<T>
     fixture.assert_no_error_diagnostics();
 
     let container_decl = fixture.decl("Container");
-    let iterable_decl = fixture.decl("Iterable");
-    let iterator_decl = fixture.decl("Iterator");
+    let iterable_decl = fixture.decl("Iterate");
+    let iterator_decl = fixture.decl("Iter");
 
     let container_info = fixture.analysis.snapshot.declarations.get(&container_decl).expect("container decl");
     let generics = container_info.generic_signature.as_ref().expect("generics on Container");
@@ -1841,13 +1841,13 @@ class Container<T>
     )
     .expect("evidence env");
 
-    let iter_surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterable surface");
-    let iterator_surface = fixture.analysis.snapshot.trait_surfaces.get(&iterator_decl).expect("Iterator surface");
+    let iter_surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterate surface");
+    let iterator_surface = fixture.analysis.snapshot.trait_surfaces.get(&iterator_decl).expect("Iter surface");
 
     let item_req = iter_surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
     let iter_req = iter_surface
-        .associated_type_by_name("Iterator")
-        .expect("Iterator requirement")
+        .associated_type_by_name("Iter")
+        .expect("Iter requirement")
         .requirement
         .clone();
     let iter_item_req = iterator_surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
@@ -1888,26 +1888,26 @@ class Container<T>
 fn derived_equality_solver_consumes_rule_binding() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable {
-    type Iterator
+trait Iterate {
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class ItemType {}
 class Counter {}
 
-impl Iterator for Counter {
+impl Iter for Counter {
     type Item = ItemType
 }
 "#,
@@ -1917,8 +1917,8 @@ impl Iterator for Counter {
 
     let counter_ty = fixture.ty("Counter");
     let item_ty = fixture.ty("ItemType");
-    let iterable_decl = fixture.decl("Iterable");
-    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterable surface");
+    let iterable_decl = fixture.decl("Iterate");
+    let surface = fixture.analysis.snapshot.trait_surfaces.get(&iterable_decl).expect("Iterate surface");
     let item_req = surface.associated_type_by_name("Item").expect("Item requirement").requirement.clone();
 
     let mut store = (*fixture.analysis.snapshot.store).clone();
@@ -1949,30 +1949,30 @@ impl Iterator for Counter {
 fn derived_iterator_rule_satisfies_iterable_contract_using_memoized_iterator_proof() {
     let fixture = Fixture::new(
         r#"
-trait Iterator {
+trait Iter {
     type Item
 }
 
-trait Iterable
+trait Iterate
     where
-        Self::Iterator |= Iterator,
-        <Self::Iterator as Iterator>::Item == Self::Item
+        Self::Cursor |= Iter,
+        <Self::Cursor as Iter>::Item == Self::Item
 {
-    type Iterator
+    type Cursor
     type Item
 }
 
-impl<T> Iterable for T
-    where T |= Iterator
+impl<T> Iterate for T
+    where T |= Iter
 {
-    type Iterator = T
+    type Cursor = T
     type Item = T::Item
 }
 
 class ItemType {}
 class Counter {}
 
-impl Iterator for Counter {
+impl Iter for Counter {
     type Item = ItemType
 }
 "#,
@@ -1981,7 +1981,7 @@ impl Iterator for Counter {
     fixture.assert_no_error_diagnostics();
 
     let counter_ty = fixture.ty("Counter");
-    let iterable_decl = fixture.decl("Iterable");
+    let iterable_decl = fixture.decl("Iterate");
     let trait_ref = telos_semantic::traits::TraitRef::new(iterable_decl, vec![]);
 
     let mut store = (*fixture.analysis.snapshot.store).clone();

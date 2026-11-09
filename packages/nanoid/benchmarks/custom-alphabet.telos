@@ -4,8 +4,8 @@ from nanoid.generator import NanoIdGenerator
 let iterations = 1000
 
 // Power-of-two (size 16)
-let hexAlpha = Alphabet.new("0123456789abcdef")
-let hexGen = NanoIdGenerator.new(hexAlpha, 16)
+let hexAlpha = Alphabet("0123456789abcdef")
+let hexGen = NanoIdGenerator(hexAlpha, 16)
 
 System.print("Benchmarking power-of-two alphabet (size 16) across \(iterations) iterations...")
 for i in 0..iterations {
@@ -13,8 +13,8 @@ for i in 0..iterations {
 }
 
 // Rejection sampling (size 62)
-let base62Alpha = Alphabet.new("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
-let base62Gen = NanoIdGenerator.new(base62Alpha, 21)
+let base62Alpha = Alphabet("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+let base62Gen = NanoIdGenerator(base62Alpha, 21)
 
 System.print("Benchmarking non-power-of-two alphabet (size 62) across \(iterations) iterations...")
 for j in 0..iterations {

@@ -69,7 +69,7 @@ impl Iterator for RangeIterator {
 
 // Target laws for these future conformances:
 // - source iterator getters create fresh stateful traversals;
-// - iterator.iterator returns self;
+// - iterator.iter returns self;
 // - next returns Option<Item>, with stable None exhaustion;
 // - ordinary errors propagate unchanged;
 // - no public Cursor/hasNext/reset/clone protocol is required.

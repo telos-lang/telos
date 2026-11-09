@@ -38,22 +38,22 @@ fn projection_equality_source(where_item: &str, target_item: &str, extra_paramet
     };
     format!(
         r#"
-trait ProbeIterable {{
+trait ProbeIterate {{
   type Item
 }}
 
 data ProbeChain<T>()
 impl<T> ProbeChain<T> {{
-  Self.fromIterable<I>(_ values: I) -> ProbeChain<T>
-    where I |= ProbeIterable, <I as ProbeIterable>::Item == T
+  Self.fromIterate<I>(_ values: I) -> ProbeChain<T>
+    where I |= ProbeIterate, <I as ProbeIterate>::Item == T
   {{ ProbeChain<T>() }}
 }}
 
 class ProbeEffects {{
   Self.check<{type_parameters}>(source: I) -> Unit
-    where I |= ProbeIterable, <I as ProbeIterable>::Item == {where_item}
+    where I |= ProbeIterate, <I as ProbeIterate>::Item == {where_item}
   {{
-    let result = ProbeChain<{target_item}>.fromIterable(source)
+    let result = ProbeChain<{target_item}>.fromIterate(source)
     ()
   }}
 }}
@@ -109,37 +109,37 @@ fn universe_equality_constrained_constructors_accept_specialized_owners() {
         r#"
 data ProbeArrow<A, B> private(_ run: (A) -> B)
 impl<A, B> ProbeArrow<A, B> {
-  Self.new(_ run: (A) -> B) -> ProbeArrow<A, B> { ProbeArrow<A, B>(run) }
+  Self(run: (A) -> B) -> ProbeArrow<A, B> { ProbeArrow<A, B>(run) }
 
   Self.identity() -> ProbeArrow<A, B> where A == B {
-    ProbeArrow<A, A>.new(|value| { value })
+    ProbeArrow<A, A>(run: |value| { value })
   }
 }
 
 data ProbeReader<R, T> private(_ read: (R) -> T)
 impl<R, T> ProbeReader<R, T> {
-  Self.new(_ read: (R) -> T) -> ProbeReader<R, T> { ProbeReader<R, T>(read) }
+  Self(read: (R) -> T) -> ProbeReader<R, T> { ProbeReader<R, T>(read) }
 
   Self.ask() -> ProbeReader<R, T> where T == R {
-    ProbeReader<R, R>.new(|environment| { environment })
+    ProbeReader<R, R>(read: |environment| { environment })
   }
 }
 
 data ProbeStateStep<S, T>(state: S, value: T)
 data ProbeState<S, T> private(_ run: (S) -> ProbeStateStep<S, T>)
 impl<S, T> ProbeState<S, T> {
-  Self.new(_ run: (S) -> ProbeStateStep<S, T>) -> ProbeState<S, T> {
+  Self(run: (S) -> ProbeStateStep<S, T>) -> ProbeState<S, T> {
     ProbeState<S, T>(run)
   }
 
   Self.get() -> ProbeState<S, T> where T == S {
-    ProbeState<S, S>.new(|state| {
+    ProbeState<S, S>(run: |state| {
       ProbeStateStep<S, S>(state: state, value: state)
     })
   }
 
   Self.put(_ replacement: S) -> ProbeState<S, T> where T == Unit {
-    ProbeState<S, Unit>.new(|_| {
+    ProbeState<S, Unit>(run: |_| {
       ProbeStateStep<S, Unit>(state: replacement, value: ())
     })
   }
@@ -167,36 +167,36 @@ impl<W, T> ProbeWriter<W, T> {
 fn universe_iterable_associated_contract_accepts_matching_iterator_evidence() {
     let snapshot = analyze(
         r#"
-trait ProbeIterator {
+trait ProbeIter {
   type Item
   next -> Option<Self::Item>
 }
 
-trait ProbeIterable
+trait ProbeIterate
   where
-    Self::Iterator |= ProbeIterator,
-    <Self::Iterator as ProbeIterator>::Item == Self::Item
+    Self::Cursor |= ProbeIter,
+    <Self::Cursor as ProbeIter>::Item == Self::Item
 {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
 }
 
-data ProbeChainIterator<T>()
-impl<T> ProbeChainIterator<T> {
+data ProbeChainIter<T>()
+impl<T> ProbeChainIter<T> {
   next -> Option<T> { Option<T>::None }
 }
 
-impl<T> ProbeIterator for ProbeChainIterator<T> {
+impl<T> ProbeIter for ProbeChainIter<T> {
   type Item = T
 }
 
 data ProbeChain<T>()
-impl<T> ProbeIterable for ProbeChain<T> {
+impl<T> ProbeIterate for ProbeChain<T> {
   type Item = T
-  type Iterator = ProbeChainIterator<T>
+  type Cursor = ProbeChainIter<T>
 
-  iterator -> ProbeChainIterator<T> { ProbeChainIterator<T>() }
+  iter -> ProbeChainIter<T> { ProbeChainIter<T>() }
 }
 "#,
     );
@@ -205,7 +205,7 @@ impl<T> ProbeIterable for ProbeChain<T> {
         !snapshot
             .all_diagnostics()
             .any(|diagnostic| diagnostic.code == DiagnosticCode::ImplConformanceIncomplete),
-        "matching associated iterator evidence must satisfy the Iterable-style trait contract; diagnostics: {:#?}",
+        "matching associated iterator evidence must satisfy the Iterate-style trait contract; diagnostics: {:#?}",
         snapshot.diagnostics
     );
     assert!(!snapshot.has_errors(), "diagnostics: {:#?}", snapshot.diagnostics);
@@ -215,28 +215,28 @@ impl<T> ProbeIterable for ProbeChain<T> {
 fn universe_iterable_fold_witness_preserves_callable_generic_contract() {
     let snapshot = analyze(
         r#"
-trait ProbeIterator {
+trait ProbeIter {
   type Item
   next -> Option<Self::Item>
 }
 
-trait ProbeIterable
+trait ProbeIterate
   where
-    Self::Iterator |= ProbeIterator,
-    <Self::Iterator as ProbeIterator>::Item == Self::Item
+    Self::Cursor |= ProbeIter,
+    <Self::Cursor as ProbeIter>::Item == Self::Item
 {
   type Item
-  type Iterator
-  iterator -> Self::Iterator
+  type Cursor
+  iter -> Self::Cursor
   fold<R>(initial seed: R, using f: (R, Self::Item) -> R) -> R
 }
 
-data ProbeChainIterator<T>()
-impl<T> ProbeChainIterator<T> {
+data ProbeChainIter<T>()
+impl<T> ProbeChainIter<T> {
   next -> Option<T> { Option<T>::None }
 }
 
-impl<T> ProbeIterator for ProbeChainIterator<T> {
+impl<T> ProbeIter for ProbeChainIter<T> {
   type Item = T
 }
 
@@ -245,11 +245,11 @@ impl<T> ProbeChain<T> {
   fold<R>(initial seed: R, using f: (R, T) -> R) -> R { seed }
 }
 
-impl<T> ProbeIterable for ProbeChain<T> {
+impl<T> ProbeIterate for ProbeChain<T> {
   type Item = T
-  type Iterator = ProbeChainIterator<T>
+  type Cursor = ProbeChainIter<T>
 
-  iterator -> ProbeChainIterator<T> { ProbeChainIterator<T>() }
+  iter -> ProbeChainIter<T> { ProbeChainIter<T>() }
 }
 "#,
     );
@@ -258,7 +258,7 @@ impl<T> ProbeIterable for ProbeChain<T> {
         !snapshot
             .all_diagnostics()
             .any(|diagnostic| diagnostic.code == DiagnosticCode::ImplConformanceIncomplete),
-        "generic fold witnesses must satisfy the Iterable-style requirement; diagnostics: {:#?}",
+        "generic fold witnesses must satisfy the Iterate-style requirement; diagnostics: {:#?}",
         snapshot.diagnostics
     );
     assert!(!snapshot.has_errors(), "diagnostics: {:#?}", snapshot.diagnostics);
@@ -268,7 +268,7 @@ impl<T> ProbeIterable for ProbeChain<T> {
 fn universe_higher_kinded_associated_equality_accepts_same_constructor_and_publishes_specialization() {
     let source = projection_equality_source("F<A>", "F<A>", "F: Type -> Type, A");
     let snapshot = analyze(&source);
-    let call_text = "ProbeChain<F<A>>.fromIterable(source)";
+    let call_text = "ProbeChain<F<A>>.fromIterate(source)";
     let call = call_at_source(&snapshot, &source, call_text);
 
     assert!(
@@ -286,7 +286,7 @@ fn universe_higher_kinded_associated_equality_accepts_same_constructor_and_publi
 fn universe_higher_kinded_associated_equality_rejects_distinct_constructor_at_target_call() {
     let source = projection_equality_source("G<A>", "F<A>", "F: Type -> Type, G: Type -> Type, A");
     let snapshot = analyze(&source);
-    let call_text = "ProbeChain<F<A>>.fromIterable(source)";
+    let call_text = "ProbeChain<F<A>>.fromIterate(source)";
     let call = call_at_source(&snapshot, &source, call_text);
     let diagnostics = snapshot
         .all_diagnostics()
@@ -309,7 +309,7 @@ fn universe_higher_kinded_associated_equality_rejects_distinct_constructor_at_ta
 fn universe_scalar_associated_equality_accepts_matching_type_and_publishes_specialization() {
     let source = projection_equality_source("Float", "Float", "");
     let snapshot = analyze(&source);
-    let call_text = "ProbeChain<Float>.fromIterable(source)";
+    let call_text = "ProbeChain<Float>.fromIterate(source)";
     let call = call_at_source(&snapshot, &source, call_text);
 
     assert!(
@@ -330,7 +330,7 @@ fn universe_scalar_associated_equality_accepts_matching_type_and_publishes_speci
 fn universe_scalar_associated_equality_rejects_contradiction_at_target_call() {
     let source = projection_equality_source("Int", "Float", "");
     let snapshot = analyze(&source);
-    let call_text = "ProbeChain<Float>.fromIterable(source)";
+    let call_text = "ProbeChain<Float>.fromIterate(source)";
     let call = call_at_source(&snapshot, &source, call_text);
     let diagnostics = snapshot
         .all_diagnostics()

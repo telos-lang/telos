@@ -86,7 +86,7 @@ class Account is Object deriving Init {
   }
 
   withdraw(_ amount: Int) -> Unit {
-    (amount > self._balance).ifTrue { throw InsufficientFunds.new("not enough funds") }
+    (amount > self._balance).ifTrue { throw InsufficientFunds("not enough funds") }
     self._balance = self._balance - amount
   }
 }
