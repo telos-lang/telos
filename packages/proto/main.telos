@@ -1,0 +1,8 @@
+class Prototype {
+  init Self() {}
+
+
+}
+
+// How can we emulate prototype-based inheritance in a class-based language like Telos?
+

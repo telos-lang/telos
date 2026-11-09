@@ -1,0 +1,42 @@
+data TimingRecord(
+  selector: Selector,
+  typeArguments: PositionalPack<TypeDescriptor>,
+  duration: Duration,
+)
+
+trait TimingSink {
+  record(_ timing: TimingRecord) -> Unit
+}
+
+data Timing<Sink>(_ sink: Sink)
+  where Sink |= TimingSink
+
+impl<S, Sink> Interceptor<S> for Timing<Sink>
+  where Sink |= TimingSink
+{
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    let start = Clock.monotonic.now
+    let result = inv.proceed()
+    let stop = Clock.monotonic.now
+
+    sink.record(
+      TimingRecord(
+        selector: inv.selector,
+        typeArguments: inv.typeArguments,
+        duration: stop - start,
+      )
+    )
+
+    result
+  }
+}
+
+let measured = Proxy(of: repository, via: Timing(metrics))
+
+measured.find(userId)
+measured.save(user)
