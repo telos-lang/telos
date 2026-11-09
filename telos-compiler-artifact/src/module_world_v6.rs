@@ -56,10 +56,6 @@ pub struct ModuleWorldV6 {
 }
 
 impl Wire for ModuleWorldV6 {
-    fn collection_limit(limits: &ValidationLimits) -> usize {
-        limits.max_semantic_entries_per_family
-    }
-
     fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
         self.module_world.write(out)?;
         self.function_exports.write(out)
