@@ -3,7 +3,7 @@
 //! Defines the [`Weekday`] enumeration (Monday through Sunday) according
 //! to ISO 8601 numbering where Monday is 1 and Sunday is 7.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Days of the week according to ISO 8601.
 data Weekday {

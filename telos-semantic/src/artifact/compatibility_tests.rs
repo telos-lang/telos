@@ -123,6 +123,7 @@ fn sample_image() -> CompilerArtifactImage {
         kind: telos_modules::ModuleKind::Package,
         declarations: std::collections::BTreeMap::new().into(),
         exports: std::collections::BTreeMap::new().into(),
+        function_exports: Default::default(),
         imports: vec![],
         exposed_children: std::collections::BTreeSet::new().into(),
         metadata: telos_modules::ModuleMetadata::default(),
@@ -296,6 +297,7 @@ fn sample_module_world_with_core() -> telos_compiler_artifact::module_world::Mod
         kind: telos_modules::ModuleKind::Package,
         declarations: std::collections::BTreeMap::new().into(),
         exports: std::collections::BTreeMap::new().into(),
+        function_exports: Default::default(),
         imports: vec![],
         exposed_children: [telos_modules::ModuleComponent::from_identifier("core").expect("valid module component")]
             .into_iter()
@@ -308,6 +310,7 @@ fn sample_module_world_with_core() -> telos_compiler_artifact::module_world::Mod
         kind: telos_modules::ModuleKind::Module,
         declarations: std::collections::BTreeMap::new().into(),
         exports: std::collections::BTreeMap::new().into(),
+        function_exports: Default::default(),
         imports: vec![],
         exposed_children: std::collections::BTreeSet::new().into(),
         metadata: telos_modules::ModuleMetadata::default(),
@@ -376,6 +379,7 @@ fn sample_package_module_world_with_core(
         kind: telos_modules::ModuleKind::Package,
         declarations: std::collections::BTreeMap::new().into(),
         exports: std::collections::BTreeMap::new().into(),
+        function_exports: Default::default(),
         imports: vec![],
         exposed_children: [telos_modules::ModuleComponent::from_identifier("core").expect("valid module component")]
             .into_iter()
@@ -388,6 +392,7 @@ fn sample_package_module_world_with_core(
         kind: telos_modules::ModuleKind::Module,
         declarations: std::collections::BTreeMap::new().into(),
         exports: std::collections::BTreeMap::new().into(),
+        function_exports: Default::default(),
         imports: vec![],
         exposed_children: std::collections::BTreeSet::new().into(),
         metadata: telos_modules::ModuleMetadata::default(),

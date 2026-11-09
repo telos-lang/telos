@@ -1,0 +1,13 @@
+//! Classifier declarations of the Telos type system.
+//!
+//! Declares the builtin classifiers and their canonical identities:
+//! - Domains ([`Kind`], [`Parameter`], [`BinderMode`], [`BoundType`])
+//! - Types ([`Type`], [`TypeForm`], [`AnyForm`], [`SubtypeOf`], [`TestOf`], [`Narrow`], [`Meta`], [`Any`], [`Never`])
+//! - Gradual boundary ([`Boundary`], [`Dynamic`])
+
+
+expose .domain
+expose .types
+
+export (Kind, Parameter, BinderMode, BoundType) from .domain
+export (TypeForm, AnyForm, Type, SubtypeOf, TestOf, Narrow, Meta, Any, Never) from .types

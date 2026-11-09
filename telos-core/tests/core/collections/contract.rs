@@ -864,7 +864,7 @@ fn canonical_range_result_lowering_keeps_variant_identity() {
     let error = VariantId::new(result, Selector::method("Error", vec![SelectorSlot::Positional]).unwrap());
 
     let range_id = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").unwrap(),
+        ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("range").unwrap(),
     ]));
     let range_obj = vm.module_registry.get(&range_id).expect("canonical Range module").object;

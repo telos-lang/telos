@@ -72,3 +72,5 @@ native primitive class MethodFamily is Object {
 
 /// Method family bound to a concrete receiver instance.
 native primitive class BoundMethodFamily is Function {}
+
+export Family, MethodFamily, BoundMethodFamily

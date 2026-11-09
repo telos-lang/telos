@@ -1,5 +1,5 @@
-from universe.collections.record import RecordFields
-from universe.collections.tuple import CompleteTypePack
+from universe.record import RecordFields
+from universe.tuple import CompleteTypePack
 
 let mut runtimeValue = 1
 type RecordCarrier<**Fs: RecordFields/*@record_kind*/> = Int

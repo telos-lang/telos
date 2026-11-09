@@ -1,6 +1,6 @@
 //! Memoized.
 
-from universe.collections.map import Map
+from universe.collection.map import Map
 from ..errors import ComputationCycleError, ReentrancyError
 from ..access.recursion_guard import RecursionGuard
 

@@ -1,21 +1,48 @@
 //! Primordial language and object universe for Telos.
 //!
-//! Provides the root namespace, primordial types, object model, standard
-//! error definitions, core collections, functional abstractions, concurrency,
-//! I/O, text processing, math, and system capabilities.
+//! Provides the root namespace, fundamental types, object model, diagnostics,
+//! collections, iteration, concurrency, I/O, text processing, math, and system
+//! capabilities.
 
 expose .object
-expose .scalar
-expose .errors
+expose .value
+expose .data
+expose .behavior
+expose .class
+expose .metaclass
+expose .ellipsis
+expose .ordering
+expose .traits
+expose .boundary
+expose .bool
+expose .char
+expose .float
+expose .int
+expose .nil
+expose .number
+expose .string
+expose .string_index
+expose .symbol
+expose .unit
+expose .selector
+expose .project
+expose .module
+expose .package
+expose .message
+expose .attribute
 expose .result
 expose .callable
 expose .option
 expose .functional
 expose .time
 expose .concurrency
-expose .diagnostics
+expose .diagnostic
 expose .features
-expose .collections
+expose .collection
+expose .iteration
+expose .tuple
+expose .pack
+expose .record
 expose .reflection
 expose .io
 expose .fs
@@ -29,45 +56,311 @@ expose .random
 expose .crypto
 expose .process
 expose .net
-expose .testing
 expose .typing
 
-import .object
-import .scalar
-from .scalar import StringIndex
-import .errors
-import .result
-from .errors import (
+export Attribute from .attribute
+export (Boundary, Dynamic) from .boundary
+export Behavior from .behavior
+export Bool from .bool
+export (
+  Function,
+  Closure,
+  Method,
+  BoundMethod,
+  Family,
+  MethodFamily,
+  BoundMethodFamily
+) from .callable
+export Char from .char
+export Class from .class
+export (
+  Array,
+  Bag,
+  BagIter,
+  Bijection,
+  BijectionIter,
+  Buffer,
+  Bytes,
+  IndexedDict,
+  Bound,
+  LowerBound,
+  UpperBound,
+  Interval,
+  IntervalView,
+  IntervalPieces,
+  IntervalRelation,
+  AllenRelation,
+  List,
+  Map,
+  MutableBag,
+  OrderedSet,
+  Range,
+  RangeMap,
+  RangeMapIter,
+  Set,
+  Slice,
+  Vector
+) from .collection
+export (
+  Backoff,
+  CompletionSource,
+  System,
+  Fiber,
+  Future,
+  FutureSubscription
+) from .concurrency
+export SHA1 from .crypto
+export (
+  Data,
+  SumData
+) from .data
+export (
   ArgumentError,
   KeyError,
   IndexError,
   SliceError,
-  DuplicateKeyError
-)
-import .callable
-import .option
-import .functional
-import .time
-from .time import (
-  Duration,
-  Timestamp
-)
-import .concurrency
-import .diagnostics
-import .features
-import .collections
-import .reflection
-import .io
-import .fs
-import .path
-import .text
-from .text import (
+  DuplicateKeyError,
+  BijectionConflictError,
+  InvalidIntervalError,
+  RangeOverlapError
+) from .diagnostic
+export (
+  Ellipsis,
+  ellipsis
+) from .ellipsis
+export OffBehavior from .features
+export Float from .float
+export (
+  State,
+  StateStep,
+  Reader,
+  Validation,
+  Lens,
+  Chain,
+  NonEmpty,
+  Partition,
+  Semigroup,
+  Monoid,
+  Additive,
+  Multiplicative,
+  AllTrue,
+  AnyTrue,
+  First,
+  Last,
+  Dual,
+  Endo,
+  Writer,
+  Journal,
+  StateResult,
+  ReaderResult,
+  Functor,
+  Applicative,
+  Monad,
+  Identity,
+  IdentityContext,
+  OptionContext,
+  ChainContext,
+  NonEmptyContext,
+  Effects,
+  Folds,
+  Fold,
+  FoldFactory,
+  Iso,
+  Optional,
+  Prism,
+  Either,
+  Arrow,
+  ArrowContext,
+  Profunctor
+) from .functional
+export Int from .int
+export (
+  Iter,
+  Iterate,
+  MappedIter,
+  FilterIter,
+  FilterMapIter,
+  FlatMapIter,
+  FlattenIter,
+  ChainIter,
+  SkipIter,
+  SkipWhileIter,
+  TakeIter,
+  TakeWhileIter,
+  MapWhileIter,
+  InspectIter,
+  StrictZipIter,
+  IndexedIter
+) from .iteration
+export (
+  parse,
+  stringify
+) from .json
+export (
+  pi,
+  tau,
+  e,
+  ln2,
+  ln10,
+  sqrt2,
+  sqrt,
+  cbrt,
+  exp,
+  exp2,
+  expm1,
+  ln,
+  ln1p,
+  log,
+  log2,
+  log10,
+  sin,
+  cos,
+  tan,
+  asin,
+  acos,
+  atan,
+  atan2,
+  sinh,
+  cosh,
+  tanh,
+  asinh,
+  acosh,
+  atanh,
+  hypot,
+  toRadians,
+  toDegrees,
+  gcd,
+  lcm,
+  factorial,
+  sum,
+  NumericalRangeError,
+  NumericalEvaluationError
+) from .math
+export Message from .message
+export Metaclass from .metaclass
+export Module from .module
+export Number from .number
+export (
+  Rational,
+  Complex,
+  ComplexDivision,
+  Quaternion,
+  I,
+  J,
+  K,
+  Basis,
+  i,
+  j,
+  k,
+  Add,
+  Sub,
+  Mul,
+  Neg,
+  Pow,
+  Zero,
+  One,
+  RealizeBasis,
+  EmbedReal
+) from .numbers
+export Object from .object
+export Option from .option
+export Ordering from .ordering
+export (
+  PositionalPackView,
+  LabeledPackView,
+  PositionalTypePackView,
+  LabeledTypePackView,
+  Pack,
+  PositionalPack,
+  LabeledPack,
+  CompletePack
+) from .pack
+export Package from .package
+export Project from .project
+export (
+  Generator,
+  Xoshiro256PlusPlus,
+  Distribution,
+  UniformInt,
+  Bernoulli,
+  SecureRandom,
+  EntropyError
+) from .random
+export (
+  FieldKey,
+  RecordFields,
+  Record,
+  EmptyRecord
+) from .record
+export (
+  ProjectManifest,
+  PackageInfo,
+  PackageAuthor,
+  PackageRequirement,
+  ResolvedProjectDependency,
+  ModuleDependency,
+  ExportTable,
+  Export,
+  ExportKind,
+  ChildModuleTable,
+  ModuleIdentity,
+  PackageIdentity,
+  ProjectIdentity,
+  Uri,
+  KindDescriptor,
+  AtomicKind,
+  FunctionKind,
+  Product,
+  OrderedProduct,
+  UnorderedProduct,
+  Sum,
+  ProductKind,
+  ProductShape,
+  OrderedTail,
+  PositionalTail,
+  LabeledTail,
+  OrderedShape,
+  Presence,
+  FieldInfo,
+  ProductField,
+  FixedFields,
+  UnorderedTail,
+  UnorderedShape,
+  FieldLookup,
+  UnorderedShapeView,
+  Variant,
+  Variants,
+  VariantNames
+) from .reflection
+export Result from .result
+export (
+  Selector,
+  SelectorPattern
+) from .selector
+export (
+  StringChars,
+  StringCharIter,
+  StringByteSequence,
+  StringByteIter,
+  StringCodePointSequence,
+  StringCodePointIter
+) from .string
+export StringIndex from .string_index
+export Symbol from .symbol
+export (
   Substring,
+  SubstringChars,
+  SubstringCharIter,
+  SubstringBytes,
+  SubstringByteIter,
   Text,
   TextPattern,
   Split,
+  SplitIter,
   SplitWhitespace,
+  SplitWhitespaceIter,
   Lines,
+  LinesIter,
   TextWriter,
   StringBuilder,
   TextCursor,
@@ -77,67 +370,60 @@ from .text import (
   IntParseError,
   FloatParseError,
   BoolParseError
-)
-import .regex
-import .json
-import .math
-import .numbers
-import .random
-import .crypto
-import .process
-import .net
-import .testing
-
-export object
-export scalar
-export StringIndex
-export Substring
-export Text
-export TextPattern
-export Split
-export SplitWhitespace
-export Lines
-export TextWriter
-export StringBuilder
-export TextCursor
-export SourceLocation
-export LineMap
-export Utf8Error
-export IntParseError
-export FloatParseError
-export BoolParseError
-export errors
-export result
+) from .text
 export (
-  ArgumentError,
-  KeyError,
-  IndexError,
-  SliceError,
-  DuplicateKeyError
-)
-export callable
-export option
-export functional
-export (
+  Clock,
+  Instant,
+  SystemClock,
   Duration,
-  Timestamp
-)
-export time
-export concurrency
-export diagnostics
-export features
-export collections
-export reflection
-export io
-export fs
-export path
-export text
-export regex
-export json
-export math
-export numbers
-export random
-export crypto
-export process
-export net
-export testing
+  Measurement,
+  Timestamp,
+  WallClock,
+  SystemWallClock,
+  UtcOffset,
+  TimeZone,
+  ZoneTransition,
+  ZonedDateTime,
+  LocalTimeDisambiguation,
+  LocalTimeResolution,
+  Month,
+  Weekday,
+  Period,
+  Date,
+  DateOverflow,
+  Time,
+  DateTime,
+  YearMonth,
+  MonthDay,
+  clock,
+  wallClock
+) from .time
+export (
+  Eq,
+  Hash,
+  KeyEq,
+  PartialOrd,
+  Ord,
+  Enum
+) from .traits
+export (
+  CompleteTypePack,
+  Tuple
+) from .tuple
+export (
+  Kind,
+  Parameter,
+  BinderMode,
+  BoundType,
+  TypeForm,
+  AnyForm,
+  Type,
+  SubtypeOf,
+  TestOf,
+  Narrow,
+  Meta,
+  Any,
+  Never
+) from .typing
+export Unit from .unit
+export Value from .value

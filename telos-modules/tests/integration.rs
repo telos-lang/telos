@@ -277,5 +277,5 @@ fn test_module_resolver_universe_relative_import_preserves_project_identity() {
 
     let target = resolver.resolve_import(&importer, &relative).expect("relative Universe import should resolve");
     assert_eq!(target.id.project, ProjectIdentity::Universe);
-    assert_eq!(target.id.path.to_string(), "reflection.module");
+    assert_eq!(target.id.path.to_string(), "module");
 }

@@ -221,7 +221,7 @@ intrinsic data Tuple<***Es: CompleteTypePack>(***Es)
 impl<***Es: CompleteTypePack> Tuple<***Es> { intrinsic type Element: Type }
 "#;
     let tuple_b = tuple_a.replace("Element: Type", "Element: CompleteTypePack");
-    assert_universe_member_edit_parity(&["collections", "tuple"], "Tuple", tuple_a, &tuple_b, "Element");
+    assert_universe_member_edit_parity(&["tuple"], "Tuple", tuple_a, &tuple_b, "Element");
 
     let record_a = r#"
 intrinsic type data RecordFields
@@ -229,7 +229,7 @@ intrinsic data Record<**Fs: RecordFields> { **Fs }
 impl<**Fs: RecordFields> Record<**Fs> { intrinsic type Value: Type }
 "#;
     let record_b = record_a.replace("Value: Type", "Value: RecordFields");
-    assert_universe_member_edit_parity(&["collections", "record"], "Record", record_a, &record_b, "Value");
+    assert_universe_member_edit_parity(&["record"], "Record", record_a, &record_b, "Value");
 }
 
 fn callable_body_summary(snapshot: &SemanticSnapshot, source: &str, callable: &CallableId) -> Vec<(String, Option<String>, String)> {
@@ -319,7 +319,7 @@ type Zero = Unit
 export Zero
 "#;
     let source_b = r#"
-from universe.collections.record import EmptyRecord
+from universe.record import EmptyRecord
 type Zero = EmptyRecord
 export Zero
 "#;
@@ -338,7 +338,7 @@ export Consumer
     }
 
     let record_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").expect("valid component"),
+        ModuleComponent::from_identifier("collection").expect("valid component"),
         ModuleComponent::from_identifier("record").expect("valid component"),
     ]));
     let base_provider = UniverseSourceProvider::new();

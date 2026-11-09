@@ -4,7 +4,7 @@
 
 from .generator import Generator
 from .distribution import Distribution
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Probability distribution producing boolean outcomes with success probability `p`.
 data Bernoulli private(_ probability: Float)

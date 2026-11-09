@@ -102,7 +102,7 @@ let result = Pair(Source(20), Source(22)).value
 #[test]
 fn generic_disposable_erasure_runs_nested_closure() {
     let source = r#"
-from universe.collections.list import List
+from universe.collection.list import List
 
 trait Disposable {
   dispose() -> Unit

@@ -1,6 +1,6 @@
 import universe.math as math
 from universe.math import NumericalRangeError, NumericalEvaluationError
-from universe.collections.iteration import Iterate
+from universe.iteration import Iterate
 from .capabilities import HasMass, HasDensity, HasOrderedTails, HasQuantile
 
 class Likelihood {

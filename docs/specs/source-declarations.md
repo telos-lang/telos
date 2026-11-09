@@ -9,7 +9,7 @@ for legacy implementation namespaces.
 The language reserves these declaration keywords:
 
 ```text
-native foreign intrinsic private protected module package internal primitive const final
+native foreign intrinsic private protected module package internal primitive const final export
 ```
 
 There is no `public` keyword. A declaration without a visibility modifier is
@@ -62,6 +62,32 @@ export surface. Canonical `Visibility` remains authoritative for declaration cat
 that admit visibility, including ordinary behavioral members; canonical module-function
 representation as a Method does not make Method visibility syntax legal for source `fn`
 declarations.
+
+### Module export modifier
+
+`export` may precede a named top-level function, class, data, trait, type declaration, or
+`let`/`const` binding. Attributes, when present, precede `export`:
+
+```telos
+export fn parse(_ text: String) -> Result {}
+export class Parser {}
+export data Signal()
+export trait Printable {}
+export type UserId = Int
+export let answer = 42
+export const version = 1
+```
+
+Inline declaration exports expose the name declared by that declaration and have no alias
+syntax. For a destructuring binding, every name introduced by the pattern is exported. Use
+an explicit export declaration when an alias or re-export is needed. Existing `export Name`
+and `export ... from path` declarations retain their meaning. Exporting an `impl`, an
+expression, or a nested or member declaration is invalid. Inline and explicit exports share
+the module's duplicate-name and export-name validation rules.
+
+For `export fn`, the module interface records only the exact selector written by that
+declaration. It does not expose overloads that share the function's base name. See
+[Module Functions](callables/functions.md).
 
 `object` is a declaration category, not a modifier. Its accepted design is
 recorded in [TDR-0104](../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md);

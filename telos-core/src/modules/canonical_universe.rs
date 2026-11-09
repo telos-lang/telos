@@ -723,10 +723,10 @@ mod tests {
 
         let importer = ModuleId::universe_root();
         let dependency = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("errors").expect("module component"),
+            ModuleComponent::from_identifier("diagnostic").expect("module component"),
         ]));
         let independent = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("scalar").expect("module component"),
+            ModuleComponent::from_identifier("number").expect("module component"),
         ]));
         let mut graph = RuntimeDependencyGraph::default();
         graph.add(RuntimeDependencyEdge {
@@ -749,7 +749,7 @@ mod tests {
 
         let importer = ModuleId::universe_root();
         let dependency = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("errors").expect("module component"),
+            ModuleComponent::from_identifier("diagnostic").expect("module component"),
         ]));
         let mut graph = RuntimeDependencyGraph::default();
         graph.add(RuntimeDependencyEdge {
@@ -803,7 +803,7 @@ mod tests {
 
         let importer = ModuleId::universe_root();
         let dependency = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("errors").expect("module component"),
+            ModuleComponent::from_identifier("diagnostic").expect("module component"),
         ]));
         let mut graph = RuntimeDependencyGraph::default();
         graph.add(RuntimeDependencyEdge {

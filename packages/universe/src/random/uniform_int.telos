@@ -4,7 +4,7 @@
 
 from .generator import Generator
 from .distribution import Distribution
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Uniform distribution over a discrete integer range `[lower, upper)`.
 data UniformInt private(_ lower: Int, _ upperExclusive: Int)

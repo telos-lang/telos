@@ -3,7 +3,7 @@
 //! Defines the [`Generator`] trait providing deterministic 64-bit word extraction,
 //! uniform integer and float sampling, buffer filling, element choice, and list shuffling.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Explicit deterministic state protocol for random bit generators.
 ///

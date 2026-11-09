@@ -990,6 +990,9 @@ impl ModuleWorldV5 {
         let schema = BinaryReader::new(bytes).read_u32()?;
         match schema {
             MODULE_WORLD_SCHEMA_V5 => Self::decode_with_allocation_budget(bytes, limits, transaction),
+            crate::module_world_v6::MODULE_WORLD_SCHEMA_V6 => {
+                crate::module_world_v6::ModuleWorldV6::decode_with_allocation_budget(bytes, limits, transaction).map(|world| world.module_world)
+            }
             MODULE_WORLD_SCHEMA_V4 => ModuleWorldV4::decode_with_allocation_budget(bytes, limits, transaction).map(Self::from),
             MODULE_WORLD_SCHEMA_V3 => {
                 let v3 = ModuleWorldV3::decode_with_allocation_budget(bytes, limits, transaction)?;

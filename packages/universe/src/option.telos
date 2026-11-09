@@ -3,7 +3,7 @@
 //! [`Option<T>`] is the foundational type for representing values that may or may not be
 //! present. It encapsulates either `Some(value)` of type `T` or `None` representing absence.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Represents the presence or absence of a value.
 ///

@@ -1,7 +1,7 @@
 from state import WatchCell, Emitter, MappedSignal, DistinctSignal, CombinedSignal, ScannedSignal, Change, Signal, Subscription
 from .support import Test
 from testkit import Suite
-from universe.collections.list import List
+from universe.collection.list import List
 
 class ProbeSignal<T> {
   _state: WatchCell<T>

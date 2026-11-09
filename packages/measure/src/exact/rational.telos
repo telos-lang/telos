@@ -1,4 +1,4 @@
-from universe.errors import ArgumentError
+from universe.diagnostic import ArgumentError
 
 /// Exact rational number backed by arbitrary-precision `Int`.
 ///

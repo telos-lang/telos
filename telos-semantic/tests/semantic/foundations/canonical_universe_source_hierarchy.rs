@@ -219,7 +219,7 @@ fn b2_product_sum_placement_and_collection_elimination_subtyping() {
     let object = canonical_source_nominal(&mut store, "object.object", "Object");
     let value = canonical_source_nominal(&mut store, "object.value", "Value");
     let data = canonical_source_nominal(&mut store, "object.data", "Data");
-    let sum_data = canonical_source_nominal(&mut store, "object.sum_data", "SumData");
+    let sum_data = canonical_source_nominal(&mut store, "data", "SumData");
 
     // Product data under Data <: Value
     let tuple = canonical_source_nominal(&mut store, "collections.tuple", "Tuple");

@@ -3,7 +3,7 @@
 //! [`Method`] represents a compiled method stored within a class's method dictionary,
 //! providing selector binding, attribute introspection, and dynamic invocation.
 
-from ..object.behavior import Behavior
+from ..behavior import Behavior
 
 /// Reified method object belonging to a class's method dictionary.
 native primitive class Method is Object {
@@ -60,4 +60,4 @@ native primitive class Method is Object {
 /// Method bound to a specific receiver instance, behaving as a [`Function`].
 native primitive class BoundMethod is Function {}
 
-export Method
+export Method, BoundMethod

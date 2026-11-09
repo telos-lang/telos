@@ -1,4 +1,4 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from .alphabet import Alphabet
 from .generator import NanoIdGenerator
 from .errors import NanoIdParseError

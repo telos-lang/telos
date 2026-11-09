@@ -28,11 +28,11 @@ fn assert_value_non_none(out: CellOutcome) -> Value {
 
 // ── Test Group: Module-Import (Whole-Module) ───────────────────────────────
 
-/// REPL-MI-01 — import universe.reflection.selector succeeds and binding is a module object
+/// REPL-MI-01 — import universe.selector succeeds and binding is a module object
 #[test]
 fn repl_mi_01_whole_module_import_succeeds_and_binds_module() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let out = assert_cell_ok(&mut s, "selector");
     let val = assert_value_non_none(out);
     assert!(val.is_obj(), "expected module object");
@@ -48,14 +48,14 @@ fn repl_mi_02_package_module_import_succeeds() {
     assert!(val.is_obj(), "expected package module object");
 }
 
-/// REPL-MI-03 — import universe.reflection.selector binding is idempotent across repeated imports
+/// REPL-MI-03 — import universe.selector binding is idempotent across repeated imports
 #[test]
 fn repl_mi_03_repeated_module_import_is_idempotent() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let v1 = assert_value_non_none(assert_cell_ok(&mut s, "selector"));
 
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let v2 = assert_value_non_none(assert_cell_ok(&mut s, "selector"));
     assert_eq!(v1, v2);
 }
@@ -64,7 +64,7 @@ fn repl_mi_03_repeated_module_import_is_idempotent() {
 #[test]
 fn repl_mi_04_module_import_alias_binds_under_alias() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector as sel");
+    assert_cell_ok(&mut s, "import universe.selector as sel");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "sel"));
     assert!(val.is_obj());
     assert_cell_fails(&mut s, "selector");
@@ -79,13 +79,10 @@ fn repl_mi_05_package_info_import_resolves() {
     assert!(val.is_obj());
 }
 
-/// REPL-MI-06 — All 20 reflection children can be imported
+/// REPL-MI-06 — All reflection children can be imported
 #[test]
 fn repl_mi_06_all_reflection_children_importable() {
     let children = [
-        "module",
-        "package_object",
-        "project",
         "project_manifest",
         "package_info",
         "package_author",
@@ -100,9 +97,6 @@ fn repl_mi_06_all_reflection_children_importable() {
         "package_identity",
         "project_identity",
         "uri",
-        "selector",
-        "message",
-        "attribute",
     ];
 
     for child in children {
@@ -122,11 +116,11 @@ fn repl_mi_06_all_reflection_children_importable() {
 
 // ── Test Group: Selective Imports — Valid Cases ────────────────────────────
 
-/// REPL-SI-01 — from universe.reflection.selector import Selector produces non-None class (bug 2 regression)
+/// REPL-SI-01 — from universe.selector import Selector produces non-None class (bug 2 regression)
 #[test]
 fn repl_si_01_selective_import_selector_class_is_non_none() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "Selector"));
     assert!(val.is_obj());
 }
@@ -135,7 +129,7 @@ fn repl_si_01_selective_import_selector_class_is_non_none() {
 #[test]
 fn repl_si_02_selective_import_alias_rebinds() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.message import Message as Msg");
+    assert_cell_ok(&mut s, "from universe.message import Message as Msg");
     assert!(s.context.bindings.entries.contains_key("Msg"));
     assert!(
         !s.context.bindings.entries.contains_key("Message"),
@@ -149,7 +143,7 @@ fn repl_si_02_selective_import_alias_rebinds() {
 #[test]
 fn repl_si_03_multiple_selective_imports_bind() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "Selector"));
     assert!(val.is_obj());
 }
@@ -158,7 +152,7 @@ fn repl_si_03_multiple_selective_imports_bind() {
 #[test]
 fn repl_si_04_selective_import_persists_across_cells() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     assert_cell_ok(&mut s, "let s = Selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "s"));
     let selector_val = assert_value_non_none(assert_cell_ok(&mut s, "Selector"));
@@ -169,7 +163,7 @@ fn repl_si_04_selective_import_persists_across_cells() {
 #[test]
 fn repl_si_05_selective_import_is_immutable() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     assert_cell_fails(&mut s, "Selector = 42");
 }
 
@@ -201,7 +195,7 @@ fn repl_se_03_import_child_module_as_symbol_fails() {
 fn repl_se_04_failed_import_does_not_poison_session() {
     let mut s = repl();
     assert_cell_fails(&mut s, "from universe.reflection import NonExistentName");
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "Selector"));
     assert!(val.is_obj());
 }
@@ -221,7 +215,7 @@ fn repl_se_05_import_from_universe_root_succeeds() {
 #[test]
 fn repl_bs_01_property_access_on_module_is_non_none() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "selector.Selector"));
     assert!(val.is_obj());
 }
@@ -230,7 +224,7 @@ fn repl_bs_01_property_access_on_module_is_non_none() {
 #[test]
 fn repl_bs_02_builtin_classes_are_executable_class_objects() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "Selector"));
     assert!(val.is_obj());
 }
@@ -248,9 +242,9 @@ fn repl_bs_03_builtin_package_import_does_not_crash() {
 #[test]
 fn repl_bs_04_reimporting_builtin_module_is_idempotent() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let v1 = assert_value_non_none(assert_cell_ok(&mut s, "selector"));
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let v2 = assert_value_non_none(assert_cell_ok(&mut s, "selector"));
     assert_eq!(v1, v2);
 }
@@ -261,7 +255,7 @@ fn repl_bs_04_reimporting_builtin_module_is_idempotent() {
 #[test]
 fn repl_cp_01_import_visible_in_next_cell() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "selector"));
     assert!(val.is_obj());
 }
@@ -270,7 +264,7 @@ fn repl_cp_01_import_visible_in_next_cell() {
 #[test]
 fn repl_cp_02_selectively_imported_class_usable_in_later_cell() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     assert_cell_ok(&mut s, "let s = Selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "s"));
     assert!(val.is_obj());
@@ -280,7 +274,7 @@ fn repl_cp_02_selectively_imported_class_usable_in_later_cell() {
 #[test]
 fn repl_cp_03_import_declaration_and_use_persist() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     assert_cell_ok(&mut s, "class Box {\n  mut _v\n  set(_ v: Selector) -> Unit = _v = v\n  get() -> Selector = _v\n}");
     let out = assert_cell_ok(&mut s, "let b = Box()\nb.set(Selector)\nb.get()");
     let val = assert_value_non_none(out);
@@ -293,7 +287,7 @@ fn repl_cp_03_import_declaration_and_use_persist() {
 #[test]
 fn repl_rl_01_reload_replays_imports() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     assert_cell_ok(&mut s, "let captured = selector");
     assert!(s.reload(), "reload should succeed");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "captured"));
@@ -304,7 +298,7 @@ fn repl_rl_01_reload_replays_imports() {
 #[test]
 fn repl_rl_02_reload_stops_at_failed_cell() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     assert_cell_fails(&mut s, "from universe.reflection import NonExistentName");
     let result = s.reload();
     assert!(!result, "reload should fail on recorded failure");
@@ -325,7 +319,7 @@ fn repl_ec_01_import_universe_root() {
 #[test]
 fn repl_ec_02_imported_module_property_access() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.selector");
+    assert_cell_ok(&mut s, "import universe.selector");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "selector.Selector"));
     assert!(val.is_obj());
 }
@@ -342,7 +336,7 @@ fn repl_ec_03_undefined_variable_after_failed_import() {
 #[test]
 fn repl_ec_04_multiple_distinct_imports_do_not_collide() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "from universe.reflection.selector import Selector");
+    assert_cell_ok(&mut s, "from universe.selector import Selector");
     assert_cell_ok(&mut s, "from universe import PackageInfo");
     let s_val = assert_value_non_none(assert_cell_ok(&mut s, "Selector"));
     let p_val = assert_value_non_none(assert_cell_ok(&mut s, "PackageInfo"));

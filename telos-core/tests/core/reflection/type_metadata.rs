@@ -25,7 +25,7 @@ fn reified_nominal_types_preserve_canonical_identity() {
                 namespace: "universe".into(),
                 version: "0.1.0".into(),
             },
-            path: Box::new(["scalar".into(), "number".into()]),
+            path: Box::new(["number".into()]),
         },
         path: Box::new(["Int".into()]),
     };
@@ -40,7 +40,7 @@ fn reified_nominal_types_preserve_canonical_identity() {
                 namespace: "universe".into(),
                 version: "0.1.0".into(),
             },
-            path: Box::new(["collections".into(), "list".into()]),
+            path: Box::new(["collection".into(), "list".into()]),
         },
         path: Box::new(["List".into()]),
     };

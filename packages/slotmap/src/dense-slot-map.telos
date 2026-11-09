@@ -1,6 +1,6 @@
 from .slot_map import SlotKey
-from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
-from universe.errors.argument import IndexError
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.diagnostic.argument import IndexError
 
 data DenseSlotState {
   Occupied(_ denseIndex: Int)

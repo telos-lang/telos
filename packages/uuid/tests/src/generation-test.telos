@@ -1,5 +1,5 @@
 from uuid import UUID, UUIDVersion, UUIDVariant, UUIDv7Generator
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from universe.time.timestamp import Timestamp
 from testkit import Suite
 

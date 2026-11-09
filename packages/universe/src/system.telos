@@ -1,0 +1,96 @@
+native class System {
+
+  /// Prints the string representation of an object to the standard output.
+  ///
+  /// @param value Object to print.
+
+  native Self.print(_ value: Object) -> Unit
+
+  /// Prevents direct instantiation of `System`.
+
+  native Self.call() -> Dynamic
+
+  /// Enqueues a fiber for execution in the cooperative scheduler.
+  ///
+  /// @param fiber Target fiber to schedule.
+  /// @returns The scheduled fiber.
+
+  native primitive Self.schedule(_ fiber: Object) -> Fiber
+
+  /// Suspends the current execution context asynchronously for the given duration.
+  ///
+  /// @param duration Time duration to sleep.
+  /// @returns A `Future` that fulfills with `Unit` when the duration elapses.
+
+  Self.sleep(_ duration: Duration) -> Future<Unit> {
+    sleepRaw(duration.nanoseconds)
+  }
+
+
+  internal native primitive Self.sleepRaw(_ nanoseconds: Int) -> Future<Unit>
+
+
+  internal native primitive Self.nextScheduled -> Option<Fiber>
+
+
+  internal native Self.schedulerFailureCursor -> Int
+
+
+  internal native Self.takeUnhandledScheduledFailures(_ cursor: Int) -> Option<String>
+
+
+  internal native Self.reportUnhandledScheduledFailures -> Unit
+
+
+  internal native primitive Self.wake(_ fiber: Fiber, _ generation: Int) -> Bool
+
+  /// Triggers a garbage collection cycle.
+
+  native primitive Self.gc -> Unit
+
+
+  internal native primitive Self.rawWrite(_ value: String) -> Unit
+
+
+  internal native Self.leakReport -> List<String>
+
+
+  internal native Self.strictResources(_ enabled: Bool) -> Unit
+
+  /// Writes the string representation of an object to the standard output without a newline.
+  ///
+  /// @param obj Object to write.
+  /// @returns The input object.
+
+  Self.write(_ obj: Object) -> Object {
+    writeObject(obj)
+    obj
+  }
+
+
+  private Self.writeObject(_ obj: Object) -> Object {
+    let s = obj.toString
+    if String.hasInstance(s) {
+      rawWrite(s)
+    } else {
+      rawWrite("invalid toString")
+    }
+    obj
+  }
+
+  /// Pumps all currently scheduled fibers to completion in the current thread.
+  ///
+  /// Iterates through queued fibers until the run queue is exhausted and reports
+  /// any unhandled failures.
+
+  Self.runScheduled() -> Unit {
+    let mut next = nextScheduled
+    while next.isSome {
+      let mut f = next.unwrap
+      f.resumeScheduled()
+      next = nextScheduled
+    }
+    reportUnhandledScheduledFailures
+    ()
+  }
+}

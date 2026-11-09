@@ -65,6 +65,7 @@ fn module_function_input(module: ModuleId, source: &str, generation: u64) -> Sem
         kind: ModuleKind::Module,
         declarations: Default::default(),
         exports: Default::default(),
+        function_exports: Default::default(),
         imports: Vec::new(),
         exposed_children: Default::default(),
         metadata: ModuleMetadata::default(),
@@ -368,16 +369,14 @@ fn module_function_signature_identity_ignores_bodies_and_tracks_contract_edits()
 }
 
 #[test]
-fn module_function_interface_extraction_remains_explicitly_unsupported() {
+fn module_function_interface_extraction_accepts_declarations_without_exporting_them() {
     let module = module_id();
     let parsed = telos_ast::parse("fn pi() -> Int { 1 }\n", 0);
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
 
-    let error = InterfaceBuilder::build(module, ModuleKind::Module, &parsed.program).expect_err("module function extraction must fail closed");
-    assert!(matches!(
-        error,
-        telos_modules::InterfaceError::ModuleFunctionUnsupported { name, .. } if name == "pi"
-    ));
+    let interface = InterfaceBuilder::build(module, ModuleKind::Module, &parsed.program).expect("module function declaration is accepted");
+    assert!(interface.exports.is_empty());
+    assert!(interface.function_exports.is_empty());
 }
 
 #[test]

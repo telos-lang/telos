@@ -1,7 +1,7 @@
 from state import Store, StateMachine, CancellationSource, Cell, Lens, CellView
 from .support import Test
 from testkit import Suite
-from universe.collections.list import List
+from universe.collection.list import List
 
 data CounterAction {
   Increment

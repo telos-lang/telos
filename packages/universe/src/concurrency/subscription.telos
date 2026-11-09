@@ -1,0 +1,80 @@
+/// Registration handle representing a listener subscribed to future readiness.
+class FutureSubscription {
+  mut _id
+  mut _kind
+  mut _fiber
+  mut _generation
+  mut _callback
+  mut _onDetach
+  mut _state
+
+  init Self.fiber(_ id: Int, _ fiber: Fiber, _ generation: Int, _ onDetach: () -> Unit) {
+    _id = id
+    _kind = "fiber"
+    _fiber = fiber
+    _generation = generation
+    _callback = Option<Dynamic>::None
+    _onDetach = onDetach
+    _state = "active"
+  }
+
+
+  init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
+    _id = id
+    _kind = "callback"
+    _fiber = Option<Dynamic>::None
+    _generation = 0
+    _callback = callback
+    _onDetach = onDetach
+    _state = "active"
+  }
+
+  /// Subscription identifier.
+  id -> Int = _id
+
+  /// Returns `true` if this subscription is actively awaiting delivery.
+  isActive -> Bool = _state == "active"
+
+  /// Returns `true` if this subscription has been cancelled or detached.
+  isDetached -> Bool = _state == "detached"
+
+  /// Detaches and cancels this subscription, releasing all references immediately.
+  ///
+  /// @returns `true` if the subscription was active and successfully detached.
+  detach() -> Bool {
+    if _state == "active" {
+      _state = "detached"
+      _fiber = Option<Dynamic>::None
+      _callback = Option<Dynamic>::None
+      if _onDetach != Option<Dynamic>::None {
+        let hook = _onDetach
+        _onDetach = Option<Dynamic>::None
+        hook.call()
+      }
+      return true
+    }
+    return false
+  }
+
+  /// Delivers readiness notification by waking the parked fiber or executing the callback.
+  deliver() -> Unit {
+    if _state == "active" {
+      _state = "delivered"
+      if _kind == "fiber" {
+        let f = _fiber
+        let gen = _generation
+        _fiber = Option<Dynamic>::None
+        _onDetach = Option<Dynamic>::None
+        System.wake(f, gen)
+      } else {
+        let cb = _callback
+        _callback = Option<Dynamic>::None
+        _onDetach = Option<Dynamic>::None
+        if cb != Option<Dynamic>::None {
+          cb.call()
+        }
+      }
+    }
+    ()
+  }
+}

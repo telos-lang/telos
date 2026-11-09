@@ -293,7 +293,7 @@ impl StructuralHash for MetadataLiteral {
     }
 }
 
-structure!(ClassDef { name, generic_parameters, superclass, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive ; deriving_range, implementation_range, range, name_range });
+structure!(ClassDef { name, export_range, generic_parameters, superclass, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive ; deriving_range, implementation_range, range, name_range });
 #[allow(deprecated)]
 impl StructuralHash for AlgebraicShapeSyntax {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -388,7 +388,7 @@ impl StructuralHash for CasePayloadSyntax {
 }
 
 structure!(AlgebraicCaseSyntax { name, generic_parameters, where_clause, payload, result_annotation, attributes ; name_range, range });
-structure!(AlgebraicDef { name, domain_facade, implementation, generic_parameters, derivations, where_clause, shape, attributes ; name_range, deriving_range, implementation_range, range });
+structure!(AlgebraicDef { name, export_range, domain_facade, implementation, generic_parameters, derivations, where_clause, shape, attributes ; name_range, deriving_range, implementation_range, range });
 #[allow(deprecated)]
 impl StructuralHash for BehaviorMember {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -503,7 +503,7 @@ impl StructuralHash for ImplKind {
 }
 
 structure!(ImplDef { generic_parameters, kind, target, where_clause, associated_type_data, members ; range, target_range });
-structure!(TraitDef { name, generic_parameters, supertraits, where_clause, members, attributes ; name_range, range });
+structure!(TraitDef { name, export_range, generic_parameters, supertraits, where_clause, members, attributes ; name_range, range });
 structure!(DataComponentSyntax { local_name, external_label, annotation ; name_range, range });
 #[allow(deprecated)]
 impl StructuralHash for BuiltinAttr {
@@ -1033,7 +1033,7 @@ impl StructuralHash for StaticDefinitionBody {
     }
 }
 
-structure!(TypeDefinitionDef { name, parameters, result_domain, where_clause, body, implementation ; name_range, implementation_range, range });
+structure!(TypeDefinitionDef { name, export_range, parameters, result_domain, where_clause, body, implementation ; name_range, implementation_range, range });
 #[allow(deprecated)]
 impl StructuralHash for ClassMember {
     fn hash_structure(&self, state: &mut impl Hasher) {
@@ -1227,7 +1227,7 @@ impl StructuralHash for MemberBody {
 }
 
 structure!(MethodDef { name, generic_parameters, params, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, class_side_range, range, name_range });
-structure!(FunctionDef { method, selector_form ; fn_range });
+structure!(FunctionDef { method, selector_form, export_range ; fn_range });
 impl StructuralHash for FunctionSelectorForm {
     fn hash_structure(&self, state: &mut impl Hasher) {
         "FunctionSelectorForm".hash_structure(state);
@@ -1287,7 +1287,7 @@ impl StructuralHash for BindingKind {
     }
 }
 
-structure!(LetBinding { kind, pattern, annotation, value ; range });
+structure!(LetBinding { kind, pattern, annotation, value, export_range ; range });
 #[allow(deprecated)]
 impl StructuralHash for Pattern {
     fn hash_structure(&self, state: &mut impl Hasher) {

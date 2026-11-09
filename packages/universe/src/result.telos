@@ -3,7 +3,7 @@
 //! A `Result` represents either success (`Result::Ok(T)`) or failure (`Result::Error(E)`). It is
 //! the standard mechanism for recoverable error propagation in Telos.
 
-from universe.errors.error import UnwrapError
+from universe.diagnostic.error import UnwrapError
 
 /// Represents the outcome of an operation that may succeed or fail.
 ///

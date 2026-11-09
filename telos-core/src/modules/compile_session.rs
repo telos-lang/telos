@@ -406,7 +406,7 @@ mod tests {
     fn replacement_removes_imports_and_recovers_with_cold_compile_parity() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("fixture.telos");
-        let source_a = "import universe.reflection.selector\nclass FixtureShape { value -> Int = 42 }\n";
+        let source_a = "import universe.selector\nclass FixtureShape { value -> Int = 42 }\n";
         let mut session = ProgramCompilationSession::standalone().unwrap();
 
         write_fixture(&path, source_a);
@@ -450,7 +450,7 @@ mod tests {
             telos_modules::source::canonicalize_path(&path)
         );
 
-        let source_c = "import universe.reflection.selector\nclass FixtureShape { value -> Int = 42 }\n";
+        let source_c = "import universe.selector\nclass FixtureShape { value -> Int = 42 }\n";
         write_fixture(&path, source_c);
         let last = session.compile_fixture(&path, source_c).unwrap();
         let warm_store = &session.semantic_session.last_snapshot().unwrap().store;

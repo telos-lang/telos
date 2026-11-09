@@ -9,12 +9,13 @@ use telos_compiler_artifact::header::{TELOSC_CONTAINER_SCHEMA_V2, TELOSC_MIN_REA
 use telos_compiler_artifact::identity::{PackageIdentityAbi, TeloscPackageIdentity, package_identity_fingerprint};
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionV1};
-use telos_compiler_artifact::module_world_v5::{MODULE_WORLD_SCHEMA_V5, ModuleWorldV5};
+use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::module_world_v6::MODULE_WORLD_SCHEMA_V6;
 use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V8;
-use telos_modules::compiler_artifact::project_package_module_world_v5;
+use telos_modules::compiler_artifact::project_package_module_world_v6;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use telos_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
 use telos_semantic::artifact::projection::ArtifactSemanticProjection;
@@ -146,7 +147,7 @@ fn project_package_sections(
     options: &PackageBuildOptions,
 ) -> Result<PackageProjection, TeloscArtifactError> {
     let stable_module = |module: &telos_modules::ModuleId| to_stable_module_with_context(module, identity_context);
-    let mut module_world = project_package_module_world_v5(
+    let mut module_world_v6 = project_package_module_world_v6(
         &image.modules,
         &image.linked,
         image.external.as_ref(),
@@ -155,12 +156,13 @@ fn project_package_sections(
         limits,
     )
     .map_err(|error| incomplete(error.to_string()))?;
-    module_world.external_projects.extend(identity_inputs.iter().cloned());
-    module_world.external_projects.sort_unstable();
-    module_world.external_projects.dedup();
-    module_world.refresh_portable_topology_fingerprint()?;
-    module_world.validate(limits)?;
-    let module_world_bytes = module_world.encode()?;
+    module_world_v6.module_world.external_projects.extend(identity_inputs.iter().cloned());
+    module_world_v6.module_world.external_projects.sort_unstable();
+    module_world_v6.module_world.external_projects.dedup();
+    module_world_v6.module_world.refresh_portable_topology_fingerprint()?;
+    module_world_v6.validate(limits)?;
+    let module_world_bytes = module_world_v6.encode()?;
+    let module_world = module_world_v6.module_world.clone();
 
     let projection = ArtifactSemanticProjection::new(&image.snapshot, &image.scope, *identity_context);
     let mut types = TypeExportContext::new(&image.snapshot.store, *identity_context);
@@ -374,7 +376,7 @@ fn build_container(
     let mut builder = TeloscContainerBuilder::new(header);
     builder.add_section(
         SectionKind::ModuleWorld,
-        MODULE_WORLD_SCHEMA_V5,
+        MODULE_WORLD_SCHEMA_V6,
         SectionFlags::REQUIRED,
         projection.module_world_bytes,
     );

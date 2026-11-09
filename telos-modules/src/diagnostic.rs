@@ -262,6 +262,15 @@ impl ModuleDiagnostic {
                     message,
                 }
             }
+            InterfaceError::InvalidFunctionExportSelector { name, range } => {
+                let message = format!("module function '{name}' has an invalid export selector");
+                Self {
+                    module,
+                    kind: ModuleDiagnosticKind::InterfaceError(message.clone()),
+                    range,
+                    message,
+                }
+            }
             InterfaceError::ReservedDunder { name, role, range } => Self {
                 module,
                 kind: ModuleDiagnosticKind::InterfaceError(format!("dunder name '{}' is reserved in role {}", name, role)),

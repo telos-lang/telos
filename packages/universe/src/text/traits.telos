@@ -2,7 +2,7 @@
 //!
 //! Defines the [`Text`] trait implemented by [`String`] and [`Substring`].
 
-from universe.scalar.string import (
+from universe.string import (
   StringChars,
   StringByteSequence
 )

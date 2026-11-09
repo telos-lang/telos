@@ -1,7 +1,7 @@
 //! Persistent ordered storage for clauses, goals, and compound arguments.
 //! Nodes are immutable; List conversions copy containers and share their elements.
 
-from universe.collections.pack import PositionalPackView
+from universe.pack import PositionalPackView
 
 /// One immutable link, or the empty tail, in persistent ordered storage.
 data SequenceNode<T> {

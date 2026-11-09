@@ -8414,6 +8414,7 @@ mod package_owned_identity_tests {
             kind: telos_modules::source::ModuleKind::Module,
             declarations: Default::default(),
             exports: Default::default(),
+            function_exports: Default::default(),
             imports: Vec::new(),
             exposed_children: Default::default(),
             metadata: telos_modules::metadata::ModuleMetadata::default(),

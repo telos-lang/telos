@@ -1,6 +1,6 @@
 //! Composable one-pass folds with fresh per-run state and typed projections.
 from .chain import Chain
-from universe.collections.iteration import Iterate
+from universe.iteration import Iterate
 from universe.numbers.capabilities import Add, Zero
 
 /// A fold with private accumulator S, input A, and output B.

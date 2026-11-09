@@ -1,6 +1,6 @@
 //! History.
 
-from universe.collections.list import List
+from universe.collection.list import List
 
 /// Current value and history depths. The value is a shallow reference/value.
 data HistorySnapshot<T>(

@@ -28,7 +28,7 @@ String and does not promise valid UTF-8.
 
 ## Byte streams and paths
 
-The `universe.collections.bytes` module also exports `Path`, `OpenMode`,
+The `universe.collection.bytes` module also exports `Path`, `OpenMode`,
 `BytesReader`, `BytesWriter`, `BufferedReader`, `BufferedWriter`, and the
 associated stream errors. These resource and filesystem APIs are specified in
 [`../io.md`](../io.md); they are not implied by the `Bytes` sequence rules on

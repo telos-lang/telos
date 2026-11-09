@@ -48,7 +48,7 @@ fn canonical_universe_has_only_deferred_module_metadata_errors_and_retains_unord
         .collect::<Vec<_>>();
 
     let module = ModuleId::universe(ModulePath::from_components(
-        ["reflection", "module"]
+        ["module"]
             .into_iter()
             .map(|component| ModuleComponent::from_identifier(component).expect("valid module component"))
             .collect::<Vec<_>>(),

@@ -3,7 +3,7 @@
 //! Defines [`Time`] representing a time of day with nanosecond precision
 //! (hour, minute, second, nanosecond) independent of time zone.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Wall-clock civil time of day with nanosecond precision.
 data Time private(_ hour: Int, _ minute: Int, _ second: Int, _ nanosecond: Int)

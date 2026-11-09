@@ -136,7 +136,7 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
     }
     for (module_name, declaration) in COLLECTION_PUBLIC_EXPORTS {
         let path = ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("collections").unwrap(),
+            ModuleComponent::from_identifier("collection").unwrap(),
             ModuleComponent::from_identifier(module_name).unwrap(),
         ]);
         let module = modules.get(&path).unwrap_or_else(|| panic!("collection module `{module_name}` is missing"));
@@ -297,7 +297,7 @@ fn validate_canonical_relationships(modules: &BTreeMap<ModulePath, CanonicalModu
 
 fn iteration_package_path() -> ModulePath {
     ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").expect("static module component"),
+        ModuleComponent::from_identifier("collection").expect("static module component"),
         ModuleComponent::from_identifier("iteration").expect("static module component"),
     ])
 }

@@ -1,0 +1,330 @@
+from universe.text.builder import StringBuilder
+from universe.diagnostic.argument import ArgumentError
+
+trait Iterate
+  where
+    Self::Cursor |= Iter,
+    <Self::Cursor as Iter>::Item == Self::Item
+{
+  type Item
+  type Cursor
+
+  iter -> Self::Cursor
+  indexed -> IndexedIter<Self::Cursor> = IndexedIter(self.iter)
+
+  each(_ f: (Self::Item) -> Unit) -> Unit {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      f.call(val)
+      step = it.next
+    }
+    return ()
+  }
+
+  each(indexed f: (Int, Self::Item) -> Unit) -> Unit {
+    let mut it = self.iter
+    let mut step = it.next
+    let mut index = 0
+    while step.isSome {
+      let mut val = step.unwrap
+      f.call(index, val)
+      index = index + 1
+      step = it.next
+    }
+    return ()
+  }
+
+  contains(_ x: Self::Item) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if val == x { return true }
+      step = it.next
+    }
+    return false
+  }
+
+  includes(_ x: Self::Item) -> Bool = self.contains(x)
+
+  count -> Int {
+    let mut it = self.iter
+    let mut n = 0
+    let mut step = it.next
+    while step.isSome {
+      n = n + 1
+      step = it.next
+    }
+    return n
+  }
+
+  count(where f: (Self::Item) -> Bool) -> Int {
+    let mut it = self.iter
+    let mut n = 0
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { n = n + 1 }
+      step = it.next
+    }
+    return n
+  }
+
+  find(where f: (Self::Item) -> Bool) -> Option<Self::Item> {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return Some(val) }
+      step = it.next
+    }
+    return None
+  }
+
+  index(where f: (Self::Item) -> Bool) -> Option<Int> {
+    let mut it = self.iter
+    let mut index = 0
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return Some(index) }
+      index = index + 1
+      step = it.next
+    }
+    return None
+  }
+
+  any(where f: (Self::Item) -> Bool) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return true }
+      step = it.next
+    }
+    return false
+  }
+
+  all(where f: (Self::Item) -> Bool) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if not f.call(val) { return false }
+      step = it.next
+    }
+    return true
+  }
+
+  none(where f: (Self::Item) -> Bool) -> Bool {
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      if f.call(val) { return false }
+      step = it.next
+    }
+    return true
+  }
+
+  /// Returns the element at zero-based iterator position `n`.
+  nth(_ n: Int) -> Option<Self::Item> {
+    if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
+      throw ArgumentError("nth: n must be a non-negative integer")
+    }
+    let mut it = self.iter
+    let mut rem = n
+    while rem > 0 {
+      let mut step = it.next
+      if step.isNone { return None }
+      rem = rem - 1
+    }
+    return it.next
+  }
+
+  lastOption -> Option<Self::Item> {
+    let mut it = self.iter
+    let mut step = it.next
+    if step.isNone { return None }
+    let mut lastVal = step.unwrap
+    step = it.next
+    while step.isSome {
+      lastVal = step.unwrap
+      step = it.next
+    }
+    return Some(lastVal)
+  }
+
+  fold<R>(initial initial: R, using f: (R, Self::Item) -> R) -> R {
+    let mut it = self.iter
+    let mut acc = initial
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      acc = f.call(acc, val)
+      step = it.next
+    }
+    return acc
+  }
+
+  reduce(using f: (Self::Item, Self::Item) -> Self::Item) -> Option<Self::Item> {
+    let mut it = self.iter
+    let mut firstStep = it.next
+    if firstStep.isNone { return None }
+    let mut acc = firstStep.unwrap
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      acc = f.call(acc, val)
+      step = it.next
+    }
+    return Some(acc)
+  }
+
+  join -> String = self.join("")
+
+  join(_ sep: String) -> String {
+    let mut it = self.iter
+    let mut step = it.next
+    if step.isNone { return "" }
+    let mut sb = StringBuilder()
+    let mut first = true
+    while step.isSome {
+      let val = step.unwrap
+      if not first {
+        sb.append(sep)
+      }
+      first = false
+      sb.append(val.toString)
+      step = it.next
+    }
+    return sb.toString
+  }
+
+  group(by block: (Self::Item) -> Dynamic) -> Map<Dynamic, Dynamic> {
+    let mut it = self.iter
+    let mut result = Map<Dynamic, Dynamic>()
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      let mut key = block.call(val)
+      result.get(key).match(
+        some: |list| {
+          list.append(val)
+          val
+        },
+        none: || {
+          let mut new_list = List<Dynamic>()
+          result.insert(new_list, for: key)
+          new_list.append(val)
+          val
+        }
+      )
+      step = it.next
+    }
+    return result
+  }
+
+  partition(where predicate: (Self::Item) -> Bool) -> (List<Dynamic>, List<Dynamic>) {
+    let mut accepted = List<Dynamic>()
+    let mut rejected = List<Dynamic>()
+
+    let mut it = self.iter
+    while let Option::Some(val) = it.next {
+      if predicate.call(val) {
+        accepted.append(val)
+      } else {
+        rejected.append(val)
+      }
+    }
+
+    return (accepted, rejected)
+  }
+
+  toSet -> Set<Dynamic> {
+    let mut result = Set<Dynamic>()
+
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      result.add(val)
+      step = it.next
+    }
+
+    return result
+  }
+
+  toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
+    let mut result = Map<Dynamic, Dynamic>()
+
+    let mut it = self.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut entry = step.unwrap
+      let mut key = entry.key
+      if result.includes(key) {
+        return Result::Error(DuplicateKeyError(key))
+      }
+      result.insert(entry.value, for: key)
+      step = it.next
+    }
+    return Result::Ok(result)
+  }
+
+  toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> {
+    let mut it = self.iter
+    let mut result = Map<Dynamic, Dynamic>()
+    let mut step = it.next
+    while step.isSome {
+      let mut entry = step.unwrap
+      let mut key = entry.key
+      let mut val = entry.value
+      result.get(key).match(
+        some: |existingVal| {
+          let mut merged = block.call(existingVal, val)
+          result.insert(merged, for: key)
+        },
+        none: || {
+          result.insert(val, for: key)
+        }
+      )
+      step = it.next
+    }
+    return result
+  }
+
+  toList -> List<Self::Item> = IterSupport.collect(self)
+}
+
+/// Typed helpers for [`Iterate`] defaults. A default method cannot name
+/// `Self::Item` in a local, so the typed result list is built here, where the
+/// iterable is an ordinary type parameter.
+class IterSupport {
+  /// Collects every element of `source` into a list typed by its item.
+
+  Self.collect<I>(_ source: I) -> List< <I as Iterate>::Item>
+    where I |= Iterate
+  {
+    let mut it = source.iter
+    let mut result = List< <I as Iterate>::Item>()
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      result.append(val)
+      step = it.next
+    }
+    return result
+  }
+}
+
+impl<I> Iterate for I
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+  type Cursor = I
+
+  iter -> I = self
+}

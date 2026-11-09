@@ -12,7 +12,7 @@ from universe.time.offset import UtcOffset
 from universe.time.timezone import TimeZone
 from universe.time.timestamp import Timestamp
 from universe.time.duration import Duration
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Civil calendar date and wall-clock time without a time zone.
 data DateTime private(_ date: Date, _ time: Time)

@@ -1,5 +1,5 @@
-from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
-from universe.errors.argument import IndexError
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.diagnostic.argument import IndexError
 
 /// A stable generational handle into a slot map.
 ///

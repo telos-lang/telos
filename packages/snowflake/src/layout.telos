@@ -1,4 +1,4 @@
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// An immutable interpretation of a Snowflake's timestamp, node, and sequence.
 /// Each generator captures one layout; no process-wide mutable bit settings exist.

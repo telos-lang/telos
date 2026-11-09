@@ -15,12 +15,12 @@ from .numerical_errors import NumericalRangeError, NumericalEvaluationError
 from .integer import IntegerMath
 from .reduction import FloatReduction
 
-const pi: Float = 3.141592653589793
-const tau: Float = 6.283185307179586
-const e: Float = 2.718281828459045
-const ln2: Float = 0.6931471805599453
-const ln10: Float = 2.302585092994046
-const sqrt2: Float = 1.4142135623730951
+export const pi: Float = 3.141592653589793
+export const tau: Float = 6.283185307179586
+export const e: Float = 2.718281828459045
+export const ln2: Float = 0.6931471805599453
+export const ln10: Float = 2.302585092994046
+export const sqrt2: Float = 1.4142135623730951
 
 let sqrt = &FloatMathKernel.sqrt(_)
 let cbrt = &FloatMathKernel.cbrt(_)

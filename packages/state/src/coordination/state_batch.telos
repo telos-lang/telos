@@ -1,6 +1,6 @@
 //! State batch.
 
-from universe.collections.list import List
+from universe.collection.list import List
 
 /// One deferred publication and its cleanup action.
 class BatchJob {

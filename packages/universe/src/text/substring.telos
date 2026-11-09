@@ -3,9 +3,9 @@
 //! Defines [`Substring`] for slicing and inspecting UTF-8 strings without copying,
 //! as well as char and byte iterators over substring slices.
 
-from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
-from universe.errors.argument import ArgumentError, IndexError, SliceError
-from universe.scalar.string_index import StringIndex
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.diagnostic.argument import ArgumentError, IndexError, SliceError
+from universe.string_index import StringIndex
 
 /// An immutable, non-allocating contiguous text view over a String.
 class Substring {
@@ -60,10 +60,10 @@ class Substring {
   }
 
   /// Logical start position of the substring.
-  startIndex -> StringIndex = StringIndex(0)
+  startIndex -> StringIndex = StringIndex.from(0)
 
   /// Logical end position of the substring.
-  endIndex -> StringIndex = StringIndex(_end - _start)
+  endIndex -> StringIndex = StringIndex.from(_end - _start)
 
   /// The first Unicode scalar character in the substring, or None if empty.
   first -> Option<Char> {
@@ -92,7 +92,7 @@ class Substring {
       return None
     }
     match _string.decodeCharAt(abs) {
-      Option::Some(ch) => Some(StringIndex(rel + ch.utf8Length))
+      Option::Some(ch) => Some(StringIndex.from(rel + ch.utf8Length))
       _ => None
     }
   }
@@ -111,7 +111,7 @@ class Substring {
     while prev > _start and not _string.isCharBoundary(prev) {
       prev = prev - 1
     }
-    Some(StringIndex(prev - _start))
+    Some(StringIndex.from(prev - _start))
   }
 
   /// Reads the raw byte at relative offset `index`.
@@ -237,7 +237,7 @@ class Substring {
   find(_ pattern: Dynamic) -> Option<StringIndex> {
     let opt = pattern.findIn(self, 0)
     if opt.isSome {
-      return Some(StringIndex(opt.unwrap.rawAt(0)))
+      return Some(StringIndex.from(opt.unwrap.rawAt(0)))
     }
     return None
   }
@@ -254,11 +254,11 @@ class Substring {
       throw ArgumentError("findLast: unsupported pattern type")
     }
     if needle.rawByteCount == 0 {
-      return Some(StringIndex(byteCount))
+      return Some(StringIndex.from(byteCount))
     }
     let optRel = _string.rawRFindSlice(needle, _start, _end)
     if optRel.isSome {
-      return Some(StringIndex(optRel.unwrap))
+      return Some(StringIndex.from(optRel.unwrap))
     }
     return None
   }

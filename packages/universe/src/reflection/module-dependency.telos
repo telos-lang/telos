@@ -3,7 +3,7 @@
 //! [`ModuleDependency`] captures an individual dependency edge between
 //! modules in the loaded dependency graph.
 
-from .module import Module
+from ..module import Module
 
 /// Reflected module dependency edge.
 native class ModuleDependency is Object {

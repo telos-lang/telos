@@ -3,7 +3,7 @@
 //! Defines [`UtcOffset`] representing a fixed signed displacement from UTC with
 //! whole-second precision, bounded to the range -93,599 through +93,599 seconds.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Fixed signed displacement from UTC, represented with whole-second precision.
 ///

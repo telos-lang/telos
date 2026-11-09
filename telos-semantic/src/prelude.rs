@@ -52,7 +52,6 @@ impl PreludeTypeMap {
         // Unit is the source alias `Tuple<>`, not a runtime-support class. Keep
         // its implicit source name visible through this canonical catalog.
         let unit_module = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("scalar").expect("canonical Universe component"),
             ModuleComponent::from_identifier("unit").expect("canonical Universe component"),
         ]));
         assert!(
@@ -73,7 +72,7 @@ impl PreludeTypeMap {
         entries.insert("Timestamp".into(), DeclarationId::new(timestamp_module, "Timestamp".into()));
 
         let duplicate_key_error_module = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("errors").expect("canonical Universe component"),
+            ModuleComponent::from_identifier("diagnostic").expect("canonical Universe component"),
             ModuleComponent::from_identifier("argument").expect("canonical Universe component"),
         ]));
         entries.insert(
@@ -90,14 +89,14 @@ impl PreludeTypeMap {
         );
 
         let interval_module = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("collections").expect("canonical Universe component"),
+            ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
             ModuleComponent::from_identifier("interval").expect("canonical Universe component"),
         ]));
         entries.insert("Bound".into(), DeclarationId::new(interval_module.clone(), "Bound".into()));
         entries.insert("Interval".into(), DeclarationId::new(interval_module, "Interval".into()));
 
         let range_map_module = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("collections").expect("canonical Universe component"),
+            ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
             ModuleComponent::from_identifier("range_map").expect("canonical Universe component"),
         ]));
         entries.insert("RangeMap".into(), DeclarationId::new(range_map_module, "RangeMap".into()));
@@ -150,7 +149,6 @@ impl PreludeTypeMap {
                 "Unit",
                 DeclarationId::new(
                     ModuleId::universe(ModulePath::from_components(vec![
-                        ModuleComponent::from_identifier("scalar").expect("canonical Universe component"),
                         ModuleComponent::from_identifier("unit").expect("canonical Universe component"),
                     ])),
                     "Unit".into(),
@@ -180,7 +178,7 @@ impl PreludeTypeMap {
                 "DuplicateKeyError",
                 DeclarationId::new(
                     ModuleId::universe(ModulePath::from_components(vec![
-                        ModuleComponent::from_identifier("errors").expect("canonical Universe component"),
+                        ModuleComponent::from_identifier("diagnostic").expect("canonical Universe component"),
                         ModuleComponent::from_identifier("argument").expect("canonical Universe component"),
                     ])),
                     "DuplicateKeyError".into(),
@@ -190,7 +188,7 @@ impl PreludeTypeMap {
                 "InvalidIntervalError",
                 DeclarationId::new(
                     ModuleId::universe(ModulePath::from_components(vec![
-                        ModuleComponent::from_identifier("errors").expect("canonical Universe component"),
+                        ModuleComponent::from_identifier("diagnostic").expect("canonical Universe component"),
                         ModuleComponent::from_identifier("argument").expect("canonical Universe component"),
                     ])),
                     "InvalidIntervalError".into(),
@@ -200,7 +198,7 @@ impl PreludeTypeMap {
                 "RangeOverlapError",
                 DeclarationId::new(
                     ModuleId::universe(ModulePath::from_components(vec![
-                        ModuleComponent::from_identifier("errors").expect("canonical Universe component"),
+                        ModuleComponent::from_identifier("diagnostic").expect("canonical Universe component"),
                         ModuleComponent::from_identifier("argument").expect("canonical Universe component"),
                     ])),
                     "RangeOverlapError".into(),
@@ -210,7 +208,7 @@ impl PreludeTypeMap {
                 "Bound",
                 DeclarationId::new(
                     ModuleId::universe(ModulePath::from_components(vec![
-                        ModuleComponent::from_identifier("collections").expect("canonical Universe component"),
+                        ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
                         ModuleComponent::from_identifier("interval").expect("canonical Universe component"),
                     ])),
                     "Bound".into(),
@@ -220,7 +218,7 @@ impl PreludeTypeMap {
                 "Interval",
                 DeclarationId::new(
                     ModuleId::universe(ModulePath::from_components(vec![
-                        ModuleComponent::from_identifier("collections").expect("canonical Universe component"),
+                        ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
                         ModuleComponent::from_identifier("interval").expect("canonical Universe component"),
                     ])),
                     "Interval".into(),
@@ -230,7 +228,7 @@ impl PreludeTypeMap {
                 "RangeMap",
                 DeclarationId::new(
                     ModuleId::universe(ModulePath::from_components(vec![
-                        ModuleComponent::from_identifier("collections").expect("canonical Universe component"),
+                        ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
                         ModuleComponent::from_identifier("range_map").expect("canonical Universe component"),
                     ])),
                     "RangeMap".into(),

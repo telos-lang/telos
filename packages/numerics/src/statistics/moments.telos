@@ -1,6 +1,6 @@
 import universe.math as math
 from universe.math import NumericalRangeError
-from universe.collections.iteration import Iterate
+from universe.iteration import Iterate
 
 const maxApproximateCount: Int = 9007199254740991
 

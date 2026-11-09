@@ -85,15 +85,15 @@ fn bcat_04_load_interface_missing_path_returns_module_not_found() {
     );
 }
 
-/// BCAT-05 — load_interface for universe.errors.unsupported returns an interface with unsupported in exports
+/// BCAT-05 — load_interface for universe.diagnostic.unsupported returns an interface with unsupported in exports
 #[test]
 fn bcat_05_load_interface_selector_exports_selector() {
     let provider = UniverseSourceProvider::new();
-    let id = make_universe_id(&["errors", "unsupported"]);
+    let id = make_universe_id(&["diagnostic", "unsupported"]);
     let iface = provider.load_interface(&id).expect("load unsupported interface");
     assert!(
         iface.exports.contains_key("unsupported"),
-        "unsupported missing from exports of universe.errors.unsupported: {:?}",
+        "unsupported missing from exports of universe.diagnostic.unsupported: {:?}",
         iface.exports.keys().collect::<Vec<_>>()
     );
 }
@@ -130,11 +130,11 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
     let mut root = provider.load_interface(&make_universe_id(&[])).expect("root interface");
     let root_id = root.id.clone();
     let aliases = [
-        ("Int", make_universe_id(&["scalar", "int"])),
-        ("List", make_universe_id(&["collections", "list"])),
+        ("Int", make_universe_id(&["int"])),
+        ("List", make_universe_id(&["collection", "list"])),
         ("Option", make_universe_id(&["option"])),
         ("Result", make_universe_id(&["result"])),
-        ("Ordering", make_universe_id(&["object", "ordering"])),
+        ("Ordering", make_universe_id(&["ordering"])),
     ];
     root.imports.clear();
     root.exports.retain(|name, _| aliases.iter().any(|(alias, _)| name == alias));
@@ -186,12 +186,12 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
 fn bcat_09_non_root_source_declarations_are_not_implicitly_exported() {
     let provider = UniverseSourceProvider::new();
     let iface = provider
-        .load_interface(&make_universe_id(&["collections", "map"]))
+        .load_interface(&make_universe_id(&["collection", "map"]))
         .expect("canonical map interface");
 
     assert!(iface.declarations.contains_key("MapIterator"), "source declaration must remain discoverable");
     assert!(
         !iface.exports.contains_key("MapIterator"),
-        "universe.collections.map::MapIterator is not public without an ordinary source export"
+        "universe.collection.map::MapIterator is not public without an ordinary source export"
     );
 }

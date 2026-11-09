@@ -5,7 +5,7 @@
 
 from universe.time.calendar.date import Date
 from universe.time.calendar.month import Month, Gregorian
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// A year and month combination in the proleptic Gregorian calendar.
 data YearMonth private(_ year: Int, _ month: Month)

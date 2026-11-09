@@ -6,7 +6,7 @@ from .term import Term
 from .goal import Goal
 from .clause import Clause
 from .rule import Rule
-from universe.collections.pack import PositionalPackView
+from universe.pack import PositionalPackView
 
 /// A fresh predicate declaration parameterized by its argument type Pack.
 data Predicate<*Ts> private(

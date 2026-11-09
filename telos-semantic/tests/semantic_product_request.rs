@@ -82,12 +82,12 @@ fn canonical_compiler_image_request_skips_optional_products_and_keeps_required_s
     assert!(!full.snapshot.advisory().modules.is_empty());
     assert!(full.stats.advisory_sources_recomputed > 0);
     for declaration in [
-        universe_declaration(&["object", "class"], "Class"),
-        universe_declaration(&["collections", "interval"], "Bound"),
-        universe_declaration(&["collections", "interval"], "Interval"),
-        universe_declaration(&["collections", "range_map"], "RangeMap"),
-        universe_declaration(&["errors", "argument"], "InvalidIntervalError"),
-        universe_declaration(&["errors", "argument"], "RangeOverlapError"),
+        universe_declaration(&["class"], "Class"),
+        universe_declaration(&["collection", "interval"], "Bound"),
+        universe_declaration(&["collection", "interval"], "Interval"),
+        universe_declaration(&["collection", "range_map"], "RangeMap"),
+        universe_declaration(&["diagnostic", "argument"], "InvalidIntervalError"),
+        universe_declaration(&["diagnostic", "argument"], "RangeOverlapError"),
     ] {
         assert!(
             full.snapshot.declarations.get(&declaration).is_some(),
@@ -240,7 +240,7 @@ fn list_dynamic_size_specialization_preserves_dynamic_boundary_and_type_control(
     let update = session
         .update(request_input_with_source(module.clone(), source, 1))
         .expect("List dynamic/type specialization session update");
-    let list = universe_declaration(&["collections", "list"], "List");
+    let list = universe_declaration(&["collection", "list"], "List");
     let size_arguments = update
         .snapshot
         .callable_analyses

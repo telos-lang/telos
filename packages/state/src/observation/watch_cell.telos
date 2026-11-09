@@ -1,6 +1,6 @@
 //! Watch cell.
 
-from universe.collections.list import List
+from universe.collection.list import List
 from ..versioning.versioned_cell import VersionedCell
 from ..versioning.versioned_value import VersionedValue
 from .change import Change

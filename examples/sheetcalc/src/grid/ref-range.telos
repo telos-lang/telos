@@ -1,6 +1,6 @@
 /// RefRange: a rectangle of cell references. Implements Iterate for for/map/where.
 
-from universe.collections.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 import .num as NumModule
 import .ref as RefModule
 

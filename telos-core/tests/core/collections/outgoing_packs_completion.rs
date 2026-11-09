@@ -285,7 +285,7 @@ Receiver().collect(*source)
     let bounded = on_large_stack(|| {
         eval_source(
             r#"
-from universe.collections.iteration import TakeIter
+from universe.iteration import TakeIter
 
 class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
 let result = Receiver().collect(*TakeIter((0..).iter, 3))
@@ -839,7 +839,7 @@ let result = Pack(**Pack(left: 1), left: probe())
 fn p3_pack_source_views_decompose_one_step_over_shared_roots() {
     on_large_stack(|| {
         let source = r#"
-from universe.collections.pack import PositionalPackView, LabeledPackView
+from universe.pack import PositionalPackView, LabeledPackView
 let empty_positional = match Pack().positionalView {
   PositionalPackView::Empty => true
   _ => false
@@ -932,7 +932,7 @@ let labeled_second_name = match labeled_rest.labeledView {
 fn p3_pack_source_equality_hash_and_rendering_use_visible_lanes() {
     on_large_stack(|| {
         let source = r#"
-from universe.collections.pack import PositionalPackView, LabeledPackView
+from universe.pack import PositionalPackView, LabeledPackView
 let root = Pack(1, 2, right: 3, left: 4)
 let equal_root = Pack(1, 2, right: 3, left: 4)
 let padded = Pack(0, 1, 2, hidden: 99, right: 3, left: 4)

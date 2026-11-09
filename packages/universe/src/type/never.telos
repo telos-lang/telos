@@ -1,0 +1,4 @@
+/// The bottom type.
+/// It is the type of values that never exist.
+
+intrinsic type Never

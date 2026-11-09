@@ -5,9 +5,9 @@
 //! and fingerprint sensitivity. Eligibility is not asserted here: it belongs to
 //! static evaluation, which consumes this contract.
 //!
-//! Module-level `const fn` is not covered end-to-end: interface extraction
-//! still rejects module functions (`ModuleFunctionUnsupported`), so formation
-//! for them is exercised only through the shared syntax-to-signature path.
+//! Module-level `const fn` remains outside this end-to-end declaration-contract
+//! fixture; module functions are accepted by interface extraction, but their
+//! body checking and cross-module execution are separate work.
 
 use crate::semantic::support::Fixture;
 use telos_semantic::diagnostic::DiagnosticCode;

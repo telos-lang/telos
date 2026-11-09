@@ -1,16 +1,12 @@
 //! Introspection and reflection abstractions.
 //!
-//! Provides the reflection architecture for Telos programs:
-//! - Modules and packages ([`Module`], [`Package`], [`ChildModuleTable`])
-//! - Projects and manifests ([`Project`], [`ProjectManifest`])
+//! Provides supporting reflection metadata for Telos programs:
+//! - Package contents and metadata ([`ChildModuleTable`], [`PackageInfo`])
+//! - Project manifests and identities ([`ProjectManifest`], [`ProjectIdentity`])
 //! - Export tables and export descriptors ([`ExportTable`], [`Export`], [`ExportKind`])
-//! - Selectors and invocations ([`Selector`], [`SelectorPattern`], [`Message`])
 //! - Structural typing and product/sum representations ([`Product`], [`Sum`], [`UnorderedShape`])
 //! - Type reflection and typing contexts ([`universe.reflection.typing`])
 
-expose .module
-expose .package_object
-expose .project
 expose .project_manifest
 expose .package_info
 expose .package_author
@@ -25,9 +21,45 @@ expose .module_identity
 expose .package_identity
 expose .project_identity
 expose .uri
-expose .selector
-expose .message
-expose .attribute
 expose .implementation
 expose .typing
 expose .structural
+
+export ProjectManifest from .project_manifest
+export PackageInfo from .package_info
+export PackageAuthor from .package_author
+export PackageRequirement from .package_requirement
+export ResolvedProjectDependency from .resolved_project_dependency
+export ModuleDependency from .module_dependency
+export ExportTable from .export_table
+export Export from .export
+export ExportKind from .export_kind
+export ChildModuleTable from .child_module_table
+export ModuleIdentity from .module_identity
+export PackageIdentity from .package_identity
+export ProjectIdentity from .project_identity
+export Uri from .uri
+export (KindDescriptor, AtomicKind, FunctionKind) from .typing.kind
+export (
+  Product,
+  OrderedProduct,
+  UnorderedProduct,
+  Sum,
+  ProductKind,
+  ProductShape,
+  OrderedTail,
+  PositionalTail,
+  LabeledTail,
+  OrderedShape,
+  Presence,
+  FieldInfo,
+  ProductField,
+  FixedFields,
+  UnorderedTail,
+  UnorderedShape,
+  FieldLookup,
+  UnorderedShapeView,
+  Variant,
+  Variants,
+  VariantNames
+) from .structural

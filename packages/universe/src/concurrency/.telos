@@ -8,3 +8,7 @@
 expose .fiber
 expose .backoff
 expose .completion_source
+
+export Backoff from .backoff
+export CompletionSource from .completion_source
+export (System, Fiber, Future, FutureSubscription) from .fiber

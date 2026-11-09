@@ -47,6 +47,71 @@ fn parse_generic_module_function() {
 }
 
 #[test]
+fn inline_export_modifier_parses_named_module_declarations() {
+    let source = concat!(
+        "export fn add(_ a: Int, _ b: Int) -> Int { a + b }\n",
+        "export class Widget {}\n",
+        "export data Signal()\n",
+        "export trait Printable {}\n",
+        "export type UserId = Int\n",
+        "export let (left, right) = (1, 2)\n",
+        "export const answer = 42\n",
+    );
+    let program = parse_source(source, 0).expect("inline exports parse on named top-level declarations");
+    assert_eq!(program.statements.len(), 7);
+    for statement in &program.statements {
+        let export_range = match statement {
+            Statement::Class(declaration) => declaration.export_range,
+            Statement::Data(declaration) => declaration.export_range,
+            Statement::Trait(declaration) => declaration.export_range,
+            Statement::TypeDefinition(declaration) => declaration.export_range,
+            Statement::Function(declaration) => declaration.export_range,
+            Statement::Let(declaration) => declaration.export_range,
+            other => panic!("unexpected statement: {other:?}"),
+        };
+        let export_range = export_range.expect("inline modifier range is retained");
+        assert_eq!(&source[export_range.start..export_range.end], "export");
+    }
+
+    let const_function = parse_source("export const fn version -> Int { 1 }\n", 0).expect("export composes with function modifiers");
+    let [Statement::Function(function)] = const_function.statements.as_slice() else {
+        panic!("expected exported function, got {:?}", const_function.statements);
+    };
+    assert!(function.method.is_const);
+    assert!(function.export_range.is_some());
+}
+
+#[test]
+fn inline_export_modifier_keeps_legacy_exports_and_reexports_distinct() {
+    let source = concat!(
+        "export Remote from .dependency\n",
+        "export fn local() -> Int { 1 }\n",
+        "class Existing {}\n",
+        "export Existing\n",
+    );
+    let program = parse_source(source, 0).expect("legacy export forms remain valid");
+    assert_eq!(program.preamble.dependencies.len(), 1);
+    assert!(matches!(
+        program.preamble.dependencies.first(),
+        Some(telos_ast::ast::DependencyDecl::ReExport(_))
+    ));
+    assert!(matches!(program.statements.last(), Some(Statement::Export(_))));
+}
+
+#[test]
+fn inline_export_modifier_rejects_duplicate_and_non_declaration_targets() {
+    for source in [
+        "export export class Widget {}\n",
+        "export impl T for U {}\n",
+        "export 42\n",
+        "export foo()\n",
+        "class Widget { export fn hidden() -> Int { 1 } }\n",
+    ] {
+        assert!(parse_source(source, 0).is_err(), "{source:?} must be rejected");
+    }
+}
+
+#[test]
 fn getter_and_zero_argument_method_functions_keep_distinct_selector_forms() {
     let getter = parse_function("fn pi -> Float { 3.14 }\n");
     let method = parse_function("fn pi() -> Float { 3.14 }\n");

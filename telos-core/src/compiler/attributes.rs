@@ -409,6 +409,7 @@ impl AttributeExpander for EnsuresExpander {
                     },
                     annotation: None,
                     value: Some(expr),
+                    export_range: None,
                     range,
                 }));
                 result_stmt = Some(Statement::Expr {
@@ -453,6 +454,7 @@ fn rewrite_old_calls(expr: &mut Expr, old_lets: &mut Vec<Statement>) -> Result<(
                 pattern: Pattern::Name { name: var_name.clone(), range },
                 annotation: None,
                 value: Some(inner),
+                export_range: None,
                 range,
             }));
             *expr = Expr::Var { value: var_name, range };
@@ -493,6 +495,7 @@ fn rewrite_old_calls(expr: &mut Expr, old_lets: &mut Vec<Statement>) -> Result<(
                 pattern: Pattern::Name { name: var_name.clone(), range },
                 annotation: None,
                 value: Some(inner),
+                export_range: None,
                 range,
             }));
 
@@ -597,6 +600,7 @@ fn rewrite_returns(body: &mut Vec<Statement>, ensures_args: &[Expr], method_name
                     },
                     annotation: None,
                     value: Some(value_expr),
+                    export_range: None,
                     range,
                 }));
 
@@ -2731,6 +2735,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                     invocation_authority: telos_ast::ast::InvocationAuthority::CompilerInternal,
                     range,
                 }))),
+                export_range: None,
                 range,
             }),
             Statement::Expr {
@@ -2938,6 +2943,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
         },
         annotation: None,
         value: Some(self_send0("invariantEnter", range)),
+        export_range: None,
         range,
     });
 

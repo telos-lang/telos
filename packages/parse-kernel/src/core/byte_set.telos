@@ -1,4 +1,4 @@
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Immutable membership description for encoded bytes `0..255`.
 ///

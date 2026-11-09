@@ -76,7 +76,6 @@ fn unit_is_not_a_separate_intrinsic_semantic_declaration() {
     let mut store = TypeStore::new();
     let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
     let unit_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("scalar").unwrap(),
         ModuleComponent::from_identifier("unit").unwrap(),
     ]));
     let unit = DeclarationId::new(unit_module, "Unit".into());
@@ -111,7 +110,6 @@ fn runtime_structural_declarations_bind_canonical_platform_owners() {
         assert_eq!(declarations.runtime_form(&mut store, &declaration), Some(expected_runtime_form));
     }
     let unit_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("scalar").unwrap(),
         ModuleComponent::from_identifier("unit").unwrap(),
     ]));
     let unit = DeclarationId::new(unit_module, "Unit".into());
@@ -250,19 +248,19 @@ fn intrinsic_structural_source_facades_bind_existing_authorities_without_nominal
     };
     let facades = [
         (
-            DeclarationId::new(source_module(&["collections", "tuple"]), "TypePack".into()),
+            DeclarationId::new(source_module(&["tuple"]), "TypePack".into()),
             KindId::TYPE_PACK,
         ),
         (
-            DeclarationId::new(source_module(&["collections", "tuple"]), "LabeledTypePack".into()),
+            DeclarationId::new(source_module(&["tuple"]), "LabeledTypePack".into()),
             KindId::LABELED_TYPE_PACK,
         ),
         (
-            DeclarationId::new(source_module(&["collections", "tuple"]), "CompleteTypePack".into()),
+            DeclarationId::new(source_module(&["tuple"]), "CompleteTypePack".into()),
             KindId::COMPLETE_TYPE_PACK,
         ),
         (
-            DeclarationId::new(source_module(&["collections", "record"]), "RecordFields".into()),
+            DeclarationId::new(source_module(&["record"]), "RecordFields".into()),
             KindId::RECORD_ROW,
         ),
     ];
@@ -303,7 +301,7 @@ fn complete_type_pack_kind_resolution_uses_its_canonical_facade_declaration() {
     let mut store = TypeStore::new();
     let declarations = bootstrap_universe_declarations(&mut store, &universe_declaration);
     let tuple_module = ModuleId::universe(telos_modules::identity::ModulePath::from_components(
-        ["collections", "tuple"]
+        ["tuple"]
             .into_iter()
             .map(|part| telos_modules::identity::ModuleComponent::from_identifier(part).unwrap())
             .collect::<Vec<_>>(),

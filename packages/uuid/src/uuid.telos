@@ -1,8 +1,8 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from universe.random import SecureRandom
 from universe.time.timestamp import Timestamp
 from universe.crypto.sha1 import SHA1
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 from .errors import UUIDParseError, UUIDBytesError, UUIDGenerationError
 from .metadata import UUIDVersion, UUIDVariant
 

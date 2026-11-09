@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 fn canonical_complete_pack_source_member(selector: &TypeMemberSelector) -> TypeMemberDeclarationId {
     let module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").expect("canonical Universe module component"),
+        ModuleComponent::from_identifier("collection").expect("canonical Universe module component"),
         ModuleComponent::from_identifier("tuple").expect("canonical Universe module component"),
     ]));
     TypeMemberDeclarationId::new(DeclarationId::new(module, "CompleteTypePack".into()), selector.clone())
@@ -3534,7 +3534,7 @@ mod tests {
 
         let complete_pack_owner = DeclarationId::new(
             telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
-                telos_modules::ModuleComponent::from_identifier("collections").expect("canonical Universe component"),
+                telos_modules::ModuleComponent::from_identifier("collection").expect("canonical Universe component"),
                 telos_modules::ModuleComponent::from_identifier("tuple").expect("canonical Universe component"),
             ])),
             "CompleteTypePack".into(),

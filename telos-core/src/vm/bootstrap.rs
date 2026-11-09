@@ -378,13 +378,13 @@ impl VM {
     /// provider or Rust replacement participates in these identities.
     pub(crate) fn bind_semantic_roots_from_universe_exports(&mut self) -> Result<(), crate::error::VmBootstrapError> {
         let unsupported = self
-            .universe_global(&["errors", "unsupported"], "unsupported")
+            .universe_global(&["diagnostic", "unsupported"], "unsupported")
             .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical unsupported".into()))?;
         let ellipsis = self
-            .universe_global(&["object", "ellipsis"], "ellipsis")
+            .universe_global(&["ellipsis"], "ellipsis")
             .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical ellipsis".into()))?;
         let ordering = self
-            .universe_global(&["object", "ordering"], "Ordering")
+            .universe_global(&["ordering"], "Ordering")
             .and_then(|value| value.as_obj())
             .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export Ordering class".into()))?;
         self.semantic_roots = Some(crate::vm::SemanticRoots {
@@ -1355,7 +1355,7 @@ mod tests {
         assert!(
             roots
                 .unsupported
-                .same_as(&vm.universe_global(&["errors", "unsupported"], "unsupported").unwrap())
+                .same_as(&vm.universe_global(&["diagnostic", "unsupported"], "unsupported").unwrap())
         );
     }
 

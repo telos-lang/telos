@@ -3,7 +3,7 @@
 //! Defines [`Period`] representing date spans expressed in months and days,
 //! preserving calendar boundaries when adding to civil dates.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Calendar-based date interval expressed in whole months and days.
 data Period private(_ months: Int, _ days: Int)

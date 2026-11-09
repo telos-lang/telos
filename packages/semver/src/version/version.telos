@@ -1,4 +1,4 @@
-from universe.errors import ArgumentError
+from universe.diagnostic import ArgumentError
 from ..errors import VersionComponent, VersionParseError
 
 data PrereleaseIdentifier {

@@ -1,4 +1,4 @@
-from universe.collections.iteration import Iterate
+from universe.iteration import Iterate
 
 /// Runtime support descriptions. These describe mathematical membership,
 /// independently of whether a finite-precision sampler can resolve every point.

@@ -3,7 +3,7 @@
 //! Defines [`LineMap`] for fast binary-search lookup of line and column coordinates
 //! ([`SourceLocation`]) from byte offsets or string indices.
 
-from universe.scalar.string_index import StringIndex
+from universe.string_index import StringIndex
 from universe.text.substring import Substring
 
 /// Represents a 1-indexed (line, column) coordinate in source text.

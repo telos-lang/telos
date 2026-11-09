@@ -186,13 +186,13 @@ let result = Receiver().collect(*(1..=3))
 fn intrinsic_tuple_facade_reuses_the_preinstalled_runtime_class() {
     let mut vm = VM::new();
     let module_id = ModuleId::universe(ModulePath::from_components(
-        ["collections", "tuple"]
+        ["tuple"]
             .into_iter()
             .map(|part| ModuleComponent::from_identifier(part).expect("valid module component"))
             .collect::<Vec<_>>(),
     ));
     let module = vm.module_registry.get(&module_id).expect("Tuple source module is materialized").object;
-    let before = vm.universe_global(&["collections", "tuple"], "Tuple").expect("Tuple is bootstrapped");
+    let before = vm.universe_global(&["tuple"], "Tuple").expect("Tuple is bootstrapped");
     let declaration = DeclarationId::new(module_id.clone(), "Tuple".into());
     let mut lowering = ModuleLoweringSemantics::new(module_id);
     lowering.intrinsic_runtime_facades = vec![IntrinsicRuntimeFacadeLoweringSpec {
@@ -213,7 +213,7 @@ fn intrinsic_tuple_facade_reuses_the_preinstalled_runtime_class() {
         telos_core::bytecode::Bytecode::Data(_) | telos_core::bytecode::Bytecode::FinalizeData(_)
     )));
     vm.run_cell(module, closure).expect("facade rebind executes");
-    let after = vm.universe_global(&["collections", "tuple"], "Tuple").expect("Tuple binding remains present");
+    let after = vm.universe_global(&["tuple"], "Tuple").expect("Tuple binding remains present");
     assert_eq!(after, before, "the source facade must reuse the canonical runtime class object");
 }
 
@@ -221,13 +221,13 @@ fn intrinsic_tuple_facade_reuses_the_preinstalled_runtime_class() {
 fn intrinsic_record_facade_reuses_the_preinstalled_runtime_class() {
     let mut vm = VM::new();
     let module_id = ModuleId::universe(ModulePath::from_components(
-        ["collections", "record"]
+        ["record"]
             .into_iter()
             .map(|part| ModuleComponent::from_identifier(part).expect("valid module component"))
             .collect::<Vec<_>>(),
     ));
     let module = vm.module_registry.get(&module_id).expect("Record source module is materialized").object;
-    let before = vm.universe_global(&["collections", "record"], "Record").expect("Record is bootstrapped");
+    let before = vm.universe_global(&["record"], "Record").expect("Record is bootstrapped");
     let declaration = DeclarationId::new(module_id.clone(), "Record".into());
     let mut lowering = ModuleLoweringSemantics::new(module_id);
     lowering.intrinsic_runtime_facades = vec![IntrinsicRuntimeFacadeLoweringSpec {
@@ -247,7 +247,7 @@ fn intrinsic_record_facade_reuses_the_preinstalled_runtime_class() {
     )));
     vm.run_cell(module, closure).expect("Record facade rebind executes");
     let after = vm
-        .universe_global(&["collections", "record"], "Record")
+        .universe_global(&["record"], "Record")
         .expect("Record binding remains present");
     assert_eq!(after, before, "the source facade must reuse the canonical runtime Record class object");
 }
@@ -256,7 +256,7 @@ fn intrinsic_record_facade_reuses_the_preinstalled_runtime_class() {
 fn intrinsic_structural_data_without_facade_semantics_fails_closed() {
     let mut vm = VM::new();
     let module_id = ModuleId::universe(ModulePath::from_components(
-        ["collections", "tuple"]
+        ["tuple"]
             .into_iter()
             .map(|part| ModuleComponent::from_identifier(part).expect("valid module component"))
             .collect::<Vec<_>>(),

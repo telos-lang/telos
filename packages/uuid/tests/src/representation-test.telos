@@ -1,5 +1,5 @@
 from uuid import UUID, UUIDVersion, UUIDVariant
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from testkit import Suite
 
 let suite = Suite("uuid")

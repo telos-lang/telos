@@ -10,3 +10,8 @@ expose .function
 expose .closure
 expose .method
 expose .family
+
+export Function from .function
+export Closure from .closure
+export (Method, BoundMethod) from .method
+export (Family, MethodFamily, BoundMethodFamily) from .family

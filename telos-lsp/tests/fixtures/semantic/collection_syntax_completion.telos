@@ -1,5 +1,5 @@
-from universe.collections.record import Record, RecordFields
-from universe.collections.tuple import CompleteTypePack, Tuple
+from universe.record import Record, RecordFields
+from universe.tuple import CompleteTypePack, Tuple
 
 let mut runtimeValue = 1
 let mut recordValue = { recordField: /*@record_value*/ runtimeValue }

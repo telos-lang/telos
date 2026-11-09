@@ -196,13 +196,13 @@ impl<'a> StructuralClassifier<'a> {
                 };
 
                 if owner.module.project.is_universe() {
-                    if owner.name.as_ref() == "Record" && owner.module == crate::core_surface::identity::universe_module(&["collections", "record"]) {
+                    if owner.name.as_ref() == "Record" && owner.module == crate::core_surface::identity::universe_module(&["record"]) {
                         return StructuralClassification::UnorderedProduct(UnorderedProductForm::Record);
                     }
-                    if owner.name.as_ref() == "Tuple" && owner.module == crate::core_surface::identity::universe_module(&["collections", "tuple"]) {
+                    if owner.name.as_ref() == "Tuple" && owner.module == crate::core_surface::identity::universe_module(&["tuple"]) {
                         return StructuralClassification::OrderedProduct(OrderedProductForm::Tuple);
                     }
-                    if owner.name.as_ref() == "Pack" && owner.module == crate::core_surface::identity::universe_module(&["collections", "pack"]) {
+                    if owner.name.as_ref() == "Pack" && owner.module == crate::core_surface::identity::universe_module(&["pack"]) {
                         return StructuralClassification::OrderedProduct(OrderedProductForm::Pack);
                     }
                 }
@@ -325,7 +325,7 @@ impl<'a> StructuralClassifier<'a> {
                     if let Some((owner, arguments)) = types.applied_nominal_static_parts(ty) {
                         if owner.module.project.is_universe()
                             && owner.name.as_ref() == "Record"
-                            && owner.module == crate::core_surface::identity::universe_module(&["collections", "record"])
+                            && owner.module == crate::core_surface::identity::universe_module(&["record"])
                         {
                             if let Some(crate::types::store::StaticArgument::RecordRow(row_id)) = arguments.first() {
                                 let row = types.record_row(*row_id).clone();

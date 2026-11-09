@@ -254,7 +254,7 @@ mod tests {
     fn migration_mode_accepts_unanchored_required_descriptors() {
         let program = parser::parse("class String { }", 0).program;
         let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(
-            ["scalar", "string"]
+            ["string"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),
@@ -268,7 +268,7 @@ mod tests {
         let parsed = parser::parse("class String {\n  internal native rawByteCount\n}\n", 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
         let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(
-            ["scalar", "string"]
+            ["string"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),
@@ -282,7 +282,7 @@ mod tests {
     fn strict_mode_rejects_required_descriptor_without_source_anchor() {
         let program = parser::parse("class String { }", 0).program;
         let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(
-            ["scalar", "string"]
+            ["string"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),

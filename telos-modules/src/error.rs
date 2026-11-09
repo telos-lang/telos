@@ -203,6 +203,9 @@ pub enum InterfaceError {
     /// declarations are supported by the module linker.
     #[error("module function '{name}' is not supported by interface extraction yet")]
     ModuleFunctionUnsupported { name: String, range: SourceRange },
+
+    #[error("module function '{name}' has an invalid export selector")]
+    InvalidFunctionExportSelector { name: String, range: SourceRange },
 }
 
 /// Errors raised while validating the linked module graph.

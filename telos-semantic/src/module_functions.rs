@@ -6,12 +6,11 @@
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::identity::{CallableId, DispatchSide, ModuleId, module_behavior_declaration};
 use std::collections::{BTreeMap, BTreeSet};
-use telos_ast::ast::{
-    DependencyDecl, ExportItem, FunctionDef, FunctionSelectorForm, ImportDecl, ImportPath, Pattern, Program, Statement, VariantPatternMode,
-};
+use telos_ast::ast::{DependencyDecl, ExportItem, FunctionDef, ImportDecl, ImportPath, Pattern, Program, Statement, VariantPatternMode};
+pub use telos_ast::ast::selector_for_function;
 use telos_common::modifier::ImplementationKind;
 use telos_common::range::SourceRange;
-use telos_common::selector::{Selector, SelectorBase, SelectorSlot};
+use telos_common::selector::{Selector, SelectorBase};
 
 /// One canonical module-function declaration, excluding signature facts.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -95,26 +94,6 @@ pub struct ModuleFunctionCollection {
     pub table: ModuleFunctionTable,
     /// Typed diagnostics for declarations excluded from the table.
     pub diagnostics: Vec<SemanticDiagnostic>,
-}
-
-/// Constructs the exact selector authored by a module function.
-pub fn selector_for_function(function: &FunctionDef) -> Option<Selector> {
-    match function.selector_form {
-        FunctionSelectorForm::Getter => Selector::getter(&function.method.name).ok(),
-        FunctionSelectorForm::Method => {
-            let slots = function
-                .method
-                .params
-                .iter()
-                .filter(|parameter| parameter.rest_mode == telos_ast::ast::RestMode::None)
-                .map(|parameter| match parameter.label.as_deref() {
-                    Some("_") | None => SelectorSlot::Positional,
-                    Some(label) => SelectorSlot::Label(label.to_owned()),
-                })
-                .collect::<Vec<_>>();
-            Selector::method(&function.method.name, slots).ok()
-        }
-    }
 }
 
 /// Constructs the canonical receiverless callable identity for one function.
@@ -343,7 +322,7 @@ fn collect_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<String, Sour
 #[cfg(test)]
 mod tests {
     use super::*;
-    use telos_common::selector::SelectorKind;
+    use telos_common::selector::{SelectorKind, SelectorSlot};
 
     fn test_module() -> ModuleId {
         ModuleId::universe_root()

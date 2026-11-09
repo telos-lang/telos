@@ -381,11 +381,11 @@ fn push_compiler_generated_read_requirement(
     let declaration = match name {
         "Error" => prelude.get("Error").cloned(),
         "ZipLengthMismatchError" => Some(crate::identity::DeclarationId::new(
-            crate::core_surface::identity::universe_module(&["errors", "iteration"]),
+            crate::core_surface::identity::universe_module(&["diagnostic", "iteration"]),
             "ZipLengthMismatchError".into(),
         )),
         "PreconditionError" | "PostconditionError" | "InvariantError" => Some(crate::identity::DeclarationId::new(
-            crate::core_surface::identity::universe_module(&["errors", "contracts"]),
+            crate::core_surface::identity::universe_module(&["diagnostic", "contracts"]),
             name.into(),
         )),
         "Tuple" | "List" | "Record" | "Map" => prelude.get(name).cloned(),
@@ -2266,7 +2266,7 @@ mod native_prelude_tests {
         let index =
             SourceSemanticIndex::from_scope_indices_with_programs(BTreeMap::from([(module.clone(), scope)]), &BTreeMap::from([(module.clone(), source)]));
         let dependency = ModuleId::universe(ModulePath::from_components(
-            ["errors", "error"].map(|name| ModuleComponent::from_identifier(name).unwrap()),
+            ["diagnostic", "error"].map(|name| ModuleComponent::from_identifier(name).unwrap()),
         ));
         (module, index, DeclarationId::new(dependency, "Error".into()), (0..5).into())
     }

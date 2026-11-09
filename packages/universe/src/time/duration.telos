@@ -4,7 +4,7 @@
 //! conversion helpers and arithmetic operators, and [`Measurement`] pairing a
 //! computed result with its execution duration.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Exact elapsed time represented as signed nanoseconds.
 ///

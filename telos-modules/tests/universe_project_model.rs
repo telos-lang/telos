@@ -10,7 +10,7 @@ fn builtin_roots_are_packages_and_nested_nodes_have_stable_virtual_uris() {
     let root = ModuleId::universe(ModulePath::root());
     assert_eq!(universe.load_interface(&root).unwrap().kind, ModuleKind::Package);
 
-    let selector = ModuleId::universe(path(&["reflection", "selector"]));
+    let selector = ModuleId::universe(path(&["selector"]));
     assert!(universe.contains(&selector.path));
     // ROOT-05
     assert_eq!(universe.source_id(&selector).unwrap().to_string(), "telos://universe/reflection/selector");
@@ -28,7 +28,7 @@ fn test_root_01_and_02_and_05_builtin_providers_source_text_embedded() {
     let src = universe.source_text(&root_id).unwrap();
     assert!(src.contains("expose .object"));
 
-    let selector_id = ModuleId::universe(path(&["reflection", "selector"]));
+    let selector_id = ModuleId::universe(path(&["selector"]));
     let sel_src = universe.source_text(&selector_id).unwrap();
     assert!(sel_src.contains("First-class dispatch selector representation"));
 

@@ -1,0 +1,107 @@
+//! Hash set collection of unique elements preserving insertion order.
+//!
+//! [`Set<T>`] maintains a collection of distinct elements with amortized
+//! constant-time membership testing while preserving insertion order.
+
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+
+export Set
+
+/// Hash set collection of unique elements preserving insertion order.
+///
+/// @typeparam T — Element type.
+native class Set<T> is Object {
+
+  native Self.call() -> Set<T>
+  internal native rawSize -> Int
+  internal native rawAdd(_ value: Dynamic) -> Dynamic
+  internal native rawHas(_ value: Dynamic) -> Bool
+  internal native rawRemove(_ value: Dynamic) -> Dynamic
+  internal native rawAt(_ index: Int) -> Dynamic
+  size -> Int = self.rawSize
+
+  /// Renders members in insertion order using each member's string form.
+  toString -> String {
+    let mut s = "Set("
+    let mut i = 0
+    while i < self.rawSize {
+      if i > 0 {
+        s = s + ", "
+      }
+      s = s + self.rawAt(i).toString
+      i = i + 1
+    }
+    return s + ")"
+  }
+
+  add(_ v: T) -> Self {
+    self.rawAdd(v)
+    return self
+  }
+
+  contains(_ v: T) -> Bool = self.rawHas(v)
+  includes(_ v: T) -> Bool = self.contains(v)
+
+  remove(_ v: T) -> Self {
+    self.rawRemove(v)
+    return self
+  }
+
+  /// Returns the member at insertion-order position `i`.
+  at(_ i: Int) -> T = self.rawAt(i)
+
+  iter -> SetIter<T> = SetIter<T>(self)
+
+  /// Compares sets by size and membership, independent of insertion order.
+  ==(_ other: Dynamic) -> Bool {
+    if Set.hasInstance(other) {
+      let mut same = self.size == other.size
+      let mut i = 0
+      while same and i < self.size {
+        same = other.includes(self.rawAt(i))
+        i = i + 1
+      }
+      return same
+    }
+    return false
+  }
+
+  /// Returns the inverse of structural set equality.
+  !=(_ other: Dynamic) -> Bool {
+    return not (self == other)
+  }
+}
+
+class SetIter<T> {
+  mut _source: Set<T>
+  mut _index: Int
+  mut _done: Bool
+
+
+  init Self(_ source: Set<T>) {
+    _source = source
+    _index = 0
+    _done = false
+  }
+
+  next -> Option<T> {
+    if _done { return None }
+    if _index >= _source.size {
+      _done = true
+      return None
+    }
+    let mut value = _source.at(_index)
+    _index = _index + 1
+    Some(value)
+  }
+}
+
+impl<T> CanonicalIter for SetIter<T> {
+  type Item = T
+}
+
+impl<T> CanonicalIterate for Set<T> {
+  type Item = T
+  type Cursor = SetIter<T>
+  iter -> SetIter<T> = SetIter<T>(self)
+}

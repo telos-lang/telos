@@ -1,5 +1,5 @@
 from snowflake import SnowflakeLayout, SnowflakeNode, SnowflakeId, SnowflakeGenerationError
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 from testkit import Suite
 
 let suite = Suite("snowflake")

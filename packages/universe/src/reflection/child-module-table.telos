@@ -1,9 +1,9 @@
 //! Exposed child modules table for a package.
 //!
 //! [`ChildModuleTable`] manages the collection of submodules directly
-//! contained within or exposed by a [`universe.reflection.package_object.Package`].
+//! contained within or exposed by a [`universe.package.Package`].
 
-from .module import Module
+from ..module import Module
 
 /// Table of child submodules contained in a package.
 native class ChildModuleTable is Object {

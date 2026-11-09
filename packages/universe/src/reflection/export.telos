@@ -4,7 +4,7 @@
 //! owning module, classification ([`ExportKind`]), and runtime value.
 
 from .export_kind import ExportKind
-from .module import Module
+from ..module import Module
 
 /// Individual reflected module export descriptor.
 native class Export is Object {

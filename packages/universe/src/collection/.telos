@@ -1,0 +1,42 @@
+//! Public collection types.
+//!
+//! Exposes foundational data structures:
+//! - Sequences: [`List`], [`Array`], [`Vector`], [`Slice`], [`Buffer`], [`Bytes`]
+//! - Sets and Maps: [`Map`], [`Set`], [`OrderedSet`], [`IndexedDict`], [`Bijection`]
+//! - Multisets: [`Bag`], [`MutableBag`]
+//! - Structural values are exposed at the Universe root: [`Tuple`], [`Pack`], [`Record`]
+//! - Ranges and Intervals: [`Range`], [`Interval`], [`RangeMap`]
+
+expose .list
+expose .array
+expose .vector
+expose .slice
+expose .buffer
+expose .map
+expose .set
+expose .mutable_bag
+expose .indexed_dict
+expose .ordered_set
+expose .bag
+expose .bijection
+expose .range
+expose .bytes
+expose .interval
+expose .range_map
+
+export Array from .array
+export (Bag, BagIter) from .bag
+export (Bijection, BijectionIter) from .bijection
+export Buffer from .buffer
+export Bytes from .bytes
+export IndexedDict from .indexed_dict
+export (Bound, LowerBound, UpperBound, Interval, IntervalView, IntervalPieces, IntervalRelation, AllenRelation) from .interval
+export List from .list
+export Map from .map
+export MutableBag from .mutable_bag
+export OrderedSet from .ordered_set
+export Range from .range
+export (RangeMap, RangeMapIter) from .range_map
+export Set from .set
+export Slice from .slice
+export Vector from .vector

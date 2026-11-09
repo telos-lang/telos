@@ -85,6 +85,7 @@ fn static_definition_kind_parameter_retains_type_parameter_id() {
 
     let def = TypeDefinitionDef {
         name: "Identity".into(),
+        export_range: None,
         name_range: RANGE,
         parameters: vec![static_param("T", "Type")],
         where_clause: None,
@@ -124,6 +125,7 @@ fn static_definition_value_parameter_has_no_fake_type_parameter_id() {
 
     let def = TypeDefinitionDef {
         name: "SizeOf".into(),
+        export_range: None,
         name_range: RANGE,
         parameters: vec![static_param("N", "Int")],
         where_clause: None,
@@ -166,6 +168,7 @@ fn static_definition_variadic_value_parameter_has_pack_mode_and_no_fake_type_par
 
     let def = TypeDefinitionDef {
         name: "SumPacks".into(),
+        export_range: None,
         name_range: RANGE,
         parameters: vec![StaticParameterSyntax {
             mode: Some(telos_ast::ast::ExpansionMode::Positional),
@@ -222,6 +225,7 @@ fn static_definition_mixed_parameters_and_nominal_shape_domain() {
 
     let def = TypeDefinitionDef {
         name: "MixedDef".into(),
+        export_range: None,
         name_range: RANGE,
         parameters: vec![
             static_param("N", "Int"),
@@ -286,6 +290,7 @@ fn static_definition_diagnoses_value_parameter_in_where_clause() {
 
     let def = TypeDefinitionDef {
         name: "Constrained".into(),
+        export_range: None,
         name_range: RANGE,
         parameters: vec![static_param("N", "Int"), static_param("T", "Type")],
         where_clause: Some(WhereClauseSyntax {
@@ -344,6 +349,7 @@ fn static_definition_legacy_alias_compatibility_projection() {
     // type MyInt = Int
     let def = TypeDefinitionDef {
         name: "MyInt".into(),
+        export_range: None,
         name_range: RANGE,
         parameters: vec![],
         where_clause: None,

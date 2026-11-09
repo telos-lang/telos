@@ -3,7 +3,7 @@
 //! Defines [`TextCursor`] for scanning, peeking, and consuming characters
 //! and prefixes across strings and substrings with checkpoint/restore support.
 
-from universe.scalar.string_index import StringIndex
+from universe.string_index import StringIndex
 from universe.text.substring import Substring
 
 /// A sequential forward cursor navigating UTF-8 text.
@@ -33,7 +33,7 @@ class TextCursor {
 
   /// Current position as a [`StringIndex`].
   index -> StringIndex {
-    StringIndex(_offset)
+    StringIndex.from(_offset)
   }
 
   /// Returns the unconsumed remaining text as a [`Substring`].

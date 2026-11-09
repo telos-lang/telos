@@ -1,0 +1,36 @@
+class ChainIter<I, J> {
+  mut _first: I
+  mut _second: J
+  mut _phase: Int
+
+
+  init Self(_ first: I, _ second: J)
+    where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
+  {
+    _first = first
+    _second = second
+    _phase = 0
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _phase == 2 { return None }
+    if _phase == 0 {
+      let mut step = _first.next
+      if step.isSome { return step }
+      _phase = 1
+    }
+    if _phase == 1 {
+      let mut step = _second.next
+      if step.isSome { return step }
+      _phase = 2
+      return None
+    }
+    None
+  }
+}
+
+impl<I, J> Iter for ChainIter<I, J>
+  where I |= Iter, J |= Iter, <J as Iter>::Item == <I as Iter>::Item
+{
+  type Item = <I as Iter>::Item
+}

@@ -349,6 +349,7 @@ struct Parser<'source> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParsedModifiers {
+    pub export_range: Option<SourceRange>,
     pub visibility: Visibility,
     pub visibility_range: Option<SourceRange>,
     pub is_final: bool,
@@ -366,6 +367,7 @@ pub struct ParsedModifiers {
 impl Default for ParsedModifiers {
     fn default() -> Self {
         Self {
+            export_range: None,
             visibility: Visibility::Public,
             visibility_range: None,
             is_final: false,
@@ -1426,7 +1428,36 @@ impl<'source> Parser<'source> {
             self.parse_attribute_into(&mut header_attrs)?;
             self.skip_newlines();
         }
-        let modifiers = if self.is_module_function_start()
+        let export_range = self.inline_export_modifier_ahead()?;
+        if export_range.is_none() && matches!(self.peek(), Token::Export) && matches!(self.peek_next(), Token::Impl) {
+            let start = self.cur_start();
+            let end = self.tokens[self.pos + 1].end;
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("export.illegal_target: `impl` declarations cannot be exported inline".to_string()),
+                range: start..end,
+            });
+        }
+        let modifiers = if let Some(range) = export_range {
+            self.advance();
+            let binding_start = matches!(self.peek(), Token::Let)
+                || (matches!(self.peek(), Token::Const) && !self.is_module_function_start());
+            if binding_start {
+                let kind = if matches!(self.peek(), Token::Const) { BindingKind::Const } else { BindingKind::Let };
+                out.push(self.parse_binding(kind, Some(range))?);
+                return self.finish_exported_binding_tail(out);
+            }
+
+            // Other declaration modifiers, such as `const` or `native`, may
+            // follow `export`. Continue through the ordinary declaration path
+            // so its placement and implementation checks remain shared.
+            let mut modifiers = if self.is_module_function_start() || (self.is_modifier_start() && !self.module_expression_starts_here()) {
+                self.parse_declaration_modifiers()?
+            } else {
+                ParsedModifiers::default()
+            };
+            modifiers.export_range = Some(range);
+            modifiers
+        } else if self.is_module_function_start()
             || (self.is_modifier_start() && !self.module_expression_starts_here())
         {
             self.parse_declaration_modifiers()?
@@ -1442,6 +1473,7 @@ impl<'source> Parser<'source> {
             return Ok(());
         }
         if !header_attrs.is_empty()
+            || modifiers.export_range.is_some()
             || modifiers.implementation_range.is_some()
             || modifiers.visibility_range.is_some()
             || modifiers.final_range.is_some()
@@ -1523,7 +1555,7 @@ impl<'source> Parser<'source> {
                         range: range.start..range.end,
                     });
                 }
-                self.parse_trait(header_attrs)?
+                self.parse_trait(header_attrs, modifiers.export_range)?
             } else if matches!(self.peek(), Token::Class) {
                 self.parse_class(header_attrs, modifiers)?
             } else {
@@ -1555,6 +1587,51 @@ impl<'source> Parser<'source> {
                 _ => Err(self.error_here(strs(&["\";\"", "newline"]))),
             }
         }
+    }
+
+    fn finish_exported_binding_tail(&mut self, out: &mut Vec<Statement>) -> ParserResult<()> {
+        loop {
+            if !self.eat(&Token::Semicolon) {
+                break;
+            }
+            if matches!(self.peek(), Token::Newline | Token::Eof) {
+                break;
+            }
+            out.push(self.parse_small_statement()?);
+        }
+        match self.peek() {
+            Token::Newline => {
+                self.advance();
+                Ok(())
+            }
+            Token::Eof => Ok(()),
+            _ => Err(self.error_here(strs(&["\";\"", "newline"]))),
+        }
+    }
+
+    fn inline_export_modifier_ahead(&self) -> ParserResult<Option<SourceRange>> {
+        if !matches!(self.peek(), Token::Export) {
+            return Ok(None);
+        }
+        let mut offset = 0;
+        while matches!(self.peek_at(offset), Token::Export) {
+            offset += 1;
+        }
+        let target = self.peek_at(offset);
+        let is_target = matches!(target, Token::Fn | Token::Class | Token::Data | Token::Trait | Token::Let | Token::Const)
+            || (matches!(target, Token::TypeKw) && !matches!(self.peek_at(offset + 1), Token::Data));
+        if !is_target {
+            return Ok(None);
+        }
+        if offset > 1 {
+            let duplicate = &self.tokens[self.pos + 1];
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("export.duplicate_modifier: duplicate `export` modifier".to_string()),
+                range: duplicate.start..duplicate.end,
+            });
+        }
+        let token = &self.tokens[self.pos];
+        Ok(Some((token.start..token.end).into()))
     }
 
     /// Skips tokens until the next plausible statement boundary.
@@ -1597,8 +1674,8 @@ impl<'source> Parser<'source> {
                 }
             }
             Token::Data => self.parse_data(Vec::new(), ParsedModifiers::default()),
-            Token::Let => self.parse_binding(BindingKind::Let),
-            Token::Const => self.parse_binding(BindingKind::Const),
+            Token::Let => self.parse_binding(BindingKind::Let, None),
+            Token::Const => self.parse_binding(BindingKind::Const, None),
             Token::Return => self.parse_return(),
             Token::For => self.parse_for(),
             Token::Throw => self.parse_throw(),
@@ -1654,7 +1731,8 @@ impl<'source> Parser<'source> {
 
     fn parse_module_function(&mut self, attributes: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
         let declaration_start = modifiers
-            .visibility_range
+            .export_range
+            .or(modifiers.visibility_range)
             .or(modifiers.const_range)
             .or(modifiers.implementation_range)
             .or(modifiers.primitive_range)
@@ -1787,6 +1865,7 @@ impl<'source> Parser<'source> {
             method,
             selector_form,
             fn_range,
+            export_range: modifiers.export_range,
         }))
     }
 
@@ -1804,7 +1883,11 @@ impl<'source> Parser<'source> {
     }
 
     fn parse_type_definition_with_modifiers(&mut self, modifiers: ParsedModifiers) -> ParserResult<Statement> {
-        let start = modifiers.implementation_range.map(|r| r.start).unwrap_or_else(|| self.cur_start());
+        let start = modifiers
+            .export_range
+            .or(modifiers.implementation_range)
+            .map(|r| r.start)
+            .unwrap_or_else(|| self.cur_start());
         self.expect(&Token::TypeKw, &["\"type\""])?;
         let name_start = self.cur_start();
         let name = self.expect_identifier(&["type definition name"])?;
@@ -1839,6 +1922,7 @@ impl<'source> Parser<'source> {
         let range: SourceRange = (start..self.prev_end).into();
         Ok(Statement::TypeDefinition(TypeDefinitionDef {
             name,
+            export_range: modifiers.export_range,
             name_range,
             parameters,
             result_domain,
@@ -3957,8 +4041,8 @@ impl<'source> Parser<'source> {
     ///
     /// Returns an error if the pattern or the initialiser expression is
     /// malformed.
-    fn parse_binding(&mut self, kind: BindingKind) -> ParserResult<Statement> {
-        let start = self.cur_start();
+    fn parse_binding(&mut self, kind: BindingKind, export_range: Option<SourceRange>) -> ParserResult<Statement> {
+        let start = export_range.map(|range| range.start).unwrap_or_else(|| self.cur_start());
         self.advance(); // 'let' or 'var'
         let kind = if kind == BindingKind::Let
             && self.at_contextual_word("mut")
@@ -3980,6 +4064,7 @@ impl<'source> Parser<'source> {
             pattern,
             annotation,
             value,
+            export_range,
             range,
         }))
     }
@@ -5178,7 +5263,8 @@ impl<'source> Parser<'source> {
             self.skip_newlines();
         }
         let start = modifiers
-            .implementation_range
+            .export_range
+            .or(modifiers.implementation_range)
             .or(modifiers.primitive_range)
             .map(|range| range.start)
             .unwrap_or_else(|| self.cur_start());
@@ -5234,6 +5320,7 @@ impl<'source> Parser<'source> {
         header_attrs.extend(body_attrs);
         Ok(Statement::Class(ClassDef {
             name,
+            export_range: modifiers.export_range,
             generic_parameters,
             superclass,
             derivations,
@@ -5399,7 +5486,11 @@ impl<'source> Parser<'source> {
         modifiers: ParsedModifiers,
         kw_start: usize,
     ) -> ParserResult<Statement> {
-        let start = modifiers.implementation_range.map(|r| r.start).unwrap_or(kw_start);
+        let start = modifiers
+            .export_range
+            .or(modifiers.implementation_range)
+            .map(|r| r.start)
+            .unwrap_or(kw_start);
         self.expect(&Token::Data, &["\"data\""])?;
         let name_start = self.cur_start();
         let name = self.expect_identifier(&["identifier"])?;
@@ -5451,6 +5542,7 @@ impl<'source> Parser<'source> {
 
         Ok(Statement::Data(AlgebraicDef {
             name,
+            export_range: modifiers.export_range,
             name_range,
             domain_facade: false,
             implementation: modifiers.implementation,
@@ -5619,7 +5711,7 @@ impl<'source> Parser<'source> {
     /// Parses a first-class trait declaration. Trait members use the shared
     /// behavior grammar, with declaration-only index bodies enabled by the
     /// common `MemberBody` representation.
-    fn parse_trait(&mut self, mut header_attrs: Vec<Attribute>) -> ParserResult<Statement> {
+    fn parse_trait(&mut self, mut header_attrs: Vec<Attribute>, export_range: Option<SourceRange>) -> ParserResult<Statement> {
         while matches!(self.peek(), Token::At) {
             self.parse_attribute_into(&mut header_attrs)?;
             self.skip_newlines();
@@ -5633,7 +5725,7 @@ impl<'source> Parser<'source> {
                 range: attribute.range.start..attribute.range.end,
             });
         }
-        let start = self.cur_start();
+        let start = export_range.map(|range| range.start).unwrap_or_else(|| self.cur_start());
         self.expect(&Token::Trait, &["\"trait\""])?;
         let name_start = self.cur_start();
         let name = self.expect_identifier(&["identifier"])?;
@@ -5705,6 +5797,7 @@ impl<'source> Parser<'source> {
         let range = (start..self.prev_end).into();
         Ok(Statement::Trait(TraitDef {
             name,
+            export_range,
             name_range,
             generic_parameters,
             supertraits,
@@ -8534,7 +8627,7 @@ impl<'source> Parser<'source> {
                     } else if is_impl {
                         self.parse_impl(header_attrs)?
                     } else if is_trait {
-                        self.parse_trait(header_attrs)?
+                        self.parse_trait(header_attrs, None)?
                     } else {
                         self.parse_class(header_attrs, ParsedModifiers::default())?
                     };

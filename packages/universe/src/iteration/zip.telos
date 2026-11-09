@@ -1,0 +1,39 @@
+from universe.diagnostic.iteration import ZipLengthMismatchError
+
+class StrictZipIter<I, J> {
+  mut _left: I
+  mut _right: J
+  mut _done: Bool
+
+
+  init Self(_ left: I, _ right: J)
+    where I |= Iter, J |= Iter
+  {
+    _left = left
+    _right = right
+    _done = false
+  }
+
+  next -> Option<(<I as Iter>::Item, <J as Iter>::Item)> {
+    if _done { return None }
+    let mut leftStep = _left.next
+    let mut rightStep = _right.next
+    if leftStep.isSome and rightStep.isSome {
+      let mut leftVal = leftStep.unwrap
+      let mut rightVal = rightStep.unwrap
+      return Some((leftVal, rightVal))
+    }
+    if leftStep.isNone and rightStep.isNone {
+      _done = true
+      return None
+    }
+    _done = true
+    throw ZipLengthMismatchError("strict zip lanes ended at different times")
+  }
+}
+
+impl<I, J> Iter for StrictZipIter<I, J>
+  where I |= Iter, J |= Iter
+{
+  type Item = (<I as Iter>::Item, <J as Iter>::Item)
+}

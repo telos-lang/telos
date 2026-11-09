@@ -63,7 +63,7 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
     let package_id = universe.load_root(root.join("Archon.toml")).expect("Snowflake project loads");
     let tests_id = universe.load_root(root.join("tests")).expect("conformance project loads");
     let bytes_id = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").unwrap(),
+        ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("bytes").unwrap(),
     ]));
     let filesystem = FilesystemSourceProvider::new();

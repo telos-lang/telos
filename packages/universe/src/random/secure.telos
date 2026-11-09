@@ -3,7 +3,7 @@
 //! Provides [`SecureRandom`] backed by the host operating system's CSPRNG,
 //! along with [`EntropyError`] raised when the host system fails to yield entropy.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Failure to acquire cryptographically suitable entropy from the host operating system.
 class EntropyError is Error {}

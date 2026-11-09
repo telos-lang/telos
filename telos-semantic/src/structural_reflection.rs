@@ -725,7 +725,7 @@ impl<'a> StructuralReflectionProjector<'a> {
         let StaticValueData::Type(key_ty) = *self.values.get(key_ty_ref)? else {
             return Ok(false);
         };
-        let field_key_decl = DeclarationId::new(crate::core_surface::identity::universe_module(&["collections", "record"]), "FieldKey".into());
+        let field_key_decl = DeclarationId::new(crate::core_surface::identity::universe_module(&["record"]), "FieldKey".into());
         let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
         let str_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::String);
         let sym_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Symbol);
@@ -1167,7 +1167,7 @@ impl<'a> StructuralReflectionProjector<'a> {
                     .types
                     .exact_case_type(variant_id, enum_ty)
                     .map_err(|_| StructuralReflectionError::TypeFormation("exact case type error".into()))?;
-                let field_key_decl = DeclarationId::new(crate::core_surface::identity::universe_module(&["collections", "record"]), "FieldKey".into());
+                let field_key_decl = DeclarationId::new(crate::core_surface::identity::universe_module(&["record"]), "FieldKey".into());
                 let field_key_ty = self
                     .declarations
                     .form(&field_key_decl)

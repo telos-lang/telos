@@ -1,0 +1,88 @@
+from universe.diagnostic.argument import ArgumentError
+
+class SkipIter<I> {
+  mut _upstream: I
+  mut _remaining: Int
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ n)
+    where I |= Iter
+  {
+    if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
+      throw ArgumentError("skip: n must be a non-negative integer")
+    }
+    _upstream = upstream
+    _remaining = n
+    _done = false
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _done { return None }
+    while _remaining > 0 {
+      let mut step = _upstream.next
+      if step.isNone {
+        _done = true
+        return None
+      }
+      _remaining = _remaining - 1
+    }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    step
+  }
+}
+
+impl<I> Iter for SkipIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}
+
+class SkipWhileIter<I> {
+  mut _upstream: I
+  mut _predicate
+  mut _stillSkipping: Bool
+  mut _done: Bool
+
+
+  init Self(_ upstream: I, _ predicate: (<I as Iter>::Item) -> Bool)
+    where I |= Iter
+  {
+    _upstream = upstream
+    _predicate = predicate
+    _stillSkipping = true
+    _done = false
+  }
+
+  next -> Option<<I as Iter>::Item> {
+    if _done { return None }
+    while _stillSkipping {
+      let mut step = _upstream.next
+      if step.isNone {
+        _done = true
+        return None
+      }
+      let mut val = step.unwrap
+      if not _predicate.call(val) {
+        _stillSkipping = false
+        return step
+      }
+    }
+    let mut step = _upstream.next
+    if step.isNone {
+      _done = true
+      return None
+    }
+    step
+  }
+}
+
+impl<I> Iter for SkipWhileIter<I>
+  where I |= Iter
+{
+  type Item = <I as Iter>::Item
+}

@@ -9,7 +9,7 @@ from universe.time.calendar.period import Period
 from universe.time.calendar.weekday import Weekday
 from universe.time.timezone import TimeZone
 from universe.time.timestamp import Timestamp
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Strategy for resolving month-end day overflow when advancing dates.
 data DateOverflow {

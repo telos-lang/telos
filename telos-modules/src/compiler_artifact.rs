@@ -13,10 +13,12 @@ use telos_ast::ast::{
 };
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_common::range::SourceRange;
+use telos_common::selector::{Selector, SelectorBase};
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::module_world::*;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::module_world_v6::{FunctionExportV1, ModuleWorldV6};
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
@@ -727,6 +729,60 @@ pub fn project_package_module_world_v5(
     availability: &AvailabilityContract,
     limits: &ValidationLimits,
 ) -> Result<ModuleWorldV5, ArtifactError> {
+    project_package_module_world_base(world, executable, external, stable_module_ref, availability, limits, false)
+}
+
+/// Projects package module authority to schema 6, including exact inline
+/// module-function selector routes.
+pub fn project_package_module_world_v6(
+    world: &CanonicalExternalModuleWorld,
+    executable: &ExecutableLinkedProgram,
+    external: &dyn crate::ExternalModuleAuthority,
+    stable_module_ref: &dyn Fn(&ModuleId) -> StableModuleRef,
+    availability: &AvailabilityContract,
+    limits: &ValidationLimits,
+) -> Result<ModuleWorldV6, ArtifactError> {
+    let mut module_world = project_package_module_world_base(world, executable, external, stable_module_ref, availability, limits, true)?;
+    let function_exports = project_inline_function_exports(world)?;
+    module_world.refresh_portable_topology_fingerprint()?;
+    let projected = ModuleWorldV6 {
+        module_world,
+        function_exports,
+    };
+    projected.validate(limits)?;
+    Ok(projected)
+}
+
+fn project_inline_function_exports(world: &CanonicalExternalModuleWorld) -> Result<Vec<FunctionExportV1>, ArtifactError> {
+    let mut function_exports = Vec::new();
+    for (index, module) in world.linked().modules.keys().enumerate() {
+        let interface = world.interfaces().get(module).ok_or_else(|| invalid("missing canonical interface"))?;
+        let module_id = ArtifactModuleId(u32::try_from(index).map_err(|_| invalid("module index exceeds u32"))?);
+        for (name, export) in &interface.function_exports {
+            if name != &export.exported_name || !matches!(export.selector.base, SelectorBase::Named(ref base) if base == name) {
+                return Err(invalid("function export key, public name, and selector base differ"));
+            }
+            function_exports.push(FunctionExportV1 {
+                module: module_id,
+                name: name.clone(),
+                selector: export.selector.encode(),
+                span: span(export.range),
+            });
+        }
+    }
+    function_exports.sort_by(|left, right| (left.module.0, left.name.as_str()).cmp(&(right.module.0, right.name.as_str())));
+    Ok(function_exports)
+}
+
+fn project_package_module_world_base(
+    world: &CanonicalExternalModuleWorld,
+    executable: &ExecutableLinkedProgram,
+    external: &dyn crate::ExternalModuleAuthority,
+    stable_module_ref: &dyn Fn(&ModuleId) -> StableModuleRef,
+    availability: &AvailabilityContract,
+    limits: &ValidationLimits,
+    allow_function_exports: bool,
+) -> Result<ModuleWorldV5, ArtifactError> {
     use telos_compiler_artifact::module_world_v5 as v5;
 
     let linked = world.linked();
@@ -741,6 +797,9 @@ pub fn project_package_module_world_v5(
     }
     if linked.modules.len() > limits.max_modules {
         return Err(invalid("too many canonical modules"));
+    }
+    if !allow_function_exports && world.interfaces().values().any(|interface| !interface.function_exports.is_empty()) {
+        return Err(invalid("inline function exports require module-world schema 6"));
     }
 
     let local_ids = linked
@@ -1967,8 +2026,74 @@ pub fn load_module_world_with_allocation_budget(
         return Err(invalid("portable module topology fingerprint mismatch"));
     }
     let projects = allocations.arc(ProjectUniverse::new()).map_err(allocation_error)?;
-    let world = load_module_world_inner(wire, limits, &mut allocations, projects)?;
+    let world = load_module_world_inner(wire, limits, &mut allocations, projects, None)?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
+    Ok(world)
+}
+
+/// Loads schema-6 module authority while retaining exact function export routes.
+pub fn load_module_world_v6(
+    wire: &ModuleWorldV6,
+    limits: &ValidationLimits,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let mut allocations = AllocationBudget::new(budget_limit);
+    load_module_world_v6_with_project_catalog_and_allocation_budget(wire, limits, &mut allocations, Arc::new(ProjectUniverse::new()))
+}
+
+/// Loads schema-6 authority using the caller's cumulative transaction and project catalog.
+pub fn load_module_world_v6_with_project_catalog_and_allocation_budget(
+    wire: &ModuleWorldV6,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+    projects: Arc<ProjectUniverse>,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    wire.validate(limits)?;
+    let wire_read = ModuleWorldRead::V5(&wire.module_world);
+    let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let mut allocations = transaction.child(section_limit);
+    if wire_read.portable_topology_fingerprint()? != wire_read.topology_fingerprint() {
+        return Err(invalid("portable module topology fingerprint mismatch"));
+    }
+    let world = load_module_world_inner(wire_read, limits, &mut allocations, projects, Some(&wire.function_exports))?;
+    transaction.commit_child(allocations).map_err(ArtifactError::Allocation)?;
+    Ok(world)
+}
+
+/// Loads schema-6 package authority against previously admitted prefix modules.
+pub fn load_module_world_v6_with_prefix_authority(
+    wire: &ModuleWorldV6,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+    projects: Arc<ProjectUniverse>,
+    prefix: &dyn ExternalModuleAuthority,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    wire.validate(limits)?;
+    let wire_read = ModuleWorldRead::V5(&wire.module_world);
+    let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let mut allocations = transaction.child(section_limit);
+    if wire_read.portable_topology_fingerprint()? != wire_read.topology_fingerprint() {
+        return Err(invalid("portable module topology fingerprint mismatch"));
+    }
+    let mut external_ids = allocations.vector::<ModuleId>(wire_read.external_module_count()).map_err(allocation_error)?;
+    for index in 0..wire_read.external_module_count() {
+        let external = wire_read.external_module(index).ok_or_else(|| invalid("external module table changed during loading"))?;
+        let id = resolve_external_module(external, &projects, limits, &mut allocations)?;
+        if !prefix.contains(&id) {
+            return Err(invalid(format!("external module {id} is absent from admitted prefix authority")));
+        }
+        external_ids.push(id);
+    }
+    let world = load_module_world_inner_with_prefix(
+        wire_read,
+        limits,
+        &mut allocations,
+        projects,
+        &external_ids,
+        Some(prefix),
+        Some(&wire.function_exports),
+    )?;
+    transaction.commit_child(allocations).map_err(ArtifactError::Allocation)?;
     Ok(world)
 }
 
@@ -1985,7 +2110,7 @@ pub fn load_module_world_v4_with_allocation_budget(
         return Err(invalid("portable module topology fingerprint mismatch"));
     }
     let projects = allocations.arc(ProjectUniverse::new()).map_err(allocation_error)?;
-    let world = load_module_world_inner(wire, limits, &mut allocations, projects)?;
+    let world = load_module_world_inner(wire, limits, &mut allocations, projects, None)?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
     Ok(world)
 }
@@ -2005,7 +2130,7 @@ pub fn load_module_world_with_project_catalog_and_allocation_budget(
     if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
         return Err(invalid("portable module topology fingerprint mismatch"));
     }
-    let world = load_module_world_inner(wire, limits, &mut allocations, projects)?;
+    let world = load_module_world_inner(wire, limits, &mut allocations, projects, None)?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
     Ok(world)
 }
@@ -2043,7 +2168,7 @@ pub fn load_module_world_with_prefix_authority(
         }
         external_ids.push(id);
     }
-    let world = load_module_world_inner_with_prefix(wire, limits, &mut allocations, projects, &external_ids, Some(prefix))?;
+    let world = load_module_world_inner_with_prefix(wire, limits, &mut allocations, projects, &external_ids, Some(prefix), None)?;
     transaction.commit_child(allocations).map_err(allocation_error)?;
     Ok(world)
 }
@@ -2090,8 +2215,9 @@ fn load_module_world_inner(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
     universe: Arc<ProjectUniverse>,
+    function_exports: Option<&[FunctionExportV1]>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    load_module_world_inner_with_prefix(wire, limits, allocations, universe, &[], None)
+    load_module_world_inner_with_prefix(wire, limits, allocations, universe, &[], None, function_exports)
 }
 
 /// Shared loader body. Indices below `wire.modules.len()` name local rows;
@@ -2103,6 +2229,7 @@ fn load_module_world_inner_with_prefix(
     universe: Arc<ProjectUniverse>,
     external_ids: &[ModuleId],
     prefix: Option<&dyn ExternalModuleAuthority>,
+    function_exports: Option<&[FunctionExportV1]>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
     // Validate external projects
     let external_projects = wire.external_projects();
@@ -2249,6 +2376,37 @@ fn load_module_world_inner_with_prefix(
         }
         let exports = ModuleAuthorityMap::from_budgeted_sorted_entries(export_entries, allocations).map_err(authority_error)?;
 
+        let mut function_export_entries = allocations
+            .vector::<(String, crate::interface::FunctionExportSurface)>(
+                function_exports.map_or(0, |rows| rows.iter().filter(|row| row.module.0 as usize == index).count()),
+            )
+            .map_err(allocation_error)?;
+        if let Some(rows) = function_exports {
+            let mut previous_name: Option<&str> = None;
+            for value in rows.iter().filter(|row| row.module.0 as usize == index) {
+                if previous_name.is_some_and(|previous| previous >= value.name.as_str()) || exports.contains_key(&value.name) {
+                    return Err(invalid("function export rows are duplicated or overlap a binding export"));
+                }
+                previous_name = Some(&value.name);
+                let selector = Selector::try_decode_exact(&value.selector).map_err(|_| invalid("invalid exact function export selector"))?;
+                if selector.encode() != value.selector
+                    || !matches!(selector.kind, telos_common::selector::SelectorKind::Getter | telos_common::selector::SelectorKind::Method)
+                    || !matches!(&selector.base, telos_common::selector::SelectorBase::Named(base) if base == value.name.as_str())
+                {
+                    return Err(invalid("function export selector does not match its public name"));
+                }
+                function_export_entries.push((
+                    allocations.string(&value.name).map_err(allocation_error)?,
+                    crate::interface::FunctionExportSurface {
+                        exported_name: allocations.string(&value.name).map_err(allocation_error)?,
+                        selector,
+                        range: range(&value.span)?,
+                    },
+                ));
+            }
+        }
+        let function_exports = ModuleAuthorityMap::from_budgeted_sorted_entries(function_export_entries, allocations).map_err(authority_error)?;
+
         let mut imports = allocations.vector::<ImportSurface>(payload.imports().len()).map_err(allocation_error)?;
         for import in payload.imports() {
             imports.push(import_in(import, allocations)?);
@@ -2286,6 +2444,7 @@ fn load_module_world_inner_with_prefix(
             kind,
             declarations,
             exports,
+            function_exports,
             imports,
             exposed_children: exposed_children.clone(),
             metadata: unlinked_metadata,
@@ -2733,10 +2892,20 @@ fn validate_target(
 
 impl CanonicalExternalModuleWorld {
     pub fn encode_artifact(&self, limits: &ValidationLimits) -> Result<Vec<u8>, ArtifactError> {
-        project_module_world(self, limits)?.encode()
+        let module_world = ModuleWorldV5::from(project_module_world(self, limits)?);
+        let function_exports = project_inline_function_exports(self)?;
+        let projected = ModuleWorldV6 {
+            module_world,
+            function_exports,
+        };
+        projected.validate(limits)?;
+        projected.encode()
     }
     pub fn decode_artifact(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
-        load_module_world(&ModuleWorldV5::from(ModuleWorldV2::decode(bytes, limits)?), limits)
+        let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
+        let mut allocations = AllocationBudget::new(budget_limit);
+        let projected = ModuleWorldV6::decode_any_with_allocation_budget(bytes, limits, &mut allocations)?;
+        load_module_world_v6(&projected, limits)
     }
 }
 

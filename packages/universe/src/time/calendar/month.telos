@@ -4,7 +4,7 @@
 //! [`Gregorian`] utility class implementing proleptic Gregorian calendar
 //! date conversions and leap year rules.
 
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Proleptic Gregorian calendar arithmetic and day-count conversions.
 ///

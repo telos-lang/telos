@@ -50,7 +50,7 @@ fn test_list_spread_traceback_includes_spread_site() {
     let file_path = std::env::temp_dir().join(format!("traceback_list_spread_{}.telos", std::process::id()));
     fs::write(
         &file_path,
-        "from universe.collections.iteration import Iter, Iterate\n\nclass BrokenIter {\n  init Self() {}\n  next -> Option<Int> { throw Error(\"iterator value boom\") }\n}\nimpl Iter for BrokenIter { type Item = Int }\n\nclass Broken {\n  init Self() {}\n  iter -> BrokenIter { BrokenIter() }\n}\nimpl Iterate for Broken {\n  type Item = Int\n  type Cursor = BrokenIter\n}\n\n[*Broken()]\n",
+        "from universe.iteration import Iter, Iterate\n\nclass BrokenIter {\n  init Self() {}\n  next -> Option<Int> { throw Error(\"iterator value boom\") }\n}\nimpl Iter for BrokenIter { type Item = Int }\n\nclass Broken {\n  init Self() {}\n  iter -> BrokenIter { BrokenIter() }\n}\nimpl Iterate for Broken {\n  type Item = Int\n  type Cursor = BrokenIter\n}\n\n[*Broken()]\n",
     )
     .unwrap();
 

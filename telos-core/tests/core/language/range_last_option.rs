@@ -26,7 +26,7 @@ fn run_project(source: &str) -> (telos_core::vm::VM, telos_core::heap::ObjRef) {
 #[test]
 fn range_last_stays_scalar_while_generic_iterable_last_option_is_optional() {
     let source = r#"
-from universe.collections.iteration import Iterate
+from universe.iteration import Iterate
 
 class LastOptionProbe {
   Self.observeLast<I>(_ values: I) -> Option<<I as Iterate>::Item>

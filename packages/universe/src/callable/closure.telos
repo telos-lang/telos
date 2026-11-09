@@ -27,3 +27,5 @@ native primitive class Closure is Function {
   /// @param cleanup — Zero-argument callable executed after completion or unwind.
   native ensure(_ cleanup: Dynamic) -> Dynamic
 }
+
+export Closure

@@ -1516,7 +1516,7 @@ fn bundle_drops_signature_targets_it_cannot_resolve() {
     section.references.push(api_reference(
         external.clone(),
         "Error",
-        "universe.errors.Error",
+        "universe.diagnostic.Error",
         PortableApiReferenceKindV1::Declaration,
     ));
     section.references.sort_by(|left, right| left.target.cmp(&right.target));

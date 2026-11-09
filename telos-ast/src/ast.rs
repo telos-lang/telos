@@ -89,7 +89,7 @@ impl Statement {
             Self::Trait(trait_def) => trait_def.range,
             Self::Impl(impl_def) => impl_def.range,
             Self::TypeDefinition(definition) | Self::TypeAlias(definition) => definition.range,
-            Self::Function(function) => function.fn_range,
+            Self::Function(function) => function.method.range,
             Self::Let(binding) => binding.range,
             Self::Return(statement) => statement.range,
             Self::Expr { range, .. } | Self::Break { range } | Self::Continue { range } | Self::Throw { range, .. } => *range,
@@ -256,6 +256,8 @@ pub enum MetadataLiteral {
 #[derive(Debug, Clone)]
 pub struct ClassDef {
     pub name: String,
+    /// Source range of an inline top-level `export` modifier, if present.
+    pub export_range: Option<SourceRange>,
     /// Generic parameter binders for this class (Spec 04).
     pub generic_parameters: Vec<GenericParameterSyntax>,
     /// The explicit superclass template named by an `is` clause, if any (Spec 04).
@@ -487,6 +489,8 @@ impl AlgebraicCaseSyntax {
 #[derive(Debug, Clone)]
 pub struct AlgebraicDef {
     pub name: String,
+    /// Source range of an inline top-level `export` modifier, if present.
+    pub export_range: Option<SourceRange>,
     pub name_range: SourceRange,
     /// Whether this is a bodiless `intrinsic type data` pack or row domain facade awaiting deletion by the classifier plan.
     pub domain_facade: bool,
@@ -871,6 +875,8 @@ pub struct ImplDef {
 #[derive(Debug, Clone)]
 pub struct TraitDef {
     pub name: String,
+    /// Source range of an inline top-level `export` modifier, if present.
+    pub export_range: Option<SourceRange>,
     pub name_range: SourceRange,
     pub generic_parameters: Vec<GenericParameterSyntax>,
     pub supertraits: Vec<TraitRequirementSyntax>,
@@ -1734,6 +1740,8 @@ impl StaticDefinitionBody {
 #[derive(Debug, Clone)]
 pub struct TypeDefinitionDef {
     pub name: String,
+    /// Source range of an inline top-level `export` modifier, if present.
+    pub export_range: Option<SourceRange>,
     pub name_range: SourceRange,
     pub parameters: Vec<StaticParameterSyntax>,
     pub result_domain: Option<ClassifierSyntax>,
@@ -2262,6 +2270,32 @@ pub struct FunctionDef {
     pub method: MethodDef,
     pub selector_form: FunctionSelectorForm,
     pub fn_range: SourceRange,
+    /// Source range of an inline top-level `export` modifier, if present.
+    pub export_range: Option<SourceRange>,
+}
+
+/// Constructs the exact selector authored by a module function.
+///
+/// This helper is shared by semantic collection and module-interface export
+/// extraction so both layers preserve the same getter/method and parameter-label
+/// identity.
+pub fn selector_for_function(function: &FunctionDef) -> Option<Selector> {
+    match function.selector_form {
+        FunctionSelectorForm::Getter => Selector::getter(&function.method.name).ok(),
+        FunctionSelectorForm::Method => {
+            let slots = function
+                .method
+                .params
+                .iter()
+                .filter(|parameter| parameter.rest_mode == RestMode::None)
+                .map(|parameter| match parameter.label.as_deref() {
+                    Some("_") | None => SelectorSlot::Positional,
+                    Some(label) => SelectorSlot::Label(label.to_owned()),
+                })
+                .collect::<Vec<_>>();
+            Selector::method(&function.method.name, slots).ok()
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -2538,6 +2572,8 @@ pub struct LetBinding {
     pub annotation: Option<TypeAnnotation>,
     /// The initializer expression, or `None` if the binding has no `= expr`.
     pub value: Option<Expr>,
+    /// Source range of an inline top-level `export` modifier, if present.
+    pub export_range: Option<SourceRange>,
     /// The source span covering the whole binding statement.
     pub range: SourceRange,
 }

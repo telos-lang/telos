@@ -1529,6 +1529,7 @@ mod tests {
                             value: "input".into(),
                             range: SourceRange { start: 12, end: 17 },
                         }),
+                        export_range: None,
                         range: SourceRange { start: 0, end: 14 },
                     }),
                     telos_ast::ast::Statement::Expr {

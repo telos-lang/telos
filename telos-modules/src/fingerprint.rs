@@ -250,6 +250,19 @@ pub fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_rang
         }
     }
 
+    if !interface.function_exports.is_empty() {
+        "module-function-exports".hash(hasher);
+        interface.function_exports.len().hash(hasher);
+        for (name, export) in &interface.function_exports {
+            name.hash(hasher);
+            export.exported_name.hash(hasher);
+            export.selector.hash(hasher);
+            if include_ranges {
+                hash_range(export.range, hasher);
+            }
+        }
+    }
+
     interface.exposed_children.len().hash(hasher);
     for child in &interface.exposed_children {
         child.hash(hasher);

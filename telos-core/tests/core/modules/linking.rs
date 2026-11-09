@@ -129,7 +129,7 @@ fn comp_03_module_import_uses_last_segment() {
     let src_dir = root.join("src");
     std::fs::create_dir_all(&src_dir).unwrap();
     std::fs::write(src_dir.join(".telos"), "expose .entry\n").unwrap();
-    std::fs::write(src_dir.join("entry.telos"), "import universe.reflection.selector\n").unwrap();
+    std::fs::write(src_dir.join("entry.telos"), "import universe.selector\n").unwrap();
 
     let selection = EntrySelection::Project(root.to_path_buf());
     let program = ProgramCompiler::compile_entry_selection(selection).expect("compile should succeed");
@@ -163,7 +163,7 @@ fn comp_04_builtin_selective_import_real_export_compiles() {
     let src_dir = root.join("src");
     std::fs::create_dir_all(&src_dir).unwrap();
     std::fs::write(src_dir.join(".telos"), "expose .entry\n").unwrap();
-    std::fs::write(src_dir.join("entry.telos"), "from universe.errors.unsupported import unsupported\n").unwrap();
+    std::fs::write(src_dir.join("entry.telos"), "from universe.diagnostic.unsupported import unsupported\n").unwrap();
 
     let selection = EntrySelection::Project(root.to_path_buf());
     let program = ProgramCompiler::compile_entry_selection(selection).expect("compile should succeed");
@@ -814,7 +814,7 @@ fn mat_01_export_slots_populated() {
     std::fs::write(source_dir.join(".telos"), "expose .main\n").expect("write package source");
     std::fs::write(
         source_dir.join("main.telos"),
-        "from universe.errors.unsupported import unsupported\nfrom universe.collections.list import List\nlet observed = unsupported\nlet values = List<Int>()\nvalues.append(19)\nvalues.append(23)\nlet result = values.at(0) + values.at(1)\nexport observed, result\n",
+        "from universe.diagnostic.unsupported import unsupported\nfrom universe.collection.list import List\nlet observed = unsupported\nlet values = List<Int>()\nvalues.append(19)\nvalues.append(23)\nlet result = values.at(0) + values.at(1)\nexport observed, result\n",
     )
     .expect("write Universe-importing user module");
     let user_program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(temp.path().to_path_buf()))
@@ -981,7 +981,7 @@ fn mat_06_module_import_binding_resolves_to_module() {
     let src_dir = root.join("src");
     std::fs::create_dir_all(&src_dir).unwrap();
     std::fs::write(src_dir.join(".telos"), "expose .importer\n").unwrap();
-    std::fs::write(src_dir.join("importer.telos"), "import universe.reflection.selector\n").unwrap();
+    std::fs::write(src_dir.join("importer.telos"), "import universe.selector\n").unwrap();
 
     let selection = EntrySelection::Project(root.to_path_buf());
     let program = ProgramCompiler::compile_entry_selection(selection).expect("compile succeeds");
@@ -1100,7 +1100,7 @@ guarded.check(0)
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf()))
         .expect("project with a failing precondition should compile through finalized linkage");
     let contracts_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("errors").expect("valid module component"),
+        ModuleComponent::from_identifier("diagnostic").expect("valid module component"),
         ModuleComponent::from_identifier("contracts").expect("valid module component"),
     ]));
     let precondition_read = LinkedReadSpec::Binding(SymbolId {

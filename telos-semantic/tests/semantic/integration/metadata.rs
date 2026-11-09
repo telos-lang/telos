@@ -30,7 +30,7 @@ use std::sync::Arc;
 
 fn dummy_module() -> ModuleId {
     ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").unwrap(),
+        ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("list").unwrap(),
     ]))
 }
@@ -116,7 +116,7 @@ fn stable_builtin_and_synthetic_projects_remain_explicitly_scoped() {
 #[test]
 fn stable_declaration_import_requires_the_exact_canonical_path_shape() {
     let module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").unwrap(),
+        ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("list").unwrap(),
     ]));
     let projects = ProjectUniverse::new();
@@ -1057,7 +1057,7 @@ fn unit_and_empty_record_alias_metadata_round_trip_as_structural_zero_forms() {
         .cloned()
         .expect("Unit keeps its source-owned prelude declaration");
     let record_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").unwrap(),
+        ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("record").unwrap(),
     ]));
     let empty_record_declaration = DeclarationId::new(record_module.clone(), "EmptyRecord".into());

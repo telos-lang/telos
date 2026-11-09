@@ -1,4 +1,4 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from universe.crypto.sha1 import SHA1
 from testkit import Suite
 

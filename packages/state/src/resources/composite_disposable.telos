@@ -1,6 +1,6 @@
 //! Composite disposable.
 
-from universe.collections.list import List
+from universe.collection.list import List
 from .disposable import Disposable
 
 /// A closure-backed representation of one concrete disposable value.

@@ -162,7 +162,7 @@ let matchNotFound = "world".findIn(sub, 0)
 fn search_trim_strip() {
     let source = r#"
 from universe.text import Substring
-from universe.scalar import StringIndex
+from universe.string_index import StringIndex
 
 let text = "  --hello world.telos  "
 let trimmed = text.trimmed()
@@ -385,7 +385,7 @@ let clearedStr = sb.toString
 fn text_cursor_and_line_map() {
     let source = r#"
 from universe.text import TextCursor, LineMap, SourceLocation, Substring
-from universe.scalar import StringIndex
+from universe.string_index import StringIndex
 
 let input = "let x = 42"
 let cursor = TextCursor(input)
@@ -407,9 +407,9 @@ let remEnd = cursor.remaining.toString
 let sourceText = "hello\nworld\r\ntelos"
 let lineMap = LineMap(sourceText)
 
-let loc1 = lineMap.location(of: StringIndex(0))
-let loc2 = lineMap.location(of: StringIndex(6))
-let loc3 = lineMap.location(of: StringIndex(13))
+let loc1 = lineMap.location(of: StringIndex.from(0))
+let loc2 = lineMap.location(of: StringIndex.from(6))
+let loc3 = lineMap.location(of: StringIndex.from(13))
 let loc1Str = loc1.toString
 let loc2Str = loc2.toString
 let loc3Str = loc3.toString

@@ -237,12 +237,12 @@ fn resolve_implicit_iteration(
     let Some(view) = ctx.conformance_semantics else {
         return Err(UnresolvedApplicationReason::DispatchMissing);
     };
-    let iterable_decl = canonical_iteration_declaration(&["collections", "iteration"], "Iterate");
+    let iterable_decl = canonical_iteration_declaration(&["iteration"], "Iterate");
     let iterable_surface = view
         .trait_surfaces
         .get(&iterable_decl)
         .ok_or(UnresolvedApplicationReason::DispatchMissing)?;
-    let iterator_decl = canonical_iteration_declaration(&["collections", "iteration"], "Iter");
+    let iterator_decl = canonical_iteration_declaration(&["iteration"], "Iter");
     let iterator_surface = view
         .trait_surfaces
         .get(&iterator_decl)

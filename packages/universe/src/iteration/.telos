@@ -1,0 +1,16 @@
+//! Iter and Iterate sequence protocols and adapters.
+//!
+//! Provides the foundational iteration traits [`Iter`] and [`Iterate`] along with
+//! composable sequence combinators (`map`, `filter`, `take`, `skip`, `zip`, `flatten`).
+
+export Iter from .iter
+export Iterate from .iterate
+export (MappedIter, MapWhileIter) from .map
+export (FilterIter, FilterMapIter) from .filter
+export (FlatMapIter, FlattenIter) from .flatten
+export ChainIter from .chain
+export (SkipIter, SkipWhileIter) from .skip
+export (TakeIter, TakeWhileIter) from .take
+export StrictZipIter from .zip
+export IndexedIter from .indexed
+export InspectIter from .inspect

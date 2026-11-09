@@ -3,8 +3,8 @@
 //! Provides one-shot binary digests using the SHA-1 algorithm, suitable
 //! for legacy protocol compatibility and UUIDv5 generation.
 
-from universe.collections.bytes import Bytes
-from universe.errors.argument import ArgumentError
+from universe.collection.bytes import Bytes
+from universe.diagnostic.argument import ArgumentError
 
 /// SHA-1 one-shot binary digest algorithm.
 ///

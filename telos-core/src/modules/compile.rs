@@ -29,6 +29,30 @@ type RuntimeTraitEnvironmentRootSpec = (
     String,
 );
 
+fn is_universe_conformance_source(path: &[&str]) -> bool {
+    matches!(
+        path.first().copied(),
+        Some(
+            "collection"
+                | "text"
+                | "iteration"
+                | "tuple"
+                | "pack"
+                | "record"
+                | "bool"
+                | "char"
+                | "float"
+                | "int"
+                | "nil"
+                | "number"
+                | "string"
+                | "string_index"
+                | "symbol"
+                | "unit"
+        )
+    )
+}
+
 /// A covering impl body uses impl-owned parameters while its public call
 /// specialization uses declaration-owned parameters. Keep both coordinates in
 /// the callee's executable environment without changing the semantic product.
@@ -1717,7 +1741,7 @@ impl ProgramAnalyzer {
                 for node in provider
                     .nodes()
                     .iter()
-                    .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..]))
+                    .filter(|node| is_universe_conformance_source(node.path))
                 {
                     let path = ModulePath::from_components(
                         node.path
@@ -1810,16 +1834,15 @@ impl ProgramAnalyzer {
         sources.insert(entry_id.clone(), parsed_unit);
 
         // Standalone execution has the same implicit Universe runtime as inline
-        // evaluation. Include the source-authored collection and scalar
-        // conformance modules so semantic products such as canonical `for`
-        // lowering are derived from their declared contracts, not native
-        // surfaces or compiler fallback lookup.
+        // evaluation. Include source-authored collection, scalar, structural,
+        // iteration, and text conformance modules so semantic products such as
+        // canonical `for` lowering come from their declared contracts.
         let universe_provider = UniverseSourceProvider::new();
         let mut seeded_universe_modules = Vec::new();
         for node in universe_provider
             .nodes()
             .iter()
-            .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..]))
+            .filter(|node| is_universe_conformance_source(node.path))
         {
             let path = ModulePath::from_components(
                 node.path
@@ -1911,15 +1934,15 @@ impl ProgramAnalyzer {
         }
 
         // Package compilation has the same implicit Universe runtime as inline
-        // and standalone execution. Include the source-authored collection and
-        // scalar conformance modules even when the entry module does not import
-        // the module that declares the canonical conformance.
+        // and standalone execution. Include source-authored collection, scalar,
+        // structural, iteration, and text conformance modules even when the
+        // entry module does not import the canonical conformance owner.
         let universe_provider = UniverseSourceProvider::new();
         let mut seeded_universe_modules = Vec::new();
         for node in universe_provider
             .nodes()
             .iter()
-            .filter(|node| matches!(node.path, ["collections", ..] | ["scalar", ..] | ["text", ..]))
+            .filter(|node| is_universe_conformance_source(node.path))
         {
             let path = ModulePath::from_components(
                 node.path
@@ -3763,11 +3786,10 @@ mod tests {
     #[test]
     fn metadata_projection_defers_only_to_an_exact_existing_runtime_obligation() {
         let importer = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("collections").expect("valid module component"),
+            ModuleComponent::from_identifier("collection").expect("valid module component"),
             ModuleComponent::from_identifier("range").expect("valid module component"),
         ]));
         let dependency = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("scalar").expect("valid module component"),
             ModuleComponent::from_identifier("number").expect("valid module component"),
         ]));
         let range = SourceRange { start: 5348, end: 5361 };
@@ -3818,7 +3840,7 @@ mod tests {
     fn canonical_range_lower_option_closes_number_at_is_none_call_edge() {
         let canonical = crate::modules::canonical_universe_program().expect("canonical Universe should build");
         let range_id = ModuleId::universe(ModulePath::from_components(vec![
-            ModuleComponent::from_identifier("collections").expect("collections component"),
+            ModuleComponent::from_identifier("collection").expect("collections component"),
             ModuleComponent::from_identifier("range").expect("range component"),
         ]));
         let source = canonical
@@ -3953,7 +3975,7 @@ mod tests {
         );
         let owner = ModuleId::resolved(
             telos_modules::identity::ResolvedProjectId::from_raw(83),
-            ModulePath::from_components(vec![ModuleComponent::from_identifier("scalar").expect("valid module name")]),
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("number").expect("valid module name")]),
         );
         let declaration = DeclarationId::new(owner.clone(), "Scalar".into());
         let mut store = TypeStore::new();

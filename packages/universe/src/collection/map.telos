@@ -1,0 +1,364 @@
+//! Hash map association table preserving insertion order.
+//!
+//! [`Map<K, V>`] maps unique keys to values with amortized constant-time lookup,
+//! insertion, and deletion while deterministically preserving key insertion order.
+
+from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.diagnostic.argument import ArgumentError, KeyError
+
+export Map
+
+/// Hash map association table preserving insertion order.
+///
+/// @typeparam K — Key type.
+/// @typeparam V — Value type.
+native class Map<K, V> is Object {
+
+  native Self.call() -> Map<K, V>
+  internal native rawSize -> Int
+  internal native rawGet(_ key: Dynamic) -> Option<V>
+  internal native rawPut(_ key: Dynamic, _ value: Dynamic) -> Dynamic
+  internal native rawHas(_ key: Dynamic) -> Bool
+  internal native rawRemove(_ key: Dynamic) -> Dynamic
+  internal native rawKeyAt(_ index: Int) -> Dynamic
+  internal native rawValueAt(_ index: Int) -> Dynamic
+  size -> Int = self.rawSize
+
+  /// Renders entries in insertion order using each key and value's string form.
+  toString -> String {
+    let mut s = "{"
+    let mut i = 0
+    while i < self.rawSize {
+      if i > 0 {
+        s = s + ", "
+      }
+      s = s + self.rawKeyAt(i).toString + ": " + self.rawValueAt(i).toString
+      i = i + 1
+    }
+    return s + "}"
+  }
+
+  /// Returns the value for `k`, or `None` when no association exists.
+  get(_ k: K) -> Option<V> = self.rawGet(k)
+
+  /// Returns the value for `k`, raising when the key is absent.
+  [_ k: K] -> V {
+    return self.get(k).match(
+      some: |value| { value },
+      none: || { KeyError("Map key not found").raise() }
+    )
+  }
+
+  [_ key: K, default fallback: V] -> V {
+    return self.get(key).match(
+      some: |value| { value },
+      none: || { fallback }
+    )
+  }
+
+  get(_ key: K, orElse block: (K) -> V) -> V {
+    return self.get(key).match(
+      some: |value| { value },
+      none: || { block.call(key) }
+    )
+  }
+
+  get(_ key: K, orPut block: (K) -> V) -> V {
+    return self.get(key).match(
+      some: |value| { value },
+      none: || {
+        let mut value = block.call(key)
+        self.insert(value, for: key)
+        value
+      }
+    )
+  }
+
+  /// Inserts `value` for `key` and returns the previous association.
+  insert(_ value: V, for key: K) -> Dynamic = self.rawPut(key, value)
+
+  /// Stores a value for `k` and returns the map.
+  at(_ k: K, put: V) -> Self {
+    self.rawPut(k, put)
+    return self
+  }
+
+  /// Stores a value for `k` through the subscript protocol.
+  [_ k: K]=(_ val: V) -> Dynamic {
+    return self.rawPut(k, val)
+  }
+
+  /// Reports whether `k` has an association.
+  hasKey(_ k: K) -> Bool = self.rawHas(k)
+
+  /// Removes `k` and returns the map.
+  remove(_ k: K) -> Self {
+    self.rawRemove(k)
+    return self
+  }
+
+  /// Removes all associations from the map.
+  clear -> Unit {
+    while self.size > 0 {
+      self.rawRemove(self.rawKeyAt(0))
+    }
+    return ()
+  }
+
+  /// Returns a live view of the map's keys in encounter order.
+  keys -> MapKeysView<K, V> = MapKeysView(self)
+
+  /// Returns a live view of the map's values in encounter order.
+  values -> MapValuesView<K, V> = MapValuesView(self)
+
+  /// Returns a live view of the map's entries in encounter order.
+  entries -> MapEntriesView<K, V> = MapEntriesView(self)
+
+  /// Returns a fresh iterator over the map's entries.
+  iter -> MapIter<K, V> = MapIter<K, V>(self)
+
+  /// Builds a mutable map from a record's labels and values.
+
+  Self.from<**Fs>(_ record: Record<**Fs>) -> Map<Dynamic, Dynamic> {
+    if not Record.hasInstance(record) {
+      throw ArgumentError("Map.from: argument must be a Record")
+    }
+    let mut result = Map<Dynamic, Dynamic>()
+    if Record.hasInstance(record) {
+      let mut i = 0
+      while i < record.rawSize {
+        result.insert(record.rawValueAt(i), for: record.rawLabelAt(i))
+        i = i + 1
+      }
+    }
+    return result
+  }
+
+  /// Compares maps by key set and corresponding value equality.
+  ==(_ other: Dynamic) -> Bool {
+    if Map.hasInstance(other) {
+      let mut same = self.size == other.size
+      let mut i = 0
+      while same and i < self.size {
+        let mut key = self.rawKeyAt(i)
+        same = other.get(key).match(
+          some: |value| { self.rawValueAt(i) == value },
+          none: || { false }
+        )
+        i = i + 1
+      }
+      return same
+    }
+    return false
+  }
+
+  /// Returns the inverse of structural map equality.
+  !=(_ other: Dynamic) -> Bool {
+    return not (self == other)
+  }
+}
+
+class MapIter<K, V> {
+  mut _source: Map<K, V>
+  mut _index: Int
+  mut _done: Bool
+
+
+  init Self(_ source: Map<K, V>) {
+    _source = source
+    _index = 0
+    _done = false
+  }
+
+  next -> Option<(key: K, value: V)> {
+    if _done { return None }
+    if _index >= _source.size {
+      _done = true
+      return None
+    }
+    let mut key = _source.rawKeyAt(_index)
+    let mut value = _source.rawValueAt(_index)
+    _index = _index + 1
+    Some((key: key, value: value))
+  }
+}
+
+impl<K, V> CanonicalIter for MapIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K, V> CanonicalIterate for Map<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = MapIter<K, V>
+  iter -> MapIter<K, V> = MapIter<K, V>(self)
+
+  contains(_ entry: (key: K, value: V)) -> Bool {
+    let value = self.get(entry.key)
+    if value.isNone { return false }
+    return value.unwrap == entry.value
+  }
+
+  includes(_ entry: (key: K, value: V)) -> Bool {
+    let value = self.get(entry.key)
+    if value.isNone { return false }
+    return value.unwrap == entry.value
+  }
+}
+
+/// Live view of map keys in encounter order.
+class MapKeysView<K, V> is Object {
+  mut _map: Map<K, V>
+
+
+  init Self(_ map: Map<K, V>) { super(); _map = map }
+
+  size -> Int = _map.size
+
+  at(_ index: Int) -> K = _map.rawKeyAt(index)
+
+  iter -> MapKeysIter<K, V> = MapKeysIter<K, V>(self)
+}
+
+/// Live view of map values in encounter order.
+class MapValuesView<K, V> is Object {
+  mut _map: Map<K, V>
+
+
+  init Self(_ map: Map<K, V>) { super(); _map = map }
+
+  size -> Int = _map.size
+
+  at(_ index: Int) -> V = _map.rawValueAt(index)
+
+  iter -> MapValuesIter<K, V> = MapValuesIter<K, V>(self)
+}
+
+/// Immutable key-value association used by entry views.
+class Entry {
+  mut _key
+  mut _value
+
+  init Self(_ key, _ value) {
+    _key = key
+    _value = value
+  }
+
+  key via _key
+
+  value via _value
+}
+
+class MapEntriesView<K, V> is Object {
+  mut _map: Map<K, V>
+
+
+  init Self(_ map: Map<K, V>) { super(); _map = map }
+
+  size -> Int = _map.size
+
+  at(_ index: Int) -> (key: K, value: V) = (key: _map.rawKeyAt(index), value: _map.rawValueAt(index))
+
+  iter -> MapEntriesIter<K, V> = MapEntriesIter<K, V>(self)
+}
+
+class MapKeysIter<K, V> {
+  mut _source: MapKeysView<K, V>
+  mut _index: Int
+  mut _done: Bool
+
+
+  init Self(_ source: MapKeysView<K, V>) {
+    _source = source
+    _index = 0
+    _done = false
+  }
+
+  next -> Option<K> {
+    if _done { return None }
+    if _index >= _source.size {
+      _done = true
+      return None
+    }
+    let mut value = _source.at(_index)
+    _index = _index + 1
+    Some(value)
+  }
+}
+
+class MapValuesIter<K, V> {
+  mut _source: MapValuesView<K, V>
+  mut _index: Int
+  mut _done: Bool
+
+
+  init Self(_ source: MapValuesView<K, V>) {
+    _source = source
+    _index = 0
+    _done = false
+  }
+
+  next -> Option<V> {
+    if _done { return None }
+    if _index >= _source.size {
+      _done = true
+      return None
+    }
+    let mut value = _source.at(_index)
+    _index = _index + 1
+    Some(value)
+  }
+}
+
+class MapEntriesIter<K, V> {
+  mut _source: MapEntriesView<K, V>
+  mut _index: Int
+  mut _done: Bool
+
+
+  init Self(_ source: MapEntriesView<K, V>) {
+    _source = source
+    _index = 0
+    _done = false
+  }
+
+  next -> Option<(key: K, value: V)> {
+    if _done { return None }
+    if _index >= _source.size {
+      _done = true
+      return None
+    }
+    let mut value = _source.at(_index)
+    _index = _index + 1
+    Some(value)
+  }
+}
+
+impl<K, V> CanonicalIter for MapKeysIter<K, V> {
+  type Item = K
+}
+
+impl<K, V> CanonicalIterate for MapKeysView<K, V> {
+  type Item = K
+  type Cursor = MapKeysIter<K, V>
+  iter -> MapKeysIter<K, V> = MapKeysIter<K, V>(self)
+}
+
+impl<K, V> CanonicalIter for MapValuesIter<K, V> {
+  type Item = V
+}
+
+impl<K, V> CanonicalIterate for MapValuesView<K, V> {
+  type Item = V
+  type Cursor = MapValuesIter<K, V>
+  iter -> MapValuesIter<K, V> = MapValuesIter<K, V>(self)
+}
+
+impl<K, V> CanonicalIter for MapEntriesIter<K, V> {
+  type Item = (key: K, value: V)
+}
+
+impl<K, V> CanonicalIterate for MapEntriesView<K, V> {
+  type Item = (key: K, value: V)
+  type Cursor = MapEntriesIter<K, V>
+  iter -> MapEntriesIter<K, V> = MapEntriesIter<K, V>(self)
+}

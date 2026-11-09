@@ -1,256 +1,394 @@
-# Current source dependency graph
+# Current Universe source dependency graph
 
-The table records distinct module dependencies authored by top-level `import` and `from … import` statements in the current shadow `.telos` files. Relative paths follow the repository resolver rule: one leading dot uses the importing package, and each additional leading dot ascends one package level. This is a source-path inventory, not proof that every target exists or binding resolves; it does not establish initialization order or interface-only behavior. Implicit prelude names and references not expressed by imports are excluded.
+The graph records distinct module dependencies expressed by top-level `import`, `from … import`, and direct `export … from` declarations in the current Universe source. It excludes `expose`, local `export`, prelude lookup, initialization order, and binding resolution.
 
-Current resolved distinct edges: **218**.
+Authored module dependency edges: **386**. Unresolved target paths: **13**.
 
-The S0 copied baseline recorded **208** edges. The scalar split added 6 net edges; the foundational-type increment added 2 explicit package-facade edges. S4 retargeted 23 existing edges from `universe.collections.iterator_laws` to `universe.collections.iteration` without changing the edge count. S5 adds root imports of `universe.diagnostics` and `universe.features` and removes the redundant `universe.concurrent` import, leaving 217 edges; extracting `CompletionSource` adds its explicit `Future` import, bringing the current total to **218**.
-
-| S3 change | From module | Resolved target module |
+| From module | Target module | Resolution |
 |---|---|---|
-| Removed | `universe.scalar.number` | `universe.text.errors` |
-| Added | `universe.scalar` | `universe.scalar.float` |
-| Added | `universe.scalar` | `universe.scalar.int` |
-| Added | `universe.scalar` | `universe.scalar.number` |
-| Added | `universe.scalar.float` | `universe.scalar.number` |
-| Added | `universe.scalar.float` | `universe.text.errors` |
-| Added | `universe.scalar.int` | `universe.scalar.number` |
-| Added | `universe.scalar.int` | `universe.text.errors` |
-
-| Foundational-type change | From module | Resolved target module |
-|---|---|---|
-| Added | `universe` | `universe.result` |
-| Added | `universe.scalar` | `universe.scalar.unit` |
-
-| S4 iteration relocation | From module | Previous target | Current target |
-|---|---|---|---|
-| Retargeted (23 source dependencies) | collection, string, text, functional, and math consumers | `universe.collections.iterator_laws` | `universe.collections.iteration` |
-
-| From module | Resolved target module | Evidence |
-|---|---|---|
-| `universe` | `universe.callable` | authored `import`/`from … import` path |
-| `universe` | `universe.collections` | authored `import`/`from … import` path |
-| `universe` | `universe.concurrency` | authored `import`/`from … import` path |
-| `universe.concurrency.completion_source` | `universe.concurrency.fiber` | authored `from .fiber import Future` path |
-| `universe` | `universe.diagnostics` | authored `import`/`from … import` path |
-| `universe` | `universe.errors` | authored `import`/`from … import` path |
-| `universe` | `universe.features` | authored `import`/`from … import` path |
-| `universe` | `universe.fs` | authored `import`/`from … import` path |
-| `universe` | `universe.functional` | authored `import`/`from … import` path |
-| `universe` | `universe.io` | authored `import`/`from … import` path |
-| `universe` | `universe.json` | authored `import`/`from … import` path |
-| `universe` | `universe.math` | authored `import`/`from … import` path |
-| `universe` | `universe.net` | authored `import`/`from … import` path |
-| `universe` | `universe.numbers` | authored `import`/`from … import` path |
-| `universe` | `universe.object` | authored `import`/`from … import` path |
-| `universe` | `universe.option` | authored `import`/`from … import` path |
-| `universe` | `universe.path` | authored `import`/`from … import` path |
-| `universe` | `universe.process` | authored `import`/`from … import` path |
-| `universe` | `universe.random` | authored `import`/`from … import` path |
-| `universe` | `universe.reflection` | authored `import`/`from … import` path |
-| `universe` | `universe.regex` | authored `import`/`from … import` path |
-| `universe` | `universe.result` | authored `import`/`from … import` path |
-| `universe` | `universe.scalar` | authored `import`/`from … import` path |
-| `universe` | `universe.testing` | authored `import`/`from … import` path |
-| `universe` | `universe.text` | authored `import`/`from … import` path |
-| `universe` | `universe.time` | authored `import`/`from … import` path |
-| `universe.collections.array` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.bag` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.bijection` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.buffer` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.bytes` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.indexed_dict` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.iteration` | `universe.text.builder` | authored `import`/`from … import` path |
-| `universe.collections.list` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.list` | `universe.text.builder` | authored `import`/`from … import` path |
-| `universe.collections.map` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.mutable_bag` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.ordered_set` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.pack` | `universe.collections.tuple` | authored `import`/`from … import` path |
-| `universe.collections.range` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.range_map` | `universe.collections.interval` | authored `import`/`from … import` path |
-| `universe.collections.range_map` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.set` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.slice` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.tuple` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.collections.vector` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.errors` | `universe.errors.argument` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.algebra` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.arrow` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.chain` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.effects` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.either` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.fold` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.folds` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.higher_kinded` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.journal` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.lens` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.optics` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.reader` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.reader_result` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.state` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.state_result` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.validation` | authored `import`/`from … import` path |
-| `universe.functional` | `universe.functional.writer` | authored `import`/`from … import` path |
-| `universe.functional.algebra` | `universe.functional.chain` | authored `import`/`from … import` path |
-| `universe.functional.algebra` | `universe.numbers.capabilities` | authored `import`/`from … import` path |
-| `universe.functional.arrow` | `universe.functional.either` | authored `import`/`from … import` path |
-| `universe.functional.chain` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.functional.effects` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.functional.effects` | `universe.functional.chain` | authored `import`/`from … import` path |
-| `universe.functional.effects` | `universe.functional.higher_kinded` | authored `import`/`from … import` path |
-| `universe.functional.fold` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.functional.fold` | `universe.functional.chain` | authored `import`/`from … import` path |
-| `universe.functional.fold` | `universe.numbers.capabilities` | authored `import`/`from … import` path |
-| `universe.functional.folds` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.functional.folds` | `universe.functional.algebra` | authored `import`/`from … import` path |
-| `universe.functional.folds` | `universe.functional.chain` | authored `import`/`from … import` path |
-| `universe.functional.folds` | `universe.functional.validation` | authored `import`/`from … import` path |
-| `universe.functional.higher_kinded` | `universe.functional.chain` | authored `import`/`from … import` path |
-| `universe.functional.journal` | `universe.functional.algebra` | authored `import`/`from … import` path |
-| `universe.functional.journal` | `universe.functional.chain` | authored `import`/`from … import` path |
-| `universe.functional.optics` | `universe.functional.lens` | authored `import`/`from … import` path |
-| `universe.functional.optics` | `universe.reflection.structural` | authored `import`/`from … import` path |
-| `universe.functional.reader_result` | `universe.functional.reader` | authored `import`/`from … import` path |
-| `universe.functional.state` | `universe.functional.lens` | authored `import`/`from … import` path |
-| `universe.functional.state_result` | `universe.functional.lens` | authored `import`/`from … import` path |
-| `universe.functional.state_result` | `universe.functional.state` | authored `import`/`from … import` path |
-| `universe.functional.validation` | `universe.functional.algebra` | authored `import`/`from … import` path |
-| `universe.functional.writer` | `universe.functional.algebra` | authored `import`/`from … import` path |
-| `universe.math` | `universe.math.float_kernel` | authored `import`/`from … import` path |
-| `universe.math` | `universe.math.integer` | authored `import`/`from … import` path |
-| `universe.math` | `universe.math.numerical_errors` | authored `import`/`from … import` path |
-| `universe.math` | `universe.math.reduction` | authored `import`/`from … import` path |
-| `universe.math.complex` | `universe.math.complex.kernel` | authored `import`/`from … import` path |
-| `universe.math.complex.kernel` | `universe.math.float_kernel` | authored `import`/`from … import` path |
-| `universe.math.complex.kernel` | `universe.numbers.complex` | authored `import`/`from … import` path |
-| `universe.math.complex.kernel` | `universe.numbers.float_complex` | authored `import`/`from … import` path |
-| `universe.math.reduction` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.math.reduction` | `universe.math.float_kernel` | authored `import`/`from … import` path |
-| `universe.math.reduction` | `universe.math.numerical_errors` | authored `import`/`from … import` path |
-| `universe.numbers` | `universe.numbers.algebra` | authored `import`/`from … import` path |
-| `universe.numbers` | `universe.numbers.capabilities` | authored `import`/`from … import` path |
-| `universe.numbers` | `universe.numbers.complex` | authored `import`/`from … import` path |
-| `universe.numbers` | `universe.numbers.quaternion` | authored `import`/`from … import` path |
-| `universe.numbers` | `universe.numbers.rational` | authored `import`/`from … import` path |
-| `universe.numbers.complex` | `universe.math.float_kernel` | authored `import`/`from … import` path |
-| `universe.numbers.complex` | `universe.numbers.algebra` | authored `import`/`from … import` path |
-| `universe.numbers.complex` | `universe.numbers.capabilities` | authored `import`/`from … import` path |
-| `universe.numbers.complex` | `universe.numbers.float_complex` | authored `import`/`from … import` path |
-| `universe.numbers.complex` | `universe.numbers.rational` | authored `import`/`from … import` path |
-| `universe.numbers.float_complex` | `universe.math.float_kernel` | authored `import`/`from … import` path |
-| `universe.numbers.quaternion` | `universe.numbers.algebra` | authored `import`/`from … import` path |
-| `universe.numbers.quaternion` | `universe.numbers.capabilities` | authored `import`/`from … import` path |
-| `universe.numbers.quaternion` | `universe.numbers.complex` | authored `import`/`from … import` path |
-| `universe.numbers.rational` | `universe.math.integer` | authored `import`/`from … import` path |
-| `universe.numbers.rational` | `universe.numbers.capabilities` | authored `import`/`from … import` path |
-| `universe.random` | `universe.random.bernoulli` | authored `import`/`from … import` path |
-| `universe.random` | `universe.random.distribution` | authored `import`/`from … import` path |
-| `universe.random` | `universe.random.generator` | authored `import`/`from … import` path |
-| `universe.random` | `universe.random.secure` | authored `import`/`from … import` path |
-| `universe.random` | `universe.random.uniform_int` | authored `import`/`from … import` path |
-| `universe.random` | `universe.random.xoshiro256pp` | authored `import`/`from … import` path |
-| `universe.random.bernoulli` | `universe.random.distribution` | authored `import`/`from … import` path |
-| `universe.random.bernoulli` | `universe.random.generator` | authored `import`/`from … import` path |
-| `universe.random.distribution` | `universe.random.generator` | authored `import`/`from … import` path |
-| `universe.random.uniform_int` | `universe.random.distribution` | authored `import`/`from … import` path |
-| `universe.random.uniform_int` | `universe.random.generator` | authored `import`/`from … import` path |
-| `universe.random.xoshiro256pp` | `universe.random.generator` | authored `import`/`from … import` path |
-| `universe.reflection.structural` | `universe.collections.pack` | authored `import`/`from … import` path |
-| `universe.reflection.structural` | `universe.collections.record` | authored `import`/`from … import` path |
-| `universe.reflection.structural` | `universe.reflection.typing.kind` | authored `import`/`from … import` path |
-| `universe.scalar` | `universe.scalar.float` | authored `import`/`from … import` path |
-| `universe.scalar` | `universe.scalar.int` | authored `import`/`from … import` path |
-| `universe.scalar` | `universe.scalar.number` | authored `import`/`from … import` path |
-| `universe.scalar` | `universe.scalar.unit` | authored `import`/`from … import` path |
-| `universe.scalar` | `universe.scalar.string_index` | authored `import`/`from … import` path |
-| `universe.scalar.bool` | `universe.text.errors` | authored `import`/`from … import` path |
-| `universe.scalar.char` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.scalar.float` | `universe.scalar.number` | authored `import`/`from … import` path |
-| `universe.scalar.float` | `universe.text.errors` | authored `import`/`from … import` path |
-| `universe.scalar.int` | `universe.scalar.number` | authored `import`/`from … import` path |
-| `universe.scalar.int` | `universe.text.errors` | authored `import`/`from … import` path |
-| `universe.scalar.string` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.scalar.string` | `universe.scalar.string_index` | authored `import`/`from … import` path |
-| `universe.scalar.string` | `universe.text.errors` | authored `import`/`from … import` path |
-| `universe.scalar.string` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.builder` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.cursor` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.errors` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.line_map` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.lines` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.patterns` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.split` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.traits` | authored `import`/`from … import` path |
-| `universe.text` | `universe.text.writer` | authored `import`/`from … import` path |
-| `universe.text.builder` | `universe.text.writer` | authored `import`/`from … import` path |
-| `universe.text.cursor` | `universe.scalar.string_index` | authored `import`/`from … import` path |
-| `universe.text.cursor` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.text.line_map` | `universe.scalar.string_index` | authored `import`/`from … import` path |
-| `universe.text.line_map` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.text.lines` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.text.patterns` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.text.split` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.text.substring` | `universe.collections.iteration` | authored `import`/`from … import` path |
-| `universe.text.substring` | `universe.scalar.string_index` | authored `import`/`from … import` path |
-| `universe.text.traits` | `universe.scalar.string` | authored `import`/`from … import` path |
-| `universe.text.traits` | `universe.text.substring` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.calendar.date` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.calendar.datetime` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.calendar.month` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.calendar.partial` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.calendar.period` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.calendar.time` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.calendar.weekday` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.clock` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.duration` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.offset` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.resolution` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.timestamp` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.timezone` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.zone_transition` | authored `import`/`from … import` path |
-| `universe.time` | `universe.time.zoned` | authored `import`/`from … import` path |
-| `universe.time.calendar` | `universe.time.calendar.date` | authored `import`/`from … import` path |
-| `universe.time.calendar` | `universe.time.calendar.datetime` | authored `import`/`from … import` path |
-| `universe.time.calendar` | `universe.time.calendar.month` | authored `import`/`from … import` path |
-| `universe.time.calendar` | `universe.time.calendar.partial` | authored `import`/`from … import` path |
-| `universe.time.calendar` | `universe.time.calendar.period` | authored `import`/`from … import` path |
-| `universe.time.calendar` | `universe.time.calendar.time` | authored `import`/`from … import` path |
-| `universe.time.calendar` | `universe.time.calendar.weekday` | authored `import`/`from … import` path |
-| `universe.time.calendar.date` | `universe.time.calendar.month` | authored `import`/`from … import` path |
-| `universe.time.calendar.date` | `universe.time.calendar.period` | authored `import`/`from … import` path |
-| `universe.time.calendar.date` | `universe.time.calendar.weekday` | authored `import`/`from … import` path |
-| `universe.time.calendar.date` | `universe.time.timestamp` | authored `import`/`from … import` path |
-| `universe.time.calendar.date` | `universe.time.timezone` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.calendar.date` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.calendar.month` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.calendar.period` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.calendar.time` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.duration` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.offset` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.timestamp` | authored `import`/`from … import` path |
-| `universe.time.calendar.datetime` | `universe.time.timezone` | authored `import`/`from … import` path |
-| `universe.time.calendar.partial` | `universe.time.calendar.date` | authored `import`/`from … import` path |
-| `universe.time.calendar.partial` | `universe.time.calendar.month` | authored `import`/`from … import` path |
-| `universe.time.clock` | `universe.time.duration` | authored `import`/`from … import` path |
-| `universe.time.resolution` | `universe.time.calendar.datetime` | authored `import`/`from … import` path |
-| `universe.time.testing.clocks` | `universe.time.clock` | authored `import`/`from … import` path |
-| `universe.time.testing.clocks` | `universe.time.duration` | authored `import`/`from … import` path |
-| `universe.time.testing.clocks` | `universe.time.timestamp` | authored `import`/`from … import` path |
-| `universe.time.timestamp` | `universe.time.duration` | authored `import`/`from … import` path |
-| `universe.time.timezone` | `universe.time.duration` | authored `import`/`from … import` path |
-| `universe.time.timezone` | `universe.time.offset` | authored `import`/`from … import` path |
-| `universe.time.timezone` | `universe.time.timestamp` | authored `import`/`from … import` path |
-| `universe.time.timezone` | `universe.time.zone_transition` | authored `import`/`from … import` path |
-| `universe.time.zone_transition` | `universe.time.offset` | authored `import`/`from … import` path |
-| `universe.time.zone_transition` | `universe.time.timestamp` | authored `import`/`from … import` path |
-| `universe.time.zoned` | `universe.time.calendar.datetime` | authored `import`/`from … import` path |
-
-## Limits and bootstrap notes
-
-- Package `expose` statements describe child-module visibility and are not import edges.
-- Scalar owner modules now import `Number`; the scalar facade imports and re-exports `Number`, `Int`, and `Float`. The import graph records these edges, but no shadow linker/runtime initialization behavior was verified.
-- Production bootstrap and native source anchors still use the legacy tree. Do not register both source trees in one production module graph or VM.
-- Any later split that changes dependency cycles, initialization, or native ownership requires isolated semantic/runtime validation before integration.
-- The current `iteration/.telos` keeps protocols and adapters cohesive. Splitting protocol defaults from adapter implementations would create runtime edges in both directions under the present source import model; see [`iteration-split-incident.md`](iteration-split-incident.md).
+| `universe` | `universe.attribute` | present in the current source tree |
+| `universe` | `universe.behavior` | present in the current source tree |
+| `universe` | `universe.bool` | present in the current source tree |
+| `universe` | `universe.boundary` | present in the current source tree |
+| `universe` | `universe.callable` | present in the current source tree |
+| `universe` | `universe.char` | present in the current source tree |
+| `universe` | `universe.class` | present in the current source tree |
+| `universe` | `universe.collection` | present in the current source tree |
+| `universe` | `universe.concurrency` | present in the current source tree |
+| `universe` | `universe.crypto` | present in the current source tree |
+| `universe` | `universe.data` | present in the current source tree |
+| `universe` | `universe.diagnostic` | present in the current source tree |
+| `universe` | `universe.ellipsis` | present in the current source tree |
+| `universe` | `universe.features` | present in the current source tree |
+| `universe` | `universe.float` | present in the current source tree |
+| `universe` | `universe.functional` | present in the current source tree |
+| `universe` | `universe.int` | present in the current source tree |
+| `universe` | `universe.iteration` | present in the current source tree |
+| `universe` | `universe.json` | present in the current source tree |
+| `universe` | `universe.math` | present in the current source tree |
+| `universe` | `universe.message` | present in the current source tree |
+| `universe` | `universe.metaclass` | present in the current source tree |
+| `universe` | `universe.module` | present in the current source tree |
+| `universe` | `universe.number` | present in the current source tree |
+| `universe` | `universe.numbers` | present in the current source tree |
+| `universe` | `universe.object` | present in the current source tree |
+| `universe` | `universe.option` | present in the current source tree |
+| `universe` | `universe.ordering` | present in the current source tree |
+| `universe` | `universe.pack` | present in the current source tree |
+| `universe` | `universe.package` | present in the current source tree |
+| `universe` | `universe.project` | present in the current source tree |
+| `universe` | `universe.random` | present in the current source tree |
+| `universe` | `universe.record` | present in the current source tree |
+| `universe` | `universe.reflection` | present in the current source tree |
+| `universe` | `universe.result` | present in the current source tree |
+| `universe` | `universe.selector` | present in the current source tree |
+| `universe` | `universe.string` | present in the current source tree |
+| `universe` | `universe.string_index` | present in the current source tree |
+| `universe` | `universe.symbol` | present in the current source tree |
+| `universe` | `universe.text` | present in the current source tree |
+| `universe` | `universe.time` | present in the current source tree |
+| `universe` | `universe.traits` | present in the current source tree |
+| `universe` | `universe.tuple` | present in the current source tree |
+| `universe` | `universe.typing` | present in the current source tree |
+| `universe` | `universe.unit` | present in the current source tree |
+| `universe` | `universe.value` | present in the current source tree |
+| `universe.bool` | `universe.text.errors` | present in the current source tree |
+| `universe.callable` | `universe.callable.closure` | present in the current source tree |
+| `universe.callable` | `universe.callable.family` | present in the current source tree |
+| `universe.callable` | `universe.callable.function` | present in the current source tree |
+| `universe.callable` | `universe.callable.method` | present in the current source tree |
+| `universe.callable.family` | `universe.callable.method` | present in the current source tree |
+| `universe.callable.method` | `universe.behavior` | present in the current source tree |
+| `universe.char` | `universe.text.substring` | present in the current source tree |
+| `universe.char` | `universe.value` | present in the current source tree |
+| `universe.class` | `universe.behavior` | present in the current source tree |
+| `universe.collection` | `universe.collection.array` | present in the current source tree |
+| `universe.collection` | `universe.collection.bag` | present in the current source tree |
+| `universe.collection` | `universe.collection.bijection` | present in the current source tree |
+| `universe.collection` | `universe.collection.buffer` | present in the current source tree |
+| `universe.collection` | `universe.collection.bytes` | present in the current source tree |
+| `universe.collection` | `universe.collection.indexed_dict` | present in the current source tree |
+| `universe.collection` | `universe.collection.interval` | present in the current source tree |
+| `universe.collection` | `universe.collection.list` | present in the current source tree |
+| `universe.collection` | `universe.collection.map` | present in the current source tree |
+| `universe.collection` | `universe.collection.mutable_bag` | present in the current source tree |
+| `universe.collection` | `universe.collection.ordered_set` | present in the current source tree |
+| `universe.collection` | `universe.collection.range` | present in the current source tree |
+| `universe.collection` | `universe.collection.range_map` | present in the current source tree |
+| `universe.collection` | `universe.collection.set` | present in the current source tree |
+| `universe.collection` | `universe.collection.slice` | present in the current source tree |
+| `universe.collection` | `universe.collection.vector` | present in the current source tree |
+| `universe.collection.array` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.array` | `universe.iteration` | present in the current source tree |
+| `universe.collection.bag` | `universe.iteration` | present in the current source tree |
+| `universe.collection.bijection` | `universe.iteration` | present in the current source tree |
+| `universe.collection.buffer` | `universe.iteration` | present in the current source tree |
+| `universe.collection.bytes` | `universe.concurrency.fiber` | present in the current source tree |
+| `universe.collection.bytes` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.bytes` | `universe.diagnostic.error` | present in the current source tree |
+| `universe.collection.bytes` | `universe.iteration` | present in the current source tree |
+| `universe.collection.indexed_dict` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.indexed_dict` | `universe.iteration` | present in the current source tree |
+| `universe.collection.list` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.list` | `universe.iteration` | present in the current source tree |
+| `universe.collection.list` | `universe.text.builder` | present in the current source tree |
+| `universe.collection.map` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.map` | `universe.iteration` | present in the current source tree |
+| `universe.collection.mutable_bag` | `universe.iteration` | present in the current source tree |
+| `universe.collection.ordered_set` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.ordered_set` | `universe.iteration` | present in the current source tree |
+| `universe.collection.range` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.range` | `universe.iteration` | present in the current source tree |
+| `universe.collection.range_map` | `universe.collection.interval` | present in the current source tree |
+| `universe.collection.range_map` | `universe.iteration` | present in the current source tree |
+| `universe.collection.set` | `universe.iteration` | present in the current source tree |
+| `universe.collection.slice` | `universe.iteration` | present in the current source tree |
+| `universe.collection.vector` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.collection.vector` | `universe.iteration` | present in the current source tree |
+| `universe.concurrency` | `universe.concurrency.backoff` | present in the current source tree |
+| `universe.concurrency` | `universe.concurrency.completion_source` | present in the current source tree |
+| `universe.concurrency` | `universe.concurrency.fiber` | present in the current source tree |
+| `universe.concurrency.backoff` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.concurrency.backoff` | `universe.time.duration` | present in the current source tree |
+| `universe.concurrency.completion_source` | `universe.concurrency.fiber` | present in the current source tree |
+| `universe.concurrency.completion_source` | `universe.result` | present in the current source tree |
+| `universe.concurrency.fiber` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.concurrency.fiber` | `universe.diagnostic.error` | present in the current source tree |
+| `universe.crypto` | `universe.crypto.sha1` | present in the current source tree |
+| `universe.crypto.sha1` | `universe.collection.bytes` | present in the current source tree |
+| `universe.crypto.sha1` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.data` | `universe.value` | present in the current source tree |
+| `universe.diagnostic` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.features` | `universe.features.off_behavior` | present in the current source tree |
+| `universe.features.off_behavior` | `universe.option` | present in the current source tree |
+| `universe.float` | `universe.number` | present in the current source tree |
+| `universe.float` | `universe.text.errors` | present in the current source tree |
+| `universe.functional` | `universe.functional.algebra` | present in the current source tree |
+| `universe.functional` | `universe.functional.arrow` | present in the current source tree |
+| `universe.functional` | `universe.functional.chain` | present in the current source tree |
+| `universe.functional` | `universe.functional.effects` | present in the current source tree |
+| `universe.functional` | `universe.functional.either` | present in the current source tree |
+| `universe.functional` | `universe.functional.fold` | present in the current source tree |
+| `universe.functional` | `universe.functional.folds` | present in the current source tree |
+| `universe.functional` | `universe.functional.higher_kinded` | present in the current source tree |
+| `universe.functional` | `universe.functional.journal` | present in the current source tree |
+| `universe.functional` | `universe.functional.lens` | present in the current source tree |
+| `universe.functional` | `universe.functional.optics` | present in the current source tree |
+| `universe.functional` | `universe.functional.reader` | present in the current source tree |
+| `universe.functional` | `universe.functional.reader_result` | present in the current source tree |
+| `universe.functional` | `universe.functional.state` | present in the current source tree |
+| `universe.functional` | `universe.functional.state_result` | present in the current source tree |
+| `universe.functional` | `universe.functional.validation` | present in the current source tree |
+| `universe.functional` | `universe.functional.writer` | present in the current source tree |
+| `universe.functional.algebra` | `universe.functional.chain` | present in the current source tree |
+| `universe.functional.algebra` | `universe.numbers.capabilities` | unresolved in the current source tree |
+| `universe.functional.arrow` | `universe.functional.either` | present in the current source tree |
+| `universe.functional.chain` | `universe.iteration` | present in the current source tree |
+| `universe.functional.effects` | `universe.functional.chain` | present in the current source tree |
+| `universe.functional.effects` | `universe.functional.higher_kinded` | present in the current source tree |
+| `universe.functional.effects` | `universe.iteration` | present in the current source tree |
+| `universe.functional.fold` | `universe.functional.chain` | present in the current source tree |
+| `universe.functional.fold` | `universe.iteration` | present in the current source tree |
+| `universe.functional.fold` | `universe.numbers.capabilities` | unresolved in the current source tree |
+| `universe.functional.folds` | `universe.functional.algebra` | present in the current source tree |
+| `universe.functional.folds` | `universe.functional.chain` | present in the current source tree |
+| `universe.functional.folds` | `universe.functional.validation` | present in the current source tree |
+| `universe.functional.folds` | `universe.iteration` | present in the current source tree |
+| `universe.functional.higher_kinded` | `universe.functional.chain` | present in the current source tree |
+| `universe.functional.journal` | `universe.functional.algebra` | present in the current source tree |
+| `universe.functional.journal` | `universe.functional.chain` | present in the current source tree |
+| `universe.functional.optics` | `universe.functional.lens` | present in the current source tree |
+| `universe.functional.optics` | `universe.reflection.structural` | present in the current source tree |
+| `universe.functional.reader_result` | `universe.functional.reader` | present in the current source tree |
+| `universe.functional.state` | `universe.functional.lens` | present in the current source tree |
+| `universe.functional.state_result` | `universe.functional.lens` | present in the current source tree |
+| `universe.functional.state_result` | `universe.functional.state` | present in the current source tree |
+| `universe.functional.validation` | `universe.functional.algebra` | present in the current source tree |
+| `universe.functional.writer` | `universe.functional.algebra` | present in the current source tree |
+| `universe.int` | `universe.number` | present in the current source tree |
+| `universe.int` | `universe.text.errors` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.chain` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.filter` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.flatten` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.indexed` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.inspect` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.iter` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.iterate` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.map` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.skip` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.take` | present in the current source tree |
+| `universe.iteration` | `universe.iteration.zip` | present in the current source tree |
+| `universe.iteration.iterate` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.iteration.iterate` | `universe.text.builder` | present in the current source tree |
+| `universe.iteration.skip` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.iteration.take` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.iteration.zip` | `universe.diagnostic.iteration` | present in the current source tree |
+| `universe.math` | `universe.math.float_kernel` | present in the current source tree |
+| `universe.math` | `universe.math.integer` | present in the current source tree |
+| `universe.math` | `universe.math.numerical_errors` | present in the current source tree |
+| `universe.math` | `universe.math.reduction` | present in the current source tree |
+| `universe.math.complex` | `universe.math.complex.kernel` | present in the current source tree |
+| `universe.math.complex.kernel` | `universe.math.float_kernel` | present in the current source tree |
+| `universe.math.complex.kernel` | `universe.numbers.complex` | unresolved in the current source tree |
+| `universe.math.complex.kernel` | `universe.numbers.float_complex` | present in the current source tree |
+| `universe.math.integer` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.math.reduction` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.math.reduction` | `universe.iteration` | present in the current source tree |
+| `universe.math.reduction` | `universe.math.float_kernel` | present in the current source tree |
+| `universe.math.reduction` | `universe.math.numerical_errors` | present in the current source tree |
+| `universe.metaclass` | `universe.behavior` | present in the current source tree |
+| `universe.module` | `universe.message` | present in the current source tree |
+| `universe.module` | `universe.package` | present in the current source tree |
+| `universe.module` | `universe.reflection.export_table` | present in the current source tree |
+| `universe.module` | `universe.reflection.module_dependency` | present in the current source tree |
+| `universe.module` | `universe.reflection.module_identity` | present in the current source tree |
+| `universe.module` | `universe.reflection.package_info` | present in the current source tree |
+| `universe.module` | `universe.reflection.uri` | present in the current source tree |
+| `universe.nil` | `universe.value` | present in the current source tree |
+| `universe.number` | `universe.value` | present in the current source tree |
+| `universe.numbers` | `universe.numbers.algebra` | present in the current source tree |
+| `universe.numbers` | `universe.numbers.capabilities` | unresolved in the current source tree |
+| `universe.numbers` | `universe.numbers.complex` | unresolved in the current source tree |
+| `universe.numbers` | `universe.numbers.quaternion` | unresolved in the current source tree |
+| `universe.numbers` | `universe.numbers.rational` | unresolved in the current source tree |
+| `universe.numbers.float_complex` | `universe.math.float_kernel` | present in the current source tree |
+| `universe.numeric.complex` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.numeric.complex` | `universe.math.float_kernel` | present in the current source tree |
+| `universe.numeric.complex` | `universe.numeric.algebra` | unresolved in the current source tree |
+| `universe.numeric.complex` | `universe.numeric.capabilities` | unresolved in the current source tree |
+| `universe.numeric.complex` | `universe.numeric.float_complex` | unresolved in the current source tree |
+| `universe.numeric.complex` | `universe.numeric.rational` | present in the current source tree |
+| `universe.numeric.quaternion` | `universe.numeric.algebra` | unresolved in the current source tree |
+| `universe.numeric.quaternion` | `universe.numeric.capabilities` | unresolved in the current source tree |
+| `universe.numeric.quaternion` | `universe.numeric.complex` | present in the current source tree |
+| `universe.numeric.rational` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.numeric.rational` | `universe.math.integer` | present in the current source tree |
+| `universe.numeric.rational` | `universe.numeric.capabilities` | unresolved in the current source tree |
+| `universe.object` | `universe.typing.types` | present in the current source tree |
+| `universe.option` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.pack` | `universe.tuple` | present in the current source tree |
+| `universe.package` | `universe.module` | present in the current source tree |
+| `universe.package` | `universe.reflection.child_module_table` | present in the current source tree |
+| `universe.package` | `universe.reflection.package_info` | present in the current source tree |
+| `universe.project` | `universe.package` | present in the current source tree |
+| `universe.project` | `universe.reflection.module_identity` | present in the current source tree |
+| `universe.project` | `universe.reflection.project_identity` | present in the current source tree |
+| `universe.project` | `universe.reflection.project_manifest` | present in the current source tree |
+| `universe.project` | `universe.reflection.resolved_project_dependency` | present in the current source tree |
+| `universe.random` | `universe.random.bernoulli` | present in the current source tree |
+| `universe.random` | `universe.random.distribution` | present in the current source tree |
+| `universe.random` | `universe.random.generator` | present in the current source tree |
+| `universe.random` | `universe.random.secure` | present in the current source tree |
+| `universe.random` | `universe.random.uniform_int` | present in the current source tree |
+| `universe.random` | `universe.random.xoshiro256pp` | present in the current source tree |
+| `universe.random.bernoulli` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.random.bernoulli` | `universe.random.distribution` | present in the current source tree |
+| `universe.random.bernoulli` | `universe.random.generator` | present in the current source tree |
+| `universe.random.distribution` | `universe.random.generator` | present in the current source tree |
+| `universe.random.generator` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.random.secure` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.random.uniform_int` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.random.uniform_int` | `universe.random.distribution` | present in the current source tree |
+| `universe.random.uniform_int` | `universe.random.generator` | present in the current source tree |
+| `universe.random.xoshiro256pp` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.random.xoshiro256pp` | `universe.random.generator` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.child_module_table` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.export` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.export_kind` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.export_table` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.module_dependency` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.module_identity` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.package_author` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.package_identity` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.package_info` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.package_requirement` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.project_identity` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.project_manifest` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.resolved_project_dependency` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.structural` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.typing.kind` | present in the current source tree |
+| `universe.reflection` | `universe.reflection.uri` | present in the current source tree |
+| `universe.reflection.child_module_table` | `universe.module` | present in the current source tree |
+| `universe.reflection.export` | `universe.module` | present in the current source tree |
+| `universe.reflection.export` | `universe.reflection.export_kind` | present in the current source tree |
+| `universe.reflection.export_table` | `universe.reflection.export` | present in the current source tree |
+| `universe.reflection.module_dependency` | `universe.module` | present in the current source tree |
+| `universe.reflection.module_identity` | `universe.reflection.uri` | present in the current source tree |
+| `universe.reflection.package_author` | `universe.reflection.uri` | present in the current source tree |
+| `universe.reflection.package_info` | `universe.reflection.package_author` | present in the current source tree |
+| `universe.reflection.package_info` | `universe.reflection.package_identity` | present in the current source tree |
+| `universe.reflection.package_info` | `universe.reflection.package_requirement` | present in the current source tree |
+| `universe.reflection.package_info` | `universe.reflection.uri` | present in the current source tree |
+| `universe.reflection.project_manifest` | `universe.reflection.package_author` | present in the current source tree |
+| `universe.reflection.project_manifest` | `universe.reflection.package_requirement` | present in the current source tree |
+| `universe.reflection.project_manifest` | `universe.reflection.uri` | present in the current source tree |
+| `universe.reflection.resolved_project_dependency` | `universe.package` | present in the current source tree |
+| `universe.reflection.resolved_project_dependency` | `universe.reflection.package_info` | present in the current source tree |
+| `universe.reflection.resolved_project_dependency` | `universe.reflection.package_requirement` | present in the current source tree |
+| `universe.reflection.resolved_project_dependency` | `universe.reflection.uri` | present in the current source tree |
+| `universe.reflection.structural` | `universe.pack` | present in the current source tree |
+| `universe.reflection.structural` | `universe.record` | present in the current source tree |
+| `universe.reflection.structural` | `universe.typing.types` | present in the current source tree |
+| `universe.result` | `universe.diagnostic.error` | present in the current source tree |
+| `universe.string` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.string` | `universe.iteration` | present in the current source tree |
+| `universe.string` | `universe.string_index` | present in the current source tree |
+| `universe.string` | `universe.text.errors` | present in the current source tree |
+| `universe.string` | `universe.text.substring` | present in the current source tree |
+| `universe.string` | `universe.value` | present in the current source tree |
+| `universe.string_index` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.symbol` | `universe.value` | present in the current source tree |
+| `universe.text` | `universe.text.builder` | present in the current source tree |
+| `universe.text` | `universe.text.cursor` | present in the current source tree |
+| `universe.text` | `universe.text.errors` | present in the current source tree |
+| `universe.text` | `universe.text.line_map` | present in the current source tree |
+| `universe.text` | `universe.text.lines` | present in the current source tree |
+| `universe.text` | `universe.text.patterns` | present in the current source tree |
+| `universe.text` | `universe.text.split` | present in the current source tree |
+| `universe.text` | `universe.text.substring` | present in the current source tree |
+| `universe.text` | `universe.text.traits` | present in the current source tree |
+| `universe.text` | `universe.text.writer` | present in the current source tree |
+| `universe.text.builder` | `universe.text.writer` | present in the current source tree |
+| `universe.text.cursor` | `universe.string_index` | present in the current source tree |
+| `universe.text.cursor` | `universe.text.substring` | present in the current source tree |
+| `universe.text.line_map` | `universe.string_index` | present in the current source tree |
+| `universe.text.line_map` | `universe.text.substring` | present in the current source tree |
+| `universe.text.lines` | `universe.text.substring` | present in the current source tree |
+| `universe.text.patterns` | `universe.text.substring` | present in the current source tree |
+| `universe.text.split` | `universe.text.substring` | present in the current source tree |
+| `universe.text.substring` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.text.substring` | `universe.iteration` | present in the current source tree |
+| `universe.text.substring` | `universe.string_index` | present in the current source tree |
+| `universe.text.traits` | `universe.string` | present in the current source tree |
+| `universe.text.traits` | `universe.text.substring` | present in the current source tree |
+| `universe.time` | `universe.time.calendar.date` | present in the current source tree |
+| `universe.time` | `universe.time.calendar.datetime` | present in the current source tree |
+| `universe.time` | `universe.time.calendar.month` | present in the current source tree |
+| `universe.time` | `universe.time.calendar.partial` | present in the current source tree |
+| `universe.time` | `universe.time.calendar.period` | present in the current source tree |
+| `universe.time` | `universe.time.calendar.time` | present in the current source tree |
+| `universe.time` | `universe.time.calendar.weekday` | present in the current source tree |
+| `universe.time` | `universe.time.clock` | present in the current source tree |
+| `universe.time` | `universe.time.duration` | present in the current source tree |
+| `universe.time` | `universe.time.offset` | present in the current source tree |
+| `universe.time` | `universe.time.resolution` | present in the current source tree |
+| `universe.time` | `universe.time.timestamp` | present in the current source tree |
+| `universe.time` | `universe.time.timezone` | present in the current source tree |
+| `universe.time` | `universe.time.zone_transition` | present in the current source tree |
+| `universe.time` | `universe.time.zoned` | present in the current source tree |
+| `universe.time.calendar` | `universe.time.calendar.date` | present in the current source tree |
+| `universe.time.calendar` | `universe.time.calendar.datetime` | present in the current source tree |
+| `universe.time.calendar` | `universe.time.calendar.month` | present in the current source tree |
+| `universe.time.calendar` | `universe.time.calendar.partial` | present in the current source tree |
+| `universe.time.calendar` | `universe.time.calendar.period` | present in the current source tree |
+| `universe.time.calendar` | `universe.time.calendar.time` | present in the current source tree |
+| `universe.time.calendar` | `universe.time.calendar.weekday` | present in the current source tree |
+| `universe.time.calendar.date` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.calendar.date` | `universe.time.calendar.month` | present in the current source tree |
+| `universe.time.calendar.date` | `universe.time.calendar.period` | present in the current source tree |
+| `universe.time.calendar.date` | `universe.time.calendar.weekday` | present in the current source tree |
+| `universe.time.calendar.date` | `universe.time.timestamp` | present in the current source tree |
+| `universe.time.calendar.date` | `universe.time.timezone` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.calendar.date` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.calendar.month` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.calendar.period` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.calendar.time` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.duration` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.offset` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.timestamp` | present in the current source tree |
+| `universe.time.calendar.datetime` | `universe.time.timezone` | present in the current source tree |
+| `universe.time.calendar.month` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.calendar.partial` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.calendar.partial` | `universe.time.calendar.date` | present in the current source tree |
+| `universe.time.calendar.partial` | `universe.time.calendar.month` | present in the current source tree |
+| `universe.time.calendar.period` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.calendar.time` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.calendar.weekday` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.clock` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.clock` | `universe.time.duration` | present in the current source tree |
+| `universe.time.duration` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.offset` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.resolution` | `universe.time.calendar.datetime` | present in the current source tree |
+| `universe.time.testing` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.time.testing` | `universe.time.clock` | present in the current source tree |
+| `universe.time.testing` | `universe.time.duration` | present in the current source tree |
+| `universe.time.testing` | `universe.time.timestamp` | present in the current source tree |
+| `universe.time.timestamp` | `universe.time.duration` | present in the current source tree |
+| `universe.time.timezone` | `universe.time.duration` | present in the current source tree |
+| `universe.time.timezone` | `universe.time.offset` | present in the current source tree |
+| `universe.time.timezone` | `universe.time.timestamp` | present in the current source tree |
+| `universe.time.timezone` | `universe.time.zone_transition` | present in the current source tree |
+| `universe.time.zone_transition` | `universe.time.offset` | present in the current source tree |
+| `universe.time.zone_transition` | `universe.time.timestamp` | present in the current source tree |
+| `universe.time.zoned` | `universe.time.calendar.datetime` | present in the current source tree |
+| `universe.traits` | `universe.ordering` | present in the current source tree |
+| `universe.traits` | `universe.typing.types` | present in the current source tree |
+| `universe.tuple` | `universe.diagnostic.argument` | present in the current source tree |
+| `universe.tuple` | `universe.diagnostic.error` | present in the current source tree |
+| `universe.tuple` | `universe.diagnostic.iteration` | present in the current source tree |
+| `universe.tuple` | `universe.iteration` | present in the current source tree |
+| `universe.typing` | `universe.typing.domain` | present in the current source tree |
+| `universe.typing` | `universe.typing.types` | present in the current source tree |
+| `universe.typing.domain` | `universe.pack` | present in the current source tree |
+| `universe.value` | `universe.typing.types` | present in the current source tree |

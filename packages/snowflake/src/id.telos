@@ -1,4 +1,4 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from .codec import SnowflakeCodec
 from .errors import SnowflakeParseError
 from .layout import SnowflakeLayout

@@ -3,7 +3,7 @@
 ## Ownership
 
 This specification owns the public resource and byte-stream types exported by
-`universe.collections.bytes`. Resource lifecycle is explicit: collection does
+`universe.collection.bytes`. Resource lifecycle is explicit: collection does
 not close a resource, and callers must use `close` or a documented finishing
 operation. Accepted lifecycle and reactor decisions remain recorded by
 [TDR-0057](../decisions/accepted/0057-resources-are-disposable-handles-not-finalized.md)

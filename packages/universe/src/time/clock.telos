@@ -5,7 +5,7 @@
 //! high-resolution monotonic timers.
 
 from universe.time.duration import Duration, Measurement
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// An opaque, monotonic point in time tied to a specific [`Clock`].
 ///

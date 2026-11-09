@@ -1,7 +1,7 @@
 from state import RefCell, ReentrancyGuard, RecursionGuard, ScopedValue, Lazy, Memo, Memoized, Cell
 from .support import Test
 from testkit import Suite
-from universe.collections.list import List
+from universe.collection.list import List
 
 let suite = Suite("state-access-cache")
 

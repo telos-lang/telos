@@ -45,24 +45,41 @@ The obsolete source package at `telos-core/core/universe/` has been retired and 
 
 | Declaration | CURRENT owner (`packages/universe/src`) | TARGET canonical owner | Status |
 |---|---|---|---|
-| `Number` | `universe.scalar.number::Number` | `universe.scalar.number::Number` | Reached |
-| `Int` | `universe.scalar.int::Int` | `universe.scalar.int::Int` | Reached |
-| `Float` | `universe.scalar.float::Float` | `universe.scalar.float::Float` | Reached |
+| `Object` | `universe.object::Object` | `universe.object::Object` | Reached |
+| `Behavior` | `universe.behavior::Behavior` | `universe.behavior::Behavior` | Reached |
+| `Class` | `universe.class::Class` | `universe.class::Class` | Reached |
+| `Metaclass` | `universe.metaclass::Metaclass` | `universe.metaclass::Metaclass` | Reached |
+| `Bool` | `universe.bool::Bool` | `universe.bool::Bool` | Reached |
+| `Data` | `universe.data::Data` | `universe.data::Data` | Reached |
+| `SumData` | `universe.data::SumData` | `universe.data::SumData` | Reached |
+| `Number` | `universe.number::Number` | `universe.number::Number` | Reached |
+| `Int` | `universe.int::Int` | `universe.int::Int` | Reached |
+| `Float` | `universe.float::Float` | `universe.float::Float` | Reached |
+| `StringIndex` | `universe.string_index::StringIndex` | `universe.string_index::StringIndex` | Reached |
+| `Selector`, `SelectorPattern` | `universe.selector::Selector`, `universe.selector::SelectorPattern` | `universe.selector::Selector`, `universe.selector::SelectorPattern` | Reached |
+| `Module` | `universe.module::Module` | `universe.module::Module` | Reached |
+| `Package` | `universe.package::Package` | `universe.package::Package` | Reached |
+| `Project` | `universe.project::Project` | `universe.project::Project` | Reached |
+| `Message` | `universe.message::Message` | `universe.message::Message` | Reached |
+| `Attribute` | `universe.attribute::Attribute` | `universe.attribute::Attribute` | Reached |
+| `Tuple` | `universe.tuple::Tuple` | `universe.tuple::Tuple` | Reached |
+| `Pack` | `universe.pack::Pack` | `universe.pack::Pack` | Reached |
+| `Record` | `universe.record::Record` | `universe.record::Record` | Reached |
 | `Option` | `universe.option::Option` | `universe.option::Option` | Reached |
 | `Result` | `universe.result::Result` | `universe.result::Result` | Reached |
-| `Unit` | `universe.scalar.unit::Unit` | `universe.scalar.unit::Unit` | Reached |
+| `Unit` | `universe.unit::Unit` | `universe.unit::Unit` | Reached |
 | `System` | `universe.concurrency.fiber::System` | `universe.system::System` | Pending; blocked on the phase-aware import decision |
 | `Fiber` | `universe.concurrency.fiber::Fiber` | `universe.concurrency.fiber::Fiber` | Reached |
 | `Future` | `universe.concurrency.fiber::Future` | `universe.concurrency.future::Future` | Pending; source/runtime cycle with `System` |
 | `FutureSubscription` | `universe.concurrency.fiber::FutureSubscription` | `universe.concurrency.future_subscription::FutureSubscription` | Pending; source/runtime cycle with `System` |
 | `CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | `universe.concurrency.completion_source::CompletionSource` | Reached |
 | `Backoff` | `universe.concurrency.backoff::Backoff` | `universe.concurrency.backoff::Backoff` | Reached |
-| `Tracer` | `universe.diagnostics.tracer::Tracer` | `universe.diagnostics.tracer::Tracer` | Reached |
+| `Tracer` | `universe.diagnostic.tracer::Tracer` | `universe.diagnostic.tracer::Tracer` | Reached |
 | `OffBehavior` | `universe.features.off_behavior::OffBehavior` | `universe.features.off_behavior::OffBehavior` | Reached |
-| `Iterator` | `universe.collections.iteration::Iterator` | `universe.collections.iteration.protocols::Iterator` (proposed) | Deferred; split would create a runtime cycle |
-| `Iterable` | `universe.collections.iteration::Iterable` | `universe.collections.iteration.protocols::Iterable` (proposed) | Deferred; split would create a runtime cycle |
+| `Iterator` | `universe.iteration::Iterator` | `universe.iteration::Iterator` | Reached |
+| `Iterable` | `universe.iteration::Iterable` | `universe.iteration::Iterable` | Reached |
 
-The TARGET column names intended declaration owners that are still pending; it is not a second Universe or a permanent alias layer. Rows marked *Reached* are authored at their target owner today. The pending System/concurrency rows record the approved organization; `Tracer` and `OffBehavior` were assigned to diagnostics and feature-flag policy after review of their public purposes and consumers. The source authors the iteration protocols and adapters together in `universe.collections.iteration`; that cohesive placement preserves the source while the proposed `universe.collections.iteration.protocols` owner and adapter-module split remain deferred. Ordinary source imports currently carry runtime dependency edges, so the iteration and System/concurrency splits with dependency cycles must wait for a supported interface-only dependency model or another validated design. The migration ledgers retain historical staging terminology and carry current authority addenda; see [`packages/universe/docs/migration-status.md`](../../packages/universe/docs/migration-status.md) and [`packages/universe/docs/identity-migration.md`](../../packages/universe/docs/identity-migration.md).
+The TARGET column records intended declaration owners. Rows marked *Reached* are authored at their target owner today; the pending System/concurrency rows remain subject to the phase-aware import decision and the source/runtime cycle with `System`. `Tracer` belongs to `universe.diagnostic`, and `OffBehavior` belongs to feature-flag policy. Iteration protocols and adapters share the root `universe.iteration` module. The migration ledgers retain historical staging records; see [`packages/universe/docs/migration-status.md`](../../packages/universe/docs/migration-status.md) and [`packages/universe/docs/identity-migration.md`](../../packages/universe/docs/identity-migration.md).
 
 ---
 
@@ -77,18 +94,17 @@ Conceptually:
 ```text
 Universe
 ├── object and class model
-├── scalar types
+├── root-level fundamental types
 ├── callable model
 ├── ADTs and errors
-├── collections
+├── collection
 ├── reflection
 ├── concurrency
 ├── text / regex
 ├── IO / filesystem / path
 ├── JSON
-├── math / random / time
+├── math / random / time (including time testing utilities)
 ├── process / networking
-├── testing
 └── other facilities shipped by Telos
 ```
 
@@ -172,14 +188,21 @@ Module-path examples (all CURRENT):
 
 ```text
 universe:<root>
-universe:scalar.number
-universe:scalar.int
-universe:scalar.float
-universe:scalar.unit
+universe:number
+universe:int
+universe:float
+universe:unit
+universe:data
+universe:selector
+universe:module
+universe:package
+universe:project
+universe:message
+universe:attribute
 universe:option
 universe:result
-universe:collections.list
-universe:errors.error
+universe:collection.list
+universe:diagnostic.error
 universe:reflection.typing
 universe:json
 ```
@@ -200,17 +223,17 @@ The exact API is implementation-specific; the semantics are not.
 Every source-visible builtin declaration is owned by the exact module in which it is authored. Each identity shown below is the TARGET identity; the source-authority table marks which are not yet the CURRENT owner:
 
 ```text
-universe.scalar.number::Number
-universe.scalar.int::Int
-universe.scalar.float::Float
+universe.number::Number
+universe.int::Int
+universe.float::Float
 
-universe.scalar.unit::Unit
+universe.unit::Unit
 universe.option::Option
 universe.result::Result
-universe.object.ordering::Ordering
+universe.ordering::Ordering
 
-universe.collections.list::List
-universe.collections.map::Map
+universe.collection.list::List
+universe.collection.map::Map
 ```
 
 The compiler must not flatten these declarations into the Universe root and must not reconstruct
@@ -245,10 +268,10 @@ below describe the TARGET associations; where a path differs from the CURRENT ow
 
 ```text
 UniverseKey::Int
-    -> universe.scalar.int::Int
+    -> universe.int::Int
 
 UniverseKey::Float
-    -> universe.scalar.float::Float
+    -> universe.float::Float
 
 UniverseKey::Option
     -> universe.option::Option
@@ -273,26 +296,39 @@ Universe is composed of authored packages/modules. A representative topology is:
 ```text
 universe/
 ├── .telos
-├── object/
-│   ├── .telos
-│   ├── object.telos
-│   ├── behavior.telos
-│   ├── class.telos
-│   ├── metaclass.telos
-│   └── ordering.telos
-├── scalar/
-│   ├── .telos
-│   ├── number.telos
-│   ├── string.telos
-│   ├── bool.telos
-│   └── symbol.telos
+├── object.telos
+├── value.telos
+├── data.telos
+├── behavior.telos
+├── class.telos
+├── metaclass.telos
+├── ordering.telos
+├── bool.telos
+├── char.telos
+├── float.telos
+├── int.telos
+├── nil.telos
+├── number.telos
+├── string.telos
+├── string_index.telos
+├── symbol.telos
+├── unit.telos
+├── selector.telos
+├── module.telos
+├── package.telos
+├── project.telos
+├── message.telos
+├── attribute.telos
 ├── callable/
 ├── option/
-├── errors/
-├── collections/
+├── diagnostic/
+├── collection/
+├── iteration.telos
+├── tuple.telos
+├── pack.telos
+├── record.telos
 ├── system.telos
 ├── concurrency/
-├── diagnostics/
 ├── features/
 ├── reflection/
 ├── io/
@@ -303,10 +339,12 @@ universe/
 ├── json/
 ├── math/
 ├── random/
+├── crypto/
 ├── time/
+│   └── testing.telos
 ├── process/
 ├── net/
-└── testing/
+└── typing/
 ```
 
 The precise set may evolve. The invariant is that each node has one canonical `ModuleId` and one
@@ -317,14 +355,15 @@ Canonical virtual URIs use the module graph directly:
 
 ```text
 telos://universe/
-telos://universe/object/object
-telos://universe/scalar/number
-telos://universe/scalar/int
-telos://universe/scalar/float
-telos://universe/scalar/unit
+telos://universe/object
+telos://universe/number
+telos://universe/int
+telos://universe/float
+telos://universe/unit
+telos://universe/data
 telos://universe/option
 telos://universe/result
-telos://universe/collections/list
+telos://universe/collection/list
 telos://universe/json
 ```
 
@@ -356,14 +395,14 @@ Examples:
 
 ```telos
 import universe.json
-import universe.collections.list
+import universe.collection.list
 import universe.reflection.typing
 ```
 
 Selective import:
 
 ```telos
-from universe.collections.list import List
+from universe.collection.list import List
 ```
 
 Alias:
@@ -375,7 +414,7 @@ import universe.json as json
 The semantic target is always canonical. For example, selective `List` binds to:
 
 ```text
-universe.collections.list::List
+universe.collection.list::List
 ```
 
 not to a synthetic root declaration and not to a local import-site declaration.
@@ -450,13 +489,13 @@ Conceptually:
 
 ```text
 PreludeBindings {
-    "Object" -> universe.object.object::Object
-    "Int" -> universe.scalar.int::Int
-    "Float" -> universe.scalar.float::Float
-    "String" -> universe.scalar.string::String
+    "Object" -> universe.object::Object
+    "Int" -> universe.int::Int
+    "Float" -> universe.float::Float
+    "String" -> universe.string::String
     "Option" -> universe.option::Option
     "Result" -> universe.result::Result
-    "Unit" -> universe.scalar.unit::Unit
+    "Unit" -> universe.unit::Unit
     ...
 }
 ```
@@ -470,7 +509,7 @@ const x: Int = 42
 resolves `Int` directly to:
 
 ```text
-universe.scalar.int::Int
+universe.int::Int
 ```
 
 ### 6.1 Lookup precedence
@@ -737,7 +776,7 @@ A representative bootstrap sequence is:
 ```
 
 Universe source executes in the runtime module object corresponding to its canonical `ModuleId`. For
-example, `scalar/number.telos` executes in `universe:scalar.number`, not in the root package and not in
+example, `number.telos` executes in `universe:number`, not in the root package and not in
 a hidden `core` module.
 
 ### 10.1 One nominal runtime root
@@ -944,7 +983,7 @@ Prelude/import access should resolve to canonical module bindings, conceptually:
 
 ```text
 LinkedReadSpec::Binding(
-    universe.scalar.int::Int
+    universe.int::Int
 )
 ```
 
@@ -1001,9 +1040,9 @@ Reflection must expose canonical Universe ownership.
 For example, the reflection of `Int` must identify:
 
 ```text
-declaration: universe.scalar.int::Int
-module:      universe.scalar.int
-source:      telos://universe/scalar/int
+declaration: universe.int::Int
+module:      universe.int
+source:      telos://universe/int
 ```
 
 A reflection of `Result<T,E>` preserves its closed-sum identity, generic parameters, exact module,
@@ -1048,19 +1087,19 @@ const x: Int = 42
 definition navigation targets the authored `Int` declaration in:
 
 ```text
-telos://universe/scalar/int
+telos://universe/int
 ```
 
 For:
 
 ```telos
-from universe.collections.list import List
+from universe.collection.list import List
 ```
 
 `List` navigates to the canonical `class List<T>` declaration in:
 
 ```text
-telos://universe/collections/list
+telos://universe/collection/list
 ```
 
 Module aliases have module targets:
@@ -1093,7 +1132,7 @@ import universe.|
 shows externally available children.
 
 ```telos
-import universe.collections.|
+import universe.collection.|
 ```
 
 shows valid exposed children.
@@ -1105,15 +1144,15 @@ shows valid exposed children.
 Import/export syntax should retain semantic targets at useful granularity. For:
 
 ```telos
-import universe.collections.list
+import universe.collection.list
 ```
 
 the path components correspond to:
 
 ```text
 universe     -> Universe root
-collections  -> universe.collections
-list         -> universe.collections.list
+collection   -> universe.collection
+list         -> universe.collection.list
 ```
 
 For selective imports, aliases, re-exports, and `expose`, tooling should consume the canonical
@@ -1168,7 +1207,7 @@ identities the compiler seeds primordially.
 
 ### Tier 1 — foundational language library
 
-Option, Result, errors, collections, and common protocols.
+Option, Result, diagnostics, collections, and common protocols.
 
 ### Tier 2 — platform library
 
@@ -1276,23 +1315,23 @@ const x: Int = 42
 Required:
 
 ```text
-Declaration: universe.scalar.int::Int
-Source:      telos://universe/scalar/int
+Declaration: universe.int::Int
+Source:      telos://universe/int
 Runtime:     canonical Int ClassId
 ```
 
 ### Explicit import
 
 ```telos
-from universe.collections.list import List
+from universe.collection.list import List
 const xs: List<Int> = ...
 ```
 
 Required:
 
 ```text
-List -> universe.collections.list::List
-Int  -> universe.scalar.int::Int
+List -> universe.collection.list::List
+Int  -> universe.int::Int
 ```
 
 If `List` is also prelude-visible, both routes denote the same declaration.

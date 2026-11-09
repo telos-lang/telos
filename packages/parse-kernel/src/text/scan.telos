@@ -3,7 +3,7 @@ from ..core.error import ParseError
 from ..core.expectation import Expectation
 from ..core.span import TextSpan
 from ..core.step import ParseStep, ParseUnit
-from universe.errors.argument import ArgumentError
+from universe.diagnostic.argument import ArgumentError
 
 /// Const-executable, byte-oriented scanners over immutable UTF-8 strings.
 class Text {

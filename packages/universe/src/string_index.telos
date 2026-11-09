@@ -1,0 +1,74 @@
+//! Validated string byte indices for UTF-8 boundary navigation.
+//!
+//! Defines [`StringIndex`] representing verified byte positions within text.
+
+from universe.diagnostic.argument import ArgumentError
+
+/// Validated UTF-8 byte offset into a text sequence.
+///
+/// Distinguishes logical character boundaries and slicing positions from
+/// arbitrary integers. Construction is private; use [`StringIndex.from`].
+data StringIndex private(_ offset: Int)
+
+impl StringIndex {
+  /// Creates a StringIndex from a non-negative byte offset.
+  ///
+  /// @raises ArgumentError — When `offset` is not a non-negative integer.
+  Self.from(_ offset: Int) -> StringIndex {
+    if not Number.hasInstance(offset) or offset < 0 {
+      throw ArgumentError("StringIndex: offset must be a non-negative integer")
+    }
+    StringIndex(offset)
+  }
+
+  /// Compares this byte offset with another StringIndex's offset.
+  compare(_ other: StringIndex) -> Ordering {
+    if not StringIndex.hasInstance(other) {
+      throw ArgumentError("StringIndex.compare: argument must be a StringIndex")
+    }
+    self.offset.compare(other.offset)
+  }
+
+  ==(_ other: Dynamic) -> Bool {
+    if not StringIndex.hasInstance(other) { return false }
+    self.offset == other.offset
+  }
+
+  /// Returns whether this byte offset is less than the other's.
+  <(_ other: StringIndex) -> Bool {
+    if not StringIndex.hasInstance(other) {
+      throw ArgumentError("<: argument must be a StringIndex")
+    }
+    self.offset < other.offset
+  }
+
+  /// Returns whether this byte offset is less than or equal to the other's.
+  <=(_ other: StringIndex) -> Bool {
+    if not StringIndex.hasInstance(other) {
+      throw ArgumentError("<=: argument must be a StringIndex")
+    }
+    self.offset <= other.offset
+  }
+
+  /// Returns whether this byte offset is greater than the other's.
+  >(_ other: StringIndex) -> Bool {
+    if not StringIndex.hasInstance(other) {
+      throw ArgumentError(">: argument must be a StringIndex")
+    }
+    self.offset > other.offset
+  }
+
+  /// Returns whether this byte offset is greater than or equal to the other's.
+  >=(_ other: StringIndex) -> Bool {
+    if not StringIndex.hasInstance(other) {
+      throw ArgumentError(">=: argument must be a StringIndex")
+    }
+    self.offset >= other.offset
+  }
+
+  hash -> Int = self.offset.hash
+
+  toString -> String = "StringIndex(\(self.offset))"
+}
+
+export StringIndex

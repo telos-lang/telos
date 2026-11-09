@@ -59,7 +59,7 @@ fn generic_spread_accepts_range_user_iterable_and_bounded_pipeline() {
     let value = on_large_stack(|| {
         eval_source(
             r#"
-from universe.collections.iteration import TakeIter
+from universe.iteration import TakeIter
 
 class Receiver {
   collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }

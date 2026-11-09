@@ -423,7 +423,7 @@ let res = Probe.check(Iter())
 fn universe_iterator_derives_iterable() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iter, Iterate
+from universe.iteration import Iter, Iterate
 
 class OneIter {
 
@@ -454,7 +454,7 @@ let res = Probe.sameTraversal(OneIter())
 fn universe_iterator_trait_loads() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iter
+from universe.iteration import Iter
 
 class OneIter {
 
@@ -473,7 +473,7 @@ let res = OneIter().next
 fn universe_iterable_trait_contract_loads() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iter, Iterate
+from universe.iteration import Iter, Iterate
 
 class OneIter {
 
@@ -502,7 +502,7 @@ let res = Source().iter.next
 fn universe_iterator_derived_item_projection_is_int() {
     let (vm, module) = run_universe_iterator_project(
         r#"
-from universe.collections.iteration import Iter, Iterate
+from universe.iteration import Iter, Iterate
 
 class OneIter {
 

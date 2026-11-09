@@ -854,7 +854,7 @@ mod tests {
     fn source_anchor_uses_owned_selector_key_and_preserves_body_kind() {
         let program = parse_program("class String {\n  internal native rawByteAt(_ index: Int) -> String\n}\n");
         let module = ModuleId::universe(ModulePath::from_components(
-            ["scalar", "string"]
+            ["string"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),
@@ -880,7 +880,7 @@ mod tests {
     fn duplicate_source_anchor_is_rejected() {
         let program = parse_program("class String {\n  internal native rawByteCount -> Int\n  internal native rawByteCount -> Int\n}\n");
         let module = ModuleId::universe(ModulePath::from_components(
-            ["scalar", "string"]
+            ["string"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),
@@ -903,7 +903,7 @@ mod tests {
     fn intrinsic_runtime_facade_anchors_existing_native_class_and_impl_members() {
         let program = parse_program("intrinsic data Tuple<***Es>\nimpl Tuple<***Es> {\n  internal native rawSize -> Int\n}\n");
         let module = ModuleId::universe(ModulePath::from_components(
-            ["collections", "tuple"]
+            ["tuple"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),
@@ -962,13 +962,13 @@ mod tests {
     fn reachable_source_closure_keeps_interface_import_cycles_as_candidates() {
         let index = NativeSourceIndex::build().expect("bundled universe source must parse");
         let module = ModuleId::universe(ModulePath::from_components(
-            ["reflection", "module"]
+            ["module"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).expect("module component"))
                 .collect::<Vec<_>>(),
         ));
-        let package_object = ModuleId::universe(ModulePath::from_components(
-            ["reflection", "package_object"]
+        let package = ModuleId::universe(ModulePath::from_components(
+            ["package"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).expect("module component"))
                 .collect::<Vec<_>>(),
@@ -984,7 +984,7 @@ mod tests {
             .reachable_units_from_roots(std::slice::from_ref(&module))
             .expect("source closure traversal terminates across import cycles");
         assert!(reachable.contains(&module));
-        assert!(reachable.contains(&package_object));
+        assert!(reachable.contains(&package));
     }
 
     #[test]
@@ -998,7 +998,7 @@ mod tests {
     fn canonical_native_anchor_defaults_to_public_visibility() {
         let program = parse_program("class String {\n  native rawByteCount -> Int\n}\n");
         let module = ModuleId::universe(ModulePath::from_components(
-            ["scalar", "string"]
+            ["string"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),

@@ -22,7 +22,7 @@ fn selective_import_exposed_child_not_exported_raises() {
 #[test]
 fn selective_import_selector_class_is_non_none() {
     let mut session = ReplSession::start(std::env::current_dir().unwrap());
-    let outcome1 = session.eval("from universe.errors.unsupported import unsupported");
+    let outcome1 = session.eval("from universe.diagnostic.unsupported import unsupported");
     assert!(!matches!(outcome1, CellOutcome::Failed));
 
     let outcome2 = session.eval("unsupported");
@@ -43,7 +43,7 @@ fn direct_path_import_package_info_resolves() {
 #[test]
 fn module_import_selector_property_access_is_non_none() {
     let mut session = ReplSession::start(std::env::current_dir().unwrap());
-    let outcome1 = session.eval("import universe.errors.unsupported");
+    let outcome1 = session.eval("import universe.diagnostic.unsupported");
     assert!(!matches!(outcome1, CellOutcome::Failed));
 
     let outcome2 = session.eval("unsupported.unsupported");

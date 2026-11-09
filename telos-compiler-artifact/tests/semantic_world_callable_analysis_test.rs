@@ -2190,7 +2190,7 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
                 namespace: "universe".into(),
                 version: "0.1.0".into(),
             },
-            path: vec!["scalar".into(), "bool".into()].into_boxed_slice(),
+            path: vec!["bool".into()].into_boxed_slice(),
         },
         path: vec!["Bool".into()].into_boxed_slice(),
     };

@@ -4,8 +4,12 @@ use crate::error::InterfaceError;
 use crate::identity::{ModuleComponent, ModuleId};
 use crate::metadata::ModuleMetadata;
 use crate::source::ModuleKind;
-use telos_ast::ast::{BindingKind, DependencyDecl, ImportDecl, ImportPath, ModuleImportDecl, Pattern, Program, ReExportDecl, SelectiveImportDecl, Statement, TuplePatternEntry};
+use telos_ast::ast::{
+    BindingKind, DependencyDecl, ImportDecl, ImportPath, ModuleImportDecl, Pattern, Program, ReExportDecl, SelectiveImportDecl, Statement, TuplePatternEntry,
+    selector_for_function,
+};
 use telos_common::range::SourceRange;
+use telos_common::selector::Selector;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -39,6 +43,14 @@ pub struct ExportSurface {
     pub internal_name: String,
     /// Source-local target before project linking.
     pub target: UnlinkedExportTarget,
+    pub range: SourceRange,
+}
+
+/// Exact selector route exposed by an inline `export fn` declaration.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FunctionExportSurface {
+    pub exported_name: String,
+    pub selector: Selector,
     pub range: SourceRange,
 }
 
@@ -179,6 +191,9 @@ pub struct UnlinkedModuleInterface {
     pub kind: ModuleKind,
     pub declarations: ModuleAuthorityMap<String, DeclarationSurface>,
     pub exports: ModuleAuthorityMap<String, ExportSurface>,
+    /// Inline module-function exports, kept separate from value/declaration
+    /// exports so the existing linker cannot widen them to a base-name family.
+    pub function_exports: ModuleAuthorityMap<String, FunctionExportSurface>,
     pub imports: Vec<ImportSurface>,
     pub exposed_children: ModuleAuthoritySet<ModuleComponent>,
     pub metadata: ModuleMetadata,
@@ -233,6 +248,7 @@ impl InterfaceBuilder {
         let metadata = ModuleMetadata::from_ast(&program.preamble.metadata, kind)?;
         let mut declarations = BTreeMap::new();
         let mut exports = BTreeMap::new();
+        let mut function_exports = BTreeMap::new();
         let mut imports = Vec::new();
         let mut exposed_children = BTreeSet::new();
         let mut namespace = BTreeMap::new();
@@ -246,21 +262,33 @@ impl InterfaceBuilder {
                     let range = (class_def.range.start..class_def.name_range.end).into();
                     Self::validate_dunder(&class_def.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&class_def.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
+                    if let Some(export_range) = class_def.export_range {
+                        Self::collect_inline_binding_export(&class_def.name, export_range, &mut exports, &function_exports)?;
+                    }
                 }
                 Statement::Data(data_def) => {
                     let range = (data_def.range.start..data_def.name_range.end).into();
                     Self::validate_dunder(&data_def.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&data_def.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
+                    if let Some(export_range) = data_def.export_range {
+                        Self::collect_inline_binding_export(&data_def.name, export_range, &mut exports, &function_exports)?;
+                    }
                 }
                 Statement::Trait(trait_def) => {
                     let range = (trait_def.range.start..trait_def.name_range.end).into();
                     Self::validate_dunder(&trait_def.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&trait_def.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
+                    if let Some(export_range) = trait_def.export_range {
+                        Self::collect_inline_binding_export(&trait_def.name, export_range, &mut exports, &function_exports)?;
+                    }
                 }
                 Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
                     let range = (alias.range.start..alias.name_range.end).into();
                     Self::validate_dunder(&alias.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&alias.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
+                    if let Some(export_range) = alias.export_range {
+                        Self::collect_inline_binding_export(&alias.name, export_range, &mut exports, &function_exports)?;
+                    }
                 }
                 Statement::Let(let_binding) => {
                     let semantics = match let_binding.kind {
@@ -268,13 +296,34 @@ impl InterfaceBuilder {
                         BindingKind::LetMut => ModuleBindingSemantics::Runtime { mutable: true },
                         BindingKind::Const => ModuleBindingSemantics::StaticConstant,
                     };
+                    let previous_names = declarations.keys().cloned().collect::<BTreeSet<_>>();
                     Self::collect_pattern_declarations(&let_binding.pattern, semantics, &mut namespace, &mut declarations)?;
+                    if let Some(export_range) = let_binding.export_range {
+                        for name in declarations.keys() {
+                            if !previous_names.contains(name) {
+                                Self::collect_inline_binding_export(name, export_range, &mut exports, &function_exports)?;
+                            }
+                        }
+                    }
                 }
                 Statement::Function(function) => {
-                    return Err(InterfaceError::ModuleFunctionUnsupported {
-                        name: function.method.name.clone(),
-                        range: function.fn_range,
-                    });
+                    if let Some(export_range) = function.export_range {
+                        let name = function.method.name.clone();
+                        Self::validate_dunder(&name, DunderRole::Export, export_range)?;
+                        Self::ensure_unique_export(&name, export_range, &exports, &function_exports)?;
+                        let selector = selector_for_function(function).ok_or_else(|| InterfaceError::InvalidFunctionExportSelector {
+                            name: name.clone(),
+                            range: function.method.name_range,
+                        })?;
+                        function_exports.insert(
+                            name.clone(),
+                            FunctionExportSurface {
+                                exported_name: name,
+                                selector,
+                                range: export_range,
+                            },
+                        );
+                    }
                 }
                 // Inherent impls contribute behavior to their canonical
                 // target; they do not declare a module namespace binding.
@@ -340,12 +389,7 @@ impl InterfaceBuilder {
                         Self::validate_dunder(&exported_name, DunderRole::Export, item.range)?;
                         Self::validate_dunder(&item.local_or_remote_name, DunderRole::ImportAlias, item.range)?;
 
-                        if exports.contains_key(&exported_name) {
-                            return Err(InterfaceError::DuplicateExport {
-                                name: exported_name,
-                                range: item.range,
-                            });
-                        }
+                        Self::ensure_unique_export(&exported_name, item.range, &exports, &function_exports)?;
 
                         // Direct re-export creates an immutable local import binding as well.
                         Self::declare_namespace(
@@ -394,12 +438,7 @@ impl InterfaceBuilder {
 
                     Self::validate_dunder(&exported_name, DunderRole::Export, item.range)?;
 
-                    if exports.contains_key(&exported_name) {
-                        return Err(InterfaceError::DuplicateExport {
-                            name: exported_name,
-                            range: item.range,
-                        });
-                    }
+                    Self::ensure_unique_export(&exported_name, item.range, &exports, &function_exports)?;
 
                     // Validate that local_or_remote_name exists as a declaration or imported binding
                     let internal = &item.local_or_remote_name;
@@ -428,10 +467,46 @@ impl InterfaceBuilder {
             kind,
             declarations: declarations.into(),
             exports: exports.into(),
+            function_exports: function_exports.into(),
             imports,
             exposed_children: exposed_children.into(),
             metadata,
         })
+    }
+
+    fn collect_inline_binding_export(
+        name: &str,
+        range: SourceRange,
+        exports: &mut BTreeMap<String, ExportSurface>,
+        function_exports: &BTreeMap<String, FunctionExportSurface>,
+    ) -> Result<(), InterfaceError> {
+        Self::validate_dunder(name, DunderRole::Export, range)?;
+        Self::ensure_unique_export(name, range, exports, function_exports)?;
+        exports.insert(
+            name.to_string(),
+            ExportSurface {
+                exported_name: name.to_string(),
+                internal_name: name.to_string(),
+                target: UnlinkedExportTarget::Local(name.to_string()),
+                range,
+            },
+        );
+        Ok(())
+    }
+
+    fn ensure_unique_export(
+        name: &str,
+        range: SourceRange,
+        exports: &BTreeMap<String, ExportSurface>,
+        function_exports: &BTreeMap<String, FunctionExportSurface>,
+    ) -> Result<(), InterfaceError> {
+        if exports.contains_key(name) || function_exports.contains_key(name) {
+            return Err(InterfaceError::DuplicateExport {
+                name: name.to_string(),
+                range,
+            });
+        }
+        Ok(())
     }
 
     fn validate_dunder(name: &str, role: DunderRole, range: SourceRange) -> Result<(), InterfaceError> {

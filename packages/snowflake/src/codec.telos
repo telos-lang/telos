@@ -1,4 +1,4 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from .errors import SnowflakeParseError
 
 /// Encoding helpers shared by the value's text representations. All decoders

@@ -110,7 +110,7 @@ fn nanoid_root_preserves_the_tagged_id_declaration_identity() {
     let filesystem = FilesystemSourceProvider::new();
     let mut resolver = ModuleResolver::new(&universe, &filesystem);
     let bytes = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").unwrap(),
+        ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("bytes").unwrap(),
     ]));
     let bytes_source = fs::read_to_string(root.join("../universe/src/collections/bytes.telos")).expect("authored Bytes source");

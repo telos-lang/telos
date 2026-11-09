@@ -1,5 +1,5 @@
 //! Persistent sequences: constant-time prepend and shared immutable tails.
-from universe.collections.iteration import Iter, Iterate
+from universe.iteration import Iter, Iterate
 
 /// An immutable homogeneous sequence. Link shares its tail without copying.
 /// Iteration and the operations below use loops rather than recursive calls.

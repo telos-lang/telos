@@ -15,7 +15,7 @@ identity, method generics, and method reflection.
 ## Declaration
 
 ```text
-function_decl := { attribute } [ "const" ] [ implementation ] "fn"
+function_decl := { attribute } [ "export" ] [ "const" ] [ implementation ] "fn"
                  selector_signature [ generic_parameters ] "->" type [ where_clause ]
                  ( block_body | "=" expression | <none, for native/intrinsic> )
 
@@ -43,6 +43,10 @@ fn add(_ a: Int, _ b: Int) -> Int = a + b
 - `fn` is legal only at module top level. It is required there because `name(x) { … }`
   already parses as a call with a trailing closure. Method declarations remain
   keywordless; `fn` inside a class, `impl`, `data`, or enum body is a syntax error.
+- `export fn` publishes only that declaration's exact getter or method selector. It does not
+  widen to sibling overloads with the same base name and does not change the function's
+  callable identity. Inline function exports have no alias syntax; explicit export
+  declarations remain available for selector patterns and re-exports.
 - There are no nested `fn` declarations; local helpers are closures.
 - Every parameter has an explicit type annotation, and every function, including a
   getter-form function, declares an explicit `->` result type. This applies to
@@ -147,15 +151,19 @@ a package.
 ## Export surface
 
 A module function is lexically owned by its defining module. External exposure is controlled
-by the module's ordinary `export` declarations. Function exports reuse the selector
-specification and selector-pattern grammar defined by [Selectors](selectors.md), and expose
-exactly the selector or selector set denoted by the authored specification.
+by the module's ordinary `export` declarations or an inline `export fn` modifier. Function
+exports reuse the selector specification and selector-pattern grammar defined by
+[Selectors](selectors.md), and expose exactly the selector or selector set denoted by the
+authored specification.
 
 ```telos
 export parse       // exact Getter selector `parse`
 export parse(_)    // exact Method selector `parse(_)`
 export parse(...)  // Method-only selector pattern for base `parse`
 export parse...    // complete named-base selector pattern for `parse`
+
+export fn parse(_ text: String) -> Result { ... } // exact Method selector `parse(_)`
+export fn pi -> Float { ... }                     // exact Getter selector `pi`
 ```
 
 An exact export never widens to sibling selectors that share its base. Selector kind,

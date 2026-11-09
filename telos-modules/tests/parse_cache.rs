@@ -52,7 +52,7 @@ fn builtin_parsed_module_caching() {
     let mut resolver = ModuleResolver::new(&universe, &fs);
 
     let list_id = ModuleId::universe(ModulePath::from_components(vec![
-        telos_modules::identity::ModuleComponent::from_identifier("collections").unwrap(),
+        telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
         telos_modules::identity::ModuleComponent::from_identifier("list").unwrap(),
     ]));
 

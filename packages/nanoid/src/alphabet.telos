@@ -1,4 +1,4 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from .errors import InvalidAlphabetError
 
 /// Validated immutable alphabet of distinct printable ASCII characters (0x21..0x7E).

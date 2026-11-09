@@ -1,13 +1,10 @@
 //! Cryptographic primitives and secure host services.
 //!
-//! Exposes security-sensitive operations such as OS-backed entropy
-//! ([`SecureRandom`]) and standard hash algorithms ([`SHA1`]).
-//! Does not expose deterministic pseudorandom generators.
+//! Exposes cryptographic hash algorithms such as [`SHA1`]. Random number
+//! generation and OS-backed entropy are provided by `universe.random`.
 
-expose .random
 expose .sha1
 
-from .random import SecureRandom, EntropyError
 from .sha1 import SHA1
 
-export SecureRandom, EntropyError, SHA1
+export SHA1

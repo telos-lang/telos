@@ -590,7 +590,7 @@ let exact_captured = copier() === Cell(Scalar(5))
 #[test]
 fn conditional_operator_decline_preserves_reflected_fallback() {
     let source = r#"
-from universe.errors.unsupported import unsupported
+from universe.diagnostic.unsupported import unsupported
 let mut attempts = 0
 data Declining<T>(_ value: T)
 impl<T> Declining<T> where T == Int {

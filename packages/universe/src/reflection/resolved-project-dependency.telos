@@ -5,7 +5,7 @@
 
 from .package_requirement import PackageRequirement
 from .package_info import PackageInfo
-from .package_object import Package
+from ..package import Package
 from .uri import Uri
 
 /// Concrete resolved dependency in a project.

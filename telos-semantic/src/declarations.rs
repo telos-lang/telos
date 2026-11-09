@@ -884,8 +884,8 @@ pub fn bootstrap_universe_declarations_with_provider(
                             table.register_intrinsic_runtime_owner(&declaration, owner);
                         }
                     }
-                    let tuple_module = source_module_id(&["collections", "tuple"]);
-                    let record_module = source_module_id(&["collections", "record"]);
+                    let tuple_module = source_module_id(&["tuple"]);
+                    let record_module = source_module_id(&["record"]);
                     match (module.eq(&tuple_module), module.eq(&record_module), class_def.name.as_str()) {
                         (true, _, "Tuple") => table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::Tuple),
                         (_, true, "Record") => table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::Record),
@@ -959,9 +959,9 @@ pub fn bootstrap_universe_declarations_with_provider(
 }
 
 pub(crate) fn intrinsic_binding_for_source(module: &ModuleId, name: &str) -> Option<DeclarationTypeBinding> {
-    let tuple_module = source_module_id(&["collections", "tuple"]);
-    let record_module = source_module_id(&["collections", "record"]);
-    let pack_module = source_module_id(&["collections", "pack"]);
+    let tuple_module = source_module_id(&["tuple"]);
+    let record_module = source_module_id(&["record"]);
+    let pack_module = source_module_id(&["pack"]);
     match (module, name) {
         (module, "Tuple") if module == &tuple_module => Some(DeclarationTypeBinding {
             semantic_form: DeclarationSemanticForm::Intrinsic(IntrinsicTypeApplication::Tuple),
@@ -980,8 +980,8 @@ pub(crate) fn intrinsic_binding_for_source(module: &ModuleId, name: &str) -> Opt
 }
 
 fn intrinsic_static_facade_kind(module: &ModuleId, name: &str) -> Option<KindId> {
-    let tuple_module = source_module_id(&["collections", "tuple"]);
-    let record_module = source_module_id(&["collections", "record"]);
+    let tuple_module = source_module_id(&["tuple"]);
+    let record_module = source_module_id(&["record"]);
     match (module, name) {
         (module, "TypePack") if module == &tuple_module => Some(KindId::TYPE_PACK),
         (module, "LabeledTypePack") if module == &tuple_module => Some(KindId::LABELED_TYPE_PACK),

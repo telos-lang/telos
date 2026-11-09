@@ -399,7 +399,7 @@ fn is_bool_type(ty: ArtifactTypeId, type_graph: &super::type_store::TypeGraphV1)
     let super::type_store::TypeV1::Nominal { declaration } = &entry.form else {
         return false;
     };
-    is_universe_declaration(declaration, &["scalar", "bool"], "Bool")
+    is_universe_declaration(declaration, &["bool"], "Bool")
 }
 
 fn is_structural_classifier_declaration(declaration: &StableDeclarationRef) -> bool {

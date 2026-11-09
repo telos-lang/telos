@@ -149,11 +149,11 @@ fn universe_package_intrinsics_match_provider_neutral_package_rules() {
     let vm = VM::new();
     let root = vm.module_registry.get(&ModuleId::universe_root()).expect("Universe root materialized").object;
     let collections = ModuleId::universe(ModulePath::from_components(vec![
-        telos_modules::ModuleComponent::from_identifier("collections").unwrap(),
+        telos_modules::ModuleComponent::from_identifier("collection").unwrap(),
     ]));
     let collections = vm.module_registry.get(&collections).expect("collections package materialized").object;
     let list = ModuleId::universe(ModulePath::from_components(vec![
-        telos_modules::ModuleComponent::from_identifier("collections").unwrap(),
+        telos_modules::ModuleComponent::from_identifier("collection").unwrap(),
         telos_modules::ModuleComponent::from_identifier("list").unwrap(),
     ]));
     let list = vm.module_registry.get(&list).expect("collections.list module materialized").object;
@@ -170,7 +170,7 @@ fn slice_and_buffer_are_canonical_collection_classes() {
     let object_class = classes.object_class;
 
     let collections_id = ModuleId::universe(ModulePath::from_components(vec![
-        telos_modules::ModuleComponent::from_identifier("collections").unwrap(),
+        telos_modules::ModuleComponent::from_identifier("collection").unwrap(),
     ]));
     let collections = vm.module_registry.get(&collections_id).expect("collections package materialized").object;
 
@@ -183,7 +183,7 @@ fn slice_and_buffer_are_canonical_collection_classes() {
         assert!(vm.heap.class(class).native_repr, "{name} uses its native heap representation");
 
         let module_id = ModuleId::universe(ModulePath::from_components(vec![
-            telos_modules::ModuleComponent::from_identifier("collections").unwrap(),
+            telos_modules::ModuleComponent::from_identifier("collection").unwrap(),
             telos_modules::ModuleComponent::from_identifier(module_name).unwrap(),
         ]));
         let module = vm.module_registry.get(&module_id).expect("collection declaration module materialized").object;
@@ -231,8 +231,8 @@ fn slice_and_buffer_generic_arguments_have_distinct_canonical_types() {
     fs::write(
         root.join("src/main.telos"),
         r#"
-from universe.collections.slice import Slice as SliceFromPackage
-from universe.collections.buffer import Buffer as BufferFromPackage
+from universe.collection.slice import Slice as SliceFromPackage
+from universe.collection.buffer import Buffer as BufferFromPackage
 
 class CollectionTypeUse {
     Self.inspect(
@@ -339,7 +339,7 @@ fn universe_source_analyzes_without_error_diagnostics() {
     };
     let expected_modules = [
         ModuleId::universe_root(),
-        universe_module(&["collections"]),
+        universe_module(&["collection"]),
         universe_module(&["time", "calendar"]),
         universe_module(&["callable"]),
         universe_module(&["object"]),
@@ -444,12 +444,12 @@ fn standalone_universe_seeded_bytes_import_closure() {
     let source = tmp.path().join("bytes.telos");
     fs::write(
         &source,
-        "from universe.collections.bytes import Bytes\nlet imported = 1\n",
+        "from universe.collection.bytes import Bytes\nlet imported = 1\n",
     )
     .expect("standalone Bytes source");
 
     let program = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Module(source)).expect("standalone Bytes analysis");
-    for components in [["concurrency", "fiber"], ["errors", "argument"], ["errors", "error"]] {
+    for components in [["concurrency", "fiber"], ["diagnostic", "argument"], ["diagnostic", "error"]] {
         let module = ModuleId::universe(ModulePath::from_components(
             components
                 .iter()

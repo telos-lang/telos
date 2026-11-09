@@ -1,6 +1,6 @@
 //! Recursion guard.
 
-from universe.collections.set import Set
+from universe.collection.set import Set
 from ..errors import RecursionError
 
 /// Rejects nested entry for an active key while allowing other keys to nest.

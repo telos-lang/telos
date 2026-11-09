@@ -145,9 +145,6 @@ fn universe_identity_is_disjoint_from_resolved_and_synthetic() {
 fn builtin_universe_reflection_children_load() {
     let provider = UniverseSourceProvider::new();
     let children = [
-        "module",
-        "package_object",
-        "project",
         "project_manifest",
         "package_info",
         "package_author",
@@ -162,9 +159,6 @@ fn builtin_universe_reflection_children_load() {
         "package_identity",
         "project_identity",
         "uri",
-        "selector",
-        "message",
-        "attribute",
     ];
 
     for child in children {
@@ -182,11 +176,11 @@ fn builtin_universe_reflection_children_load() {
 }
 
 #[test]
-fn reflection_leaf_interfaces_export_their_public_native_declarations() {
+fn root_leaf_interfaces_export_their_public_native_declarations() {
     let provider = UniverseSourceProvider::new();
     let cases: &[(&[&str], &[&str])] = &[
-        (&["reflection", "selector"], &["Selector", "SelectorPattern"]),
-        (&["reflection", "message"], &["Message"]),
+        (&["selector"], &["Selector", "SelectorPattern"]),
+        (&["message"], &["Message"]),
     ];
 
     for (components, expected_exports) in cases {

@@ -385,7 +385,7 @@ fn type_member_product(
 #[test]
 fn canonical_tuple_intrinsic_impl_member_publishes_through_associated_surface() {
     let module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("collections").unwrap(),
+        ModuleComponent::from_identifier("collection").unwrap(),
         ModuleComponent::from_identifier("tuple").unwrap(),
     ]));
     let source: Arc<str> = Arc::from(

@@ -48,14 +48,14 @@ fn decl(name: &str) -> DeclarationId {
         "Option" => telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Option),
         "TypePack" | "LabeledTypePack" | "CompleteTypePack" => DeclarationId::new(
             ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("collections").unwrap(),
+                telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
                 telos_modules::identity::ModuleComponent::from_identifier("tuple").unwrap(),
             ])),
             name.into(),
         ),
         "RecordFields" => DeclarationId::new(
             ModuleId::universe(telos_modules::identity::ModulePath::from_components(vec![
-                telos_modules::identity::ModuleComponent::from_identifier("collections").unwrap(),
+                telos_modules::identity::ModuleComponent::from_identifier("collection").unwrap(),
                 telos_modules::identity::ModuleComponent::from_identifier("record").unwrap(),
             ])),
             name.into(),

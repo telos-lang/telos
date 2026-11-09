@@ -813,7 +813,7 @@ fn strict_multi_lane_for_projects_canonical_zip_error_read() {
     );
     let (_, requirements) = aggregate(&fixture, &HashMap::new());
     let zip_error_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("errors").expect("canonical Universe component"),
+        ModuleComponent::from_identifier("diagnostic").expect("canonical Universe component"),
         ModuleComponent::from_identifier("iteration").expect("canonical Universe component"),
     ]));
     let expected = LinkedReadSpec::Binding(SymbolId {
@@ -964,7 +964,7 @@ fn woven_precondition_emits_canonical_contract_error_runtime_read() {
     );
     let (_, requirements) = aggregate(&fixture, &HashMap::new());
     let contracts_module = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("errors").expect("valid module component"),
+        ModuleComponent::from_identifier("diagnostic").expect("valid module component"),
         ModuleComponent::from_identifier("contracts").expect("valid module component"),
     ]));
     let target = LinkedReadSpec::Binding(SymbolId {

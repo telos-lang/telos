@@ -183,7 +183,7 @@ impl<T> Marker + Applied<T> for Value {}
 fn complete_type_pack_arguments_determine_conformance_parameters() {
     let fixture = Fixture::new(
         r#"
-from universe.collections.tuple import Tuple, CompleteTypePack
+from universe.tuple import Tuple, CompleteTypePack
 trait Marker {}
 impl<***Es: CompleteTypePack> Marker for Tuple<***Es> {}
 "#,

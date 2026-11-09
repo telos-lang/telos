@@ -961,7 +961,7 @@ let callbackResult = Probe.callbackCheck()
 #[test]
 fn generic_iterable_specializes_typed_and_literal_inputs() {
     let source = r#"
-from universe.collections.iteration import Iterate
+from universe.iteration import Iterate
 
 class Probe {
   Self.accept<I>(_ input: I) -> Float

@@ -46,17 +46,6 @@ appear only in canonical spec prose and leave with this rename.
 
 ## Equality and hashing
 
-```telos
-/// `==` is an equivalence relation on Self: reflexive, symmetric and transitive.
-trait Eq {
-  ==(_ other: Any) -> Bool
-}
-
-/// Stable while the value is stored. Equivalent keys hash equally.
-trait Hash {
-  hash -> Int
-}
-```
 
 - **EQ-LAW.** `Eq` adds a law, not a route: `Any#==` already answers every value.
   So Telos has no `PartialEq`. A witness takes `Any`, as DSP-OVERRIDE-VARIANCE
@@ -66,11 +55,6 @@ trait Hash {
 - **KEY-DATA-COMPOSES.** Derived Data key equivalence compares corresponding component witnesses recursively, with different exact data types or cases unequal; key hash combines their hashes. Ordinary structural `==` remains unchanged. Identity-derived keys use identity and identity hash.
 - **KEY-CUSTOM-WITNESS.** The semantic `Hash` witness carries the paired operations. A user-defined `Hash` with lawful `Eq` may use its `Eq` as key equivalence. A user-defined `Hash` without `Eq` supplies a companion `KeyEq` conformance:
 
-  ```telos
-  trait KeyEq {
-    keyEquivalent(_ other: Any) -> Bool
-  }
-  ```
 
   The compiler attaches that operation to the canonical `Hash` witness; `Hash` has no `KeyEq` supertrait. The implementation must return false for values outside its key domain, except for explicitly shared key domains whose participants agree symmetrically and transitively on comparison and hashing. A hash-only conformance without derived or explicit key evidence is rejected. As with `Eq`, the compiler checks the witness exists but does not claim to prove its laws.
 - **HASH-NO-EQ-SUPER.** `Hash` has no `Eq` supertrait, which is what lets `Float`
@@ -121,29 +105,6 @@ impl Eq + Hash for Tag {
 
 ## Ordering
 
-```telos
-/// May answer `Unordered`.
-trait PartialOrd {
-  <=>(_ other: Self) -> Ordering
-  <(_ other: Self) -> Bool = (self <=> other) === Ordering::Less
-  <=(_ other: Self) -> Bool {
-    let order = self <=> other
-    order === Ordering::Less or order === Ordering::Equal
-  }
-  >(_ other: Self) -> Bool = (self <=> other) === Ordering::Greater
-  >=(_ other: Self) -> Bool {
-    let order = self <=> other
-    order === Ordering::Greater or order === Ordering::Equal
-  }
-}
-
-/// A total order consistent with `==`.
-trait Ord |= PartialOrd + Eq {
-  min(_ other: Self) -> Self
-  max(_ other: Self) -> Self
-  clamp(_ low: Self, _ high: Self) -> Self
-}
-```
 
 - **ORD-NOT-UNIVERSAL.** `<`, `<=`, `>` and `>=` are not on `Any`. On `Any` they would
   type-check for every value and fail at runtime, `Number#<(_ other: Number)` would
@@ -175,27 +136,6 @@ trait Ord |= PartialOrd + Eq {
 
 ## Operators
 
-```telos
-trait Add { +(_ other: Self) -> Self }
-trait Sub { -(_ other: Self) -> Self }
-trait Mul { *(_ other: Self) -> Self }
-trait Div { /(_ other: Self) -> Self }
-trait FloorDiv { ~/(_ other: Self) -> Self }
-trait Mod { %(_ other: Self) -> Self }
-trait Pow { **(_ exponent: Int) -> Self }
-trait Neg { - -> Self }
-
-trait BitAnd { &(_ other: Self) -> Self }
-trait BitOr { |(_ other: Self) -> Self }
-trait BitXor { ^(_ other: Self) -> Self }
-trait BitNot { ~ -> Self }
-trait Shl { <<(_ shift: Int) -> Self }
-trait Shr { >>(_ shift: Int) -> Self }
-
-/// Available operations only. No ring or field laws are claimed.
-trait Num |= Add + Sub + Mul + Neg + Zero + One {}
-trait Frac |= Num + Div {}
-```
 
 | Trait | Conforms | Excluded because |
 |---|---|---|
@@ -297,14 +237,6 @@ impl<I> Iterate for I where I |= Iter {
   iter -> I = self
 }
 
-trait Collect {
-  type Item
-  Self.collect<I>(_ source: I) -> Self where I |= Iterate<Item = Self::Item>
-}
-
-impl<T> Collect for List<T> { type Item = T }
-impl<T> Collect for Set<T> where T |= Hash { type Item = T }
-impl<K, V> Collect for Map<K, V> where K |= Hash { type Item = (key: K, value: V) }
 ```
 
 - **ITER-SELECTOR.** `iter` replaces the getter `iterator`. `for` sends `iter` once and
@@ -428,24 +360,8 @@ requirements need class-side witnesses (NEVER-VACUOUS-TRAIT).
 ```telos
 trait Zero { Self.zero -> Self }
 trait One { Self.one -> Self }
-trait Bounded { Self.min -> Self; Self.max -> Self }
 
-/// A value domain with a discrete integer coordinate.
-///
-/// Valid ordinals form one contiguous interval of Int. Boundary operations are
-/// total: they answer None instead of raising or wrapping.
-trait Enum where Self <: Value {
-  ordinal -> Int
-  Self.fromOrdinal(_ ordinal: Int) -> Option<Self>
-  successor -> Option<Self>
-  predecessor -> Option<Self>
-}
 
-trait Default { Self.default -> Self }
-trait Clone where Self <: Object { clone -> Self }
-trait Size { size -> Int; isEmpty -> Bool = self.size == 0 }
-trait Index<K> { type Output; [_ key: K] -> Self::Output }
-trait IndexMut<K> |= Index<K> { [_ key: K] = (_ value: Self::Output) -> Unit }
 ```
 
 `Semigroup`, `Monoid`, `Additive` and `Multiplicative` keep their names, since `Sum` and

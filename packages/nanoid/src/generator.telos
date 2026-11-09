@@ -1,4 +1,4 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from universe.random import SecureRandom, EntropyError
 from .alphabet import Alphabet
 from .errors import InvalidIdLengthError

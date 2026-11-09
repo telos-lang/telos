@@ -1,4 +1,4 @@
-from universe.collections.bytes import Bytes
+from universe.collection.bytes import Bytes
 from universe.random import SecureRandom
 from universe.time.timestamp import Timestamp
 from .uuid import UUID

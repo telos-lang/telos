@@ -1,7 +1,7 @@
 //! Generic algorithms over an explicitly selected effect family and dictionary.
 from .higher_kinded import Functor, Applicative, Monad
 from .chain import Chain
-from universe.collections.iteration import Iterate
+from universe.iteration import Iterate
 
 class Effects {
 

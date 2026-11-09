@@ -1,5 +1,5 @@
 from universe.random import Distribution, Generator
-from universe.collections.iteration import Iter
+from universe.iteration import Iter
 
 /// Infinite, single-pass sampler retaining the caller's descriptor and RNG.
 class SampleIterator<D, G> {
