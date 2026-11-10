@@ -751,6 +751,9 @@ struct SemanticContributionDelta {
     callable_bodies_removed: BTreeSet<CallableId>,
     aliases: BTreeSet<DeclarationId>,
     structural_modules: BTreeSet<ModuleId>,
+    module_behavior_routes: BTreeSet<(ModuleId, telos_common::selector::Selector)>,
+    module_behavior_catalogs: BTreeSet<ModuleId>,
+    module_behavior_provenance: BTreeSet<(ModuleId, telos_common::selector::Selector)>,
 }
 
 fn changed_fingerprinted_keys<K: Clone + Ord>(current: Option<&BTreeMap<K, u64>>, previous: Option<&BTreeMap<K, u64>>) -> BTreeSet<K> {
@@ -829,6 +832,21 @@ fn contribution_delta(
     for module in modules {
         let now = current.get(&module);
         let old = previous.get(&module);
+        let selectors = now.into_iter().flat_map(|shard| shard.module_functions.iter().map(|(selector, _)| selector.clone()))
+            .chain(old.into_iter().flat_map(|shard| shard.module_functions.iter().map(|(selector, _)| selector.clone())))
+            .collect::<BTreeSet<_>>();
+        for selector in selectors {
+            let current_target = now.and_then(|shard| shard.module_functions.by_selector(&selector)).map(|route| &route.target);
+            let previous_target = old.and_then(|shard| shard.module_functions.by_selector(&selector)).map(|route| &route.target);
+            if current_target != previous_target {
+                delta.module_behavior_routes.insert((module.clone(), selector));
+                delta.module_behavior_catalogs.insert(module.clone());
+            } else if now.and_then(|shard| shard.module_functions.by_selector(&selector))
+                != old.and_then(|shard| shard.module_functions.by_selector(&selector))
+            {
+                delta.module_behavior_provenance.insert((module.clone(), selector));
+            }
+        }
         if now.map(|shard| shard.source_fingerprint) != old.map(|shard| shard.source_fingerprint) {
             delta.structural_modules.insert(module.clone());
         }
@@ -852,6 +870,17 @@ fn contribution_delta(
             now.map(|shard| shard.callable_signature_fingerprints.as_ref()),
             old.map(|shard| shard.callable_signature_fingerprints.as_ref()),
         ));
+        // Module functions have ordinary callable identities. Feed their
+        // source fingerprints through the same scheduling and retirement
+        // paths as methods, even while the shard stores them separately.
+        delta.callable_signatures.extend(changed_fingerprinted_keys(
+            now.map(|shard| shard.module_function_signature_fingerprints.as_ref()),
+            old.map(|shard| shard.module_function_signature_fingerprints.as_ref()),
+        ));
+        delta.callable_signatures_removed.extend(removed_fingerprinted_keys(
+            now.map(|shard| shard.module_function_signature_fingerprints.as_ref()),
+            old.map(|shard| shard.module_function_signature_fingerprints.as_ref()),
+        ));
         delta.field_signatures.extend(changed_fingerprinted_keys(
             now.map(|shard| shard.field_signature_fingerprints.as_ref()),
             old.map(|shard| shard.field_signature_fingerprints.as_ref()),
@@ -867,6 +896,14 @@ fn contribution_delta(
         delta.callable_bodies_removed.extend(removed_fingerprinted_keys(
             now.map(|shard| shard.callable_body_fingerprints.as_ref()),
             old.map(|shard| shard.callable_body_fingerprints.as_ref()),
+        ));
+        delta.callable_bodies.extend(changed_fingerprinted_keys(
+            now.map(|shard| shard.module_function_body_fingerprints.as_ref()),
+            old.map(|shard| shard.module_function_body_fingerprints.as_ref()),
+        ));
+        delta.callable_bodies_removed.extend(removed_fingerprinted_keys(
+            now.map(|shard| shard.module_function_body_fingerprints.as_ref()),
+            old.map(|shard| shard.module_function_body_fingerprints.as_ref()),
         ));
         let current_aliases = now.map(|shard| shard.alias_sources.keys().cloned().collect::<BTreeSet<_>>());
         let previous_aliases = old.map(|shard| shard.alias_sources.keys().cloned().collect::<BTreeSet<_>>());
@@ -1827,6 +1864,41 @@ impl SemanticWorkspaceSession {
         }
         let contribution_delta = contribution_delta(&semantic_structure_shards, previous_structure_shards);
         self.semantic_structure_shards = semantic_structure_shards;
+        let module_behaviors = self.semantic_structure_shards.iter()
+            .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
+            .collect::<BTreeMap<_, _>>();
+        let mut exact_route_roots = BTreeSet::new();
+        if let Some(previous) = previous_snapshot.as_ref() {
+            let mut provenance_roots = BTreeSet::new();
+            for (module, selector) in &contribution_delta.module_behavior_provenance {
+                provenance_roots.insert(QueryKey::ModuleBehaviorRoute(module.clone(), selector.clone()));
+                provenance_roots.insert(QueryKey::ModuleBehaviorCatalog(module.clone()));
+            }
+            exact_route_roots.extend(contribution_delta.module_behavior_routes.iter().map(|(module, selector)| {
+                QueryKey::ModuleBehaviorRoute(module.clone(), selector.clone())
+            }));
+            exact_route_roots.extend(contribution_delta.module_behavior_catalogs.iter().cloned().map(QueryKey::ModuleBehaviorCatalog));
+            for module in &linked_interface_changed {
+                let old = previous.module_products.linked_interface(module);
+                let new = input.linked.modules.get(module).map(|linked| &linked.interface);
+                let selectors = old.into_iter().flat_map(|interface| interface.routes.keys().cloned())
+                    .chain(new.into_iter().flat_map(|interface| interface.routes.keys().cloned()))
+                    .collect::<BTreeSet<_>>();
+                for selector in selectors {
+                    let old_target = old.and_then(|interface| interface.routes.get(&selector)).map(|route| &route.target);
+                    let new_target = new.and_then(|interface| interface.routes.get(&selector)).map(|route| &route.target);
+                    if old_target != new_target {
+                        exact_route_roots.insert(QueryKey::PublicExport(module.clone(), selector.encode()));
+                    } else if old.and_then(|interface| interface.routes.get(&selector))
+                        != new.and_then(|interface| interface.routes.get(&selector))
+                    {
+                        provenance_roots.insert(QueryKey::PublicExport(module.clone(), selector.encode()));
+                    }
+                }
+            }
+            invalidated_keys.extend(self.db.invalidate_roots(provenance_roots));
+            invalidated_keys.extend(self.db.invalidate_roots(exact_route_roots.iter().cloned()));
+        }
         #[cfg(test)]
         self.fail_at_test_publication_point(SemanticPublicationFailpoint::AfterStructuralShards)?;
         let current_declarations = self
@@ -1839,6 +1911,12 @@ impl SemanticWorkspaceSession {
             .into_iter()
             .flat_map(|snapshot| snapshot.callable_analyses.keys())
             .filter(|callable| {
+                if callable.is_module_function() {
+                    return !self
+                        .semantic_structure_shards
+                        .get(callable.module())
+                        .is_some_and(|shard| shard.module_function_signature_fingerprints.contains_key(*callable));
+                }
                 callable
                     .try_declaration_owner()
                     .is_some_and(|owner| owner.name.as_ref() != "<main>" && !current_declarations.contains(owner))
@@ -2339,6 +2417,7 @@ impl SemanticWorkspaceSession {
             requested_deep_modules.clone().unwrap_or_else(|| current_modules.clone())
         } else {
             let mut roots = BTreeSet::new();
+            roots.extend(exact_route_roots.iter().cloned());
             for declaration in &generic_header_work {
                 roots.insert(QueryKey::DeclarationShell(declaration.clone()));
             }
@@ -8121,6 +8200,7 @@ impl SemanticWorkspaceSession {
                     }
                     let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                     let formal_inputs = FormalQueryInputs {
+                        module_behaviors: Some(&module_behaviors),
                         static_values: &self.static_values,
                         imported_static_constants: imported_static_constants.as_deref(),
                         sources: &retained_sources,
@@ -8260,6 +8340,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
+                                    module_behaviors: Some(&module_behaviors),
                                     static_values: &self.static_values,
                                     imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
@@ -8445,6 +8526,7 @@ impl SemanticWorkspaceSession {
                                 };
                                 let query_key = QueryKey::CallableBody(callable.clone());
                                 let formal_inputs = FormalQueryInputs {
+                                    module_behaviors: Some(&module_behaviors),
                                     static_values: &self.static_values,
                                     imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
@@ -8679,6 +8761,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
+                                    module_behaviors: Some(&module_behaviors),
                                     static_values: &self.static_values,
                                     imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
@@ -8813,6 +8896,7 @@ impl SemanticWorkspaceSession {
             let callable_signature_snapshot = callable_signatures.clone();
             let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
             let formal_inputs = FormalQueryInputs {
+                module_behaviors: Some(&module_behaviors),
                 static_values: &self.static_values,
                 imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
@@ -8919,6 +9003,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let reanalysis_formal_inputs = FormalQueryInputs {
+                module_behaviors: Some(&module_behaviors),
                 static_values: &self.static_values,
                 imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
@@ -9081,6 +9166,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let formal_inputs = FormalQueryInputs {
+                module_behaviors: Some(&module_behaviors),
                 static_values: &self.static_values,
                 imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
@@ -9330,6 +9416,7 @@ impl SemanticWorkspaceSession {
             callable_signatures: Some(&module_body_signature_snapshot),
         };
         let module_body_inputs = FormalQueryInputs {
+            module_behaviors: Some(&module_behaviors),
             static_values: &self.static_values,
             imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
@@ -9886,6 +9973,7 @@ impl SemanticWorkspaceSession {
 
         let static_body_value_seed = Arc::clone(&self.static_values);
         let static_body_formal_inputs = FormalQueryInputs {
+            module_behaviors: Some(&module_behaviors),
             static_values: &static_body_value_seed,
             imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
@@ -9966,6 +10054,7 @@ impl SemanticWorkspaceSession {
                     &mut self.db,
                     checked,
                     &FormalQueryInputs {
+                        module_behaviors: Some(&module_behaviors),
                         static_values: &self.static_values,
                         imported_static_constants: imported_static_constants.as_deref(),
                         ..static_body_formal_inputs
@@ -10490,6 +10579,7 @@ impl SemanticWorkspaceSession {
                         product,
                         &self.static_values,
                         &FormalQueryInputs {
+                            module_behaviors: Some(&module_behaviors),
                             static_values: &self.static_values,
                             imported_static_constants: imported_static_constants.as_deref(),
                             ..static_body_formal_inputs
@@ -10753,6 +10843,7 @@ impl SemanticWorkspaceSession {
                         product,
                         &self.static_values,
                         &FormalQueryInputs {
+                            module_behaviors: Some(&module_behaviors),
                             static_values: &self.static_values,
                             imported_static_constants: imported_static_constants.as_deref(),
                             ..static_body_formal_inputs
@@ -10868,6 +10959,7 @@ impl SemanticWorkspaceSession {
         }
 
         let attribute_formal_inputs = FormalQueryInputs {
+            module_behaviors: Some(&module_behaviors),
             static_values: &self.static_values,
             imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
@@ -13544,7 +13636,9 @@ fn query_key_module_for_worklist(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::ModuleDiagnostics(module)
         | QueryKey::ModuleMetadata(module)
         | QueryKey::LinkedName(module, _)
-        | QueryKey::PublicExport(module, _) => Some(module),
+        | QueryKey::PublicExport(module, _)
+        | QueryKey::ModuleBehaviorCatalog(module)
+        | QueryKey::ModuleBehaviorRoute(module, _) => Some(module),
         QueryKey::DeclarationShell(declaration)
         | QueryKey::DeclarationSurface(declaration)
         | QueryKey::TraitHeader(declaration)
@@ -16034,6 +16128,37 @@ mod tests {
     use telos_modules::identity::ModuleId;
     use telos_modules::source::ModuleKind;
     use std::sync::Arc;
+
+    #[test]
+    fn module_function_deltas_use_callable_scheduling_and_retirement() {
+        use super::contribution_delta;
+        use crate::semantic_shard::ModuleSemanticStructureShard;
+        use std::collections::BTreeMap;
+
+        let module = ModuleId::universe_root();
+        let shards = |text: &str| {
+            let parsed = telos_ast::parse(text, 0);
+            assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+            let source = Arc::new(crate::source::ParsedModuleUnit::new(
+                module.clone(), ModuleKind::Module, None, Arc::from(text), Arc::new(parsed.program),
+            ));
+            BTreeMap::from([(module.clone(), ModuleSemanticStructureShard::from_source(source))])
+        };
+        let original = shards("fn ping(_ value: Int) -> Int = value\n");
+        let callable = original[&module].module_function_signature_fingerprints.keys().next().unwrap().clone();
+        let body_edit = shards("fn ping(_ value: Int) -> Int = value + 1\n");
+        let body_delta = contribution_delta(&body_edit, &original);
+        assert!(!body_delta.callable_signatures.contains(&callable));
+        assert!(body_delta.callable_bodies.contains(&callable));
+
+        let signature_edit = shards("fn ping(_ value: Bool) -> Int = value\n");
+        assert!(contribution_delta(&signature_edit, &original).callable_signatures.contains(&callable));
+
+        let removed = shards("");
+        let removal_delta = contribution_delta(&removed, &original);
+        assert!(removal_delta.callable_signatures_removed.contains(&callable));
+        assert!(removal_delta.callable_bodies_removed.contains(&callable));
+    }
 
     #[test]
     fn canonical_module_diagnostic_mapping_preserves_owner_range_and_code() {

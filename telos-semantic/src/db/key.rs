@@ -2,6 +2,7 @@
 
 use crate::identity::{CallableId, DeclarationId, FieldId, ModuleId};
 use crate::types::type_member::TypeMemberDeclarationId;
+use telos_common::selector::Selector;
 
 /// 128-bit query fingerprint identifying query inputs, evidence, and products.
 #[derive(Clone, Copy, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -251,6 +252,10 @@ pub enum QueryKey {
     ResolvedImport(telos_modules::identity::ImportSiteId),
     LinkedName(ModuleId, String),
     PublicExport(ModuleId, String),
+    /// Aggregate index of all internal behavior routes owned by one module.
+    ModuleBehaviorCatalog(ModuleId),
+    /// Exact internal behavior route, including negative lookups, for one selector.
+    ModuleBehaviorRoute(ModuleId, Selector),
     /// Canonical checked static definition product.
     StaticDefinition(DeclarationId),
     /// Canonical checked compile-time constant product.
@@ -310,6 +315,8 @@ pub enum QueryKind {
     ResolvedImport,
     LinkedName,
     PublicExport,
+    ModuleBehaviorCatalog,
+    ModuleBehaviorRoute,
     StaticDefinition,
     StaticConstant,
     ModuleStaticBindingCatalog,
@@ -323,7 +330,7 @@ impl QueryKind {
     /// Keep this list in one-to-one correspondence with [`QueryKey::kind`].
     /// The artifact policy is also an exhaustive match, so adding a new query
     /// requires choosing its persistence disposition explicitly.
-    pub const ALL: [Self; 46] = [
+    pub const ALL: [Self; 48] = [
         Self::ParsedModule,
         Self::UnlinkedInterface,
         Self::ResolvedImports,
@@ -365,6 +372,8 @@ impl QueryKind {
         Self::ResolvedImport,
         Self::LinkedName,
         Self::PublicExport,
+        Self::ModuleBehaviorCatalog,
+        Self::ModuleBehaviorRoute,
         Self::StaticDefinition,
         Self::StaticConstant,
         Self::ModuleStaticBindingCatalog,
@@ -419,6 +428,8 @@ impl QueryKind {
             Self::ResolvedImport => "resolved_import",
             Self::LinkedName => "linked_name",
             Self::PublicExport => "public_export",
+            Self::ModuleBehaviorCatalog => "module_behavior_catalog",
+            Self::ModuleBehaviorRoute => "module_behavior_route",
             Self::StaticDefinition => "static_definition",
             Self::StaticConstant => "static_constant",
             Self::ModuleStaticBindingCatalog => "module_static_binding_catalog",
@@ -472,6 +483,8 @@ impl QueryKey {
             Self::ResolvedImport(_) => QueryKind::ResolvedImport,
             Self::LinkedName(_, _) => QueryKind::LinkedName,
             Self::PublicExport(_, _) => QueryKind::PublicExport,
+            Self::ModuleBehaviorCatalog(_) => QueryKind::ModuleBehaviorCatalog,
+            Self::ModuleBehaviorRoute(_, _) => QueryKind::ModuleBehaviorRoute,
             Self::StaticDefinition(_) => QueryKind::StaticDefinition,
             Self::StaticConstant(_) => QueryKind::StaticConstant,
             Self::ModuleStaticBindingCatalog(_) => QueryKind::ModuleStaticBindingCatalog,

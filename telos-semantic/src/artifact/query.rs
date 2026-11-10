@@ -118,8 +118,12 @@ static QUERY_PRODUCT_KIND_OBSERVED: [AtomicUsize; QUERY_KIND_CENSUS_KINDS.len()]
     AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
 ];
 static QUERY_PRODUCT_KIND_LEDGER: [AtomicUsize; QUERY_KIND_CENSUS_KINDS.len()] = [
+    AtomicUsize::new(0),
+    AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
     AtomicUsize::new(0),
@@ -334,6 +338,9 @@ pub fn validate_query_image_closure_with_allocation_budget(
     for evidence in &image.dependency_evidence {
         if evidence.key.kind.profile_support() == QueryProfileSupport::OmittedSourceDependent {
             return Err(QueryImageError::SourceDependentEvidence.into());
+        }
+        if evidence.key.kind.profile_support() == QueryProfileSupport::Unsupported {
+            return Err(QueryImageError::UnsupportedEvidence.into());
         }
     }
 

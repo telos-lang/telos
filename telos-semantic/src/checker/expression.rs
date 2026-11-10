@@ -484,11 +484,11 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     selector.clone(),
                     DispatchSide::Instance,
                 );
+                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                    ctx.current_module.clone(),
+                    selector.clone(),
+                ));
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                        ctx.current_module.clone(),
-                        selector,
-                    ));
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                     let target = CallableApplicationTarget::exact(callable, projected);
                     let current_mod = ctx.current_module.clone();
@@ -528,9 +528,6 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 } else if let Some(result) = synthesize_implicit_self_getter(ctx, value, expected, *range) {
                     result
                 } else {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(
-                        ctx.current_module.clone(),
-                    ));
                     ctx.record_unresolved_lexical_name(value.as_str(), *range);
                     TypedExpression::unknown(UnknownReason::UnresolvedName(value.as_str().into()))
                 }
@@ -664,11 +661,11 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                         setter_selector.clone(),
                         DispatchSide::Instance,
                     );
+                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                        ctx.current_module.clone(),
+                        setter_selector.clone(),
+                    ));
                     if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-                        ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                            ctx.current_module.clone(),
-                            setter_selector,
-                        ));
                         let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                         let target = CallableApplicationTarget::exact(callable, projected);
                         let current_mod = ctx.current_module.clone();
@@ -4451,19 +4448,15 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                     selector.clone(),
                     DispatchSide::Instance,
                 );
+                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                    ctx.current_module.clone(),
+                    selector.clone(),
+                ));
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                        ctx.current_module.clone(),
-                        selector,
-                    ));
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                     let target = CallableApplicationTarget::exact(callable, projected);
                     let premise = CallPremise::from_typed(ctx, &recv_typed);
                     return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
-                } else {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(
-                        ctx.current_module.clone(),
-                    ));
                 }
             } else {
                 let route = ctx.resolve_module_route(&target_module, &selector);
@@ -4515,6 +4508,10 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         let getter_sel = Selector::getter(&call.method).ok();
         let has_getter = if target_module == ctx.current_module {
             getter_sel.as_ref().is_some_and(|g_sel| {
+                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                    ctx.current_module.clone(),
+                    g_sel.clone(),
+                ));
                 let callable = crate::identity::CallableId::new(
                     crate::identity::module_behavior_declaration(ctx.current_module.clone()),
                     g_sel.clone(),
@@ -5579,20 +5576,16 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
             selector.clone(),
             DispatchSide::Instance,
         );
+        ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
+            ctx.current_module.clone(),
+            selector.clone(),
+        ));
         if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
-                ctx.current_module.clone(),
-                selector,
-            ));
             let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
             let target = CallableApplicationTarget::exact(callable, projected);
             let current_mod = ctx.current_module.clone();
             let premise = module_call_premise(ctx, &current_mod);
             return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
-        } else {
-            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(
-                ctx.current_module.clone(),
-            ));
         }
 
         // 3. Imported exact callable capability
@@ -6501,19 +6494,15 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
                 selector.clone(),
                 DispatchSide::Instance,
             );
+            ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                ctx.current_module.clone(),
+                selector.clone(),
+            ));
             if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                    ctx.current_module.clone(),
-                    selector,
-                ));
                 let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                 let target = CallableApplicationTarget::exact(callable, projected);
                 let premise = CallPremise::from_typed(ctx, &recv_typed);
                 return apply_resolved_callable(ctx, &target, &premise, &[], expected, get.range).into();
-            } else {
-                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(
-                    ctx.current_module.clone(),
-                ));
             }
             let declaration = DeclarationId::new(ctx.current_module.clone(), get.property.clone().into());
             if let Some(info) = ctx.declaration_info(&declaration) {
@@ -6758,11 +6747,11 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
                 selector.clone(),
                 DispatchSide::Instance,
             );
+            ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                ctx.current_module.clone(),
+                selector.clone(),
+            ));
             if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                    ctx.current_module.clone(),
-                    selector,
-                ));
                 let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                 let target = CallableApplicationTarget::exact(callable, projected);
                 let premise = CallPremise::from_typed(ctx, &recv_typed);
@@ -6777,10 +6766,6 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
                 let binding_id = binding_info.id;
                 let is_mutable = ctx.flow.get_binding(binding_id).is_some_and(|state| state.mutable);
                 if is_mutable {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                        ctx.current_module.clone(),
-                        selector,
-                    ));
                     let expected_type = ctx.local_binding_type(binding_id).cloned().and_then(|local| local.materialize(ctx.store).ok());
                     let expected = expected_type.map_or(ExpectedType::None, |ty| ExpectedType::proper_from(ty, ExpectationOrigin::AssignmentContract));
                     let val_typed = analyze_expression(ctx, &set.value, &expected);
@@ -6800,7 +6785,6 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
                     return result;
                 }
             }
-            ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(ctx.current_module.clone()));
             ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
                 DiagnosticCode::AssignmentToImmutable,
@@ -7060,18 +7044,14 @@ fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expecte
                     selector.clone(),
                     DispatchSide::Instance,
                 );
+                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                    ctx.current_module.clone(),
+                    selector.clone(),
+                ));
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                        ctx.current_module.clone(),
-                        selector,
-                    ));
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                     let target = CallableApplicationTarget::exact(callable, projected);
                     return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, idx.range).into();
-                } else {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(
-                        ctx.current_module.clone(),
-                    ));
                 }
             } else if let Some(route) = ctx.resolve_module_route(&target_module, &selector) {
                 if let telos_modules::interface::LinkedModuleRouteTarget::Function {
@@ -7362,19 +7342,15 @@ fn synthesize_set_index_expr(ctx: &mut CheckingContext<'_>, set_idx: &SetIndexEx
                     selector.clone(),
                     DispatchSide::Instance,
                 );
+                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                    ctx.current_module.clone(),
+                    selector.clone(),
+                ));
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
-                        ctx.current_module.clone(),
-                        selector,
-                    ));
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                     let target = CallableApplicationTarget::exact(callable, projected);
                     let operation = apply_resolved_callable(ctx, &target, &premise, &all_arguments, &ExpectedType::None, set_idx.range);
                     return super::call::assignment_result_from_call(ctx, operation, set_idx.range);
-                } else {
-                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(
-                        ctx.current_module.clone(),
-                    ));
                 }
             } else if let Some(route) = ctx.resolve_module_route(&target_module, &selector) {
                 if let telos_modules::interface::LinkedModuleRouteTarget::Function {

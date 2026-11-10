@@ -5,6 +5,8 @@
 **Implementation baseline:** `telos-lang/telos`, `main`, repository state observed at commit `3217b23c7b41e365a434be9c623a1b9bcac50870`
 **Primary implementation references:** `telos-core/src/bytecode.rs`, `telos-core/src/chunk.rs`, `telos-core/src/vm/dispatch.rs`
 
+**Related semantic authority:** [Bottom Intrinsics](../bottom-intrinsics.md)
+
 ---
 
 ## 1. Scope
@@ -832,13 +834,17 @@ The guarded value remains on the stack.
 
 ### `JumpIfUnsupported(offset)`
 
-Consumes the top value.
+Tests the current fiber's active bilateral candidate-probe outcome and branches
+by offset when that probe has been declined. The decline is private VM control
+state as specified by [Bottom Intrinsics](../bottom-intrinsics.md); this
+instruction does not pop, compare, or otherwise represent a Telos Value marker.
+On a successful candidate path, the returned Telos value remains available
+with the stack shape required by bilateral lowering.
 
-If the value is the VM's canonical internal `Unsupported` result marker used by bilateral operator dispatch, branches by `offset`.
-
-Otherwise the ordinary value remains or is routed according to the bilateral lowering contract.
-
-`Unsupported` is an internal dispatch protocol value and is not a general source-level absence value.
+Portable encodings of this meaning require Telosc portable-bytecode ABI V4.
+An executable loader MUST reject ABI V2 and V3 images rather than apply V4
+semantics; a decoder that supports those versions MAY expose them for
+inspection only. See [Telosc](../compiler-artifacts/telosc.md).
 
 ---
 
@@ -1427,9 +1433,14 @@ The protocol may:
 1. compare left and right operand dispatch priorities;
 2. prefer a reflected implementation;
 3. try an exact implementation without automatically falling into generic message-not-understood behavior;
-4. propagate an internal `Unsupported` result;
+4. continue after a candidate's private decline;
 5. validate ordering results;
-6. raise the operator-specific unsupported-operation error if neither side supports the operation.
+6. raise the Universe-owned `Unsupported::Operands` error if neither side
+   supports the operation.
+
+The private decline protocol, candidate admission rules, and distinction from
+ordinary explicit sends are owned by
+[Bottom Intrinsics](../bottom-intrinsics.md).
 
 The following instructions are compiler/runtime primitives for this protocol.
 
@@ -1445,13 +1456,18 @@ It MUST use the language-defined bilateral precedence rule rather than arbitrary
 
 Attempts an exact selector invocation in bilateral-dispatch mode.
 
-Unlike ordinary `Invoke`, failure to find/support the exact operation yields the bilateral protocol's internal `Unsupported` outcome rather than immediately entering ordinary message-not-understood behavior.
+Unlike ordinary `Invoke`, a missing candidate or failed candidate-admission
+check yields the bilateral protocol's private decline outcome rather than
+immediately entering ordinary message-not-understood behavior. Access failures
+and errors raised by an entered candidate remain ordinary failures.
 
 ---
 
 ### `JumpIfUnsupported(offset)`
 
-Branches based on the internal unsupported marker as specified in §16.
+Branches when the matching private candidate probe has been declined. It never
+compares a Telos value with a marker; see
+[Bottom Intrinsics](../bottom-intrinsics.md).
 
 ---
 
@@ -1475,7 +1491,10 @@ Its exact identity relation is defined by the runtime value/object model.
 
 ### `RaiseUnsupported`
 
-Raises the language-defined unsupported-operator error after bilateral dispatch has determined that no permitted implementation supports the requested operation.
+Constructs and raises Universe-owned `Unsupported::Operands` after bilateral
+dispatch has determined that no permitted implementation supports the
+requested operation. The payload uses the canonical direct operator selector
+and the runtime descriptors of the original operands.
 
 The instruction's operator metadata MUST identify the operation for diagnostic construction.
 
@@ -1670,7 +1689,11 @@ Family/pattern matching is a separate operation and MUST be represented as such.
 
 Ordinary invocation lookup failure follows Telos's message-not-understood protocol.
 
-Instructions whose contract explicitly performs a **probe**—for example bilateral `TryInvokeExact`—MAY return an internal unsupported state rather than immediately enter message-not-understood handling.
+Instructions whose contract explicitly performs a **probe**—for example
+bilateral `TryInvokeExact`—may decline the matching private candidate probe
+rather than immediately enter message-not-understood handling. The decline is
+not a Telos value and cannot escape its probe boundary; see
+[Bottom Intrinsics](../bottom-intrinsics.md).
 
 That distinction is semantic.
 

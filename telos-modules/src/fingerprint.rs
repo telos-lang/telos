@@ -9,8 +9,9 @@ use crate::interface::{
 use crate::metadata::{MetadataTarget, ModuleMetadata};
 use crate::source::ModuleKind;
 use std::hash::{Hash, Hasher};
-use telos_ast::ast::{ImportPath, ImportRoot, MetadataLiteral};
+use telos_ast::ast::{ImportPath, ImportRoot, MetadataLiteral, SelectorSpecSyntax};
 use telos_common::range::SourceRange;
+use telos_common::selector::{SelectorKind, SelectorKindPattern, SelectorSlot};
 use telos_type_meta::stable_hash::StableHasher;
 
 /// Deterministic semantic product fingerprint for an unlinked module interface.
@@ -156,8 +157,106 @@ fn hash_metadata(metadata: &ModuleMetadata, include_ranges: bool, hasher: &mut i
     }
 }
 
+fn hash_selector_kind(kind: SelectorKind, hasher: &mut impl Hasher) {
+    match kind {
+        SelectorKind::Getter => 0u8.hash(hasher),
+        SelectorKind::Setter => 1u8.hash(hasher),
+        SelectorKind::Method => 2u8.hash(hasher),
+        SelectorKind::SubscriptGet => 3u8.hash(hasher),
+        SelectorKind::SubscriptSet => 4u8.hash(hasher),
+    }
+}
+
+fn hash_selector_pattern_kind(kind: &SelectorKindPattern, hasher: &mut impl Hasher) {
+    match kind {
+        SelectorKindPattern::AnyNamed => 0u8.hash(hasher),
+        SelectorKindPattern::NamedAccessors => 1u8.hash(hasher),
+        SelectorKindPattern::AnySubscript => 2u8.hash(hasher),
+        SelectorKindPattern::Exact(kind) => {
+            3u8.hash(hasher);
+            hash_selector_kind(*kind, hasher);
+        }
+    }
+}
+
+fn hash_selector_slots(slots: &[telos_ast::ast::SelectorSlotSyntax], include_ranges: bool, hasher: &mut impl Hasher) {
+    slots.len().hash(hasher);
+    for slot in slots {
+        match &slot.slot {
+            SelectorSlot::Positional => 0u8.hash(hasher),
+            SelectorSlot::Label(name) => {
+                1u8.hash(hasher);
+                name.hash(hasher);
+            }
+        }
+        if include_ranges {
+            hash_range(slot.range, hasher);
+        }
+    }
+}
+
+fn hash_selector_spec(selector: &SelectorSpecSyntax, include_ranges: bool, hasher: &mut impl Hasher) {
+    match selector {
+        SelectorSpecSyntax::Exact(selector) => {
+            0u8.hash(hasher);
+            selector.is_subscript.hash(hasher);
+            selector.base.hash(hasher);
+            hash_selector_kind(selector.kind, hasher);
+            hash_selector_slots(&selector.slots, include_ranges, hasher);
+            if include_ranges {
+                hash_range(selector.base_range, hasher);
+                hash_range(selector.range, hasher);
+            }
+        }
+        SelectorSpecSyntax::Pattern(selector) => {
+            1u8.hash(hasher);
+            selector.is_subscript.hash(hasher);
+            selector.base.hash(hasher);
+            hash_selector_pattern_kind(&selector.kind, hasher);
+            hash_selector_slots(&selector.prefix, include_ranges, hasher);
+            hash_selector_slots(&selector.suffix, include_ranges, hasher);
+            if include_ranges {
+                hash_range(selector.base_range, hasher);
+                hash_range(selector.gap_range, hasher);
+                hash_range(selector.range, hasher);
+            }
+        }
+    }
+}
+
+/// Adds the selector syntax that schema 8 persists beside the common import rows.
+/// Ranges are source-input data and are omitted from semantic product hashes.
+fn hash_import_selector_syntax(interface: &UnlinkedModuleInterface, include_ranges: bool, hasher: &mut impl Hasher) {
+    "module-import-selector-syntax-v1".hash(hasher);
+    interface.imports.len().hash(hasher);
+    for import in &interface.imports {
+        match import {
+            ImportSurface::Module(_) => 0u8.hash(hasher),
+            ImportSurface::Selective(selective) => {
+                1u8.hash(hasher);
+                selective.items.len().hash(hasher);
+                for item in &selective.items {
+                    hash_selector_spec(&item.selector, include_ranges, hasher);
+                }
+            }
+            ImportSurface::ReExport(reexport) => {
+                2u8.hash(hasher);
+                reexport.items.len().hash(hasher);
+                for item in &reexport.items {
+                    hash_selector_spec(&item.selector, include_ranges, hasher);
+                }
+            }
+        }
+    }
+}
+
 /// Hashes an unlinked module interface with or without source range information.
 pub fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_ranges: bool, hasher: &mut impl Hasher) {
+    if include_ranges {
+        // Source-input hashes are versioned separately from the persisted
+        // semantic product hash used by module-world schemas 2 through 7.
+        "module-interface-source-input-v2-selector-syntax".hash(hasher);
+    }
     interface.id.hash(hasher);
     hash_module_kind(interface.kind, hasher);
 
@@ -193,6 +292,7 @@ pub fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_rang
                     item.name.hash(hasher);
                     item.alias.as_ref().map(|alias| alias.name.as_str()).hash(hasher);
                     if include_ranges {
+                        hash_selector_spec(&item.selector, true, hasher);
                         hash_range(item.name_range, hasher);
                         if let Some(alias) = &item.alias {
                             hash_range(alias.range, hasher);
@@ -212,6 +312,7 @@ pub fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_rang
                     item.local_or_remote_name.hash(hasher);
                     item.alias.as_ref().map(|alias| alias.name.as_str()).hash(hasher);
                     if include_ranges {
+                        hash_selector_spec(&item.selector, true, hasher);
                         hash_range(item.name_range, hasher);
                         if let Some(alias) = &item.alias {
                             hash_range(alias.range, hasher);
@@ -330,6 +431,20 @@ pub fn hash_linked_interface(interface: &LinkedModuleInterface, include_ranges: 
 pub fn interface_fingerprint(interface: &UnlinkedModuleInterface) -> InterfaceFingerprint {
     let mut hasher = StableHasher::new();
     hash_unlinked_interface(interface, false, &mut hasher);
+    InterfaceFingerprint::new(hasher.finish())
+}
+
+/// Computes the schema-8 persisted unlinked-interface fingerprint.
+///
+/// Schema 8 stores selector syntax separately from the schema-5 common import
+/// rows, so its module fingerprint uses a new domain and includes that syntax.
+/// The legacy [`interface_fingerprint`] remains unchanged for schema versions
+/// 2 through 7.
+pub fn interface_fingerprint_v8(interface: &UnlinkedModuleInterface) -> InterfaceFingerprint {
+    let mut hasher = StableHasher::new();
+    "module-interface-product-v8-selector-syntax".hash(&mut hasher);
+    hash_unlinked_interface(interface, false, &mut hasher);
+    hash_import_selector_syntax(interface, false, &mut hasher);
     InterfaceFingerprint::new(hasher.finish())
 }
 

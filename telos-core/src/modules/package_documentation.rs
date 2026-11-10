@@ -9,9 +9,10 @@ use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::error::{ArtifactError, ValidationError};
 use telos_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
+use telos_compiler_artifact::module_world_v8::ModuleWorldV8;
 use telos_compiler_artifact::presentation::PresentationSectionV1;
 use telos_compiler_artifact::section::SectionKind;
+use telos_compiler_artifact::BinaryReader;
 use telos_modules::{ProjectUniverse, ResolvedProjectId};
 use telos_semantic::artifact::documentation::documentation_index_from_records;
 use telos_semantic::documentation::DocumentationIndex;
@@ -54,7 +55,28 @@ pub fn load_artifact_presentation(
     let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
     let section = PresentationSectionV1::decode_with_allocation_budget(payload, limits, &mut budget)?;
     let module_payload = container.require_section(SectionKind::ModuleWorld).map_err(ArtifactError::from)?;
-    let world = ModuleWorldV7::decode_any_with_allocation_budget(module_payload, limits, &mut budget)?.module_world;
+    let payload_schema = BinaryReader::new(module_payload).read_u32().map_err(ArtifactError::from)?;
+    let directory_schema = container
+        .directory()
+        .iter()
+        .find(|entry| entry.kind == SectionKind::ModuleWorld)
+        .map(|entry| entry.schema_version)
+        .ok_or_else(|| {
+            ArtifactError::from(ValidationError::ReferentialIntegrity(
+                "module-world section schema is missing".into(),
+            ))
+        })?;
+    if payload_schema != directory_schema {
+        let error = ValidationError::IncompatibleAbi {
+            kind: "module_world_section_schema",
+            found: payload_schema,
+            expected: directory_schema,
+        };
+        return Err(ArtifactError::from(error).into());
+    }
+    let world = ModuleWorldV8::decode_any_with_allocation_budget(module_payload, limits, &mut budget)?
+        .module_world
+        .module_world;
     section.validate_project_admission(|project| {
         world.modules.iter().any(|module| &module.identity.project == project) || world.external_projects.contains(project)
     })?;

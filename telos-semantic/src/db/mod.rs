@@ -1051,7 +1051,9 @@ pub(crate) fn query_key_module(key: &QueryKey) -> Option<&ModuleId> {
         | QueryKey::ModuleDiagnostics(module)
         | QueryKey::ModuleMetadata(module)
         | QueryKey::ModuleStaticBindingCatalog(module)
-        | QueryKey::ModuleStaticBindings(module) => Some(module),
+        | QueryKey::ModuleStaticBindings(module)
+        | QueryKey::ModuleBehaviorCatalog(module)
+        | QueryKey::ModuleBehaviorRoute(module, _) => Some(module),
         QueryKey::DeclarationShell(declaration)
         | QueryKey::HierarchyEdge(declaration)
         | QueryKey::DeclarationSurface(declaration)

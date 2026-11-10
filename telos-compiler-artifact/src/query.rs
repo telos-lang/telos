@@ -7,8 +7,7 @@ use crate::module_world::{Decode, ModuleWorldV1, Wire};
 use crate::module_world_v5::ModuleWorldV5;
 use crate::semantic::aggregates::{DataInfoV1, EnumInfoV1, VariantInfoV1};
 use crate::semantic::world::{
-    AssociatedSurfaceRecordV1, CallableDefinitionRecordV1, SemanticWorldV3, SemanticWorldV4, StableConformanceHeadRefV1,
-    TypeMemberDeclarationRecordV1,
+    AssociatedSurfaceRecordV1, CallableDefinitionRecordV1, SemanticWorldV3, SemanticWorldV4, StableConformanceHeadRefV1, TypeMemberDeclarationRecordV1,
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{
@@ -79,6 +78,10 @@ pub enum PortableQueryKindV1 {
     StaticDefinition = 44,
     StaticConstant = 45,
     CheckedStaticBody = 46,
+    /// Internal module behavior catalog queries are process-local products.
+    ModuleBehaviorCatalog = 47,
+    /// Exact internal module behavior route queries are process-local products.
+    ModuleBehaviorRoute = 48,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -88,6 +91,8 @@ pub enum QueryProfileSupport {
     RepresentedByModuleWorld,
     RepresentedBySemanticWorld,
     OmittedAdvisoryOnly,
+    /// No product or dependency evidence for this query is persisted in artifacts.
+    Unsupported,
 }
 
 impl PortableQueryKindV1 {
@@ -136,6 +141,7 @@ impl PortableQueryKindV1 {
             | Self::ModuleStaticBindingCatalog
             | Self::CheckedStaticBody => QueryProfileSupport::RepresentedBySemanticWorld,
             Self::AdvisoryCallable | Self::AdvisoryModule => QueryProfileSupport::OmittedAdvisoryOnly,
+            Self::ModuleBehaviorCatalog | Self::ModuleBehaviorRoute => QueryProfileSupport::Unsupported,
         }
     }
 
@@ -187,6 +193,8 @@ impl PortableQueryKindV1 {
             44 => Some(Self::StaticDefinition),
             45 => Some(Self::StaticConstant),
             46 => Some(Self::CheckedStaticBody),
+            47 => Some(Self::ModuleBehaviorCatalog),
+            48 => Some(Self::ModuleBehaviorRoute),
             _ => None,
         }
     }
@@ -1503,7 +1511,8 @@ impl QueryImageV4 {
                     .ok_or_else(|| ValidationError::ReferentialIntegrity("query product family has no semantic table".into()))?,
                 QueryProfileSupport::OmittedSourceDependent
                 | QueryProfileSupport::AggregateDependencyEvidenceOnly
-                | QueryProfileSupport::OmittedAdvisoryOnly => {
+                | QueryProfileSupport::OmittedAdvisoryOnly
+                | QueryProfileSupport::Unsupported => {
                     return Err(ValidationError::ReferentialIntegrity("query product reference targets a non-root profile kind".into()).into());
                 }
             };
@@ -1544,7 +1553,8 @@ impl QueryImageV4 {
                     .ok_or_else(|| ValidationError::ReferentialIntegrity("query product family has no legacy semantic table".into()))?,
                 QueryProfileSupport::OmittedSourceDependent
                 | QueryProfileSupport::AggregateDependencyEvidenceOnly
-                | QueryProfileSupport::OmittedAdvisoryOnly => {
+                | QueryProfileSupport::OmittedAdvisoryOnly
+                | QueryProfileSupport::Unsupported => {
                     return Err(ValidationError::ReferentialIntegrity("query product reference targets a non-root profile kind".into()).into());
                 }
             };
@@ -1803,7 +1813,8 @@ impl QueryImageV2 {
                     .ok_or_else(|| ValidationError::ReferentialIntegrity("query kind has no semantic product table".into()))?,
                 QueryProfileSupport::OmittedSourceDependent
                 | QueryProfileSupport::AggregateDependencyEvidenceOnly
-                | QueryProfileSupport::OmittedAdvisoryOnly => {
+                | QueryProfileSupport::OmittedAdvisoryOnly
+                | QueryProfileSupport::Unsupported => {
                     return Err(ValidationError::ReferentialIntegrity("query product reference targets a non-root profile kind".into()).into());
                 }
             };
@@ -1895,7 +1906,9 @@ fn semantic_product_row_count(kind: PortableQueryKindV1, world: &SemanticWorldV3
         | PortableQueryKindV1::AdvisoryModule
         | PortableQueryKindV1::ResolvedImport
         | PortableQueryKindV1::LinkedName
-        | PortableQueryKindV1::PublicExport => return None,
+        | PortableQueryKindV1::PublicExport
+        | PortableQueryKindV1::ModuleBehaviorCatalog
+        | PortableQueryKindV1::ModuleBehaviorRoute => return None,
     })
 }
 

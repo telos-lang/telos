@@ -8072,6 +8072,7 @@ mod package_owned_identity_tests {
     use crate::artifact::projection::{ArtifactProjectionScope, ArtifactSemanticProjection};
     use crate::canonical_image::{
         CanonicalDependencyFingerprints, CanonicalQueryEntries, CanonicalQueryEntry, CanonicalSemanticQueryImage, CanonicalSemanticWorldId,
+        ExternalSemanticQueryCatalogue, aggregate_dependency_fingerprints_scoped,
     };
     use crate::db::product::{CallableSignatureProduct, SemanticProduct};
     use crate::db::{ProductFingerprint, QueryKey};
@@ -8381,7 +8382,7 @@ mod package_owned_identity_tests {
     }
 
     #[test]
-    fn module_function_signatures_are_included_in_package_exports() {
+    fn module_function_route_dependencies_do_not_block_required_query_exports() {
         let project = ResolvedProjectId::from_raw(722);
         let module = ModuleId::resolved(
             project,
@@ -8389,7 +8390,7 @@ mod package_owned_identity_tests {
         );
         // Single-module interface extraction rejects module functions, so the
         // fixture is built through the workspace session, which publishes them.
-        let source = "fn pi -> Int = 1\nclass Probe { Self.run() -> Int = 1 }\n";
+        let source = "fn helper(_ value) = value\nfn applyHelper(_ value) = module.helper(value)\nfn pi = 1\n";
         let parsed = telos_ast::parse(source, 0);
         assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
         let linked_module = telos_modules::linker::LinkedModule {
@@ -8430,7 +8431,7 @@ mod package_owned_identity_tests {
             metadata: telos_modules::metadata::ModuleMetadata::default(),
         };
         let interfaces = BTreeMap::from([(module.clone(), empty_interface)]);
-        let mut input = crate::workspace::SemanticWorkspaceInput::new(linked, BTreeMap::from([(module.clone(), unit)]), 1).with_interfaces(
+        let mut input = crate::workspace::SemanticWorkspaceInput::new(Arc::clone(&linked), BTreeMap::from([(module.clone(), unit)]), 1).with_interfaces(
             interfaces.clone().into_iter().map(|(module, interface)| (module, Arc::new(interface))).collect(),
         );
         input.topology = Some(Arc::new(telos_modules::topology::ModuleTopology::from_parts(
@@ -8439,7 +8440,9 @@ mod package_owned_identity_tests {
             &interfaces,
             &BTreeMap::new(),
         )));
-        let update = crate::session::SemanticWorkspaceSession::new().update(input).expect("module function fixture should analyze");
+        let package_topology = Arc::clone(input.topology.as_ref().expect("fixture topology"));
+        let mut session = crate::session::SemanticWorkspaceSession::new();
+        let update = session.update(input).expect("module function fixture should analyze");
         let snapshot = &update.snapshot;
         let is_holder = |callable: &crate::identity::CallableId| crate::artifact::projection::is_module_behavior_callable(callable);
         assert!(
@@ -8447,7 +8450,7 @@ mod package_owned_identity_tests {
             "fixture must publish a module-function signature"
         );
         let expected_rows = snapshot.callable_signatures.iter().filter(|(callable, _)| callable.module() == &module).count();
-        assert!(expected_rows >= 2, "fixture must keep module and class method signatures exportable");
+        assert!(expected_rows >= 2, "fixture must keep module-function signatures exportable");
 
         let project_universe = ProjectUniverse::new();
         let package_identity = StableProjectRef::Package {
@@ -8456,7 +8459,7 @@ mod package_owned_identity_tests {
             artifact_fingerprint: Fingerprint128([0x72; 16]),
         };
         let identity = StableIdentityContext::publishing(&project_universe, project, &package_identity);
-        let scope = ArtifactProjectionScope::new([module]);
+        let scope = ArtifactProjectionScope::new([module.clone()]);
         let projection = ArtifactSemanticProjection::new(&snapshot, &scope, identity);
         let limits = ValidationLimits::default();
         let mut types = TypeExportContext::new(&snapshot.store, identity);
@@ -8478,6 +8481,120 @@ mod package_owned_identity_tests {
             bootstrap_availability: Vec::new(),
         };
         let semantic_world = export_semantic_world_v4_scoped(projection, &types, &statics, &module_world, &[], &limits).unwrap();
+
+        // An exact same-module call is an expression/body dependency. It must
+        // not become a dependency of the required, body-independent signature
+        // root exported for the caller.
+        let helper_selector = telos_common::selector::Selector::method(
+            "helper",
+            [telos_common::selector::SelectorSlot::Positional],
+        )
+        .unwrap();
+        let caller_selector = telos_common::selector::Selector::method(
+            "applyHelper",
+            [telos_common::selector::SelectorSlot::Positional],
+        )
+        .unwrap();
+        let behavior_owner = crate::identity::module_behavior_declaration(module.clone());
+        let caller = crate::identity::CallableId::new(
+            behavior_owner,
+            caller_selector,
+            crate::identity::DispatchSide::Instance,
+        );
+        let route_key = QueryKey::ModuleBehaviorRoute(module.clone(), helper_selector);
+        let body_key = QueryKey::CallableBody(caller.clone());
+        let signature_key = QueryKey::CallableSignature(caller.clone());
+        let body_edges = session
+            .db()
+            .index()
+            .dependencies_of(&body_key)
+            .expect("the module-function body has recorded dependencies");
+        assert!(
+            body_edges.iter().any(|edge| edge.dependency == route_key),
+            "the exact internal route belongs to the caller body dependency graph"
+        );
+        let signature_edges = session.db().index().dependencies_of(&signature_key).unwrap_or(&[]);
+        assert!(
+            signature_edges.iter().all(|edge| edge.dependency != route_key),
+            "a body-only route must not enter the required signature root closure"
+        );
+
+        let package_interfaces = telos_modules::authority::ModuleAuthorityMap::Source(
+            interfaces
+                .iter()
+                .map(|(module, interface)| (module.clone(), Arc::new(interface.clone())))
+                .collect::<BTreeMap<_, _>>(),
+        );
+        let package_modules = telos_modules::canonical_products::CanonicalExternalModuleWorld::from_parts(
+            Arc::clone(&linked),
+            package_interfaces,
+            package_topology,
+        )
+        .expect("package module authority is complete");
+
+        let mut artifact_allocations = AllocationBudget::new(usize::MAX);
+        let external_queries = ExternalSemanticQueryCatalogue::from_generations_with_allocation_budget(
+            Vec::new(),
+            &mut artifact_allocations,
+        )
+        .expect("source-only package has an empty external query catalogue");
+
+        let query_world = CanonicalSemanticWorldId::for_source_world(
+            snapshot.generation,
+            Arc::new(BTreeMap::from([(module.clone(), Arc::<str>::from(source))])),
+        );
+        let canonical_queries = CanonicalSemanticQueryImage::freeze_scoped(
+            session.db(),
+            query_world,
+            snapshot,
+            &package_modules,
+            &scope,
+            &external_queries,
+        )
+        .expect("source-backed package query roots are closed");
+        assert!(
+            canonical_queries.census().rejections.contains_key(&route_key),
+            "internal route products remain process-local artifact evidence"
+        );
+        assert_eq!(
+            canonical_queries.census().rejections.get(&route_key),
+            Some(&crate::canonical_image::QueryFreezeRejection::UnsupportedQueryKind)
+        );
+        assert!(
+            !canonical_queries.entries().any(|(key, _)| key == &body_key),
+            "the expression body is not a reusable artifact query root"
+        );
+        assert_eq!(
+            canonical_queries.census().rejections.get(&body_key),
+            Some(&crate::canonical_image::QueryFreezeRejection::NegativeLocalCandidateSet)
+        );
+        let dependency_fingerprints = aggregate_dependency_fingerprints_scoped(
+            session.db(),
+            snapshot,
+            &canonical_queries,
+            &scope,
+            &external_queries,
+        )
+        .expect("package dependency fingerprints are source-free");
+        let query_image = export_query_image_v4_scoped(
+            &scope,
+            &canonical_queries,
+            &dependency_fingerprints,
+            &module_world,
+            &semantic_world,
+            &identity,
+            &limits,
+        )
+        .expect("required package signature roots remain export-closed");
+        let stable_caller = crate::metadata::stable_identity::to_stable_callable_with_context(&caller, &identity);
+        assert!(query_image.supported_roots.iter().any(|root| {
+            root.key.kind == telos_compiler_artifact::query::PortableQueryKindV1::CallableSignature
+                && root.key.owner == telos_compiler_artifact::query::PortableQueryOwnerKeyV1::Callable(stable_caller.clone())
+        }));
+        assert!(!query_image.supported_roots.iter().any(|root| {
+            root.key.kind == telos_compiler_artifact::query::PortableQueryKindV1::CallableBody
+                || root.key.kind == telos_compiler_artifact::query::PortableQueryKindV1::ModuleBehaviorRoute
+        }));
 
         assert_eq!(semantic_world.callable_signatures.len(), expected_rows);
         let emitted = format!("{semantic_world:?}");

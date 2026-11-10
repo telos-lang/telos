@@ -536,6 +536,7 @@ impl StaticConstantDemandDriver<'_> {
             imported: None,
         });
         let inputs = FormalQueryInputs {
+            module_behaviors: None,
             static_values: self.values,
             imported_static_constants: self.imported_static_constants,
             sources: self.sources,
@@ -662,6 +663,7 @@ impl StaticConstantDemandDriver<'_> {
                 imported: None,
             });
             let inputs = FormalQueryInputs {
+                module_behaviors: None,
                 static_values: self.values,
                 imported_static_constants: self.imported_static_constants,
                 sources: self.sources,

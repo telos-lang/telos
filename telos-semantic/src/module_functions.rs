@@ -12,7 +12,7 @@ use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase};
 
 /// Target resolved by a module behavior route.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum ModuleBehaviorTarget {
     Callable(CallableId),
     DeclarationGetter {

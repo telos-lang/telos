@@ -386,6 +386,8 @@ pub const fn canonical_query_persistence(kind: QueryKind) -> CanonicalQueryPersi
         | QueryKind::ResolvedImport
         | QueryKind::LinkedName
         | QueryKind::PublicExport
+        | QueryKind::ModuleBehaviorCatalog
+        | QueryKind::ModuleBehaviorRoute
         | QueryKind::StaticDefinition
         | QueryKind::StaticConstant => CanonicalQueryPersistence::Unsupported,
     }

@@ -46,6 +46,8 @@ pub enum QueryImageError {
     DependencyCycle,
     #[error("source-dependent query dependency evidence is not permitted")]
     SourceDependentEvidence,
+    #[error("unsupported query dependency evidence is not permitted")]
+    UnsupportedEvidence,
     #[error("query root or dependency count exceeds its limit")]
     CountLimitExceeded,
 }

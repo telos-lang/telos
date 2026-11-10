@@ -7,6 +7,10 @@
 
 ---
 
+The structured error data used by the reserved bottom calls are owned by the
+canonical Universe package; their payload and runtime semantics are specified
+in [Bottom Intrinsics](bottom-intrinsics.md).
+
 ## 1. Purpose
 
 Telos has one canonical builtin package:

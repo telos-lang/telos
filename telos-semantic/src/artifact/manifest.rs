@@ -659,7 +659,7 @@ pub const SESSION_BASE_FAMILY_MANIFEST: &[SessionBaseFamilyManifestRow] = &[
     },
 ];
 
-/// Exhaustive classification for all 46 [`QueryKind`] variants.
+/// Exhaustive classification for all 48 [`QueryKind`] variants.
 pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow {
     let in_memory_persistence = canonical_query_persistence(kind);
     let root_requirement = canonical_query_root_requirement(kind);
@@ -708,6 +708,8 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
         | QueryKind::ResolvedImport
         | QueryKind::LinkedName
         | QueryKind::PublicExport
+        | QueryKind::ModuleBehaviorCatalog
+        | QueryKind::ModuleBehaviorRoute
         | QueryKind::StaticDefinition
         | QueryKind::StaticConstant => (QueryArtifactDisposition::Unsupported, ArtifactAuthorityDisposition::IntentionallyOmitted),
     };
@@ -721,7 +723,7 @@ pub const fn query_kind_disposition(kind: QueryKind) -> QueryKindDispositionRow 
 }
 
 /// Static array of query kind dispositions in [`QueryKind::ALL`] order.
-pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 46] = [
+pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 48] = [
     query_kind_disposition(QueryKind::ParsedModule),
     query_kind_disposition(QueryKind::UnlinkedInterface),
     query_kind_disposition(QueryKind::ResolvedImports),
@@ -763,6 +765,8 @@ pub const QUERY_KIND_MANIFEST: [QueryKindDispositionRow; 46] = [
     query_kind_disposition(QueryKind::ResolvedImport),
     query_kind_disposition(QueryKind::LinkedName),
     query_kind_disposition(QueryKind::PublicExport),
+    query_kind_disposition(QueryKind::ModuleBehaviorCatalog),
+    query_kind_disposition(QueryKind::ModuleBehaviorRoute),
     query_kind_disposition(QueryKind::StaticDefinition),
     query_kind_disposition(QueryKind::StaticConstant),
     query_kind_disposition(QueryKind::ModuleStaticBindingCatalog),
@@ -1062,7 +1066,7 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_query_kind() {
-        assert_eq!(QueryKind::ALL.len(), 46);
+        assert_eq!(QueryKind::ALL.len(), 48);
         for kind in QueryKind::ALL {
             let row = query_kind_disposition(kind);
             assert_eq!(row.kind, kind);
@@ -1073,6 +1077,12 @@ mod tests {
                     "query kind {kind:?} marked ReusableRoot in manifest must be accepted by query_root_is_reusable"
                 );
             }
+        }
+        for kind in [QueryKind::ModuleBehaviorCatalog, QueryKind::ModuleBehaviorRoute] {
+            let row = query_kind_disposition(kind);
+            assert_eq!(row.in_memory_persistence, CanonicalQueryPersistence::Unsupported);
+            assert_eq!(row.artifact_disposition, QueryArtifactDisposition::Unsupported);
+            assert_eq!(row.authority_disposition, ArtifactAuthorityDisposition::IntentionallyOmitted);
         }
     }
 

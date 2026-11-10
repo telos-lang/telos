@@ -183,6 +183,8 @@ pub fn query_owner_module(key: &QueryKey) -> Option<&ModuleId> {
         | Q::ModuleMetadata(module)
         | Q::LinkedName(module, _)
         | Q::PublicExport(module, _)
+        | Q::ModuleBehaviorCatalog(module)
+        | Q::ModuleBehaviorRoute(module, _)
         | Q::ModuleStaticBindingCatalog(module)
         | Q::ModuleStaticBindings(module) => module,
         Q::DeclarationShell(declaration)

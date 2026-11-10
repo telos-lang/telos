@@ -2,7 +2,7 @@
 
 > **Status:** Draft normative specification  
 > **Semantic ownership:** resolution and performance of selector-identified operations: name-resolution boundary, receiver and operand evaluation, exact and rest lookup, access, misses, `doesNotUnderstand`, `super`, and ordinary dispatch on class objects.  
-> **Related specifications:** [Selectors](selectors.md), [Arguments and Parameters](arguments.md), [Callable Values and Function](callable-values.md), [Methods](methods.md), [References](references.md), [Families](families.md), [Execution Contexts](execution-contexts.md).
+> **Related specifications:** [Selectors](selectors.md), [Arguments and Parameters](arguments.md), [Callable Values and Function](callable-values.md), [Methods](methods.md), [References](references.md), [Families](families.md), [Execution Contexts](execution-contexts.md), [Bottom Intrinsics](../bottom-intrinsics.md).
 
 Dispatch answers one question:
 
@@ -407,6 +407,9 @@ An access violation is not a miss.
 A Method that executes and raises is not a miss.
 
 A Method that returns an ordinary sentinel value is not a miss unless another protocol explicitly defines that value as cooperative decline.
+The reserved unsupported() call does not return a sentinel value; its
+candidate-decline behavior is the private control protocol owned by
+[Bottom Intrinsics](../bottom-intrinsics.md).
 
 ## `doesNotUnderstand`
 

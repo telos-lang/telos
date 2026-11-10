@@ -13,6 +13,7 @@ mod evidence_graph;
 mod fingerprints;
 mod generic_contracts;
 mod match_analysis;
+mod module_functions;
 mod pack_types;
 mod product_stability;
 mod query_ownership;

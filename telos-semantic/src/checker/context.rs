@@ -6161,6 +6161,46 @@ mod tests {
     }
 
     #[test]
+    fn missing_module_method_records_exact_method_and_getter_routes() {
+        let current_module = ModuleId::universe_root();
+        let resolver = MockRouteTypeResolver::default();
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx =
+            CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, current_module.clone());
+        ctx.receiver_context = crate::checker::context::ReceiverContext::Module {
+            module: current_module.clone(),
+        };
+
+        let parsed = telos_ast::parse("module.missing(1)\n", 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
+
+        let dependencies = ctx.semantic_dependencies_snapshot();
+        let method_selector = telos_common::selector::Selector::method(
+            "missing",
+            [telos_common::selector::SelectorSlot::Positional],
+        )
+        .unwrap();
+        let getter_selector = telos_common::selector::Selector::getter("missing").unwrap();
+        assert!(
+            dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
+                current_module.clone(),
+                method_selector,
+            ))
+        );
+        assert!(
+            dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
+                current_module.clone(),
+                getter_selector,
+            ))
+        );
+        assert!(!dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(current_module)));
+    }
+
+    #[test]
     fn synthesize_method_call_emits_hint_when_only_getter_route_exists() {
         let current_module = ModuleId::universe_root();
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;

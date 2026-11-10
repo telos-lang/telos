@@ -5,7 +5,7 @@ use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainer
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::header::TeloscCapabilities;
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
+use telos_compiler_artifact::module_world_v8::ModuleWorldV8;
 use telos_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiEntityRefV1, PortableDocDirectiveV1, PortableDocumentationOwnerV1};
 use telos_compiler_artifact::section::SectionKind;
 use telos_core::modules::canonical_artifact::{
@@ -159,8 +159,9 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     // Admission is checked against the artifact's module world, including
     // external projects, even when the package source is no longer present.
     let view = TeloscContainerView::parse(&all, &limits).unwrap();
-    let mut module_world = ModuleWorldV7::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
-    let world = &mut module_world.module_world;
+    let mut module_world = ModuleWorldV8::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
+    let legacy_payload = module_world.module_world.encode().unwrap();
+    let world = &mut module_world.module_world.module_world;
     let dependency = StableProjectRef::Package {
         package: "documentation-dependency".into(),
         version: "1.0.0".into(),
@@ -198,6 +199,11 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
         }
         builder.build().unwrap()
     };
+    let schema_mismatch = rebuild(&legacy_payload);
+    assert!(
+        load_artifact_presentation(&schema_mismatch, ArtifactPresentationPolicy::Documentation, &limits).is_err(),
+        "documentation loading rejects a module-world payload whose schema differs from its section directory"
+    );
     let unlisted = rebuild(view.require_section(SectionKind::ModuleWorld).unwrap());
     assert!(load_artifact_presentation(&unlisted, ArtifactPresentationPolicy::Documentation, &limits).is_err());
     assert!(

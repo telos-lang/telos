@@ -6,6 +6,7 @@ use crate::inspect::protocol::{ArtifactMeta, PackageMeta};
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::header::TeloscCapabilities;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
+use telos_compiler_artifact::module_world_v8::MODULE_WORLD_SCHEMA_V8;
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
 use telos_diagnostics::primitives::{FieldList, MeterBar, Table, TableCell, TableColumn, format_bytes, format_digest};
 use telos_diagnostics::style::{RenderConfig, Role};
@@ -47,6 +48,12 @@ pub struct SummaryReport {
     pub container_valid: bool,
     pub capabilities: Vec<String>,
     pub schemas: Vec<(String, u32)>,
+    /// Module-world section schema, reported explicitly because inspection
+    /// also supports legacy worlds that lack final linked-route authority.
+    pub module_world_schema: Option<u32>,
+    /// Whether the decoded module-world section carries complete linked-route
+    /// authority for source-free materialization.
+    pub linked_route_authority: Option<LinkedRouteAuthorityStatus>,
     pub modules_count: Option<usize>,
     pub declarations_count: Option<usize>,
     pub exported_declarations_count: Option<usize>,
@@ -64,6 +71,29 @@ pub struct SummaryReport {
     pub public_symbols_count: Option<usize>,
     pub documented_symbols_count: Option<usize>,
     pub documentation_coverage_percent: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkedRouteAuthorityStatus {
+    /// Schema 8 preserves final canonical linked-route targets.
+    Complete,
+    /// Schemas 2 through 7 remain inspectable but lack schema-8 authority.
+    IncompleteLegacy,
+}
+
+fn linked_route_authority_status(
+    schema: Option<u32>,
+    module_world_decoded: bool,
+) -> Option<LinkedRouteAuthorityStatus> {
+    if !module_world_decoded {
+        return None;
+    }
+    match schema {
+        Some(MODULE_WORLD_SCHEMA_V8) => Some(LinkedRouteAuthorityStatus::Complete),
+        Some(2..=7) => Some(LinkedRouteAuthorityStatus::IncompleteLegacy),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -109,6 +139,9 @@ pub fn inspect_summary(loader: &ArtifactLoader<'_>) -> SummaryReport {
     let mut exported_declarations_count = None;
     let mut external_projects_count = None;
     let mut external_modules_count = None;
+    let module_world_schema = loader.module_world_schema();
+    let linked_route_authority =
+        linked_route_authority_status(module_world_schema, loader.module_world().is_ok());
 
     if let Ok(mw) = loader.module_world() {
         modules_count = Some(mw.modules.len());
@@ -179,6 +212,8 @@ pub fn inspect_summary(loader: &ArtifactLoader<'_>) -> SummaryReport {
         container_valid: true,
         capabilities,
         schemas,
+        module_world_schema,
+        linked_route_authority,
         modules_count,
         declarations_count,
         exported_declarations_count,
@@ -223,6 +258,24 @@ pub fn render_summary_human(report: &SummaryReport, _loader: &ArtifactLoader<'_>
         let label = format!("{} {name}", glyphs.valid_marker);
         let val = if name == "container" { format!("telosc/{ver}") } else { ver.to_string() };
         compat_list.styled_field(label, val, Role::Valid);
+    }
+    if let Some(schema) = report.module_world_schema {
+        compat_list.field("module-world schema", format!("v{schema}"));
+    }
+    match report.linked_route_authority {
+        Some(LinkedRouteAuthorityStatus::Complete) => {
+            compat_list.styled_field("linked-route authority", "complete", Role::Valid);
+        }
+        Some(LinkedRouteAuthorityStatus::IncompleteLegacy) => {
+            compat_list.styled_field(
+                "linked-route authority",
+                "incomplete; legacy inspection only",
+                Role::Changed,
+            );
+        }
+        None => {
+            compat_list.styled_field("linked-route authority", "unavailable", Role::Changed);
+        }
     }
     out.push_str(&compat_list.render(config));
     out.push('\n');
@@ -314,6 +367,29 @@ pub fn render_summary_human(report: &SummaryReport, _loader: &ArtifactLoader<'_>
     );
 
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LinkedRouteAuthorityStatus, linked_route_authority_status};
+    use telos_compiler_artifact::module_world_v8::MODULE_WORLD_SCHEMA_V8;
+
+    #[test]
+    fn route_authority_status_distinguishes_schema_8_from_legacy_schemas() {
+        assert_eq!(
+            linked_route_authority_status(Some(MODULE_WORLD_SCHEMA_V8), true),
+            Some(LinkedRouteAuthorityStatus::Complete)
+        );
+        for schema in 2..=7 {
+            assert_eq!(
+                linked_route_authority_status(Some(schema), true),
+                Some(LinkedRouteAuthorityStatus::IncompleteLegacy)
+            );
+        }
+        assert_eq!(linked_route_authority_status(Some(1), true), None);
+        assert_eq!(linked_route_authority_status(Some(9), true), None);
+        assert_eq!(linked_route_authority_status(Some(MODULE_WORLD_SCHEMA_V8), false), None);
+    }
 }
 
 // ---------------------------------------------------------------------------

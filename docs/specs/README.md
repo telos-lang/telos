@@ -38,7 +38,8 @@ They include:
 - [`associated-types.md`](associated-types.md) — trait-owned associated declarations, conformance bindings, and the trait specialization of general type members;
 - [`objects/`](objects/) — values, the general class/metaclass model, class instance fields/construction, `object` singleton declarations, runtime algebraic data, traits, and implementation declarations;
 - [`objects/characters.md`](objects/characters.md) — Unicode-scalar `Char` values, character literals, exactness, and scalar classifications;
-- [`callables/`](callables/) — selectors, arguments, methods, module functions, callable values, closures, references, families, dispatch, execution context, binding, and callable reflection.
+- [`callables/`](callables/) — selectors, arguments, methods, module functions, callable values, closures, references, families, dispatch, execution context, binding, and callable reflection;
+- [`bottom-intrinsics.md`](bottom-intrinsics.md) — the reserved bottom-producing calls, their flow and error semantics, bilateral candidate decline, and source/native/artifact correspondence;
 - [`collections/`](collections/) — source-visible collection contracts and explicitly marked proposed targets for new types; structural Tuple and Record semantics remain owned by [`structural-products.md`](structural-products.md) and [`tuple-and-record-typing.md`](tuple-and-record-typing.md).
 - [`numerics/`](numerics/) — the optional `numerics` package and its special-function, statistics, probability, Bayesian, and Monte Carlo APIs.
 - [`numeric-math.md`](numeric-math.md) and [`numeric-capabilities.md`](numeric-capabilities.md) — the canonical `universe.math` surface and reusable arithmetic capabilities.
@@ -163,6 +164,7 @@ An accepted decision or implementation checkpoint that changes current language 
 | Proposed fixed-extent immutable `Vector<T,N>` target | [`collections/vector.md`](collections/vector.md) |
 | Trait-owned associated declarations, bindings, and conformance evidence | [`associated-types.md`](associated-types.md) |
 | Source declaration modifiers, access domains, implementation origin, and legacy namespace retirement | [`source-declarations.md`](source-declarations.md) |
+| Reserved bottom calls, `Never` flow, structured runtime errors, bilateral candidate decline, and fatal `unreachable()` | [`bottom-intrinsics.md`](bottom-intrinsics.md) |
 | Foundational value/object semantics and exactness | [`objects/values.md`](objects/values.md) |
 | Unicode scalar values and character literal syntax | [`objects/characters.md`](objects/characters.md) |
 | UTF-8 String/Text model and text utilities | [`text.md`](text.md) |

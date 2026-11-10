@@ -18,6 +18,10 @@ The artifact crate owns wire encoding and bounded decoding; modules owns
 module-world projection; semantic owns formal type/static/query authority;
 core owns executable projection, native binding, and VM materialization.
 Raw snapshots, semantic databases, heaps, and live runtime objects are not wire payloads.
+The [Bottom Intrinsics](../bottom-intrinsics.md) specification owns intrinsic
+semantics and the prohibition on serializing live probe identities or decline
+markers; this document owns their portable executable encoding and compatibility
+versioning.
 
 ## Container schema v2
 
@@ -414,11 +418,24 @@ or const-native catalog mismatches reject the section fail-closed.
 
 ## Executable image
 
+Portable bottom-intrinsic operations and bilateral probe instructions follow
+the semantics in [Bottom Intrinsics](../bottom-intrinsics.md) and
+[VM Bytecodes](../vm/bytecodes.md). Their executable tags and ABI changes are
+versioned here; live ControlIds and decline outcomes are never artifact data.
+
 EXECUTABLE has an independently versioned header: executable schema,
 portable-bytecode ABI, emitter ABI, native ABI digest, and compilation profile.
 The native digest covers canonical primitive identities/signatures and the
 explicit native runtime ABI version. The default Universe profile is Debug.
 Machine-native instructions are outside this contract.
+
+Portable-bytecode ABI V4 assigns `JumpIfUnsupported` its private
+candidate-probe-state meaning. Conforming writers emit ABI V4. Executable
+loading MUST reject ABI V2 and V3 images rather than execute them with V4
+semantics. A decoder MAY retain V2/V3 support for inspection, but such images
+MUST remain non-executable; no legacy execution path or translation to V4
+semantics is permitted. This ABI gate is independent of executable-schema
+compatibility.
 
 Executable schema 1 defines the closed constant-recipe vocabulary through tag
 21. Schema 2 adds tag 22, `DetachedMethodRef { callable: StableCallableRef }`;

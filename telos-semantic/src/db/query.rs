@@ -38,6 +38,8 @@ use std::time::Instant;
 /// helpers.
 #[derive(Clone, Copy)]
 pub struct FormalQueryInputs<'a> {
+    /// Canonical source-local behavior surfaces retained by the workspace.
+    pub module_behaviors: Option<&'a BTreeMap<ModuleId, Arc<crate::module_functions::ModuleBehaviorSurface>>>,
     pub static_values: &'a crate::static_value::StaticValueStore,
     /// Immutable imported/canonical static constants whose checked authority
     /// is available without a reusable per-constant DB query root.
@@ -189,8 +191,8 @@ pub(crate) fn semantic_dependency_query_key(dependency: &crate::checker::analysi
         crate::checker::analysis::SemanticDependency::ModuleStaticBindingCatalog(module) => QueryKey::ModuleStaticBindingCatalog(module.clone()),
         crate::checker::analysis::SemanticDependency::ModuleStaticBindings(module) => QueryKey::ModuleStaticBindings(module.clone()),
         crate::checker::analysis::SemanticDependency::StaticConstant(id) => QueryKey::StaticConstant(id.clone()),
-        crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module) => QueryKey::LinkedInterface(module.clone()),
-        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, _) => QueryKey::LinkedInterface(module.clone()),
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module) => QueryKey::ModuleBehaviorCatalog(module.clone()),
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, selector) => QueryKey::ModuleBehaviorRoute(module.clone(), selector.clone()),
     }
 }
 
@@ -256,6 +258,8 @@ fn semantic_dependency_from_query_key(key: &QueryKey) -> Option<crate::checker::
         QueryKey::ResolvedImport(site) => Some(crate::checker::analysis::SemanticDependency::ResolvedImport(site.clone())),
         QueryKey::LinkedName(module, name) => Some(crate::checker::analysis::SemanticDependency::LinkedName(module.clone(), name.clone())),
         QueryKey::PublicExport(module, name) => Some(crate::checker::analysis::SemanticDependency::PublicExport(module.clone(), name.clone())),
+        QueryKey::ModuleBehaviorCatalog(module) => Some(crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module.clone())),
+        QueryKey::ModuleBehaviorRoute(module, selector) => Some(crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone())),
         QueryKey::ModuleStaticBindingCatalog(module) => Some(crate::checker::analysis::SemanticDependency::ModuleStaticBindingCatalog(module.clone())),
         QueryKey::ModuleStaticBindings(module) => Some(crate::checker::analysis::SemanticDependency::ModuleStaticBindings(module.clone())),
         QueryKey::StaticConstant(id) => Some(crate::checker::analysis::SemanticDependency::StaticConstant(id.clone())),
@@ -2536,20 +2540,16 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             }
         }
         crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module) => {
-            return ensure_formal_semantic_dependency_current(
-                db,
-                &crate::checker::analysis::SemanticDependency::LinkedInterface(module.clone()),
-                inputs,
-                store,
-            );
+            let surface = inputs.module_behaviors.and_then(|surfaces| surfaces.get(module)).cloned()
+                .or_else(|| inputs.sources.get(module).map(|source| Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(module.clone(), &source.program).table)));
+            let Some(surface) = surface else { return QueryOutcome::Blocked(BlockReason::SuppressedDependency) };
+            unit_outcome(query_module_behavior_catalog(db, surface))
         }
-        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, _) => {
-            return ensure_formal_semantic_dependency_current(
-                db,
-                &crate::checker::analysis::SemanticDependency::LinkedInterface(module.clone()),
-                inputs,
-                store,
-            );
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, selector) => {
+            let surface = inputs.module_behaviors.and_then(|surfaces| surfaces.get(module)).cloned()
+                .or_else(|| inputs.sources.get(module).map(|source| Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(module.clone(), &source.program).table)));
+            let Some(surface) = surface else { return QueryOutcome::Blocked(BlockReason::SuppressedDependency) };
+            unit_outcome(query_module_behavior_route(db, &surface, selector.clone()))
         }
     };
 
@@ -4159,7 +4159,7 @@ pub fn compute_linked_name_fact(
 pub fn compute_public_export_fact(module: &ModuleId, selector: &telos_common::selector::Selector, linked: &LinkedProgram) -> crate::db::product::PublicExportFact {
     if let Some(linked_mod) = linked.modules.get(module) {
         if let Some(route) = linked_mod.interface.route(selector) {
-            return crate::db::product::PublicExportFact::Present(route.clone());
+            return crate::db::product::PublicExportFact::Present(route.target.clone());
         }
     }
     crate::db::product::PublicExportFact::Absent
@@ -4230,6 +4230,58 @@ pub fn query_linked_name(
     QueryOutcome::Ready(product)
 }
 
+/// Publishes the authoritative internal behavior surface as a catalog product.
+pub fn query_module_behavior_catalog(
+    db: &mut SemanticDb,
+    surface: Arc<crate::module_functions::ModuleBehaviorSurface>,
+) -> QueryOutcome<Arc<crate::module_functions::ModuleBehaviorSurface>> {
+    let query_start = Instant::now();
+    let key = QueryKey::ModuleBehaviorCatalog(surface.module().clone());
+    let (input, product) = crate::db::fingerprint::module_behavior_catalog_fingerprints(&surface);
+    if validate_reuse_timed(db, &key, input, query_start) {
+        if let Some(cached) = db.product(&key).and_then(|value| value.as_module_behavior_catalog()) {
+            db.metrics().record_hit();
+            return QueryOutcome::Ready(cached.clone());
+        }
+    }
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    db.metrics().record_miss();
+    if let Err(error) = publish_current_product(db, key.clone(), input, product, SemanticProduct::ModuleBehaviorCatalog(surface.clone()), Vec::new()) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(surface)
+}
+
+/// Publishes one exact internal route, including an absent route as a fact.
+pub fn query_module_behavior_route(
+    db: &mut SemanticDb,
+    surface: &crate::module_functions::ModuleBehaviorSurface,
+    selector: telos_common::selector::Selector,
+) -> QueryOutcome<Arc<crate::db::product::ModuleBehaviorRouteProduct>> {
+    use crate::db::product::{ModuleBehaviorRouteFact, ModuleBehaviorRouteProduct};
+    let query_start = Instant::now();
+    let key = QueryKey::ModuleBehaviorRoute(surface.module().clone(), selector.clone());
+    let fact = surface.by_selector(&selector).cloned().map_or(ModuleBehaviorRouteFact::Absent, ModuleBehaviorRouteFact::Present);
+    let product = Arc::new(ModuleBehaviorRouteProduct { module: surface.module().clone(), selector, fact });
+    let (input, fingerprint) = crate::db::fingerprint::module_behavior_route_fingerprints(&product);
+    if validate_reuse_timed(db, &key, input, query_start) {
+        if let Some(cached) = db.product(&key).and_then(|value| value.as_module_behavior_route()) {
+            db.metrics().record_hit();
+            return QueryOutcome::Ready(cached.clone());
+        }
+    }
+    if db.query_state(&key).is_some() {
+        db.discard_for_recompute(&key);
+    }
+    db.metrics().record_miss();
+    if let Err(error) = publish_current_product(db, key.clone(), input, fingerprint, SemanticProduct::ModuleBehaviorRoute(product.clone()), Vec::new()) {
+        return query_failure(db, key, error);
+    }
+    QueryOutcome::Ready(product)
+}
+
 /// Evaluates or retrieves the cached product for an exact public module route.
 ///
 /// Getter selector encodings are identical to the historical name keys, so
@@ -4258,31 +4310,16 @@ pub fn query_public_module_route(
     let encoded_selector = selector.encode();
     let key = QueryKey::PublicExport(module.clone(), encoded_selector);
 
-    // Public export facts are exact projections of one module's linked
-    // interface. Ensure that canonical input is current before validating the
-    // cached projection.
-    let has_linked_interface = match linked.modules.get(&module) {
-        Some(linked_mod) => match query_linked_interface(db, module.clone(), Arc::new(linked_mod.interface.clone())) {
-            QueryOutcome::Ready(_) => true,
-            QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-            QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
-            QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
-            QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
-        },
-        None => false,
-    };
-
+    // The session seeds this exact projection from linked-route deltas. It
+    // does not depend on unrelated entries in the aggregate interface.
     let fact = compute_public_export_fact(&module, &selector, linked);
     let product = Arc::new(crate::db::product::PublicExportProduct {
         module: module.clone(),
         selector,
         fact,
     });
-    let input_fingerprint = crate::db::fingerprint::public_export_input_fingerprint_with_interface(
-        &product,
-        linked.modules.get(&module).map(|linked_module| &linked_module.interface),
-    );
     let product_fingerprint = crate::db::fingerprint::public_export_product_fingerprint(&product);
+    let input_fingerprint = crate::db::fingerprint::public_export_route_input_fingerprint(&product);
 
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(cached) = db.product(&key).and_then(|value| value.as_public_export()) {
@@ -4294,20 +4331,13 @@ pub fn query_public_module_route(
         db.discard_for_recompute(&key);
     }
     db.metrics().record_miss();
-    let mut recorder = crate::db::DependencyRecorder::new(key.clone());
-    if has_linked_interface {
-        if let Err(error) = db.record_dependency(&mut recorder, QueryKey::LinkedInterface(module.clone())) {
-            return query_failure(db, key, error);
-        }
-    }
-
     if let Err(error) = publish_current_product(
         db,
         key.clone(),
         input_fingerprint,
         product_fingerprint,
         SemanticProduct::PublicExport(product.clone()),
-        recorder.finish(),
+        Vec::new(),
     ) {
         return query_failure(db, key, error);
     }
@@ -4929,6 +4959,38 @@ mod exact_module_fact_tests {
     use telos_modules::resolver::{ImportPathIdentity, ImportResolutionProduct, ResolutionTopologyDependencies};
     use telos_modules::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ResolvedProjectId};
 
+    #[test]
+    fn module_behavior_route_products_track_present_and_absent_selectors() {
+        use crate::db::product::ModuleBehaviorRouteFact;
+        let provider = module("provider");
+        let surface = |text: &str| {
+            let parsed = telos_ast::parse(text, 0);
+            assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+            Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(provider.clone(), &parsed.program).table)
+        };
+        let empty = surface("");
+        let foo = telos_common::selector::Selector::method("foo", []).unwrap();
+        let bar = telos_common::selector::Selector::method("bar", []).unwrap();
+        let mut db = SemanticDb::new();
+        let missing = query_module_behavior_route(&mut db, &empty, foo.clone());
+        assert!(matches!(missing, QueryOutcome::Ready(product) if matches!(&product.fact, ModuleBehaviorRouteFact::Absent)));
+        let key = QueryKey::ModuleBehaviorRoute(provider.clone(), foo.clone());
+        let missing_fingerprint = db.ready_product_fingerprint(&key).unwrap();
+
+        db.begin_revision();
+        let other_added = surface("fn bar() -> Int { 2 }\n");
+        let unchanged = query_module_behavior_route(&mut db, &other_added, foo.clone());
+        assert!(matches!(unchanged, QueryOutcome::Ready(product) if matches!(&product.fact, ModuleBehaviorRouteFact::Absent)));
+        assert_eq!(db.ready_product_fingerprint(&key), Some(missing_fingerprint));
+        assert!(matches!(query_module_behavior_route(&mut db, &other_added, bar), QueryOutcome::Ready(product) if matches!(&product.fact, ModuleBehaviorRouteFact::Present(_))));
+
+        db.begin_revision();
+        let foo_added = surface("fn foo() -> Int { 1 }\nfn bar() -> Int { 2 }\n");
+        let present = query_module_behavior_route(&mut db, &foo_added, foo);
+        assert!(matches!(present, QueryOutcome::Ready(product) if matches!(&product.fact, ModuleBehaviorRouteFact::Present(_))));
+        assert_ne!(db.ready_product_fingerprint(&key), Some(missing_fingerprint));
+    }
+
     fn module(name: &str) -> ModuleId {
         ModuleId::resolved(
             ResolvedProjectId::from_raw(1),
@@ -5039,11 +5101,7 @@ mod exact_module_fact_tests {
         let key = QueryKey::PublicExport(provider.clone(), "Foo".into());
         let first_fingerprint = db.ready_product_fingerprint(&key).expect("first fingerprint");
         assert!(matches!(first_product.fact, PublicExportFact::Present(_)));
-        assert!(
-            db.index()
-                .dependencies_of(&key)
-                .is_some_and(|edges| { edges.iter().any(|edge| edge.dependency == QueryKey::LinkedInterface(provider.clone())) })
-        );
+        assert!(db.index().dependencies_of(&key).is_none_or(|edges| edges.is_empty()));
 
         db.begin_revision();
         let second_product = match query_public_export(&mut db, provider, "Foo".into(), &second) {
@@ -5053,7 +5111,10 @@ mod exact_module_fact_tests {
         let second_fingerprint = db.ready_product_fingerprint(&key).expect("second fingerprint");
 
         assert_ne!(first_fingerprint, second_fingerprint);
-        assert!(matches!(second_product.fact, PublicExportFact::Present(ref export) if export.symbol().is_some_and(|symbol| symbol.module == module("a2"))));
+        assert!(matches!(
+            second_product.fact,
+            PublicExportFact::Present(LinkedModuleRouteTarget::Binding { ref symbol, .. }) if symbol.module == module("a2")
+        ));
     }
 
     #[test]
@@ -5106,7 +5167,7 @@ mod exact_module_fact_tests {
         let selector = telos_common::selector::Selector::method("f", []).unwrap();
         let renamed_selector = telos_common::selector::Selector::method("g", []).unwrap();
         let first = linked_function_program(provider.clone(), "export fn f() -> Int { 1 }\n");
-        let body_edit = linked_function_program(provider.clone(), "export fn f() -> Int { 2 }\n");
+        let body_edit = linked_function_program(provider.clone(), "export fn f() -> Int { 222222 }\n");
         let selector_edit = linked_function_program(provider.clone(), "export fn g() -> Int { 2 }\n");
         let export_edit = linked_function_program(provider.clone(), "fn f() -> Int { 2 }\n");
         let mut db = SemanticDb::new();
@@ -5115,6 +5176,19 @@ mod exact_module_fact_tests {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("first route query was not ready: {outcome:?}"),
         };
+        let first_route_range = first
+            .modules
+            .get(&provider)
+            .and_then(|module| module.interface.route(&selector))
+            .expect("first route")
+            .range;
+        let body_route_range = body_edit
+            .modules
+            .get(&provider)
+            .and_then(|module| module.interface.route(&selector))
+            .expect("body-edited route")
+            .range;
+        assert_ne!(first_route_range, body_route_range, "the route span includes the body extent");
         let key = QueryKey::PublicExport(provider.clone(), selector.encode());
         let first_fingerprint = db.ready_product_fingerprint(&key).expect("first route fingerprint");
 
@@ -5123,6 +5197,7 @@ mod exact_module_fact_tests {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("body-edit route query was not ready: {outcome:?}"),
         };
+        assert!(std::sync::Arc::ptr_eq(&first_product, &body_product), "range-only changes reuse the semantic authorization query");
         assert_eq!(first_product.as_ref(), body_product.as_ref());
         assert_eq!(
             first_fingerprint,

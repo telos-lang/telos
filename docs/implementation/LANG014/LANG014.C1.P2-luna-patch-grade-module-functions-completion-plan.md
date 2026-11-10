@@ -31,8 +31,9 @@ It is deliberately narrower and more concrete than the earlier
 established the direction and produced substantial front-half implementation.
 The current repository has moved beyond several of its assumptions: exact
 selector routes now exist in `telos-modules`, semantic module functions have
-canonical callable identities and checked bodies, schema 7 exists, and detached
-module methods compile. At the same time, several downstream layers still
+canonical callable identities and checked bodies, schema 7 existed, and detached
+module methods compile. The 2026-11-10 amendment adds the current partial V8
+artifact path. At the same time, several downstream layers still
 compile against deleted name-keyed export APIs, exact module calls are not
 executable, the compiler gives module functions ordinary class-method receiver
 semantics, and the VM still dispatches modules through a name-keyed export
@@ -62,10 +63,11 @@ The executor must:
 - not eagerly materialize static constants merely because a route is exported,
   imported, or installed;
 - not make the synthetic module holder source-visible or nominally registered;
-- not change the user's explicit decision that the bodyless Universe
-  `unsupported()` intrinsic remains without executable semantics;
-- not claim full Universe certification while that separately accepted
-  incomplete intrinsic remains a blocker;
+- keep bottom-intrinsic semantics in the separate `LANG014.C1.P3` plan; P2
+  must consume its completed contract without turning the reserved calls into
+  module functions;
+- keep final P2/P14 Universe and checkpoint certification gated on P3
+  completion and its required evidence;
 - run the narrowest discriminator for the active patch before broad tests;
 - update the checkpoint truthfully as durable gates close;
 - stop and escalate only if a new architectural contradiction is discovered
@@ -467,7 +469,7 @@ P9  static exact route lowering + constant laziness
  │
 P10 native/intrinsic executable authority
  │
-P11 package artifact schema-7 cutover
+P11 package artifact V8 cutover (amended)
  │
 P12 reflection + LSP + source tooling
  │
@@ -2643,24 +2645,16 @@ Compiler/runtime intrinsics must have explicit registered executable semantics.
 An intrinsic declaration with no registered implementation remains incomplete
 or unsupported according to the owning spec.
 
-## 17.5 Preserve `unsupported()`
+## 17.5 Bottom intrinsics belong to P3
 
-Current Universe source deliberately has:
-
-```telos
-export intrinsic unsupported() -> Never
-```
-
-without a registered executable implementation, by explicit user decision.
-
-Do not:
-
-- map it to an unrelated VM sentinel;
-- mark it complete merely to pass Universe;
-- synthesize a fake primitive;
-- weaken semantic completeness.
-
-Classify it separately in final certification.
+The user's current request is to implement `unsupported()`, `unreachable()`,
+and `unimplemented()`. Their source, semantic, runtime, and artifact contracts
+belong to the separate
+[P3 plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) and its
+canonical [specification](../../specs/bottom-intrinsics.md). P2 owns module
+function route and incrementality work; it must not model these reserved calls
+as module functions or reintroduce the old unsupported singleton. P3 must
+complete before P2 or P14 can claim final Universe or checkpoint certification.
 
 ## 17.6 Const native
 
@@ -2698,7 +2692,66 @@ lang014: complete native and intrinsic module callable authority
 
 ---
 
-# 18. P11 — production package artifact schema-7 cutover
+# 18. P11 — production package artifact V8 cutover
+
+### 2026-11-10 amendment: linked route authority and closure
+
+This amendment supersedes the schema-7-only limit and the earlier instruction
+to leave `unsupported()` unimplemented. The user's expanded requirements resolve
+the P11 and P13 consultation gates and add intrinsic implementation to P2.
+
+- P11: introduce a versioned package wire containing both unlinked route
+  provenance and the linker's final canonical target. Each linked route records
+  either its exact-route origin or a pattern origin with its matched remote
+  selector. Validate exact-route coverage, pattern matching and rebasing,
+  selector uniqueness, and target integrity. Pattern expansion produces linked
+  keys absent from the V7 exact-route table, so whole-table parity is invalid.
+  Old wires remain decodable but must fail closed
+  when they lack the authority needed for source-free materialization. Prove
+  the path through source-denied loading, including aliases and re-exports.
+- P13: publish exact internal route and catalog query products over the existing
+  behavior surface. Drive public exact-route invalidation from linked-route
+  deltas, and normalize module-function changes into ordinary callable roots.
+  Prove positive and negative lookup invalidation in workspace sessions.
+- Intrinsic: implement the requested control semantics and remove the old
+  sentinel only under an applicable language contract. Preserve the distinction
+  between ordinary invocation failure and bilateral candidate decline.
+- P14: certify the completed architectures and record the evidence; a codec
+  round trip or direct query test alone does not close P11 or P13.
+
+### 2026-11-10 amendment: selector-aware import authority
+
+The P11 wire contract adds a dense selector-syntax sidecar to `ModuleWorldV8`,
+keyed by module, import row, and item row. It covers every item in selective
+imports and re-exports, retaining exact or pattern syntax and component spans.
+The V7/V5 common rows stay unchanged. V8 validation checks full ordered
+coverage, selector structure, ranges, and agreement with common names, aliases,
+and spans. A V8 loader must not synthesize a Getter for a missing sidecar row or
+relink from source.
+
+Selector syntax participates in a new fingerprint domain/version. Existing
+V2–V7 stored fingerprints keep their historical meaning. P11 projection/loading
+owns serialization and materialization; `telos-modules/src/fingerprint.rs`
+owns the source fingerprint change, coordinated with P13's exact-route delta
+roots. Older schemas remain readable, but source-free materialization fails
+closed when the operation requires route authority that the schema never
+stored. This amendment supersedes the historical V7-only artifact instructions
+and the earlier preliminary wire recommendation below.
+
+### 2026-11-11 amendment: bottom-intrinsic work belongs to P3
+
+This amendment supersedes the 2026-11-10 reference to adding intrinsic
+implementation to P2 and the earlier `unsupported()` deferral in §0 and
+§17.5. The user requested implementation of all three bottom forms. Their
+canonical semantics are specified in
+[`docs/specs/bottom-intrinsics.md`](../../specs/bottom-intrinsics.md), and
+their implementation contract is
+[`LANG014.C1.P3`](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md).
+P3 is a separate lane in `LANG014.C1`; P2 continues to own module-function
+route, artifact, tooling, and incrementality closure. P2 and P14 may not claim
+final Universe or checkpoint certification until P3 completes. General
+bodyless `intrinsic fn` authority for ordinary module functions remains under
+P2 §17.4 and its exact-registration rule.
 
 ## Problem
 
@@ -3712,16 +3765,18 @@ MethodObject address
 runtime synthetic holder identifier
 ```
 
-## 27.2 V7 is package authority
+## 27.2 V8 is the current package authority (amended)
 
-Schema 7 already exists. Use it.
-
-Do not invent schema 8 solely to make P11 feel new unless the required data
-cannot be represented by V7.
+The P11 amendment introduces schema 8 because V7 cannot preserve both the
+linker's final route targets and selector-aware import/re-export syntax.
+Schema 7 remains an unchanged compatibility/provenance layer inside V8.
+Materializers must fail closed when an older schema lacks authority required
+for the requested operation.
 
 ## 27.3 Compatibility readers are allowed
 
-A reader may lift V6 to a modern model if compatibility policy requires.
+A reader may lift V2-V7 to a modern inspection model if compatibility policy
+requires; it must not invent missing linked targets or selector syntax.
 
 A writer must not continue emitting V6 once LANG014 requires selector routes.
 
@@ -3965,8 +4020,10 @@ Artifacts store stable semantic identity.
 
 ## AR-14 — Marks unsupported intrinsic complete for convenience
 
-`unsupported()` remains explicitly unresolved unless the user changes that
-decision.
+The user now requires all three bottom intrinsics. Until P3 provides their
+specified executable authority, `unsupported()` remains unresolved; do not
+restore the old singleton behavior or mark it complete as an ordinary
+module-function intrinsic.
 
 ---
 
@@ -4102,12 +4159,14 @@ true.
 - [ ] Intrinsic module function completeness uses explicit intrinsic authority.
 - [ ] Foreign remains fail-closed unless separately implemented.
 - [ ] `const native` requires static agreement.
-- [ ] `unsupported()` remains truthfully unresolved under current user decision.
+- [ ] P3 implements the reserved bottom intrinsics under its normative
+      specification; none are modeled as ordinary module functions.
 
 ## Artifacts
 
-- [ ] Production package writer emits module-world schema 7.
-- [ ] Reader validates schema 7.
+- [ ] Production package writer emits module-world schema 8.
+- [ ] Reader validates V8 linked-route and selector-syntax authority, and fails
+      closed for older schemas when materialization requires absent authority.
 - [ ] Module callable semantic rows are exported.
 - [ ] Executable authored methods survive source-denied load.
 - [ ] Holder/projections are reconstructed, not serialized as raw handles.

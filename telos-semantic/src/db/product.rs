@@ -217,7 +217,9 @@ pub struct LinkedNameProduct {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PublicExportFact {
     Absent,
-    Present(telos_modules::interface::LinkedModuleRoute),
+    /// The route's authorization target. Source ranges remain owned by the
+    /// linked interface and are not part of this reusable semantic fact.
+    Present(telos_modules::interface::LinkedModuleRouteTarget),
 }
 
 /// Exact public route query product.
@@ -226,6 +228,23 @@ pub struct PublicExportProduct {
     pub module: telos_modules::identity::ModuleId,
     pub selector: telos_common::selector::Selector,
     pub fact: PublicExportFact,
+}
+
+/// Result of observing one exact route on a module's internal behavior surface.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ModuleBehaviorRouteFact {
+    /// No unambiguous route exists for this selector.
+    Absent,
+    /// The canonical surface contains this route.
+    Present(crate::module_functions::ModuleBehaviorRoute),
+}
+
+/// Exact internal behavior route, including cacheable negative lookups.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ModuleBehaviorRouteProduct {
+    pub module: telos_modules::identity::ModuleId,
+    pub selector: telos_common::selector::Selector,
+    pub fact: ModuleBehaviorRouteFact,
 }
 
 /// Context-independent canonical proof result for one exact generic
@@ -272,6 +291,8 @@ pub enum SemanticProduct {
     ResolvedImport(Arc<telos_modules::resolver::ImportResolutionProduct>),
     LinkedName(Arc<LinkedNameProduct>),
     PublicExport(Arc<PublicExportProduct>),
+    ModuleBehaviorCatalog(Arc<crate::module_functions::ModuleBehaviorSurface>),
+    ModuleBehaviorRoute(Arc<ModuleBehaviorRouteProduct>),
     StaticDefinition(Arc<crate::static_definition::StaticDefinitionProduct>),
     StaticConstant(Arc<crate::static_constant::StaticConstantProduct>),
     ModuleStaticBindingCatalog(Arc<crate::module_bindings::ModuleStaticBindingCatalog>),
@@ -545,6 +566,20 @@ impl SemanticProduct {
         }
     }
 
+    pub fn as_module_behavior_catalog(&self) -> Option<&Arc<crate::module_functions::ModuleBehaviorSurface>> {
+        match self {
+            Self::ModuleBehaviorCatalog(product) => Some(product),
+            _ => None,
+        }
+    }
+
+    pub fn as_module_behavior_route(&self) -> Option<&Arc<ModuleBehaviorRouteProduct>> {
+        match self {
+            Self::ModuleBehaviorRoute(product) => Some(product),
+            _ => None,
+        }
+    }
+
     pub fn as_static_definition(&self) -> Option<&Arc<crate::static_definition::StaticDefinitionProduct>> {
         match self {
             Self::StaticDefinition(product) => Some(product),
@@ -616,6 +651,8 @@ impl SemanticProduct {
             Self::ResolvedImport(_) => b"resolved-import".as_slice(),
             Self::LinkedName(_) => b"linked-name".as_slice(),
             Self::PublicExport(_) => b"public-export".as_slice(),
+            Self::ModuleBehaviorCatalog(_) => b"module-behavior-catalog".as_slice(),
+            Self::ModuleBehaviorRoute(_) => b"module-behavior-route".as_slice(),
             Self::StaticDefinition(_) => b"static-definition".as_slice(),
             Self::StaticConstant(_) => b"static-constant".as_slice(),
             Self::ModuleStaticBindingCatalog(_) => b"module-static-binding-catalog".as_slice(),

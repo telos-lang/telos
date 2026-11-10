@@ -163,6 +163,9 @@ impl QueryKey {
                 }
                 Self::CheckedStaticBody(StaticBodyId(owners.declaration(declaration)?))
             }
+            K::ModuleBehaviorCatalog | K::ModuleBehaviorRoute => {
+                return Err(invalid("module behavior queries are process-local and cannot be imported from artifacts"));
+            }
         };
 
         if super::query_policy::portable_query_kind(key.kind()) != kind {

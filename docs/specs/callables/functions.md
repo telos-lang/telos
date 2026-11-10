@@ -6,7 +6,13 @@
 >
 > **Decisions:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0100](../../decisions/accepted/0100-const-is-the-static-call-contract.md), [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md), [TDR-0107](../../decisions/accepted/0107-module-functions-use-a-hidden-module-receiver-and-exact-selector-contributions.md).
 >
-> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Static Evaluation](../static-evaluation.md).
+> **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Static Evaluation](../static-evaluation.md), [Bottom Intrinsics](../bottom-intrinsics.md).
+
+The exact reserved bottom-intrinsic names cannot be declared as module
+functions. They are not module callables, exports, or bodyless intrinsic
+implementations; [Bottom Intrinsics](../bottom-intrinsics.md) owns their source
+and runtime semantics. Other bodyless intrinsic declarations remain subject
+to the exact implementation-authority rule below.
 
 A **module function** is an instance Method held by its module's synthetic behavior class.
 Its activation uses the canonical module object as a hidden receiver. The source language

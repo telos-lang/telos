@@ -16,6 +16,14 @@ use super::modules_package_chain_support::{
     ArtifactAuthority, CallEnvironmentObservation, ImportObservation, ImportTarget, ParameterObservation, ParameterOwner, RequirementObservation,
     SelectionObservation, authority_of, full_universe, module_named, package, remove_package_source, rewrite_conformance_witnesses, with_edited_executable,
 };
+use telos_compiler_artifact::container::TeloscContainerView;
+use telos_compiler_artifact::module_world::BindingSemanticsV1;
+use telos_compiler_artifact::module_world_v5::ModuleRefV1;
+use telos_compiler_artifact::module_world_v7::BindingAccessV1;
+use telos_compiler_artifact::module_world_v8::{LinkedRouteTargetV1, ModuleWorldV8};
+use telos_compiler_artifact::section::SectionKind;
+use telos_core::heap::Object;
+use telos_core::value::Value;
 
 /// Provider `aliasorigin` owns `original`; bridge `aliasbridge` re-exports it as `forwarded`.
 const ORIGIN_VALUES: &str = "const original = 17\nexport original\n";
@@ -93,6 +101,49 @@ fn run_loaded(loaded: &LoadedPackageArtifact, universe: &LoadedUniverseArtifact)
     captured.bytes()
 }
 
+/// Verifies a package's V8 linked route names the expected external stable target.
+fn assert_external_linked_binding_route(
+    bytes: &[u8],
+    limits: &ValidationLimits,
+    owner_module: &str,
+    public_name: &str,
+    target_module: &StableModuleRef,
+    target_name: &str,
+) {
+    let container = TeloscContainerView::parse(bytes, limits).expect("parse route-owning package artifact");
+    let payload = container.require_section(SectionKind::ModuleWorld).expect("module-world section");
+    let world = ModuleWorldV8::decode(payload, limits).expect("decode schema-8 module world");
+    let base = &world.module_world.module_world;
+    let owner_index = base
+        .modules
+        .iter()
+        .position(|module| module.identity.path.last().is_some_and(|part| part.as_ref() == owner_module))
+        .unwrap_or_else(|| panic!("artifact has no route-owning module `{owner_module}`"));
+    let selector = telos_common::selector::Selector::getter(public_name)
+        .expect("valid getter name")
+        .encode();
+    let route = world
+        .linked_routes
+        .iter()
+        .find(|route| route.module.0 as usize == owner_index && route.public_selector == selector)
+        .unwrap_or_else(|| panic!("artifact has no linked Getter route `{owner_module}.{public_name}`"));
+    let LinkedRouteTargetV1::Binding {
+        module: ModuleRefV1::External { module },
+        name,
+        semantics: BindingSemanticsV1::StaticConstant,
+        access: BindingAccessV1::Get,
+    } = &route.target
+    else {
+        panic!("route `{owner_module}.{public_name}` is not bound to an external module: {:?}", route.target);
+    };
+    assert_eq!(
+        base.external_modules.get(module.0 as usize),
+        Some(target_module),
+        "linked target preserves the provider's stable module identity"
+    );
+    assert_eq!(name.as_str(), target_name, "linked target preserves the provider binding name");
+}
+
 #[test]
 fn f04_alias_01_reexport_keeps_lexical_binding_and_origin_owner() {
     let limits = ValidationLimits::default();
@@ -140,6 +191,7 @@ fn f04_alias_01_reexport_keeps_lexical_binding_and_origin_owner() {
     let origin_authority = authority_of(&origin, &limits);
     let consumer_authority = authority_of(&consumer_bytes, &limits);
     let origin_values = module_named(&origin_authority, "values");
+    assert_external_linked_binding_route(&bridge, &limits, "relay", "forwarded", &origin_values, "original");
 
     // Lexical identity: the consumer spells `forwarded`.
     let lexical: Vec<&ImportObservation> = consumer_authority
@@ -177,6 +229,70 @@ fn f04_alias_01_reexport_keeps_lexical_binding_and_origin_owner() {
         "artifact-loaded module identity equals build-time authority"
     );
     assert_eq!(run_loaded(&loaded, &universe), b"17\n");
+}
+
+#[test]
+fn f04_static_constant_getter_stays_lazy_after_source_denied_install() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let provider = package(
+        &root,
+        "lazyprovider",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            ("api.telos", "const delayed = [10, 20]\nexport delayed\n"),
+            ("main.telos", ""),
+        ],
+    );
+    let provider_bytes = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build provider artifact with a static Getter")
+        .bytes;
+    remove_package_source(&root);
+
+    let loaded = load_package_telosc_from_bytes(&provider_bytes, &universe, &[], &limits)
+        .expect("load provider through the source-free package artifact path");
+    let api_id = telos_modules::ModuleId::resolved(
+        loaded.project,
+        telos_modules::ModulePath::from_components(vec![
+            telos_modules::ModuleComponent::from_identifier("api").expect("valid module component"),
+        ]),
+    );
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    loaded.install_into(&mut vm).expect("materialize source-free provider routes");
+    let api_object = vm
+        .module_registry
+        .get(&api_id)
+        .expect("provider api module materialized")
+        .object;
+    let delayed = vm.interner.intern("delayed");
+    let receiver = Value::obj(api_object);
+
+    assert!(
+        receiver.lookup_method(&vm, delayed).is_some(),
+        "installing the artifact installs the module Getter projection"
+    );
+    assert!(
+        !vm.heap.module(api_object).static_constants.contains_key(&delayed),
+        "installing an exported static Getter does not materialize its value"
+    );
+
+    let first = vm.send_dynamic(receiver, delayed, &[]).expect("first dynamic Getter read");
+    assert!(
+        vm.heap.module(api_object).static_constants.contains_key(&delayed),
+        "the first Getter read materializes the value in its canonical owner"
+    );
+    let second = vm.send_dynamic(receiver, delayed, &[]).expect("repeated dynamic Getter read");
+    assert_eq!(first, second, "repeated reads reuse the owner-cached value");
+    assert!(
+        matches!(
+            vm.heap.get(first.as_obj().expect("static vector is heap-backed")),
+            Object::Vector(_)
+        ),
+        "the source-free Getter returns the artifact-backed Vector"
+    );
 }
 
 #[test]

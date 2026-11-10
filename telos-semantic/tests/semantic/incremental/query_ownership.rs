@@ -312,6 +312,7 @@ class Owner {
     let type_aliases = TypeAliasTable::new();
     let static_values = Default::default();
     let formal_inputs = FormalQueryInputs {
+        module_behaviors: None,
         static_values: &static_values,
         imported_static_constants: None,
         sources: &input.sources,

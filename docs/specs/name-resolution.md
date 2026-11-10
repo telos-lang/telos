@@ -3,7 +3,7 @@
 **Status:** Normative  
 **Semantic ownership:** source-name denotation, lexical and module binding lookup, binding shadowing and collision behavior, implicit-receiver fallback for unresolved ordinary bare names, unresolved-name states, and final name-resolution certification  
 **Related decisions:** [TDR-0054](../decisions/accepted/0054-class-declarations-join-the-binding-namespace.md), [TDR-0076](../decisions/accepted/0076-transition-1-language-surface-convergence.md), [TDR-0099](../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0102](../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md)  
-**Related specifications:** [Bindings and Fields](bindings-and-fields.md), [Source Declarations](source-declarations.md), [Module Functions](callables/functions.md), [Dispatch](callables/dispatch.md), [Execution Contexts](callables/execution-contexts.md), [Callable References](callables/references.md), [Generic Constraints](generic-constraints.md), [Type-Level and Static Domains](type-level-domains.md), [Inference and Annotations](typing/inference-and-annotations.md), [Static Evaluation](static-evaluation.md), [Telosc](compiler-artifacts/telosc.md)
+**Related specifications:** [Bindings and Fields](bindings-and-fields.md), [Source Declarations](source-declarations.md), [Module Functions](callables/functions.md), [Bottom Intrinsics](bottom-intrinsics.md), [Dispatch](callables/dispatch.md), [Execution Contexts](callables/execution-contexts.md), [Callable References](callables/references.md), [Generic Constraints](generic-constraints.md), [Type-Level and Static Domains](type-level-domains.md), [Inference and Annotations](typing/inference-and-annotations.md), [Static Evaluation](static-evaluation.md), [Telosc](compiler-artifacts/telosc.md)
 
 ---
 
@@ -673,6 +673,11 @@ Implementation-field and implementation-selector legality remains restricted by 
 An unqualified call combines name resolution with callable semantics.
 
 The exact module-function rule is owned by [Module Functions](callables/functions.md).
+Before the ordinary resolution order below, the exact zero-argument bare call
+forms `unimplemented()`, `unsupported()`, and `unreachable()` are recognized as
+reserved intrinsics. They do not enter lexical or module callable lookup and
+cannot be shadowed; [Bottom Intrinsics](bottom-intrinsics.md) owns their
+recognition and diagnostics.
 
 For an unqualified call:
 

@@ -5,6 +5,8 @@
 **Implementation:** Telos reference runtime (`telos-core`)  
 **Companion specification:** `bytecodes.md`
 
+**Related language authority:** [Bottom Intrinsics](../bottom-intrinsics.md)
+
 ---
 
 ## 1. Scope
@@ -28,6 +30,7 @@ In particular, this document specifies:
 - `CallOutcome`;
 - VM-owned `ControlActivation`s and the `ControlStack`;
 - return, raise, and non-local-return transfer routing;
+- fatal VM-drive propagation and terminal VM state;
 - frame-floor execution through `run`, `run_until`, and `run_until_inner`;
 - bounded native re-entry;
 - fiber parking and restoration;
@@ -119,6 +122,9 @@ The following terms are used throughout this document.
 | **control activation** | One VM-owned continuation record represented by `ControlActivation` |
 | **control stack** | Per-fiber stack of VM-owned control activations |
 | **transfer** | A returned value, raised error, or non-local return being routed through control machinery |
+| **fatal VM-drive fault** | A non-guest execution failure that aborts nested drives and the root VM drive, distinct from `PhError` and `Transfer` |
+| **VM-drive error** | Host/runtime result envelope carrying either an escaped guest `PhError` or a fatal VM-drive fault |
+| **terminal VM** | A VM marked unusable after a fatal VM-drive fault, which rejects further execution |
 | **native re-entry** | A native Rust activation recursively driving guest execution through `run_until` |
 | **safepoint** | A coherent execution-loop boundary at which the VM may perform GC and ingress polling |
 
@@ -181,6 +187,7 @@ temporary GC roots
 native re-entry depth
 compiler-internal dispatch depth
 native method contexts
+VM lifecycle status
 ```
 
 This list is not intended to enumerate every `VM` field. It identifies categories with execution consequences.
@@ -896,6 +903,32 @@ and handles the terminal result or failure of the currently running fiber.
 
 This distinction is architectural.
 
+A fatal VM-drive fault propagates through either mode. A nonzero-floor drive
+does not convert the fault into a guest result or `PhError`; nested
+`run_until` calls and native re-entry propagate it outward unchanged to the
+zero-floor root driver. A fatal fault is not a `CallOutcome`.
+
+The host-facing `VM::run()` and `VM::run_until(...)` methods return a tagged
+`Result<Value, VmDriveError>`. `VmDriveError` has distinct `Guest(PhError)` and
+`Fatal(FatalVmFault)` cases. The guest case preserves the guest error payload
+when it escapes the drive boundary; the fatal case carries the host
+diagnostic. This wrapper is runtime transport, not a Telos `Error` or guest
+transfer. `run_until_inner` and native re-entry MUST preserve the fatal case
+through every enclosing drive. Since `PhResult<Value>` cannot represent this
+distinction, the public drive signatures MUST change instead of encoding a
+fatal fault as `PhError`.
+
+### Fatal-capable native re-entry
+
+The primitive ABI may continue to use `PhResult` for callbacks that cannot
+start a nested guest drive. Any native callback that can invoke
+`run_until(...)` MUST use a fatal-capable result channel carrying the same
+`VmDriveError` cases. Its `Guest(PhError)` arm follows ordinary guest error
+handling; its `Fatal(FatalVmFault)` arm propagates unchanged through the Rust
+activation stack. Legacy or shape-aware adapters that perform native
+re-entry MUST be upgraded to preserve this distinction. A `PhResult` adapter
+MUST NOT map a fatal arm to `PhError`, `Value`, or `CallOutcome`.
+
 ---
 
 ## 30. `run_until_inner`
@@ -935,6 +968,21 @@ return
 It also owns the top-level fiber floor and scheduler/reactor drive.
 
 When `run_until_inner(0)` returns successfully, the wrapper determines which fiber finished.
+
+### Fatal VM-drive fault
+
+A fatal VM-drive fault from any execution target, including a fiber resumed by
+the scheduler, bypasses the `ControlStack`, fiber-failure handling, and guest
+cleanup. If it arises inside a nested `run_until`, each enclosing native
+re-entry propagates the same fault without converting it to a `Value`,
+`PhError`, or ordinary native return. The zero-floor root driver MUST stop
+scheduler and reactor work immediately and return the fatal diagnostic to the
+host as `VmDriveError::Fatal(FatalVmFault)`.
+
+Before returning the diagnostic, the VM MUST enter a terminal state. Later
+calls to `run` or `run_until` MUST fail immediately without executing guest
+code, resuming fibers, draining scheduled work, or advancing the reactor. The
+VM cannot resume after this fault; execution requires a fresh VM instance.
 
 ---
 
@@ -1293,6 +1341,11 @@ PhResult<CallOutcome>
 
 This ABI makes control transitions explicit.
 
+These `PhResult` forms remain sufficient only for native callbacks that do
+not re-enter guest execution. A callback that does re-enter MUST use the
+fatal-capable result contract in §29, so fatal VM-drive faults can cross the
+callback boundary without being treated as ordinary guest failures.
+
 The implementation specification MUST describe both while both ship.
 
 It MUST NOT pretend that the migration is already complete.
@@ -1312,7 +1365,9 @@ EnteredControl
 SwitchedFiber
 ```
 
-It describes what activating a callable did to VM execution state.
+It describes what activating a callable did to VM execution state. A fatal
+VM-drive fault is not an activation result and is never represented by one of
+these forms.
 
 ---
 
@@ -1515,6 +1570,15 @@ The detailed language semantics of each phase belong to the relevant exception/c
 ---
 
 # Part XIII — Transfer routing
+
+The three guest transfers below describe ordinary return, catchable error, and
+non-local return handling. [Bottom Intrinsics](../bottom-intrinsics.md) also
+defines a private bilateral-candidate decline and a fatal VM-drive fault.
+Neither is represented as Returned, Raise, or NonLocalReturn. Candidate decline
+is routed through cleanup and consumed only by its matching fiber-local probe;
+the fatal fault bypasses guest error matching and cleanup, propagates through
+nested drives, and terminalizes the VM at the root boundary without resuming
+another fiber.
 
 ## 60. Unified transfer vocabulary
 
@@ -1901,6 +1965,12 @@ native_reentry_depth -= 1
 ```
 
 All exit paths MUST restore the counter.
+
+A fatal VM-drive fault encountered by a nested drive propagates through every
+native re-entry boundary to the root driver as the `Fatal` case of
+`VmDriveError`. Native post-call reconciliation MUST NOT treat the fault as a
+returned value or ordinary guest error. Native bookkeeping may unwind, but it
+MUST NOT resume guest execution.
 
 ---
 

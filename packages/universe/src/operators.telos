@@ -3,68 +3,182 @@
 //! Provides granular algebraic capability traits: [`Add`], [`Sub`],
 //! [`Mul`], [`Neg`], [`Pow`], [`Zero`], and [`One`].
 
-/// Closed addition; exactness and rounding follow the conforming type.
-trait Add {
-  +(_ other: Self) -> Self
+/// Direct addition: `Self + R`.
+trait Add<R> {
+  type Output
+
+  +(_ right: R) -> Self::Output
 }
 
-/// Closed subtraction, independent of addition or ordering.
-trait Sub {
-  -(_ other: Self) -> Self
+/// Reflected addition: `L + Self`, implemented by `Self`.
+trait RAdd<L> {
+  type Output
+
+  +(from left: L) -> Self::Output
 }
 
-/// Closed multiplication, independent of division or ordering.
-trait Mul {
-  *(_ other: Self) -> Self
+/// Direct subtraction: `Self - R`.
+trait Sub<R> {
+  type Output
+
+  -(_ right: R) -> Self::Output
 }
 
-/// Closed division
-trait Div {
-  /(_ other: Self) -> Self
+/// Reflected subtraction: `L - Self`, implemented by `Self`.
+trait RSub<L> {
+  type Output
+
+  -(from left: L) -> Self::Output
 }
 
-/// Closed floor division
-trait FloorDiv {
-  ~/(_ other: Self) -> Self
+
+/// Direct multiplication: `Self * R`.
+trait Mul<R> {
+  type Output
+
+  *(_ right: R) -> Self::Output
 }
 
-/// Closed modulo
-trait Mod {
-  %(_ other: Self) -> Self
+/// Reflected multiplication: `L * Self`, implemented by `Self`.
+trait RMul<L> {
+  type Output
+
+  *(from left: L) -> Self::Output
 }
 
-/// Additive inverse, independent of a numerical order.
-trait Neg {
-  - -> Self
+
+/// Direct division: `Self / R`.
+trait Div<R> {
+  type Output
+
+  /(_ right: R) -> Self::Output
 }
 
-/// Integer-exponent power. Negative-exponent policy belongs to the conforming type.
-trait Pow {
-  **(_ exponent: Int) -> Self
+/// Reflected division: `L / Self`, implemented by `Self`.
+trait RDiv<L> {
+  type Output
+
+  /(from left: L) -> Self::Output
 }
 
-trait BitAnd {
-  &(_ other: Self) -> Self
+
+/// Direct floor division: `Self ~/ R`.
+trait FloorDiv<R> {
+  type Output
+
+  ~/(_ right: R) -> Self::Output
 }
 
-trait BitOr {
-  |(_ other: Self) -> Self
+/// Reflected floor division: `L ~/ Self`, implemented by `Self`.
+trait RFloorDiv<L> {
+  type Output
+
+  ~/(from left: L) -> Self::Output
 }
 
-trait BitXor {
-  ^(_ other: Self) -> Self
+
+/// Direct remainder/modulo: `Self % R`.
+trait Mod<R> {
+  type Output
+
+  %(_ right: R) -> Self::Output
 }
 
-trait BitNot {
-  ~ -> Self
+/// Reflected remainder/modulo: `L % Self`, implemented by `Self`.
+trait RMod<L> {
+  type Output
+
+  %(from left: L) -> Self::Output
 }
 
-trait Shl {
-  <<(_ shift: Int) -> Self
+
+/// Direct exponentiation: `Self ** R`.
+trait Pow<R> {
+  type Output
+
+  **(_ exponent: R) -> Self::Output
 }
 
-trait Shr {
-  >>(_ shift: Int) -> Self
+/// Reflected exponentiation: `L ** Self`, implemented by `Self`.
+trait RPow<L> {
+  type Output
+
+  **(from left: L) -> Self::Output
+}
+
+
+/// Direct bitwise conjunction: `Self & R`.
+trait BitAnd<R> {
+  type Output
+
+  &(_ right: R) -> Self::Output
+}
+
+/// Reflected bitwise conjunction: `L & Self`, implemented by `Self`.
+trait RBitAnd<L> {
+  type Output
+
+  &(from left: L) -> Self::Output
+}
+
+
+/// Direct bitwise disjunction: `Self | R`.
+trait BitOr<R> {
+  type Output
+
+  |(_ right: R) -> Self::Output
+}
+
+/// Reflected bitwise disjunction: `L | Self`, implemented by `Self`.
+trait RBitOr<L> {
+  type Output
+
+  |(from left: L) -> Self::Output
+}
+
+
+/// Direct bitwise exclusive-or: `Self ^ R`.
+trait BitXor<R> {
+  type Output
+
+  ^(_ right: R) -> Self::Output
+}
+
+/// Reflected bitwise exclusive-or: `L ^ Self`, implemented by `Self`.
+trait RBitXor<L> {
+  type Output
+
+  ^(from left: L) -> Self::Output
+}
+
+
+/// Direct left shift: `Self << R`.
+trait Shl<R> {
+  type Output
+
+  <<(_ shift: R) -> Self::Output
+}
+
+/// Reflected left shift: `L << Self`, implemented by `Self`.
+trait RShl<L> {
+  type Output
+
+  <<(from left: L) -> Self::Output
+}
+
+
+/// Direct right shift: `Self >> R`.
+trait Shr<R> {
+  type Output
+
+  >>(_ shift: R) -> Self::Output
+}
+
+/// Reflected right shift: `L >> Self`, implemented by `Self`.
+trait RShr<L> {
+  type Output
+
+  >>(from left: L) -> Self::Output
 }
 
 /// Available operations only. No ring or field laws are claimed.

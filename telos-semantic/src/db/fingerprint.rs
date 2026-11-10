@@ -3917,19 +3917,57 @@ pub fn public_export_input_fingerprint(product: &crate::db::product::PublicExpor
     finish_input(hasher)
 }
 
-/// Computes public-export query input including the current linked interface
-/// that owns the export namespace.
-pub(crate) fn public_export_input_fingerprint_with_interface(
-    product: &crate::db::product::PublicExportProduct,
-    linked_interface: Option<&LinkedModuleInterface>,
-) -> InputFingerprint {
+pub(crate) fn public_export_route_input_fingerprint(product: &crate::db::product::PublicExportProduct) -> InputFingerprint {
     let mut hasher = StableHasher::new();
-    product.module.hash(&mut hasher);
-    product.selector.hash(&mut hasher);
-    if let Some(linked_interface) = linked_interface {
-        linked_interface_input_fingerprint(linked_interface).raw().hash(&mut hasher);
-    }
+    public_export_product_fingerprint(product).hash(&mut hasher);
     finish_input(hasher)
+}
+
+fn hash_module_behavior_route(route: &crate::module_functions::ModuleBehaviorRoute, include_ranges: bool, hasher: &mut StableHasher) {
+    route.selector.hash(&mut *hasher);
+    route.target.hash(&mut *hasher);
+    if include_ranges {
+        hash_range(route.source_range, &mut *hasher);
+        hash_range(route.name_range, hasher);
+    }
+}
+
+pub(crate) fn module_behavior_route_fingerprints(
+    product: &crate::db::product::ModuleBehaviorRouteProduct,
+) -> (InputFingerprint, ProductFingerprint) {
+    let mut input = StableHasher::new();
+    let mut semantic = StableHasher::new();
+    for hasher in [&mut input, &mut semantic] {
+        product.module.hash(&mut *hasher);
+        product.selector.hash(hasher);
+    }
+    match &product.fact {
+        crate::db::product::ModuleBehaviorRouteFact::Absent => {
+            0u8.hash(&mut input);
+            0u8.hash(&mut semantic);
+        }
+        crate::db::product::ModuleBehaviorRouteFact::Present(route) => {
+            1u8.hash(&mut input);
+            1u8.hash(&mut semantic);
+            hash_module_behavior_route(route, true, &mut input);
+            hash_module_behavior_route(route, false, &mut semantic);
+        }
+    }
+    (finish_input(input), finish_product(semantic))
+}
+
+pub(crate) fn module_behavior_catalog_fingerprints(
+    surface: &crate::module_functions::ModuleBehaviorSurface,
+) -> (InputFingerprint, ProductFingerprint) {
+    let mut input = StableHasher::new();
+    let mut semantic = StableHasher::new();
+    surface.module().hash(&mut input);
+    surface.module().hash(&mut semantic);
+    for (_, route) in surface.iter() {
+        hash_module_behavior_route(route, true, &mut input);
+        hash_module_behavior_route(route, false, &mut semantic);
+    }
+    (finish_input(input), finish_product(semantic))
 }
 
 pub fn public_export_product_fingerprint(product: &crate::db::product::PublicExportProduct) -> ProductFingerprint {
@@ -3938,10 +3976,9 @@ pub fn public_export_product_fingerprint(product: &crate::db::product::PublicExp
     product.selector.hash(&mut hasher);
     match &product.fact {
         crate::db::product::PublicExportFact::Absent => 0u8.hash(&mut hasher),
-        crate::db::product::PublicExportFact::Present(export) => {
+        crate::db::product::PublicExportFact::Present(target) => {
             1u8.hash(&mut hasher);
-            export.public_selector.hash(&mut hasher);
-            export.target.hash(&mut hasher);
+            target.hash(&mut hasher);
         }
     }
     finish_product(hasher)

@@ -3,20 +3,84 @@ id: LANG014.C1.P2
 kind: handoff
 status: IN_PROGRESS
 completion: PARTIAL
-verification: FOCUSED_TESTED
+verification: UNVERIFIED
 ---
 
 # LANG014.C1.P2 Handoff
+
+## Current continuation: 2026-11-11
+
+Implementation was halted at the user's request. This section supersedes
+older status and stop instructions below where they conflict. The active
+worktree is `/Users/altunhasanli/telos-lang/.worktrees/next`, branch `next`,
+at the handoff commit on top of
+`59e9d73dd6631465531fa9ca4a634d60cf8ab345`, which follows baseline
+`63b3bb82ffece361e876fd95e715e17118ad0653`. The partial P11/P13 work, P3 design
+records, and related source/spec changes have been committed and pushed. Use
+`git rev-parse HEAD` as the exact continuation revision and confirm the tree is
+clean before editing.
+
+- P11 now has V8 linked-route and selector-syntax persistence. The focused V8
+  codec/validation filter passes 9 tests; the source-denied projection filter
+  passes 7 tests, including exact/pattern re-exports, aliases, external stable
+  targets, and lazy constants. Production package-chain materialization is not
+  yet verified. The CLI authority-status test passes (1). Core package-documentation
+  and lazy-constant runtime tests stop during canonical Universe construction
+  at the known duplicate `Message` declaration before their assertions. These
+  results supersede the earlier two projection failures.
+- P13 has partial exact route products, dependency mapping, callable deltas,
+  and source fingerprint changes. Direct focused tests pass, but actual
+  workspace invalidation and semantic artifact closure are unverified. A real
+  multi-module revision matrix with f1-f6 scenarios is present in
+  `telos-semantic/tests/semantic/incremental/module_functions.rs` but has not
+  been compiled or run. Range-only invalidation, route retirement, and
+  artifact-query closure remain open.
+  See the [P13 handoff](exact-route-incrementality-advanced-agent-handoff.md)
+  for the full acceptance matrix.
+- The architect prepared [Bottom Intrinsics](../../specs/bottom-intrinsics.md)
+  and the [P3 implementation plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md)
+  for all three requested forms. Partial semantic/compiler/VM-control
+  scaffolding exists in the baseline commit but is unverified; source/native
+  producers, complete runtime behavior, and artifact compatibility remain open.
+  The contract now fixes terminal `unreachable()` propagation, public
+  `VmDriveError::{Guest, Fatal}` results, and ABI V4 with V2/V3 execution rejected.
+  The parallel implementation has stopped. No P3 runtime implementation is
+  being carried out in this handoff; the next agent should start from the P3
+  plan and use an isolated worktree because its completeness and artifact work
+  may touch P13-owned semantic files.
+  A TDR is not required. P3 must complete before final P2 or P14 certification.
+- The P13 query worker also changed `telos-semantic/src/db/{product,fingerprint,query}.rs`:
+  `PublicExportFact` now stores the route target without its source range, and a
+  regression checks reuse after a range-only change. This does not yet prevent
+  `session.rs` from seeding a semantic root on a range-only delta, and internal
+  route query inputs still include ranges.
+- The P13 workspace review found that safe route retention must account for
+  published callable-analysis dependencies (including negative lookups and
+  synthetic `<main>` analyses) and current direct query dependents. Its review
+  suggests adding a consumer-removal/churn case to prove bounded pruning; this
+  is a finding to validate, not an adopted design ruling.
+- The committed work also changes `packages/universe/src/operators.telos` to
+  define generic direct and reflected operator traits. This surface has not
+  been verified in the current checkpoint and must not be treated as proof of
+  bilateral runtime behavior.
+- Typed multi-arm route sets are not implemented for module functions or
+  ordinary methods. Existing module Method-selector routes are different from
+  that future proposed feature.
+- Verification evidence and inherited Universe failures are in
+  [CHECKPOINT.md](CHECKPOINT.md). The current state is `IN_PROGRESS / PARTIAL /
+  UNVERIFIED`; do not infer completion from the earlier focused passes.
 
 ## State Anchor
 
 - Worktree: `/Users/altunhasanli/telos-lang/.worktrees/next`
 - Branch: `next`
-- Completion anchor: `bfe7c2e3e1`
-- P2 state: `IN_PROGRESS`, `PARTIAL`, `FOCUSED_TESTED`
+- Handoff commit: current `HEAD`, on top of
+  `59e9d73dd6631465531fa9ca4a634d60cf8ab345`
+- P2 state: `IN_PROGRESS`, `PARTIAL`, `UNVERIFIED`
 
-The completion changes and records may still be uncommitted. Inspect
-`git status --short` before continuing and preserve unrelated work.
+The current snapshot is committed and pushed. Inspect `git status --short` and
+confirm a clean tree before continuing; do not reset or clean if new work has
+appeared.
 
 ## Inherited Architecture
 
@@ -30,7 +94,8 @@ The completion changes and records may still be uncommitted. Inspect
   `InvokeResolvedAssociated`. Dynamic sends use the per-module behavior class.
 - Projection methods are `MethodKind::ModuleProjection`; static constants stay
   lazy until read.
-- Package artifacts use `ModuleWorldV7`; old schemas lift through the V7 reader.
+- Package artifacts use V8 for final linked-route authority and selector-aware
+  import syntax; V2-V7 remain readable under their historical capabilities.
   The canonical Universe artifact keeps its separate schema path.
 - Module-behavior callable signatures and type roots are package semantic
   artifact products.
@@ -39,7 +104,7 @@ The completion changes and records may still be uncommitted. Inspect
 ## Takeover Map
 
 - Route authority: `telos-modules/src/interface.rs`
-- Package V7 projection/load: `telos-modules/src/compiler_artifact.rs`
+- Package V8 projection/load: `telos-modules/src/compiler_artifact.rs`
 - Semantic resolution and incrementality: `telos-semantic/src/checker/context.rs`,
   `telos-semantic/src/db/query.rs`
 - Artifact roots/export: `telos-semantic/src/artifact/roots.rs`,
@@ -57,19 +122,21 @@ The completion changes and records may still be uncommitted. Inspect
 
 ## Deferred Failures
 
-- Active P11 blocker: `ModuleWorldV7::RouteTargetV1` stores unlinked
-  imported-local/re-export/module recipes, while `load_module_world_v7` needs
-  canonical `LinkedModuleRouteTarget` values. The loader currently skips these
-  variants and fails its route-map parity check. Do not guess targets from names
-  or rerun a source linker without an accepted authority model.
-- Active P13 blocker: the direct query regression does not prove workspace
-  invalidation. `contribution_delta` ignores the separate module-function
-  signature/body fingerprint maps. Add no speculative invalidation widening
-  until the owning semantic roots are agreed.
-
-- Do not implement, fake, or mark complete
-  `export intrinsic unsupported() -> Never` in
-  `packages/universe/src/unsupported.telos`.
+- The original P11 V7 authority blocker is superseded by V8 linked-target and
+  selector-syntax persistence. Codec and module-layer source-denied tests pass;
+  production package-chain execution remains unverified because canonical
+  Universe construction stops at the known duplicate `Message` declaration.
+- P13 workspace invalidation remains open. The direct product test is not
+  workspace evidence; see the active query/session ownership and exact required
+  revision matrix in the
+  [P13 handoff](exact-route-incrementality-advanced-agent-handoff.md).
+- The parallel P3 implementation has stopped. No agent is currently editing
+  the shared `next` worktree. P3 can proceed in parallel in a separate
+  worktree, but coordinate changes to semantic completeness, session scheduling,
+  and artifact query policy before integration.
+- P3 has partial semantic/compiler/VM-control scaffolding, but the control
+  contract and runtime/native/artifact behavior are not yet fully reviewed or
+  verified. Do not claim P3 or Universe certification.
 - `packages/universe/src/message.telos` declares both `native class Message` and
   `intrinsic data Message`; canonical source indexing rejects the latter as the
   runtime-data declaration.
@@ -79,7 +146,10 @@ The completion changes and records may still be uncommitted. Inspect
 - The workspace rustfmt gate reports unrelated formatting drift, including
   `archon`. Do not broadly format it as part of LANG014.
 
-## Implementation incident
+## Historical implementation incident at the 2026-11-10 halt
+
+The following incident records the evidence before the accepted V8 and P13
+amendments. The current decisions and progress are in `CHECKPOINT.md` above.
 
 ### Identity
 
@@ -88,7 +158,7 @@ The completion changes and records may still be uncommitted. Inspect
 - Plan: `LANG014.C1.P2`
 - Gates: P11 package artifacts and P13 incrementality
 - Branch: `next`
-- Current revision anchor: `bfe7c2e3e1`
+- Revision anchor at that halt: `6b178fb59ac0cca983bbc07f44c76ac8ab94ef3d`
 
 ### Escalation triggers
 

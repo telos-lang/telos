@@ -6,7 +6,7 @@ checkpoint: LANG014.C1
 kind: checkpoint-record
 status: IN_PROGRESS
 completion: PARTIAL
-verification: FOCUSED_TESTED
+verification: UNVERIFIED
 ---
 
 # LANG014.C1 — Module function language closure
@@ -24,7 +24,8 @@ public route authority; the compiler and VM consume those published products.
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
 | [Module functions implementation plan v3](module-functions-implementation-plan-v3-patch-grade.md) (`LANG014.C1.P1`) | End-to-end module function closure | SUPERSEDED | PARTIAL | UNVERIFIED | Superseded as the active execution plan by P2 after route-aware interfaces landed and the implementation boundary moved downstream. |
-| [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | P0-P10 and most P11-P13 surfaces are implemented. Final review found that schema 7 does not persist canonical linked targets for imported/re-exported exact routes, and P13 lacks workspace-level invalidation proof. These are active completion blockers, not baseline failures. |
+| [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | UNVERIFIED | P0-P10 remain historically established. P11 now has V8 linked-target and selector-syntax projections with focused codec and source-denied projection passes; production package-chain materialization remains open. P13 exact products and workspace tests are partial and unverified. |
+| [Bottom intrinsics implementation plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) (`LANG014.C1.P3`) | Reserved bottom calls, structured errors, private decline, fatal fault, and portable execution | IN_PROGRESS | PARTIAL | UNVERIFIED | A canonical design and implementation plan exist. The baseline contains partial semantic/compiler/VM-control scaffolding, but the three forms are not implemented end to end. The parallel implementation is stopped; P3 must complete before final P2 or P14 certification. |
 
 ## Established invariants
 
@@ -51,14 +52,19 @@ public route authority; the compiler and VM consume those published products.
 - Static exact calls use `ResolvedInvocationSpec` and
   `Bytecode::InvokeResolvedAssociated`; dynamic sends use ordinary holder
   dispatch. Static constants remain lazy until their first actual read.
-- Package artifacts write and decode `ModuleWorldV7`; older schemas remain
-  readable through the V7 lifting path. Local and canonical binding/function
-  routes materialize, but imported-local, re-export, and module routes still
-  need an accepted canonical linked-target persistence/materialization design.
-  The canonical Universe wire remains on its separate schema path.
+- Package artifacts use `ModuleWorldV8` for linked-route targets and
+  selector-aware import syntax; V2-V7 remain readable with their historical
+  capabilities. Focused source-denied projection tests pass, while production
+  package-chain materialization remains open. The canonical Universe wire
+  remains on its separate schema path.
 - `PublicExport` query keys contain canonical exact selector encodings. A
   body-only edit preserves the route product, while selector and export edits
   change it.
+- P13 now has exact internal route/catalog query products, an exact public
+  route product keyed by selector, and initial callable scheduling and
+  workspace-revision coverage. These are implementation slices, not an
+  established incremental contract: the workspace matrix has not been compiled
+  or run.
 - Preserve unrelated worktree changes unless the user explicitly authorizes
   committing and pushing them; such edits should remain separate from the
   LANG014 implementation commit.
@@ -90,6 +96,41 @@ public route authority; the compiler and VM consume those published products.
 - Active implementation contract: [P2 plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md).
 
 ## Verification ledger
+
+- 2026-11-11 P11 focused gates: `RUSTFLAGS='' cargo test -j 2 -p
+  telos-compiler-artifact module_world_v8 -- --nocapture` passed (9 codec and
+  validation tests), and `RUSTFLAGS='' cargo test -j 2 -p telos-modules
+  --test inline_exports v8_source_denied -- --nocapture` passed (7 source-denied
+  projection/materialization tests). The broader inline-export suite previously
+  had one unrelated unchanged duplicate-export fixture failure. Production
+  package-chain materialization and source-denied runtime tests remain open.
+  The CLI route-authority status test passed (1). The package-documentation and
+  static-constant source-denied runtime tests compile, but both stop during
+  canonical Universe construction at the known duplicate `Message` declaration
+  before reaching their assertions; classify these as baseline D.
+- 2026-11-11 P13 partial work: exact `ModuleBehaviorRoute` and catalog products,
+  absent-route facts, query-key replay, callable delta scheduling, and a real
+  multi-module revision matrix (`telos-semantic/tests/semantic/incremental/
+  module_functions.rs`, scenarios f1-f6) are present. The matrix has not been
+  compiled or run. One direct exact route-product test and the earlier direct
+  public-route product test pass; neither proves workspace invalidation.
+  `PublicExportFact` now excludes source ranges from its product/input identity,
+  but session delta comparison still appears to treat a range-only linked-route
+  change as a semantic route change. Route-query input fingerprints also retain
+  source ranges. Last-known-good route products after whole-module removal and
+  artifact dependency closure remain review items.
+- At the 2026-11-10 continuation halt, P11/P13 work: `RUSTFLAGS='' cargo check -j 2 -p telos-core -p
+  telos-cli --lib --tests` passed with warnings. Schema-8 codec and validation
+  tests passed (6). The two `v8_source_denied` materialization tests fail during
+  projection: `import_out` rejects selector-aware re-export items because the
+  underlying V5 `ImportV1` stores legacy names. P11 remains blocked pending an
+  import/provenance wire decision; linked-target persistence alone is insufficient.
+- At that halt, the P13 direct route-product test passed (1). The `module_function` unit
+  filter ran 16 tests: 15 passed and the package semantic export case stopped
+  at the previously recorded canonical Universe generic-kind failure. The
+  `exact_module_fact_tests` filter ran 9: 8 passed and one stopped at the
+  previously recorded duplicate `Message` selector. Neither result establishes
+  workspace-level incremental correctness.
 
 - `RUSTFLAGS='' cargo check -p telos-modules`: PASS.
 - `RUSTFLAGS='' cargo test -p telos-core --lib canonical_universe_program_is_process_singleton -- --nocapture`: FAIL after 40.05 s with `FormalImage("canonical publication is incomplete: unblocked final snapshot")`.
@@ -178,10 +219,9 @@ snapshot completeness check. The source currently declares
 compiler/runtime implementation. The semantic completeness check leaves
 bodyless module functions pending until their required runtime products exist.
 
-The user explicitly chose to keep this intrinsic unsupported. Do not implement
-it, map it to the VM sentinel, or mark its bodyless product complete. Universe
-bootstrap certification remains deferred while that source declaration lacks
-an executable product.
+At that earlier gate the user chose to defer intrinsic implementation. The
+2026-11-10 request supersedes that choice. Universe bootstrap certification
+remains open until the authorized intrinsic has a specified executable product.
 
 - `cargo test -p telos-ast --test integration module_functions:: -- --nocapture`:
   PASS, 15 tests, including exact and patterned import/export selectors and
@@ -191,28 +231,22 @@ an executable product.
 
 ## Deferred and baseline issues
 
-- Active blocker `LANG014-P11-LINKED-ROUTES`: schema 7 persists unlinked
-  `ImportedLocal`, `ReExport`, and `Module` recipes, but not their canonical
-  linked targets. `load_module_world_v7` skips those recipes and then rejects
-  the incomplete linked route map. Resolving this changes the package artifact
-  contract or the source-free materialization authority and requires
-  architectural consultation before further editing.
+- `LANG014-P11-LINKED-ROUTES` was the blocker at the continuation halt. V8 now
+  persists linked targets and selector import syntax; focused codec and
+  source-denied projection gates pass. Production package-chain loading and
+  V8 fixture readers still need focused integration verification. The added
+  core package-chain matrix has not been run.
 - Active blocker `LANG014-P13-INVALIDATION`: the focused `PublicExport` query
-  regression proves product fingerprints only. `contribution_delta` does not
-  consume `module_function_signature_fingerprints` or
-  `module_function_body_fingerprints`, and no workspace-level consumer test
-  proves selector/export/alias invalidation. This nonlocal incremental semantic
-  issue requires consultation before a corrective patch.
+  regression proves product fingerprints only. The patch now feeds
+  module-function fingerprints into `contribution_delta` and adds f1-f6
+  multi-module revision tests, but those tests are uncompiled. Range-only route
+  changes, query retirement, and semantic artifact closure still need resolution
+  and workspace evidence.
 
-- Canonical Universe publication remains blocked by the bodyless intrinsic
-  `unsupported` declaration. The normative module-functions specification
-  admits intrinsic functions only when an owning specification defines their
-  executable semantics. Do not mark this declaration complete without a
-  canonical runtime product.
-- The existing VM bootstrap reads `unsupported` as a module global, while the
-  edited Universe source declares it as a function. Keep the source edits
-  intact; this legacy runtime lookup remains unresolved and blocks Universe
-  bootstrap certification.
+- Canonical Universe publication remains blocked by the old `unsupported`
+  declaration and sentinel runtime path. Partial semantic/compiler scaffolding
+  exists, but the P3 source/runtime/artifact contract is not implemented or
+  verified; do not claim Universe certification.
 - The semantic module-function integration filter also encounters the parser
   error for the `trait` parameter in `packages/universe/src/type/descriptor.telos`.
   That parameter is unchanged from the branch base, so the tests fail before
@@ -233,17 +267,85 @@ an executable product.
 
 TDR-0107 was added to reconcile the hidden module receiver and exact-selector
 contribution rules. The user's decision to leave `unsupported()` without runtime
-semantics is recorded above.
+semantics was superseded by the 2026-11-10 expanded implementation request.
+
+The supplied requirements resolved the P11/P13 consultation gates. P11 now
+persists final linked route targets and a dense selector-syntax sidecar in V8,
+alongside V7 route provenance. Materialization must reject missing authority,
+without relinking or guessing targets. Focused codec and source-denied
+projection gates pass; production package-chain materialization remains open.
+P13 publishes initial exact internal route and catalog products and derives
+public-route products from exact selector targets. Module-function changes
+enter the ordinary callable invalidation lanes. Workspace-level invalidation,
+range-only delta behavior, route retirement, and artifact closure remain
+unverified.
+
+The user authorized implementation of all three bottom forms:
+`unsupported()`, `unreachable()`, and `unimplemented()`. The architectural
+design is recorded in [Bottom Intrinsics](../../specs/bottom-intrinsics.md),
+with the implementation contract in the
+[P3 plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md). No TDR is
+required. Contract review resolved three gaps: `unreachable()` propagates a
+non-guest fatal fault through nested/native drives and terminalizes the VM at
+the root boundary; public `VM::run` and `run_until` return tagged
+`VmDriveError::{Guest, Fatal}` results, which reentrant native callbacks must
+preserve; portable executable ABI V4 carries the private
+`JumpIfUnsupported` meaning, while V2/V3 fail closed for execution. P3 remains
+separate from P2's route and incrementality work, and must finish before P2 or
+P14 can claim final Universe or checkpoint certification.
+
+`LANG014-P11-PATTERN-PARITY`: the linker expands `route_patterns` into exact
+linked routes that have no exact V7 provenance row. The original proposed
+one-to-one parity rule is therefore false for supported pattern exports.
+Consultation accepted a V8 origin on each linked route: either its exact V7
+route or a V7 pattern index and the matched remote selector. Validation must
+check the pattern match and public rebasing, uniqueness, exact-route coverage,
+and target references without relinking. V7 provenance and its fingerprint
+remain unchanged. Codec rejection cases and a source-denied pattern re-export
+test are required. The P2 amendment records this distinction.
+
+`LANG014-P11-SELECTOR-IMPORT-WIRE`: source-denied alias and patterned
+re-export tests both fail in `project_package_module_world_v8` because
+`import_out` requires legacy Getter-only selectors. `ImportV1` cannot preserve
+the selector-aware import/re-export syntax needed to reconstruct the unlinked
+interface. The initial linked-route addition did not close this gap. The
+preliminary review also found that the old common-row hash omitted selector
+syntax. The accepted implementation below adds a separate V8 sidecar and
+schema-specific fingerprint; this earlier finding is historical.
+
+The accepted wire contract is an additive, dense V8 selector sidecar keyed by
+`(module, import_index, item_index)` for every selective-import and re-export
+item. It stores exact or pattern selector syntax structurally, including bases,
+kinds, slots, labels, subscript forms, and component spans. V7 and its common
+V5 import rows remain unchanged. V8 validation requires one-to-one ordered
+coverage and agreement with the shared import names, aliases, and ranges. The
+sidecar is the authority for selector-aware syntax; loading must not fill a
+missing V8 row by guessing a Getter selector or relinking from source.
+
+New source fingerprints must include selector syntax under a distinct hash
+version/domain. Stored V2–V7 fingerprint values retain their existing meaning
+and must not be reinterpreted. The exact boundary between source fingerprinting
+and the V8 projection remains coordinated with P11 projection/loading and P13
+owners. Older schemas remain decodable for inspection and preserve their legacy
+behavior; source-free materialization must fail closed when an older artifact
+lacks route authority required by the requested operation.
 
 ## Active plan and next action
 
-- Active: `LANG014.C1.P2`, at P11/P13 architectural consultation gates.
-- Decide how schema 7 represents canonical linked targets for imported-local,
-  re-exported, and module routes without creating a second source of route
-  truth. Amend the plan and wire schema if required, then add source-denied
-  alias/re-export tests.
-- Decide the workspace invalidation roots for exact module-function route edits,
-  then add provider/consumer session tests for body-only, selector, export,
-  alias, and previously-absent route changes.
-- Do not add executable semantics for `unsupported()` or migrate the canonical
-  Universe wire while resolving these gates.
+- Active: `LANG014.C1.P2`; status remains `IN_PROGRESS / PARTIAL / UNVERIFIED`.
+- The current partial snapshot is committed on `next` after
+  `59e9d73dd6631465531fa9ca4a634d60cf8ab345` (the separate collection-literal
+  documentation commit), which follows baseline
+  `63b3bb82ffece361e876fd95e715e17118ad0653`. Use the current branch `HEAD` as
+  the handoff revision. The associated handoff says what remains open.
+- Next, compile and run the f1-f6 P13 workspace matrix; resolve route-span-only
+  invalidation and prove safe, bounded retirement. Then establish artifact
+  dependency closure and cold/incremental equivalence.
+- Run the added production package-chain/source-denied integration tests after
+  the P13 work is stable. Classify the known canonical Universe blockers
+  without weakening assertions.
+- Continue P3 from its specification and plan in an isolated worktree. Its
+  prior semantic/compiler/VM-control scaffolding is unverified and may predate
+  the accepted contract. Do not claim P3, P2 final acceptance, or P14
+  certification until their named gates pass. Keep the canonical Universe wire
+  separate.

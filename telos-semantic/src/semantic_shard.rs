@@ -10,6 +10,20 @@ use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+#[derive(Clone, Copy)]
+enum StructuralBodyRange {
+    Braced(telos_common::range::SourceRange),
+    Exact(telos_common::range::SourceRange),
+}
+
+impl StructuralBodyRange {
+    fn range(self) -> telos_common::range::SourceRange {
+        match self {
+            Self::Braced(range) | Self::Exact(range) => range,
+        }
+    }
+}
+
 /// Source-local declaration structure retained between semantic snapshots.
 ///
 /// This shard contains syntax that can be extracted without solving cross-module
@@ -154,10 +168,7 @@ impl ModuleSemanticStructureShard {
             {
                 continue;
             }
-            module_function_signature_fingerprints.insert(
-                callable.clone(),
-                hash_range_without_bodies(&source, function.behavior.range(), vec![function.behavior.range()]),
-            );
+            module_function_signature_fingerprints.insert(callable.clone(), module_function_signature_fingerprint(&source, function));
             if function.behavior.body().is_executable() {
                 module_function_body_fingerprints.insert(callable, hash_range(&source, function.behavior.range()));
             }
@@ -194,38 +205,50 @@ impl ModuleSemanticStructureShard {
                 Statement::Class(class_def) => {
                     for member in &class_def.members {
                         if let Some(range) = class_member_body_range(member) {
-                            body_ranges.push(range);
+                            body_ranges.push(StructuralBodyRange::Braced(range));
                         }
                     }
                 }
                 Statement::Impl(impl_def) => {
                     for member in &impl_def.members {
                         if let Some(range) = member.behavior().and_then(behavior_body_range) {
-                            body_ranges.push(range);
+                            body_ranges.push(StructuralBodyRange::Braced(range));
                         }
                     }
                 }
                 Statement::Trait(trait_def) => {
                     for member in &trait_def.members {
                         if let Some(range) = member.behavior().and_then(behavior_body_range) {
-                            body_ranges.push(range);
+                            body_ranges.push(StructuralBodyRange::Braced(range));
                         }
                     }
                 }
-                Statement::Function(function) if function.behavior.body().is_executable() => {
-                    body_ranges.push(function.behavior.range());
-                }
+                Statement::Function(function) => match function.behavior.body() {
+                    MemberBody::Block(_) => body_ranges.push(StructuralBodyRange::Braced(function.behavior.range())),
+                    MemberBody::Expression(expression) => body_ranges.push(StructuralBodyRange::Exact(expression.range())),
+                    MemberBody::Declaration => {}
+                },
                 _ => {}
             }
         }
 
-        body_ranges.sort_by_key(|range| std::cmp::Reverse(range.start));
+        body_ranges.sort_by_key(|range| std::cmp::Reverse(range.range().start));
         let mut text = source.text.to_string();
-        for range in body_ranges {
-            let Some((open, close)) = body_braces(&text, range.start, range.end) else {
-                continue;
-            };
-            text.replace_range(open + 1..close, "");
+        for body_range in body_ranges {
+            match body_range {
+                StructuralBodyRange::Braced(range) => {
+                    let Some((open, close)) = body_braces(&text, range.start, range.end) else {
+                        continue;
+                    };
+                    text.replace_range(open + 1..close, "");
+                }
+                StructuralBodyRange::Exact(range)
+                    if range.start <= range.end && range.end <= text.len() && text.is_char_boundary(range.start) && text.is_char_boundary(range.end) =>
+                {
+                    text.replace_range(range.start..range.end, "");
+                }
+                StructuralBodyRange::Exact(_) => {}
+            }
         }
 
         let mut hasher = StableHasher::new();
@@ -342,10 +365,19 @@ fn module_function_signature_fingerprints_for_source(
             .by_selector(&callable.selector)
             .is_some_and(|route| route.callable() == Some(&callable))
         {
-            fingerprints.insert(callable, hash_range_without_bodies(source, function.behavior.range(), vec![function.behavior.range()]));
+            fingerprints.insert(callable, module_function_signature_fingerprint(source, function));
         }
     }
     fingerprints
+}
+
+fn module_function_signature_fingerprint(source: &ParsedModuleUnit, function: &telos_ast::ast::FunctionDef) -> u64 {
+    let range = function.behavior.range();
+    match function.behavior.body() {
+        MemberBody::Block(_) => hash_range_without_bodies(source, range, vec![range]),
+        MemberBody::Expression(expression) => hash_range_without_ranges(source, range, vec![expression.range()]),
+        MemberBody::Declaration => hash_range_without_bodies(source, range, Vec::new()),
+    }
 }
 
 fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, module_functions: &ModuleFunctionTable) -> BTreeMap<CallableId, u64> {
@@ -562,6 +594,34 @@ fn hash_range_without_bodies(
             continue;
         };
         text.replace_range(open + 1..close, "");
+    }
+    let mut hasher = StableHasher::new();
+    source.id.hash(&mut hasher);
+    for word in text.split_whitespace() {
+        word.hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn hash_range_without_ranges(
+    source: &ParsedModuleUnit,
+    range: telos_common::range::SourceRange,
+    mut omitted_ranges: Vec<telos_common::range::SourceRange>,
+) -> u64 {
+    let Some(raw_slice) = source.text.get(range.start..range.end) else {
+        let mut hasher = StableHasher::new();
+        source.id.hash(&mut hasher);
+        return hasher.finish();
+    };
+    let mut text = raw_slice.to_string();
+    omitted_ranges.sort_by_key(|omitted| std::cmp::Reverse(omitted.start));
+    for omitted in omitted_ranges {
+        if omitted.start < range.start || omitted.end > range.end || omitted.start > omitted.end {
+            continue;
+        }
+        let relative_start = omitted.start - range.start;
+        let relative_end = omitted.end - range.start;
+        text.replace_range(relative_start..relative_end, "");
     }
     let mut hasher = StableHasher::new();
     source.id.hash(&mut hasher);
@@ -792,6 +852,68 @@ trait Surface {
         let annotated = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Bool) -> Int = 1\n"));
         assert_eq!(annotated.module_functions.by_selector(&selector).unwrap().callable().unwrap(), &callable);
         assert_ne!(annotated.module_function_signature_fingerprints[&callable], before, "parameter annotations change the signature fingerprint");
+    }
+
+    #[test]
+    fn expression_bodied_module_function_body_edits_preserve_structure_and_signature() {
+        let first = source("fn ping(_ value: Int) -> Int = value\n");
+        let first_shard = ModuleSemanticStructureShard::from_source(first.clone());
+        let selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let callable = first_shard.module_functions.by_selector(&selector).unwrap().callable().unwrap().clone();
+        let signature_before = first_shard.module_function_signature_fingerprints[&callable];
+        let body_before = first_shard.module_function_body_fingerprints[&callable];
+
+        let second = source("fn ping(_ value: Int) -> Int = value + 1\n");
+        let refreshed = ModuleSemanticStructureShard::with_source(&first_shard, second.clone());
+        let cold = ModuleSemanticStructureShard::from_source(second.clone());
+
+        assert_eq!(
+            ModuleSemanticStructureShard::structural_fingerprint(&first),
+            ModuleSemanticStructureShard::structural_fingerprint(&second),
+            "expression body edits do not change declaration structure",
+        );
+        assert_eq!(refreshed.module_function_signature_fingerprints[&callable], signature_before);
+        assert_ne!(refreshed.module_function_body_fingerprints[&callable], body_before);
+        assert_eq!(refreshed.module_function_signature_fingerprints, cold.module_function_signature_fingerprints);
+        assert_eq!(refreshed.module_function_body_fingerprints, cold.module_function_body_fingerprints);
+
+        let Statement::Function(updated_ping) = &second.program.statements[0] else {
+            panic!("fixture must start with a module function");
+        };
+        let telos_ast::ast::MemberBody::Expression(expression) = updated_ping.behavior.body() else {
+            panic!("fixture must use an expression body");
+        };
+        assert_eq!(
+            &second.text[expression.range().start..expression.range().end],
+            "value + 1",
+            "the expression range remains the source span used for body removal",
+        );
+        assert_eq!(
+            refreshed.module_functions.by_selector(&selector).unwrap().source_range,
+            updated_ping.behavior.range(),
+            "refresh retains the whole declaration as the current source span",
+        );
+    }
+
+    #[test]
+    fn block_bodied_module_function_fingerprints_keep_existing_body_boundary() {
+        let first = source("fn ping(_ value: Int) -> Int { value }\n");
+        let first_shard = ModuleSemanticStructureShard::from_source(first.clone());
+        let selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let callable = first_shard.module_functions.by_selector(&selector).unwrap().callable().unwrap().clone();
+        let signature_before = first_shard.module_function_signature_fingerprints[&callable];
+        let body_before = first_shard.module_function_body_fingerprints[&callable];
+
+        let second = source("fn ping(_ value: Int) -> Int { value + 1 }\n");
+        let refreshed = ModuleSemanticStructureShard::with_source(&first_shard, second.clone());
+
+        assert_eq!(
+            ModuleSemanticStructureShard::structural_fingerprint(&first),
+            ModuleSemanticStructureShard::structural_fingerprint(&second),
+            "block body edits do not change declaration structure",
+        );
+        assert_eq!(refreshed.module_function_signature_fingerprints[&callable], signature_before);
+        assert_ne!(refreshed.module_function_body_fingerprints[&callable], body_before);
     }
 
     #[test]

@@ -6110,6 +6110,7 @@ pub(super) fn import_callable_analysis_records(
                     id,
                     range: fact.range,
                     interpolation_site: None,
+                    bottom_intrinsic: None,
                     knowledge: fact.knowledge,
                     callable: fact.callable,
                     call_specialization: take_sparse(&mut specializations, wire.ordinal),

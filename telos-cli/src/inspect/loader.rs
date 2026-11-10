@@ -1,17 +1,18 @@
 //! Lazy, budgeted decoding of `.telosc` container sections for inspection.
 
+use std::cell::OnceCell;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::metadata::MetadataSectionV1;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
-use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
+use telos_compiler_artifact::module_world_v8::ModuleWorldV8;
 use telos_compiler_artifact::presentation::PresentationSectionV1;
 use telos_compiler_artifact::query::QueryImageV4;
 use telos_compiler_artifact::section::SectionKind;
 use telos_compiler_artifact::semantic::world::SemanticWorldV4;
+use telos_compiler_artifact::BinaryReader;
 use telos_type_meta::allocation::AllocationBudget;
-use std::cell::OnceCell;
 
 /// Demand-driven section loader for a `.telosc` artifact.
 pub struct ArtifactLoader<'a> {
@@ -53,12 +54,34 @@ impl<'a> ArtifactLoader<'a> {
                     .ok_or_else(|| "ModuleWorld section not present in artifact".to_string())?;
                 let available = usize::try_from(self.limits.max_decoded_section_bytes).map_err(|_| "allocation overflow".to_string())?;
                 let mut budget = AllocationBudget::new(available);
-                ModuleWorldV7::decode_any_with_allocation_budget(bytes, &self.limits, &mut budget)
-                    .map(|world| world.module_world)
+                let payload_schema = BinaryReader::new(bytes).read_u32().map_err(|error| error.to_string())?;
+                let directory_schema = self
+                    .module_world_schema()
+                    .ok_or_else(|| "ModuleWorld schema missing from section directory".to_string())?;
+                if payload_schema != directory_schema {
+                    return Err(format!(
+                        "ModuleWorld payload schema {payload_schema} does not match directory schema {directory_schema}"
+                    ));
+                }
+                ModuleWorldV8::decode_any_with_allocation_budget(bytes, &self.limits, &mut budget)
+                    .map(|world| world.module_world.module_world)
                     .map_err(|e| e.to_string())
             })
             .as_ref()
             .map_err(|s| s.as_str())
+    }
+
+    /// Returns the schema version recorded for the module-world section.
+    ///
+    /// This is useful when inspection consumers work with the common V5 view:
+    /// older schemas remain decodable to that view, but do not carry schema-8
+    /// linked-route authority.
+    pub fn module_world_schema(&self) -> Option<u32> {
+        self.view
+            .directory()
+            .iter()
+            .find(|entry| entry.kind == SectionKind::ModuleWorld)
+            .map(|entry| entry.schema_version)
     }
 
     /// Returns the decoded [`SemanticWorldV4`] if present in the artifact.
