@@ -8,11 +8,9 @@ from .behavior import Behavior
 
 /// First-class instantiable class in Telos.
 native primitive class Class is Behavior {
-  /// Dynamically attaches a member to this class definition.
+  /// Allocates a new instance of this class.
   ///
-  /// @param member — The member declaration or method to add.
-  native +(_ member: Dynamic) -> Dynamic
-
+  /// @return — A new instance of the class.
   internal native primitive allocate() -> Dynamic
 }
 

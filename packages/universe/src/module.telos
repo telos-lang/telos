@@ -12,9 +12,11 @@ from .reflection.export_table import ExportTable
 from .package import Package
 
 /// Reflected runtime module object.
-native primitive class Module is Object {
-  /// Allocates a new empty module instance.
+native primitive class Module is Object
+  impl Show + Clone
+{
 
+  /// Allocates a new empty module instance.
   native Self.call() -> Module
 
   /// Fallback handler for unhandled message sends on this module.

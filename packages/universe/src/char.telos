@@ -57,7 +57,6 @@ native primitive class Char is Value {
   /// Constructs a [`Char`] from an integer code point, or returns `None` if invalid.
   ///
   /// @param value — Unicode code point value.
-
   native primitive Self.fromCodePoint(_ value: Int) -> Option<Char>
 
   /// Canonical Telos source representation of this character scalar.

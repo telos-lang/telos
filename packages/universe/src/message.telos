@@ -20,4 +20,46 @@ native class Message is Object {
   native args -> Dynamic
 }
 
+/// A send, typed by what the caller knows: A is its argument pack, R the result it
+/// expects. Covariant in A and R. The data constructor stays internal.
+intrinsic data Message<A: CompletePack<Type>, R> internal(
+  ///
+  selector: Selector,
+
+  /// Route type arguments already fixed for this represented operation.
+  /// Empty means "none fixed"; a future send may infer G if the destination entry is generic.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// The arguments for this message.
+  arguments: A,
+)
+
+/// The top of the family, for holding any message.
+type AnyMessage = Message<Pack<***: Any>, Any>
+
+impl<A: CompletePack<Type>, R> Message<A, R> {
+  /// Builds a message from Telos code. See MSG-OF-CHECKED.
+  native Self.of(_ selector: Selector, ***arguments: A) -> Result<Message<A, R>, ArgumentError>
+
+  /// Caller-static argument types in value/slot order, read from reified A.
+  /// Labels are not duplicated here: they remain in selector.slots.
+  native argumentTypes -> PositionalPack<TypeDescriptor>
+
+  /// The caller's expected result type, read from the reified R. Survives upcasting.
+  native expects -> TypeDescriptor
+
+  /// For Setter and SubscriptSet selectors, the assigned value; otherwise None.
+  native assigned -> Option<Any>
+
+  /// Exact checked view of the arguments as pack type `B`, using their reified types.
+  /// The error is `TypeError(site: Argument(selector, slot))`.
+  native decode<B: CompletePack<Type>>() -> Result<B, TypeError>
+
+  /// Sends this message through the Dynamic boundary.
+  /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
+  /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
+  /// The result is checked against reified R (DSP-RESULT-EXPECTS).
+  native sendTo(_ receiver: Any) -> R
+}
+
 export Message
