@@ -3,7 +3,7 @@ use crate::chunk::ExecutableConditionalInvocation;
 use crate::compiler::inliner;
 use crate::interner::Symbol;
 use crate::method::{SignatureKind, encode_selector, make_signature};
-use crate::modules::semantic_lowering::{AssociatedLoweringSpec, LoweringSiteKind};
+use crate::modules::semantic_lowering::{AssociatedLoweringSpec, LoweringSiteKind, ResolvedInvocationSpec};
 use crate::value::Value;
 use telos_ast::ast::{
     BinaryOp, BlockExpr, BracketLiteralElement, Expr, InvocationAuthority, MapLiteralEntry, MapLiteralKey,
@@ -24,6 +24,61 @@ enum PositionalExpansionTarget {
 }
 
 impl<'vm> Compiler<'vm> {
+    pub(super) fn resolved_invocation_spec(
+        &self,
+        range: SourceRange,
+        interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
+    ) -> Option<ResolvedInvocationSpec> {
+        self.lowering().and_then(|l| {
+            l.resolved_invocations
+                .iter()
+                .find(|(site, _)| {
+                    site.range == range
+                        && site.interpolation_site == interpolation_site
+                        && site.kind == LoweringSiteKind::ResolvedInvoke
+                })
+                .map(|(_, spec)| spec.clone())
+        })
+    }
+
+    pub(super) fn emit_resolved_invocation(&mut self, spec: ResolvedInvocationSpec, range: SourceRange) -> Result<(), CompilerError> {
+        let target_idx = self
+            .functions
+            .last_mut()
+            .unwrap()
+            .chunk
+            .executable_semantics
+            .add_associated_target(spec.target, range)?;
+        let recipe_idx = if let Some(recipe) = spec.call_environment_recipe {
+            Some(
+                self.functions
+                    .last_mut()
+                    .unwrap()
+                    .chunk
+                    .executable_semantics
+                    .add_call_environment_recipe(recipe, range)?,
+            )
+        } else {
+            None
+        };
+        let ip = self.functions.last().unwrap().chunk.code.len();
+        self.emit(
+            Bytecode::InvokeResolvedAssociated {
+                target: target_idx,
+                arity: spec.arity,
+            },
+            range,
+        );
+        if let Some(recipe_idx) = recipe_idx {
+            self.functions
+                .last_mut()
+                .unwrap()
+                .chunk
+                .register_resolved_call_environment_at(ip, recipe_idx);
+        }
+        Ok(())
+    }
+
     pub(super) fn needs_dynamic_pack(items: &[PackItem]) -> bool {
         items.iter().any(|item| {
             matches!(
@@ -801,6 +856,12 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::BuildPack { positional, labeled }, call.range);
                     return Ok(());
                 }
+                if let Some(spec) = self.resolved_invocation_spec(call.range, None) {
+                    for arg in &call.args {
+                        self.compile_pack_item(arg.clone())?;
+                    }
+                    return self.emit_resolved_invocation(spec, call.range);
+                }
                 if let Some(spec) = self.lowering().and_then(|l| {
                     l.associated
                         .iter()
@@ -1021,6 +1082,12 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::MethodCall(method_call) => {
                 self.check_bounded_method_call(&method_call)?;
+                if let Some(spec) = self.resolved_invocation_spec(method_call.range, None) {
+                    for arg in &method_call.args {
+                        self.compile_pack_item(arg.clone())?;
+                    }
+                    return self.emit_resolved_invocation(spec, method_call.range);
+                }
                 if let Some(spec) = self.lowering().and_then(|l| {
                     l.associated
                         .iter()
@@ -1307,6 +1374,9 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::GetProperty(get_prop) => {
                 let interpolation_site = get_prop.interpolation_site;
+                if let Some(spec) = self.resolved_invocation_spec(get_prop.range, interpolation_site) {
+                    return self.emit_resolved_invocation(spec, get_prop.range);
+                }
                 // 1. Ephemeral direct projection from constructor
                 if get_prop.property_range.is_some()
                     && let Some((shape, path)) = self
@@ -1412,6 +1482,13 @@ impl<'vm> Compiler<'vm> {
                 }
             }
             Expr::SetProperty(set_prop) => {
+                if let Some(spec) = self.resolved_invocation_spec(set_prop.range, None) {
+                    self.compile_expr(set_prop.value)?;
+                    self.emit_resolved_invocation(spec, set_prop.range)?;
+                    self.emit(Bytecode::Pop, set_prop.range);
+                    self.emit(Bytecode::Nil, set_prop.range);
+                    return Ok(());
+                }
                 self.compile_expr(set_prop.object)?;
                 self.compile_expr(set_prop.value)?;
                 let selector = make_signature(&set_prop.property, SignatureKind::Setter);
@@ -1420,14 +1497,13 @@ impl<'vm> Compiler<'vm> {
                 self.emit_invoke(1, selector_idx, set_prop.range, InvocationAuthority::Ordinary)?;
             }
             Expr::Index(ix) => {
-                // U-INDEX (ADR-0060): `xs[a, b, ...]` sends directly to the
-                // bracket selector the args' arity/labels encode (`[_]`,
-                // `[_,_]`, `[default]`, ...) — no `at`/`at(_,value:)` lowering.
-                // `args` is a full call-shaped argument list (reusing
-                // `parse_arg_list`), so this rides the ordinary generic-send
-                // path for any arity/label combination without further
-                // compiler changes.
                 let ix = *ix;
+                if let Some(spec) = self.resolved_invocation_spec(ix.range, None) {
+                    for arg in ix.args {
+                        self.compile_pack_item(arg)?;
+                    }
+                    return self.emit_resolved_invocation(spec, ix.range);
+                }
                 if Self::needs_dynamic_pack(&ix.args) {
                     return self.compile_dynamic_method_send(ix.object, String::new(), ix.args, PackSendKind::SubscriptGet, PackAccess::Ordinary, ix.range);
                 }
@@ -1444,6 +1520,16 @@ impl<'vm> Compiler<'vm> {
             }
             Expr::SetIndex(six) => {
                 let six = *six;
+                if let Some(spec) = self.resolved_invocation_spec(six.range, None) {
+                    for arg in six.args {
+                        self.compile_pack_item(arg)?;
+                    }
+                    self.compile_expr(six.value)?;
+                    self.emit_resolved_invocation(spec, six.range)?;
+                    self.emit(Bytecode::Pop, six.range);
+                    self.emit(Bytecode::Nil, six.range);
+                    return Ok(());
+                }
                 if Self::needs_dynamic_pack(&six.args) {
                     let receiver_slot = self.reserve_pack_scratch("$pack_receiver", six.range)?;
                     self.compile_expr(six.object)?;
@@ -2046,6 +2132,9 @@ impl<'vm> Compiler<'vm> {
                 }
             }
             Expr::Var { value, range } => {
+                if let Some(spec) = self.resolved_invocation_spec(range, None) {
+                    return self.emit_resolved_invocation(spec, range);
+                }
                 if self.lowering().is_some_and(|lowering| {
                     lowering
                         .associated
@@ -2165,23 +2254,9 @@ impl<'vm> Compiler<'vm> {
                             telos_semantic::materialization::MaterializationDescriptor::Sequence { .. }
                             | telos_semantic::materialization::MaterializationDescriptor::Tuple(_)
                             | telos_semantic::materialization::MaterializationDescriptor::Record(_)
-                            | telos_semantic::materialization::MaterializationDescriptor::Pack { .. } => {
-                                let reference = self
-                                    .vm
-                                    .ensure_static_constant_materialized(&spec)
-                                    .map_err(|error| CompilerError::Message(error.to_string()))?;
-                                let value = self
-                                    .vm
-                                    .resolve_static_constant(reference)
-                                    .map_err(|error| CompilerError::Message(error.to_string()))?;
-                                let index = self.add_constant(value, range)?;
-                                self.emit(Bytecode::Constant(index), range);
-                                return Ok(());
-                            }
-                            telos_semantic::materialization::MaterializationDescriptor::NullaryVariant(_) => {
-                                return self.emit_static_constant_read(&spec, range);
-                            }
-                            telos_semantic::materialization::MaterializationDescriptor::Variant { .. } => {
+                            | telos_semantic::materialization::MaterializationDescriptor::Pack { .. }
+                            | telos_semantic::materialization::MaterializationDescriptor::NullaryVariant(_)
+                            | telos_semantic::materialization::MaterializationDescriptor::Variant { .. } => {
                                 return self.emit_static_constant_read(&spec, range);
                             }
                             telos_semantic::materialization::MaterializationDescriptor::DeferredStructural(_) => {
@@ -2279,6 +2354,13 @@ impl<'vm> Compiler<'vm> {
                 }
             }
             Expr::Assignment(assign_expr) => {
+                if let Some(spec) = self.resolved_invocation_spec(assign_expr.range, None) {
+                    self.compile_expr(assign_expr.value)?;
+                    self.emit_resolved_invocation(spec, assign_expr.range)?;
+                    self.emit(Bytecode::Pop, assign_expr.range);
+                    self.emit(Bytecode::Nil, assign_expr.range);
+                    return Ok(());
+                }
                 match *assign_expr.name {
                     Expr::Var { value, range } => {
                         let name_sym = self.vm.interner.intern(&value);
@@ -2316,7 +2398,7 @@ impl<'vm> Compiler<'vm> {
                             self.compile_expr(assign_expr.value)?;
                             let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
                             self.emit(Bytecode::SetGlobal(name_idx), range);
-                        } else if self.functions.last().is_some_and(|function| function.has_self) {
+                        } else if self.functions.last().is_some_and(|function| function.has_source_self) {
                             self.emit_self(range);
                             self.compile_expr(assign_expr.value)?;
                             let selector = make_signature(&value, SignatureKind::Setter);
@@ -2445,6 +2527,16 @@ impl<'vm> Compiler<'vm> {
                 );
             }
             Expr::SelfVar { range } => {
+                if !self.functions.last().is_some_and(|function| function.has_source_self)
+                    && self
+                        .functions
+                        .iter()
+                        .any(|function| function.receiver_mode == super::state::ActivationReceiverMode::HiddenModule)
+                {
+                    return Err(CompilerError::Message(
+                        "`self` is unavailable in module functions; use `module` to refer to the current module".to_string(),
+                    ));
+                }
                 self.emit_self(range);
             }
             Expr::SelfClass { range } => {
@@ -2452,7 +2544,27 @@ impl<'vm> Compiler<'vm> {
                 self.emit_global_reference(class.name, range)?;
             }
             Expr::CurrentModule { range } => {
-                return Err(CompilerError::CurrentModuleUnsupported(range));
+                if self
+                    .functions
+                    .last()
+                    .is_some_and(|function| function.receiver_mode == super::state::ActivationReceiverMode::HiddenModule)
+                {
+                    self.emit(Bytecode::GetLocal(0), range);
+                } else {
+                    let module_recv_sym = self.vm.interner.intern("<module-receiver>");
+                    if let Some(upvalue) = self.resolve_upvalue(module_recv_sym) {
+                        self.emit(Bytecode::GetUpvalue(upvalue as u16), range);
+                    } else {
+                        let module_sym = self.vm.interner.intern("__module__");
+                        if self.vm.heap.module(self.module).slot_of(module_sym).is_none()
+                            && !self.vm.heap.module(self.module).namespace_frozen
+                        {
+                            let _ = self.vm.define_global(self.module, module_sym, Value::obj(self.module));
+                        }
+                        let module_idx = self.add_constant(Value::symbol(module_sym), range)?;
+                        self.emit(Bytecode::GetGlobal(module_idx), range);
+                    }
+                }
             }
             Expr::SuperVar { range: _ } => {
                 // A bare `super` that reaches here is not the receiver of a
@@ -3313,5 +3425,783 @@ mod finalized_runtime_read_tests {
             vm.heap.module(module).linked_reads.is_empty(),
             "failed declaration lookup must not append a late read"
         );
+    }
+
+    fn test_callable_record(
+        callable: telos_type_meta::identity::StableCallableRef,
+    ) -> telos_type_meta::declaration::CallableSemanticRecord {
+        telos_type_meta::declaration::CallableSemanticRecord {
+            callable,
+            generic_signature: None,
+            parameters: Box::new([]),
+            return_type: telos_type_meta::declaration::PublishedTypeSlot::Known {
+                form: telos_type_meta::type_node::TypeNodeId(0),
+                authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
+            },
+            source: None,
+        }
+    }
+
+    fn install_test_callable_metadata(
+        vm: &mut VM,
+        callables: Vec<telos_type_meta::declaration::CallableSemanticRecord>,
+    ) -> crate::typing::MetadataPoolId {
+        use telos_type_meta::fingerprint::Fingerprint128;
+        use telos_type_meta::header::{
+            ArtifactIdentityScheme, MetadataFeatures, MetadataProfile, NATIVE_SURFACE_SCHEMA_VERSION, ProducerIdentity, SEMANTIC_MODEL_VERSION,
+            SemanticMetadataHeader, TYPE_METADATA_SCHEMA_VERSION,
+        };
+        crate::native::install::install_registered_primitives(vm).expect("install kernel primitives");
+        let bundle = Arc::new(telos_type_meta::bundle::SemanticMetadataBundle {
+            header: SemanticMetadataHeader {
+                schema_version: TYPE_METADATA_SCHEMA_VERSION,
+                semantic_model_version: SEMANTIC_MODEL_VERSION,
+                producer: ProducerIdentity("test".into()),
+                producer_version: "1".into(),
+                native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION,
+                profile: MetadataProfile::RuntimePublic,
+                features: MetadataFeatures::default(),
+                identity_scheme: ArtifactIdentityScheme::V1Standard,
+                source_fingerprint: Fingerprint128::ZERO,
+                interface_fingerprint: Fingerprint128::ZERO,
+            },
+            kinds: Box::new([telos_type_meta::kind::KindNodeEntry {
+                node: telos_type_meta::kind::KindNode::Type,
+                structural_fingerprint: Fingerprint128::ZERO,
+            }]),
+            types: Box::new([
+                telos_type_meta::type_node::TypeNodeEntry {
+                    kind: telos_type_meta::kind::KindNodeId(0),
+                    form: telos_type_meta::type_node::TypeNode::Any,
+                    structural_fingerprint: Fingerprint128::ZERO,
+                },
+                telos_type_meta::type_node::TypeNodeEntry {
+                    kind: telos_type_meta::kind::KindNodeId(0),
+                    form: telos_type_meta::type_node::TypeNode::Unit,
+                    structural_fingerprint: Fingerprint128::ZERO,
+                },
+            ]),
+            scoped_types: Box::new([]),
+            parameters: Box::new([]),
+            generic_signatures: Box::new([]),
+            declarations: Box::new([]),
+            static_domains: Box::new([]),
+            static_values: Box::new([]),
+            static_constants: Box::new([]),
+            static_definitions: Box::new([]),
+            aliases: Box::new([]),
+            callables: callables.into_boxed_slice(),
+            fields: Box::new([]),
+            module_roots: Box::new([]),
+            runtime_roots: Box::new([]),
+            occurrences: Box::new([]),
+            extensions: Box::new([]),
+        });
+        vm.install_semantic_metadata_bundle(bundle).expect("install test metadata bundle")
+    }
+
+    #[test]
+    fn module_functions_execute_with_hidden_receiver_and_module_expression() {
+        use crate::bytecode::Bytecode;
+        use crate::heap::Object;
+        use crate::modules::semantic_lowering::{
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind,
+            ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
+        };
+        use crate::value::Value;
+        use telos_common::range::SourceRange;
+        use telos_common::selector::{Selector, SelectorSlot};
+        use telos_modules::SourceId;
+        use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+
+        let mod_id = ModuleId::synthetic(
+            telos_modules::SyntheticProjectIdAllocator.allocate(),
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("math").expect("valid module component")]),
+        );
+        let source = "\
+let mut backing = 0
+fn add(_ a: Int, _ b: Int) -> Int {
+    b
+}
+fn version -> Int {
+    backing
+}
+fn state=(_ v: Int) -> Unit {
+    backing = v
+}
+fn owner() -> Module {
+    module
+}
+fn nestedOwner() -> Object {
+    || module
+}
+state = 17
+let sum = add(2, 5)
+let ver = version
+let directOwner = owner()
+let nestedClosure = nestedOwner()
+let topOwner = module
+";
+        let owner = module_behavior_declaration(mod_id.clone());
+        let add_sel = Selector::method("add", vec![SelectorSlot::Positional, SelectorSlot::Positional]).expect("add selector");
+        let version_sel = Selector::getter("version").expect("version selector");
+        let state_set_sel = Selector::setter("state").expect("state= selector");
+        let owner_sel = Selector::method("owner", vec![]).expect("owner selector");
+        let nested_owner_sel = Selector::method("nestedOwner", vec![]).expect("nestedOwner selector");
+
+        let add_callable = CallableId::new(owner.clone(), add_sel.clone(), DispatchSide::Instance);
+        let version_callable = CallableId::new(owner.clone(), version_sel.clone(), DispatchSide::Instance);
+        let state_set_callable = CallableId::new(owner.clone(), state_set_sel.clone(), DispatchSide::Instance);
+        let owner_callable = CallableId::new(owner.clone(), owner_sel.clone(), DispatchSide::Instance);
+        let nested_owner_callable = CallableId::new(owner.clone(), nested_owner_sel.clone(), DispatchSide::Instance);
+
+        let projects = Arc::new(ProjectUniverse::new());
+        let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+
+        let mut vm = VM::new_kernel();
+        vm.pending_metadata_project_universe = Some(projects.clone());
+        let _pool = install_test_callable_metadata(
+            &mut vm,
+            vec![
+                test_callable_record(to_stable_callable_with_context(&add_callable, &stable_ctx)),
+                test_callable_record(to_stable_callable_with_context(&version_callable, &stable_ctx)),
+                test_callable_record(to_stable_callable_with_context(&state_set_callable, &stable_ctx)),
+                test_callable_record(to_stable_callable_with_context(&owner_callable, &stable_ctx)),
+                test_callable_record(to_stable_callable_with_context(&nested_owner_callable, &stable_ctx)),
+            ],
+        );
+
+        let mut detached_methods = BTreeMap::new();
+        for (callable, sel) in [
+            (&add_callable, &add_sel),
+            (&version_callable, &version_sel),
+            (&state_set_callable, &state_set_sel),
+            (&owner_callable, &owner_sel),
+            (&nested_owner_callable, &nested_owner_sel),
+        ] {
+            detached_methods.insert(
+                callable.clone(),
+                DetachedMethodSpec {
+                    callable: callable.clone(),
+                    source: DetachedMethodSource::ModuleFunction {
+                        module: mod_id.clone(),
+                        selector: sel.clone(),
+                    },
+                },
+            );
+        }
+
+        let source_id = SourceId(mod_id.to_string().into_boxed_str());
+        let span_of = |needle: &str| -> SourceRange {
+            let start = source.rfind(needle).expect("needle in source");
+            SourceRange::new(start, start + needle.len())
+        };
+        let resolved_spec = |callable: &CallableId, arity: u8| ResolvedInvocationSpec {
+            target: ExecutableInvocationTarget::Behavioral {
+                lookup_owner: owner.clone(),
+                callable: callable.clone(),
+                operation: behavioral_operation(callable),
+                rest_mode: ExecutableRestMode::None,
+            },
+            arity,
+            call_environment_recipe: None,
+        };
+
+        let mut resolved_invocations = BTreeMap::new();
+        resolved_invocations.insert(
+            LoweringSite::new(source_id.clone(), span_of("state = 17"), LoweringSiteKind::ResolvedInvoke),
+            resolved_spec(&state_set_callable, 1),
+        );
+        resolved_invocations.insert(
+            LoweringSite::new(source_id.clone(), span_of("add(2, 5)"), LoweringSiteKind::ResolvedInvoke),
+            resolved_spec(&add_callable, 2),
+        );
+        let ver_start = source.find("let ver = version").expect("let ver") + "let ver = ".len();
+        let ver_range = SourceRange::new(ver_start, ver_start + "version".len());
+        resolved_invocations.insert(
+            LoweringSite::new(source_id.clone(), ver_range, LoweringSiteKind::ResolvedInvoke),
+            resolved_spec(&version_callable, 0),
+        );
+        resolved_invocations.insert(
+            LoweringSite::new(source_id.clone(), span_of("owner()"), LoweringSiteKind::ResolvedInvoke),
+            resolved_spec(&owner_callable, 0),
+        );
+        resolved_invocations.insert(
+            LoweringSite::new(source_id.clone(), span_of("nestedOwner()"), LoweringSiteKind::ResolvedInvoke),
+            resolved_spec(&nested_owner_callable, 0),
+        );
+
+        let mut lowering = ModuleLoweringSemantics::new(mod_id.clone());
+        lowering.detached_methods = detached_methods;
+        lowering.resolved_invocations = resolved_invocations;
+
+        let module_obj = vm.create_module_with_id(mod_id.clone(), ModuleKind::Module, "math", "<test>");
+        let mod_sym = vm.interner.intern("__module__");
+        vm.define_global(module_obj, mod_sym, Value::obj(module_obj))
+            .expect("define __module__");
+        vm.heap.module_mut(module_obj).lowering = Some(Arc::new(lowering));
+
+        let closure = vm.compile_closure(module_obj, source).expect("compile module with functions");
+
+        // Verify P5: detached method closure slot 0 is `<module-receiver>`, not `self`,
+        // and `owner()` lowers `module` to `GetLocal(0)` without `GetGlobal`.
+        let owner_method_ref = *vm.detached_method_objects.get(&owner_callable).expect("owner method compiled");
+        let Object::Method(owner_method) = vm.heap.get(owner_method_ref) else {
+            panic!("expected MethodObject");
+        };
+        let crate::method::MethodKind::Closure(owner_closure_ref) = owner_method.kind else {
+            panic!("expected Closure MethodKind");
+        };
+        let owner_closure = vm.heap.closure(owner_closure_ref);
+        assert_eq!(
+            vm.resolve_symbol(owner_closure.callable.local_names[0]),
+            "<module-receiver>",
+            "module function slot 0 must be <module-receiver>, not self"
+        );
+        assert!(
+            owner_closure.callable.chunk.code.contains(&Bytecode::GetLocal(0)),
+            "direct `module` inside module function must lower to GetLocal(0)"
+        );
+        assert!(
+            !owner_closure
+                .callable
+                .chunk
+                .code
+                .iter()
+                .any(|op| matches!(op, Bytecode::GetGlobal(_))),
+            "`module` inside module function must not perform a global lookup"
+        );
+
+        // Verify top-level chunk uses InvokeResolvedAssociated, not MakeFamily or MakeBoundMethod.
+        let top_chunk = &vm.heap.closure(closure).callable.chunk;
+        assert!(
+            top_chunk
+                .code
+                .iter()
+                .any(|op| matches!(op, Bytecode::InvokeResolvedAssociated { .. })),
+            "module function call must emit InvokeResolvedAssociated"
+        );
+        assert!(
+            !top_chunk
+                .code
+                .iter()
+                .any(|op| matches!(op, Bytecode::MakeAssociatedFamily(_) | Bytecode::MakeResolvedBoundMethod(_))),
+            "exact module function call must not allocate families or bound methods"
+        );
+
+        vm.run_in_module(module_obj, closure).expect("execute module with functions");
+
+        let read_global = |vm: &VM, name: &str| -> Value {
+            let sym = vm.interner.find(name).expect("global symbol");
+            let slot = vm.heap.module(module_obj).slot_of(sym).expect("global slot");
+            vm.heap.module(module_obj).globals[slot]
+        };
+        assert_eq!(read_global(&vm, "sum").as_int(), Some(5));
+        assert_eq!(read_global(&vm, "ver").as_int(), Some(17));
+        assert_eq!(read_global(&vm, "directOwner"), Value::obj(module_obj));
+        let nested_block_ref = read_global(&vm, "nestedClosure").as_obj().expect("nested block object");
+        let nested_closure_ref = vm.heap.block(nested_block_ref).closure;
+        let nested_closure = vm.heap.closure(nested_closure_ref);
+        assert!(
+            nested_closure.callable.chunk.code.contains(&Bytecode::GetUpvalue(0)),
+            "nested closure inside module function must capture `<module-receiver>` via GetUpvalue(0)"
+        );
+        assert_eq!(
+            *vm.heap.upvalue(nested_closure.upvalues[0]),
+            crate::heap::Upvalue::Closed(Value::obj(module_obj)),
+            "captured `<module-receiver>` upvalue must close over the canonical ModuleObject"
+        );
+        assert_eq!(read_global(&vm, "topOwner"), Value::obj(module_obj));
+    }
+
+    #[test]
+    fn generic_and_cross_module_functions_execute_through_resolved_invocation_lane() {
+        use crate::modules::semantic_lowering::{
+            DetachedMethodSource, DetachedMethodSpec, ExecutableInvocationTarget, ExecutableRestMode, LoweringSite, LoweringSiteKind,
+            ModuleLoweringSemantics, ResolvedInvocationSpec, behavioral_operation,
+        };
+        use crate::typing::{MetadataPoolId, RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
+        use crate::value::Value;
+        use telos_common::range::SourceRange;
+        use telos_common::selector::{Selector, SelectorSlot};
+        use telos_modules::SourceId;
+        use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+        use telos_type_meta::type_node::TypeNodeId;
+        use telos_type_meta::{StableTypeParameterOwnerRef, StableTypeParameterRef};
+
+        let syn_proj = telos_modules::SyntheticProjectIdAllocator.allocate();
+        let provider_id = ModuleId::synthetic(
+            syn_proj,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("provider").expect("valid module component")]),
+        );
+        let client_id = ModuleId::synthetic(
+            syn_proj,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("client").expect("valid module component")]),
+        );
+
+        let provider_source = "\
+export fn add(_ a: Int, _ b: Int) -> Int {
+    b
+}
+export fn identity<T: Type>(_ value: T) -> T {
+    value
+}
+";
+        let client_source = "\
+let importedSum = add(2, 5)
+let qualifiedSum = provider.add(4, 9)
+let idInt = identity(42)
+let idStr = identity(\"hello\")
+";
+
+        let provider_owner = module_behavior_declaration(provider_id.clone());
+        let add_sel = Selector::method("add", vec![SelectorSlot::Positional, SelectorSlot::Positional]).expect("add selector");
+        let id_sel = Selector::method("identity", vec![SelectorSlot::Positional]).expect("identity selector");
+        let add_callable = CallableId::new(provider_owner.clone(), add_sel.clone(), DispatchSide::Instance);
+        let id_callable = CallableId::new(provider_owner.clone(), id_sel.clone(), DispatchSide::Instance);
+
+        let projects = Arc::new(ProjectUniverse::new());
+        let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+        let stable_add = to_stable_callable_with_context(&add_callable, &stable_ctx);
+        let stable_id = to_stable_callable_with_context(&id_callable, &stable_ctx);
+        let t_param = StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Callable(stable_id.clone()),
+            index: 0,
+        };
+
+        let mut vm = VM::new_kernel();
+        vm.pending_metadata_project_universe = Some(projects.clone());
+        let pool_id = install_test_callable_metadata(
+            &mut vm,
+            vec![test_callable_record(stable_add), test_callable_record(stable_id.clone())],
+        );
+
+        // Compile provider detached methods
+        let mut provider_lowering = ModuleLoweringSemantics::new(provider_id.clone());
+        provider_lowering.detached_methods.insert(
+            add_callable.clone(),
+            DetachedMethodSpec {
+                callable: add_callable.clone(),
+                source: DetachedMethodSource::ModuleFunction {
+                    module: provider_id.clone(),
+                    selector: add_sel,
+                },
+            },
+        );
+        provider_lowering.detached_methods.insert(
+            id_callable.clone(),
+            DetachedMethodSpec {
+                callable: id_callable.clone(),
+                source: DetachedMethodSource::ModuleFunction {
+                    module: provider_id.clone(),
+                    selector: id_sel,
+                },
+            },
+        );
+        let provider_mod = vm.create_module_with_id(provider_id.clone(), ModuleKind::Module, "provider", "<provider>");
+        vm.heap.module_mut(provider_mod).lowering = Some(Arc::new(provider_lowering));
+        let provider_closure = vm.compile_closure(provider_mod, provider_source).expect("compile provider");
+        vm.run_in_module(provider_mod, provider_closure).expect("run provider");
+
+        // Compile and run client
+        let client_source_id = SourceId(client_id.to_string().into_boxed_str());
+        let span_of = |needle: &str| -> SourceRange {
+            let start = client_source.find(needle).expect("needle in client_source");
+            SourceRange::new(start, start + needle.len())
+        };
+        let add_target = ExecutableInvocationTarget::Behavioral {
+            lookup_owner: provider_owner.clone(),
+            callable: add_callable.clone(),
+            operation: behavioral_operation(&add_callable),
+            rest_mode: ExecutableRestMode::None,
+        };
+        let id_target = ExecutableInvocationTarget::Behavioral {
+            lookup_owner: provider_owner,
+            callable: id_callable.clone(),
+            operation: behavioral_operation(&id_callable),
+            rest_mode: ExecutableRestMode::None,
+        };
+        let recipe_for = |node: TypeNodeId| {
+            Some(Arc::new(RuntimeCallEnvironmentRecipe {
+                callable: stable_id.clone(),
+                bindings: Box::new([(
+                    t_param.clone(),
+                    RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+                        pool: MetadataPoolId(pool_id.0),
+                        node,
+                    }),
+                )]),
+                conformance_slots: Box::new([]),
+            }))
+        };
+
+        let mut client_lowering = ModuleLoweringSemantics::new(client_id.clone());
+        client_lowering.resolved_invocations.insert(
+            LoweringSite::new(client_source_id.clone(), span_of("add(2, 5)"), LoweringSiteKind::ResolvedInvoke),
+            ResolvedInvocationSpec {
+                target: add_target.clone(),
+                arity: 2,
+                call_environment_recipe: None,
+            },
+        );
+        client_lowering.resolved_invocations.insert(
+            LoweringSite::new(
+                client_source_id.clone(),
+                span_of("provider.add(4, 9)"),
+                LoweringSiteKind::ResolvedInvoke,
+            ),
+            ResolvedInvocationSpec {
+                target: add_target,
+                arity: 2,
+                call_environment_recipe: None,
+            },
+        );
+        client_lowering.resolved_invocations.insert(
+            LoweringSite::new(client_source_id.clone(), span_of("identity(42)"), LoweringSiteKind::ResolvedInvoke),
+            ResolvedInvocationSpec {
+                target: id_target.clone(),
+                arity: 1,
+                call_environment_recipe: recipe_for(TypeNodeId(0)),
+            },
+        );
+        client_lowering.resolved_invocations.insert(
+            LoweringSite::new(
+                client_source_id,
+                span_of("identity(\"hello\")"),
+                LoweringSiteKind::ResolvedInvoke,
+            ),
+            ResolvedInvocationSpec {
+                target: id_target,
+                arity: 1,
+                call_environment_recipe: recipe_for(TypeNodeId(1)),
+            },
+        );
+
+        let client_mod = vm.create_module_with_id(client_id, ModuleKind::Module, "client", "<client>");
+        vm.heap.module_mut(client_mod).lowering = Some(Arc::new(client_lowering));
+        let client_closure = vm.compile_closure(client_mod, client_source).expect("compile client");
+        vm.run_in_module(client_mod, client_closure).expect("run client");
+
+        let read_global = |vm: &VM, name: &str| -> Value {
+            let sym = vm.interner.find(name).expect("global symbol");
+            let slot = vm.heap.module(client_mod).slot_of(sym).expect("global slot");
+            vm.heap.module(client_mod).globals[slot]
+        };
+        assert_eq!(read_global(&vm, "importedSum").as_int(), Some(5));
+        assert_eq!(read_global(&vm, "qualifiedSum").as_int(), Some(9));
+        assert_eq!(read_global(&vm, "idInt").as_int(), Some(42));
+        assert_eq!(read_global(&vm, "idStr").to_string(&vm), "hello");
+    }
+
+    #[test]
+    fn self_inside_module_function_or_nested_block_is_rejected_by_compiler() {
+        use crate::modules::semantic_lowering::{DetachedMethodSource, DetachedMethodSpec, ModuleLoweringSemantics};
+        use telos_common::selector::Selector;
+        use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+
+        let mod_id = ModuleId::synthetic(
+            telos_modules::SyntheticProjectIdAllocator.allocate(),
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("bad_self").expect("valid module component")]),
+        );
+        let owner = module_behavior_declaration(mod_id.clone());
+        let bad_sel = Selector::method("bad", vec![]).expect("bad selector");
+        let bad_callable = CallableId::new(owner, bad_sel.clone(), DispatchSide::Instance);
+        let projects = Arc::new(ProjectUniverse::new());
+        let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+
+        for source in [
+            "fn bad() -> Object { self }\n",
+            "fn bad() -> Object { let f = || self; f() }\n",
+        ] {
+            let mut vm = VM::new_kernel();
+            vm.pending_metadata_project_universe = Some(projects.clone());
+            let _pool = install_test_callable_metadata(
+                &mut vm,
+                vec![test_callable_record(to_stable_callable_with_context(&bad_callable, &stable_ctx))],
+            );
+            let mut lowering = ModuleLoweringSemantics::new(mod_id.clone());
+            lowering.detached_methods.insert(
+                bad_callable.clone(),
+                DetachedMethodSpec {
+                    callable: bad_callable.clone(),
+                    source: DetachedMethodSource::ModuleFunction {
+                        module: mod_id.clone(),
+                        selector: bad_sel.clone(),
+                    },
+                },
+            );
+            let module_obj = vm.create_module_with_id(mod_id.clone(), ModuleKind::Module, "bad_self", "<test>");
+            vm.heap.module_mut(module_obj).lowering = Some(Arc::new(lowering));
+            let err = vm
+                .compile_closure(module_obj, source)
+                .expect_err("self inside module function must be rejected");
+            assert!(
+                err.to_string().contains("`self` is unavailable in module functions"),
+                "unexpected compiler error: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn module_behavior_holder_and_projection_methods_dispatch_dynamically() {
+        use crate::modules::semantic_lowering::{DetachedMethodSource, DetachedMethodSpec, ModuleLoweringSemantics};
+        use crate::value::Value;
+        use telos_common::selector::{Selector, SelectorSlot};
+        use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable_with_context;
+
+        let syn_proj = telos_modules::SyntheticProjectIdAllocator.allocate();
+        let provider_id = ModuleId::synthetic(
+            syn_proj,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("provider").expect("valid module component")]),
+        );
+        let pkg_id = ModuleId::synthetic(
+            syn_proj,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("pkg").expect("valid module component")]),
+        );
+        let client_id = ModuleId::synthetic(
+            syn_proj,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("client").expect("valid module component")]),
+        );
+
+        let provider_source = "\
+export let mut count = 10
+export fn add(_ a: Int, _ b: Int) -> Int {
+    b
+}
+fn parse(_ v: Int) -> Int {
+    v
+}
+export parse(_) as decode
+fn secret() -> Int {
+    99
+}
+";
+        let provider_ast = parse(provider_source, 0).program;
+        let provider_unlinked = InterfaceBuilder::build(provider_id.clone(), ModuleKind::Module, &provider_ast).expect("provider interface");
+
+        let provider_owner = module_behavior_declaration(provider_id.clone());
+        let add_sel = Selector::method("add", vec![SelectorSlot::Positional, SelectorSlot::Positional]).expect("add selector");
+        let parse_sel = Selector::method("parse", vec![SelectorSlot::Positional]).expect("parse selector");
+        let secret_sel = Selector::method("secret", vec![]).expect("secret selector");
+
+        let add_callable = CallableId::new(provider_owner.clone(), add_sel.clone(), DispatchSide::Instance);
+        let parse_callable = CallableId::new(provider_owner.clone(), parse_sel.clone(), DispatchSide::Instance);
+        let secret_callable = CallableId::new(provider_owner, secret_sel.clone(), DispatchSide::Instance);
+
+        let projects = Arc::new(ProjectUniverse::new());
+        let linker = ModuleLinker::new(projects.clone(), BTreeMap::from([(provider_id.clone(), provider_unlinked)]));
+        let linked = linker.link(provider_id.clone(), &BTreeMap::new()).expect("link provider");
+        let provider_linked_iface = linked.modules[&provider_id].interface.clone();
+
+        let stable_ctx = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&projects);
+
+        let mut vm = VM::new_kernel();
+        vm.pending_metadata_project_universe = Some(projects.clone());
+        let _pool = install_test_callable_metadata(
+            &mut vm,
+            vec![
+                test_callable_record(to_stable_callable_with_context(&add_callable, &stable_ctx)),
+                test_callable_record(to_stable_callable_with_context(&parse_callable, &stable_ctx)),
+                test_callable_record(to_stable_callable_with_context(&secret_callable, &stable_ctx)),
+            ],
+        );
+
+        let provider_mod = vm.create_module_with_id(provider_id.clone(), ModuleKind::Module, "provider", "<provider>");
+        let pkg_mod = vm.create_module_with_id(pkg_id.clone(), ModuleKind::Package, "pkg", "<pkg>");
+        let client_mod = vm.create_module_with_id(client_id.clone(), ModuleKind::Module, "client", "<client>");
+
+        // Verify P7: synthetic behavior_class holder invariants
+        let provider_holder = vm.heap.module(provider_mod).behavior_class();
+        let pkg_holder = vm.heap.module(pkg_mod).behavior_class();
+        assert_eq!(Value::obj(provider_mod).class(&vm), provider_holder);
+        assert_eq!(Value::obj(pkg_mod).class(&vm), pkg_holder);
+        assert_ne!(provider_holder, pkg_holder);
+        assert_eq!(vm.heap.class(provider_holder).superclass, Some(vm.universe.classes.module_class));
+        assert_eq!(vm.heap.class(pkg_holder).superclass, Some(vm.universe.classes.package_class));
+        let provider_meta = vm.heap.class(provider_holder).class;
+        assert_eq!(vm.heap.class(provider_meta).class, vm.universe.classes.metaclass_class);
+        assert_eq!(
+            vm.heap.class(provider_meta).superclass,
+            Some(vm.heap.class(vm.universe.classes.module_class).class)
+        );
+
+        let mut provider_lowering = ModuleLoweringSemantics::new(provider_id.clone());
+        for (callable, sel) in [(&add_callable, &add_sel), (&parse_callable, &parse_sel), (&secret_callable, &secret_sel)] {
+            provider_lowering.detached_methods.insert(
+                callable.clone(),
+                DetachedMethodSpec {
+                    callable: callable.clone(),
+                    source: DetachedMethodSource::ModuleFunction {
+                        module: provider_id.clone(),
+                        selector: sel.clone(),
+                    },
+                },
+            );
+        }
+        vm.heap.module_mut(provider_mod).lowering = Some(Arc::new(provider_lowering));
+        vm.materialize_legacy_getter_projection_from_routes(&provider_id, &provider_linked_iface)
+            .expect("materialize binding routes");
+        let provider_closure = vm.compile_closure(provider_mod, provider_source).expect("compile provider");
+        vm.materialize_module_function_routes_for_module(&provider_id, &provider_linked_iface)
+            .expect("materialize function routes");
+        vm.run_in_module(provider_mod, provider_closure).expect("run provider");
+
+        // Verify P13 GC survival: force a full mark-sweep before dynamic sends!
+        vm.force_gc();
+
+        // Verify P8: dynamic dispatch on module receiver from an external client module
+        let m_sym = vm.interner.intern("m");
+        vm.define_global(client_mod, m_sym, Value::obj(provider_mod)).expect("define m");
+        let client_source = "\
+let initialCount = m.count
+m.count = 42
+let updatedCount = m.count
+let dynamicSum = m.add(3, 8)
+let aliasedDecode = m.decode(77)
+";
+        let client_closure = vm.compile_closure(client_mod, client_source).expect("compile client");
+        vm.run_in_module(client_mod, client_closure).expect("run client dynamic sends");
+
+        let read_client = |vm: &VM, name: &str| -> Value {
+            let sym = vm.interner.find(name).expect("global symbol");
+            let slot = vm.heap.module(client_mod).slot_of(sym).expect("global slot");
+            vm.heap.module(client_mod).globals[slot]
+        };
+        assert_eq!(read_client(&vm, "initialCount").as_int(), Some(10));
+        assert_eq!(read_client(&vm, "updatedCount").as_int(), Some(42));
+        assert_eq!(read_client(&vm, "dynamicSum").as_int(), Some(8));
+        assert_eq!(read_client(&vm, "aliasedDecode").as_int(), Some(77));
+
+        // Verify unexported `secret()` is denied externally via `member.module_access`
+        let client_authority = (None, vm.access_origin_for_module(client_mod));
+        let secret_sym = vm.interner.intern("secret()");
+        let secret_method = Value::obj(provider_mod).lookup_method(&vm, secret_sym).expect("secret() installed on holder");
+        let err = vm
+            .authorize_method_access_as(secret_method, client_authority.0, client_authority.1)
+            .expect_err("external dynamic send to unexported module function must fail");
+        assert!(
+            err.to_string().contains("member.module_access"),
+            "expected member.module_access denial, got: {err}"
+        );
+        let provider_authority = (None, vm.access_origin_for_module(provider_mod));
+        vm.authorize_method_access_as(secret_method, provider_authority.0, provider_authority.1)
+            .expect("same-module dynamic send to internal module function must be allowed");
+    }
+
+    #[test]
+    fn static_constant_compound_descriptors_materialize_lazily_on_first_read_and_cache() {
+        use crate::modules::semantic_lowering::{ModuleLoweringSemantics, StaticConstantLoweringSpec};
+        use crate::value::Value;
+        use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
+        use telos_semantic::static_constant::StaticConstantId;
+        use telos_semantic::static_value::StaticInt;
+
+        let syn_proj = telos_modules::SyntheticProjectIdAllocator.allocate();
+        let provider_id = ModuleId::synthetic(
+            syn_proj,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("provider").expect("valid module component")]),
+        );
+        let client_id = ModuleId::synthetic(
+            syn_proj,
+            ModulePath::from_components(vec![ModuleComponent::from_identifier("client").expect("valid module component")]),
+        );
+
+        let provider_source = "\
+export const SEQ = [10, 20]
+fn readLocalSeq() -> Object {
+    SEQ
+}
+export readLocalSeq()
+";
+        let provider_ast = parse(provider_source, 0).program;
+        let provider_unlinked = InterfaceBuilder::build(provider_id.clone(), ModuleKind::Module, &provider_ast).expect("provider interface");
+
+        let client_source = "\
+from provider import SEQ
+fn readImportedSeq() -> Object {
+    SEQ
+}
+";
+        let client_ast = parse(client_source, 0).program;
+        let client_unlinked = InterfaceBuilder::build(client_id.clone(), ModuleKind::Module, &client_ast).expect("client interface");
+
+        let projects = Arc::new(ProjectUniverse::new());
+        let linker = ModuleLinker::new(
+            projects.clone(),
+            BTreeMap::from([
+                (provider_id.clone(), provider_unlinked),
+                (client_id.clone(), client_unlinked),
+            ]),
+        );
+        let linked = linker
+            .link(
+                client_id.clone(),
+                &BTreeMap::from([((client_id.clone(), "provider".to_owned()), provider_id.clone())]),
+            )
+            .expect("link provider and client");
+        let executable = ExecutableLinkedProgram::from_conservative_link(linked).expect("executable link");
+        let provider_exec = executable.modules[&provider_id].clone();
+        let client_exec = executable.modules[&client_id].clone();
+
+        let mut vm = VM::new_kernel();
+        vm.pending_metadata_project_universe = Some(projects);
+        let provider_mod = vm.create_module_with_id(provider_id.clone(), ModuleKind::Module, "provider", "<provider>");
+        let client_mod = vm.create_module_with_id(client_id.clone(), ModuleKind::Module, "client", "<client>");
+
+        let seq_spec = StaticConstantLoweringSpec {
+            id: StaticConstantId::new(provider_id.clone(), "SEQ"),
+            descriptor: MaterializationDescriptor::Sequence {
+                kind: SequenceMaterializationKind::Vector,
+                elements: Arc::from([
+                    MaterializationDescriptor::Int(StaticInt::Small(10)),
+                    MaterializationDescriptor::Int(StaticInt::Small(20)),
+                ]),
+            },
+            runtime_descriptor: None,
+        };
+        let mut provider_lowering = ModuleLoweringSemantics::new(provider_id.clone());
+        provider_lowering.static_constants.insert("SEQ".to_owned(), seq_spec);
+        vm.heap.module_mut(provider_mod).lowering = Some(Arc::new(provider_lowering));
+
+        // Link and compile both provider and client without executing a read of `SEQ` yet
+        vm.materialize_linked_authority_for_module(&provider_id, &provider_exec.linked_reads, &provider_exec.interface)
+            .expect("materialize provider linked authority");
+        vm.materialize_linked_authority_for_module(&client_id, &client_exec.linked_reads, &client_exec.interface)
+            .expect("materialize client linked authority");
+        let _provider_closure = vm
+            .compile_closure(provider_mod, "let f = || SEQ\n")
+            .expect("compile owner-local closure referencing SEQ without eager materialization");
+
+        // Verify P9 laziness: neither linking nor compiling `SEQ` materialized the vector on the heap!
+        let seq_sym = vm.interner.intern("SEQ");
+        assert!(
+            !vm.heap.module(provider_mod).static_constants.contains_key(&seq_sym),
+            "static constant SEQ must remain unmaterialized after linking and compilation"
+        );
+
+        // First read via dynamic projection method `m.SEQ` materializes and caches the vector
+        let m_sym = vm.interner.intern("m");
+        vm.define_global(client_mod, m_sym, Value::obj(provider_mod)).expect("define m");
+        let read_closure = vm
+            .compile_closure(client_mod, "let first = m.SEQ\nlet second = m.SEQ\n")
+            .expect("compile dynamic reads");
+        vm.run_in_module(client_mod, read_closure).expect("run dynamic reads");
+
+        assert!(
+            vm.heap.module(provider_mod).static_constants.contains_key(&seq_sym),
+            "static constant SEQ must be cached after first read"
+        );
+        let read_client = |vm: &VM, name: &str| -> Value {
+            let sym = vm.interner.find(name).expect("global symbol");
+            let slot = vm.heap.module(client_mod).slot_of(sym).expect("global slot");
+            vm.heap.module(client_mod).globals[slot]
+        };
+        let first = read_client(&vm, "first");
+        let second = read_client(&vm, "second");
+        assert_eq!(first, second, "repeated reads must reuse the cached materialized object");
     }
 }

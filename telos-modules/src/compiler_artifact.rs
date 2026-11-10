@@ -2634,11 +2634,18 @@ fn load_module_world_inner_with_prefix(
                 let sel = Selector::getter(value.exported_name).map_err(|_| invalid("invalid getter selector"))?;
                 let target = match value.target {
                     UnlinkedTargetRead::Local { name } => {
-                        let decl = declarations.get(name).ok_or_else(|| invalid("local export references absent declaration"))?;
-                        UnlinkedModuleRouteTarget::LocalBinding {
-                            name: allocations.boxed_str(name).map_err(allocation_error)?,
-                            semantics: decl.semantics,
-                            access: ModuleBindingAccess::Get,
+                        if let Some(decl) = declarations.get(name) {
+                            UnlinkedModuleRouteTarget::LocalBinding {
+                                name: allocations.boxed_str(name).map_err(allocation_error)?,
+                                semantics: decl.semantics,
+                                access: ModuleBindingAccess::Get,
+                            }
+                        } else {
+                            let local_sel = Selector::getter(name).map_err(|_| invalid("invalid imported local getter"))?;
+                            UnlinkedModuleRouteTarget::ImportedLocal {
+                                local: allocations.boxed_str(name).map_err(allocation_error)?,
+                                local_selector: local_sel,
+                            }
                         }
                     }
                     UnlinkedTargetRead::ReExport { path, remote } => {

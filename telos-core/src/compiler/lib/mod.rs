@@ -252,7 +252,7 @@ impl<'vm> Compiler<'vm> {
         Compiler {
             vm,
             module,
-            functions: vec![FunctionState::new(false, false, false, None)],
+            functions: vec![FunctionState::new(state::ActivationReceiverMode::ModuleInit, false, false, false, None)],
             global_bindings: std::collections::HashMap::new(),
             known_globals: std::collections::HashSet::new(),
             import_bindings: std::collections::HashMap::new(),
@@ -510,6 +510,30 @@ impl<'vm> Compiler<'vm> {
         is_constructor: bool,
         constructor_name: Option<String>,
     ) -> Result<ObjRef, CompilerError> {
+        let receiver_mode = if is_method {
+            state::ActivationReceiverMode::MethodSelf
+        } else {
+            state::ActivationReceiverMode::Block
+        };
+        self.compile_block_with_receiver_mode(
+            statements,
+            name_sym,
+            params,
+            receiver_mode,
+            is_constructor,
+            constructor_name,
+        )
+    }
+
+    pub(crate) fn compile_block_with_receiver_mode(
+        &mut self,
+        statements: Vec<Statement>,
+        name_sym: Symbol,
+        params: ClosureParameters,
+        receiver_mode: state::ActivationReceiverMode,
+        is_constructor: bool,
+        constructor_name: Option<String>,
+    ) -> Result<ObjRef, CompilerError> {
         // Intern parameter and receiver names before pushing the function state.
         let mut param_names = params.fixed.iter().map(|param| param.name.clone()).collect::<Vec<_>>();
         if let Some(rest) = &params.positional_rest {
@@ -520,11 +544,24 @@ impl<'vm> Compiler<'vm> {
             param_symbols.push(self.vm.interner.intern(param_name));
         }
         let self_sym = self.vm.interner.intern("self");
+        let module_recv_sym = self.vm.interner.intern("<module-receiver>");
         let dummy_sym = self.vm.interner.intern("<block-receiver>");
 
         // Push a fresh function-compilation state for this body.
-        let has_self = is_method || self.functions.last().is_some_and(|function| function.has_self);
-        let mut func_state = FunctionState::new(is_constructor, !is_method, has_self, constructor_name);
+        let enclosing_has_source_self = self.functions.last().is_some_and(|function| function.has_source_self);
+        let has_source_self = match receiver_mode {
+            state::ActivationReceiverMode::MethodSelf => true,
+            state::ActivationReceiverMode::HiddenModule | state::ActivationReceiverMode::ModuleInit => false,
+            state::ActivationReceiverMode::Block => enclosing_has_source_self,
+        };
+        let captures_source_self = matches!(receiver_mode, state::ActivationReceiverMode::Block) && enclosing_has_source_self;
+        let mut func_state = FunctionState::new(
+            receiver_mode,
+            is_constructor,
+            has_source_self,
+            captures_source_self,
+            constructor_name,
+        );
 
         // Pre-compute product optimization plan for this body
         let planner = product_opt::ProductPlanner::new(self.lowering(), self.product_optimization_mode);
@@ -533,20 +570,29 @@ impl<'vm> Compiler<'vm> {
         self.functions.push(func_state);
         self.begin_scope();
 
-        if is_method {
-            // Slot 0 holds the receiver `self`. Never reachable through
-            // `Expr::Var`/`Expr::Assignment` (`self` is `Expr::SelfVar`, a
-            // distinct AST node — see `ast.rs`), so `is_mutable` is purely
-            // documentary here; the constructor's own `SetLocal(0)` below
-            // writes this slot directly, bypassing the immutability check
-            // entirely (L-6).
-            self.add_local(self_sym, false)
-                .expect("receiver slot is the first local in a fresh function state");
-        } else {
-            // Slot 0 holds the block object itself (blocks reach `self` via an
-            // upvalue, functions.md §2), so we reserve it with a dummy local.
-            self.add_local(dummy_sym, false)
-                .expect("block-receiver slot is the first local in a fresh function state");
+        match receiver_mode {
+            state::ActivationReceiverMode::MethodSelf => {
+                // Slot 0 holds the receiver `self`. Never reachable through
+                // `Expr::Var`/`Expr::Assignment` (`self` is `Expr::SelfVar`, a
+                // distinct AST node — see `ast.rs`), so `is_mutable` is purely
+                // documentary here; the constructor's own `SetLocal(0)` below
+                // writes this slot directly, bypassing the immutability check
+                // entirely (L-6).
+                self.add_local(self_sym, false)
+                    .expect("receiver slot is the first local in a fresh function state");
+            }
+            state::ActivationReceiverMode::HiddenModule => {
+                // Slot 0 holds the canonical `ModuleObject` receiver (`module`),
+                // not a source `self` binding (TDR-0107).
+                self.add_local(module_recv_sym, false)
+                    .expect("module-receiver slot is the first local in a fresh function state");
+            }
+            state::ActivationReceiverMode::Block | state::ActivationReceiverMode::ModuleInit => {
+                // Slot 0 holds the block object itself (blocks reach `self` via an
+                // upvalue, functions.md §2), so we reserve it with a dummy local.
+                self.add_local(dummy_sym, false)
+                    .expect("block-receiver slot is the first local in a fresh function state");
+            }
         }
 
         for param_sym in param_symbols {
@@ -627,7 +673,7 @@ impl<'vm> Compiler<'vm> {
     pub(crate) fn compile_generated_field_accessor(&mut self, name_sym: Symbol, slot: u16, setter: bool, range: SourceRange) -> Result<ObjRef, CompilerError> {
         let self_sym = self.vm.interner.intern("self");
         let value_sym = self.vm.interner.intern("_value");
-        let func_state = FunctionState::new(false, false, true, None);
+        let func_state = FunctionState::new(state::ActivationReceiverMode::MethodSelf, false, true, false, None);
 
         self.functions.push(func_state);
         self.begin_scope();

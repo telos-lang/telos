@@ -63,7 +63,7 @@ fn generated_constructor_marks_only_allocator_as_compiler_internal() {
         let selector = vm.heap.method(method_ref).selector();
         let body = match &vm.heap.method(method_ref).kind {
             MethodKind::Closure(body) => *body,
-            MethodKind::Primitive(_) => continue,
+            MethodKind::Primitive(_) | MethodKind::ModuleProjection(_) => continue,
         };
         match vm.resolve_symbol(selector) {
             "new()" => factory_code = Some(vm.heap.closure(body).callable.chunk.code.clone()),

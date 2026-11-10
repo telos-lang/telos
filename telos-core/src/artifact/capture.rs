@@ -370,7 +370,7 @@ impl ExecutableImageCapture {
             let closure = match vm.heap.get(method) {
                 Object::Method(method) => match method.kind {
                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                    crate::method::MethodKind::Primitive(_) => None,
+                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) => None,
                 },
                 _ => None,
             };
@@ -984,8 +984,15 @@ impl ExecutableImageCapture {
                 };
                 MethodBodyV1::Native { anchor }
             }
+            MethodKind::ModuleProjection(_) => {
+                return Err(self.unsupported(module, owner, index, "module projection method"));
+            }
         };
-        let holder = method.holder.map(|class| self.class_reference(vm, class)).transpose()?;
+        let holder = method
+            .holder
+            .filter(|&class| !vm.module_registry.iter().any(|(_, r)| vm.heap.module(r.object).behavior_class == Some(class)))
+            .map(|class| self.class_reference(vm, class))
+            .transpose()?;
         let access_owner = method.access_owner.map(|class| self.class_reference(vm, class)).transpose()?;
         let origin = MethodOriginV1 {
             module: method

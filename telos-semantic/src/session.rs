@@ -990,11 +990,30 @@ fn imported_module_binding_facts(
             .bindings
             .values()
             .filter_map(|import_binding| {
-                let telos_modules::linker::SymbolicImportTarget::Binding { ref symbol, .. } = import_binding.target else {
+                let telos_modules::linker::SymbolicImportTarget::Binding {
+                    ref symbol,
+                    access: telos_modules::interface::ModuleBindingAccess::Get,
+                    ..
+                } = import_binding.target
+                else {
                     return None;
                 };
-                let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
-                Some((import_binding.local_name.to_string(), fact))
+                let mut fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
+                let local_name = import_binding.local_name.to_string();
+                let setter_imported = Selector::setter(&local_name)
+                    .ok()
+                    .and_then(|setter| sem_mod.imports.capability(&local_name, &setter))
+                    .is_some_and(|cap| {
+                        matches!(
+                            cap.target,
+                            telos_modules::linker::SymbolicImportTarget::Binding {
+                                access: telos_modules::interface::ModuleBindingAccess::Set,
+                                ..
+                            }
+                        )
+                    });
+                fact.state.mutable = fact.state.mutable && setter_imported;
+                Some((local_name, fact))
             })
             .collect();
     }
@@ -1009,7 +1028,8 @@ fn imported_module_binding_facts(
             let telos_modules::linker::LinkedReadSpec::Binding(symbol) = linked_module.linked_reads.get(import_id.0 as usize)? else {
                 return None;
             };
-            let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
+            let mut fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
+            fact.state.mutable = fact.state.mutable && linked_module.bindings.import_writes.contains_key(&**local_name);
             Some((local_name.to_string(), fact))
         })
         .collect()
@@ -5395,7 +5415,14 @@ impl SemanticWorkspaceSession {
                 if !shard.module_functions.by_selector(&callable.selector).is_some_and(|declaration| declaration.callable() == Some(&callable)) {
                     continue;
                 }
-                if let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_module_function(&mut context, function) {
+                if let Some(mut signature) = crate::checker::declaration_signature::semantic_signature_for_module_function(&mut context, function) {
+                    if let Some(base_sig) = self.base_callable_signatures.get(&callable) {
+                        signature.native_id = base_sig.native_id;
+                        signature.effects = base_sig.effects;
+                        signature.raises = base_sig.raises;
+                        signature.flow = base_sig.flow;
+                        signature.lifecycle = base_sig.lifecycle;
+                    }
                     callable_signatures.insert(signature);
                 }
             }
@@ -9155,7 +9182,7 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, &callable_signatures, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             }) {
                 crate::checker::CallableAnalysisStatus::Partial
@@ -9165,21 +9192,6 @@ impl SemanticWorkspaceSession {
             let analysis = ctx.finalize(callable_id.clone(), body_range, status);
             callable_analyses.insert(callable_id, Arc::new(analysis));
         }
-
-        // Module value exports are linker-owned public-name projections. Their
-        // value facts live in the canonical source binding index and must be
-        // available to ordinary top-level checking just like local bindings.
-        let module_value_exports = input
-            .linked
-            .modules
-            .iter()
-            .flat_map(|(module, linked_module)| {
-                linked_module.interface.getter_routes().filter_map(move |(name, route)| match &route.target {
-                    LinkedModuleRouteTarget::Binding { symbol, .. } => Some(((module.clone(), name.to_string()), symbol.clone())),
-                    LinkedModuleRouteTarget::Module(_) | LinkedModuleRouteTarget::Function { .. } => None,
-                })
-            })
-            .collect::<BTreeMap<_, _>>();
 
         // The first ordinary pass establishes local module binding facts. Seed
         // a second pass from those canonical facts so imported values retain
@@ -9243,7 +9255,7 @@ impl SemanticWorkspaceSession {
             );
             ctx.set_caller_package(semantic_topology.owning_package(module_id));
             ctx.set_access_topology(semantic_topology.as_ref());
-            ctx.attach_module_value_exports(&module_static_bindings, &module_value_exports);
+            ctx.attach_module_value_bindings(&module_static_bindings);
             ctx.attach_field_signatures(&field_signatures);
             ctx.attach_field_lifecycle(&field_lifecycle);
             ctx.attach_callable_signatures(&callable_signatures);
@@ -9281,7 +9293,7 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, &callable_signatures, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             }) {
                 crate::checker::CallableAnalysisStatus::Partial
@@ -9341,7 +9353,6 @@ impl SemanticWorkspaceSession {
             conformance_semantics: Some(&module_body_conformance_semantics),
             module_values: Some(crate::module_bindings::ModuleValueEnvironment {
                 bindings: &module_static_bindings,
-                exports: &module_value_exports,
             }),
             semantic_linked: input.semantic_linked.as_deref(),
         };
@@ -10783,7 +10794,7 @@ impl SemanticWorkspaceSession {
             );
             ctx.set_caller_package(semantic_topology.owning_package(module_id));
             ctx.set_access_topology(semantic_topology.as_ref());
-            ctx.attach_module_value_exports(&module_static_bindings, &module_value_exports);
+            ctx.attach_module_value_bindings(&module_static_bindings);
             ctx.attach_field_signatures(&field_signatures);
             ctx.attach_field_lifecycle(&field_lifecycle);
             ctx.attach_callable_signatures(&callable_signatures);
@@ -10821,7 +10832,7 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, &callable_signatures, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             }) {
                 crate::checker::CallableAnalysisStatus::Partial
@@ -10880,7 +10891,6 @@ impl SemanticWorkspaceSession {
             conformance_semantics: Some(&conformance_semantics),
             module_values: Some(crate::module_bindings::ModuleValueEnvironment {
                 bindings: &module_static_bindings,
-                exports: &module_value_exports,
             }),
             semantic_linked: input.semantic_linked.as_deref(),
         };
@@ -11036,7 +11046,7 @@ impl SemanticWorkspaceSession {
             };
         }
         if self.semantic_structure_shards.iter().any(|(module, shard)| {
-            module_function_products_pending(module, &shard.source.program.statements, |callable| {
+            module_function_products_pending(module, &shard.source.program.statements, &snapshot_obj.callable_signatures, |callable| {
                 snapshot_obj
                     .callable_analyses
                     .get(callable)
@@ -14180,7 +14190,7 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
             let mut bindings = BTreeMap::new();
             let mut parameters = BTreeMap::new();
             let mut targets = BTreeMap::new();
-            let mut module_partial = module_function_products_pending(module, &source.program.statements, |callable| {
+            let mut module_partial = module_function_products_pending(module, &source.program.statements, callable_signatures, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             });
 
@@ -14666,24 +14676,49 @@ fn advisory_target_resolution(site: &SourceSiteId, target: &SemanticTargetId) ->
 }
 
 /// Returns whether the module still lacks a required module-function product.
-/// Declaration-only functions remain pending until their native or intrinsic
-/// runtime authority is represented by the canonical pipeline.
+/// Completeness is implementation-kind aware:
+/// - `Telos`: complete iff an executable body exists and its body analysis is complete.
+/// - `Native`: complete iff an executable body analysis is complete or an exact
+///   native implementation (`native_id`) is registered on its canonical signature.
+/// - `Intrinsic`: complete iff an executable body analysis is complete; declaration-only
+///   module intrinsics (such as `unsupported()`) remain pending without registered
+///   executable authority.
+/// - `Foreign`: always pending until a foreign module-function route exists.
 fn module_function_products_pending(
     module: &ModuleId,
     statements: &[Statement],
-    is_complete: impl Fn(&CallableId) -> bool,
+    callable_signatures: &crate::signature::CallableSignatureTable,
+    is_body_complete: impl Fn(&CallableId) -> bool,
 ) -> bool {
     statements.iter().any(|statement| {
         let Statement::Function(function) = statement else {
             return false;
         };
-        if !function.behavior.body().is_executable() {
-            return true;
-        }
         let Some(callable) = crate::module_functions::callable_id_for_function(module.clone(), function) else {
             return false;
         };
-        !is_complete(&callable)
+        match function.behavior.implementation() {
+            telos_common::modifier::ImplementationKind::Telos => {
+                !function.behavior.body().is_executable() || !is_body_complete(&callable)
+            }
+            telos_common::modifier::ImplementationKind::Native => {
+                if function.behavior.body().is_executable() {
+                    !is_body_complete(&callable)
+                } else {
+                    !callable_signatures
+                        .get(&callable)
+                        .is_some_and(|sig| sig.native_id.is_some())
+                }
+            }
+            telos_common::modifier::ImplementationKind::Intrinsic => {
+                if function.behavior.body().is_executable() {
+                    !is_body_complete(&callable)
+                } else {
+                    true
+                }
+            }
+            telos_common::modifier::ImplementationKind::Foreign => true,
+        }
     })
 }
 
@@ -16100,6 +16135,75 @@ mod tests {
             _ => panic!("expected second impl"),
         };
         assert_eq!(selected_range, expected_range, "selector scanning must not choose the first impl body");
+    }
+
+    #[test]
+    fn module_function_completeness_is_implementation_kind_aware() {
+        use crate::session::module_function_products_pending;
+        use telos_ast::ast::Statement;
+        use telos_native_surface::NativeSurfaceId;
+
+        let module = ModuleId::universe_root();
+        let owner = crate::identity::module_behavior_declaration(module.clone());
+        let parse_stmts = |source: &str| -> Vec<Statement> {
+            let parsed = telos_ast::parse(source, 0);
+            assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+            parsed.program.statements
+        };
+        let make_sig = |callable: CallableId, implementation: telos_common::modifier::ImplementationKind, native_id: Option<NativeSurfaceId>| {
+            CallableSemanticSignature {
+                static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+                callable,
+                owner: owner.clone(),
+                side: DispatchSide::Instance,
+                selector: Selector::method("f", []).unwrap(),
+                generics: None,
+                parameters: Box::new([]),
+                declared_return: DeclaredTypeFact::known(TypeTerm::Canonical(TypeId(0)), DeclaredTypeBasis::SourceAnnotation),
+                return_validation: ReturnContractValidation::NotApplicable,
+                inferred_return: None,
+                source: None,
+                implementation,
+                native_id,
+                effects: telos_native_meta::EffectSpec::Unknown,
+                raises: telos_native_meta::RaisesSpec::Unknown,
+                flow: telos_native_meta::ReturnFlowSpec::Value,
+                lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+                is_final: false,
+                is_intrinsic: implementation == telos_common::modifier::ImplementationKind::Intrinsic,
+            }
+        };
+
+        let empty_sigs = crate::signature::CallableSignatureTable::new();
+        // 1. Bodyful Telos fn is complete when body analysis is complete, pending otherwise
+        let telos_bodyful = parse_stmts("fn f() -> Int { 1 }\n");
+        assert!(!module_function_products_pending(&module, &telos_bodyful, &empty_sigs, |_| true));
+        assert!(module_function_products_pending(&module, &telos_bodyful, &empty_sigs, |_| false));
+
+        // 2. Bodyless Telos fn (even when recovered from syntax error) is always pending
+        let telos_bodyless = telos_ast::parse("fn f() -> Int\n", 0).program.statements;
+        assert!(module_function_products_pending(&module, &telos_bodyless, &empty_sigs, |_| true));
+
+        // 3. Bodyless native fn is pending when unregistered, complete when native_id is registered
+        let native_bodyless = parse_stmts("native fn f() -> Int\n");
+        let f_callable = CallableId::new(owner.clone(), Selector::method("f", []).unwrap(), DispatchSide::Instance);
+        assert!(module_function_products_pending(&module, &native_bodyless, &empty_sigs, |_| false));
+        let mut registered_sigs = crate::signature::CallableSignatureTable::new();
+        let sample_native_id = telos_native_surface::NATIVE_SURFACES.first().expect("native surface exists").id();
+        registered_sigs.insert(make_sig(
+            f_callable,
+            telos_common::modifier::ImplementationKind::Native,
+            Some(sample_native_id),
+        ));
+        assert!(!module_function_products_pending(&module, &native_bodyless, &registered_sigs, |_| false));
+
+        // 4. Declaration-only intrinsic (`export intrinsic unsupported() -> Never`) remains pending
+        let unsupported_stmts = parse_stmts("export intrinsic unsupported() -> Never\n");
+        assert!(module_function_products_pending(&module, &unsupported_stmts, &empty_sigs, |_| true));
+
+        // 5. Foreign module fn remains pending
+        let foreign_stmts = parse_stmts("foreign fn f() -> Int\n");
+        assert!(module_function_products_pending(&module, &foreign_stmts, &empty_sigs, |_| true));
     }
 }
 

@@ -106,6 +106,16 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             match method.kind {
                 MethodKind::Closure(closure) => push(closure),
                 MethodKind::Primitive(_) => {}
+                MethodKind::ModuleProjection(projection) => match projection {
+                    crate::method::ModuleProjection::BindingGet(binding)
+                    | crate::method::ModuleProjection::BindingSet(binding) => push(binding.module),
+                    crate::method::ModuleProjection::StaticConstantGet(reference) => push(reference.module),
+                    crate::method::ModuleProjection::ModuleGet(module) => push(module),
+                    crate::method::ModuleProjection::ForwardMethod { target_method, receiver } => {
+                        push(target_method);
+                        push(receiver);
+                    }
+                },
             }
             if let Some(holder) = method.holder {
                 push(holder);
@@ -125,6 +135,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             }
         }
         Object::Module(module) => {
+            if let Some(behavior_class) = module.behavior_class {
+                push(behavior_class);
+            }
             if let Some(closure) = module.closure {
                 push(closure);
             }

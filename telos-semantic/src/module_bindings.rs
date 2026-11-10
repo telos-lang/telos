@@ -23,7 +23,6 @@ use std::sync::Arc;
 #[derive(Clone, Copy)]
 pub struct ModuleValueEnvironment<'a> {
     pub bindings: &'a crate::parent_map::ParentMap<ModuleId, Arc<ModuleStaticBindingIndex>>,
-    pub exports: &'a BTreeMap<(ModuleId, String), SymbolId>,
 }
 
 /// Type-free source identity for a module-owned binding before checked

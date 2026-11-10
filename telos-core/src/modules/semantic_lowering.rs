@@ -45,6 +45,7 @@ pub enum LoweringSiteKind {
     IfLetPattern,
     WhileLetPattern,
     ForLanePattern,
+    ResolvedInvoke,
 }
 
 /// Compiler-facing lowering attachment key.
@@ -758,6 +759,15 @@ pub struct DetachedMethodSpec {
     pub source: DetachedMethodSource,
 }
 
+/// Exact resolved invocation lowering specification for module functions and
+/// other statically selected behavioral callables.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ResolvedInvocationSpec {
+    pub target: ExecutableInvocationTarget,
+    pub arity: u8,
+    pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
+}
+
 /// Materialization specification for one evaluated compile-time static constant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StaticConstantLoweringSpec {
@@ -828,6 +838,7 @@ pub struct ModuleLoweringSemantics {
     /// no lowering facts, so the compiler must not lower them.
     pub unreachable_statements: BTreeSet<SourceRange>,
     pub detached_methods: BTreeMap<CallableId, DetachedMethodSpec>,
+    pub resolved_invocations: BTreeMap<LoweringSite, ResolvedInvocationSpec>,
 }
 
 /// Certified lowering of one `is` / `is not` expression
@@ -953,6 +964,7 @@ impl ModuleLoweringSemantics {
             type_tests: BTreeMap::new(),
             unreachable_statements: BTreeSet::new(),
             detached_methods: BTreeMap::new(),
+            resolved_invocations: BTreeMap::new(),
         }
     }
 }
@@ -1628,6 +1640,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut type_tests = BTreeMap::new();
     let mut unreachable_statements = BTreeSet::new();
     let mut detached_methods = BTreeMap::new();
+    let mut resolved_invocations = BTreeMap::new();
 
     for definition in snapshot
         .callable_definitions
@@ -2062,7 +2075,7 @@ pub(crate) fn project_module_lowering_with_source(
             pattern_sites.insert(site, spec);
         }
 
-        // 4. Project Conditional Inherent Invocations
+        // 4. Project Conditional Inherent Invocations & Resolved Module Function Invocations
         for expression in analysis.expressions.values() {
             if let Some(selection) = &expression.conditional_dispatch {
                 let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ConditionalInvoke);
@@ -2078,6 +2091,33 @@ pub(crate) fn project_module_lowering_with_source(
                             .or_else(|| runtime_call_environment_recipes.get(&CallEnvironmentSite::for_expression(expression)).cloned()),
                     },
                 );
+            }
+            if let Some(callable) = expression.callable.as_ref()
+                && telos_semantic::artifact::projection::is_module_behavior_callable(callable)
+                && expression.status.is_ready()
+            {
+                let arity = u8::try_from(callable.selector.slots.len())
+                    .map_err(|_| ProjectionError::ArityOverflow(callable.selector.slots.len()))?;
+                let spec = ResolvedInvocationSpec {
+                    target: ExecutableInvocationTarget::Behavioral {
+                        lookup_owner: callable.declaration_owner().clone(),
+                        callable: callable.clone(),
+                        operation: behavioral_operation(callable),
+                        rest_mode: executable_rest_mode(snapshot, callable),
+                    },
+                    arity,
+                    call_environment_recipe: runtime_call_environment_recipes
+                        .get(&CallEnvironmentSite::for_expression(expression))
+                        .cloned(),
+                };
+                let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::ResolvedInvoke);
+                if let Some(previous) = resolved_invocations.get(&site) {
+                    if previous != &spec {
+                        return Err(ProjectionError::AmbiguousLoweringSiteAttachment(site));
+                    }
+                    continue;
+                }
+                resolved_invocations.insert(site, spec);
             }
         }
 
@@ -2165,6 +2205,7 @@ pub(crate) fn project_module_lowering_with_source(
         type_tests,
         unreachable_statements,
         detached_methods,
+        resolved_invocations,
     })
 }
 
@@ -5082,7 +5123,7 @@ fn project_realization_prerequisite_recipe(
     })))
 }
 
-fn behavioral_operation(callable: &CallableId) -> FamilyOperationShape {
+pub(crate) fn behavioral_operation(callable: &CallableId) -> FamilyOperationShape {
     FamilyOperationShape::new(callable.selector.kind, callable.selector.slots.clone())
 }
 
@@ -6082,5 +6123,143 @@ mod tests {
 
         let result = super::project_data_constructor_target(&snapshot, &projects, &constructor, callable_type, Some(mapping), &BTreeMap::new());
         assert!(matches!(result, Err(ProjectionError::ArityOverflow(256))));
+    }
+
+    #[test]
+    fn module_function_selection_projects_resolved_invocation_and_generic_call_recipe() {
+        use std::sync::Arc;
+        use telos_common::range::SourceRange;
+        use telos_common::selector::{Selector, SelectorSlot};
+        use telos_modules::{ModuleId, ProjectUniverse, SourceId};
+        use telos_semantic::checker::analysis::{
+            BodyExitFacts, CallableAnalysis, CallableAnalysisStatus, CallableAnalysisTable, ExpressionAnalysis, ExpressionAnalysisIndex,
+        };
+        use telos_semantic::identity::{BodyId, CallableId, DispatchSide, ExpressionId, LocalExpressionId, module_behavior_declaration};
+        use telos_semantic::metadata::stable_identity::to_stable_callable;
+        use telos_semantic::snapshot::SemanticSnapshot;
+        use telos_semantic::types::evidence::{EvidenceOrigin, TypeKnowledge};
+
+        let mut store = TypeStore::new();
+        let int_ty = store.unit();
+        let module = ModuleId::universe_root();
+        let owner = module_behavior_declaration(module.clone());
+        let identity_callable = CallableId::new(
+            owner.clone(),
+            Selector::method("identity", vec![SelectorSlot::Positional]).expect("method selector"),
+            DispatchSide::Instance,
+        );
+        let init_callable = CallableId::new(
+            owner.clone(),
+            Selector::getter("<module-init>").expect("init selector"),
+            DispatchSide::Instance,
+        );
+        let call_range = SourceRange { start: 10, end: 21 };
+
+        let expr_id = ExpressionId::new(BodyId(0), LocalExpressionId(1));
+        let mut expr_analysis = ExpressionAnalysis::ready(
+            expr_id,
+            call_range,
+            TypeKnowledge::established(int_ty, EvidenceOrigin::GenericInference),
+        );
+        expr_analysis.callable = Some(identity_callable.clone());
+        let mut expressions = ExpressionAnalysisIndex::default();
+        expressions.insert_source(expr_id, expr_analysis).expect("insert expression");
+
+        let analysis = Arc::new(CallableAnalysis {
+            callable: init_callable.clone(),
+            body_range: call_range,
+            body_source_owner: None,
+            expressions,
+            bindings: Default::default(),
+            binding_origins: Default::default(),
+            for_iteration_lanes: Default::default(),
+            positional_expansions: Default::default(),
+            known_invalid_positional_expansions: Default::default(),
+            sequence_literals: Default::default(),
+            type_tests: Default::default(),
+            existential_coercions: Default::default(),
+            unreachable_statements: Default::default(),
+            proof_predicates: Default::default(),
+            associated_resolutions: Default::default(),
+            callable_reference_resolutions: Default::default(),
+            family_applications: Default::default(),
+            match_resolutions: Default::default(),
+            pattern_site_resolutions: Default::default(),
+            local_proof_graph: Default::default(),
+            flow_graph: Default::default(),
+            entry_flow: Default::default(),
+            exits: BodyExitFacts::default(),
+            return_validation: telos_semantic::signature::ReturnContractValidation::Unchecked,
+            diagnostics: Arc::new([]),
+            internal_incidents: Arc::new([]),
+            explanations: Default::default(),
+            return_explanation: None,
+            dependencies: Arc::new([]),
+            semantic_dependencies: Arc::new([]),
+            constructor_super_initializer: None,
+            dependency_fingerprint: telos_semantic::db::ProductFingerprint::new(0),
+            status: CallableAnalysisStatus::Complete,
+            observed_import_phases: Default::default(),
+        });
+        let mut callable_analyses = CallableAnalysisTable::default();
+        callable_analyses.insert_source(init_callable, analysis).expect("insert callable analysis");
+
+        let mut snapshot = SemanticSnapshot::new(
+            telos_semantic::identity::WorkspaceId(0),
+            Default::default(),
+            0,
+            Arc::new(store),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+            Arc::default(),
+        );
+        snapshot.callable_analyses = Arc::new(callable_analyses);
+        let recipe = Arc::new(crate::typing::RuntimeCallEnvironmentRecipe {
+            callable: to_stable_callable(&identity_callable),
+            bindings: Box::new([(
+                telos_type_meta::StableTypeParameterRef {
+                    owner: telos_type_meta::StableTypeParameterOwnerRef::Callable(to_stable_callable(&identity_callable)),
+                    index: 0,
+                },
+                crate::typing::RuntimeTypeRecipe::Closed(crate::typing::RuntimeTypeRef::Base {
+                    pool: crate::typing::MetadataPoolId(0),
+                    node: telos_type_meta::type_node::TypeNodeId(0),
+                }),
+            )]),
+            conformance_slots: Box::new([]),
+        });
+        let recipes = BTreeMap::from([(call_range, recipe.clone())]);
+
+        let lowering = super::build_module_lowering_semantics_with_runtime_types_and_calls(
+            &module,
+            &snapshot,
+            &ProjectUniverse::new(),
+            &BTreeMap::new(),
+            &recipes,
+        )
+        .expect("lowering projection should succeed");
+
+        let site = super::LoweringSite::new(
+            SourceId(module.to_string().into_boxed_str()),
+            call_range,
+            super::LoweringSiteKind::ResolvedInvoke,
+        );
+        let spec = lowering.resolved_invocations.get(&site).expect("resolved invocation projected");
+        assert_eq!(spec.arity, 1);
+        assert_eq!(spec.call_environment_recipe, Some(recipe));
+        assert_eq!(
+            spec.target,
+            super::ExecutableInvocationTarget::Behavioral {
+                lookup_owner: owner,
+                callable: identity_callable.clone(),
+                operation: super::behavioral_operation(&identity_callable),
+                rest_mode: super::ExecutableRestMode::None,
+            }
+        );
     }
 }

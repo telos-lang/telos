@@ -150,15 +150,19 @@ impl ModuleWorldV7 {
                     .map_err(|_| invalid("old export name cannot form a canonical getter selector"))?;
                 let target = match &export.target {
                     UnlinkedTargetV2::Local { name } => {
-                        let decl = module
-                            .declarations
-                            .iter()
-                            .find(|d| &d.name == name)
-                            .ok_or_else(|| invalid("old local export references absent declaration"))?;
-                        RouteTargetV1::LocalBinding {
-                            name: name.clone(),
-                            semantics: decl.semantics.clone(),
-                            access: BindingAccessV1::Get,
+                        if let Some(decl) = module.declarations.iter().find(|d| &d.name == name) {
+                            RouteTargetV1::LocalBinding {
+                                name: name.clone(),
+                                semantics: decl.semantics.clone(),
+                                access: BindingAccessV1::Get,
+                            }
+                        } else {
+                            let local_getter = Selector::getter(name)
+                                .map_err(|_| invalid("old imported local export name cannot form a getter selector"))?;
+                            RouteTargetV1::ImportedLocal {
+                                local: name.clone(),
+                                local_selector: local_getter.encode(),
+                            }
                         }
                     }
                     UnlinkedTargetV2::ReExport { path, remote } => {

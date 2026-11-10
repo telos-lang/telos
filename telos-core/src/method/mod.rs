@@ -7,7 +7,7 @@
 
 mod object;
 
-pub use object::{ArgumentView, CallOutcome, InvocationLayout, LegacyPrimitiveFn, MethodKind, MethodObject, PrimitiveFn, RuntimeAccessOrigin};
+pub use object::{ArgumentView, CallOutcome, InvocationLayout, LegacyPrimitiveFn, MethodKind, MethodObject, ModuleProjection, PrimitiveFn, RuntimeAccessOrigin};
 
 use crate::interner::Symbol;
 use telos_common::selector as common_selector;

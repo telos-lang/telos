@@ -307,14 +307,6 @@ pub trait TypeResolver {
         None
     }
 
-    /// Resolve the value binding `module` exports under `public_name`.
-    ///
-    /// The module may be a source module of this program or an imported
-    /// artifact module; the answer is the canonical exported symbol.
-    fn resolve_module_export_symbol(&self, _module: &ModuleId, _public_name: &str) -> Option<telos_modules::linker::SymbolId> {
-        None
-    }
-
     /// Resolve an imported binding identity for this root name in the current module context.
     fn resolve_import_binding_id(&self, _current_module: &ModuleId, _name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {
         None
@@ -430,10 +422,6 @@ impl TypeResolver for ProjectedRecordKeyResolver<'_> {
         self.parent.resolve_module_route(module, selector)
     }
 
-    fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
-        self.parent.resolve_module_export_symbol(module, public_name)
-    }
-
     fn resolve_associated_type_requirement(&self, trait_declaration: &DeclarationId, name: &str) -> Option<AssociatedTypeRequirementId> {
         self.parent.resolve_associated_type_requirement(trait_declaration, name)
     }
@@ -536,10 +524,6 @@ impl<'a> TypeResolver for ScopedTypeResolver<'a> {
         selector: &telos_common::selector::Selector,
     ) -> Option<telos_modules::interface::LinkedModuleRoute> {
         self.parent.resolve_module_route(module, selector)
-    }
-
-    fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
-        self.parent.resolve_module_export_symbol(module, public_name)
     }
 
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {

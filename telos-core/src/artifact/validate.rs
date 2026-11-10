@@ -391,6 +391,12 @@ impl<'a> ExecutableValidationContext<'a> {
     }
 
     fn has_p7_declaration(&self, declaration: &StableDeclarationRef) -> bool {
+        if matches!(
+            declaration.path.as_ref(),
+            [name] if name.as_ref() == telos_semantic::identity::MODULE_BEHAVIOR_DECLARATION_NAME
+        ) {
+            return self.has_p7_module(&declaration.module);
+        }
         self.declarations.contains(declaration)
     }
 
@@ -5383,7 +5389,7 @@ mod tests {
             interface: LinkedModuleInterface {
                 module: telos_semantic::metadata::stable_identity::from_stable_module(&module).unwrap(),
                 kind: ModuleKind::Module,
-                exports: Default::default(),
+                routes: Default::default(),
                 metadata: Default::default(),
             },
             bindings: ModuleBindingLayout::default(),
@@ -5559,7 +5565,7 @@ mod tests {
             interface: telos_modules::interface::LinkedModuleInterface {
                 module: telos_semantic::metadata::stable_identity::from_stable_module(&module).unwrap(),
                 kind: telos_modules::source::ModuleKind::Module,
-                exports: Default::default(),
+                routes: Default::default(),
                 metadata: Default::default(),
             },
             bindings: Default::default(),

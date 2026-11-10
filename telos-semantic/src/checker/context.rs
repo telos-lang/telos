@@ -480,10 +480,6 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         route
     }
 
-    fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
-        self.inner.resolve_module_export_symbol(module, public_name)
-    }
-
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {
         self.inner.resolve_import_binding_id(current_module, name)
     }
@@ -623,10 +619,6 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
         selector: &telos_common::selector::Selector,
     ) -> Option<telos_modules::interface::LinkedModuleRoute> {
         self.inner.resolve_module_route(module, selector)
-    }
-
-    fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
-        self.inner.resolve_module_export_symbol(module, public_name)
     }
 
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {
@@ -844,9 +836,6 @@ pub struct CheckingContext<'a> {
     /// Checked module value facts available to this body. These facts retain
     /// canonical source `SymbolId`s even when reached through an import alias.
     module_value_bindings: Option<&'a crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>>,
-    /// Linked public value exports keyed by the exporting module and public
-    /// spelling. This is deliberately separate from ordinary object dispatch.
-    module_value_exports: Option<&'a BTreeMap<(ModuleId, String), telos_modules::linker::SymbolId>>,
     pub current_class: Option<DeclarationId>,
     pub current_side: DispatchSide,
     pub current_callable: Option<CallableId>,
@@ -936,7 +925,7 @@ pub struct CheckingContext<'a> {
     /// Storage origins for module values copied into this callable's scope.
     /// Other binding handles are body-local and are materialized as such when
     /// the callable analysis is finalized.
-    seeded_module_value_origins: BTreeMap<BindingId, crate::checker::analysis::CallableBindingOrigin>,
+    pub(crate) seeded_module_value_origins: BTreeMap<BindingId, crate::checker::analysis::CallableBindingOrigin>,
     field_signatures: Option<&'a FieldSignatureTable>,
     field_lifecycle: Option<&'a crate::checker::field_lifecycle::FieldLifecycleTable>,
     pub(crate) constructor_initializations: Option<&'a crate::signature::ConstructorInitializationTable>,
@@ -1069,7 +1058,6 @@ impl<'a> CheckingContext<'a> {
             module_binding_dependencies: BTreeMap::new(),
             seeded_module_value_origins: BTreeMap::new(),
             module_value_bindings: None,
-            module_value_exports: None,
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
@@ -1206,7 +1194,6 @@ impl<'a> CheckingContext<'a> {
             module_binding_dependencies: BTreeMap::new(),
             seeded_module_value_origins: BTreeMap::new(),
             module_value_bindings: None,
-            module_value_exports: None,
             current_class: None,
             current_side: DispatchSide::Instance,
             current_callable: None,
@@ -1322,7 +1309,6 @@ impl<'a> CheckingContext<'a> {
             module_binding_dependencies: self.module_binding_dependencies.clone(),
             seeded_module_value_origins: self.seeded_module_value_origins.clone(),
             module_value_bindings: self.module_value_bindings,
-            module_value_exports: self.module_value_exports,
             current_class: self.current_class.clone(),
             current_side: self.current_side,
             current_callable: self.current_callable.clone(),
@@ -1437,15 +1423,12 @@ impl<'a> CheckingContext<'a> {
     }
 
     /// Attaches canonical checked value facts for module imports and qualified
-    /// module exports. The linker owns public-name resolution; the binding
-    /// index owns the exported value's type and denotation.
-    pub(crate) fn attach_module_value_exports(
+    /// module exports.
+    pub(crate) fn attach_module_value_bindings(
         &mut self,
         bindings: &'a crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
-        exports: &'a BTreeMap<(ModuleId, String), telos_modules::linker::SymbolId>,
     ) {
         self.module_value_bindings = Some(bindings);
-        self.module_value_exports = Some(exports);
     }
 
     /// Seeds the current module's already checked values plus selective
@@ -1492,7 +1475,9 @@ impl<'a> CheckingContext<'a> {
             let Some(fact) = bindings.get(&symbol.module).and_then(|index| index.get(symbol)) else {
                 continue;
             };
-            self.declare_module_value_binding(local_name.to_string(), &fact.state, fact.phase, symbol.clone(), Some(*import_id));
+            let mut state = fact.state.clone();
+            state.mutable = state.mutable && linked_module.bindings.import_writes.contains_key(&**local_name);
+            self.declare_module_value_binding(local_name.to_string(), &state, fact.phase, symbol.clone(), Some(*import_id));
         }
     }
 
@@ -1510,7 +1495,12 @@ impl<'a> CheckingContext<'a> {
         bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
     ) {
         for import_binding in semantic_module.imports.bindings.values() {
-            let telos_modules::linker::SymbolicImportTarget::Binding { ref symbol, .. } = import_binding.target else {
+            let telos_modules::linker::SymbolicImportTarget::Binding {
+                ref symbol,
+                access: telos_modules::interface::ModuleBindingAccess::Get,
+                ..
+            } = import_binding.target
+            else {
                 continue;
             };
             let Some(fact) = bindings.get(&symbol.module).and_then(|index| index.get(symbol)) else {
@@ -1535,8 +1525,22 @@ impl<'a> CheckingContext<'a> {
                 local_name.clone(),
             ));
             self.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
+            let mut state = fact.state.clone();
+            let setter_imported = telos_common::selector::Selector::setter(&local_name)
+                .ok()
+                .and_then(|setter| semantic_module.imports.capability(&local_name, &setter))
+                .is_some_and(|cap| {
+                    matches!(
+                        cap.target,
+                        telos_modules::linker::SymbolicImportTarget::Binding {
+                            access: telos_modules::interface::ModuleBindingAccess::Set,
+                            ..
+                        }
+                    )
+                });
+            state.mutable = state.mutable && setter_imported;
             if let BindingDeclarationResult::Inserted(binding_id) =
-                self.declare_module_value_binding(local_name, &fact.state, fact.phase, symbol.clone(), Some(import_id))
+                self.declare_module_value_binding(local_name, &state, fact.phase, symbol.clone(), Some(import_id))
             {
                 self.imported_source_bindings.insert(binding_id, import_binding.id.clone());
             }
@@ -1679,7 +1683,6 @@ impl<'a> CheckingContext<'a> {
         probe.module_binding_dependencies = self.module_binding_dependencies.clone();
         probe.seeded_module_value_origins = self.seeded_module_value_origins.clone();
         probe.module_value_bindings = self.module_value_bindings;
-        probe.module_value_exports = self.module_value_exports;
         probe.current_class = self.current_class.clone();
         probe.current_side = self.current_side;
         probe.current_callable = self.current_callable.clone();
@@ -6209,6 +6212,268 @@ mod tests {
         let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
         let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
         assert!(ctx.diagnostics.iter().any(|d| d.code == DiagnosticCode::AssignmentToImmutable));
+    }
+
+    #[test]
+    fn synthesize_unqualified_and_aliased_module_routes_preserve_canonical_callable_identity() {
+        let current_module = ModuleId::universe_root();
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        let provider = ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("codec").unwrap(),
+            ]),
+        );
+        let canonical_parse_sel = telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let alias_decode_sel = telos_common::selector::Selector::method("decode", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let local_answer_sel = telos_common::selector::Selector::getter("answer").unwrap();
+
+        let import_binding = telos_modules::linker::SymbolicImportBinding {
+            id: telos_modules::identity::SourceImportBindingId {
+                site: telos_modules::identity::ImportSiteId::new(current_module.clone(), telos_modules::identity::ImportSiteLocalId(0)),
+                local: telos_modules::identity::ImportBindingLocalId(0),
+            },
+            local_name: "decode".into(),
+            local_selector: alias_decode_sel.clone(),
+            target: telos_modules::linker::SymbolicImportTarget::Function {
+                provider: provider.clone(),
+                selector: canonical_parse_sel.clone(),
+            },
+            provider: provider.clone(),
+            kind: telos_modules::ReferenceKind::SelectiveImport,
+            range: SourceRange { start: 0, end: 10 },
+        };
+        let route = telos_modules::interface::LinkedModuleRoute {
+            public_selector: alias_decode_sel.clone(),
+            target: telos_modules::interface::LinkedModuleRouteTarget::Function {
+                module: provider.clone(),
+                selector: canonical_parse_sel.clone(),
+            },
+            range: SourceRange { start: 0, end: 10 },
+        };
+
+        let mut mock = MockRouteTypeResolver::default();
+        mock.aliases.insert((current_module.clone(), "codec".to_string()), provider.clone());
+        mock.imported.insert((current_module.clone(), "decode".to_string(), alias_decode_sel.clone()), import_binding);
+        mock.routes.insert((provider.clone(), alias_decode_sel), route);
+
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &mock, &declarations, current_module.clone());
+        ctx.receiver_context = crate::checker::context::ReceiverContext::Module {
+            module: current_module.clone(),
+        };
+
+        let int_decl = DeclarationId::new(current_module.clone(), "Int".into());
+        let int_ty = ctx.store.nominal(int_decl);
+        let param_fact = crate::declaration_type::DeclaredTypeFact::known(
+            crate::types::parameter::TypeTerm::Canonical(int_ty),
+            crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+        );
+
+        let parse_callable = CallableId::new(
+            crate::identity::module_behavior_declaration(provider.clone()),
+            canonical_parse_sel,
+            DispatchSide::Instance,
+        );
+        let parse_param = crate::signature::CallableParameterSemantic {
+            id: crate::identity::CallableParameterId::new(parse_callable.clone(), 0),
+            local_name: "x".into(),
+            external_label: None,
+            rest: telos_ast::ast::RestMode::None,
+            declared_type: param_fact.clone(),
+            contract: crate::signature::ParameterContract::Fixed(param_fact.clone()),
+            source: None,
+        };
+        let parse_sig = crate::signature::CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+            owner: parse_callable.declaration_owner().clone(),
+            side: parse_callable.side,
+            selector: parse_callable.selector.clone(),
+            callable: parse_callable.clone(),
+            generics: None,
+            parameters: Box::new([parse_param]),
+            declared_return: param_fact.clone(),
+            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+            inferred_return: None,
+            source: None,
+            implementation: telos_common::modifier::ImplementationKind::Telos,
+            native_id: None,
+            effects: telos_native_meta::EffectSpec::Unknown,
+            raises: telos_native_meta::RaisesSpec::Unknown,
+            flow: telos_native_meta::ReturnFlowSpec::Value,
+            lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
+        };
+
+        let answer_callable = CallableId::new(
+            crate::identity::module_behavior_declaration(current_module.clone()),
+            local_answer_sel,
+            DispatchSide::Instance,
+        );
+        let answer_sig = crate::signature::CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+            owner: answer_callable.declaration_owner().clone(),
+            side: answer_callable.side,
+            selector: answer_callable.selector.clone(),
+            callable: answer_callable.clone(),
+            generics: None,
+            parameters: Box::new([]),
+            declared_return: param_fact,
+            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+            inferred_return: None,
+            source: None,
+            implementation: telos_common::modifier::ImplementationKind::Telos,
+            native_id: None,
+            effects: telos_native_meta::EffectSpec::Unknown,
+            raises: telos_native_meta::RaisesSpec::Unknown,
+            flow: telos_native_meta::ReturnFlowSpec::Value,
+            lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
+        };
+
+        let mut signature_table = crate::signature::CallableSignatureTable::new();
+        signature_table.insert(parse_sig);
+        signature_table.insert(answer_sig);
+        ctx.callable_signatures = Some(&signature_table);
+
+        // 1. Bare Getter in current module (`answer`) and `module.answer`
+        let parsed_getter = telos_ast::parse("answer\n", 0);
+        let telos_ast::ast::Statement::Expr { expr: expr_getter, .. } = &parsed_getter.program.statements[0] else { panic!() };
+        let typed_getter = crate::checker::expression::analyze_expression(&mut ctx, expr_getter, &crate::checker::expected::ExpectedType::None);
+        assert_eq!(typed_getter.callable, Some(answer_callable.clone()));
+        assert_eq!(typed_getter.knowledge.ty(), Some(int_ty));
+
+        let parsed_mod_getter = telos_ast::parse("module.answer\n", 0);
+        let telos_ast::ast::Statement::Expr { expr: expr_mod_getter, .. } = &parsed_mod_getter.program.statements[0] else { panic!() };
+        let typed_mod_getter = crate::checker::expression::analyze_expression(&mut ctx, expr_mod_getter, &crate::checker::expected::ExpectedType::None);
+        assert_eq!(typed_mod_getter.callable, Some(answer_callable));
+
+        // 2. Selective imported capability (`decode(1)`) and qualified (`codec.decode(1)`) preserve canonical `#parse(_)` CallableId
+        let parsed_unqual = telos_ast::parse("decode(1)\n", 0);
+        let telos_ast::ast::Statement::Expr { expr: expr_unqual, .. } = &parsed_unqual.program.statements[0] else { panic!() };
+        let typed_unqual = crate::checker::expression::analyze_expression(&mut ctx, expr_unqual, &crate::checker::expected::ExpectedType::None);
+        assert_eq!(typed_unqual.callable, Some(parse_callable.clone()));
+
+        let parsed_qual = telos_ast::parse("codec.decode(1)\n", 0);
+        let telos_ast::ast::Statement::Expr { expr: expr_qual, .. } = &parsed_qual.program.statements[0] else { panic!() };
+        let typed_qual = crate::checker::expression::analyze_expression(&mut ctx, expr_qual, &crate::checker::expected::ExpectedType::None);
+        assert_eq!(typed_qual.callable, Some(parse_callable));
+        assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
+    }
+
+    #[test]
+    fn synthesize_setter_routes_and_selective_setter_only_import() {
+        let current_module = ModuleId::universe_root();
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        let provider = ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("settings").unwrap(),
+            ]),
+        );
+        let setter_sel = telos_common::selector::Selector::setter("precision").unwrap();
+        let fn_setter_sel = telos_common::selector::Selector::setter("mode").unwrap();
+
+        let setter_import = telos_modules::linker::SymbolicImportBinding {
+            id: telos_modules::identity::SourceImportBindingId {
+                site: telos_modules::identity::ImportSiteId::new(current_module.clone(), telos_modules::identity::ImportSiteLocalId(0)),
+                local: telos_modules::identity::ImportBindingLocalId(0),
+            },
+            local_name: "precision".into(),
+            local_selector: setter_sel.clone(),
+            target: telos_modules::linker::SymbolicImportTarget::Binding {
+                symbol: telos_modules::linker::SymbolId {
+                    module: provider.clone(),
+                    name: "precision".into(),
+                },
+                semantics: telos_modules::interface::ModuleBindingSemantics::Runtime { mutable: true },
+                access: telos_modules::interface::ModuleBindingAccess::Set,
+            },
+            provider: provider.clone(),
+            kind: telos_modules::ReferenceKind::SelectiveImport,
+            range: SourceRange { start: 0, end: 10 },
+        };
+
+        let mut mock = MockRouteTypeResolver::default();
+        mock.imported.insert((current_module.clone(), "precision".to_string(), setter_sel), setter_import);
+
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &mock, &declarations, current_module.clone());
+
+        let int_decl = DeclarationId::new(current_module.clone(), "Int".into());
+        let int_ty = ctx.store.nominal(int_decl);
+        let param_fact = crate::declaration_type::DeclaredTypeFact::known(
+            crate::types::parameter::TypeTerm::Canonical(int_ty),
+            crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+        );
+        let unit_ty = ctx.store.unit();
+        let unit_fact = crate::declaration_type::DeclaredTypeFact::known(
+            crate::types::parameter::TypeTerm::Canonical(unit_ty),
+            crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+        );
+        let mode_callable = CallableId::new(
+            crate::identity::module_behavior_declaration(current_module.clone()),
+            fn_setter_sel,
+            DispatchSide::Instance,
+        );
+        let mode_param = crate::signature::CallableParameterSemantic {
+            id: crate::identity::CallableParameterId::new(mode_callable.clone(), 0),
+            local_name: "v".into(),
+            external_label: None,
+            rest: telos_ast::ast::RestMode::None,
+            declared_type: param_fact.clone(),
+            contract: crate::signature::ParameterContract::Fixed(param_fact),
+            source: None,
+        };
+        let mode_sig = crate::signature::CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+            owner: mode_callable.declaration_owner().clone(),
+            side: mode_callable.side,
+            selector: mode_callable.selector.clone(),
+            callable: mode_callable.clone(),
+            generics: None,
+            parameters: Box::new([mode_param]),
+            declared_return: unit_fact,
+            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+            inferred_return: None,
+            source: None,
+            implementation: telos_common::modifier::ImplementationKind::Telos,
+            native_id: None,
+            effects: telos_native_meta::EffectSpec::Unknown,
+            raises: telos_native_meta::RaisesSpec::Unknown,
+            flow: telos_native_meta::ReturnFlowSpec::Value,
+            lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
+        };
+        let mut signature_table = crate::signature::CallableSignatureTable::new();
+        signature_table.insert(mode_sig);
+        ctx.callable_signatures = Some(&signature_table);
+
+        // Setter-only import `precision = 16` succeeds
+        let parsed_set = telos_ast::parse("precision = 16\n", 0);
+        let telos_ast::ast::Statement::Expr { expr: expr_set, .. } = &parsed_set.program.statements[0] else { panic!() };
+        let _ = crate::checker::expression::analyze_expression(&mut ctx, expr_set, &crate::checker::expected::ExpectedType::None);
+        assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
+
+        // Same-module authored setter function `mode = 1` resolves to `mode_callable`
+        let parsed_fn_set = telos_ast::parse("mode = 1\n", 0);
+        let telos_ast::ast::Statement::Expr { expr: expr_fn_set, .. } = &parsed_fn_set.program.statements[0] else { panic!() };
+        let typed_fn_set = crate::checker::expression::analyze_expression(&mut ctx, expr_fn_set, &crate::checker::expected::ExpectedType::None);
+        assert_eq!(typed_fn_set.callable, Some(mode_callable));
+        assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
+
+        // Reading `precision` without Getter import fails
+        let parsed_read = telos_ast::parse("precision\n", 0);
+        let telos_ast::ast::Statement::Expr { expr: expr_read, .. } = &parsed_read.program.statements[0] else { panic!() };
+        let typed_read = crate::checker::expression::analyze_expression(&mut ctx, expr_read, &crate::checker::expected::ExpectedType::None);
+        assert!(matches!(typed_read.knowledge, crate::TypeKnowledge::Unknown(crate::UnknownReason::UnresolvedName(_))));
     }
 }
 

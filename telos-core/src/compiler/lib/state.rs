@@ -21,6 +21,19 @@ pub(super) struct Local {
     pub(super) is_mutable: bool,
 }
 
+/// Activation receiver convention for a compiled function/closure body.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ActivationReceiverMode {
+    /// Top-level module initializer chunk.
+    ModuleInit,
+    /// Class/trait/conformance method, getter, setter, subscript, or constructor with source `self` in slot 0.
+    MethodSelf,
+    /// Module function, getter, setter, or subscript with hidden canonical `ModuleObject` in slot 0 and no source `self`.
+    HiddenModule,
+    /// Lexical block closure with `<block-receiver>` in slot 0.
+    Block,
+}
+
 /// The mutable per-function compilation state for one closure body.
 ///
 /// Every method, getter, setter, block literal and the top-level module gets
@@ -42,6 +55,8 @@ pub(crate) struct FunctionState {
     pub(super) max_slots: usize,
     /// The upvalue capture descriptors resolved for this body.
     pub(super) upvalues: Vec<UpvalueDescriptor>,
+    /// Receiver convention for slot 0 and return semantics.
+    pub(super) receiver_mode: ActivationReceiverMode,
     /// Whether this body compiles a constructor initializer (ADR-0063).
     pub(super) is_constructor: bool,
     /// Source constructor name whose body this initializer executes, if any.
@@ -50,18 +65,20 @@ pub(crate) struct FunctionState {
     /// instance-side initializer without changing ordinary `super` sends made
     /// from constructor bodies.
     pub(super) constructor_name: Option<String>,
-    /// Whether this body compiles a **block literal** (rather than a method or
-    /// constructor body).
+    /// Whether this body compiles a **block literal** (rather than a method,
+    /// module function, or constructor body).
     ///
-    /// Set to `!is_method` in [`super::Compiler::compile_block`]. Gates
-    /// [`telos_ast::ast::Statement::Return`]'s opcode choice: a `return` in a block body emits
-    /// [`crate::bytecode::Bytecode::ReturnNonLocal`] (unwind to the enclosing method), while a
-    /// `return` in a method body keeps [`crate::bytecode::Bytecode::Return`] (blocks.md §5,
+    /// Gates [`telos_ast::ast::Statement::Return`]'s opcode choice: a `return` in a block body emits
+    /// [`crate::bytecode::Bytecode::ReturnNonLocal`] (unwind to the enclosing method/function), while a
+    /// `return` in a method or module function body keeps [`crate::bytecode::Bytecode::Return`] (blocks.md §5,
     /// [ADR-0013](../../../docs/adr/accepted/0013-block-closure-upvalues.md)).
     pub(super) is_block: bool,
-    /// Whether this lexical body can reach a member receiver. Blocks inherit
-    /// this from their enclosing body and access it through the usual upvalue.
-    pub(super) has_self: bool,
+    /// Whether this lexical body can access a class/trait `self` receiver.
+    /// True for `MethodSelf` and blocks enclosed by a `has_source_self` body;
+    /// false for `HiddenModule` (and blocks inside `HiddenModule`) and `ModuleInit`.
+    pub(super) has_source_self: bool,
+    /// Whether this block body inherits source `self` capture from an enclosing method.
+    pub(super) captures_source_self: bool,
     /// All local variable names declared inside this function.
     pub(super) local_names: Vec<Symbol>,
     /// Active virtual products currently living across frame slots in this function body.
@@ -107,11 +124,15 @@ pub(super) struct LoopContext {
 }
 
 impl FunctionState {
-    /// Creates an empty function-compilation state for a body that is a
-    /// constructor initializer (`is_constructor`) and/or a block literal
-    /// (`is_block`); a plain method body and the top-level module body pass
-    /// `false` for both.
-    pub(super) fn new(is_constructor: bool, is_block: bool, has_self: bool, constructor_name: Option<String>) -> Self {
+    /// Creates an empty function-compilation state with an explicit [`ActivationReceiverMode`].
+    pub(super) fn new(
+        receiver_mode: ActivationReceiverMode,
+        is_constructor: bool,
+        has_source_self: bool,
+        captures_source_self: bool,
+        constructor_name: Option<String>,
+    ) -> Self {
+        let is_block = matches!(receiver_mode, ActivationReceiverMode::Block);
         FunctionState {
             chunk: Chunk::default(),
             locals: Vec::new(),
@@ -119,10 +140,12 @@ impl FunctionState {
             num_locals: 0,
             max_slots: 0,
             upvalues: Vec::new(),
+            receiver_mode,
             is_constructor,
             constructor_name,
             is_block,
-            has_self,
+            has_source_self,
+            captures_source_self,
             local_names: Vec::new(),
             active_virtual_products: std::collections::BTreeMap::new(),
             product_plan: super::product_opt::ProductFunctionPlan::default(),

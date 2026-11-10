@@ -258,6 +258,7 @@ impl ModuleExecutionContext {
                 module_obj.metadata = Some(Arc::new(iface.metadata.clone()));
 
                 let obj_ref = vm.heap.alloc(crate::heap::Object::Module(Box::new(module_obj)));
+                vm.ensure_module_behavior_class(obj_ref);
                 vm.privileged_modules.insert(obj_ref);
                 vm.module_registry
                     .register_new(
@@ -294,12 +295,15 @@ impl ModuleExecutionContext {
                         .unwrap_or(obj_ref);
                     let target_sym = vm.interner.intern(target_name);
                     if semantics == telos_modules::ModuleBindingSemantics::StaticConstant {
-                        exports.insert(
-                            sym,
-                            crate::heap::RuntimeExportRef::StaticConstant(crate::modules::RuntimeStaticConstantRef {
-                                module: target_obj,
-                                name: target_sym,
-                            }),
+                        let reference = crate::modules::RuntimeStaticConstantRef {
+                            module: target_obj,
+                            name: target_sym,
+                        };
+                        exports.insert(sym, crate::heap::RuntimeExportRef::StaticConstant(reference));
+                        vm.install_module_projection_method(
+                            obj_ref,
+                            crate::method::Signature::new(sym, crate::method::SignatureKind::Getter, 0),
+                            crate::method::ModuleProjection::StaticConstantGet(reference),
                         );
                         continue;
                     }
@@ -310,12 +314,15 @@ impl ModuleExecutionContext {
                     {
                         vm.heap.module_mut(target_obj).set_global(slot, crate::value::Value::obj(class_id))?;
                     }
-                    exports.insert(
-                        sym,
-                        crate::heap::RuntimeExportRef::Binding(BindingRef {
-                            module: target_obj,
-                            slot: slot as u16,
-                        }),
+                    let binding = BindingRef {
+                        module: target_obj,
+                        slot: slot as u16,
+                    };
+                    exports.insert(sym, crate::heap::RuntimeExportRef::Binding(binding));
+                    vm.install_module_projection_method(
+                        obj_ref,
+                        crate::method::Signature::new(sym, crate::method::SignatureKind::Getter, 0),
+                        crate::method::ModuleProjection::BindingGet(binding),
                     );
                 }
                 vm.heap.module_mut(obj_ref).exports = exports;

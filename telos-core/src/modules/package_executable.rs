@@ -725,7 +725,11 @@ fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedP
     };
     let _identity = ArtifactIdentityScope::enter(base.projects().as_ref(), Some((package.project, package.identity.clone())));
     vm.materialize_program(&program)?;
-    crate::artifact::materialize::install_package_executable(vm, executable)
+    crate::artifact::materialize::install_package_executable(vm, executable)?;
+    for (id, compiled_mod) in &program.modules {
+        vm.materialize_module_function_routes_for_module(id, &compiled_mod.interface)?;
+    }
+    Ok(())
 }
 
 /// One package artifact admitted over a loaded Universe artifact and the

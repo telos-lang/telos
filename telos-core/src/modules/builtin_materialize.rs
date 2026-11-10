@@ -47,6 +47,7 @@ pub fn initialize_canonical_universe(vm: &mut VM) -> PhResult<ObjRef> {
         let mut module_obj = ModuleObject::new(id.clone(), node.kind, name.to_owned(), name_sym, source_id.to_string(), None, true);
         module_obj.metadata = Some(Arc::new(iface.metadata));
         let object = vm.heap.alloc(Object::Module(Box::new(module_obj)));
+        vm.ensure_module_behavior_class(object);
         vm.privileged_modules.insert(object);
         vm.module_registry
             .register_new(id.clone(), ModuleRecord::prepared(object, RuntimeProgramId(0), ModulePlanFingerprint(0)))
@@ -102,12 +103,18 @@ pub fn install_universe_native_bindings(vm: &mut VM, modules: &HashMap<ModuleId,
         };
         vm.heap.module_mut(owner).set_global(slot, value)?;
         if binding.exported {
-            vm.heap.module_mut(owner).exports.insert(
-                name_sym,
-                RuntimeExportRef::Binding(BindingRef {
-                    module: owner,
-                    slot: u16::try_from(slot).map_err(|_| RuntimeError::Internal(format!("Universe binding slot for `{}` does not fit u16", binding.name)))?,
-                }),
+            let binding_ref = BindingRef {
+                module: owner,
+                slot: u16::try_from(slot).map_err(|_| RuntimeError::Internal(format!("Universe binding slot for `{}` does not fit u16", binding.name)))?,
+            };
+            vm.heap
+                .module_mut(owner)
+                .exports
+                .insert(name_sym, RuntimeExportRef::Binding(binding_ref));
+            vm.install_module_projection_method(
+                owner,
+                crate::method::Signature::new(name_sym, crate::method::SignatureKind::Getter, 0),
+                crate::method::ModuleProjection::BindingGet(binding_ref),
             );
         }
     }
@@ -127,6 +134,11 @@ pub fn install_universe_native_bindings(vm: &mut VM, modules: &HashMap<ModuleId,
         let slot = vm.heap.module_mut(universe_root).declare(name_sym)?;
         vm.heap.module_mut(universe_root).set_global(slot, Value::obj(child))?;
         vm.heap.module_mut(universe_root).exports.insert(name_sym, RuntimeExportRef::Module(child));
+        vm.install_module_projection_method(
+            universe_root,
+            crate::method::Signature::new(name_sym, crate::method::SignatureKind::Getter, 0),
+            crate::method::ModuleProjection::ModuleGet(child),
+        );
     }
 
     // Context intrinsics

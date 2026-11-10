@@ -108,16 +108,17 @@ impl<'vm> Compiler<'vm> {
                 self.register_detached_method_metadata(&spec.callable, method)?;
                 continue;
             }
-            let member = match &spec.source {
+            let (member, receiver_mode, force_public) = match &spec.source {
                 crate::modules::semantic_lowering::DetachedMethodSource::ConformanceWitness { impl_id, source_member_index } => {
                     let Some(impl_def) = self.inherent_impl_defs.get(impl_id) else {
                         return Err(CompilerError::MissingImplLoweringSemantics(SourceRange::new(0, 0)));
                     };
-                    impl_def
+                    let member = impl_def
                         .members
                         .get(*source_member_index)
                         .and_then(|member| member.behavior().cloned())
-                        .ok_or(CompilerError::ImplCallableMismatch(impl_def.range))?
+                        .ok_or(CompilerError::ImplCallableMismatch(impl_def.range))?;
+                    (member, super::state::ActivationReceiverMode::MethodSelf, false)
                 }
                 crate::modules::semantic_lowering::DetachedMethodSource::TraitDefault {
                     trait_declaration,
@@ -134,23 +135,61 @@ impl<'vm> Compiler<'vm> {
                     }) else {
                         return Err(CompilerError::ImplCallableMismatch(SourceRange::new(0, 0)));
                     };
-                    member
+                    (member, super::state::ActivationReceiverMode::MethodSelf, false)
                 }
                 crate::modules::semantic_lowering::DetachedMethodSource::ModuleFunction { module: _, selector } => {
-                    let Some(member) = program.statements.iter().find_map(|statement| match statement {
+                    let Some((member, is_exported)) = program.statements.iter().find_map(|statement| match statement {
                         telos_ast::ast::Statement::Function(function)
                             if function.selector().as_ref() == Some(selector) =>
                         {
-                            Some(function.behavior.clone())
+                            Some((function.behavior.clone(), function.export_range.is_some()))
                         }
                         _ => None,
                     }) else {
                         return Err(CompilerError::ImplCallableMismatch(SourceRange::new(0, 0)));
                     };
-                    member
+                    (member, super::state::ActivationReceiverMode::HiddenModule, is_exported)
                 }
             };
-            let compiled = self.compile_behavior_member(&member, &spec.callable)?;
+            if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule)
+                && !member.body().is_executable()
+                && member.implementation() == telos_common::modifier::ImplementationKind::Native
+            {
+                let existing_primitive = self
+                    .vm
+                    .detached_method_objects
+                    .get(&spec.callable)
+                    .copied()
+                    .or_else(|| {
+                        let sel_sym = self.vm.interner.find(&spec.callable.selector.encode())?;
+                        let holder = self.vm.heap.module(self.module).behavior_class();
+                        self.vm.heap.class(holder).methods.get(&sel_sym).copied()
+                    })
+                    .filter(|&method_obj| self.vm.heap.method(method_obj).is_primitive());
+                if let Some(method_obj) = existing_primitive {
+                    {
+                        let method = self.vm.heap.method_mut(method_obj);
+                        method.visibility = if force_public {
+                            crate::method::MemberVisibility::Public
+                        } else {
+                            crate::method::MemberVisibility::Module
+                        };
+                        method.origin.module = Some(self.module);
+                    }
+                    self.register_detached_method_metadata(&spec.callable, method_obj)?;
+                    continue;
+                }
+            }
+            let compiled = self.compile_behavior_member_with_receiver_mode(&member, &spec.callable, receiver_mode)?;
+            if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule) {
+                self.vm.heap.method_mut(compiled.method_obj).visibility = if force_public {
+                    crate::method::MemberVisibility::Public
+                } else {
+                    crate::method::MemberVisibility::Module
+                };
+            } else if force_public {
+                self.vm.heap.method_mut(compiled.method_obj).visibility = crate::method::MemberVisibility::Public;
+            }
             self.register_detached_method_metadata(&spec.callable, compiled.method_obj)?;
         }
         Ok(())
@@ -165,6 +204,10 @@ impl<'vm> Compiler<'vm> {
             }
         } else {
             self.vm.detached_method_objects.insert(callable.clone(), method);
+        }
+
+        if callable.is_module_function() {
+            self.vm.install_module_behavior_method(self.module, method);
         }
 
         let stable_callable = if let Some(projects) = self.vm.pending_metadata_project_universe.as_deref() {
@@ -193,6 +236,19 @@ impl<'vm> Compiler<'vm> {
     /// Validates that the generated selector and side strictly match the supplied
     /// target-owned [`CallableId`]; any mismatch fails closed.
     pub(crate) fn compile_behavior_member(&mut self, member: &BehaviorMember, expected_callable: &CallableId) -> Result<CompiledBehaviorMember, CompilerError> {
+        self.compile_behavior_member_with_receiver_mode(
+            member,
+            expected_callable,
+            super::state::ActivationReceiverMode::MethodSelf,
+        )
+    }
+
+    pub(crate) fn compile_behavior_member_with_receiver_mode(
+        &mut self,
+        member: &BehaviorMember,
+        expected_callable: &CallableId,
+        receiver_mode: super::state::ActivationReceiverMode,
+    ) -> Result<CompiledBehaviorMember, CompilerError> {
         let primitive = match member {
             BehaviorMember::Method(method) => Some((method.is_primitive, method.implementation)),
             BehaviorMember::Getter(getter) => Some((getter.is_primitive, getter.implementation)),
@@ -264,7 +320,14 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation(method_def.name.clone(), method_def.range));
                     }
                 };
-                let closure_result = self.compile_block(body_stmts, selector_sym, ClosureParameters::fixed(param_names), true, false, None);
+                let closure_result = self.compile_block_with_receiver_mode(
+                    body_stmts,
+                    selector_sym,
+                    ClosureParameters::fixed(param_names),
+                    receiver_mode,
+                    false,
+                    None,
+                );
                 let closure = closure_result?;
 
                 let signature = match rest {
@@ -325,7 +388,14 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation(getter_def.name.clone(), getter_def.range));
                     }
                 };
-                let closure = self.compile_block(body_stmts, selector_sym, ClosureParameters::fixed(Vec::new()), true, false, None)?;
+                let closure = self.compile_block_with_receiver_mode(
+                    body_stmts,
+                    selector_sym,
+                    ClosureParameters::fixed(Vec::new()),
+                    receiver_mode,
+                    false,
+                    None,
+                )?;
 
                 let method_obj = self.alloc_source_method(MethodObject::new_single_positional(
                     selector_sym,
@@ -375,11 +445,11 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation(setter_def.name.clone(), setter_def.range));
                     }
                 };
-                let closure = self.compile_block(
+                let closure = self.compile_block_with_receiver_mode(
                     body_stmts,
                     selector_sym,
                     ClosureParameters::fixed(vec![setter_def.param.name.clone()]),
-                    true,
+                    receiver_mode,
                     false,
                     None,
                 )?;
@@ -442,7 +512,14 @@ impl<'vm> Compiler<'vm> {
                         return Err(CompilerError::DeclarationBodyRequiresImplementation("subscript".into(), index_def.range));
                     }
                 };
-                let closure = self.compile_block(body, selector_sym, ClosureParameters::fixed(param_names), true, false, None)?;
+                let closure = self.compile_block_with_receiver_mode(
+                    body,
+                    selector_sym,
+                    ClosureParameters::fixed(param_names),
+                    receiver_mode,
+                    false,
+                    None,
+                )?;
 
                 let positional_arity = index_def.params.iter().filter(|param| param.label.is_none()).count()
                     + usize::from(matches!(&index_def.accessor, IndexAccessor::Set { .. }));

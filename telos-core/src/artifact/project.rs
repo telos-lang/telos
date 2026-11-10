@@ -84,6 +84,7 @@ pub fn project_callable_prototype(
         gcaches: _,
         variant_constructions: _,
         variant_construction_caches: _,
+        resolved_call_environments: _,
         executable_semantics,
     } = chunk;
     for (field, found, expected) in [

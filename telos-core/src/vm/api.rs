@@ -48,6 +48,89 @@ impl VM {
         id
     }
 
+    /// Allocates a runtime class and metaclass pair following the metaclass
+    /// parallel rule without inserting into `self.classes`, applying source
+    /// field layouts, or registering nominal typing bindings.
+    pub fn create_runtime_class_pair(&mut self, display_name: &str, superclass: Option<ClassId>) -> ClassId {
+        let metaclass_class = self.universe.classes.metaclass_class;
+        let metaclass_superclass = match superclass {
+            Some(sc) => self.heap.class(sc).class,
+            None => self.universe.classes.class_class,
+        };
+
+        let metaclass_name = display_name.to_owned() + ".class";
+        let metaclass = self.create_single_class(&metaclass_name, Some(metaclass_superclass));
+        self.heap.class_mut(metaclass).set_class(metaclass_class);
+
+        let class = self.create_single_class(display_name, superclass);
+        self.heap.class_mut(class).set_class(metaclass);
+        if let Some(sc) = superclass {
+            if self.heap.class(sc).stratum == crate::heap::InstanceStratum::Value {
+                self.heap.class_mut(class).stratum = crate::heap::InstanceStratum::Value;
+            }
+        }
+        class
+    }
+
+    /// Ensures `module_ref` owns its synthetic concrete behavioral class (`Module⟨m⟩`).
+    pub fn ensure_module_behavior_class(&mut self, module_ref: ObjRef) -> ClassId {
+        if let Some(holder) = self.heap.module(module_ref).behavior_class {
+            return holder;
+        }
+        let (kind, display_name) = {
+            let module = self.heap.module(module_ref);
+            (module.kind, format!("Module<{}>", module.name))
+        };
+        let superclass = match kind {
+            crate::heap::ModuleKind::Module => self.universe.classes.module_class,
+            crate::heap::ModuleKind::Package => self.universe.classes.package_class,
+        };
+        let holder = self.create_runtime_class_pair(&display_name, Some(superclass));
+        let metaclass = self.heap.class(holder).class;
+        self.finalize_class_base_names(metaclass);
+        self.finalize_class_base_names(holder);
+        self.heap.module_mut(module_ref).behavior_class = Some(holder);
+        holder
+    }
+
+    /// Installs an authored or projected module method onto `module_ref`'s behavior holder.
+    pub fn install_module_behavior_method(&mut self, module_ref: ObjRef, method: ObjRef) {
+        let holder = self.ensure_module_behavior_class(module_ref);
+        self.heap.method_mut(method).set_holder(holder);
+        let selector = self.heap.method(method).signature.selector;
+        if self.heap.method(method).signature.rest.is_some() {
+            let selector_str = self.resolve_symbol(selector).to_owned();
+            let (base_name, _, _) = decode_selector(&selector_str);
+            let base_sym = self.interner.intern(&base_name);
+            self.heap.class_mut(holder).rest_methods.insert(base_sym, method);
+        } else {
+            self.heap.class_mut(holder).add_method(selector, method);
+        }
+        self.finalize_class_base_names(holder);
+        self.world_version += 1;
+    }
+
+    /// Allocates and installs a synthetic public projection method onto `module_ref`'s behavior holder.
+    pub fn install_module_projection_method(
+        &mut self,
+        module_ref: ObjRef,
+        signature: crate::method::Signature,
+        projection: crate::method::ModuleProjection,
+    ) -> ObjRef {
+        let holder = self.ensure_module_behavior_class(module_ref);
+        let origin = crate::method::RuntimeAccessOrigin {
+            module: Some(module_ref),
+            package: self.heap.module(module_ref).package,
+            project: Some(self.heap.module(module_ref).id.project.clone()),
+        };
+        let mut method_obj = crate::method::MethodObject::new(signature, crate::method::MethodKind::ModuleProjection(projection), Some(holder));
+        method_obj.visibility = crate::method::MemberVisibility::Public;
+        method_obj.origin = origin;
+        let method_ref = self.heap.alloc(crate::heap::Object::Method(Box::new(method_obj)));
+        self.install_module_behavior_method(module_ref, method_ref);
+        method_ref
+    }
+
     /// Follows the metaclass parallel rule
     /// ([ADR-0002](../../../docs/adr/accepted/0002-metaclass-tower-parallel-rule.md)):
     /// the metaclass `"{name}.class"` is an instance of `Metaclass` whose
@@ -56,23 +139,9 @@ impl VM {
     /// requested `superclass`.
     pub fn create_class(&mut self, module: ObjRef, name: &str, superclass: Option<ClassId>) -> ClassId {
         let module_id = self.heap.module(module).id.clone();
-        let metaclass_class = self.universe.classes.metaclass_class;
-        let metaclass_superclass = match superclass {
-            Some(sc) => self.heap.class(sc).class,
-            None => self.universe.classes.class_class,
-        };
-
+        let class = self.create_runtime_class_pair(name, superclass);
+        let metaclass = self.heap.class(class).class;
         let metaclass_name = name.to_owned() + ".class";
-        let metaclass = self.create_single_class(&metaclass_name, Some(metaclass_superclass));
-        self.heap.class_mut(metaclass).set_class(metaclass_class);
-
-        let class = self.create_single_class(name, superclass);
-        self.heap.class_mut(class).set_class(metaclass);
-        if let Some(sc) = superclass {
-            if self.heap.class(sc).stratum == crate::heap::InstanceStratum::Value {
-                self.heap.class_mut(class).stratum = crate::heap::InstanceStratum::Value;
-            }
-        }
 
         let name_sym = self.interner.intern(name);
         let meta_sym = self.interner.intern(&metaclass_name);
@@ -183,6 +252,7 @@ impl VM {
         let module_sym = self.interner.intern(logical_name);
         let module = ModuleObject::new(id.clone(), kind, logical_name.to_string(), module_sym, abs_path.to_string(), None, false);
         let obj_ref = self.heap.alloc(Object::Module(Box::new(module)));
+        self.ensure_module_behavior_class(obj_ref);
         self.module_registry.insert(
             id,
             crate::modules::ModuleRecord::prepared(

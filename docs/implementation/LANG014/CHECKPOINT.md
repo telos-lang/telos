@@ -92,18 +92,30 @@ public route authority; the compiler and VM consume those published products.
 - P2 P2: `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
   module_functions::tests` passes (7 tests), including parity between the
   shared source classifier and `ModuleBehaviorSurface`.
-- P3 initial semantic route work: `RUSTFLAGS='' cargo check -j 2 -p
+- P3 semantic exact route consumption: `RUSTFLAGS='' cargo check -j 2 -p
   telos-semantic` passes. Focused checker tests pass:
   `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
-  synthesize_method_call_` (2),
+  checker::context::tests::synthesize_` (5) and
   `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
-  tracking_resolver_records_` (2), and
-  `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
-  synthesize_set_property_rejects_when_only_getter_route_exists` (1).
+  checker::context::tests::tracking_resolver_records_` (2).
   These tests cover exact qualified Method selection, Getter-only call
-  rejection, import/route dependency recording, and rejection of Setter writes
-  when only a Getter route exists. Full P3 semantic/incremental integration
-  coverage is still outstanding.
+  rejection (`CallShapeMismatch`), import/route dependency recording,
+  bare/module-qualified Getter functions, aliased selective/qualified Method
+  canonical `CallableId` preservation, authored Setter functions, and selective
+  Setter-only vs Getter-only mutability enforcement. Legacy
+  `CheckingContext::module_value_exports` and `TypeResolver::resolve_module_export_symbol`
+  were retired.
+- P4 lowering projection & compiler consumption: `RUSTFLAGS='' cargo test -j 2
+  -p telos-core --lib module_function_selection_projects_resolved_invocation_and_generic_call_recipe`
+  passes (1 test), verifying `LoweringSiteKind::ResolvedInvoke`,
+  `ResolvedInvocationSpec`, `Chunk::resolved_call_environments`, and compiler
+  emission of `Bytecode::InvokeResolvedAssociated`.
+- P5 & P6 hidden module receiver ABI, `module` expression lowering, and exact
+  module function execution: `RUSTFLAGS='' cargo test -j 2 -p telos-core --lib
+  finalized_runtime_read_tests:: -- --nocapture` passes (4 tests, including
+  `module_functions_execute_with_hidden_receiver_and_module_expression`,
+  `generic_and_cross_module_functions_execute_through_resolved_invocation_lane`,
+  and `self_inside_module_function_or_nested_block_is_rejected_by_compiler`).
 
 The two core failures do not isolate a detached-method defect. The canonical
 test advances past the earlier missing `Iterate` header and fails at the final
@@ -152,12 +164,18 @@ semantics is recorded above.
 
 - Active: `LANG014.C1.P2`.
 - Latest completed work: P2 unified source contribution classification across
-  semantic behavior collection and interface route extraction. P3 is in
-  progress: the semantic resolver now exposes exact imported capabilities and
-  public routes, while the checker handles current-module/imported Methods,
-  module Getter routes, module aliases, and Setter route checks. Focused unit
-  tests and the semantic crate check pass; exact route incrementality and the
-  plan's integration cases have not been established.
-- Next: finish P3's exact-route behavior and incremental tests, then proceed in
-  order through P4–P14. Keep Universe bootstrap certification deferred because
-  `unsupported()` has no executable product.
+  semantic behavior collection and interface route extraction. P3 completed
+  semantic exact-route consumption across unqualified/qualified Methods,
+  Getters, Setters, Subscripts, selective capabilities, and module aliases, fixed
+  established module-receiver call premises (`module_call_premise`), and retired
+  `CheckingContext::module_value_exports` and `resolve_module_export_symbol`.
+  P4 published `resolved_invocations` and `Chunk::resolved_call_environments`
+  and wired compiler emission of `Bytecode::InvokeResolvedAssociated`. P5 & P6
+  implemented `ActivationReceiverMode::HiddenModule`, `Expr::CurrentModule`
+  (`module`) lowering, and runtime execution of same-module, cross-module, and
+  generic module functions through `VM::bind_behavioral_associated_target` and
+  `Bytecode::InvokeResolvedAssociated`.
+- Next: implement P7 (synthetic per-module runtime holder `ModuleObject::behavior_class`
+  and `VM::create_runtime_class_pair`), then proceed through P8–P14 in plan
+  order. Keep Universe bootstrap certification deferred because `unsupported()`
+  has no executable product.

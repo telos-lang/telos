@@ -350,6 +350,7 @@ impl VM {
                 })
             }
             MethodKind::Primitive(PrimitiveFn::Shape(_)) => Err(RuntimeError::Internal("shape-aware primitive reached legacy activation".into()).into()),
+            MethodKind::ModuleProjection(_) => Err(RuntimeError::Internal("module projection reached legacy activation".into()).into()),
             MethodKind::Closure(closure_id) => {
                 let context = callee.to_context(&self.heap);
                 let receiver_idx = self.stack.len() - arity - 1;
@@ -522,6 +523,90 @@ impl VM {
                 }
             }
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
+            MethodKind::ModuleProjection(projection) => match projection {
+                crate::method::ModuleProjection::BindingGet(binding) => {
+                    if arity != 0 {
+                        return Err(RuntimeError::Arity {
+                            signature: "module.binding_get",
+                            expected: 0,
+                            found: arity,
+                        }
+                        .into());
+                    }
+                    let value = self
+                        .heap
+                        .module(binding.module)
+                        .get_by_slot(binding.slot as usize)
+                        .ok_or_else(|| RuntimeError::Internal(format!("binding slot {} out of range", binding.slot)))?;
+                    if value.is_uninitialized_binding() {
+                        let name = self.resolve_symbol(selector).to_string();
+                        return Err(RuntimeError::UninitializedBinding { name }.into());
+                    }
+                    let value = self.surface_absence(value);
+                    self.stack.truncate(receiver_idx);
+                    self.stack.push(value);
+                    Ok(())
+                }
+                crate::method::ModuleProjection::BindingSet(binding) => {
+                    if arity != 1 {
+                        return Err(RuntimeError::Arity {
+                            signature: "module.binding_set",
+                            expected: 1,
+                            found: arity,
+                        }
+                        .into());
+                    }
+                    let value = self.stack[receiver_idx + 1];
+                    self.heap.module_mut(binding.module).set_global(binding.slot as usize, value)?;
+                    self.stack.truncate(receiver_idx);
+                    self.stack.push(value);
+                    Ok(())
+                }
+                crate::method::ModuleProjection::StaticConstantGet(reference) => {
+                    if arity != 0 {
+                        return Err(RuntimeError::Arity {
+                            signature: "module.static_constant_get",
+                            expected: 0,
+                            found: arity,
+                        }
+                        .into());
+                    }
+                    let value = self.resolve_static_constant(reference)?;
+                    self.stack.truncate(receiver_idx);
+                    self.stack.push(value);
+                    Ok(())
+                }
+                crate::method::ModuleProjection::ModuleGet(target_mod) => {
+                    if arity != 0 {
+                        return Err(RuntimeError::Arity {
+                            signature: "module.module_get",
+                            expected: 0,
+                            found: arity,
+                        }
+                        .into());
+                    }
+                    self.stack.truncate(receiver_idx);
+                    self.stack.push(Value::obj(target_mod));
+                    Ok(())
+                }
+                crate::method::ModuleProjection::ForwardMethod { target_method, receiver: target_receiver } => {
+                    let target_selector = self.heap.method(target_method).signature.selector;
+                    let target_authority = (None, self.heap.method(target_method).origin);
+                    let target_val = Value::obj(target_receiver);
+                    self.stack[receiver_idx] = target_val;
+                    self.call_method_with_selector_as_and_environments(
+                        &target_val,
+                        target_method,
+                        arity,
+                        target_selector,
+                        layout,
+                        source_range,
+                        target_authority,
+                        type_environment,
+                        conformance_environment,
+                    )
+                }
+            },
         }
     }
 
@@ -1577,9 +1662,6 @@ impl VM {
     /// completion, and returns its result value (messages-and-selectors.md §5).
     pub fn send_dynamic(&mut self, receiver: Value, selector: Symbol, args: &[Value]) -> PhResult<Value> {
         let layout = self.invocation_layout_for_selector(selector, args.len())?;
-        if let Some(res) = self.try_module_export_send_dynamic(receiver, selector, args)? {
-            return Ok(res);
-        }
 
         let receiver_idx = self.stack.len();
         self.stack.push(receiver);
@@ -1644,185 +1726,6 @@ impl VM {
         let result = self.run_until(base_frames);
         self.leave_native_reentry();
         result
-    }
-
-    /// Checks if the receiver on the stack is a `ModuleObject` and attempts
-    /// export dispatch before class method lookup, preserving a specialized
-    /// generic call environment while forwarding through a module binding.
-    ///
-    /// Export dispatch is part of the ordinary send route, so specialized
-    /// calls must carry the same environment through this forwarding seam.
-    ///
-    /// # Errors
-    ///
-    /// Propagates lookup, activation, and runtime failures.
-    ///
-    /// # Returns
-    ///
-    /// `Some(())` when the receiver was a module with a matching export;
-    /// `None` when ordinary method lookup should continue.
-    ///
-    /// # Panics
-    ///
-    /// None beyond the VM's existing heap access invariants.
-    ///
-    /// # Safety
-    ///
-    /// No unsafe code is used.
-    pub(crate) fn try_module_export_send_with_environment(
-        &mut self,
-        receiver_idx: usize,
-        selector_sym: Symbol,
-        arity: usize,
-        layout: InvocationLayout,
-        source_range: SourceRange,
-        environments: (crate::typing::RuntimeTypeEnvironmentId, Option<&crate::typing::RuntimeCallEnvironmentRecipe>),
-    ) -> PhResult<Option<()>> {
-        let (type_environment, call_environment) = environments;
-        let receiver = self.stack[receiver_idx];
-        let Some(obj_id) = receiver.as_obj() else {
-            return Ok(None);
-        };
-        let Object::Module(module) = self.heap.get(obj_id) else {
-            return Ok(None);
-        };
-
-        let selector_str = self.resolve_symbol(selector_sym).to_string();
-        let (name, slots, kind) = decode_selector(&selector_str);
-        let name_sym = self.interner.intern(&name);
-
-        let Some(export_ref) = module.export(name_sym) else {
-            return Ok(None);
-        };
-
-        let target_val = match export_ref {
-            crate::heap::RuntimeExportRef::Module(target_mod) => {
-                if matches!(kind, SignatureKind::Getter) {
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(Value::obj(target_mod));
-                    return Ok(Some(()));
-                }
-                Value::obj(target_mod)
-            }
-            crate::heap::RuntimeExportRef::Binding(binding) => {
-                let val = self
-                    .heap
-                    .module(binding.module)
-                    .get_by_slot(binding.slot as usize)
-                    .map(|v| self.surface_absence(v))
-                    .ok_or_else(|| RuntimeError::Internal(format!("binding slot {} out of range", binding.slot)))?;
-
-                if matches!(kind, SignatureKind::Getter) {
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(val);
-                    return Ok(Some(()));
-                }
-                val
-            }
-            crate::heap::RuntimeExportRef::StaticConstant(reference) => {
-                let value = self.resolve_static_constant(reference)?;
-                if matches!(kind, SignatureKind::Getter) {
-                    self.stack.truncate(receiver_idx);
-                    self.stack.push(value);
-                    return Ok(Some(()));
-                }
-                value
-            }
-        };
-
-        self.stack[receiver_idx] = target_val;
-        let call_selector = crate::method::encode_selector("call", &slots, kind);
-        let call_sym = self.get_or_intern(&call_selector);
-        let caller_authority = self.current_caller_authority();
-
-        // A generic call through an exported behavioral Family still needs
-        // live Family routing. Carry the original call-site shape and recipe
-        // past the module export gateway so validation happens against the
-        // selected Family member, not Function.call(***) itself.
-        if let Some(recipe) = call_environment
-            && target_val.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Family(_)))
-        {
-            let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
-            self.activate_family_with_kind_and_recipe(view, FamilyInvocationKind::Method, source_range, Some(recipe))?;
-            return Ok(Some(()));
-        }
-
-        if let Some(method) = target_val.lookup_method(self, call_sym) {
-            if let Some(recipe) = call_environment {
-                self.validate_specialized_call(recipe, method)?;
-            }
-            self.call_method_with_selector_as_and_environment(&target_val, method, arity, call_sym, None, source_range, caller_authority, type_environment)?;
-        } else {
-            let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
-            let labels = slots
-                .iter()
-                .filter_map(|slot| slot.as_ref())
-                .map(|label| self.interner.intern(label))
-                .collect::<Vec<_>>();
-            let rest = (arity == slots.len() && matches!(kind, SignatureKind::Method(_)))
-                .then(|| self.interner.intern("call"))
-                .and_then(|base| self.lookup_rest_method(target_val.class(self), base, positional_count, &labels));
-            if let Some(method) = rest {
-                if let Some(recipe) = call_environment {
-                    self.validate_specialized_call(recipe, method)?;
-                }
-                self.activate_rest_method(&target_val, method, receiver_idx, positional_count, &labels, call_sym, source_range)?;
-            } else {
-                self.forward_does_not_understand(receiver_idx, call_sym, source_range)?;
-            }
-        }
-        Ok(Some(()))
-    }
-
-    /// Dynamically dispatches an export send on a Module receiver if applicable.
-    pub(crate) fn try_module_export_send_dynamic(&mut self, receiver: Value, selector: Symbol, args: &[Value]) -> PhResult<Option<Value>> {
-        let Some(obj_id) = receiver.as_obj() else {
-            return Ok(None);
-        };
-        let Object::Module(module) = self.heap.get(obj_id) else {
-            return Ok(None);
-        };
-
-        let selector_str = self.resolve_symbol(selector).to_string();
-        let (name, slots, kind) = decode_selector(&selector_str);
-        let name_sym = self.interner.intern(&name);
-
-        let Some(export_ref) = module.export(name_sym) else {
-            return Ok(None);
-        };
-
-        let target_val = match export_ref {
-            crate::heap::RuntimeExportRef::Module(target_mod) => {
-                if matches!(kind, SignatureKind::Getter) {
-                    return Ok(Some(Value::obj(target_mod)));
-                }
-                Value::obj(target_mod)
-            }
-            crate::heap::RuntimeExportRef::Binding(binding) => {
-                let val = self
-                    .heap
-                    .module(binding.module)
-                    .get_by_slot(binding.slot as usize)
-                    .map(|v| self.surface_absence(v))
-                    .ok_or_else(|| RuntimeError::Internal(format!("binding slot {} out of range", binding.slot)))?;
-
-                if matches!(kind, SignatureKind::Getter) {
-                    return Ok(Some(val));
-                }
-                val
-            }
-            crate::heap::RuntimeExportRef::StaticConstant(reference) => {
-                let value = self.resolve_static_constant(reference)?;
-                if matches!(kind, SignatureKind::Getter) {
-                    return Ok(Some(value));
-                }
-                value
-            }
-        };
-
-        let call_selector = crate::method::encode_selector("call", &slots, kind);
-        let call_sym = self.get_or_intern(&call_selector);
-        self.send_dynamic(target_val, call_sym, args).map(Some)
     }
 }
 
@@ -2234,29 +2137,31 @@ mod tests {
         let exported = vm.heap.module(module).get(exported_sym).expect("fixture should define exported");
         let slot = vm.heap.module(module).slot_of(exported_sym).expect("fixture should allocate an exported slot");
         let public_sym = vm.interner.intern("service");
-        vm.heap.module_mut(module).exports.insert(
-            public_sym,
-            crate::heap::RuntimeExportRef::Binding(crate::modules::BindingRef {
-                module,
-                slot: u16::try_from(slot).expect("test slot fits u16"),
-            }),
+        let binding = crate::modules::BindingRef {
+            module,
+            slot: u16::try_from(slot).expect("test slot fits u16"),
+        };
+        vm.heap
+            .module_mut(module)
+            .exports
+            .insert(public_sym, crate::heap::RuntimeExportRef::Binding(binding));
+        let getter = vm.get_or_intern(&crate::method::make_signature("service", crate::method::SignatureKind::Getter));
+        vm.install_module_projection_method(
+            module,
+            crate::method::Signature::new(getter, crate::method::SignatureKind::Getter, 0),
+            crate::method::ModuleProjection::BindingGet(binding),
         );
 
-        let getter = vm.get_or_intern(&crate::method::make_signature("service", crate::method::SignatureKind::Getter));
         let getter_value = vm
-            .try_module_export_send_dynamic(crate::value::Value::obj(module), getter, &[])
-            .expect("getter export dispatch should succeed")
-            .expect("service is an export");
+            .send_dynamic(crate::value::Value::obj(module), getter, &[])
+            .expect("getter export dispatch should succeed");
         assert_eq!(getter_value, exported, "getter must read the exported binding without invoking it");
 
         let method = vm.get_or_intern(&crate::method::make_signature("service", crate::method::SignatureKind::Method(0)));
-        let call = vm.get_or_intern(&crate::method::make_signature("call", crate::method::SignatureKind::Method(0)));
-        let expected = vm.send_dynamic(exported, call, &[]).expect("direct call() should succeed");
-        let method_value = vm
-            .try_module_export_send_dynamic(crate::value::Value::obj(module), method, &[])
-            .expect("zero-argument method export dispatch should succeed")
-            .expect("service is an export");
-        assert_eq!(method_value, expected, "method(0) must invoke the exported value's call() protocol");
-        assert_ne!(method_value, exported, "method(0) must not be collapsed into getter semantics");
+        let method_result = vm.send_dynamic(crate::value::Value::obj(module), method, &[]);
+        assert!(
+            method_result.is_err(),
+            "zero-argument method send on a Getter-only export must not implicitly forward to call()"
+        );
     }
 }

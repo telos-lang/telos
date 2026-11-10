@@ -26,12 +26,13 @@ fn linked_module() -> LinkedModule {
         interface: LinkedModuleInterface {
             module,
             kind: ModuleKind::Module,
-            exports: BTreeMap::new().into(),
+            routes: BTreeMap::new().into(),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: BTreeMap::new().into(),
             imports: imports.into(),
+            import_writes: BTreeMap::new().into(),
         },
         linked_reads: vec![LinkedReadSpec::Binding(symbol)],
         runtime_dependencies: Vec::new(),

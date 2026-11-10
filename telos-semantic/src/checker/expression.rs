@@ -331,6 +331,21 @@ fn analyze_expression_inner(ctx: &mut CheckingContext<'_>, expr: &Expr, expected
     }
 }
 
+fn module_descriptor_type(ctx: &mut CheckingContext<'_>, module_id: & crate::identity::ModuleId) -> TypeId {
+    let key = if module_id.path.is_root() {
+        telos_native_meta::UniverseKey::Package
+    } else {
+        telos_native_meta::UniverseKey::Module
+    };
+    let decl = crate::core_surface::identity::universe_declaration(key);
+    ctx.instance_type_of(&decl).unwrap_or_else(|| ctx.store.nominal(decl))
+}
+
+fn module_call_premise(ctx: &mut CheckingContext<'_>, module_id: &crate::identity::ModuleId) -> CallPremise {
+    let module_ty = module_descriptor_type(ctx, module_id);
+    CallPremise::established(TypeKnowledge::established(module_ty, EvidenceOrigin::DeclarationSemantics))
+}
+
 fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, expected: &ExpectedType) -> TypedExpression {
     match expr {
         // --- 1. Primitive Literals ---
@@ -451,13 +466,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             } else if let Some(param_ty) = ctx.resolve_type_parameter(value) {
                 TypedExpression::established(param_ty, EvidenceOrigin::DeclarationSemantics, *range).with_denotation(SemanticDenotation::TypeForm(param_ty))
             } else if let Some(module_id) = ctx.resolver.resolve_module_alias(&ctx.current_module, value) {
-                let key = if module_id.path.is_root() {
-                    telos_native_meta::UniverseKey::Package
-                } else {
-                    telos_native_meta::UniverseKey::Module
-                };
-                let decl = crate::core_surface::identity::universe_declaration(key);
-                let module_type = ctx.instance_type_of(&decl).unwrap_or_else(|| ctx.store.nominal(decl));
+                let module_type = module_descriptor_type(ctx, &module_id);
                 TypedExpression::established(module_type, EvidenceOrigin::DeclarationSemantics, *range)
                     .with_denotation(SemanticDenotation::ModuleDescriptor(module_id))
             } else if let Ok(selector) = Selector::getter(value) {
@@ -473,9 +482,11 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     ));
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                     let target = CallableApplicationTarget::exact(callable, projected);
-                    let premise = CallPremise::established(TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence));
+                    let current_mod = ctx.current_module.clone();
+                    let premise = module_call_premise(ctx, &current_mod);
                     apply_resolved_callable(ctx, &target, &premise, &[], expected, *range).into()
                 } else if let Some(binding) = ctx.resolve_imported_capability(value, &selector) {
+                    ctx.record_import_phase(&binding.id, telos_modules::graph::DependencyPhase::Runtime);
                     match binding.target {
                         telos_modules::linker::SymbolicImportTarget::Function { provider, selector: canonical_selector } => {
                             let callable = crate::identity::CallableId::new(
@@ -486,7 +497,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                             if let Some(sig) = ctx.resolve_callable_signature(&callable) {
                                 let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                                 let target = CallableApplicationTarget::exact(callable, projected);
-                                let premise = CallPremise::established(TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence));
+                                let premise = module_call_premise(ctx, &provider);
                                 apply_resolved_callable(ctx, &target, &premise, &[], expected, *range).into()
                             } else {
                                 ctx.record_unresolved_lexical_name(value.as_str(), *range);
@@ -494,13 +505,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                             }
                         }
                         telos_modules::linker::SymbolicImportTarget::Module(target_mod) => {
-                            let key = if target_mod.path.is_root() {
-                                telos_native_meta::UniverseKey::Package
-                            } else {
-                                telos_native_meta::UniverseKey::Module
-                            };
-                            let decl = crate::core_surface::identity::universe_declaration(key);
-                            let module_type = ctx.instance_type_of(&decl).unwrap_or_else(|| ctx.store.nominal(decl));
+                            let module_type = module_descriptor_type(ctx, &target_mod);
                             TypedExpression::established(module_type, EvidenceOrigin::DeclarationSemantics, *range)
                                 .with_denotation(SemanticDenotation::ModuleDescriptor(target_mod))
                         }
@@ -635,6 +640,108 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
 
         // --- 3. Assignments ---
         Expr::Assignment(assign) => {
+            if let Expr::Var { value: var_name, .. } = &*assign.name {
+                let can_try_module_setter = match ctx.lookup_binding_info(var_name) {
+                    None => true,
+                    Some(info) => {
+                        let is_mutable = ctx.flow.get_binding(info.id).is_some_and(|state| state.mutable);
+                        let is_module_level = ctx.seeded_module_value_origins.contains_key(&info.id) || ctx.scopes.len() <= 1;
+                        !is_mutable && is_module_level
+                    }
+                };
+                if can_try_module_setter && let Ok(setter_selector) = Selector::setter(var_name) {
+                    let callable = crate::identity::CallableId::new(
+                        crate::identity::module_behavior_declaration(ctx.current_module.clone()),
+                        setter_selector.clone(),
+                        DispatchSide::Instance,
+                    );
+                    if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                        ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                            ctx.current_module.clone(),
+                            setter_selector,
+                        ));
+                        let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                        let target = CallableApplicationTarget::exact(callable, projected);
+                        let current_mod = ctx.current_module.clone();
+                        let premise = module_call_premise(ctx, &current_mod);
+                        let arguments = vec![super::call::ApplicationArgument::Positional {
+                            expression: &assign.value,
+                            range: assign.value.range(),
+                        }];
+                        let operation = apply_resolved_callable(ctx, &target, &premise, &arguments, &ExpectedType::None, assign.range);
+                        return super::call::assignment_result_from_call(ctx, operation, assign.range);
+                    }
+                    if let Some(binding) = ctx.resolve_imported_capability(var_name, &setter_selector) {
+                        ctx.record_import_phase(&binding.id, telos_modules::graph::DependencyPhase::Runtime);
+                        match binding.target {
+                            telos_modules::linker::SymbolicImportTarget::Function {
+                                provider,
+                                selector: canonical_selector,
+                            } => {
+                                let callable = crate::identity::CallableId::new(
+                                    crate::identity::module_behavior_declaration(provider.clone()),
+                                    canonical_selector,
+                                    DispatchSide::Instance,
+                                );
+                                if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                                    let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                                    let target = CallableApplicationTarget::exact(callable, projected);
+                                    let premise = module_call_premise(ctx, &provider);
+                                    let arguments = vec![super::call::ApplicationArgument::Positional {
+                                        expression: &assign.value,
+                                        range: assign.value.range(),
+                                    }];
+                                    let operation = apply_resolved_callable(ctx, &target, &premise, &arguments, &ExpectedType::None, assign.range);
+                                    return super::call::assignment_result_from_call(ctx, operation, assign.range);
+                                }
+                            }
+                            telos_modules::linker::SymbolicImportTarget::Binding {
+                                symbol,
+                                semantics,
+                                access: telos_modules::interface::ModuleBindingAccess::Set,
+                            } => {
+                                let mut causal_invalidity = crate::checker::causal::CausalInvalidity::Clean;
+                                if !matches!(semantics, telos_modules::interface::ModuleBindingSemantics::Runtime { mutable: true }) {
+                                    if let Some(cause) = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                                        ctx.current_module.clone(),
+                                        DiagnosticCode::AssignmentToImmutable,
+                                        format!("cannot assign to immutable imported binding `{var_name}`"),
+                                        assign.range,
+                                    )) {
+                                        causal_invalidity = causal_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
+                                    }
+                                }
+                                let binding_fact = ctx.module_binding_fact(&symbol.module, &symbol);
+                                let expected_type = binding_fact.and_then(|f| f.state.current.ty());
+                                if binding_fact.is_some() {
+                                    ctx.record_semantic_dependency(SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
+                                }
+                                let expected = expected_type.map_or(ExpectedType::None, |ty| ExpectedType::proper_from(ty, ExpectationOrigin::AssignmentContract));
+                                let val_typed = analyze_expression(ctx, &assign.value, &expected);
+                                causal_invalidity = causal_invalidity.join(val_typed.causal_invalidity);
+                                if let Some(expected_ty) = expected_type {
+                                    let outcome = ctx.check_knowledge_against_type(&val_typed.knowledge, expected_ty);
+                                    if outcome.is_refuted()
+                                        && let Some(cause) = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                                            ctx.current_module.clone(),
+                                            DiagnosticCode::AssignmentMismatch,
+                                            format!("assigned value is not assignable to `{var_name}`"),
+                                            assign.range,
+                                        ))
+                                    {
+                                        causal_invalidity = causal_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
+                                    }
+                                }
+                                let mut result = TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Syntax, assign.range);
+                                result.causal_invalidity = causal_invalidity;
+                                return result;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+
             let target_expected = match &*assign.name {
                 Expr::Var { value: var_name, .. } => ctx
                     .lookup_binding_info(var_name)
@@ -5450,7 +5557,8 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
             ));
             let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
             let target = CallableApplicationTarget::exact(callable, projected);
-            let premise = CallPremise::established(TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence));
+            let current_mod = ctx.current_module.clone();
+            let premise = module_call_premise(ctx, &current_mod);
             return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
         } else {
             ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(
@@ -5460,6 +5568,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
 
         // 3. Imported exact callable capability
         if let Some(binding) = ctx.resolve_imported_capability(&call.name, &selector) {
+            ctx.record_import_phase(&binding.id, telos_modules::graph::DependencyPhase::Runtime);
             if let telos_modules::linker::SymbolicImportTarget::Function { provider, selector: canonical_selector } = binding.target {
                 let callable = crate::identity::CallableId::new(
                     crate::identity::module_behavior_declaration(provider.clone()),
@@ -5469,7 +5578,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
                     let target = CallableApplicationTarget::exact(callable, projected);
-                    let premise = CallPremise::established(TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence));
+                    let premise = module_call_premise(ctx, &provider);
                     return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
                 }
             }
@@ -6615,6 +6724,26 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
             return TypedExpression::unknown(UnknownReason::UncheckedExpression);
         };
         if target_module == ctx.current_module {
+            let callable = crate::identity::CallableId::new(
+                crate::identity::module_behavior_declaration(ctx.current_module.clone()),
+                selector.clone(),
+                DispatchSide::Instance,
+            );
+            if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                    ctx.current_module.clone(),
+                    selector,
+                ));
+                let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                let target = CallableApplicationTarget::exact(callable, projected);
+                let premise = CallPremise::from_typed(ctx, &recv_typed);
+                let arguments = vec![super::call::ApplicationArgument::Positional {
+                    expression: &set.value,
+                    range: set.value.range(),
+                }];
+                let operation = apply_resolved_callable(ctx, &target, &premise, &arguments, &ExpectedType::None, set.range);
+                return super::call::assignment_result_from_call(ctx, operation, set.range);
+            }
             if let Some(binding_info) = ctx.lookup_binding_info(&set.property) {
                 let binding_id = binding_info.id;
                 let is_mutable = ctx.flow.get_binding(binding_id).is_some_and(|state| state.mutable);
@@ -6657,6 +6786,27 @@ fn synthesize_set_property(ctx: &mut CheckingContext<'_>, set: &SetPropertyExpr)
             let route = ctx.resolve_module_route(&target_module, &selector);
             if let Some(route) = route {
                 match route.target {
+                    telos_modules::interface::LinkedModuleRouteTarget::Function {
+                        module: provider,
+                        selector: canonical_selector,
+                    } => {
+                        let callable = crate::identity::CallableId::new(
+                            crate::identity::module_behavior_declaration(provider),
+                            canonical_selector,
+                            DispatchSide::Instance,
+                        );
+                        if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                            let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                            let target = CallableApplicationTarget::exact(callable, projected);
+                            let premise = CallPremise::from_typed(ctx, &recv_typed);
+                            let arguments = vec![super::call::ApplicationArgument::Positional {
+                                expression: &set.value,
+                                range: set.value.range(),
+                            }];
+                            let operation = apply_resolved_callable(ctx, &target, &premise, &arguments, &ExpectedType::None, set.range);
+                            return super::call::assignment_result_from_call(ctx, operation, set.range);
+                        }
+                    }
                     telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, access, semantics } => {
                         if access != telos_modules::interface::ModuleBindingAccess::Set {
                             ctx.emit_diagnostic(SemanticDiagnostic::error_in(
@@ -6871,6 +7021,50 @@ fn synthesize_index_expr(ctx: &mut CheckingContext<'_>, idx: &IndexExpr, expecte
     }
     let premise = CallPremise::from_typed(ctx, &recv_typed);
     let arguments = application_arguments(&idx.args);
+    if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
+        if let StaticCallShape::Exact(slots) = super::call::static_call_shape(&arguments)
+            && let Ok(selector) = Selector::subscript_get(slots)
+        {
+            if target_module == ctx.current_module {
+                let callable = crate::identity::CallableId::new(
+                    crate::identity::module_behavior_declaration(ctx.current_module.clone()),
+                    selector.clone(),
+                    DispatchSide::Instance,
+                );
+                if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                        ctx.current_module.clone(),
+                        selector,
+                    ));
+                    let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                    let target = CallableApplicationTarget::exact(callable, projected);
+                    return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, idx.range).into();
+                } else {
+                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(
+                        ctx.current_module.clone(),
+                    ));
+                }
+            } else if let Some(route) = ctx.resolve_module_route(&target_module, &selector) {
+                if let telos_modules::interface::LinkedModuleRouteTarget::Function {
+                    module: provider,
+                    selector: canonical_selector,
+                } = route.target
+                {
+                    let callable = crate::identity::CallableId::new(
+                        crate::identity::module_behavior_declaration(provider),
+                        canonical_selector,
+                        DispatchSide::Instance,
+                    );
+                    if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                        let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                        let target = CallableApplicationTarget::exact(callable, projected);
+                        return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, idx.range).into();
+                    }
+                }
+            }
+        }
+        return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into();
+    }
     let Some(recv_ty) = recv_typed.knowledge.ty() else {
         let reason = match &recv_typed.knowledge {
             TypeKnowledge::Unknown(_) => {
@@ -7129,6 +7323,53 @@ fn synthesize_set_index_expr(ctx: &mut CheckingContext<'_>, set_idx: &SetIndexEx
         expression: &set_idx.value,
         range: set_idx.value.range(),
     });
+    if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
+        if let StaticCallShape::Exact(slots) = super::call::static_call_shape(&index_arguments)
+            && let Ok(selector) = Selector::subscript_set(slots)
+        {
+            if target_module == ctx.current_module {
+                let callable = crate::identity::CallableId::new(
+                    crate::identity::module_behavior_declaration(ctx.current_module.clone()),
+                    selector.clone(),
+                    DispatchSide::Instance,
+                );
+                if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(
+                        ctx.current_module.clone(),
+                        selector,
+                    ));
+                    let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                    let target = CallableApplicationTarget::exact(callable, projected);
+                    let operation = apply_resolved_callable(ctx, &target, &premise, &all_arguments, &ExpectedType::None, set_idx.range);
+                    return super::call::assignment_result_from_call(ctx, operation, set_idx.range);
+                } else {
+                    ctx.record_semantic_dependency(SemanticDependency::ModuleBehaviorCatalog(
+                        ctx.current_module.clone(),
+                    ));
+                }
+            } else if let Some(route) = ctx.resolve_module_route(&target_module, &selector) {
+                if let telos_modules::interface::LinkedModuleRouteTarget::Function {
+                    module: provider,
+                    selector: canonical_selector,
+                } = route.target
+                {
+                    let callable = crate::identity::CallableId::new(
+                        crate::identity::module_behavior_declaration(provider),
+                        canonical_selector,
+                        DispatchSide::Instance,
+                    );
+                    if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+                        let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+                        let target = CallableApplicationTarget::exact(callable, projected);
+                        let operation = apply_resolved_callable(ctx, &target, &premise, &all_arguments, &ExpectedType::None, set_idx.range);
+                        return super::call::assignment_result_from_call(ctx, operation, set_idx.range);
+                    }
+                }
+            }
+        }
+        let operation = analyze_unresolved_application(ctx, &premise, &all_arguments, UnresolvedApplicationReason::DispatchMissing);
+        return super::call::assignment_result_from_call(ctx, operation, set_idx.range);
+    }
     let Some(recv_ty) = recv_typed.knowledge.ty() else {
         let reason = match &recv_typed.knowledge {
             TypeKnowledge::Unknown(_) => {

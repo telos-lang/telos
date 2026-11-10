@@ -90,6 +90,8 @@ pub struct ModuleObject {
     pub metadata: Option<Arc<telos_modules::ModuleMetadata>>,
     /// Lowering semantics projected from formal analysis.
     pub lowering: Option<Arc<crate::modules::semantic_lowering::ModuleLoweringSemantics>>,
+    /// Synthetic per-module concrete behavioral class (`Module⟨m⟩`).
+    pub behavior_class: Option<crate::heap::ClassId>,
 }
 
 impl ModuleObject {
@@ -121,7 +123,15 @@ impl ModuleObject {
             exports: HashMap::new(),
             metadata: None,
             lowering: None,
+            behavior_class: None,
         }
+    }
+
+    /// Returns the synthetic per-module behavioral class (`Module⟨m⟩`), failing
+    /// internally if materialization did not allocate it.
+    #[inline]
+    pub fn behavior_class(&self) -> crate::heap::ClassId {
+        self.behavior_class.expect("ModuleObject behavior_class must be materialized")
     }
 
     /// Merges global binding definitions from a completed compilation unit into

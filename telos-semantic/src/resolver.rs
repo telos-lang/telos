@@ -357,20 +357,6 @@ impl TypeResolver for LinkedTypeResolver {
             .cloned()
     }
 
-    fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
-        let export = self
-            .semantic_linked
-            .as_ref()
-            .and_then(|semantic| semantic.modules.get(module))
-            .and_then(|target| target.interface.getter_route(public_name))
-            .or_else(|| self.linked_module(module).and_then(|target| target.interface.getter_route(public_name)))?;
-        match &export.target {
-            telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } => Some(symbol.clone()),
-            telos_modules::interface::LinkedModuleRouteTarget::Module(_)
-            | telos_modules::interface::LinkedModuleRouteTarget::Function { .. } => None,
-        }
-    }
-
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {
         if let Some(semantic) = &self.semantic_linked {
             if let Some(sem_mod) = semantic.modules.get(current_module) {

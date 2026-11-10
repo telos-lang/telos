@@ -1679,16 +1679,6 @@ impl VM {
 
         let type_environment = type_environment.unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         let conformance_environment = conformance_environment.unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
-        if let Some(()) = self.try_module_export_send_with_environment(
-            receiver_idx,
-            selector_sym,
-            arity,
-            layout.clone(),
-            source_range,
-            (type_environment, call_environment),
-        )? {
-            return Ok(());
-        }
 
         if let Some(method) = cached {
             if let Some(recipe) = call_environment {
@@ -1828,6 +1818,10 @@ impl VM {
         recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
         method: crate::heap::ObjRef,
     ) -> Result<(), RuntimeError> {
+        let method = match self.heap.method(method).kind {
+            crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ForwardMethod { target_method, .. }) => target_method,
+            _ => method,
+        };
         self.ensure_method_semantics(method)?;
         let selected_selector = self.resolve_symbol(self.heap.method(method).signature.selector);
         if selected_selector != recipe.callable.selector.as_ref() {
@@ -2870,7 +2864,7 @@ impl VM {
                                 method.access_owner = Some(class_id);
                                 match method.kind {
                                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                                    crate::method::MethodKind::Primitive(_) => None,
+                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) => None,
                                 }
                             };
                             if let Some(closure) = closure {
@@ -2885,7 +2879,7 @@ impl VM {
                                 method.access_owner = Some(class_id);
                                 match method.kind {
                                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                                    crate::method::MethodKind::Primitive(_) => None,
+                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) => None,
                                 }
                             };
                             if let Some(closure) = closure {
@@ -3402,12 +3396,50 @@ impl VM {
                     let source_range = callable.chunk.span_at(ip);
                     let argc = arity as usize;
                     let target = callable.chunk.executable_semantics.associated_target(target).clone();
+                    let is_module_function_target = matches!(
+                        &target,
+                        crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. }
+                            if callable.is_module_function()
+                    );
                     let resolved = self.bind_behavioral_associated_target(&target)?;
                     let receiver_idx = self.stack.len() - argc;
                     self.stack.insert(receiver_idx, resolved.receiver);
                     let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                     let frames_before = self.frames.len();
-                    self.call_method(&resolved.receiver, resolved.method, argc, source_range)?;
+                    let selector = self.heap.method(resolved.method).signature.selector;
+                    let caller_authority = if is_module_function_target {
+                        (None, self.heap.method(resolved.method).origin)
+                    } else {
+                        self.current_caller_authority()
+                    };
+                    if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
+                        self.validate_specialized_call(&recipe, resolved.method)?;
+                        let type_environment = self.materialize_call_environment(&recipe)?;
+                        let conformance_environment = self.materialize_conformance_environment(&recipe)?;
+                        self.call_method_with_selector_as_and_environments(
+                            &resolved.receiver,
+                            resolved.method,
+                            argc,
+                            selector,
+                            None,
+                            source_range,
+                            caller_authority,
+                            type_environment,
+                            conformance_environment,
+                        )?;
+                    } else {
+                        self.call_method_with_selector_as_and_environments(
+                            &resolved.receiver,
+                            resolved.method,
+                            argc,
+                            selector,
+                            None,
+                            source_range,
+                            caller_authority,
+                            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                        )?;
+                    }
                     if self.frames.len() > frames_before {
                         self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                     }

@@ -167,6 +167,12 @@ impl VM {
             }
         }
 
+        for id in &program.initialization_order {
+            if let Some(compiled_mod) = program.modules.get(id) {
+                self.materialize_module_function_routes_for_module(id, &compiled_mod.interface)?;
+            }
+        }
+
         self.initialize_program(program)?;
         self.bind_non_universe_metadata_callables(program)
     }

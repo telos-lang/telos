@@ -110,8 +110,8 @@ fn comp_02_selective_import_non_exported_fails_link() {
     let selection = EntrySelection::Project(root.to_path_buf());
     let result = ProgramCompiler::compile_entry_selection(selection);
     assert!(
-        matches!(result, Err(ProgramCompileError::Link(LinkError::MissingExport { ref name, .. })) if name == "Foo"),
-        "expected MissingExport for Foo, got {:?}",
+        matches!(result, Err(ProgramCompileError::Link(LinkError::MissingRoute { ref selector, .. })) if selector == "Foo"),
+        "expected MissingRoute for Foo, got {:?}",
         result
     );
 }
@@ -202,8 +202,8 @@ fn comp_05_builtin_selective_import_non_exported_fails() {
     let selection = EntrySelection::Project(root.to_path_buf());
     let result = ProgramCompiler::compile_entry_selection(selection);
     assert!(
-        matches!(result, Err(ProgramCompileError::Link(LinkError::MissingExport { ref name, .. })) if name == "NonExistentExport"),
-        "expected MissingExport for NonExistentExport, got {:?}",
+        matches!(result, Err(ProgramCompileError::Link(LinkError::MissingRoute { ref selector, .. })) if selector == "NonExistentExport"),
+        "expected MissingRoute for NonExistentExport, got {:?}",
         result
     );
 }

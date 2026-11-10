@@ -428,7 +428,9 @@ let child = ChildDefaults()
         let initializer_ref = class_object.methods[&initializer_symbol];
         let initializer_closure = match &vm.heap.method(initializer_ref).kind {
             telos_core::method::MethodKind::Closure(closure) => *closure,
-            telos_core::method::MethodKind::Primitive(_) => panic!("initializer is bytecode for {class_name}"),
+            telos_core::method::MethodKind::Primitive(_) | telos_core::method::MethodKind::ModuleProjection(_) => {
+                panic!("initializer is bytecode for {class_name}")
+            }
         };
         let code = &vm.heap.closure(initializer_closure).callable.chunk.code;
         let writes = code.iter().filter(|instruction| matches!(instruction, Bytecode::SetField(_))).count();

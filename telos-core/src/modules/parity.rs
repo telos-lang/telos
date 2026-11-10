@@ -777,6 +777,9 @@ pub fn compare_compiled_programs(src: &CompiledProgram, art: &CompiledProgram) -
         if src_mod.lowering.conditional_invocations != art_mod.lowering.conditional_invocations {
             report.differences.push(format!("Lowering conditional invocations mismatch for {:?}", id));
         }
+        if src_mod.lowering.resolved_invocations != art_mod.lowering.resolved_invocations {
+            report.differences.push(format!("Lowering resolved invocations mismatch for {:?}", id));
+        }
         if src_mod.lowering.trait_requirement_invocations != art_mod.lowering.trait_requirement_invocations {
             report.differences.push(format!("Lowering trait requirement invocations mismatch for {:?}", id));
         }

@@ -86,6 +86,33 @@ impl VM {
                 operation: _,
                 rest_mode,
             } => {
+                if callable.is_module_function() {
+                    let module_id = callable.owner.module();
+                    let module_object = self
+                        .module_registry
+                        .get(module_id)
+                        .ok_or_else(|| {
+                            RuntimeError::Message(format!(
+                                "module function `{}` owner module `{}` is not registered in VM",
+                                callable.selector, module_id
+                            ))
+                        })?
+                        .object;
+                    let method = self
+                        .detached_method_objects
+                        .get(callable)
+                        .copied()
+                        .ok_or_else(|| {
+                            RuntimeError::Message(format!(
+                                "detached module function `{}` in `{}` is unavailable",
+                                callable.selector, module_id
+                            ))
+                        })?;
+                    return Ok(ResolvedBehavioralAssociatedTarget {
+                        receiver: Value::obj(module_object),
+                        method,
+                    });
+                }
                 let receiver_class = self.resolve_declaration_class(lookup_owner)?;
                 let method = if callable.conformance_owner().is_some() {
                     // Conformance witnesses are detached methods, not class

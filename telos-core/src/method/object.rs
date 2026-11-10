@@ -434,6 +434,21 @@ impl std::fmt::Debug for PrimitiveFn {
     }
 }
 
+/// Runtime projection descriptor for non-closure module behavior routes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModuleProjection {
+    /// Reads a live module global slot.
+    BindingGet(crate::modules::BindingRef),
+    /// Writes a mutable module global slot.
+    BindingSet(crate::modules::BindingRef),
+    /// Lazily resolves and reads a source-owned static constant.
+    StaticConstantGet(crate::modules::RuntimeStaticConstantRef),
+    /// Returns a canonical child or re-exported module object.
+    ModuleGet(ObjRef),
+    /// Forwards an aliased or re-exported module function route to its canonical method and defining module receiver.
+    ForwardMethod { target_method: ObjRef, receiver: ObjRef },
+}
+
 /// The implementation strategy behind a [`MethodObject`].
 #[derive(Debug, Clone, Copy)]
 pub enum MethodKind {
@@ -441,6 +456,8 @@ pub enum MethodKind {
     Closure(ObjRef),
     /// A native Rust function for a core-library method.
     Primitive(PrimitiveFn),
+    /// Generated runtime module-route projection.
+    ModuleProjection(ModuleProjection),
 }
 
 /// A callable method: its implementation, signature, and holder class.

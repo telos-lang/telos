@@ -590,7 +590,7 @@ impl VM {
         if COUNT_UNIVERSE_BOOTSTRAP.with(Cell::get) {
             UNIVERSE_AST_COMPILATIONS.fetch_add(1, Ordering::Relaxed);
         }
-        Ok(self
+        let closure = self
             .compile_ast_as_with_bindings(
                 module,
                 source_id,
@@ -598,7 +598,9 @@ impl VM {
                 crate::compiler::lib::UnitKind::File,
                 Some(bindings),
             )
-            .map_err(|error| crate::error::RuntimeError::Internal(format!("failed to compile Universe module {id}: {error}")))?)
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("failed to compile Universe module {id}: {error}")))?;
+        self.materialize_module_function_routes_for_module(id, &compiled.interface)?;
+        Ok(closure)
     }
 
     /// Compiles and runs the precomputed Universe modules in topological order.
@@ -1245,6 +1247,16 @@ impl VM {
         for class_id in rows {
             self.finalize_class_base_names(class_id);
             let meta_id = self.heap.class(class_id).class;
+            self.finalize_class_base_names(meta_id);
+        }
+        let module_holders = self
+            .module_registry
+            .iter()
+            .filter_map(|(_, record)| self.heap.module(record.object).behavior_class)
+            .collect::<Vec<_>>();
+        for holder in module_holders {
+            self.finalize_class_base_names(holder);
+            let meta_id = self.heap.class(holder).class;
             self.finalize_class_base_names(meta_id);
         }
     }

@@ -232,7 +232,7 @@ fn analyze_callable_body_with_attribute_context(
         ctx.set_access_topology(topology);
     }
     if let Some(module_values) = module_values {
-        ctx.attach_module_value_exports(module_values.bindings, module_values.exports);
+        ctx.attach_module_value_bindings(module_values.bindings);
         if let Some(semantic_linked_module) = semantic_linked_module {
             let linked_module = linked_module.expect("semantic import authority must include its executable linked layout");
             ctx.seed_symbolic_module_values(semantic_linked_module, linked_module, module_values.bindings);

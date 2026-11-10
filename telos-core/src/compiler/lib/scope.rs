@@ -530,7 +530,7 @@ impl<'vm> Compiler<'vm> {
             BareNameResolution::Unresolved
         } else if self.resolves_known_global(name) {
             BareNameResolution::Global
-        } else if self.functions.last().is_some_and(|function| function.has_self) {
+        } else if self.functions.last().is_some_and(|function| function.has_source_self) {
             BareNameResolution::ImplicitSelf
         } else {
             BareNameResolution::Unresolved

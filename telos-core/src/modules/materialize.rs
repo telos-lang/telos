@@ -242,6 +242,12 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
             remap_call_environment_recipe(recipe, pool_id);
         }
     }
+    for spec in lowering.resolved_invocations.values_mut() {
+        remap_invocation_target(&mut spec.target, pool_id);
+        if let Some(recipe) = &mut spec.call_environment_recipe {
+            remap_call_environment_recipe(recipe, pool_id);
+        }
+    }
     for spec in lowering.trait_invocations.values_mut() {
         remap_trait_invocation(spec, pool_id);
     }
@@ -388,8 +394,34 @@ impl VM {
         Ok(())
     }
 
-    /// Transitional Getter projection retained until synthetic module-holder
-    /// Methods replace the legacy runtime export table.
+    pub(crate) fn signature_for_structural_selector(&mut self, selector: &telos_common::selector::Selector) -> crate::method::Signature {
+        let selector_sym = self.interner.intern(&selector.encode());
+        let positional_count = selector
+            .slots
+            .iter()
+            .filter(|slot| matches!(slot, telos_common::selector::SelectorSlot::Positional))
+            .count();
+        let (kind, positional_arity) = match selector.kind {
+            telos_common::selector::SelectorKind::Getter => (crate::method::SignatureKind::Getter, 0),
+            telos_common::selector::SelectorKind::Setter => (crate::method::SignatureKind::Setter, 1),
+            telos_common::selector::SelectorKind::Method => (
+                crate::method::SignatureKind::Method(u8::try_from(selector.slots.len()).unwrap_or(u8::MAX)),
+                u8::try_from(positional_count).unwrap_or(u8::MAX),
+            ),
+            telos_common::selector::SelectorKind::SubscriptGet => (
+                crate::method::SignatureKind::SubscriptGet(u8::try_from(selector.slots.len()).unwrap_or(u8::MAX)),
+                u8::try_from(positional_count).unwrap_or(u8::MAX),
+            ),
+            telos_common::selector::SelectorKind::SubscriptSet => (
+                crate::method::SignatureKind::SubscriptSet(u8::try_from(selector.slots.len()).unwrap_or(u8::MAX)),
+                u8::try_from(positional_count + 1).unwrap_or(u8::MAX),
+            ),
+        };
+        crate::method::Signature::new(selector_sym, kind, positional_arity)
+    }
+
+    /// Transitional Getter projection retained for reflection alongside synthetic
+    /// module-holder projection Methods on `Module<m>`.
     pub(crate) fn materialize_legacy_getter_projection_from_routes(
         &mut self,
         id: &telos_modules::ModuleId,
@@ -402,10 +434,10 @@ impl VM {
             .object;
         let mut exports = HashMap::new();
 
-        for (exported_name, route) in interface.getter_routes() {
-            let public_sym = self.interner.intern(exported_name);
+        for (selector, route) in &interface.routes {
+            let signature = self.signature_for_structural_selector(selector);
             match &route.target {
-                telos_modules::LinkedModuleRouteTarget::Binding { symbol, semantics, .. } => {
+                telos_modules::LinkedModuleRouteTarget::Binding { symbol, semantics, access } => {
                     let target_mod_obj = self
                         .module_registry
                         .get(&symbol.module)
@@ -413,13 +445,19 @@ impl VM {
                         .object;
                     let target_sym = self.interner.intern(&symbol.name);
                     if *semantics == telos_modules::ModuleBindingSemantics::StaticConstant {
-                        exports.insert(
-                            public_sym,
-                            RuntimeExportRef::StaticConstant(crate::modules::RuntimeStaticConstantRef {
+                        if *access == telos_modules::ModuleBindingAccess::Get {
+                            let reference = crate::modules::RuntimeStaticConstantRef {
                                 module: target_mod_obj,
                                 name: target_sym,
-                            }),
-                        );
+                            };
+                            if let (telos_common::selector::SelectorKind::Getter, telos_common::selector::SelectorBase::Named(name)) =
+                                (selector.kind, &selector.base)
+                            {
+                                let public_sym = self.interner.intern(name);
+                                exports.insert(public_sym, RuntimeExportRef::StaticConstant(reference));
+                            }
+                            self.install_module_projection_method(obj_ref, signature, crate::method::ModuleProjection::StaticConstantGet(reference));
+                        }
                         continue;
                     }
                     let slot = match self.heap.module(target_mod_obj).slot_of(target_sym) {
@@ -434,14 +472,27 @@ impl VM {
                             self.heap.module_mut(target_mod_obj).set_global(slot, crate::value::Value::obj(class_id))?;
                         }
                     }
-                    exports.insert(
-                        public_sym,
-                        RuntimeExportRef::Binding(BindingRef {
-                            module: target_mod_obj,
-                            slot: u16::try_from(slot)
-                                .map_err(|_| RuntimeError::Internal(format!("export binding slot overflow in {}::{}", symbol.module, symbol.name)))?,
-                        }),
-                    );
+                    let binding = BindingRef {
+                        module: target_mod_obj,
+                        slot: u16::try_from(slot)
+                            .map_err(|_| RuntimeError::Internal(format!("export binding slot overflow in {}::{}", symbol.module, symbol.name)))?,
+                    };
+                    match access {
+                        telos_modules::ModuleBindingAccess::Get => {
+                            if let (telos_common::selector::SelectorKind::Getter, telos_common::selector::SelectorBase::Named(name)) =
+                                (selector.kind, &selector.base)
+                            {
+                                let public_sym = self.interner.intern(name);
+                                exports.insert(public_sym, RuntimeExportRef::Binding(binding));
+                            }
+                            self.install_module_projection_method(obj_ref, signature, crate::method::ModuleProjection::BindingGet(binding));
+                        }
+                        telos_modules::ModuleBindingAccess::Set => {
+                            if *semantics == (telos_modules::ModuleBindingSemantics::Runtime { mutable: true }) {
+                                self.install_module_projection_method(obj_ref, signature, crate::method::ModuleProjection::BindingSet(binding));
+                            }
+                        }
+                    }
                 }
                 telos_modules::LinkedModuleRouteTarget::Module(target_mod_id) => {
                     let target_mod_obj = self
@@ -449,13 +500,72 @@ impl VM {
                         .get(target_mod_id)
                         .ok_or_else(|| RuntimeError::Internal(format!("export target module {target_mod_id} not registered")))?
                         .object;
-                    exports.insert(public_sym, RuntimeExportRef::Module(target_mod_obj));
+                    if let (telos_common::selector::SelectorKind::Getter, telos_common::selector::SelectorBase::Named(name)) =
+                        (selector.kind, &selector.base)
+                    {
+                        let public_sym = self.interner.intern(name);
+                        exports.insert(public_sym, RuntimeExportRef::Module(target_mod_obj));
+                    }
+                    self.install_module_projection_method(obj_ref, signature, crate::method::ModuleProjection::ModuleGet(target_mod_obj));
                 }
                 telos_modules::LinkedModuleRouteTarget::Function { .. } => {}
             }
         }
 
         self.heap.module_mut(obj_ref).exports = exports;
+        Ok(())
+    }
+
+    /// Materializes `LinkedModuleRouteTarget::Function` routes onto `Module<m>` after
+    /// canonical detached module methods have been compiled or materialized.
+    pub(crate) fn materialize_module_function_routes_for_module(
+        &mut self,
+        id: &telos_modules::ModuleId,
+        interface: &telos_modules::LinkedModuleInterface,
+    ) -> PhResult<()> {
+        let obj_ref = self
+            .module_registry
+            .get(id)
+            .ok_or_else(|| RuntimeError::Internal(format!("module {id} not registered for function route materialization")))?
+            .object;
+
+        for (selector, route) in &interface.routes {
+            let telos_modules::LinkedModuleRouteTarget::Function {
+                module: target_mod_id,
+                selector: canonical_selector,
+            } = &route.target
+            else {
+                continue;
+            };
+            let callable_id = telos_semantic::CallableId::new(
+                telos_semantic::identity::module_behavior_declaration(target_mod_id.clone()),
+                canonical_selector.clone(),
+                telos_semantic::DispatchSide::Instance,
+            );
+            let Some(target_method) = self.detached_method_objects.get(&callable_id).copied() else {
+                continue;
+            };
+            let target_mod_obj = self
+                .module_registry
+                .get(target_mod_id)
+                .ok_or_else(|| RuntimeError::Internal(format!("function export target module {target_mod_id} not registered")))?
+                .object;
+            if target_mod_id == id && selector == canonical_selector {
+                self.heap.method_mut(target_method).visibility = crate::method::MemberVisibility::Public;
+                self.install_module_behavior_method(obj_ref, target_method);
+            } else {
+                let mut signature = self.signature_for_structural_selector(selector);
+                signature.rest = self.heap.method(target_method).signature.rest.clone();
+                self.install_module_projection_method(
+                    obj_ref,
+                    signature,
+                    crate::method::ModuleProjection::ForwardMethod {
+                        target_method,
+                        receiver: target_mod_obj,
+                    },
+                );
+            }
+        }
         Ok(())
     }
 
@@ -471,7 +581,7 @@ impl VM {
         self.materialize_linked_authority_for_module(id, &compiled_mod.linked_reads, &compiled_mod.interface)
     }
 
-    fn materialize_linked_authority_for_module(
+    pub(crate) fn materialize_linked_authority_for_module(
         &mut self,
         id: &telos_modules::ModuleId,
         linked_reads: &[LinkedReadSpec],
@@ -496,8 +606,14 @@ impl VM {
                 }
                 LinkedReadSpec::Binding(symbol_id) => {
                     let constant = self.static_constant_spec(&symbol_id.module, symbol_id.name.as_ref());
-                    if let Some(spec) = constant {
-                        RuntimeLinkedRead::StaticConstant(self.ensure_static_constant_materialized(&spec)?)
+                    if constant.is_some() {
+                        let target_obj = self
+                            .module_registry
+                            .get(&symbol_id.module)
+                            .ok_or_else(|| RuntimeError::Internal(format!("linked read target module {} not registered", symbol_id.module)))?
+                            .object;
+                        let name = self.interner.intern(&symbol_id.name);
+                        RuntimeLinkedRead::StaticConstant(crate::modules::RuntimeStaticConstantRef { module: target_obj, name })
                     } else {
                         let target_obj = self
                             .module_registry
@@ -543,6 +659,7 @@ impl VM {
             let mut module = ModuleObject::new(id.clone(), linked.interface.kind, display_name.clone(), name_sym, display_name, None, true);
             module.metadata = Some(Arc::new(linked.interface.metadata.clone()));
             let object = self.heap.alloc(Object::Module(Box::new(module)));
+            self.ensure_module_behavior_class(object);
             self.privileged_modules.insert(object);
             self.module_registry
                 .register_new(
@@ -646,6 +763,12 @@ impl VM {
                     )
                     .map_err(|e| RuntimeError::Internal(e.to_string()))?;
             }
+        }
+
+        // Phase 1b: Allocate per-module runtime behavior class pairs (`Module⟨m⟩`).
+        for id in program.modules.keys() {
+            let obj_ref = self.module_registry.get(id).expect("module allocated").object;
+            self.ensure_module_behavior_class(obj_ref);
         }
 
         // Phase 2: Materialize lexical context intrinsics (__module__, __package__, __root__, __project__) and ownership.
@@ -1049,6 +1172,9 @@ impl VM {
         let bindings = CompileBindings::from_executable_linked_program(&program.linked, id);
         let closure = self.compile_closure_as_with_bindings(obj_ref, source, crate::compiler::lib::UnitKind::File, bindings)?;
         self.heap.module_mut(obj_ref).closure = Some(closure);
+        if let Some(compiled_mod) = program.modules.get(id) {
+            self.materialize_module_function_routes_for_module(id, &compiled_mod.interface)?;
+        }
         Ok(closure)
     }
 }

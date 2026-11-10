@@ -9,21 +9,6 @@ use crate::vm::VM;
 use telos_semantic::materialization::{MaterializationDescriptor, SequenceMaterializationKind};
 use telos_semantic::static_value::StaticInt;
 
-/// Whether `descriptor` contains a variant whose runtime registration may postdate export linking.
-fn descriptor_names_variant(descriptor: &MaterializationDescriptor) -> bool {
-    match descriptor {
-        MaterializationDescriptor::NullaryVariant(_) | MaterializationDescriptor::Variant { .. } => true,
-        MaterializationDescriptor::Sequence { elements, .. } | MaterializationDescriptor::Tuple(elements) => {
-            elements.iter().any(descriptor_names_variant)
-        }
-        MaterializationDescriptor::Record(fields) => fields.iter().any(|(_, field)| descriptor_names_variant(field)),
-        MaterializationDescriptor::Pack { positionals, labeled } => {
-            positionals.iter().any(descriptor_names_variant) || labeled.iter().any(|(_, element)| descriptor_names_variant(element))
-        }
-        _ => false,
-    }
-}
-
 impl VM {
     pub(crate) fn static_constant_spec(&self, module: &telos_modules::ModuleId, name: &str) -> Option<StaticConstantLoweringSpec> {
         self.module_registry
@@ -287,8 +272,8 @@ impl VM {
 
     /// Resolves a canonical static-constant reference to its owner-held value.
     ///
-    /// A payload-free variant constant is materialized here on first read when export linking
-    /// ran before its enum was registered.
+    /// Constants are materialized lazily here on first read and cached in their
+    /// canonical owner module's `static_constants` map.
     pub(crate) fn resolve_static_constant(&mut self, reference: RuntimeStaticConstantRef) -> PhResult<Value> {
         let name = self.resolve_symbol(reference.name).to_string();
         let Some(Object::Module(module)) = self.heap.try_get(reference.module) else {
@@ -298,9 +283,7 @@ impl VM {
             return Ok(value);
         }
         let module_id = module.id.clone();
-        if let Some(spec) = self.static_constant_spec(&module_id, &name)
-            && (spec.runtime_descriptor.is_some() || descriptor_names_variant(&spec.descriptor))
-        {
+        if let Some(spec) = self.static_constant_spec(&module_id, &name) {
             self.ensure_static_constant_materialized(&spec)?;
             if let Some(Object::Module(module)) = self.heap.try_get(reference.module)
                 && let Some(value) = module.static_constants.get(&reference.name).copied()

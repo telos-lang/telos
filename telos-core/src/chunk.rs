@@ -486,6 +486,9 @@ pub struct Chunk {
     pub variant_constructions: HashMap<usize, Arc<VariantConstructionLoweringSpec>>,
     /// Specialization caches keyed by instruction index (`ip`).
     pub variant_construction_caches: HashMap<usize, Cell<Option<crate::adt::RuntimeSumSpecializationId>>>,
+    /// Call-environment recipe pool indices keyed by instruction index (`ip`) for
+    /// resolved associated invocations.
+    pub resolved_call_environments: HashMap<usize, u16>,
     /// Typed pool of executable semantic specifications.
     pub executable_semantics: ExecutableSemanticPool,
 }
@@ -508,8 +511,19 @@ impl Chunk {
             gcaches: Vec::new(),
             variant_constructions: HashMap::new(),
             variant_construction_caches: HashMap::new(),
+            resolved_call_environments: HashMap::new(),
             executable_semantics: ExecutableSemanticPool::new(),
         }
+    }
+
+    pub fn register_resolved_call_environment_at(&mut self, ip: usize, recipe_index: u16) {
+        self.resolved_call_environments.insert(ip, recipe_index);
+    }
+
+    pub fn resolved_call_environment_at(&self, ip: usize) -> Option<&RuntimeCallEnvironmentRecipe> {
+        self.resolved_call_environments
+            .get(&ip)
+            .map(|&index| self.executable_semantics.call_environment_recipe(index))
     }
 
     pub fn register_variant_construction_at(&mut self, ip: usize, construction: Arc<VariantConstructionLoweringSpec>) {

@@ -96,6 +96,10 @@ pub(crate) fn bootstrap_vm_with_output(
     vm.materialize_universe_artifact_linkage(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
     ExecutableMaterializer::new(&mut vm, executable).install().map_err(VmBootstrapError::Runtime)?;
+    for (id, linked) in artifact.formal_image.linked().modules.iter() {
+        vm.materialize_module_function_routes_for_module(id, &linked.interface)
+            .map_err(VmBootstrapError::Runtime)?;
+    }
     crate::native::install::install_source_owned_primitives_from_artifact(&mut vm, &executable.image().native_anchors).map_err(VmBootstrapError::Runtime)?;
     vm.bind_native_error_constructors();
     vm.bind_canonical_variant_aliases()?;
@@ -196,9 +200,14 @@ impl<'a> ExecutableMaterializer<'a> {
                     .materialize_constant(detached.method_constant)?
                     .as_obj()
                     .ok_or_else(|| internal("artifact detached method is not an object"))?;
-                self.vm.detached_method_objects.insert(callable, method);
+                self.vm.detached_method_objects.insert(callable.clone(), method);
                 method
             };
+            if callable.is_module_function() {
+                if let Some(module_ref) = self.vm.module_registry.get(callable.owner.module()).map(|record| record.object) {
+                    self.vm.install_module_behavior_method(module_ref, method);
+                }
+            }
             self.vm.bind_detached_callable_metadata(&detached.callable, method)?;
         }
 

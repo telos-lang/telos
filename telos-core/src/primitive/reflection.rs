@@ -180,20 +180,17 @@ pub fn module_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
         }
     };
 
-    let (has_export, module_kind) = {
+    let (has_export, holder) = {
         let module = vm.heap.module(id);
-        (module.exports.contains_key(&name_sym), module.kind)
+        (module.exports.contains_key(&name_sym), module.behavior_class())
     };
 
     if has_export {
         return Ok(Value::bool(true));
     }
 
-    let module_cls = match module_kind {
-        crate::heap::ModuleKind::Module => vm.universe.classes.module_class,
-        crate::heap::ModuleKind::Package => vm.universe.classes.package_class,
-    };
-    let understands_method = crate::heap::lookup_method_in_hierarchy(&vm.heap, module_cls, name_sym).is_some();
+    let understands_method = crate::heap::lookup_method_in_hierarchy(&vm.heap, holder, name_sym)
+        .is_some_and(|method| vm.authorize_method_access(method).is_ok());
 
     Ok(Value::bool(understands_method))
 }

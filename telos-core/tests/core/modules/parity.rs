@@ -6,7 +6,9 @@ use telos_core::modules::{ProgramCompileError, RuntimeLinkedRead};
 use telos_core::value::Value;
 use telos_core::vm::VM;
 use telos_modules::authority::ModuleAuthorityMap;
-use telos_modules::{LinkedExportTarget, SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation};
+use telos_modules::{
+    LinkedModuleRouteTarget, ModuleBindingAccess, ModuleBindingSemantics, SourceId, SourceLocation, SourceRevision, WorkspaceSourceBatchMutation,
+};
 use telos_semantic::SemanticWorkspaceSession;
 use telos_semantic::identity::SemanticTargetId;
 use std::fs;
@@ -600,15 +602,20 @@ fn strict_compiler_and_workspace_publish_identical_module_products() {
         Some(strict_either_read)
     );
 
-    let strict_either_export = &strict.linked.modules[&strict_either].interface.exports["Either"].target;
-    let workspace_either_export = &workspace_modules.linked().unwrap().modules[&strict_either].interface.exports["Either"].target;
+    let either_selector = telos_common::selector::Selector::getter("Either").unwrap();
+    let strict_either_export = &strict.linked.modules[&strict_either].interface.routes[&either_selector].target;
+    let workspace_either_export = &workspace_modules.linked().unwrap().modules[&strict_either].interface.routes[&either_selector].target;
     assert_eq!(strict_either_export, workspace_either_export);
     assert_eq!(
         strict_either_export,
-        &LinkedExportTarget::Binding(telos_modules::SymbolId {
-            module: strict_either.clone(),
-            name: "Either".into(),
-        })
+        &LinkedModuleRouteTarget::Binding {
+            symbol: telos_modules::SymbolId {
+                module: strict_either.clone(),
+                name: "Either".into(),
+            },
+            semantics: ModuleBindingSemantics::Declaration,
+            access: ModuleBindingAccess::Get,
+        }
     );
 
     let either_declaration = telos_semantic::DeclarationId::new(strict_either.clone(), "Either".into());
@@ -732,9 +739,9 @@ fn comparator_detects_changed_module_set() {
 fn comparator_detects_changed_exports() {
     let (_temp, src) = compile_sample_parity_program();
     let mut art = src.clone();
-    let (_mod_id, compiled_mod) = art.modules.iter_mut().find(|(_, m)| !m.interface.exports.is_empty()).unwrap();
+    let (_mod_id, compiled_mod) = art.modules.iter_mut().find(|(_, m)| !m.interface.routes.is_empty()).unwrap();
     let mut iface = (*compiled_mod.interface).clone();
-    iface.exports = ModuleAuthorityMap::new();
+    iface.routes = ModuleAuthorityMap::new();
     compiled_mod.interface = Arc::new(iface);
 
     let report = compare_compiled_programs(&src, &art);
