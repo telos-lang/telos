@@ -15,8 +15,12 @@ intrinsic data TypeDescriptor {
   Singleton(_ value: Any)                    // admitted canonical static values only
   Meta(_ instance: TypeDescriptor)
   Parameter(_ parameter: ParameterIdentity)
-  Top                                         // Any
-  Bottom                                      // Never
+
+  /// Any
+  Top
+
+  /// Never
+  Bottom
 }
 
 impl TypeDescriptor {
