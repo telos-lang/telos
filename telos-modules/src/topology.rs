@@ -9,9 +9,9 @@ use crate::interface::UnlinkedModuleInterface;
 use crate::project::ProjectUniverse;
 use crate::source::ModuleKind;
 use crate::stabilization::ResolverGeneration;
-use telos_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{Hash, Hasher};
+use telos_type_meta::stable_hash::StableHasher;
 
 /// Deterministic fingerprint representing the namespace topology of a workspace.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

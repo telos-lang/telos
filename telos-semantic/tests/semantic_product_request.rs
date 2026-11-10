@@ -24,7 +24,7 @@ fn request_input_with_source(module: ModuleId, source_text: &str, generation: u6
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: ModuleAuthorityMap::new(),
+            routes: ModuleAuthorityMap::new(),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),

@@ -1,7 +1,7 @@
 use super::support::multi_module_input;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{InterfaceBuilder, LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -30,7 +30,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceIn
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
@@ -85,14 +85,10 @@ fn layered_input(a_source: &str, b_source: &str, c_source: &str, generation: u64
     let export = |module: &ModuleId, name: &str| {
         (
             name.into(),
-            LinkedExport {
-                public_name: name.into(),
-                target: LinkedExportTarget::Binding(SymbolId {
+            crate::route_fixture::binding_getter(name, SymbolId {
                     module: module.clone(),
                     name: name.into(),
-                }),
-                range: telos_common::range::SourceRange::default(),
-            },
+                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
         )
     };
     let linked_modules = BTreeMap::from([
@@ -102,7 +98,7 @@ fn layered_input(a_source: &str, b_source: &str, c_source: &str, generation: u64
                 interface: LinkedModuleInterface {
                     module: a.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([export(&a, "Api")])),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([export(&a, "Api")]))),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
@@ -119,12 +115,13 @@ fn layered_input(a_source: &str, b_source: &str, c_source: &str, generation: u64
                 interface: LinkedModuleInterface {
                     module: b.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([export(&b, "Middle")])),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([export(&b, "Middle")]))),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Middle".into(), GlobalBindingId(0))])),
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Api".into(), ImportBindingId(0))])),
+                    import_writes: Default::default(),
                 },
                 linked_reads: vec![LinkedReadSpec::Binding(SymbolId {
                     module: a.clone(),
@@ -139,12 +136,13 @@ fn layered_input(a_source: &str, b_source: &str, c_source: &str, generation: u64
                 interface: LinkedModuleInterface {
                     module: c.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Top".into(), GlobalBindingId(0))])),
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Middle".into(), ImportBindingId(0))])),
+                    import_writes: Default::default(),
                 },
                 linked_reads: vec![LinkedReadSpec::Binding(SymbolId {
                     module: b.clone(),

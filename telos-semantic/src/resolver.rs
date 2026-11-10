@@ -333,11 +333,12 @@ impl TypeResolver for LinkedTypeResolver {
             .semantic_linked
             .as_ref()
             .and_then(|semantic| semantic.modules.get(module))
-            .and_then(|target| target.interface.exports.get::<str>(public_name))
-            .or_else(|| self.linked_module(module).and_then(|target| target.interface.exports.get::<str>(public_name)))?;
+            .and_then(|target| target.interface.getter_route(public_name))
+            .or_else(|| self.linked_module(module).and_then(|target| target.interface.getter_route(public_name)))?;
         match &export.target {
-            telos_modules::interface::LinkedExportTarget::Binding(symbol) => Some(symbol.clone()),
-            telos_modules::interface::LinkedExportTarget::Module(_) => None,
+            telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } => Some(symbol.clone()),
+            telos_modules::interface::LinkedModuleRouteTarget::Module(_)
+            | telos_modules::interface::LinkedModuleRouteTarget::Function { .. } => None,
         }
     }
 
@@ -378,7 +379,7 @@ impl TypeResolver for LinkedTypeResolver {
             if let Some(semantic) = &self.semantic_linked {
                 if let Some(sem_mod) = semantic.modules.get(current_module) {
                     if let Some(binding) = sem_mod.imports.get(root) {
-                        if let SymbolicImportTarget::Binding(sym) = &binding.target {
+                        if let SymbolicImportTarget::Binding { symbol: sym, .. } = &binding.target {
                             let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
                             if self.is_known_declaration(&decl) {
                                 return Some(decl);
@@ -401,29 +402,31 @@ impl TypeResolver for LinkedTypeResolver {
             // 3. Re-export/current linked namespace.
             if let Some(semantic) = &self.semantic_linked {
                 if let Some(sem_mod) = semantic.modules.get(current_module) {
-                    if let Some(export) = sem_mod.interface.exports.get::<str>(root) {
+                    if let Some(export) = sem_mod.interface.getter_route(root) {
                         match &export.target {
-                            telos_modules::interface::LinkedExportTarget::Binding(sym) => {
+                            telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol: sym, .. } => {
                                 let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
                                 if self.is_known_declaration(&decl) {
                                     return Some(decl);
                                 }
                             }
-                            telos_modules::interface::LinkedExportTarget::Module(_) => {}
+                            telos_modules::interface::LinkedModuleRouteTarget::Module(_)
+                            | telos_modules::interface::LinkedModuleRouteTarget::Function { .. } => {}
                         }
                     }
                 }
             }
             if let Some(linked_mod) = self.linked_module(current_module) {
-                if let Some(export) = linked_mod.interface.exports.get::<str>(root) {
+                if let Some(export) = linked_mod.interface.getter_route(root) {
                     match &export.target {
-                        telos_modules::interface::LinkedExportTarget::Binding(sym) => {
+                        telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol: sym, .. } => {
                             let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
                             if self.is_known_declaration(&decl) {
                                 return Some(decl);
                             }
                         }
-                        telos_modules::interface::LinkedExportTarget::Module(_) => {}
+                        telos_modules::interface::LinkedModuleRouteTarget::Module(_)
+                        | telos_modules::interface::LinkedModuleRouteTarget::Function { .. } => {}
                     }
                 }
             }
@@ -453,14 +456,14 @@ impl TypeResolver for LinkedTypeResolver {
                     if let Some(binding) = sem_mod.imports.get(root) {
                         if let SymbolicImportTarget::Module(target_mod) = &binding.target {
                             let export = if let Some(target) = semantic.modules.get(target_mod) {
-                                target.interface.exports.get::<str>(&members[0])
+                                target.interface.getter_route(&members[0])
                             } else if let Some(target) = self.linked_module(target_mod) {
-                                target.interface.exports.get::<str>(&members[0])
+                                target.interface.getter_route(&members[0])
                             } else {
                                 None
                             };
                             if let Some(export) = export {
-                                if let telos_modules::interface::LinkedExportTarget::Binding(symbol) = &export.target {
+                                if let telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } = &export.target {
                                     let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());
                                     if self.is_known_declaration(&declaration) {
                                         return Some(declaration);
@@ -475,8 +478,8 @@ impl TypeResolver for LinkedTypeResolver {
                 if let Some(&import_id) = linked_mod.bindings.imports.get::<str>(root) {
                     if let Some(LinkedReadSpec::Module(target_mod)) = linked_mod.linked_reads.get(import_id.0 as usize) {
                         let target = self.linked_module(target_mod)?;
-                        let export = target.interface.exports.get::<str>(&members[0])?;
-                        let telos_modules::interface::LinkedExportTarget::Binding(symbol) = &export.target else {
+                        let export = target.interface.getter_route(&members[0])?;
+                        let telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } = &export.target else {
                             return None;
                         };
                         let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());

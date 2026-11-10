@@ -1,5 +1,5 @@
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+use telos_modules::interface::{LinkedModuleInterface};
 use telos_modules::linker::{ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::project::ProjectUniverse;
@@ -30,12 +30,13 @@ fn resolver_fixture() -> (LinkedTypeResolver, ModuleId, DeclarationId) {
         interface: LinkedModuleInterface {
             module: current.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("pkg".into(), ImportBindingId(0))])),
+            import_writes: Default::default(),
         },
         linked_reads: vec![LinkedReadSpec::Module(imported.clone())],
         runtime_dependencies: vec![imported.clone()],
@@ -44,17 +45,13 @@ fn resolver_fixture() -> (LinkedTypeResolver, ModuleId, DeclarationId) {
         interface: LinkedModuleInterface {
             module: imported.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                 "Leaf".into(),
-                LinkedExport {
-                    public_name: "Leaf".into(),
-                    target: LinkedExportTarget::Binding(SymbolId {
+                crate::route_fixture::binding_getter("Leaf", SymbolId {
                         module: imported.clone(),
                         name: "Leaf".into(),
-                    }),
-                    range: Default::default(),
-                },
-            )])),
+                    }, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+            )]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),

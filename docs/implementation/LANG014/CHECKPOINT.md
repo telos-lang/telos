@@ -23,7 +23,8 @@ public route authority; the compiler and VM consume those published products.
 
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
-| [Module functions implementation plan v3](module-functions-implementation-plan-v3-patch-grade.md) (`LANG014.C1.P1`) | End-to-end module function closure | IN_PROGRESS | PARTIAL | UNVERIFIED | Executable function body products and parts of detached compilation exist. Selector-aware linked routing remains unfinished. A bodyless intrinsic in the current Universe source keeps canonical publication partial. |
+| [Module functions implementation plan v3](module-functions-implementation-plan-v3-patch-grade.md) (`LANG014.C1.P1`) | End-to-end module function closure | SUPERSEDED | PARTIAL | UNVERIFIED | Superseded as the active execution plan by P2 after route-aware interfaces landed and the implementation boundary moved downstream. |
+| [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | BASELINE_BLOCKED | P0 recorded the hidden receiver and exact-selector rules in TDR-0107. P1 migrated consumers to selector routes. The P2 source classifier now supplies both semantic and interface route collection, with exact collisions rejected. Its focused interface and semantic tests pass; later execution and Universe certification remain open. |
 
 ## Established invariants
 
@@ -33,6 +34,12 @@ public route authority; the compiler and VM consume those published products.
 - `ModuleBehaviorSurface` is the module's selector-keyed internal route
   authority; accepted routes preserve canonical declaration or callable
   identity.
+- `telos-modules::module_source_contributions` owns source-level selector
+  classification. Semantic behavior collection and the interface's local
+  route catalog consume the same set. Exact collisions leave the selector
+  ambiguous and select no candidate.
+- Child exposure remains a package path capability in `exposed_children` until
+  linking supplies the canonical child identity for a module Getter route.
 - The runtime receiver is the canonical module object. Source `module` carries
   exact `ModuleId` denotation; `self`, `Self`, and `super` are unavailable.
 - Missing body products remain incomplete. Bodyless module functions stay
@@ -46,18 +53,44 @@ public route authority; the compiler and VM consume those published products.
 - Semantic identities and receiver mode: `telos-semantic/src/identity.rs`,
   `telos-semantic/src/checker/context.rs`.
 - Selector-keyed surface: `telos-semantic/src/module_functions.rs`.
+- Public selector-route authority: `telos-modules/src/interface.rs` and
+  `LinkedModuleInterface.routes`.
+- Shared source contribution classification:
+  `telos-modules/src/interface.rs::module_source_contributions`.
 - Signature publication and body queries: `telos-semantic/src/db/query.rs`,
   `telos-semantic/src/session.rs`, `telos-semantic/src/checker/body.rs`.
 - Detached compiler lane: `telos-core/src/modules/semantic_lowering.rs`,
   `telos-core/src/compiler/lib/impl_decl.rs`, `telos-core/src/vm/mod.rs`.
-- Active implementation contract: [plan v3](module-functions-implementation-plan-v3-patch-grade.md).
+- Active implementation contract: [P2 plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md).
 
 ## Verification ledger
 
 - `RUSTFLAGS='' cargo check -p telos-modules`: PASS.
 - `RUSTFLAGS='' cargo test -p telos-core --lib canonical_universe_program_is_process_singleton -- --nocapture`: FAIL after 40.05 s with `FormalImage("canonical publication is incomplete: unblocked final snapshot")`.
 - `RUSTFLAGS='' cargo test -p telos-core --test core module_function_lowers_and_compiles_to_detached_method -- --nocapture`: FAIL during Universe artifact refresh with the same incomplete-publication error. The test did not reach detached-method compilation.
-- `RUSTFLAGS='' cargo test -p telos-semantic --test semantic module_function -- --nocapture`: PASS, 8 tests, as recorded in the incoming handoff; not rerun in this turn.
+- The incoming handoff recorded 8 semantic `module_function` tests passing. The latest focused filter instead selects 8 tests, of which one passes and seven stop before semantic analysis at the existing Universe parser error below.
+- P2 T0 baseline: `RUSTFLAGS='' cargo check -j 2 -p telos-modules` PASS;
+  semantic/core/LSP checks each fail on the same 34 stale route/export API
+  errors. No production source was changed before this census.
+- P2 P0: TDR-0107 records the hidden receiver and exact-selector contribution
+  rules; `docs/specs/callables/functions.md` now names it as an active decision.
+- P2 P1: `cargo check -j 2` passes for `telos-semantic`, `telos-core`, and
+  `telos-lsp` after migrating route consumers and stale test fixtures.
+- P2 P1: `cargo test -j 2 -p telos-modules --test interface_extraction`
+  passes (15 tests); `cargo test -j 2 -p telos-semantic --lib
+  public_route_query_uses_the_exact_selector` passes (1 test).
+- P2 P1: the latest semantic `module_function` filter selects 8 tests; one
+  passes, while seven stop before analysis because canonical Universe parsing
+  rejects the existing `trait` parameter in `packages/universe/src/type/descriptor.telos`
+  at bytes 323–328.
+- P2 P2: `RUSTFLAGS='' cargo check -j 2 -p telos-modules` and
+  `RUSTFLAGS='' cargo check -j 2 -p telos-semantic` pass.
+- P2 P2: `RUSTFLAGS='' cargo test -j 2 -p telos-modules --test
+  interface_extraction` passes (20 tests), and `RUSTFLAGS='' cargo test -j 2
+  -p telos-modules --test repair_regressions` passes (32 tests).
+- P2 P2: `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
+  module_functions::tests` passes (7 tests), including parity between the
+  shared source classifier and `ModuleBehaviorSurface`.
 
 The two core failures do not isolate a detached-method defect. The canonical
 test advances past the earlier missing `Iterate` header and fails at the final
@@ -88,25 +121,25 @@ an executable product.
   edited Universe source declares it as a function. Keep the source edits
   intact; this legacy runtime lookup remains unresolved and blocks Universe
   bootstrap certification.
-- `telos-modules` now passes `cargo check`; selector-aware routes and versioned
-  persistence remain unfinished P5 work.
-- The checkout at `5e168e6ee` has extensive pre-existing staged, unstaged, and
-  untracked changes, including Universe source edits and parser snapshots.
-  Preserve them and review only scoped changes made for this plan.
+- The semantic module-function integration filter also encounters the parser
+  error for the `trait` parameter in `packages/universe/src/type/descriptor.telos`.
+  That parameter is unchanged from the branch base, so the tests fail before
+  module-function analysis.
+- The starting HEAD was `c7fd44641`; the worktree already contained source and
+  documentation edits. They are preserved; no files were staged, reset, or
+  committed during this work.
 
 ## Consultation and amendment ledger
 
-No architectural consultation or plan amendment has been recorded. The user's
-decision to leave `unsupported()` without runtime semantics is recorded above.
+TDR-0107 was added to reconcile the hidden module receiver and exact-selector
+contribution rules. The user's decision to leave `unsupported()` without runtime
+semantics is recorded above.
 
 ## Active plan and next action
 
-- Active: `LANG014.C1.P1`.
-- Latest completed work: executable module functions use canonical body
-  queries; import/export syntax carries selector specs; line breaks terminating
-  selector patterns are recognized at item boundaries. Focused AST and module
-  interface extraction tests pass.
-- Next: continue P5 by replacing name-keyed export/function-export authority
-  with selector-keyed routes, then migrate linking and artifact persistence.
-  Keep Universe bootstrap certification deferred because `unsupported()` has
-  no executable product by user decision.
+- Active: `LANG014.C1.P2`.
+- Latest completed work: P2 unified source contribution classification across
+  semantic behavior collection and interface route extraction. Focused
+  interface, regression, and semantic unit tests pass.
+- Next: complete P3 semantic exact-route consumption. Keep Universe bootstrap
+  certification deferred because `unsupported()` has no executable product.

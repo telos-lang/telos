@@ -1,8 +1,8 @@
 //! Durable package metadata, requirement, and artifact identity descriptors.
 
 use crate::manifest::ValidatedProjectManifest;
-use telos_common::identity::BUILTIN_UNIVERSE;
 use std::fmt;
+use telos_common::identity::BUILTIN_UNIVERSE;
 
 /// Structured authorship metadata.
 #[derive(Clone, Debug, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]

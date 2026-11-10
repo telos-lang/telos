@@ -5,9 +5,9 @@
 
 use crate::diagnostic::{DiagnosticCode, SemanticDiagnostic};
 use crate::identity::{CallableId, DeclarationId, DispatchSide, ModuleId, module_behavior_declaration};
-use std::collections::{BTreeMap, BTreeSet};
-use telos_ast::ast::{FunctionDef, Pattern, Program, Statement, VariantPatternMode};
+use std::collections::BTreeMap;
 pub use telos_ast::ast::selector_for_function;
+use telos_ast::ast::{FunctionDef, Program};
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase};
 
@@ -153,140 +153,74 @@ pub fn callable_id_for_function(module: ModuleId, function: &FunctionDef) -> Opt
 
 fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehaviorCollection {
     let mut routes = BTreeMap::<Selector, ModuleBehaviorRoute>::new();
-    let mut duplicate_selectors = BTreeSet::<Selector>::new();
     let mut diagnostics = Vec::new();
-
-    for statement in &program.statements {
-        match statement {
-            Statement::Class(class_def) => {
-                if let Ok(selector) = Selector::getter(&class_def.name) {
-                    let declaration = crate::identity::DeclarationId::new(
-                        module.clone(),
-                        class_def.name.clone().into(),
-                    );
-                    let symbol = telos_modules::SymbolId {
-                        module: module.clone(),
-                        name: class_def.name.clone().into_boxed_str(),
-                    };
-                    insert_route(
-                        &module,
-                        &mut routes,
-                        &mut duplicate_selectors,
-                        &mut diagnostics,
-                        selector,
-                        ModuleBehaviorTarget::DeclarationGetter { declaration, symbol },
-                        class_def.name_range,
-                        class_def.range,
-                    );
-                }
-            }
-            Statement::Data(data_def) => {
-                if !data_def.domain_facade {
-                    if let Ok(selector) = Selector::getter(&data_def.name) {
-                        let declaration = crate::identity::DeclarationId::new(
-                            module.clone(),
-                            data_def.name.clone().into(),
-                        );
-                        let symbol = telos_modules::SymbolId {
-                            module: module.clone(),
-                            name: data_def.name.clone().into_boxed_str(),
-                        };
-                        insert_route(
-                            &module,
-                            &mut routes,
-                            &mut duplicate_selectors,
-                            &mut diagnostics,
-                            selector,
-                            ModuleBehaviorTarget::DeclarationGetter { declaration, symbol },
-                            data_def.name_range,
-                            data_def.range,
-                        );
-                    }
-                }
-            }
-            Statement::Let(binding) => {
-                let mut names = BTreeMap::new();
-                collect_pattern_bindings(&binding.pattern, &mut names);
-                for (name, range) in names {
-                    let symbol = telos_modules::SymbolId {
-                        module: module.clone(),
-                        name: name.clone().into_boxed_str(),
-                    };
-                    let getter_target = if binding.kind == telos_ast::ast::BindingKind::Const {
-                        ModuleBehaviorTarget::StaticConstantGetter {
-                            id: crate::static_constant::StaticConstantId::new(
-                                module.clone(),
-                                name.clone(),
-                            ),
-                        }
-                    } else {
-                        ModuleBehaviorTarget::BindingGetter {
-                            symbol: symbol.clone(),
-                        }
-                    };
-                    if let Ok(selector) = Selector::getter(&name) {
-                        insert_route(
-                            &module,
-                            &mut routes,
-                            &mut duplicate_selectors,
-                            &mut diagnostics,
-                            selector,
-                            getter_target,
-                            range,
-                            binding.range,
-                        );
-                    }
-                    if binding.kind == telos_ast::ast::BindingKind::LetMut {
-                        if let Ok(selector) = Selector::setter(&name) {
-                            insert_route(
-                                &module,
-                                &mut routes,
-                                &mut duplicate_selectors,
-                                &mut diagnostics,
-                                selector,
-                                ModuleBehaviorTarget::BindingSetter { symbol },
-                                range,
-                                binding.range,
-                            );
-                        }
-                    }
-                }
-            }
-            Statement::Function(function) => {
-                let Some(callable) = callable_id_for_function(module.clone(), function) else {
-                    diagnostics.push(SemanticDiagnostic::error_in(
-                        module.clone(),
-                        DiagnosticCode::AnalysisBlocked,
-                        "module function selector could not be formed from its parsed declaration",
-                        function.fn_range,
-                    ));
-                    continue;
-                };
-                insert_route(
-                    &module,
-                    &mut routes,
-                    &mut duplicate_selectors,
-                    &mut diagnostics,
-                    callable.selector.clone(),
-                    ModuleBehaviorTarget::Callable(callable),
-                    function.behavior.name_range(),
-                    function.behavior.range(),
-                );
-            }
-            _ => {}
-        }
+    let contributions = telos_modules::module_source_contributions(program);
+    for (name, range) in &contributions.invalid_functions {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            module.clone(),
+            DiagnosticCode::AnalysisBlocked,
+            format!("module function `{name}` selector could not be formed from its parsed declaration"),
+            *range,
+        ));
+    }
+    for collision in &contributions.collisions {
+        diagnostics.push(
+            SemanticDiagnostic::error_in(
+                module.clone(),
+                DiagnosticCode::DeclarationDuplicateSelector,
+                format!("module behavior selector `{}` is declared more than once", collision.selector.encode()),
+                collision.name_range,
+            )
+            .with_label(collision.first_name_range, "the first declaration of this exact selector is here"),
+        );
     }
 
-    let mut by_selector = BTreeMap::new();
-    for (selector, route) in routes {
-        if duplicate_selectors.contains(&selector) {
-            continue;
+    for contribution in contributions.routes() {
+        let Some(selector) = contribution.selector.as_ref() else { continue };
+        let target = match &contribution.kind {
+            telos_modules::ModuleSourceContributionKind::DeclarationGetter { name } => {
+                let declaration = crate::identity::DeclarationId::new(module.clone(), name.clone());
+                let symbol = telos_modules::SymbolId {
+                    module: module.clone(),
+                    name: name.clone(),
+                };
+                ModuleBehaviorTarget::DeclarationGetter { declaration, symbol }
+            }
+            telos_modules::ModuleSourceContributionKind::BindingGetter { name, .. } => ModuleBehaviorTarget::BindingGetter {
+                symbol: telos_modules::SymbolId {
+                    module: module.clone(),
+                    name: name.clone(),
+                },
+            },
+            telos_modules::ModuleSourceContributionKind::BindingSetter { name, .. } => ModuleBehaviorTarget::BindingSetter {
+                symbol: telos_modules::SymbolId {
+                    module: module.clone(),
+                    name: name.clone(),
+                },
+            },
+            telos_modules::ModuleSourceContributionKind::StaticConstantGetter { name } => ModuleBehaviorTarget::StaticConstantGetter {
+                id: crate::static_constant::StaticConstantId::new(module.clone(), name.to_string()),
+            },
+            telos_modules::ModuleSourceContributionKind::Function => ModuleBehaviorTarget::Callable(CallableId::new(
+                module_behavior_declaration(module.clone()),
+                selector.clone(),
+                DispatchSide::Instance,
+            )),
+            telos_modules::ModuleSourceContributionKind::ChildModuleExposure { .. } => continue,
+        };
+        let route = ModuleBehaviorRoute {
+            selector: selector.clone(),
+            target,
+            source_range: contribution.source_range,
+            name_range: contribution.name_range,
+        };
+        if let std::collections::btree_map::Entry::Vacant(entry) = routes.entry(selector.clone()) {
+            entry.insert(route);
         }
-        by_selector.insert(selector, route);
     }
 
     let mut by_base_members = BTreeMap::<SelectorBase, Vec<Selector>>::new();
-    for selector in by_selector.keys() {
+    for selector in routes.keys() {
         by_base_members.entry(selector.base.clone()).or_default().push(selector.clone());
     }
     let by_base = by_base_members
@@ -297,114 +231,17 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
     ModuleBehaviorCollection {
         table: ModuleBehaviorSurface {
             module,
-            by_selector,
+            by_selector: routes,
             by_base,
         },
         diagnostics,
     }
 }
 
-fn insert_route(
-    module: &ModuleId,
-    routes: &mut BTreeMap<Selector, ModuleBehaviorRoute>,
-    duplicate_selectors: &mut BTreeSet<Selector>,
-    diagnostics: &mut Vec<SemanticDiagnostic>,
-    selector: Selector,
-    target: ModuleBehaviorTarget,
-    name_range: SourceRange,
-    source_range: SourceRange,
-) {
-    let route = ModuleBehaviorRoute {
-        selector: selector.clone(),
-        target,
-        source_range,
-        name_range,
-    };
-    if let Some(previous) = routes.get(&selector) {
-        duplicate_selectors.insert(selector.clone());
-        diagnostics.push(
-            SemanticDiagnostic::error_in(
-                module.clone(),
-                DiagnosticCode::DeclarationDuplicateSelector,
-                format!("module behavior selector `{}` is declared more than once", selector.encode()),
-                name_range,
-            )
-            .with_label(previous.name_range, "the first declaration of this exact selector is here"),
-        );
-        return;
-    }
-    routes.insert(selector, route);
-}
-
-fn add_binding(names: &mut BTreeMap<String, SourceRange>, name: &str, range: SourceRange) {
-    names
-        .entry(name.to_owned())
-        .and_modify(|existing| {
-            if range.start < existing.start {
-                *existing = range;
-            }
-        })
-        .or_insert(range);
-}
-
-fn collect_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<String, SourceRange>) {
-    match pattern {
-        Pattern::Name { name, range } => add_binding(names, name, *range),
-        Pattern::Tuple { entries, .. } => {
-            for entry in entries {
-                let child = match entry {
-                    telos_ast::ast::TuplePatternEntry::Positional { pattern, .. }
-                    | telos_ast::ast::TuplePatternEntry::Labeled { pattern, .. } => pattern,
-                };
-                collect_pattern_bindings(child, names);
-            }
-        }
-        Pattern::List { elements, rest, .. } => {
-            for element in elements {
-                collect_pattern_bindings(element, names);
-            }
-            if let Some(rest) = rest {
-                collect_pattern_bindings(rest, names);
-            }
-        }
-        Pattern::Or { alternatives, .. } => {
-            for alternative in alternatives {
-                collect_pattern_bindings(alternative, names);
-            }
-        }
-        Pattern::Variant(variant) => match &variant.mode {
-            VariantPatternMode::ExactCall { arguments } => {
-                for argument in arguments {
-                    collect_pattern_bindings(&argument.pattern, names);
-                }
-            }
-            VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
-                for argument in prefix.iter().chain(suffix.iter()) {
-                    collect_pattern_bindings(&argument.pattern, names);
-                }
-            }
-            VariantPatternMode::Singleton | VariantPatternMode::WholeFamily { .. } => {}
-        },
-        Pattern::Record { entries, rest, .. } => {
-            for entry in entries {
-                collect_pattern_bindings(&entry.pattern, names);
-            }
-            if let Some(rest) = rest {
-                collect_pattern_bindings(rest, names);
-            }
-        }
-        Pattern::Map { entries, .. } => {
-            for entry in entries {
-                collect_pattern_bindings(&entry.pattern, names);
-            }
-        }
-        Pattern::Wildcard { .. } | Pattern::Char { .. } => {}
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
     use telos_common::selector::{SelectorKind, SelectorSlot};
 
     fn test_module() -> ModuleId {
@@ -474,7 +311,36 @@ mod tests {
         assert!(collection.diagnostics.is_empty());
         let getter = Selector::getter("count").unwrap();
         let setter = Selector::setter("count").unwrap();
-        assert!(matches!(collection.table.by_selector(&getter).unwrap().target, ModuleBehaviorTarget::BindingGetter { .. }));
-        assert!(matches!(collection.table.by_selector(&setter).unwrap().target, ModuleBehaviorTarget::BindingSetter { .. }));
+        assert!(matches!(
+            collection.table.by_selector(&getter).unwrap().target,
+            ModuleBehaviorTarget::BindingGetter { .. }
+        ));
+        assert!(matches!(
+            collection.table.by_selector(&setter).unwrap().target,
+            ModuleBehaviorTarget::BindingSetter { .. }
+        ));
+    }
+
+    #[test]
+    fn semantic_surface_uses_the_shared_module_source_contribution_set() {
+        let source = "expose .child\nclass Foo {}\ndata Point(x: Int, y: Int)\ntrait Render {}\ntype UserId = Int\nlet value = 1\nlet mut count = 0\nconst limit = 42\nfn parse(_ text: Int) -> Int { text }\n";
+        let parsed = telos_ast::parse(source, 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let classified = telos_modules::module_source_contributions(&parsed.program);
+        let semantic = ModuleBehaviorSurface::collect(test_module(), &parsed.program);
+
+        let classified_selectors = classified
+            .routes()
+            .map(|contribution| contribution.selector.as_ref().unwrap().clone())
+            .collect::<BTreeSet<_>>();
+        let semantic_selectors = semantic.table.iter().map(|(selector, _)| selector.clone()).collect::<BTreeSet<_>>();
+
+        assert!(classified.collisions.is_empty());
+        assert!(semantic.diagnostics.is_empty());
+        assert_eq!(semantic_selectors, classified_selectors);
+        assert!(classified.contributions().iter().any(|contribution| {
+            matches!(contribution.kind, telos_modules::ModuleSourceContributionKind::ChildModuleExposure { ref name } if name.as_ref() == "child")
+                && contribution.selector.is_none()
+        }));
     }
 }

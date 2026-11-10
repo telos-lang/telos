@@ -1,6 +1,6 @@
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+use telos_modules::interface::{LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::project::ProjectUniverse;
@@ -36,7 +36,7 @@ fn single_module_input(module: ModuleId, source: &str) -> SemanticWorkspaceInput
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),
@@ -2086,19 +2086,16 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                 interface: LinkedModuleInterface {
                     module: traits.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "Tagged".into(),
-                        LinkedExport {
-                            public_name: "Tagged".into(),
-                            target: LinkedExportTarget::Binding(trait_symbol.clone()),
-                            range: Default::default(),
-                        },
-                    )])),
+                        crate::route_fixture::binding_getter("Tagged", trait_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                    )]))),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Tagged".into(), GlobalBindingId(0))])),
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                    import_writes: Default::default(),
                 },
                 linked_reads: Vec::new(),
                 runtime_dependencies: Vec::new(),
@@ -2111,19 +2108,16 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                 interface: LinkedModuleInterface {
                     module: models.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "User".into(),
-                        LinkedExport {
-                            public_name: "User".into(),
-                            target: LinkedExportTarget::Binding(user_symbol.clone()),
-                            range: Default::default(),
-                        },
-                    )])),
+                        crate::route_fixture::binding_getter("User", user_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                    )]))),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("User".into(), GlobalBindingId(0))])),
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Tagged".into(), ImportBindingId(0))])),
+                    import_writes: Default::default(),
                 },
                 linked_reads: vec![LinkedReadSpec::Binding(trait_symbol.clone())],
                 runtime_dependencies: vec![facade.clone()],
@@ -2136,19 +2130,16 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                 interface: LinkedModuleInterface {
                     module: facade.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                         "Tagged".into(),
-                        LinkedExport {
-                            public_name: "Tagged".into(),
-                            target: LinkedExportTarget::Binding(trait_symbol.clone()),
-                            range: Default::default(),
-                        },
-                    )])),
+                        crate::route_fixture::binding_getter("Tagged", trait_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                    )]))),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Tagged".into(), ImportBindingId(0))])),
+                    import_writes: Default::default(),
                 },
                 linked_reads: vec![LinkedReadSpec::Binding(trait_symbol.clone())],
                 runtime_dependencies: vec![traits.clone()],
@@ -2161,7 +2152,7 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                 interface: LinkedModuleInterface {
                     module: foreign.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
@@ -2170,6 +2161,7 @@ fn linked_modules_publish_canonical_ownership_through_reexports() {
                         ("Tagged".into(), ImportBindingId(0)),
                         ("User".into(), ImportBindingId(1)),
                     ])),
+                    import_writes: Default::default(),
                 },
                 linked_reads: vec![LinkedReadSpec::Binding(trait_symbol), LinkedReadSpec::Binding(user_symbol)],
                 runtime_dependencies: vec![facade.clone(), models.clone()],

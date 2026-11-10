@@ -4,13 +4,13 @@
 >
 > **Semantic ownership:** top-level `fn` declarations, the per-module class that holds them, function activation, function selector identity, statically bound function calls, selector-aware resolution of unqualified calls to module functions, and the `module` expression.  
 >
-> **Decisions:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0100](../../decisions/accepted/0100-const-is-the-static-call-contract.md), [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md).
+> **Decisions:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), [TDR-0100](../../decisions/accepted/0100-const-is-the-static-call-contract.md), [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md), [TDR-0107](../../decisions/accepted/0107-module-functions-use-a-hidden-module-receiver-and-exact-selector-contributions.md).
 >
 > **Related specifications:** [Selectors](selectors.md), [Dispatch](specs/callables/dispatch.md), [Methods](methods.md), [Execution Contexts](execution-contexts.md), [References](references.md), [Static Evaluation](../static-evaluation.md).
 
-A **module function** is a method held by a module's class and activated without a
-receiver. It is the language's free-function form: callable by bare name, with method
-identity, method generics, and method reflection.
+A **module function** is an instance Method held by its module's synthetic behavior class.
+Its activation uses the canonical module object as a hidden receiver. The source language
+does not expose that receiver as `self`; the reserved expression `module` denotes it.
 
 ## Declaration
 
@@ -142,7 +142,9 @@ direct superclass, not its callable identity. The holder's canonical identity is
 from the canonical module identity and compiler-generated holder role.
 
 Module functions are instance Methods declared directly on `Module⟨m⟩`, regardless of
-module kind. Their activation has no language-level `self` or `super`.
+module kind. Their hidden receiver is the canonical `ModuleObject` for that module. In a
+module function, `module` denotes this receiver and `module === __module__`. The names
+`self`, `Self`, and `super` remain unavailable.
 
 Ordinary compiled module behavior classes are closed. The REPL's module behavior class is
 open under the REPL redefinition rules; openness is independent of whether the module is
@@ -202,8 +204,10 @@ fn clamp(_ value: Float, min: Float, max: Float) -> Float { … }
 // error: declaration.duplicate-selector (same exact selector as the first declaration)
 ```
 
-A function family and a `let`, `const`, or class binding with the same base name in one
-module is `declaration.duplicate-name`.
+Module behavior contributions conflict on exact selector identity. Different selectors may
+share a base name; for example, a binding Getter `Parser` may coexist with a module
+function Setter `Parser=(_)`. Parameter types and implementation kind do not distinguish
+two contributions with the same selector.
 
 Two declarations in one module with the same exact selector conflict even if one is
 `native` and the other is Telos-bodied. Native implementation lookup is keyed by the
@@ -215,7 +219,10 @@ A module function activation has:
 
 ```text
 current callable          the module function
-dynamic self              none
+hidden runtime receiver   canonical ModuleObject for the defining module
+source `module`           the hidden runtime receiver
+source `self` / `Self`    unavailable
+source `super`            unavailable
 lexical environment       the module's top-level scope
 lexical super anchor      none
 callee access authority   the module (holder Module⟨m⟩)
@@ -287,7 +294,7 @@ field. Provenance comes from declaration metadata, not the final bytecode shape.
 | `declaration.implementation-body-forbidden` | `native` or `intrinsic fn` has a Telos body |
 | `declaration.function-implementation-not-supported` | module-level intrinsic implementation has no owning executable semantics |
 | `declaration.duplicate-selector` | two functions with one exact selector in a module |
-| `declaration.duplicate-name` | a function family and another binding share a base name |
+| `declaration.duplicate-selector` | two module behavior contributions have the same exact selector |
 | `call.no-implicit-receiver` | an unresolved bare call or `self`/`super` in a function body |
 | `call.ambiguous-implicit-receiver` | a module function and an enclosing class method share the exact selector |
 
@@ -317,9 +324,11 @@ field. Provenance comes from declaration metadata, not the final bytecode shape.
 
 > `native` means the callable's implementation is provided by the canonical native substrate. A Telos callable that forwards to another callable remains Telos implementation kind regardless of optimization.
 
-**`FN-NO-RECEIVER`**
+**`FN-HIDDEN-MODULE-RECEIVER`**
 
-> A module function activation has no `self` and no `super`.
+> A module function activation uses its canonical ModuleObject as a hidden runtime
+> receiver. Source `module` denotes that receiver; `self`, `Self`, and `super` are
+> unavailable.
 
 **`FN-STATIC-BINDING`**
 

@@ -1,7 +1,9 @@
 //! Canonical module and import completion (Task 11 / DEC-INTEG-011).
 
 use telos_modules::identity::{ImportRootTarget, ModuleComponent, ModuleId, ModulePath, ProjectIdentity};
-use telos_modules::interface::LinkedExportTarget;
+use telos_common::selector::{SelectorBase, SelectorKind};
+use telos_modules::interface::LinkedModuleRouteTarget;
+use telos_modules::ModuleBindingSemantics;
 use tower_lsp::lsp_types::{CompletionItem, CompletionItemKind, InsertTextFormat};
 
 /// Position context within an import or exposure declaration.
@@ -230,17 +232,40 @@ pub fn import_completions(snapshot: &telos_semantic::SemanticSnapshot, importer:
                     project,
                     path: ModulePath::from_components(path_components),
                 };
-                if let Some(exports) = facade.public_exports(&target_mod) {
-                    for (name, export) in exports {
-                        if partial.is_empty() || name.starts_with(partial.as_str()) {
-                            let kind = match &export.target {
-                                LinkedExportTarget::Binding(_) => CompletionItemKind::CLASS,
-                                LinkedExportTarget::Module(_) => CompletionItemKind::MODULE,
+                if let Some(routes) = facade.public_routes(&target_mod) {
+                    for (selector, route) in routes.iter() {
+                        let label = if selector.kind == SelectorKind::Getter {
+                            match &selector.base {
+                                SelectorBase::Named(name) => name.clone(),
+                                SelectorBase::Subscript => selector.encode(),
+                            }
+                        } else {
+                            selector.encode()
+                        };
+                        if partial.is_empty() || label.starts_with(partial.as_str()) {
+                            let kind = match &route.target {
+                                LinkedModuleRouteTarget::Module(_) => CompletionItemKind::MODULE,
+                                LinkedModuleRouteTarget::Function { .. } => match selector.kind {
+                                    SelectorKind::Getter => CompletionItemKind::FUNCTION,
+                                    SelectorKind::Setter => CompletionItemKind::PROPERTY,
+                                    SelectorKind::Method => CompletionItemKind::METHOD,
+                                    SelectorKind::SubscriptGet | SelectorKind::SubscriptSet => CompletionItemKind::PROPERTY,
+                                },
+                                LinkedModuleRouteTarget::Binding { semantics, .. } => match semantics {
+                                    ModuleBindingSemantics::Declaration => CompletionItemKind::CLASS,
+                                    ModuleBindingSemantics::StaticConstant => CompletionItemKind::CONSTANT,
+                                    ModuleBindingSemantics::Runtime { .. } => match selector.kind {
+                                        SelectorKind::Getter => CompletionItemKind::VARIABLE,
+                                        SelectorKind::Setter => CompletionItemKind::PROPERTY,
+                                        SelectorKind::Method => CompletionItemKind::METHOD,
+                                        SelectorKind::SubscriptGet | SelectorKind::SubscriptSet => CompletionItemKind::PROPERTY,
+                                    },
+                                },
                             };
                             items.push(CompletionItem {
-                                label: name.to_string(),
+                                label: label.clone(),
                                 kind: Some(kind),
-                                insert_text: Some(name.to_string()),
+                                insert_text: Some(label),
                                 insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
                                 detail: Some(format!("export from {root}")),
                                 ..CompletionItem::default()

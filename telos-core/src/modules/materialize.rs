@@ -388,11 +388,9 @@ impl VM {
         Ok(())
     }
 
-    /// Materializes one linked interface's public exports into runtime module
-    /// references. This is the single runtime projection from canonical linked
-    /// export identity to [`RuntimeExportRef`], shared by ordinary programs and
-    /// the eagerly allocated canonical Universe.
-    pub(crate) fn materialize_linked_exports_for_module(
+    /// Transitional Getter projection retained until synthetic module-holder
+    /// Methods replace the legacy runtime export table.
+    pub(crate) fn materialize_legacy_getter_projection_from_routes(
         &mut self,
         id: &telos_modules::ModuleId,
         interface: &telos_modules::LinkedModuleInterface,
@@ -404,22 +402,26 @@ impl VM {
             .object;
         let mut exports = HashMap::new();
 
-        for (exported_name, linked_export) in &interface.exports {
+        for (exported_name, route) in interface.getter_routes() {
             let public_sym = self.interner.intern(exported_name);
-            match &linked_export.target {
-                telos_modules::LinkedExportTarget::Binding(symbol) => {
-                    let constant = self.static_constant_spec(&symbol.module, symbol.name.as_ref());
-                    if let Some(spec) = constant {
-                        let reference = self.ensure_static_constant_materialized(&spec)?;
-                        exports.insert(public_sym, RuntimeExportRef::StaticConstant(reference));
-                        continue;
-                    }
+            match &route.target {
+                telos_modules::LinkedModuleRouteTarget::Binding { symbol, semantics, .. } => {
                     let target_mod_obj = self
                         .module_registry
                         .get(&symbol.module)
                         .ok_or_else(|| RuntimeError::Internal(format!("export target module {} not registered", symbol.module)))?
                         .object;
                     let target_sym = self.interner.intern(&symbol.name);
+                    if *semantics == telos_modules::ModuleBindingSemantics::StaticConstant {
+                        exports.insert(
+                            public_sym,
+                            RuntimeExportRef::StaticConstant(crate::modules::RuntimeStaticConstantRef {
+                                module: target_mod_obj,
+                                name: target_sym,
+                            }),
+                        );
+                        continue;
+                    }
                     let slot = match self.heap.module(target_mod_obj).slot_of(target_sym) {
                         Some(slot) => slot,
                         None => self.heap.module_mut(target_mod_obj).declare(target_sym)?,
@@ -441,7 +443,7 @@ impl VM {
                         }),
                     );
                 }
-                telos_modules::LinkedExportTarget::Module(target_mod_id) => {
+                telos_modules::LinkedModuleRouteTarget::Module(target_mod_id) => {
                     let target_mod_obj = self
                         .module_registry
                         .get(target_mod_id)
@@ -449,6 +451,7 @@ impl VM {
                         .object;
                     exports.insert(public_sym, RuntimeExportRef::Module(target_mod_obj));
                 }
+                telos_modules::LinkedModuleRouteTarget::Function { .. } => {}
             }
         }
 
@@ -456,8 +459,8 @@ impl VM {
         Ok(())
     }
 
-    /// Materializes one module's symbolic linked reads and public exports into
-    /// VM-local references. Canonical Universe compilation uses this same seam,
+    /// Materializes one module's symbolic linked reads and transitional Getter
+    /// projection into VM-local references. Canonical Universe compilation uses this same seam,
     /// so an eagerly allocated builtin module cannot drift from its linked
     /// interface's export surface.
     pub(crate) fn materialize_linked_reads_for_module(
@@ -526,7 +529,7 @@ impl VM {
         }
 
         self.heap.module_mut(obj_ref).linked_reads = materialized_reads;
-        self.materialize_linked_exports_for_module(id, interface)?;
+        self.materialize_legacy_getter_projection_from_routes(id, interface)?;
         Ok(())
     }
 

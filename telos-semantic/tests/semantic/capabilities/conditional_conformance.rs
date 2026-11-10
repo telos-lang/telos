@@ -1583,7 +1583,7 @@ fn make_input(module: telos_modules::identity::ModuleId, source: &str, generatio
             interface: telos_modules::interface::LinkedModuleInterface {
                 module: module.clone(),
                 kind: telos_modules::source::ModuleKind::Module,
-                exports: telos_modules::authority::ModuleAuthorityMap::Source(std::collections::BTreeMap::new()),
+                routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(std::collections::BTreeMap::new())),
                 metadata: telos_modules::metadata::ModuleMetadata::default(),
             },
             bindings: telos_modules::linker::ModuleBindingLayout {

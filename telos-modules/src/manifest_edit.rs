@@ -379,12 +379,7 @@ impl WorkspaceManifestDocument {
         if self.manifest.members.iter().any(|m| m.as_str() == pattern) {
             return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
         }
-        let existing_spans: Vec<(&str, Range<usize>)> = self
-            .manifest
-            .members
-            .iter()
-            .filter_map(|m| m.span.clone().map(|s| (m.as_str(), s)))
-            .collect();
+        let existing_spans: Vec<(&str, Range<usize>)> = self.manifest.members.iter().filter_map(|m| m.span.clone().map(|s| (m.as_str(), s))).collect();
         let updated = insert_into_workspace_array(&self.source, "members", pattern, &existing_spans)?;
         let new_manifest = WorkspaceManifest::parse(&updated)?;
         self.source = updated;
@@ -415,12 +410,7 @@ impl WorkspaceManifestDocument {
         if self.manifest.exclude.iter().any(|m| m.as_str() == pattern) {
             return Ok(MutationOutcome::Unchanged { key: pattern.to_string() });
         }
-        let existing_spans: Vec<(&str, Range<usize>)> = self
-            .manifest
-            .exclude
-            .iter()
-            .filter_map(|m| m.span.clone().map(|s| (m.as_str(), s)))
-            .collect();
+        let existing_spans: Vec<(&str, Range<usize>)> = self.manifest.exclude.iter().filter_map(|m| m.span.clone().map(|s| (m.as_str(), s))).collect();
         let updated = insert_into_workspace_array(&self.source, "exclude", pattern, &existing_spans)?;
         let new_manifest = WorkspaceManifest::parse(&updated)?;
         self.source = updated;
@@ -542,10 +532,7 @@ fn insert_into_workspace_array(source: &str, key: &str, new_item: &str, existing
                 let line_start = source[..last_span.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
                 let indent: String = source[line_start..last_span.start].chars().take_while(|c| c.is_whitespace()).collect();
                 let indent_str = if indent.is_empty() { "    " } else { &indent };
-                let line_end = source[last_span.end..]
-                    .find('\n')
-                    .map(|i| last_span.end + i + 1)
-                    .unwrap_or(close_bracket);
+                let line_end = source[last_span.end..].find('\n').map(|i| last_span.end + i + 1).unwrap_or(close_bracket);
                 let after_val = &source[last_span.end..line_end];
                 let code_before_comment = after_val.split('#').next().unwrap_or(after_val);
                 if !code_before_comment.contains(',') {
@@ -584,10 +571,7 @@ fn insert_into_workspace_array(source: &str, key: &str, new_item: &str, existing
 
 fn remove_from_workspace_array(source: &str, span: Range<usize>) -> String {
     let line_start = source[..span.start].rfind('\n').map(|i| i + 1).unwrap_or(0);
-    let line_end = source[span.end..]
-        .find('\n')
-        .map(|i| span.end + i + 1)
-        .unwrap_or(source.len());
+    let line_end = source[span.end..].find('\n').map(|i| span.end + i + 1).unwrap_or(source.len());
     let before_on_line = source[line_start..span.start].trim();
     let after_on_line = source[span.end..line_end].trim();
     let after_without_comment = after_on_line.split('#').next().unwrap_or(after_on_line).trim();
@@ -750,7 +734,12 @@ exclude = [
         assert!(p_parse < p_slot && p_slot < p_uuid, "expected alphabetical insertion: {s}");
 
         let rm_out = doc.remove_member_pattern("packages/slotmap").expect("remove slotmap");
-        assert_eq!(rm_out, MutationOutcome::Removed { key: "packages/slotmap".into() });
+        assert_eq!(
+            rm_out,
+            MutationOutcome::Removed {
+                key: "packages/slotmap".into()
+            }
+        );
         assert_eq!(doc.to_string(), ws_text);
     }
 }

@@ -8,6 +8,8 @@ use crate::interface::*;
 use crate::linker::*;
 use crate::metadata::*;
 use crate::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleTopology, ProjectUniverse, ResolverGeneration, TopologyNode};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_ast::ast::{
     ExactSelectorSyntax, ExportAlias, ExportItem, ImportAlias, ImportItem, ImportPath, ImportRoot, MetadataLiteral, ModuleImportDecl, PathSegment,
     ReExportDecl, SelectiveImportDecl, SelectorSpecSyntax,
@@ -20,14 +22,10 @@ use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::module_world::*;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
 use telos_compiler_artifact::module_world_v6::{FunctionExportV1, ModuleWorldV6};
-use telos_compiler_artifact::module_world_v7::{
-    BindingAccessV1, MODULE_WORLD_SCHEMA_V7, ModuleRouteV1, ModuleWorldV7, RoutePatternV1, RouteTargetV1,
-};
+use telos_compiler_artifact::module_world_v7::{BindingAccessV1, MODULE_WORLD_SCHEMA_V7, ModuleRouteV1, ModuleWorldV7, RoutePatternV1, RouteTargetV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 /// Builds a private project-catalog candidate for importing an artifact.
 ///
@@ -225,10 +223,7 @@ fn parse_import_path(raw: &str, range: SourceRange) -> Result<ImportPath, Artifa
             let rest = rest.strip_prefix('/').unwrap_or(rest);
             rest.split(|c| c == '.' || c == '/')
                 .filter(|s| !s.is_empty())
-                .map(|name| PathSegment {
-                    name: name.to_string(),
-                    range,
-                })
+                .map(|name| PathSegment { name: name.to_string(), range })
                 .collect()
         };
         Ok(ImportPath {
@@ -246,17 +241,8 @@ fn parse_import_path(raw: &str, range: SourceRange) -> Result<ImportPath, Artifa
             name: first.to_string(),
             range,
         });
-        let segments = parts
-            .map(|name| PathSegment {
-                name: name.to_string(),
-                range,
-            })
-            .collect();
-        Ok(ImportPath {
-            root,
-            segments,
-            range,
-        })
+        let segments = parts.map(|name| PathSegment { name: name.to_string(), range }).collect();
+        Ok(ImportPath { root, segments, range })
     }
 }
 fn alias_out(alias: &ImportAlias) -> AliasV1 {
@@ -279,7 +265,9 @@ fn require_legacy_name_selector(selector: &SelectorSpecSyntax, name: &str) -> Re
     let expected = Selector::getter(name).map_err(|error| invalid(format!("invalid legacy Getter selector: {error}")))?;
     match selector.normalize() {
         Ok(telos_ast::ast::NormalizedSelectorSpec::Exact(actual)) if actual == expected => Ok(()),
-        _ => Err(invalid("selector-aware import/export requires a module-world schema that preserves selector capabilities")),
+        _ => Err(invalid(
+            "selector-aware import/export requires a module-world schema that preserves selector capabilities",
+        )),
     }
 }
 
@@ -618,15 +606,9 @@ pub fn project_module_world(world: &CanonicalExternalModuleWorld, limits: &Valid
                                     module: portable_id(&ids, module)?,
                                     name: name.to_string(),
                                 },
-                                UnlinkedModuleRouteTarget::LocalFunction { selector } => {
-                                    UnlinkedTargetV1::Local { name: selector.encode() }
-                                }
-                                UnlinkedModuleRouteTarget::ImportedLocal { local, .. } => {
-                                    UnlinkedTargetV1::Local { name: local.to_string() }
-                                }
-                                UnlinkedModuleRouteTarget::Module { .. } => {
-                                    UnlinkedTargetV1::Local { name: name.to_string() }
-                                }
+                                UnlinkedModuleRouteTarget::LocalFunction { selector } => UnlinkedTargetV1::Local { name: selector.encode() },
+                                UnlinkedModuleRouteTarget::ImportedLocal { local, .. } => UnlinkedTargetV1::Local { name: local.to_string() },
+                                UnlinkedModuleRouteTarget::Module { .. } => UnlinkedTargetV1::Local { name: name.to_string() },
                             },
                             span: span(route.range),
                         })
@@ -866,42 +848,43 @@ fn project_module_routes(world: &CanonicalExternalModuleWorld) -> Result<(Vec<Mo
 
         for (selector, route) in &interface.routes {
             let target = match &route.target {
-                UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => {
-                    RouteTargetV1::LocalBinding {
-                        name: name.to_string(),
-                        semantics: match semantics {
-                            ModuleBindingSemantics::Runtime { mutable } => BindingSemanticsV1::Runtime { mutable: *mutable },
-                            ModuleBindingSemantics::StaticConstant => BindingSemanticsV1::StaticConstant,
-                            ModuleBindingSemantics::Declaration => BindingSemanticsV1::Declaration,
-                        },
-                        access: match access {
-                            ModuleBindingAccess::Get => BindingAccessV1::Get,
-                            ModuleBindingAccess::Set => BindingAccessV1::Set,
-                        },
-                    }
-                }
-                UnlinkedModuleRouteTarget::LocalFunction { selector } => {
-                    RouteTargetV1::LocalFunction {
-                        selector: selector.encode(),
-                    }
-                }
-                UnlinkedModuleRouteTarget::ImportedLocal { local, local_selector } => {
-                    RouteTargetV1::ImportedLocal {
-                        local: local.to_string(),
-                        local_selector: local_selector.encode(),
-                    }
-                }
-                UnlinkedModuleRouteTarget::ReExport { path, remote } => {
-                    RouteTargetV1::ReExport {
-                        import_path: path.to_string(),
-                        remote: remote.encode(),
-                    }
-                }
-                UnlinkedModuleRouteTarget::CanonicalBinding { module: target_mod, name, semantics, access } => {
-                    let target_idx = world.linked().modules.keys().position(|m| m == target_mod)
+                UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => RouteTargetV1::LocalBinding {
+                    name: name.to_string(),
+                    semantics: match semantics {
+                        ModuleBindingSemantics::Runtime { mutable } => BindingSemanticsV1::Runtime { mutable: *mutable },
+                        ModuleBindingSemantics::StaticConstant => BindingSemanticsV1::StaticConstant,
+                        ModuleBindingSemantics::Declaration => BindingSemanticsV1::Declaration,
+                    },
+                    access: match access {
+                        ModuleBindingAccess::Get => BindingAccessV1::Get,
+                        ModuleBindingAccess::Set => BindingAccessV1::Set,
+                    },
+                },
+                UnlinkedModuleRouteTarget::LocalFunction { selector } => RouteTargetV1::LocalFunction { selector: selector.encode() },
+                UnlinkedModuleRouteTarget::ImportedLocal { local, local_selector } => RouteTargetV1::ImportedLocal {
+                    local: local.to_string(),
+                    local_selector: local_selector.encode(),
+                },
+                UnlinkedModuleRouteTarget::ReExport { path, remote } => RouteTargetV1::ReExport {
+                    import_path: path.to_string(),
+                    remote: remote.encode(),
+                },
+                UnlinkedModuleRouteTarget::CanonicalBinding {
+                    module: target_mod,
+                    name,
+                    semantics,
+                    access,
+                } => {
+                    let target_idx = world
+                        .linked()
+                        .modules
+                        .keys()
+                        .position(|m| m == target_mod)
                         .ok_or_else(|| invalid("canonical binding target module not in artifact"))?;
                     RouteTargetV1::CanonicalBinding {
-                        module: telos_compiler_artifact::module_world_v5::ModuleRefV1::Local { module: ArtifactModuleId(target_idx as u32) },
+                        module: telos_compiler_artifact::module_world_v5::ModuleRefV1::Local {
+                            module: ArtifactModuleId(target_idx as u32),
+                        },
                         name: name.to_string(),
                         semantics: match semantics {
                             ModuleBindingSemantics::Runtime { mutable } => BindingSemanticsV1::Runtime { mutable: *mutable },
@@ -914,11 +897,7 @@ fn project_module_routes(world: &CanonicalExternalModuleWorld) -> Result<(Vec<Mo
                         },
                     }
                 }
-                UnlinkedModuleRouteTarget::Module { path } => {
-                    RouteTargetV1::Module {
-                        import_path: path.to_string(),
-                    }
-                }
+                UnlinkedModuleRouteTarget::Module { path } => RouteTargetV1::Module { import_path: path.to_string() },
             };
 
             routes.push(ModuleRouteV1 {
@@ -1116,27 +1095,19 @@ fn project_package_module_world_base(
                 .getter_routes()
                 .map(|(name, route)| {
                     let target = match &route.target {
-                        UnlinkedModuleRouteTarget::LocalBinding { name: local_name, .. } => {
-                            v5::UnlinkedTargetV2::Local { name: local_name.to_string() }
-                        }
-                        UnlinkedModuleRouteTarget::ReExport { path, remote } => {
-                            v5::UnlinkedTargetV2::ReExport {
-                                path: path_out(path),
-                                remote: remote.name().unwrap_or("").to_string(),
-                            }
-                        }
-                        UnlinkedModuleRouteTarget::CanonicalBinding { module, name: target_name, .. } => {
-                            v5::UnlinkedTargetV2::CanonicalDeclaration {
-                                module: package_module_ref(module, &local_ids, &stable_by_module, &external_ids)?,
-                                name: target_name.to_string(),
-                            }
-                        }
-                        UnlinkedModuleRouteTarget::Module { path } => {
-                            v5::UnlinkedTargetV2::ReExport {
-                                path: path_out(path),
-                                remote: name.to_string(),
-                            }
-                        }
+                        UnlinkedModuleRouteTarget::LocalBinding { name: local_name, .. } => v5::UnlinkedTargetV2::Local { name: local_name.to_string() },
+                        UnlinkedModuleRouteTarget::ReExport { path, remote } => v5::UnlinkedTargetV2::ReExport {
+                            path: path_out(path),
+                            remote: remote.name().unwrap_or("").to_string(),
+                        },
+                        UnlinkedModuleRouteTarget::CanonicalBinding { module, name: target_name, .. } => v5::UnlinkedTargetV2::CanonicalDeclaration {
+                            module: package_module_ref(module, &local_ids, &stable_by_module, &external_ids)?,
+                            name: target_name.to_string(),
+                        },
+                        UnlinkedModuleRouteTarget::Module { path } => v5::UnlinkedTargetV2::ReExport {
+                            path: path_out(path),
+                            remote: name.to_string(),
+                        },
                         UnlinkedModuleRouteTarget::LocalFunction { .. } | UnlinkedModuleRouteTarget::ImportedLocal { .. } => {
                             v5::UnlinkedTargetV2::Local { name: name.to_string() }
                         }
@@ -2197,10 +2168,7 @@ fn semantic_node_order_key(node: SemanticNodeRead<'_>) -> ((u8, u32), u8, &str) 
 }
 
 /// Loads schema-7 module authority directly.
-pub fn load_module_world_v7(
-    wire: &ModuleWorldV7,
-    limits: &ValidationLimits,
-) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+pub fn load_module_world_v7(wire: &ModuleWorldV7, limits: &ValidationLimits) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
     let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = AllocationBudget::new(budget_limit);
     load_module_world_v7_with_project_catalog_and_allocation_budget(wire, limits, &mut allocations, Arc::new(ProjectUniverse::new()))
@@ -2240,7 +2208,9 @@ pub fn load_module_world_v7_with_prefix_authority(
     }
     let mut external_ids = allocations.vector::<ModuleId>(wire_read.external_module_count()).map_err(allocation_error)?;
     for index in 0..wire_read.external_module_count() {
-        let external = wire_read.external_module(index).ok_or_else(|| invalid("external module table changed during loading"))?;
+        let external = wire_read
+            .external_module(index)
+            .ok_or_else(|| invalid("external module table changed during loading"))?;
         let id = resolve_external_module(external, &projects, limits, &mut allocations)?;
         if !prefix.contains(&id) {
             return Err(invalid(format!("external module {id} is absent from admitted prefix authority")));
@@ -2282,10 +2252,7 @@ pub fn load_module_world_with_allocation_budget(
 }
 
 /// Loads schema-6 module authority while retaining exact function export routes.
-pub fn load_module_world_v6(
-    wire: &ModuleWorldV6,
-    limits: &ValidationLimits,
-) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+pub fn load_module_world_v6(wire: &ModuleWorldV6, limits: &ValidationLimits) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
     let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = AllocationBudget::new(budget_limit);
     load_module_world_v6_with_project_catalog_and_allocation_budget(wire, limits, &mut allocations, Arc::new(ProjectUniverse::new()))
@@ -2402,10 +2369,10 @@ fn reserve_function_selector_decode(selector: &str, allocations: &mut Allocation
             .checked_next_power_of_two()
             .ok_or_else(|| allocation_error(AllocationError::Overflow))?
     };
-    let vector_layout = std::alloc::Layout::array::<telos_common::selector::SelectorSlot>(vector_capacity)
-        .map_err(|_| allocation_error(AllocationError::Overflow))?;
-    let boxed_layout = std::alloc::Layout::array::<telos_common::selector::SelectorSlot>(slot_count)
-        .map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let vector_layout =
+        std::alloc::Layout::array::<telos_common::selector::SelectorSlot>(vector_capacity).map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let boxed_layout =
+        std::alloc::Layout::array::<telos_common::selector::SelectorSlot>(slot_count).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let requested = selector
         .len()
         .checked_add(vector_layout.size())
@@ -2560,32 +2527,27 @@ fn load_module_world_inner_with_prefix(
 
         let (unlinked_routes, unlinked_route_patterns) = if let Some(all_routes) = routes {
             let mut route_entries = allocations
-                .vector::<(Selector, UnlinkedModuleRoute)>(
-                    all_routes.iter().filter(|r| r.module.0 as usize == index).count(),
-                )
+                .vector::<(Selector, UnlinkedModuleRoute)>(all_routes.iter().filter(|r| r.module.0 as usize == index).count())
                 .map_err(allocation_error)?;
             for r in all_routes.iter().filter(|r| r.module.0 as usize == index) {
-                let public_selector = Selector::try_decode_exact(&r.public_selector)
-                    .map_err(|_| invalid("invalid selector in module route"))?;
+                let public_selector = Selector::try_decode_exact(&r.public_selector).map_err(|_| invalid("invalid selector in module route"))?;
                 if public_selector.encode() != r.public_selector {
                     return Err(invalid("route selector is not canonical spelling"));
                 }
                 reserve_function_selector_decode(&r.public_selector, allocations)?;
                 let target = match &r.target {
-                    RouteTargetV1::LocalBinding { name, semantics, access } => {
-                        UnlinkedModuleRouteTarget::LocalBinding {
-                            name: allocations.boxed_str(name).map_err(allocation_error)?,
-                            semantics: match semantics {
-                                BindingSemanticsV1::Runtime { mutable } => ModuleBindingSemantics::Runtime { mutable: *mutable },
-                                BindingSemanticsV1::StaticConstant => ModuleBindingSemantics::StaticConstant,
-                                BindingSemanticsV1::Declaration => ModuleBindingSemantics::Declaration,
-                            },
-                            access: match access {
-                                BindingAccessV1::Get => ModuleBindingAccess::Get,
-                                BindingAccessV1::Set => ModuleBindingAccess::Set,
-                            },
-                        }
-                    }
+                    RouteTargetV1::LocalBinding { name, semantics, access } => UnlinkedModuleRouteTarget::LocalBinding {
+                        name: allocations.boxed_str(name).map_err(allocation_error)?,
+                        semantics: match semantics {
+                            BindingSemanticsV1::Runtime { mutable } => ModuleBindingSemantics::Runtime { mutable: *mutable },
+                            BindingSemanticsV1::StaticConstant => ModuleBindingSemantics::StaticConstant,
+                            BindingSemanticsV1::Declaration => ModuleBindingSemantics::Declaration,
+                        },
+                        access: match access {
+                            BindingAccessV1::Get => ModuleBindingAccess::Get,
+                            BindingAccessV1::Set => ModuleBindingAccess::Set,
+                        },
+                    },
                     RouteTargetV1::LocalFunction { selector } => {
                         let fn_sel = Selector::try_decode_exact(selector).map_err(|_| invalid("invalid function selector"))?;
                         reserve_function_selector_decode(selector, allocations)?;
@@ -2608,21 +2570,24 @@ fn load_module_world_inner_with_prefix(
                             remote: remote_sel,
                         }
                     }
-                    RouteTargetV1::CanonicalBinding { module: target_mod, name, semantics, access } => {
-                        UnlinkedModuleRouteTarget::CanonicalBinding {
-                            module: module_reference_id(&ids, external_ids, module_reference_read(*target_mod), allocations)?,
-                            name: allocations.boxed_str(name).map_err(allocation_error)?,
-                            semantics: match semantics {
-                                BindingSemanticsV1::Runtime { mutable } => ModuleBindingSemantics::Runtime { mutable: *mutable },
-                                BindingSemanticsV1::StaticConstant => ModuleBindingSemantics::StaticConstant,
-                                BindingSemanticsV1::Declaration => ModuleBindingSemantics::Declaration,
-                            },
-                            access: match access {
-                                BindingAccessV1::Get => ModuleBindingAccess::Get,
-                                BindingAccessV1::Set => ModuleBindingAccess::Set,
-                            },
-                        }
-                    }
+                    RouteTargetV1::CanonicalBinding {
+                        module: target_mod,
+                        name,
+                        semantics,
+                        access,
+                    } => UnlinkedModuleRouteTarget::CanonicalBinding {
+                        module: module_reference_id(&ids, external_ids, module_reference_read(*target_mod), allocations)?,
+                        name: allocations.boxed_str(name).map_err(allocation_error)?,
+                        semantics: match semantics {
+                            BindingSemanticsV1::Runtime { mutable } => ModuleBindingSemantics::Runtime { mutable: *mutable },
+                            BindingSemanticsV1::StaticConstant => ModuleBindingSemantics::StaticConstant,
+                            BindingSemanticsV1::Declaration => ModuleBindingSemantics::Declaration,
+                        },
+                        access: match access {
+                            BindingAccessV1::Get => ModuleBindingAccess::Get,
+                            BindingAccessV1::Set => ModuleBindingAccess::Set,
+                        },
+                    },
                     RouteTargetV1::Module { import_path } => {
                         let parsed_path = parse_import_path(import_path, range(&r.span)?)?;
                         UnlinkedModuleRouteTarget::Module { path: parsed_path }
@@ -2643,8 +2608,7 @@ fn load_module_world_inner_with_prefix(
             if let Some(all_patterns) = route_patterns {
                 for pattern in all_patterns.iter().filter(|p| p.module.0 as usize == index) {
                     let parsed_path = parse_import_path(&pattern.import_path, range(&pattern.span)?)?;
-                    let remote_pat = SelectorPattern::try_decode_pattern(&pattern.remote)
-                        .map_err(|_| invalid("invalid remote selector pattern"))?;
+                    let remote_pat = SelectorPattern::try_decode_pattern(&pattern.remote).map_err(|_| invalid("invalid remote selector pattern"))?;
                     let public_base = pattern
                         .public_base
                         .as_ref()
@@ -2685,14 +2649,12 @@ fn load_module_world_inner_with_prefix(
                             remote: remote_sel,
                         }
                     }
-                    UnlinkedTargetRead::CanonicalDeclaration { module, name } => {
-                        UnlinkedModuleRouteTarget::CanonicalBinding {
-                            module: module_reference_id(&ids, external_ids, module, allocations)?,
-                            name: allocations.boxed_str(name).map_err(allocation_error)?,
-                            semantics: ModuleBindingSemantics::Declaration,
-                            access: ModuleBindingAccess::Get,
-                        }
-                    }
+                    UnlinkedTargetRead::CanonicalDeclaration { module, name } => UnlinkedModuleRouteTarget::CanonicalBinding {
+                        module: module_reference_id(&ids, external_ids, module, allocations)?,
+                        name: allocations.boxed_str(name).map_err(allocation_error)?,
+                        semantics: ModuleBindingSemantics::Declaration,
+                        access: ModuleBindingAccess::Get,
+                    },
                 };
                 route_entries.push((
                     sel.clone(),
@@ -2703,7 +2665,10 @@ fn load_module_world_inner_with_prefix(
                     },
                 ));
             }
-            (ModuleAuthorityMap::from_budgeted_sorted_entries(route_entries, allocations).map_err(authority_error)?, Vec::new())
+            (
+                ModuleAuthorityMap::from_budgeted_sorted_entries(route_entries, allocations).map_err(authority_error)?,
+                Vec::new(),
+            )
         };
 
         let mut imports = allocations.vector::<ImportSurface>(payload.imports().len()).map_err(allocation_error)?;
@@ -2759,35 +2724,32 @@ fn load_module_world_inner_with_prefix(
         let mut resolved_routes: BTreeMap<Selector, LinkedModuleRoute> = BTreeMap::new();
         for (sel, route) in &interface.routes {
             let target = match &route.target {
-                UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => {
-                    LinkedModuleRouteTarget::Binding {
-                        symbol: SymbolId {
-                            module: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
-                            name: allocations.boxed_str(name).map_err(allocation_error)?,
-                        },
-                        semantics: *semantics,
-                        access: *access,
-                    }
-                }
-                UnlinkedModuleRouteTarget::LocalFunction { selector } => {
-                    LinkedModuleRouteTarget::Function {
+                UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => LinkedModuleRouteTarget::Binding {
+                    symbol: SymbolId {
                         module: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
-                        selector: selector.clone(),
-                    }
-                }
-                UnlinkedModuleRouteTarget::CanonicalBinding { module: target_mod, name, semantics, access } => {
-                    LinkedModuleRouteTarget::Binding {
-                        symbol: SymbolId {
-                            module: target_mod.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
-                            name: allocations.boxed_str(name).map_err(allocation_error)?,
-                        },
-                        semantics: *semantics,
-                        access: *access,
-                    }
-                }
-                UnlinkedModuleRouteTarget::Module { .. }
-                | UnlinkedModuleRouteTarget::ReExport { .. }
-                | UnlinkedModuleRouteTarget::ImportedLocal { .. } => {
+                        name: allocations.boxed_str(name).map_err(allocation_error)?,
+                    },
+                    semantics: *semantics,
+                    access: *access,
+                },
+                UnlinkedModuleRouteTarget::LocalFunction { selector } => LinkedModuleRouteTarget::Function {
+                    module: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                    selector: selector.clone(),
+                },
+                UnlinkedModuleRouteTarget::CanonicalBinding {
+                    module: target_mod,
+                    name,
+                    semantics,
+                    access,
+                } => LinkedModuleRouteTarget::Binding {
+                    symbol: SymbolId {
+                        module: target_mod.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                        name: allocations.boxed_str(name).map_err(allocation_error)?,
+                    },
+                    semantics: *semantics,
+                    access: *access,
+                },
+                UnlinkedModuleRouteTarget::Module { .. } | UnlinkedModuleRouteTarget::ReExport { .. } | UnlinkedModuleRouteTarget::ImportedLocal { .. } => {
                     continue;
                 }
             };
@@ -3274,6 +3236,7 @@ mod allocation_materialization_tests {
     use super::{load_module_world, validate_runtime_dag};
     use crate::graph::{RuntimeDependencyEdge, RuntimeDependencyGraph, RuntimeDependencyReason};
     use crate::identity::{ModuleComponent, ModuleId, ModulePath};
+    use std::alloc::Layout;
     use telos_common::range::SourceRange;
     use telos_compiler_artifact::module_world::{
         AliasV1, ArtifactModuleId, BindingV1, ImportPathV1, ImportRootV1, ImportV1, ModuleKindV1, ModuleV2, ModuleWorldV2, SegmentV1, SpanV1,
@@ -3281,7 +3244,6 @@ mod allocation_materialization_tests {
     use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
     use telos_type_meta::allocation::AllocationBudget;
     use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
-    use std::alloc::Layout;
 
     fn module(name: &str) -> ModuleId {
         ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]))

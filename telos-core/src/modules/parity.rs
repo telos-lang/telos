@@ -678,12 +678,12 @@ pub fn compare_compiled_programs(src: &CompiledProgram, art: &CompiledProgram) -
         }
 
         // Public exports and fingerprints
-        let src_exports: BTreeMap<_, _> = src_mod.interface.exports.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        let art_exports: BTreeMap<_, _> = art_mod.interface.exports.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-        if src_exports != art_exports {
+        let src_routes: BTreeMap<_, _> = src_mod.interface.routes.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let art_routes: BTreeMap<_, _> = art_mod.interface.routes.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        if src_routes != art_routes {
             report
                 .differences
-                .push(format!("Public exports mismatch for {:?}: src={:?}, art={:?}", id, src_exports, art_exports));
+                .push(format!("Public routes mismatch for {:?}: src={:?}, art={:?}", id, src_routes, art_routes));
         }
         if src_mod.interface.fingerprint() != art_mod.interface.fingerprint() {
             report.differences.push(format!(

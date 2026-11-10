@@ -11,10 +11,10 @@ use crate::external_authority::ExternalModuleAuthority;
 use crate::identity::{ImportRootTarget, ModuleComponent, ModuleId, ModulePath, ProjectIdentity, SourceId, SourceLocation};
 use crate::interface::{LinkedModuleInterface, LinkedModuleRoute, UnlinkedModuleInterface};
 use crate::project::ProjectUniverse;
-use telos_common::selector::Selector;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use telos_common::selector::Selector;
 
 static QUERY_FALLBACK_SCAN_COUNT: AtomicU64 = AtomicU64::new(0);
 

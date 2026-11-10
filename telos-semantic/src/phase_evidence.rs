@@ -254,7 +254,8 @@ fn push_import_read_requirement(
 ) {
     let (dependency, read_target) = match target {
         SymbolicImportTarget::Module(module) => (module.clone(), LinkedReadSpec::Module(module.clone())),
-        SymbolicImportTarget::Binding(symbol) => (symbol.module.clone(), LinkedReadSpec::Binding(symbol.clone())),
+        SymbolicImportTarget::Binding { symbol, .. } => (symbol.module.clone(), LinkedReadSpec::Binding(symbol.clone())),
+        SymbolicImportTarget::Function { .. } => return,
     };
     let start_len = requirements.len();
     push_runtime_requirement(
@@ -268,7 +269,7 @@ fn push_import_read_requirement(
     if requirements.len() == start_len {
         return;
     }
-    if let SymbolicImportTarget::Binding(symbol) = target {
+    if let SymbolicImportTarget::Binding { symbol, .. } = target {
         let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());
         if source_index
             .declaration_source(&declaration)
@@ -2253,7 +2254,7 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         .imports
                         .bindings
                         .values()
-                        .filter(|binding| matches!(&binding.target, SymbolicImportTarget::Binding(target) if target == symbol))
+                        .filter(|binding| matches!(&binding.target, SymbolicImportTarget::Binding { symbol: target, .. } if target == symbol))
                     {
                         if let Some(phase_product) = products.get_mut(importer)
                             && let Some(summary) = phase_product.bindings.get_mut(&binding.id)

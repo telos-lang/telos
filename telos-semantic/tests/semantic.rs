@@ -21,6 +21,49 @@ mod export_invalidation;
 #[path = "audit_probes/mod.rs"]
 mod audit_probes;
 
+pub(crate) mod route_fixture {
+    use telos_common::range::SourceRange;
+    use telos_common::selector::Selector;
+    use telos_modules::authority::ModuleAuthorityMap;
+    use telos_modules::interface::{LinkedModuleRoute, LinkedModuleRouteTarget, ModuleBindingAccess, ModuleBindingSemantics};
+    use telos_modules::linker::SymbolId;
+    use std::collections::BTreeMap;
+
+    pub(crate) fn binding_getter(
+        name: impl Into<String>,
+        symbol: SymbolId,
+        semantics: ModuleBindingSemantics,
+        range: SourceRange,
+    ) -> LinkedModuleRoute {
+        let name = name.into();
+        let public_selector = Selector::getter(&name).expect("test getter selector is valid");
+        LinkedModuleRoute {
+            public_selector,
+            target: LinkedModuleRouteTarget::Binding {
+                symbol,
+                semantics,
+                access: ModuleBindingAccess::Get,
+            },
+            range,
+        }
+    }
+
+    pub(crate) fn getter_routes(
+        routes: ModuleAuthorityMap<String, LinkedModuleRoute>,
+    ) -> ModuleAuthorityMap<Selector, LinkedModuleRoute> {
+        let routes = routes
+            .iter()
+            .map(|(name, route)| {
+                (
+                    Selector::getter(name).expect("test getter selector is valid"),
+                    route.clone(),
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        ModuleAuthorityMap::Source(routes)
+    }
+}
+
 #[test]
 #[cfg(feature = "test-timings")]
 fn ten_sessions_share_one_baseline_build() {

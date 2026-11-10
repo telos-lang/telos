@@ -3911,7 +3911,7 @@ pub fn linked_name_product_fingerprint(product: &crate::db::product::LinkedNameP
 pub fn public_export_input_fingerprint(product: &crate::db::product::PublicExportProduct) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
-    product.name.hash(&mut hasher);
+    product.selector.hash(&mut hasher);
     finish_input(hasher)
 }
 
@@ -3923,7 +3923,7 @@ pub(crate) fn public_export_input_fingerprint_with_interface(
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
-    product.name.hash(&mut hasher);
+    product.selector.hash(&mut hasher);
     if let Some(linked_interface) = linked_interface {
         linked_interface_input_fingerprint(linked_interface).raw().hash(&mut hasher);
     }
@@ -3933,12 +3933,12 @@ pub(crate) fn public_export_input_fingerprint_with_interface(
 pub fn public_export_product_fingerprint(product: &crate::db::product::PublicExportProduct) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     product.module.hash(&mut hasher);
-    product.name.hash(&mut hasher);
+    product.selector.hash(&mut hasher);
     match &product.fact {
         crate::db::product::PublicExportFact::Absent => 0u8.hash(&mut hasher),
         crate::db::product::PublicExportFact::Present(export) => {
             1u8.hash(&mut hasher);
-            export.public_name.hash(&mut hasher);
+            export.public_selector.hash(&mut hasher);
             export.target.hash(&mut hasher);
         }
     }

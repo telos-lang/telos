@@ -8,10 +8,10 @@ use crate::interface::{
 };
 use crate::metadata::{MetadataTarget, ModuleMetadata};
 use crate::source::ModuleKind;
+use std::hash::{Hash, Hasher};
 use telos_ast::ast::{ImportPath, ImportRoot, MetadataLiteral};
 use telos_common::range::SourceRange;
 use telos_type_meta::stable_hash::StableHasher;
-use std::hash::{Hash, Hasher};
 
 /// Deterministic semantic product fingerprint for an unlinked module interface.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -251,7 +251,12 @@ pub fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_rang
                 hash_import_path(path, include_ranges, hasher);
                 remote.encode().hash(hasher);
             }
-            UnlinkedModuleRouteTarget::CanonicalBinding { module, name, semantics, access } => {
+            UnlinkedModuleRouteTarget::CanonicalBinding {
+                module,
+                name,
+                semantics,
+                access,
+            } => {
                 4u8.hash(hasher);
                 module.hash(hasher);
                 name.hash(hasher);

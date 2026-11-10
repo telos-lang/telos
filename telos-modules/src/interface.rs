@@ -4,15 +4,15 @@ use crate::error::InterfaceError;
 use crate::identity::{ModuleComponent, ModuleId};
 use crate::metadata::ModuleMetadata;
 use crate::source::ModuleKind;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use telos_ast::ast::{
-    BindingKind, DependencyDecl, ExactSelectorSyntax, ExportDecl, ExportItem, ImportDecl, ImportPath, ModuleImportDecl, NormalizedSelectorSpec, Pattern,
-    Program, ReExportDecl, SelectiveImportDecl, SelectorPatternSyntax, SelectorSpecSyntax, Statement, TuplePatternEntry, selector_for_function,
+    BindingKind, DependencyDecl, ImportDecl, ImportPath, ModuleImportDecl, NormalizedSelectorSpec, Pattern, Program, ReExportDecl, SelectiveImportDecl,
+    Statement, TuplePatternEntry, VariantPatternMode, selector_for_function,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorBase, SelectorError, SelectorKind, SelectorPattern, rebase_selector, rebase_selector_pattern};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 
 /// Canonical semantics of a top-level module binding.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -20,6 +20,280 @@ pub enum ModuleBindingSemantics {
     Runtime { mutable: bool },
     StaticConstant,
     Declaration,
+}
+
+/// Kind of source declaration that contributes to a module's exact behavior
+/// surface. Path exposure is recorded separately because it requires a linked
+/// child identity before it can become a module Getter route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ModuleSourceContributionKind {
+    DeclarationGetter { name: Box<str> },
+    BindingGetter { name: Box<str>, semantics: ModuleBindingSemantics },
+    BindingSetter { name: Box<str>, semantics: ModuleBindingSemantics },
+    StaticConstantGetter { name: Box<str> },
+    Function,
+    ChildModuleExposure { name: Box<str> },
+}
+
+/// One selector contribution classified directly from module source.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ModuleSourceContribution {
+    /// `None` only for child path exposure, whose canonical module identity is
+    /// supplied by linking rather than by this source-local pass.
+    pub selector: Option<Selector>,
+    pub kind: ModuleSourceContributionKind,
+    pub name_range: SourceRange,
+    pub source_range: SourceRange,
+}
+
+/// Exact-selector collision found while classifying source contributions.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ModuleSourceContributionCollision {
+    pub selector: Selector,
+    pub first_name_range: SourceRange,
+    pub name_range: SourceRange,
+}
+
+/// Shared source classification consumed by semantic behavior collection and
+/// interface route extraction.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ModuleSourceContributionCollection {
+    contributions: Vec<ModuleSourceContribution>,
+    ambiguous_selectors: BTreeSet<Selector>,
+    pub collisions: Vec<ModuleSourceContributionCollision>,
+    pub invalid_functions: Vec<(String, SourceRange)>,
+}
+
+impl ModuleSourceContributionCollection {
+    /// All source declarations and path exposures in source order.
+    pub fn contributions(&self) -> &[ModuleSourceContribution] {
+        &self.contributions
+    }
+
+    /// Non-conflicting exact selector contributions.
+    pub fn routes(&self) -> impl Iterator<Item = &ModuleSourceContribution> {
+        self.contributions.iter().filter(|contribution| {
+            contribution
+                .selector
+                .as_ref()
+                .is_some_and(|selector| !self.ambiguous_selectors.contains(selector))
+        })
+    }
+
+    /// Whether this source has any exact-selector collision.
+    pub fn has_collisions(&self) -> bool {
+        !self.collisions.is_empty()
+    }
+}
+
+/// Classifies all source-level module behavior contributions using exact
+/// selectors. Trait and type declarations remain declaration Getter routes;
+/// exposed children remain path capabilities until linking supplies a module
+/// identity.
+#[allow(deprecated)]
+pub fn module_source_contributions(program: &Program) -> ModuleSourceContributionCollection {
+    let mut contributions = Vec::new();
+    let mut invalid_functions = Vec::new();
+
+    for statement in &program.statements {
+        match statement {
+            Statement::Class(declaration) => push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range),
+            Statement::Data(declaration) => push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range),
+            Statement::Trait(declaration) => push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range),
+            Statement::TypeDefinition(declaration) | Statement::TypeAlias(declaration) => {
+                push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range)
+            }
+            Statement::Let(binding) => {
+                let semantics = match binding.kind {
+                    BindingKind::Let => ModuleBindingSemantics::Runtime { mutable: false },
+                    BindingKind::LetMut => ModuleBindingSemantics::Runtime { mutable: true },
+                    BindingKind::Const => ModuleBindingSemantics::StaticConstant,
+                };
+                let names = module_pattern_binding_names(&binding.pattern);
+                for (name, name_range) in names {
+                    let getter_kind = if semantics == ModuleBindingSemantics::StaticConstant {
+                        ModuleSourceContributionKind::StaticConstantGetter {
+                            name: name.clone().into_boxed_str(),
+                        }
+                    } else {
+                        ModuleSourceContributionKind::BindingGetter {
+                            name: name.clone().into_boxed_str(),
+                            semantics,
+                        }
+                    };
+                    push_named_contribution(&mut contributions, &name, getter_kind, name_range, binding.range, Selector::getter(&name).ok());
+                    if semantics == (ModuleBindingSemantics::Runtime { mutable: true }) {
+                        push_named_contribution(
+                            &mut contributions,
+                            &name,
+                            ModuleSourceContributionKind::BindingSetter {
+                                name: name.clone().into_boxed_str(),
+                                semantics,
+                            },
+                            name_range,
+                            binding.range,
+                            Selector::setter(&name).ok(),
+                        );
+                    }
+                }
+            }
+            Statement::Function(function) => {
+                let name = function.behavior.name().to_owned();
+                let Some(selector) = selector_for_function(function) else {
+                    invalid_functions.push((name, function.behavior.name_range()));
+                    continue;
+                };
+                contributions.push(ModuleSourceContribution {
+                    selector: Some(selector),
+                    kind: ModuleSourceContributionKind::Function,
+                    name_range: function.behavior.name_range(),
+                    source_range: function.behavior.range(),
+                });
+            }
+            _ => {}
+        }
+    }
+
+    for dependency in &program.preamble.dependencies {
+        if let DependencyDecl::Expose(exposure) = dependency {
+            contributions.push(ModuleSourceContribution {
+                selector: None,
+                kind: ModuleSourceContributionKind::ChildModuleExposure {
+                    name: exposure.child.name.clone().into_boxed_str(),
+                },
+                name_range: exposure.child.range,
+                source_range: exposure.range,
+            });
+        }
+    }
+
+    let mut first_by_selector = BTreeMap::<Selector, SourceRange>::new();
+    let mut ambiguous_selectors = BTreeSet::new();
+    let mut collisions = Vec::new();
+    for contribution in &contributions {
+        let Some(selector) = &contribution.selector else { continue };
+        if let Some(first_name_range) = first_by_selector.get(selector) {
+            ambiguous_selectors.insert(selector.clone());
+            collisions.push(ModuleSourceContributionCollision {
+                selector: selector.clone(),
+                first_name_range: *first_name_range,
+                name_range: contribution.name_range,
+            });
+        } else {
+            first_by_selector.insert(selector.clone(), contribution.name_range);
+        }
+    }
+
+    ModuleSourceContributionCollection {
+        contributions,
+        ambiguous_selectors,
+        collisions,
+        invalid_functions,
+    }
+}
+
+fn push_declaration_contribution(contributions: &mut Vec<ModuleSourceContribution>, name: &str, name_range: SourceRange, source_range: SourceRange) {
+    push_named_contribution(
+        contributions,
+        name,
+        ModuleSourceContributionKind::DeclarationGetter { name: name.into() },
+        name_range,
+        source_range,
+        Selector::getter(name).ok(),
+    );
+}
+
+fn push_named_contribution(
+    contributions: &mut Vec<ModuleSourceContribution>,
+    _name: &str,
+    kind: ModuleSourceContributionKind,
+    name_range: SourceRange,
+    source_range: SourceRange,
+    selector: Option<Selector>,
+) {
+    if selector.is_some() {
+        contributions.push(ModuleSourceContribution {
+            selector,
+            kind,
+            name_range,
+            source_range,
+        });
+    }
+}
+
+fn module_pattern_binding_names(pattern: &Pattern) -> BTreeMap<String, SourceRange> {
+    let mut names = BTreeMap::new();
+    collect_module_pattern_bindings(pattern, &mut names);
+    names
+}
+
+fn collect_module_pattern_bindings(pattern: &Pattern, names: &mut BTreeMap<String, SourceRange>) {
+    match pattern {
+        Pattern::Name { name, range } => {
+            names
+                .entry(name.clone())
+                .and_modify(|existing| {
+                    if range.start < existing.start {
+                        *existing = *range;
+                    }
+                })
+                .or_insert(*range);
+        }
+        Pattern::Tuple { entries, .. } => {
+            for entry in entries {
+                let child = match entry {
+                    TuplePatternEntry::Positional { pattern, .. } | TuplePatternEntry::Labeled { pattern, .. } => pattern,
+                };
+                collect_module_pattern_bindings(child, names);
+            }
+        }
+        Pattern::List { elements, rest, .. } => {
+            for element in elements {
+                collect_module_pattern_bindings(element, names);
+            }
+            if let Some(rest) = rest {
+                collect_module_pattern_bindings(rest, names);
+            }
+        }
+        Pattern::Or { alternatives, .. } => {
+            for alternative in alternatives {
+                collect_module_pattern_bindings(alternative, names);
+            }
+        }
+        Pattern::Variant(variant) => match &variant.mode {
+            VariantPatternMode::ExactCall { arguments } => {
+                for argument in arguments {
+                    collect_module_pattern_bindings(&argument.pattern, names);
+                }
+            }
+            VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
+                for argument in prefix.iter().chain(suffix.iter()) {
+                    collect_module_pattern_bindings(&argument.pattern, names);
+                }
+            }
+            VariantPatternMode::Singleton | VariantPatternMode::WholeFamily { .. } => {}
+        },
+        Pattern::Record { entries, rest, .. } => {
+            for entry in entries {
+                collect_module_pattern_bindings(&entry.pattern, names);
+            }
+            if let Some(rest) = rest {
+                collect_module_pattern_bindings(rest, names);
+            }
+        }
+        Pattern::Map { entries, .. } => {
+            for entry in entries {
+                collect_module_pattern_bindings(&entry.pattern, names);
+            }
+        }
+        Pattern::Wildcard { .. } | Pattern::Char { .. } => {}
+    }
+}
+
+#[derive(Clone, Debug)]
+struct LocalCatalogRoute {
+    target: UnlinkedModuleRouteTarget,
+    range: SourceRange,
 }
 
 /// Capability access mode for a module binding route.
@@ -198,10 +472,7 @@ impl LinkedModuleInterface {
     }
 }
 
-fn clone_selector_with_allocation_budget(
-    selector: &Selector,
-    allocations: &mut AllocationBudget,
-) -> Result<Selector, AllocationError> {
+fn clone_selector_with_allocation_budget(selector: &Selector, allocations: &mut AllocationBudget) -> Result<Selector, AllocationError> {
     let base = match &selector.base {
         SelectorBase::Named(name) => SelectorBase::Named(allocations.string(name)?),
         SelectorBase::Subscript => SelectorBase::Subscript,
@@ -210,9 +481,7 @@ fn clone_selector_with_allocation_budget(
     for slot in selector.slots.iter() {
         let cloned_slot = match slot {
             telos_common::selector::SelectorSlot::Positional => telos_common::selector::SelectorSlot::Positional,
-            telos_common::selector::SelectorSlot::Label(label) => {
-                telos_common::selector::SelectorSlot::Label(allocations.string(label)?)
-            }
+            telos_common::selector::SelectorSlot::Label(label) => telos_common::selector::SelectorSlot::Label(allocations.string(label)?),
         };
         slots_vec.push(cloned_slot);
     }
@@ -223,17 +492,10 @@ fn clone_selector_with_allocation_budget(
     })
 }
 
-fn clone_linked_route_with_allocation_budget(
-    route: &LinkedModuleRoute,
-    allocations: &mut AllocationBudget,
-) -> Result<LinkedModuleRoute, AllocationError> {
+fn clone_linked_route_with_allocation_budget(route: &LinkedModuleRoute, allocations: &mut AllocationBudget) -> Result<LinkedModuleRoute, AllocationError> {
     let public_selector = clone_selector_with_allocation_budget(&route.public_selector, allocations)?;
     let target = match &route.target {
-        LinkedModuleRouteTarget::Binding {
-            symbol,
-            semantics,
-            access,
-        } => LinkedModuleRouteTarget::Binding {
+        LinkedModuleRouteTarget::Binding { symbol, semantics, access } => LinkedModuleRouteTarget::Binding {
             symbol: crate::linker::SymbolId {
                 module: symbol.module.clone_with_allocation_budget(allocations)?,
                 name: allocations.boxed_str(&symbol.name)?,
@@ -241,15 +503,11 @@ fn clone_linked_route_with_allocation_budget(
             semantics: *semantics,
             access: *access,
         },
-        LinkedModuleRouteTarget::Function { module, selector } => {
-            LinkedModuleRouteTarget::Function {
-                module: module.clone_with_allocation_budget(allocations)?,
-                selector: clone_selector_with_allocation_budget(selector, allocations)?,
-            }
-        }
-        LinkedModuleRouteTarget::Module(module) => {
-            LinkedModuleRouteTarget::Module(module.clone_with_allocation_budget(allocations)?)
-        }
+        LinkedModuleRouteTarget::Function { module, selector } => LinkedModuleRouteTarget::Function {
+            module: module.clone_with_allocation_budget(allocations)?,
+            selector: clone_selector_with_allocation_budget(selector, allocations)?,
+        },
+        LinkedModuleRouteTarget::Module(module) => LinkedModuleRouteTarget::Module(module.clone_with_allocation_budget(allocations)?),
     };
     Ok(LinkedModuleRoute {
         public_selector,
@@ -369,6 +627,14 @@ impl InterfaceBuilder {
     #[allow(deprecated)]
     pub fn build(id: ModuleId, kind: ModuleKind, program: &Program) -> Result<UnlinkedModuleInterface, InterfaceError> {
         let metadata = ModuleMetadata::from_ast(&program.preamble.metadata, kind)?;
+        let source_contributions = module_source_contributions(program);
+        if let Some(collision) = source_contributions.collisions.first() {
+            return Err(InterfaceError::DuplicateBehaviorSelector {
+                selector: collision.selector.encode(),
+                first_range: collision.first_name_range,
+                range: collision.name_range,
+            });
+        }
         let mut declarations = BTreeMap::new();
         let mut routes = BTreeMap::new();
         let mut route_patterns = Vec::new();
@@ -494,7 +760,10 @@ impl InterfaceBuilder {
                             Self::declare_namespace(
                                 &mut namespace,
                                 binding_name,
-                                ModuleNamespaceBinding::Import { range: mod_decl.range, site_range: mod_decl.range },
+                                ModuleNamespaceBinding::Import {
+                                    range: mod_decl.range,
+                                    site_range: mod_decl.range,
+                                },
                             )?;
                             imports.push(ImportSurface::Module(mod_decl.clone()));
                         }
@@ -510,7 +779,10 @@ impl InterfaceBuilder {
                                 Self::declare_namespace(
                                     &mut namespace,
                                     binding_name,
-                                    ModuleNamespaceBinding::Import { range: item.range, site_range: sel_decl.range },
+                                    ModuleNamespaceBinding::Import {
+                                        range: item.range,
+                                        site_range: sel_decl.range,
+                                    },
                                 )?;
                             }
                             imports.push(ImportSurface::Selective(sel_decl.clone()));
@@ -524,7 +796,10 @@ impl InterfaceBuilder {
                         Self::declare_namespace(
                             &mut namespace,
                             local_name.clone(),
-                            ModuleNamespaceBinding::Import { range: item.range, site_range: reexport_decl.range },
+                            ModuleNamespaceBinding::Import {
+                                range: item.range,
+                                site_range: reexport_decl.range,
+                            },
                         )?;
 
                         let normalized = item.selector.normalize().map_err(|_| InterfaceError::InvalidExportSelector {
@@ -537,7 +812,10 @@ impl InterfaceBuilder {
                                 let public_selector = if let Some(alias) = &item.alias {
                                     rebase_selector(&remote_selector, &alias.name).map_err(|e| match e {
                                         SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
-                                        _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                        _ => InterfaceError::InvalidExportSelector {
+                                            name: alias.name.clone(),
+                                            range: item.range,
+                                        },
                                     })?
                                 } else {
                                     remote_selector.clone()
@@ -573,7 +851,10 @@ impl InterfaceBuilder {
                                     }
                                     let _ = rebase_selector_pattern(&remote_pattern, &alias.name).map_err(|e| match e {
                                         SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
-                                        _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                        _ => InterfaceError::InvalidExportSelector {
+                                            name: alias.name.clone(),
+                                            range: item.range,
+                                        },
                                     })?;
                                     Self::validate_dunder(&alias.name, DunderRole::Export, item.range)?;
                                 } else if let SelectorBase::Named(ref base) = remote_pattern.base {
@@ -605,42 +886,37 @@ impl InterfaceBuilder {
         // ─────────────────────────────────────────────────────────────────
         // Local route catalog (for Pass 3 validation and expansion)
         // ─────────────────────────────────────────────────────────────────
-        let mut catalog: BTreeMap<Selector, UnlinkedModuleRouteTarget> = BTreeMap::new();
+        let mut catalog = BTreeMap::<Selector, LocalCatalogRoute>::new();
 
-        // 1. Declarations (Getter, and Setter for mutable runtime bindings)
-        for (name, decl) in &declarations {
-            if let Ok(getter) = Selector::getter(name) {
-                catalog.insert(
-                    getter,
-                    UnlinkedModuleRouteTarget::LocalBinding {
-                        name: name.clone().into_boxed_str(),
-                        semantics: decl.semantics,
-                        access: ModuleBindingAccess::Get,
-                    },
-                );
-            }
-            if matches!(decl.semantics, ModuleBindingSemantics::Runtime { mutable: true }) {
-                if let Ok(setter) = Selector::setter(name) {
-                    catalog.insert(
-                        setter,
-                        UnlinkedModuleRouteTarget::LocalBinding {
-                            name: name.clone().into_boxed_str(),
-                            semantics: decl.semantics,
-                            access: ModuleBindingAccess::Set,
-                        },
-                    );
-                }
-            }
-        }
-
-        // 2. Authored functions
-        for (selector, _) in &authored_functions {
-            catalog.insert(
-                selector.clone(),
-                UnlinkedModuleRouteTarget::LocalFunction {
-                    selector: selector.clone(),
+        // The shared classifier owns the local selector set. Semantic behavior
+        // collection consumes the same contributions before public filtering.
+        for contribution in source_contributions.routes() {
+            let selector = contribution.selector.as_ref().expect("route contribution has selector").clone();
+            let target = match &contribution.kind {
+                ModuleSourceContributionKind::DeclarationGetter { name } => UnlinkedModuleRouteTarget::LocalBinding {
+                    name: name.clone(),
+                    semantics: ModuleBindingSemantics::Declaration,
+                    access: ModuleBindingAccess::Get,
                 },
-            );
+                ModuleSourceContributionKind::BindingGetter { name, semantics } => UnlinkedModuleRouteTarget::LocalBinding {
+                    name: name.clone(),
+                    semantics: *semantics,
+                    access: ModuleBindingAccess::Get,
+                },
+                ModuleSourceContributionKind::BindingSetter { name, semantics } => UnlinkedModuleRouteTarget::LocalBinding {
+                    name: name.clone(),
+                    semantics: *semantics,
+                    access: ModuleBindingAccess::Set,
+                },
+                ModuleSourceContributionKind::StaticConstantGetter { name } => UnlinkedModuleRouteTarget::LocalBinding {
+                    name: name.clone(),
+                    semantics: ModuleBindingSemantics::StaticConstant,
+                    access: ModuleBindingAccess::Get,
+                },
+                ModuleSourceContributionKind::Function => UnlinkedModuleRouteTarget::LocalFunction { selector: selector.clone() },
+                ModuleSourceContributionKind::ChildModuleExposure { .. } => continue,
+            };
+            insert_local_catalog_route(&mut catalog, selector, target, contribution.name_range)?;
         }
 
         // 3. Imported local names (available for re-export in Pass 3)
@@ -658,13 +934,15 @@ impl InterfaceBuilder {
                         decl.path.segments.last().unwrap().name.clone()
                     };
                     if let Ok(getter) = Selector::getter(&local_name) {
-                        catalog.insert(
+                        insert_local_catalog_route(
+                            &mut catalog,
                             getter.clone(),
                             UnlinkedModuleRouteTarget::ImportedLocal {
                                 local: local_name.into_boxed_str(),
                                 local_selector: getter,
                             },
-                        );
+                            decl.range,
+                        )?;
                     }
                 }
                 ImportSurface::Selective(decl) => {
@@ -680,13 +958,15 @@ impl InterfaceBuilder {
                             } else {
                                 remote_selector
                             };
-                            catalog.insert(
+                            insert_local_catalog_route(
+                                &mut catalog,
                                 local_selector.clone(),
                                 UnlinkedModuleRouteTarget::ImportedLocal {
                                     local: local_base.into_boxed_str(),
                                     local_selector,
                                 },
-                            );
+                                item.range,
+                            )?;
                         }
                     }
                 }
@@ -694,13 +974,15 @@ impl InterfaceBuilder {
                     for item in &decl.items {
                         let local_base = item.local_or_remote_name.clone();
                         if let Ok(NormalizedSelectorSpec::Exact(remote_selector)) = item.selector.normalize() {
-                            catalog.insert(
+                            insert_local_catalog_route(
+                                &mut catalog,
                                 remote_selector.clone(),
                                 UnlinkedModuleRouteTarget::ImportedLocal {
                                     local: local_base.into_boxed_str(),
                                     local_selector: remote_selector,
                                 },
-                            );
+                                item.range,
+                            )?;
                         }
                     }
                 }
@@ -728,16 +1010,23 @@ impl InterfaceBuilder {
 
                     match normalized {
                         NormalizedSelectorSpec::Exact(exact_selector) => {
-                            let target = catalog.get(&exact_selector).ok_or_else(|| InterfaceError::MissingExportSelector {
-                                name: internal.clone(),
-                                selector: exact_selector.encode(),
-                                range: item.range,
-                            })?.clone();
+                            let target = catalog
+                                .get(&exact_selector)
+                                .ok_or_else(|| InterfaceError::MissingExportSelector {
+                                    name: internal.clone(),
+                                    selector: exact_selector.encode(),
+                                    range: item.range,
+                                })?
+                                .target
+                                .clone();
 
                             let public_selector = if let Some(alias) = &item.alias {
                                 rebase_selector(&exact_selector, &alias.name).map_err(|e| match e {
                                     SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
-                                    _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                    _ => InterfaceError::InvalidExportSelector {
+                                        name: alias.name.clone(),
+                                        range: item.range,
+                                    },
                                 })?
                             } else {
                                 exact_selector
@@ -765,10 +1054,10 @@ impl InterfaceBuilder {
                         }
                         NormalizedSelectorSpec::Pattern(pattern) => {
                             let mut matches = Vec::new();
-                            for (cat_sel, cat_target) in &catalog {
+                            for (cat_sel, cat_entry) in &catalog {
                                 if let SelectorBase::Named(ref base) = cat_sel.base {
                                     if base == internal && pattern.matches(cat_sel) {
-                                        matches.push((cat_sel.clone(), cat_target.clone()));
+                                        matches.push((cat_sel.clone(), cat_entry.target.clone()));
                                     }
                                 }
                             }
@@ -785,7 +1074,10 @@ impl InterfaceBuilder {
                                 let public_selector = if let Some(alias) = &item.alias {
                                     rebase_selector(&matched_sel, &alias.name).map_err(|e| match e {
                                         SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
-                                        _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                        _ => InterfaceError::InvalidExportSelector {
+                                            name: alias.name.clone(),
+                                            range: item.range,
+                                        },
                                     })?
                                 } else {
                                     matched_sel
@@ -836,10 +1128,7 @@ impl InterfaceBuilder {
         routes: &mut BTreeMap<Selector, UnlinkedModuleRoute>,
     ) -> Result<(), InterfaceError> {
         Self::validate_dunder(name, DunderRole::Export, range)?;
-        let getter = Selector::getter(name).map_err(|_| InterfaceError::InvalidExportSelector {
-            name: name.to_string(),
-            range,
-        })?;
+        let getter = Selector::getter(name).map_err(|_| InterfaceError::InvalidExportSelector { name: name.to_string(), range })?;
         if routes.contains_key(&getter) {
             return Err(InterfaceError::DuplicateExportRoute {
                 selector: getter.encode(),
@@ -934,10 +1223,9 @@ impl InterfaceBuilder {
     ) -> Result<(), InterfaceError> {
         if let Some(previous) = namespace.get(&name) {
             match (previous, &binding) {
-                (
-                    ModuleNamespaceBinding::Import { site_range: prev_site, .. },
-                    ModuleNamespaceBinding::Import { site_range: new_site, .. },
-                ) if prev_site == new_site => {
+                (ModuleNamespaceBinding::Import { site_range: prev_site, .. }, ModuleNamespaceBinding::Import { site_range: new_site, .. })
+                    if prev_site == new_site =>
+                {
                     // Idempotent for multiple import capabilities of the same name from the same import declaration
                     return Ok(());
                 }
@@ -962,66 +1250,29 @@ impl InterfaceBuilder {
         namespace: &mut BTreeMap<String, ModuleNamespaceBinding>,
         declarations: &mut BTreeMap<String, DeclarationSurface>,
     ) -> Result<(), InterfaceError> {
-        match pattern {
-            Pattern::Name { name, range } => {
-                Self::validate_dunder(name, DunderRole::Binding, *range)?;
-                Self::collect_declaration(name, semantics, *range, namespace, declarations)
-            }
-            Pattern::Tuple { entries, .. } => {
-                for entry in entries {
-                    let elem = match entry {
-                        TuplePatternEntry::Positional { pattern, .. } | TuplePatternEntry::Labeled { pattern, .. } => pattern,
-                    };
-                    Self::collect_pattern_declarations(elem, semantics, namespace, declarations)?;
-                }
-                Ok(())
-            }
-            Pattern::List { elements, rest, .. } => {
-                for elem in elements {
-                    Self::collect_pattern_declarations(elem, semantics, namespace, declarations)?;
-                }
-                if let Some(rest) = rest {
-                    Self::collect_pattern_declarations(rest, semantics, namespace, declarations)?;
-                }
-                Ok(())
-            }
-            Pattern::Wildcard { .. } | Pattern::Char { .. } => Ok(()),
-            Pattern::Or { alternatives, .. } => {
-                for alt in alternatives {
-                    Self::collect_pattern_declarations(alt, semantics, namespace, declarations)?;
-                }
-                Ok(())
-            }
-            Pattern::Variant(variant) => {
-                match &variant.mode {
-                    telos_ast::ast::VariantPatternMode::ExactCall { arguments } => {
-                        for argument in arguments {
-                            Self::collect_pattern_declarations(&argument.pattern, semantics, namespace, declarations)?;
-                        }
-                    }
-                    telos_ast::ast::VariantPatternMode::CallablePattern { prefix, suffix, .. } => {
-                        for argument in prefix.iter().chain(suffix.iter()) {
-                            Self::collect_pattern_declarations(&argument.pattern, semantics, namespace, declarations)?;
-                        }
-                    }
-                    telos_ast::ast::VariantPatternMode::Singleton | telos_ast::ast::VariantPatternMode::WholeFamily { .. } => {}
-                }
-                Ok(())
-            }
-            Pattern::Record { entries, .. } => {
-                for entry in entries {
-                    Self::collect_pattern_declarations(&entry.pattern, semantics, namespace, declarations)?;
-                }
-                Ok(())
-            }
-            Pattern::Map { entries, .. } => {
-                for entry in entries {
-                    Self::collect_pattern_declarations(&entry.pattern, semantics, namespace, declarations)?;
-                }
-                Ok(())
-            }
+        for (name, range) in module_pattern_binding_names(pattern) {
+            Self::validate_dunder(&name, DunderRole::Binding, range)?;
+            Self::collect_declaration(&name, semantics, range, namespace, declarations)?;
         }
+        Ok(())
     }
+}
+
+fn insert_local_catalog_route(
+    catalog: &mut BTreeMap<Selector, LocalCatalogRoute>,
+    selector: Selector,
+    target: UnlinkedModuleRouteTarget,
+    range: SourceRange,
+) -> Result<(), InterfaceError> {
+    if let Some(previous) = catalog.get(&selector) {
+        return Err(InterfaceError::DuplicateBehaviorSelector {
+            selector: selector.encode(),
+            first_range: previous.range,
+            range,
+        });
+    }
+    catalog.insert(selector, LocalCatalogRoute { target, range });
+    Ok(())
 }
 
 #[cfg(test)]

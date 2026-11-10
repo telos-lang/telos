@@ -92,7 +92,7 @@ fn test_duplicate_class_declaration_rejected() {
     let program = parse("class Foo {}\nclass Foo {}\n", 0).program;
     let mut ids = SyntheticProjectIdAllocator;
     let res = InterfaceBuilder::build(ModuleId::synthetic(ids.allocate(), ModulePath::root()), ModuleKind::Module, &program);
-    assert!(matches!(res, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "Foo"));
+    assert!(matches!(res, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "Foo"));
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn test_duplicate_let_declaration_rejected() {
     let program = parse("let value = 1\nlet value = 2\n", 0).program;
     let mut ids = SyntheticProjectIdAllocator;
     let res = InterfaceBuilder::build(ModuleId::synthetic(ids.allocate(), ModulePath::root()), ModuleKind::Module, &program);
-    assert!(matches!(res, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "value"));
+    assert!(matches!(res, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "value"));
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn test_cross_kind_duplicate_declaration_rejected() {
     let program = parse("class Foo {}\nlet Foo = 1\n", 0).program;
     let mut ids = SyntheticProjectIdAllocator;
     let res = InterfaceBuilder::build(ModuleId::synthetic(ids.allocate(), ModulePath::root()), ModuleKind::Module, &program);
-    assert!(matches!(res, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "Foo"));
+    assert!(matches!(res, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "Foo"));
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn test_duplicate_data_declaration_rejected() {
     let program = parse("data Point(x: Int, y: Int)\ndata Point(x: Int, y: Int)\n", 0).program;
     let mut ids = SyntheticProjectIdAllocator;
     let res = InterfaceBuilder::build(ModuleId::synthetic(ids.allocate(), ModulePath::root()), ModuleKind::Module, &program);
-    assert!(matches!(res, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "Point"));
+    assert!(matches!(res, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "Point"));
 }
 
 #[test]
@@ -124,7 +124,7 @@ fn test_class_and_data_duplicate_declaration_rejected() {
     let program = parse("class Point {}\ndata Point(x: Int, y: Int)\n", 0).program;
     let mut ids = SyntheticProjectIdAllocator;
     let res = InterfaceBuilder::build(ModuleId::synthetic(ids.allocate(), ModulePath::root()), ModuleKind::Module, &program);
-    assert!(matches!(res, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "Point"));
+    assert!(matches!(res, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "Point"));
 }
 
 #[test]
@@ -187,7 +187,7 @@ fn duplicate_body_declarations_are_rejected_instead_of_overwriting() {
     let mut ids = SyntheticProjectIdAllocator;
     let module_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
     let err = InterfaceBuilder::build(module_id, ModuleKind::Module, &program).unwrap_err();
-    assert!(matches!(err, InterfaceError::DuplicateDeclaration { ref name, .. } if name == "Thing"));
+    assert!(matches!(err, InterfaceError::DuplicateBehaviorSelector { ref selector, .. } if selector == "Thing"));
 }
 
 #[test]
@@ -197,7 +197,7 @@ fn class_and_let_share_one_checked_module_namespace() {
     let mut ids = SyntheticProjectIdAllocator;
     let module_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
     let err = InterfaceBuilder::build(module_id, ModuleKind::Module, &program).unwrap_err();
-    assert!(matches!(err, InterfaceError::DuplicateDeclaration { ref name, .. } if name == "Thing"));
+    assert!(matches!(err, InterfaceError::DuplicateBehaviorSelector { ref selector, .. } if selector == "Thing"));
 }
 
 #[test]

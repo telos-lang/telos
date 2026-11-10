@@ -1,8 +1,8 @@
 //! Typed errors for manifests, projects, source resolution, and visibility.
 
 use crate::identity::ModuleId;
-use telos_common::range::SourceRange;
 use std::path::PathBuf;
+use telos_common::range::SourceRange;
 use thiserror::Error;
 
 // ── Project / Manifest Errors ──────────────────────────────────────────────
@@ -171,6 +171,13 @@ pub enum InterfaceError {
     #[error("Duplicate declaration: '{name}' is already declared in this module")]
     DuplicateDeclaration {
         name: String,
+        first_range: SourceRange,
+        range: SourceRange,
+    },
+
+    #[error("Duplicate module behavior selector '{selector}': first contribution at {first_range:?}")]
+    DuplicateBehaviorSelector {
+        selector: String,
         first_range: SourceRange,
         range: SourceRange,
     },

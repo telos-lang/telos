@@ -122,8 +122,8 @@ fn sample_image() -> CompilerArtifactImage {
         id: root.clone(),
         kind: telos_modules::ModuleKind::Package,
         declarations: std::collections::BTreeMap::new().into(),
-        exports: std::collections::BTreeMap::new().into(),
-        function_exports: Default::default(),
+        routes: Default::default(),
+        route_patterns: Vec::new(),
         imports: vec![],
         exposed_children: std::collections::BTreeSet::new().into(),
         metadata: telos_modules::ModuleMetadata::default(),
@@ -133,7 +133,7 @@ fn sample_image() -> CompilerArtifactImage {
     let linked_iface = telos_modules::LinkedModuleInterface {
         module: root.clone(),
         kind: telos_modules::ModuleKind::Package,
-        exports: std::collections::BTreeMap::new().into(),
+        routes: Default::default(),
         metadata: telos_modules::ModuleMetadata::default(),
     };
     let mut modules = std::collections::BTreeMap::new();
@@ -296,8 +296,8 @@ fn sample_module_world_with_core() -> telos_compiler_artifact::module_world::Mod
         id: root.clone(),
         kind: telos_modules::ModuleKind::Package,
         declarations: std::collections::BTreeMap::new().into(),
-        exports: std::collections::BTreeMap::new().into(),
-        function_exports: Default::default(),
+        routes: Default::default(),
+        route_patterns: Vec::new(),
         imports: vec![],
         exposed_children: [telos_modules::ModuleComponent::from_identifier("core").expect("valid module component")]
             .into_iter()
@@ -309,8 +309,8 @@ fn sample_module_world_with_core() -> telos_compiler_artifact::module_world::Mod
         id: core.clone(),
         kind: telos_modules::ModuleKind::Module,
         declarations: std::collections::BTreeMap::new().into(),
-        exports: std::collections::BTreeMap::new().into(),
-        function_exports: Default::default(),
+        routes: Default::default(),
+        route_patterns: Vec::new(),
         imports: vec![],
         exposed_children: std::collections::BTreeSet::new().into(),
         metadata: telos_modules::ModuleMetadata::default(),
@@ -318,13 +318,13 @@ fn sample_module_world_with_core() -> telos_compiler_artifact::module_world::Mod
     let linked_root = telos_modules::LinkedModuleInterface {
         module: root.clone(),
         kind: telos_modules::ModuleKind::Package,
-        exports: std::collections::BTreeMap::new().into(),
+        routes: Default::default(),
         metadata: telos_modules::ModuleMetadata::default(),
     };
     let linked_core = telos_modules::LinkedModuleInterface {
         module: core.clone(),
         kind: telos_modules::ModuleKind::Module,
-        exports: std::collections::BTreeMap::new().into(),
+        routes: Default::default(),
         metadata: telos_modules::ModuleMetadata::default(),
     };
     let mut modules = std::collections::BTreeMap::new();
@@ -378,8 +378,8 @@ fn sample_package_module_world_with_core(
         id: root.clone(),
         kind: telos_modules::ModuleKind::Package,
         declarations: std::collections::BTreeMap::new().into(),
-        exports: std::collections::BTreeMap::new().into(),
-        function_exports: Default::default(),
+        routes: Default::default(),
+        route_patterns: Vec::new(),
         imports: vec![],
         exposed_children: [telos_modules::ModuleComponent::from_identifier("core").expect("valid module component")]
             .into_iter()
@@ -391,8 +391,8 @@ fn sample_package_module_world_with_core(
         id: core.clone(),
         kind: telos_modules::ModuleKind::Module,
         declarations: std::collections::BTreeMap::new().into(),
-        exports: std::collections::BTreeMap::new().into(),
-        function_exports: Default::default(),
+        routes: Default::default(),
+        route_patterns: Vec::new(),
         imports: vec![],
         exposed_children: std::collections::BTreeSet::new().into(),
         metadata: telos_modules::ModuleMetadata::default(),
@@ -400,13 +400,13 @@ fn sample_package_module_world_with_core(
     let linked_root = telos_modules::LinkedModuleInterface {
         module: root.clone(),
         kind: telos_modules::ModuleKind::Package,
-        exports: std::collections::BTreeMap::new().into(),
+        routes: Default::default(),
         metadata: telos_modules::ModuleMetadata::default(),
     };
     let linked_core = telos_modules::LinkedModuleInterface {
         module: core.clone(),
         kind: telos_modules::ModuleKind::Module,
-        exports: std::collections::BTreeMap::new().into(),
+        routes: Default::default(),
         metadata: telos_modules::ModuleMetadata::default(),
     };
     let mut modules = std::collections::BTreeMap::new();

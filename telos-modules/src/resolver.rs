@@ -6,12 +6,12 @@ use crate::identity::{
 use crate::interface::{InterfaceBuilder, PackagePathSurface, UnlinkedModuleInterface};
 use crate::project::ProjectUniverse;
 use crate::source::{ModuleKind, ParsedModuleUnit, SourceProvider, SourceUnit};
-use telos_ast::ast::{ImportPath, ImportRoot};
-use telos_type_meta::stable_hash::StableHasher;
 use std::collections::{BTreeSet, HashMap};
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Arc;
+use telos_ast::ast::{ImportPath, ImportRoot};
+use telos_type_meta::stable_hash::StableHasher;
 
 /// Canonical written import path identity.
 #[derive(Clone, Debug, Eq, PartialEq)]

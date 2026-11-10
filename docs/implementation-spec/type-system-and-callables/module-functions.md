@@ -2,7 +2,7 @@
 
 **Status:** Draft  
 
-**Implements:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), as amended by [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md)
+**Implements:** [TDR-0099](../../decisions/accepted/0099-module-functions-are-receiverless-methods-of-a-closed-module-class.md), as amended by [TDR-0102](../../decisions/accepted/0102-module-function-exports-are-selector-aware-routes.md) and [TDR-0107](../../decisions/accepted/0107-module-functions-use-a-hidden-module-receiver-and-exact-selector-contributions.md)
 
 **Normative owners:** [Module Functions](../../specs/callables/functions.md), [Dispatch](../../specs/callables/dispatch.md), [Execution Contexts](../../specs/callables/execution-contexts.md), [Methods](../../specs/callables/methods.md)
 
@@ -66,10 +66,10 @@ package identity and topology rather than discovering them through overridable s
 
 ## 4. Activation
 
-Function bodies are compiled through ordinary Method activation with the module value as
-the hidden bound receiver. The checker rejects `self` and `super` in function bodies.
-Implicit-receiver sends are disabled (`call.no-implicit-receiver`). Closures inside
-capture the lexical environment only.
+Function bodies are compiled through ordinary Method activation with the canonical module
+value as the hidden bound receiver. `module` loads that receiver. The checker rejects
+`self`, `Self`, and `super` in function bodies. Closures inside capture the lexical
+environment only.
 
 ## 5. Resolution
 
@@ -121,7 +121,7 @@ The `module` expression: in expression position the parser produces `Expr::Curre
 
 | Call | Lowering |
 |---|---|
-| in-module or imported call, closed module | `CallFunction(target, arity)` to a validated target; local calls may target internal functions, imported calls only exact exported routes |
+| in-module or imported call, closed module | existing resolved behavioral invocation to a validated canonical target; local calls may target internal functions, imported calls only exact exported routes |
 | qualified external module-function send | ordinary `Send` with inline cache; invokes a `Module⟨m⟩` Method only after exact export authorization |
 | same-module qualified module-function send | ordinary `Send` with inline cache; lexical module authority permits an internal function |
 | REPL module call | `Send` guarded by the override epoch |

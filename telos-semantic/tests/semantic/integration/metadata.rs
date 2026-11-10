@@ -690,7 +690,7 @@ fn metadata_round_trip_preserves_callable_generic_owner_and_constraints() {
 
 #[test]
 fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metadata() {
-    use telos_modules::interface::{InterfaceBuilder, LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+    use telos_modules::interface::{InterfaceBuilder, LinkedModuleInterface};
     use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
     use telos_modules::source::ModuleKind;
     use telos_semantic::session::SemanticWorkspaceSession;
@@ -718,14 +718,10 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
     };
     let api_unit = parse_unit(&api_module, api_source);
     let client_unit = parse_unit(&client_module, client_source);
-    let export_api = LinkedExport {
-        public_name: "Api".into(),
-        target: LinkedExportTarget::Binding(SymbolId {
+    let export_api = crate::route_fixture::binding_getter("Api", SymbolId {
             module: api_module.clone(),
             name: "Api".into(),
-        }),
-        range: SourceRange::default(),
-    };
+        }, telos_modules::interface::ModuleBindingSemantics::Declaration, SourceRange::default());
     let api_program = api_unit.program.clone();
     let client_program = client_unit.program.clone();
     let api_globals = InterfaceBuilder::build(api_module.clone(), ModuleKind::Module, &api_program)
@@ -749,7 +745,7 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
                 interface: LinkedModuleInterface {
                     module: api_module.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Api".into(), export_api)])),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Api".into(), export_api)]))),
                     metadata: telos_modules::metadata::ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
@@ -766,12 +762,13 @@ fn cross_module_inferred_callable_result_round_trips_as_compiler_inferred_metada
                 interface: LinkedModuleInterface {
                     module: client_module.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
                     metadata: telos_modules::metadata::ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: client_globals,
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Api".into(), ImportBindingId(0))])),
+                    import_writes: Default::default(),
                 },
                 linked_reads: vec![LinkedReadSpec::Binding(SymbolId {
                     module: api_module.clone(),

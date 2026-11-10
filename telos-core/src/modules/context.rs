@@ -270,21 +270,50 @@ impl ModuleExecutionContext {
                     )
                     .map_err(|e| RuntimeError::Internal(e.to_string()))?;
 
-                // Populate exports from iface
+                // Bootstrap only routes that can be represented by the legacy
+                // Getter table. Exact function Methods are installed with the
+                // module behavior holder after route linking.
                 let mut exports = HashMap::new();
-                for name in iface.exports.keys() {
+                for (name, route) in iface.getter_routes() {
+                    let (target_module, target_name, semantics) = match &route.target {
+                        telos_modules::UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access }
+                            if *access == telos_modules::ModuleBindingAccess::Get => (id.clone(), name.as_ref(), *semantics),
+                        telos_modules::UnlinkedModuleRouteTarget::CanonicalBinding {
+                            module,
+                            name,
+                            semantics,
+                            access,
+                        } if *access == telos_modules::ModuleBindingAccess::Get => (module.clone(), name.as_ref(), *semantics),
+                        _ => continue,
+                    };
                     let sym = vm.interner.intern(name);
-                    let slot = vm.heap.module_mut(obj_ref).declare(sym)?;
-                    let declaration = telos_modules::DeclarationId::new(id.clone(), name.as_str().into());
+                    let target_obj = vm
+                        .module_registry
+                        .get(&target_module)
+                        .map(|record| record.object)
+                        .unwrap_or(obj_ref);
+                    let target_sym = vm.interner.intern(target_name);
+                    if semantics == telos_modules::ModuleBindingSemantics::StaticConstant {
+                        exports.insert(
+                            sym,
+                            crate::heap::RuntimeExportRef::StaticConstant(crate::modules::RuntimeStaticConstantRef {
+                                module: target_obj,
+                                name: target_sym,
+                            }),
+                        );
+                        continue;
+                    }
+                    let slot = vm.heap.module_mut(target_obj).declare(target_sym)?;
+                    let declaration = telos_modules::DeclarationId::new(target_module, target_name.to_string().into_boxed_str());
                     if !vm.is_canonical_none_singleton_binding(&declaration)
                         && let Some(class_id) = vm.resolve_universe_declaration_class(&declaration)
                     {
-                        vm.heap.module_mut(obj_ref).set_global(slot, crate::value::Value::obj(class_id))?;
+                        vm.heap.module_mut(target_obj).set_global(slot, crate::value::Value::obj(class_id))?;
                     }
                     exports.insert(
                         sym,
                         crate::heap::RuntimeExportRef::Binding(BindingRef {
-                            module: obj_ref,
+                            module: target_obj,
                             slot: slot as u16,
                         }),
                     );

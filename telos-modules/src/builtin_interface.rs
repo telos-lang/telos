@@ -4,14 +4,13 @@ use crate::builtin::UniverseSourceProvider;
 use crate::error::{ModuleLoadError, ModuleResolutionError};
 use crate::identity::{ModuleId, ProjectIdentity, SourceLocation};
 use crate::interface::{
-    DeclarationSurface, InterfaceBuilder, ModuleBindingAccess, ModuleBindingSemantics, UnlinkedModuleInterface, UnlinkedModuleRoute,
-    UnlinkedModuleRouteTarget,
+    DeclarationSurface, InterfaceBuilder, ModuleBindingAccess, ModuleBindingSemantics, UnlinkedModuleInterface, UnlinkedModuleRoute, UnlinkedModuleRouteTarget,
 };
 use crate::source::ParsedModuleUnit;
-use telos_common::range::SourceRange;
-use telos_common::selector::Selector;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
+use telos_common::range::SourceRange;
+use telos_common::selector::Selector;
 
 type ParsedCache = Mutex<HashMap<ModuleId, Result<Arc<ParsedModuleUnit>, ModuleLoadError>>>;
 type InterfaceCache = Mutex<HashMap<ModuleId, Result<UnlinkedModuleInterface, ModuleLoadError>>>;

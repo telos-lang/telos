@@ -22,7 +22,7 @@ fn single_module_input(module: ModuleId, source: &str, generation: u64) -> Seman
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: ModuleAuthorityMap::new(),
+            routes: ModuleAuthorityMap::new(),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),

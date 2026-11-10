@@ -4,9 +4,9 @@ use crate::error::{InterfaceError, ModuleGraphError, ModuleResolutionError};
 use crate::identity::ModuleId;
 use crate::interface::UnlinkedModuleInterface;
 use crate::linker::LinkError;
+use std::path::PathBuf;
 use telos_common::range::SourceRange;
 use telos_common::selector::Selector;
-use std::path::PathBuf;
 
 /// Specific category of a module-authored source error.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -209,6 +209,12 @@ impl ModuleDiagnostic {
                 range,
                 message: format!("Duplicate declaration '{}'", name),
             },
+            InterfaceError::DuplicateBehaviorSelector { selector, range, .. } => Self {
+                module,
+                kind: ModuleDiagnosticKind::InterfaceError(format!("Duplicate module behavior selector '{selector}'")),
+                range,
+                message: format!("Duplicate module behavior selector '{}'", selector),
+            },
             InterfaceError::UnknownExport { name, range } => Self {
                 module,
                 kind: ModuleDiagnosticKind::UnknownExport { name: name.clone() },
@@ -229,7 +235,9 @@ impl ModuleDiagnostic {
             },
             InterfaceError::MissingExportSelector { name, selector, range } => Self {
                 module,
-                kind: ModuleDiagnosticKind::UnknownExport { name: format!("{name} ({selector})") },
+                kind: ModuleDiagnosticKind::UnknownExport {
+                    name: format!("{name} ({selector})"),
+                },
                 range,
                 message: format!("Missing export selector '{}' for '{}'", selector, name),
             },
@@ -447,14 +455,9 @@ impl ModuleDiagnostic {
                 range,
             } => Self {
                 module: importer,
-                kind: ModuleDiagnosticKind::InterfaceError(format!(
-                    "selector pattern '{pattern}' matched no exported routes from module {target}"
-                )),
+                kind: ModuleDiagnosticKind::InterfaceError(format!("selector pattern '{pattern}' matched no exported routes from module {target}")),
                 range,
-                message: format!(
-                    "selector pattern '{}' matched no exported routes from module {}",
-                    pattern, target
-                ),
+                message: format!("selector pattern '{}' matched no exported routes from module {}", pattern, target),
             },
             LinkError::StaticTypeRouteNotDeclaration {
                 module: target,
@@ -478,9 +481,7 @@ impl ModuleDiagnostic {
                 range,
             } => Self {
                 module: target.clone(),
-                kind: ModuleDiagnosticKind::DuplicateExport {
-                    name: selector.clone(),
-                },
+                kind: ModuleDiagnosticKind::DuplicateExport { name: selector.clone() },
                 range,
                 message: format!("duplicate route '{}' in module {}", selector, target),
             },

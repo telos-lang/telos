@@ -2,7 +2,7 @@ use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::diagnostic::{ModuleDiagnostic, ModuleDiagnosticKind};
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+use telos_modules::interface::{LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::project::ProjectUniverse;
@@ -178,22 +178,19 @@ fn imported_class_participates_in_expression_type_inference_with_declaring_modul
         module: point_module.clone(),
         name: "Point".into(),
     };
-    let point_export = LinkedExport {
-        public_name: "Point".into(),
-        target: LinkedExportTarget::Binding(point_symbol.clone()),
-        range: Default::default(),
-    };
+    let point_export = crate::route_fixture::binding_getter("Point", point_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
 
     let point_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: point_module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Point".into(), point_export)])),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Point".into(), point_export)]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Point".into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            import_writes: Default::default(),
         },
         linked_reads: Vec::new(),
         runtime_dependencies: Vec::new(),
@@ -203,12 +200,13 @@ fn imported_class_participates_in_expression_type_inference_with_declaring_modul
         interface: LinkedModuleInterface {
             module: consumer_module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Consumer".into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Point".into(), ImportBindingId(0))])),
+            import_writes: Default::default(),
         },
         linked_reads: vec![LinkedReadSpec::Binding(point_symbol)],
         runtime_dependencies: vec![point_module.clone()],
@@ -273,21 +271,18 @@ fn imported_static_domain_case_publishes_provider_identity_before_runtime_reject
         module: shapes_module.clone(),
         name: "Shape".into(),
     };
-    let shape_export = LinkedExport {
-        public_name: "Shape".into(),
-        target: LinkedExportTarget::Binding(shape_symbol.clone()),
-        range: Default::default(),
-    };
+    let shape_export = crate::route_fixture::binding_getter("Shape", shape_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
     let shape_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: shapes_module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Shape".into(), shape_export)])),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Shape".into(), shape_export)]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Shape".into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            import_writes: Default::default(),
         },
         linked_reads: Vec::new(),
         runtime_dependencies: Vec::new(),
@@ -296,12 +291,13 @@ fn imported_static_domain_case_publishes_provider_identity_before_runtime_reject
         interface: LinkedModuleInterface {
             module: consumer_module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Probe".into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Shape".into(), ImportBindingId(0))])),
+            import_writes: Default::default(),
         },
         linked_reads: vec![LinkedReadSpec::Binding(shape_symbol)],
         runtime_dependencies: vec![shapes_module.clone()],
@@ -391,21 +387,18 @@ fn static_domain_provider_input(provider_name: &str, provider_source: &str, cons
         module: shapes_module.clone(),
         name: provider_name.into(),
     };
-    let provider_export = LinkedExport {
-        public_name: provider_name.into(),
-        target: LinkedExportTarget::Binding(provider_symbol.clone()),
-        range: Default::default(),
-    };
+    let provider_export = crate::route_fixture::binding_getter(provider_name, provider_symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
     let provider_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: shapes_module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_name.into(), provider_export)])),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_name.into(), provider_export)]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_name.into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            import_writes: Default::default(),
         },
         linked_reads: Vec::new(),
         runtime_dependencies: Vec::new(),
@@ -414,7 +407,7 @@ fn static_domain_provider_input(provider_name: &str, provider_source: &str, cons
         interface: LinkedModuleInterface {
             module: consumer_module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
@@ -423,6 +416,7 @@ fn static_domain_provider_input(provider_name: &str, provider_source: &str, cons
                 ("Probe".into(), GlobalBindingId(1)),
             ])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_name.into(), ImportBindingId(0))])),
+            import_writes: Default::default(),
         },
         linked_reads: vec![LinkedReadSpec::Binding(provider_symbol)],
         runtime_dependencies: vec![shapes_module.clone()],
@@ -856,7 +850,7 @@ fn workspace_partial_snapshot_publishes_module_diagnostic_and_valid_product() {
         interface: LinkedModuleInterface {
             module,
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),
@@ -912,14 +906,10 @@ fn qualified_module_type_lookup_uses_public_linked_exports_and_fails_closed() {
     let consumer = module(project, &["consumer"]);
     let public = DeclarationId::new(models.clone(), "Public".into());
     let hidden = DeclarationId::new(models.clone(), "Hidden".into());
-    let public_export = LinkedExport {
-        public_name: "Public".into(),
-        target: LinkedExportTarget::Binding(SymbolId {
+    let public_export = crate::route_fixture::binding_getter("Public", SymbolId {
             module: models.clone(),
             name: "Public".into(),
-        }),
-        range: Default::default(),
-    };
+        }, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
     let linked = Arc::new(LinkedProgram {
         universe: Arc::new(ProjectUniverse::new()),
         modules: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([
@@ -929,7 +919,7 @@ fn qualified_module_type_lookup_uses_public_linked_exports_and_fails_closed() {
                     interface: LinkedModuleInterface {
                         module: models.clone(),
                         kind: ModuleKind::Module,
-                        exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Public".into(), public_export)])),
+                        routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Public".into(), public_export)]))),
                         metadata: ModuleMetadata::default(),
                     },
                     bindings: ModuleBindingLayout::default(),
@@ -943,12 +933,13 @@ fn qualified_module_type_lookup_uses_public_linked_exports_and_fails_closed() {
                     interface: LinkedModuleInterface {
                         module: consumer.clone(),
                         kind: ModuleKind::Module,
-                        exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                        routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
                         metadata: ModuleMetadata::default(),
                     },
                     bindings: ModuleBindingLayout {
                         local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
                         imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("models".into(), ImportBindingId(0))])),
+                        import_writes: Default::default(),
                     },
                     linked_reads: vec![LinkedReadSpec::Module(models.clone())],
                     runtime_dependencies: vec![models.clone()],
@@ -1018,19 +1009,16 @@ fn exported_global_and_top_level_binding_use_module_binding_target() {
                     interface: LinkedModuleInterface {
                         module: provider.clone(),
                         kind: ModuleKind::Module,
-                        exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
+                        routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(
                             "version".into(),
-                            LinkedExport {
-                                public_name: "version".into(),
-                                target: LinkedExportTarget::Binding(symbol.clone()),
-                                range: Default::default(),
-                            },
-                        )])),
+                            crate::route_fixture::binding_getter("version", symbol.clone(), telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default()),
+                        )]))),
                         metadata: ModuleMetadata::default(),
                     },
                     bindings: ModuleBindingLayout {
                         local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("version".into(), GlobalBindingId(0))])),
                         imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                        import_writes: Default::default(),
                     },
                     linked_reads: Vec::new(),
                     runtime_dependencies: Vec::new(),
@@ -1042,12 +1030,13 @@ fn exported_global_and_top_level_binding_use_module_binding_target() {
                     interface: LinkedModuleInterface {
                         module: consumer.clone(),
                         kind: ModuleKind::Module,
-                        exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                        routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
                         metadata: ModuleMetadata::default(),
                     },
                     bindings: ModuleBindingLayout {
                         local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
                         imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("version".into(), ImportBindingId(0))])),
+                        import_writes: Default::default(),
                     },
                     linked_reads: vec![LinkedReadSpec::Binding(symbol.clone())],
                     runtime_dependencies: vec![provider.clone()],

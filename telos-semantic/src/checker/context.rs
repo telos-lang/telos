@@ -1457,7 +1457,7 @@ impl<'a> CheckingContext<'a> {
         bindings: &crate::parent_map::ParentMap<ModuleId, Arc<crate::module_bindings::ModuleStaticBindingIndex>>,
     ) {
         for import_binding in semantic_module.imports.bindings.values() {
-            let telos_modules::linker::SymbolicImportTarget::Binding(ref symbol) = import_binding.target else {
+            let telos_modules::linker::SymbolicImportTarget::Binding { ref symbol, .. } = import_binding.target else {
                 continue;
             };
             let Some(fact) = bindings.get(&symbol.module).and_then(|index| index.get(symbol)) else {

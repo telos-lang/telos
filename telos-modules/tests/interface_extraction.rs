@@ -1,7 +1,7 @@
 use telos_ast::parser::parse;
 use telos_modules::{
-    ImportSurface, InterfaceBuilder, InterfaceError, ModuleBindingAccess, ModuleBindingSemantics, ModuleComponent, ModuleId, ModuleKind,
-    ModulePath, UnlinkedModuleRouteTarget,
+    ImportSurface, InterfaceBuilder, InterfaceError, ModuleBindingAccess, ModuleBindingSemantics, ModuleComponent, ModuleId, ModuleKind, ModulePath,
+    UnlinkedModuleRouteTarget,
 };
 
 fn make_test_id(name: &str) -> ModuleId {
@@ -162,7 +162,7 @@ fn iface_09_data_becomes_exportable() {
     );
 }
 
-/// IFACE-10 — Duplicate class and data name is rejected
+/// IFACE-10 — Duplicate class and data Getter selector is rejected
 #[test]
 fn iface_10_data_and_class_duplicate_name_rejected() {
     let id = make_test_id("test_mod");
@@ -172,8 +172,8 @@ fn iface_10_data_and_class_duplicate_name_rejected() {
 
     let result = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program);
     assert!(
-        matches!(result, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "Option"),
-        "expected DuplicateDeclaration for 'Option', got {:?}",
+        matches!(result, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "Option"),
+        "expected an exact Getter selector collision for 'Option', got {:?}",
         result
     );
 }
@@ -213,7 +213,111 @@ fn iface_trait_collides_with_other_named_declaration() {
     assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
 
     let result = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program);
-    assert!(matches!(result, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "Display"));
+    assert!(matches!(result, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "Display"));
+}
+
+#[test]
+fn module_behavior_exact_selector_collision_is_rejected() {
+    let id = make_test_id("selector_collision");
+    let parsed = parse("class Foo {}\nfn Foo -> Int { 1 }\n", 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+
+    let result = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program);
+    assert!(
+        matches!(result, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "Foo"),
+        "expected an exact Getter selector collision, got {:?}",
+        result
+    );
+}
+
+#[test]
+fn distinct_same_base_selectors_and_binding_method_coexist() {
+    let id = make_test_id("same_base_routes");
+    let parsed = parse(
+        "class Foo {}\nfn Foo(_ value: Int) -> Int { value }\nlet parse = 1\nfn parse(_ value: Int) -> Int { value }\nexport Foo\nexport Foo(_)\nexport parse\nexport parse(_)\n",
+        0,
+    );
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+
+    let interface = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program).expect("distinct selectors coexist");
+    assert!(interface.getter_route("Foo").is_some());
+    assert!(
+        interface
+            .route(&telos_common::selector::Selector::method("Foo", [telos_common::selector::SelectorSlot::Positional]).unwrap())
+            .is_some()
+    );
+    assert!(interface.getter_route("parse").is_some());
+    assert!(
+        interface
+            .route(&telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap())
+            .is_some()
+    );
+}
+
+#[test]
+fn mutable_binding_setter_collision_is_rejected_by_exact_selector() {
+    let id = make_test_id("setter_collision");
+    let parsed = parse("let mut value = 1\nfn value=(_ next: Int) -> Unit { }\n", 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+
+    let result = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program);
+    assert!(
+        matches!(result, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "value=(_)"),
+        "expected an exact Setter selector collision, got {:?}",
+        result
+    );
+}
+
+#[test]
+fn function_parameter_types_do_not_create_distinct_selectors() {
+    let id = make_test_id("typed_overload_collision");
+    let parsed = parse("fn parse(_ value: Int) -> Int { value }\nfn parse(_ value: Bool) -> Bool { value }\n", 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+
+    let result = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program);
+    assert!(
+        matches!(result, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "parse(_)"),
+        "expected an exact Method selector collision, got {:?}",
+        result
+    );
+}
+
+#[test]
+fn source_contribution_classifier_covers_declarations_bindings_functions_and_exposures() {
+    use telos_common::selector::{Selector, SelectorSlot};
+    use telos_modules::{ModuleSourceContributionKind, module_source_contributions};
+
+    let parsed = parse(
+        "expose .child\nclass Foo {}\ndata Point(x: Int, y: Int)\ntrait Render {}\ntype UserId = Int\nlet value = 1\nlet mut count = 0\nconst limit = 42\nfn parse(_ text: Int) -> Int { text }\n",
+        0,
+    );
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+
+    let contributions = module_source_contributions(&parsed.program);
+    assert!(contributions.collisions.is_empty());
+    assert!(contributions.invalid_functions.is_empty());
+    let routes = contributions
+        .routes()
+        .map(|contribution| contribution.selector.as_ref().unwrap().encode())
+        .collect::<std::collections::BTreeSet<_>>();
+    let expected = [
+        Selector::getter("Foo").unwrap().encode(),
+        Selector::getter("Point").unwrap().encode(),
+        Selector::getter("Render").unwrap().encode(),
+        Selector::getter("UserId").unwrap().encode(),
+        Selector::getter("value").unwrap().encode(),
+        Selector::getter("count").unwrap().encode(),
+        Selector::setter("count").unwrap().encode(),
+        Selector::getter("limit").unwrap().encode(),
+        Selector::method("parse", [SelectorSlot::Positional]).unwrap().encode(),
+    ]
+    .into_iter()
+    .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(routes, expected);
+    assert!(contributions.contributions().iter().any(|contribution| {
+        matches!(contribution.kind, ModuleSourceContributionKind::ChildModuleExposure { ref name } if name.as_ref() == "child")
+            && contribution.selector.is_none()
+    }));
 }
 
 #[test]
@@ -243,5 +347,5 @@ fn iface_12_type_alias_collides_with_class() {
     assert!(parse_result.errors.is_empty(), "parse errors: {:?}", parse_result.errors);
 
     let result = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program);
-    assert!(matches!(result, Err(InterfaceError::DuplicateDeclaration { ref name, .. }) if name == "UserId"));
+    assert!(matches!(result, Err(InterfaceError::DuplicateBehaviorSelector { ref selector, .. }) if selector == "UserId"));
 }

@@ -38,11 +38,10 @@ pub use builtin::{
 };
 pub use canonical_products::{CanonicalExternalModuleWorld, CanonicalModuleProducts};
 pub use compiler_artifact::{
-    load_module_world, load_module_world_v4_with_allocation_budget, load_module_world_v6,
-    load_module_world_v6_with_prefix_authority, load_module_world_v6_with_project_catalog_and_allocation_budget,
-    load_module_world_with_allocation_budget, load_module_world_with_prefix_authority, load_module_world_with_project_catalog_and_allocation_budget,
-    project_executable_module_world, project_executable_module_world_v4, project_module_world, project_package_module_world_v5, project_package_module_world_v6,
-    stage_artifact_project_authorities,
+    load_module_world, load_module_world_v4_with_allocation_budget, load_module_world_v6, load_module_world_v6_with_prefix_authority,
+    load_module_world_v6_with_project_catalog_and_allocation_budget, load_module_world_with_allocation_budget, load_module_world_with_prefix_authority,
+    load_module_world_with_project_catalog_and_allocation_budget, project_executable_module_world, project_executable_module_world_v4, project_module_world,
+    project_package_module_world_v5, project_package_module_world_v6, stage_artifact_project_authorities,
 };
 pub use declaration::{DeclarationBlueprint, DeclarationId, DeclarationKind, DeclarationRealizationError, DeclarationShell, DeclarationShellTable, ShellState};
 pub use diagnostic::{ModuleDiagnostic, ModuleDiagnosticCode, ModuleDiagnosticKind};
@@ -63,9 +62,9 @@ pub use identity::{
     SyntheticProjectId, SyntheticProjectIdAllocator, universe_module_from_uri, universe_module_uri,
 };
 pub use interface::{
-    DeclarationSurface, ImportSurface, InterfaceBuilder, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget,
-    ModuleBindingAccess, ModuleBindingSemantics, PackagePathSurface, UnlinkedModuleInterface, UnlinkedModuleRoute, UnlinkedModuleRouteTarget,
-    UnlinkedRoutePatternExport,
+    DeclarationSurface, ImportSurface, InterfaceBuilder, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, ModuleBindingAccess,
+    ModuleBindingSemantics, ModuleSourceContribution, ModuleSourceContributionCollection, ModuleSourceContributionCollision, ModuleSourceContributionKind,
+    PackagePathSurface, UnlinkedModuleInterface, UnlinkedModuleRoute, UnlinkedModuleRouteTarget, UnlinkedRoutePatternExport, module_source_contributions,
 };
 pub use layout::{
     MAIN_SOURCE_FILE, PACKAGE_ROOT_FILE, PROJECT_STATE_DIRECTORY, PhysicalSourceComponent, PhysicalSourceComponentKind, SOURCE_EXTENSION, SOURCE_SUFFIX,

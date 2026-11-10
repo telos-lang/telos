@@ -3,7 +3,7 @@
 use super::support::single_module_input;
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+use telos_modules::interface::{LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -393,14 +393,10 @@ class Client {
         let mut api_exports = BTreeMap::new();
         api_exports.insert(
             "Service".into(),
-            LinkedExport {
-                public_name: "Service".into(),
-                target: LinkedExportTarget::Binding(SymbolId {
+            crate::route_fixture::binding_getter("Service", SymbolId {
                     module: api_mod.clone(),
                     name: "Service".into(),
-                }),
-                range: telos_common::range::SourceRange::default(),
-            },
+                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
         );
 
         let mut modules = BTreeMap::new();
@@ -410,12 +406,13 @@ class Client {
                 interface: LinkedModuleInterface {
                     module: api_mod.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(api_exports),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(api_exports)),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Service".into(), GlobalBindingId(0))])),
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                    import_writes: Default::default(),
                 },
                 linked_reads: Vec::new(),
                 runtime_dependencies: Vec::new(),
@@ -430,12 +427,13 @@ class Client {
                 interface: LinkedModuleInterface {
                     module: client_mod.clone(),
                     kind: ModuleKind::Module,
-                    exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                    routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
                     metadata: ModuleMetadata::default(),
                 },
                 bindings: ModuleBindingLayout {
                     local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Client".into(), GlobalBindingId(0))])),
                     imports: telos_modules::authority::ModuleAuthorityMap::Source(client_imports),
+                    import_writes: Default::default(),
                 },
                 linked_reads: vec![telos_modules::linker::LinkedReadSpec::Binding(SymbolId {
                     module: api_mod.clone(),

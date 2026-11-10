@@ -190,13 +190,7 @@ pub(crate) fn semantic_dependency_query_key(dependency: &crate::checker::analysi
         crate::checker::analysis::SemanticDependency::ModuleStaticBindings(module) => QueryKey::ModuleStaticBindings(module.clone()),
         crate::checker::analysis::SemanticDependency::StaticConstant(id) => QueryKey::StaticConstant(id.clone()),
         crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module) => QueryKey::LinkedInterface(module.clone()),
-        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, selector) => QueryKey::CallableSignature(
-            crate::identity::CallableId::new(
-                crate::identity::module_behavior_declaration(module.clone()),
-                selector.clone(),
-                crate::identity::DispatchSide::Instance,
-            ),
-        ),
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, _) => QueryKey::LinkedInterface(module.clone()),
     }
 }
 
@@ -2155,15 +2149,15 @@ fn ensure_semantic_dependency_current(
                 QueryOutcome::Failed(failure) => QueryOutcome::Failed(failure),
             }
         }
-        crate::checker::analysis::SemanticDependency::PublicExport(mod_id, name) => {
-            let key = QueryKey::PublicExport(mod_id.clone(), name.clone());
+        crate::checker::analysis::SemanticDependency::PublicExport(mod_id, selector) => {
+            let key = QueryKey::PublicExport(mod_id.clone(), selector.clone());
             if db.is_dependency_current(&key) {
                 return QueryOutcome::Ready(());
             }
             let Some(linked) = linked else {
                 return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
             };
-            match query_public_export(db, mod_id.clone(), name.clone(), linked) {
+            match query_public_export(db, mod_id.clone(), selector.clone(), linked) {
                 QueryOutcome::Ready(_) => QueryOutcome::Ready(()),
                 QueryOutcome::Cancelled => QueryOutcome::Cancelled,
                 QueryOutcome::BudgetExceeded(report) => QueryOutcome::BudgetExceeded(report),
@@ -2549,15 +2543,10 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                 store,
             );
         }
-        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, selector) => {
-            let callable = crate::identity::CallableId::new(
-                crate::identity::module_behavior_declaration(module.clone()),
-                selector.clone(),
-                crate::identity::DispatchSide::Instance,
-            );
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, _) => {
             return ensure_formal_semantic_dependency_current(
                 db,
-                &crate::checker::analysis::SemanticDependency::CallableSignature(callable),
+                &crate::checker::analysis::SemanticDependency::LinkedInterface(module.clone()),
                 inputs,
                 store,
             );
@@ -4143,15 +4132,16 @@ pub fn compute_linked_name_fact(
             }
         }
 
-        if let Some(export) = linked_mod.interface.exports.get::<str>(name) {
-            match &export.target {
-                telos_modules::interface::LinkedExportTarget::Binding(sym) => {
+        if let Some(route) = linked_mod.interface.getter_route(name) {
+            match &route.target {
+                telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol: sym, .. } => {
                     let decl = DeclarationId::new(sym.module.clone(), sym.name.clone());
                     return crate::db::product::LinkedNameFact::ImportedBinding(decl);
                 }
-                telos_modules::interface::LinkedExportTarget::Module(target_mod) => {
+                telos_modules::interface::LinkedModuleRouteTarget::Module(target_mod) => {
                     return crate::db::product::LinkedNameFact::ImportedModule(target_mod.clone());
                 }
+                telos_modules::interface::LinkedModuleRouteTarget::Function { .. } => {}
             }
         }
     }
@@ -4165,11 +4155,11 @@ pub fn compute_linked_name_fact(
     crate::db::product::LinkedNameFact::Absent
 }
 
-/// Computes the exact `PublicExportFact` for a module and export name.
-pub fn compute_public_export_fact(module: &ModuleId, name: &str, linked: &LinkedProgram) -> crate::db::product::PublicExportFact {
+/// Computes the fact for one exact public route.
+pub fn compute_public_export_fact(module: &ModuleId, selector: &telos_common::selector::Selector, linked: &LinkedProgram) -> crate::db::product::PublicExportFact {
     if let Some(linked_mod) = linked.modules.get(module) {
-        if let Some(export) = linked_mod.interface.exports.get::<str>(name) {
-            return crate::db::product::PublicExportFact::Present(export.clone());
+        if let Some(route) = linked_mod.interface.route(selector) {
+            return crate::db::product::PublicExportFact::Present(route.clone());
         }
     }
     crate::db::product::PublicExportFact::Absent
@@ -4240,15 +4230,33 @@ pub fn query_linked_name(
     QueryOutcome::Ready(product)
 }
 
-/// Evaluates or retrieves the cached `PublicExportProduct` for a public export.
+/// Evaluates or retrieves the cached product for an exact public module route.
+///
+/// Getter selector encodings are identical to the historical name keys, so
+/// existing Getter consumers remain a derived compatibility path.
 pub fn query_public_export(
     db: &mut SemanticDb,
     module: ModuleId,
-    name: String,
+    selector: String,
+    linked: &LinkedProgram,
+) -> QueryOutcome<Arc<crate::db::product::PublicExportProduct>> {
+    let selector = match telos_common::selector::Selector::try_decode_exact(&selector) {
+        Ok(selector) => selector,
+        Err(error) => return query_failure(db, QueryKey::PublicExport(module, selector), error.to_string()),
+    };
+    query_public_module_route(db, module, selector, linked)
+}
+
+/// Evaluates or retrieves the cached product for an exact public module route.
+pub fn query_public_module_route(
+    db: &mut SemanticDb,
+    module: ModuleId,
+    selector: telos_common::selector::Selector,
     linked: &LinkedProgram,
 ) -> QueryOutcome<Arc<crate::db::product::PublicExportProduct>> {
     let query_start = Instant::now();
-    let key = QueryKey::PublicExport(module.clone(), name.clone());
+    let encoded_selector = selector.encode();
+    let key = QueryKey::PublicExport(module.clone(), encoded_selector);
 
     // Public export facts are exact projections of one module's linked
     // interface. Ensure that canonical input is current before validating the
@@ -4264,10 +4272,10 @@ pub fn query_public_export(
         None => false,
     };
 
-    let fact = compute_public_export_fact(&module, &name, linked);
+    let fact = compute_public_export_fact(&module, &selector, linked);
     let product = Arc::new(crate::db::product::PublicExportProduct {
         module: module.clone(),
-        name,
+        selector,
         fact,
     });
     let input_fingerprint = crate::db::fingerprint::public_export_input_fingerprint_with_interface(
@@ -4912,7 +4920,7 @@ mod exact_module_fact_tests {
     use crate::db::key::QueryKey;
     use crate::db::product::{LinkedNameFact, PublicExportFact};
     use telos_modules::error::ModuleResolutionError;
-    use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+    use telos_modules::interface::{LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget};
     use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout, SymbolId};
     use telos_modules::metadata::ModuleMetadata;
     use telos_modules::project::ProjectUniverse;
@@ -4926,12 +4934,12 @@ mod exact_module_fact_tests {
         )
     }
 
-    fn linked_program(module_id: ModuleId, exports: impl IntoIterator<Item = LinkedExport>) -> LinkedProgram {
-        let exports = exports.into_iter().map(|export| (export.public_name.clone(), export)).collect();
+    fn linked_program(module_id: ModuleId, routes: impl IntoIterator<Item = LinkedModuleRoute>) -> LinkedProgram {
+        let routes = routes.into_iter().map(|route| (route.public_selector.clone(), route)).collect();
         let interface = LinkedModuleInterface {
             module: module_id.clone(),
             kind: ModuleKind::Module,
-            exports,
+            routes,
             metadata: ModuleMetadata::default(),
         };
         let linked_module = LinkedModule {
@@ -4949,13 +4957,29 @@ mod exact_module_fact_tests {
         }
     }
 
-    fn binding_export(public_name: &str, target_module: ModuleId, target_name: &str) -> LinkedExport {
-        LinkedExport {
-            public_name: public_name.into(),
-            target: LinkedExportTarget::Binding(SymbolId {
-                module: target_module,
-                name: target_name.into(),
-            }),
+    fn binding_export(public_name: &str, target_module: ModuleId, target_name: &str) -> LinkedModuleRoute {
+        let public_selector = telos_common::selector::Selector::getter(public_name).expect("test Getter selector");
+        LinkedModuleRoute {
+            public_selector,
+            target: LinkedModuleRouteTarget::Binding {
+                symbol: SymbolId {
+                    module: target_module,
+                    name: target_name.into(),
+                },
+                semantics: telos_modules::ModuleBindingSemantics::Runtime { mutable: false },
+                access: telos_modules::ModuleBindingAccess::Get,
+            },
+            range: SourceRange::default(),
+        }
+    }
+
+    fn function_route(module: &ModuleId, selector: telos_common::selector::Selector) -> LinkedModuleRoute {
+        LinkedModuleRoute {
+            public_selector: selector.clone(),
+            target: LinkedModuleRouteTarget::Function {
+                module: module.clone(),
+                selector,
+            },
             range: SourceRange::default(),
         }
     }
@@ -5025,6 +5049,27 @@ mod exact_module_fact_tests {
         let second_fingerprint = db.ready_product_fingerprint(&key).expect("second fingerprint");
 
         assert_eq!(first_fingerprint, second_fingerprint);
+    }
+
+    #[test]
+    fn public_route_query_uses_the_exact_selector() {
+        let provider = module("provider");
+        let method = telos_common::selector::Selector::method("sqrt", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let linked = linked_program(provider.clone(), [function_route(&provider, method.clone())]);
+        let mut db = SemanticDb::new();
+
+        let method_product = match query_public_module_route(&mut db, provider.clone(), method.clone(), &linked) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("method route query was not ready: {outcome:?}"),
+        };
+        let getter_product = match query_public_export(&mut db, provider, "sqrt".into(), &linked) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("getter route query was not ready: {outcome:?}"),
+        };
+
+        assert!(matches!(method_product.fact, PublicExportFact::Present(_)));
+        assert_eq!(method_product.selector, method);
+        assert!(matches!(getter_product.fact, PublicExportFact::Absent));
     }
 
     #[test]

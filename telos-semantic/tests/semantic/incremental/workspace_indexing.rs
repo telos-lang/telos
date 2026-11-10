@@ -4,7 +4,7 @@
 use super::support::{multi_module_input, single_module_input};
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+use telos_modules::interface::{LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -197,25 +197,22 @@ fn two_module_input_with_provider(
         Arc::new(ParsedModuleUnit::new(consumer.clone(), ModuleKind::Module, None, c_src, c_prog)),
     );
 
-    let export_foo = LinkedExport {
-        public_name: "Foo".into(),
-        target: LinkedExportTarget::Binding(SymbolId {
+    let export_foo = crate::route_fixture::binding_getter("Foo", SymbolId {
             module: provider.clone(),
             name: "Foo".into(),
-        }),
-        range: telos_common::range::SourceRange::default(),
-    };
+        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default());
 
     let p_mod = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), export_foo)])),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), export_foo)]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            import_writes: Default::default(),
         },
         linked_reads: Vec::new(),
         runtime_dependencies: Vec::new(),
@@ -226,12 +223,13 @@ fn two_module_input_with_provider(
         interface: LinkedModuleInterface {
             module: consumer.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Consumer".into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(imported_name.into(), ImportBindingId(0))])),
+            import_writes: Default::default(),
         },
         linked_reads: vec![LinkedReadSpec::Binding(SymbolId {
             module: provider.clone(),
@@ -818,24 +816,21 @@ fn make_fanout_input(provider_source: &str, consumer_sources: Vec<(usize, String
         Arc::new(ParsedModuleUnit::new(provider.clone(), ModuleKind::Module, None, p_src, p_prog)),
     );
 
-    let export_foo = LinkedExport {
-        public_name: "Foo".into(),
-        target: LinkedExportTarget::Binding(SymbolId {
+    let export_foo = crate::route_fixture::binding_getter("Foo", SymbolId {
             module: provider.clone(),
             name: "Foo".into(),
-        }),
-        range: telos_common::range::SourceRange::default(),
-    };
+        }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default());
     let p_mod = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), export_foo)])),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), export_foo)]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            import_writes: Default::default(),
         },
         linked_reads: Vec::new(),
         runtime_dependencies: Vec::new(),
@@ -861,12 +856,13 @@ fn make_fanout_input(provider_source: &str, consumer_sources: Vec<(usize, String
             interface: LinkedModuleInterface {
                 module: c_mod_id.clone(),
                 kind: ModuleKind::Module,
-                exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+                routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
                 metadata: ModuleMetadata::default(),
             },
             bindings: ModuleBindingLayout {
                 local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(format!("C{i:02}").into(), GlobalBindingId(0))])),
                 imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("Foo".into(), ImportBindingId(0))])),
+                import_writes: Default::default(),
             },
             linked_reads: vec![LinkedReadSpec::Binding(SymbolId {
                 module: provider.clone(),

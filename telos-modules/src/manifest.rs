@@ -17,13 +17,13 @@
 
 use crate::error::ProjectError;
 use crate::identity::{ModuleComponent, ModulePath};
-use telos_common::identity::BUILTIN_UNIVERSE;
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::path::{Component, Path, PathBuf};
+use telos_common::identity::BUILTIN_UNIVERSE;
 use thiserror::Error;
 
 /// File name of a package manifest.
@@ -407,10 +407,7 @@ pub struct WorkspaceMemberPattern {
 impl WorkspaceMemberPattern {
     /// Creates a pattern without a source span.
     pub fn new(raw: impl Into<Box<str>>) -> Self {
-        Self {
-            raw: raw.into(),
-            span: None,
-        }
+        Self { raw: raw.into(), span: None }
     }
 
     /// Returns the raw pattern string.
@@ -743,8 +740,7 @@ fn validate_workspace(raw: RawWorkspace) -> Result<WorkspaceManifest, ManifestEr
     for spanned in raw.default_members {
         let span = spanned.span();
         let text = spanned.into_inner();
-        let pkg = PackageName::parse(&text)
-            .map_err(|error| invalid("workspace.default-members", format!("`{text}` is not a valid package name: {error}")))?;
+        let pkg = PackageName::parse(&text).map_err(|error| invalid("workspace.default-members", format!("`{text}` is not a valid package name: {error}")))?;
         if default_members.contains(&pkg) {
             return Err(invalid(
                 "workspace.default-members",

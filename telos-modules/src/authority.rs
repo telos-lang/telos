@@ -1,12 +1,12 @@
 //! Source-mutable and artifact-frozen ordered collections for module authority.
 
-use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, BudgetedSortedSet, SortedMapEntriesError, SortedSetEntriesError};
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{Debug, Formatter};
 use std::hash::{Hash, Hasher};
 use std::ops::{Index, IndexMut};
 use std::sync::Arc;
+use telos_type_meta::allocation::{AllocationBudget, AllocationError, BudgetedSortedMap, BudgetedSortedSet, SortedMapEntriesError, SortedSetEntriesError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum ModuleAuthorityBuildError {

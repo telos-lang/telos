@@ -2,7 +2,7 @@
 
 use telos_common::selector::Selector;
 use telos_modules::identity::{ModuleComponent, ModuleId, ModulePath, ResolvedProjectId};
-use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+use telos_modules::interface::{LinkedModuleInterface};
 use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedProgram, LinkedReadSpec, ModuleBindingLayout, SymbolId};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::source::ModuleKind;
@@ -88,21 +88,17 @@ fn input(module: ModuleId, source: &str, generation: u64) -> telos_semantic::wor
     let export = |name: &str| {
         (
             name.into(),
-            LinkedExport {
-                public_name: name.into(),
-                target: LinkedExportTarget::Binding(SymbolId {
+            crate::route_fixture::binding_getter(name, SymbolId {
                     module: algebra.clone(),
                     name: name.into(),
-                }),
-                range: telos_common::range::SourceRange::default(),
-            },
+                }, telos_modules::interface::ModuleBindingSemantics::Declaration, telos_common::range::SourceRange::default()),
         )
     };
     let algebra_module = LinkedModule {
         interface: LinkedModuleInterface {
             module: algebra.clone(),
             kind: ModuleKind::Module,
-            exports: ["RealizeBasis", "Basis", "I"].into_iter().map(export).collect(),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(["RealizeBasis", "Basis", "I"].into_iter().map(export).collect())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
@@ -116,7 +112,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> telos_semantic::wor
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: Default::default(),
+            routes: Default::default(),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
@@ -128,6 +124,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> telos_semantic::wor
             ]
             .into_iter()
             .collect(),
+            import_writes: Default::default(),
         },
         linked_reads: ["RealizeBasis", "Basis", "I"]
             .into_iter()

@@ -93,8 +93,20 @@ fn phase_fixture(provider_source: &str, consumer_source: &str, unrelated_source:
 }
 
 fn imported_phase(fixture: &PhaseFixture, products: &BTreeMap<ModuleId, telos_modules::linker::ModuleImportPhaseProduct>) -> ImportPhaseSummary {
-    let binding = fixture.semantic.modules[&fixture.consumer].imports.by_local_name["Imported"].clone();
+    let binding = imported_getter_binding(&fixture.semantic, &fixture.consumer, "Imported");
     products[&fixture.consumer].bindings[&binding].clone()
+}
+
+fn imported_getter_binding(
+    semantic: &telos_modules::linker::SemanticLinkedProgram,
+    module: &ModuleId,
+    name: &str,
+) -> telos_modules::identity::SourceImportBindingId {
+    let selector = Selector::getter(name).expect("imported binding Getter selector");
+    semantic.modules[module].imports.by_local_name[name]
+        .get(&selector)
+        .cloned()
+        .expect("exact Getter import capability")
 }
 
 fn runtime_value_analysis(fixture: &PhaseFixture) -> CallableAnalysis {
@@ -233,8 +245,8 @@ fn mutual_type_only_import_cycle_finalizes_without_runtime_edges() {
         .expect("semantic analysis accepts the mutual type cycle")
         .snapshot;
 
-    let a_import = semantic.modules[&a].imports.by_local_name["BType"].clone();
-    let b_import = semantic.modules[&b].imports.by_local_name["AType"].clone();
+    let a_import = imported_getter_binding(&semantic, &a, "BType");
+    let b_import = imported_getter_binding(&semantic, &b, "AType");
     for (module, import) in [(&a, &a_import), (&b, &b_import)] {
         assert_eq!(
             snapshot.import_phase_products[module].coverage,
@@ -393,7 +405,7 @@ fn analyzed_attribute_call_uses_canonical_external_callable_evidence() {
         )
         .expect("changed attribute analysis update succeeds")
         .snapshot;
-    let import_id = changed_fixture.semantic.modules[&changed_fixture.consumer].imports.by_local_name["Factory"].clone();
+    let import_id = imported_getter_binding(&changed_fixture.semantic, &changed_fixture.consumer, "Factory");
     assert_eq!(
         snapshot.import_phase_products[&changed_fixture.consumer].coverage,
         telos_modules::linker::PhaseEvidenceCoverage::Complete,
@@ -458,7 +470,7 @@ fn selected_external_trait_witness_emits_its_runtime_owner_requirement() {
         }),
         "selected witness implementation ownership must become a runtime requirement"
     );
-    let user_import = fixture.semantic.modules[&fixture.consumer].imports.by_local_name["User"].clone();
+    let user_import = imported_getter_binding(&fixture.semantic, &fixture.consumer, "User");
     assert_eq!(
         snapshot.import_phase_products[&fixture.consumer].bindings[&user_import].phase,
         DependencyPhase::InterfaceOnly,
@@ -528,7 +540,7 @@ fn invariant_runtime_requirements_follow_the_selected_execution_mode() {
             .any(|requirement| requirement.importer == fixture.consumer && requirement.read_target == Some(read_target.clone()))
     };
     let import_phase = |snapshot: &telos_semantic::SemanticSnapshot, name: &str| {
-        let binding = fixture.semantic.modules[&fixture.consumer].imports.by_local_name[name].clone();
+        let binding = imported_getter_binding(&fixture.semantic, &fixture.consumer, name);
         snapshot.import_phase_products[&fixture.consumer].bindings[&binding].clone()
     };
 
@@ -1002,7 +1014,7 @@ fn attribute_argument_selected_callable_emits_external_owner_requirement() {
         telos_modules::linker::PhaseEvidenceCoverage::Complete,
         "a complete user-attribute argument analysis closes import coverage"
     );
-    let factory_import = fixture.semantic.modules[&fixture.consumer].imports.by_local_name["Factory"].clone();
+    let factory_import = imported_getter_binding(&fixture.semantic, &fixture.consumer, "Factory");
     assert_eq!(
         snapshot.import_phase_products[&fixture.consumer].bindings[&factory_import].phase,
         DependencyPhase::Runtime,
@@ -1036,7 +1048,7 @@ fn attribute_argument_dynamic_trait_send_falls_back_to_runtime_imports() {
         .expect("attribute argument analysis succeeds with an unresolved dynamic send")
         .snapshot;
 
-    let marked_import = fixture.semantic.modules[&fixture.consumer].imports.by_local_name["Marked"].clone();
+    let marked_import = imported_getter_binding(&fixture.semantic, &fixture.consumer, "Marked");
     assert_eq!(
         snapshot.import_phase_products[&fixture.consumer].coverage,
         telos_modules::linker::PhaseEvidenceCoverage::Incomplete,
@@ -1129,7 +1141,7 @@ fn cv_07_incremental_phase_change_matches_cold_analysis() {
         )
         .expect("first semantic update succeeds")
         .snapshot;
-    let import_id = first_fixture.semantic.modules[&first_fixture.consumer].imports.by_local_name["Imported"].clone();
+    let import_id = imported_getter_binding(&first_fixture.semantic, &first_fixture.consumer, "Imported");
     let first_phase = &first.import_phase_products[&first_fixture.consumer].bindings[&import_id];
     assert_eq!(first_phase.phase, DependencyPhase::InterfaceOnly);
     assert!(first_phase.observed);

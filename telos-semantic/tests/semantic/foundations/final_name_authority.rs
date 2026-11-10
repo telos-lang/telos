@@ -450,7 +450,7 @@ fn imported_value_input(
     client_source: &str,
     generation: u64,
 ) -> telos_semantic::workspace::SemanticWorkspaceInput {
-    use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface};
+    use telos_modules::interface::{LinkedModuleInterface};
     use telos_modules::linker::{GlobalBindingId, ImportBindingId, LinkedModule, LinkedReadSpec, ModuleBindingLayout, SymbolId};
     use telos_modules::metadata::ModuleMetadata;
     use telos_modules::source::{ModuleKind, ParsedModuleUnit};
@@ -466,24 +466,21 @@ fn imported_value_input(
         );
     }
     let provider_binding = if provider_source.contains("let value") { "value" } else { "other" };
-    let provider_export = LinkedExport {
-        public_name: provider_binding.into(),
-        target: LinkedExportTarget::Binding(SymbolId {
+    let provider_export = crate::route_fixture::binding_getter(provider_binding, SymbolId {
             module: provider.clone(),
             name: provider_binding.into(),
-        }),
-        range: Default::default(),
-    };
+        }, telos_modules::interface::ModuleBindingSemantics::Declaration, Default::default());
     let provider_linked = LinkedModule {
         interface: LinkedModuleInterface {
             module: provider.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_binding.into(), provider_export)])),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_binding.into(), provider_export)]))),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([(provider_binding.into(), GlobalBindingId(0))])),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            import_writes: Default::default(),
         },
         linked_reads: Vec::new(),
         runtime_dependencies: Vec::new(),
@@ -492,12 +489,13 @@ fn imported_value_input(
         interface: LinkedModuleInterface {
             module: client.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout {
             local_globals: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
             imports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::from([("value".into(), ImportBindingId(0))])),
+            import_writes: Default::default(),
         },
         linked_reads: vec![LinkedReadSpec::Binding(SymbolId {
             module: provider.clone(),

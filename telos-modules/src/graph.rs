@@ -6,10 +6,10 @@
 
 use crate::authority::{ModuleAuthorityBuildError, ModuleAuthorityMap};
 use crate::identity::ModuleId;
-use telos_common::range::SourceRange;
-use telos_type_meta::allocation::AllocationBudget;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
+use telos_common::range::SourceRange;
+use telos_type_meta::allocation::AllocationBudget;
 
 /// Phase required by a resolved dependency.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]

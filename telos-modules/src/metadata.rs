@@ -2,10 +2,10 @@
 
 use crate::error::InterfaceError;
 use crate::source::ModuleKind;
+use std::fmt;
 use telos_ast::ast::{MetadataLiteral, ModuleMetadataAttribute as AstModuleMetadataAttribute};
 use telos_common::range::SourceRange;
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use std::fmt;
 
 /// Semantic target of a module/package header attribute.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

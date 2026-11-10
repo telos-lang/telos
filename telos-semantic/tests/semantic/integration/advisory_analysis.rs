@@ -34,7 +34,7 @@ fn input(module: ModuleId, source: &str, generation: u64) -> SemanticWorkspaceIn
         interface: LinkedModuleInterface {
             module: module.clone(),
             kind: ModuleKind::Module,
-            exports: telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new()),
+            routes: crate::route_fixture::getter_routes(telos_modules::authority::ModuleAuthorityMap::Source(BTreeMap::new())),
             metadata: ModuleMetadata::default(),
         },
         bindings: ModuleBindingLayout::default(),
@@ -64,8 +64,8 @@ fn module_function_input(module: ModuleId, source: &str, generation: u64) -> Sem
         id: module.clone(),
         kind: ModuleKind::Module,
         declarations: Default::default(),
-        exports: Default::default(),
-        function_exports: Default::default(),
+        routes: Default::default(),
+        route_patterns: Vec::new(),
         imports: Vec::new(),
         exposed_children: Default::default(),
         metadata: ModuleMetadata::default(),
@@ -409,8 +409,8 @@ fn module_function_interface_extraction_accepts_declarations_without_exporting_t
     assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
 
     let interface = InterfaceBuilder::build(module, ModuleKind::Module, &parsed.program).expect("module function declaration is accepted");
-    assert!(interface.exports.is_empty());
-    assert!(interface.function_exports.is_empty());
+    assert!(interface.routes.is_empty());
+    assert!(interface.route_patterns.is_empty());
 }
 
 #[test]

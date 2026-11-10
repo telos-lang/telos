@@ -65,7 +65,7 @@ use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
 use telos_modules::declaration::{DeclarationBlueprint, DeclarationKind, DeclarationRealizationError, DeclarationShellTable};
 use telos_modules::graph::{SemanticEdge, SemanticEdgeKind, SemanticNodeId};
-use telos_modules::interface::{InterfaceBuilder, LinkedExportTarget};
+use telos_modules::interface::{InterfaceBuilder, LinkedModuleRouteTarget};
 use telos_modules::linker::{LinkedProgram, SymbolId};
 use telos_modules::{WorkspaceModuleSession, WorkspaceModuleSessionError, WorkspaceModuleUpdate, WorkspaceSourceBatchMutation, WorkspaceSourceMutation};
 use telos_type_meta::stable_hash::StableHasher;
@@ -990,7 +990,7 @@ fn imported_module_binding_facts(
             .bindings
             .values()
             .filter_map(|import_binding| {
-                let telos_modules::linker::SymbolicImportTarget::Binding(ref symbol) = import_binding.target else {
+                let telos_modules::linker::SymbolicImportTarget::Binding { ref symbol, .. } = import_binding.target else {
                     return None;
                 };
                 let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
@@ -1023,7 +1023,7 @@ fn module_value_import_dependencies(input: &SemanticWorkspaceInput, module_id: &
             .bindings
             .values()
             .filter_map(|import_binding| match &import_binding.target {
-                telos_modules::linker::SymbolicImportTarget::Binding(symbol) => Some(symbol.module.clone()),
+                telos_modules::linker::SymbolicImportTarget::Binding { symbol, .. } => Some(symbol.module.clone()),
                 _ => None,
             })
             .collect();
@@ -1954,7 +1954,7 @@ impl SemanticWorkspaceSession {
                     .bindings
                     .values()
                     .filter_map(|import_binding| {
-                        let telos_modules::linker::SymbolicImportTarget::Binding(ref symbol) = import_binding.target else {
+                        let telos_modules::linker::SymbolicImportTarget::Binding { ref symbol, .. } = import_binding.target else {
                             return None;
                         };
                         let seed = module_static_binding_catalogs.get(&symbol.module)?.get(symbol)?.clone();
@@ -9174,9 +9174,9 @@ impl SemanticWorkspaceSession {
             .modules
             .iter()
             .flat_map(|(module, linked_module)| {
-                linked_module.interface.exports.iter().filter_map(move |(name, export)| match &export.target {
-                    LinkedExportTarget::Binding(symbol) => Some(((module.clone(), name.to_string()), symbol.clone())),
-                    LinkedExportTarget::Module(_) => None,
+                linked_module.interface.getter_routes().filter_map(move |(name, route)| match &route.target {
+                    LinkedModuleRouteTarget::Binding { symbol, .. } => Some(((module.clone(), name.to_string()), symbol.clone())),
+                    LinkedModuleRouteTarget::Module(_) | LinkedModuleRouteTarget::Function { .. } => None,
                 })
             })
             .collect::<BTreeMap<_, _>>();
@@ -9510,9 +9510,10 @@ impl SemanticWorkspaceSession {
                 for import_binding in sem_mod.imports.bindings.values() {
                     let local_name = import_binding.local_name.to_string();
                     match &import_binding.target {
-                        telos_modules::linker::SymbolicImportTarget::Binding(sym) => {
+                        telos_modules::linker::SymbolicImportTarget::Binding { symbol: sym, .. } => {
                             resolved_imports_map.insert((mod_id.clone(), local_name), sym.module.clone());
                         }
+                        telos_modules::linker::SymbolicImportTarget::Function { .. } => {}
                         telos_modules::linker::SymbolicImportTarget::Module(target_mod) => {
                             resolved_imports_map.insert((mod_id.clone(), local_name), target_mod.clone());
                         }
@@ -9823,7 +9824,7 @@ impl SemanticWorkspaceSession {
                     .bindings
                     .values()
                     .filter_map(|import_binding| {
-                        let telos_modules::linker::SymbolicImportTarget::Binding(ref symbol) = import_binding.target else {
+                        let telos_modules::linker::SymbolicImportTarget::Binding { ref symbol, .. } = import_binding.target else {
                             return None;
                         };
                         let fact = module_static_bindings.get(&symbol.module)?.get(symbol)?.clone();
@@ -13802,19 +13803,20 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         };
         context.modules.entry(module.path.to_string()).or_insert_with(|| module.clone());
         context.modules.entry(module.to_string()).or_insert_with(|| module.clone());
-        for export in linked_module.interface.exports.values() {
-            match &export.target {
-                LinkedExportTarget::Binding(symbol) => {
+        for (name, route) in linked_module.interface.getter_routes() {
+            match &route.target {
+                LinkedModuleRouteTarget::Binding { symbol, .. } => {
                     context.targets.insert(
-                        (module.clone(), export.public_name.to_string()),
+                        (module.clone(), name.to_string()),
                         semantic_target_for_linked_symbol(symbol, nominal_declarations),
                     );
                 }
-                LinkedExportTarget::Module(target) => {
+                LinkedModuleRouteTarget::Module(target) => {
                     context
                         .targets
-                        .insert((module.clone(), export.public_name.to_string()), SemanticTargetId::Module(target.clone()));
+                        .insert((module.clone(), name.to_string()), SemanticTargetId::Module(target.clone()));
                 }
+                LinkedModuleRouteTarget::Function { .. } => {}
             }
         }
     }
@@ -14012,15 +14014,16 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
         let crate::advisory::ValueShape::Module(module) = receiver else {
             return None;
         };
-        if let Some(export) = linked.modules.get(module).and_then(|linked_module| linked_module.interface.exports.get(name)) {
-            match &export.target {
-                LinkedExportTarget::Module(target) => return Some(crate::advisory::ValueShape::Module(target.clone())),
-                LinkedExportTarget::Binding(symbol) => {
+        if let Some(route) = linked.modules.get(module).and_then(|linked_module| linked_module.interface.getter_route(name)) {
+            match &route.target {
+                LinkedModuleRouteTarget::Module(target) => return Some(crate::advisory::ValueShape::Module(target.clone())),
+                LinkedModuleRouteTarget::Binding { symbol, .. } => {
                     let declaration = DeclarationId::new(symbol.module.clone(), symbol.name.clone());
                     if dispatch.surfaces().contains_key(&declaration) {
                         return Some(crate::advisory::ValueShape::ClassObject(declaration));
                     }
                 }
+                LinkedModuleRouteTarget::Function { .. } => {}
             }
         }
         dispatch

@@ -213,18 +213,18 @@ pub struct LinkedNameProduct {
     pub fact: LinkedNameFact,
 }
 
-/// Fact representing the public export of a name by a module.
+/// Fact for one exact public module route.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PublicExportFact {
     Absent,
-    Present(telos_modules::interface::LinkedExport),
+    Present(telos_modules::interface::LinkedModuleRoute),
 }
 
-/// Query product representing a public export of a module.
+/// Exact public route query product.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PublicExportProduct {
     pub module: telos_modules::identity::ModuleId,
-    pub name: String,
+    pub selector: telos_common::selector::Selector,
     pub fact: PublicExportFact,
 }
 
