@@ -7,6 +7,62 @@ use crate::typing::registry::RuntimeTypingRegistry;
 use crate::value::Value;
 use telos_type_meta::type_node::TypeNode;
 
+/// Derives the runtime type from the value's retained specialization, when present.
+pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTypeRef {
+    if let Some(specialization) = vm.runtime_sum_specialization_of(value)
+        && let Some(metadata) = vm.adt_registry.specialization(specialization)
+    {
+        return metadata.exact_type;
+    }
+    let data_id = value.as_data_singleton().or_else(|| {
+        value.as_obj().and_then(|id| vm.heap.as_data(id).map(|data| data.descriptor))
+    });
+    if let Some(descriptor) = data_id.and_then(|id| vm.data_registry.descriptor(id))
+        && let Some(exact) = descriptor.exact_type
+    {
+        return exact;
+    }
+    let class = value.class(vm);
+    crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, class)
+}
+
+/// Reifies a type owned by the VM's runtime typing context and its weak cache.
+pub fn reify_runtime_type_form(
+    context: &mut crate::typing::TypingContextData,
+    handle: RuntimeTypeRef,
+    registry: &RuntimeTypingRegistry,
+    heap: &mut Heap,
+    descriptor_class: ClassId,
+) -> PhResult<Value> {
+    if let RuntimeTypeRef::Overlay(id) = handle
+        && let Some(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class }) = context.overlay.type_node(id)
+    {
+        return Ok(Value::obj(*class));
+    }
+    if let RuntimeTypeRef::Base { pool, node } = handle
+        && let Some(loaded) = registry.get_pool(pool)
+        && let Some(entry) = loaded.bundle.types.get(node.0 as usize)
+        && let TypeNode::Nominal { ref declaration } = entry.form
+        && let Some(class) = registry.resolve_nominal(declaration)
+    {
+        return Ok(Value::obj(class));
+    }
+    let semantic_handle = RuntimeSemanticHandle::Type(handle);
+    if let Some(&cached) = context.descriptor_cache.get(&semantic_handle)
+        && let Some(Object::Typing(object)) = heap.try_get(cached)
+        && object.class == descriptor_class
+        && matches!(object.payload, TypingPayload::RuntimeDescriptor { handle } if handle == semantic_handle)
+    {
+        return Ok(Value::obj(cached));
+    }
+    let descriptor = heap.alloc(Object::Typing(Box::new(TypingObject {
+        class: descriptor_class,
+        payload: TypingPayload::RuntimeDescriptor { handle: semantic_handle },
+    })));
+    context.descriptor_cache.insert(semantic_handle, descriptor);
+    Ok(Value::obj(descriptor))
+}
+
 /// Reifies a runtime semantic type handle into a `Value`.
 ///
 /// Follows Spec 02 invariant:
@@ -88,7 +144,7 @@ pub fn reify_kind_form(
                     .overlay
                     .kind_node(id)
                     .map(|node| matches!(node, crate::typing::overlay::RuntimeOverlayKindNode::Type)),
-                TypingPayload::Descriptor { .. } => None,
+                TypingPayload::Descriptor { .. } | TypingPayload::RuntimeDescriptor { .. } => None,
             })
             .unwrap_or(false),
         RuntimeKindRef::Base { pool, node } => registry

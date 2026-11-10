@@ -798,6 +798,8 @@ pub struct ModuleLoweringSemantics {
     /// ranges. The compiler may use these facts to classify AST uses, but it
     /// never resolves names or scopes independently.
     pub bindings: BTreeMap<SourceRange, BindingId>,
+    /// Reserved bottom intrinsic identities published by semantic checking.
+    pub bottom_intrinsics: BTreeMap<SourceRange, telos_semantic::bottom_intrinsic::BottomIntrinsic>,
     /// Read safety classifications for binding reads published by static flow analysis.
     pub binding_read_safeties: BTreeMap<SourceRange, telos_semantic::checker::flow::BindingReadSafety>,
     pub type_form_values: BTreeMap<SourceRange, RuntimeTypeFormValueSpec>,
@@ -934,6 +936,7 @@ impl ModuleLoweringSemantics {
             stored_properties: BTreeMap::new(),
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
+            bottom_intrinsics: BTreeMap::new(),
             binding_read_safeties: BTreeMap::new(),
             type_form_values: BTreeMap::new(),
             anonymous_products: BTreeMap::new(),
@@ -1413,6 +1416,7 @@ pub(crate) fn project_module_lowering_with_source(
     // Both paths are keyed by source-site identity, so this projection does
     // not recreate lexical name resolution in the optimizer.
     let mut bindings = BTreeMap::new();
+    let mut bottom_intrinsics = BTreeMap::new();
     if let Some(module_index) = snapshot.source_index().module(module) {
         for callable_id in snapshot.callable_analyses.keys().filter(|callable| callable.owner.module() == module) {
             let Some(attachment) = snapshot.source_index().formal_attachment(callable_id) else {
@@ -1864,6 +1868,9 @@ pub(crate) fn project_module_lowering_with_source(
         }
         // Family-valued expressions
         for expression in analysis.expressions.values() {
+            if let Some(intrinsic) = expression.bottom_intrinsic {
+                bottom_intrinsics.insert(expression.range, intrinsic);
+            }
             let is_associated_family = matches!(
                 expression.denotation.as_ref(),
                 Some(SemanticDenotation::AssociatedValue(assoc))
@@ -2175,6 +2182,7 @@ pub(crate) fn project_module_lowering_with_source(
         stored_properties,
         constructor_super_initializers,
         bindings,
+        bottom_intrinsics,
         binding_read_safeties,
         type_form_values,
         anonymous_products,

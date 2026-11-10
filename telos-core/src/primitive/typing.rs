@@ -335,7 +335,7 @@ fn descriptor_class_for_handle(vm: &VM, context: ObjRef, handle: RuntimeTypeRef)
                     RuntimeOverlayTypeNode::SelfType(_) => "SelfType",
                     RuntimeOverlayTypeNode::Nominal { .. } => "TypeDescriptor",
                 }),
-                TypingPayload::Descriptor { .. } => None,
+                TypingPayload::Descriptor { .. } | TypingPayload::RuntimeDescriptor { .. } => None,
             })
             .unwrap_or("TypeDescriptor"),
         RuntimeTypeRef::Base { pool, node } => match vm
@@ -1029,6 +1029,13 @@ fn descriptor_kind(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<
 }
 
 fn descriptor_display(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    if let Some(handle) = receiver.as_obj().and_then(|id| vm.heap.as_typing_object(id)).and_then(|object| match object.payload {
+        TypingPayload::RuntimeDescriptor { handle: RuntimeSemanticHandle::Type(handle) } => Some(handle),
+        _ => None,
+    }) {
+        let rendered = inspect::display(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, handle);
+        return Ok(vm.alloc_string_value(rendered));
+    }
     let (context, handle) = descriptor_parts(receiver, vm)?;
     let rendered = {
         let context_data = match &vm.heap.typing_object(context).payload {

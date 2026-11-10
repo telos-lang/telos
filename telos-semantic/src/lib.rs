@@ -13,6 +13,7 @@ pub mod api_surface;
 pub mod artifact;
 pub mod associated;
 pub mod attribute_analysis;
+pub mod bottom_intrinsic;
 pub mod canonical_baseline;
 pub mod canonical_image;
 pub mod checker;

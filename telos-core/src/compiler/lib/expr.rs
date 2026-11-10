@@ -800,6 +800,9 @@ impl<'vm> Compiler<'vm> {
         match expr {
             Expr::UnqualifiedCall(call) => {
                 let call = *call;
+                if self.lowering().and_then(|lowering| lowering.bottom_intrinsics.get(&call.range)).is_some() {
+                    return Err(CompilerError::Message("bottom intrinsic executable lowering is not yet available".into()));
+                }
                 if self.is_pack_construction(&call.name, call.range) {
                     if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&call.range)).cloned() {
                         let spec_idx = self

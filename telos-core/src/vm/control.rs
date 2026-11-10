@@ -46,6 +46,8 @@ pub enum Transfer {
     Raise(PhError),
     /// Non-local return unwinding to an enclosing method frame token.
     NonLocalReturn { target: FrameToken, value: Value },
+    /// Private refusal targeted at one active bilateral candidate probe.
+    OperatorDecline { target: ControlId },
 }
 
 impl Transfer {
@@ -64,6 +66,7 @@ impl Transfer {
                     }
                 }
             }
+            Transfer::OperatorDecline { .. } => {}
         }
     }
 }
@@ -96,6 +99,8 @@ pub enum ControlPhase {
     OptionBranch { branch: Value },
     /// Ordering comparison reversal callback.
     OrderingReverse { reverse_selector: Symbol },
+    /// Candidate boundary; `decline_ip` is in the owning caller frame.
+    BilateralProbe { decline_ip: usize },
 }
 
 impl ControlPhase {
@@ -157,7 +162,7 @@ impl ControlPhase {
                     push(obj);
                 }
             }
-            ControlPhase::OrderingReverse { .. } => {}
+            ControlPhase::OrderingReverse { .. } | ControlPhase::BilateralProbe { .. } => {}
         }
     }
 }
@@ -424,7 +429,7 @@ impl VM {
                             transfer = Transfer::Returned(Value::bool(matched));
                             continue;
                         }
-                        Transfer::NonLocalReturn { .. } => {
+                        Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             // Non-local return unwinds through `on` without catching.
                             // Continue outward transfer propagation.
                             continue;
@@ -459,7 +464,7 @@ impl VM {
                             transfer = Transfer::Raise(e);
                             continue;
                         }
-                        Transfer::NonLocalReturn { .. } => {
+                        Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             continue;
                         }
                     }
@@ -471,7 +476,7 @@ impl VM {
                             self.deliver_control_value(control.destination, val)?;
                             return Ok(ControlStepOutcome::Completed(val));
                         }
-                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } => {
+                        Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             continue;
                         }
                     }
@@ -499,7 +504,7 @@ impl VM {
                                     self.deliver_control_value(control.destination, v)?;
                                     return Ok(ControlStepOutcome::Completed(v));
                                 }
-                                Transfer::Raise(_) | Transfer::NonLocalReturn { .. } => {
+                                Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                                     transfer = saved;
                                     continue;
                                 }
@@ -510,7 +515,7 @@ impl VM {
                             transfer = Transfer::Raise(cleanup_err);
                             continue;
                         }
-                        Transfer::NonLocalReturn { .. } => {
+                        Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                             // Cleanup non-locally returned: supersedes prior transfer.
                             continue;
                         }
@@ -544,7 +549,7 @@ impl VM {
                         self.enter_callable_activation(body_block, &[], source_range)?;
                         return Ok(ControlStepOutcome::Continued);
                     }
-                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } => {
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
                     }
                 },
@@ -561,7 +566,7 @@ impl VM {
                         self.enter_callable_activation(cond_block, &[], source_range)?;
                         return Ok(ControlStepOutcome::Continued);
                     }
-                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } => {
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
                     }
                 },
@@ -574,7 +579,7 @@ impl VM {
                         self.deliver_control_value(control.destination, delivered)?;
                         return Ok(ControlStepOutcome::Completed(delivered));
                     }
-                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } => {
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
                     }
                 },
@@ -583,7 +588,7 @@ impl VM {
                         self.deliver_control_value(control.destination, val)?;
                         return Ok(ControlStepOutcome::Completed(val));
                     }
-                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } => {
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
                     }
                 },
@@ -592,9 +597,22 @@ impl VM {
                         self.deliver_control_value(control.destination, val)?;
                         return Ok(ControlStepOutcome::Completed(val));
                     }
-                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } => {
+                    Transfer::Raise(_) | Transfer::NonLocalReturn { .. } | Transfer::OperatorDecline { .. } => {
                         continue;
                     }
+                },
+                ControlPhase::BilateralProbe { decline_ip } => match transfer {
+                    Transfer::Returned(value) => {
+                        self.deliver_control_value(control.destination, value)?;
+                        return Ok(ControlStepOutcome::Completed(value));
+                    }
+                    Transfer::OperatorDecline { target } if target == control.id => {
+                        self.unwind_to(stack_base, callback_floor);
+                        let frame = self.frames.last_mut().ok_or_else(|| RuntimeError::Internal("bilateral probe has no owner frame".into()))?;
+                        frame.ip = *decline_ip;
+                        return Ok(ControlStepOutcome::Continued);
+                    }
+                    _ => continue,
                 },
             }
         }
@@ -628,6 +646,25 @@ mod tests {
     use super::*;
     use crate::method::RuntimeAccessOrigin;
     use crate::value::Value;
+
+    #[test]
+    fn decline_passes_ordinary_error_handler_without_matching() {
+        let mut vm = VM::new_kernel();
+        vm.control_stack.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            ControlPhase::OnBody { class: Value::nil(), handler: Value::nil() },
+        );
+        let target = ControlId(123);
+        assert!(matches!(
+            vm.step_control_transfer(Transfer::OperatorDecline { target }).unwrap(),
+            ControlStepOutcome::Propagate(Transfer::OperatorDecline { target: actual }) if actual == target
+        ));
+    }
 
     #[test]
     fn control_stack_lifecycle_and_lookup() {

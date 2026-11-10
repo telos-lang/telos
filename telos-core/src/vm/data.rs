@@ -70,6 +70,8 @@ impl VM {
                 lexical_class: Some(class_id),
                 super_anchor: Some(class_id),
                 foreign_receiver_guard: None,
+                needs_intrinsic_context: false,
+                intrinsic_context: None,
             })));
 
             let method = crate::method::MethodObject::new(

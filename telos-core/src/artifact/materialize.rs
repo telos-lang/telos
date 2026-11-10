@@ -480,6 +480,8 @@ impl<'a> ExecutableMaterializer<'a> {
             lexical_class,
             super_anchor,
             foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
         }))))
     }
 

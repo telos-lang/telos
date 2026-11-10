@@ -10,6 +10,8 @@ use std::rc::Rc;
 use crate::callable::Callable;
 use crate::frame::ForeignReceiverGuard;
 use crate::heap::{ClassId, ObjRef};
+use crate::interner::Symbol;
+use crate::value::Value;
 
 /// A compiled closure: its code, its defining module handle, and its upvalues.
 ///
@@ -43,4 +45,8 @@ pub struct ClosureObject {
     /// Representation guard inherited by a nested block created in a
     /// transplanted Method activation.
     pub(crate) foreign_receiver_guard: Option<ForeignReceiverGuard>,
+    /// Whether this block or a nested block needs lexical intrinsic context.
+    pub(crate) needs_intrinsic_context: bool,
+    /// Receiver and selector of the lexical member, retained by such blocks.
+    pub(crate) intrinsic_context: Option<(Value, Symbol)>,
 }

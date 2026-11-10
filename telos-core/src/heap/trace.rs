@@ -170,6 +170,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
         }
         Object::Closure(closure) => {
             push(closure.module);
+            if let Some((receiver, _)) = closure.intrinsic_context {
+                trace_value(receiver, push);
+            }
             if let Some(lexical_class) = closure.lexical_class {
                 push(lexical_class);
             }
@@ -474,6 +477,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 super::TypingPayload::Descriptor { context, .. } => {
                     push(*context);
                 }
+                super::TypingPayload::RuntimeDescriptor { .. } => {}
             }
         }
         Object::AdtCase(_) | Object::Data(_) => {

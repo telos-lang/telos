@@ -3166,6 +3166,7 @@ impl<'a> CheckingContext<'a> {
 
         let mut analysis = ExpressionAnalysis::ready(id, range, typed.knowledge.clone());
         analysis.interpolation_site = interpolation_site;
+        analysis.bottom_intrinsic = typed.bottom_intrinsic;
         analysis.callable = typed.callable.clone();
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
@@ -3206,6 +3207,7 @@ impl<'a> CheckingContext<'a> {
             };
 
             analysis.knowledge = typed.knowledge.clone();
+            analysis.bottom_intrinsic = typed.bottom_intrinsic;
             analysis.callable = typed.callable.clone();
             if let Some(specialization) = self.call_specializations.remove(&id) {
                 analysis.call_specialization = Some(specialization);
@@ -6136,6 +6138,26 @@ mod tests {
         assert_eq!(typed.callable, Some(callable));
         assert_eq!(typed.knowledge.ty(), Some(int_ty));
         assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
+    }
+
+    #[test]
+    fn unsupported_call_publishes_bottom_intrinsic_and_stops_flow() {
+        let current_module = ModuleId::universe_root();
+        let resolver = MockRouteTypeResolver::default();
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, current_module.clone());
+        ctx.receiver_context = crate::checker::context::ReceiverContext::Module { module: current_module };
+        let parsed = telos_ast::parse("unsupported()\n", 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let typed = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
+        assert_eq!(typed.knowledge.ty(), Some(ctx.store.never()));
+        assert_eq!(typed.bottom_intrinsic, Some(crate::bottom_intrinsic::BottomIntrinsic::Unsupported));
+        assert!(typed.callable.is_none());
+        assert!(!ctx.flow.is_reachable());
+        assert_eq!(ctx.expressions.get(&typed.expression_id.unwrap()).unwrap().bottom_intrinsic, typed.bottom_intrinsic);
     }
 
     #[test]

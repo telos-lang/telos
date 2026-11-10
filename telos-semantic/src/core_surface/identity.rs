@@ -51,6 +51,7 @@ pub struct CoreDeclarationIds {
     pub option: DeclarationId,
     pub result: DeclarationId,
     pub ordering: DeclarationId,
+    pub unsupported: DeclarationId,
 }
 
 impl Default for CoreDeclarationIds {
@@ -89,6 +90,7 @@ impl Default for CoreDeclarationIds {
             option: universe_declaration(UniverseKey::Option),
             result: universe_declaration(UniverseKey::Result),
             ordering: universe_declaration(UniverseKey::Ordering),
+            unsupported: DeclarationId::new(universe_module(&["unsupported"]), "Unsupported".into()),
         }
     }
 }

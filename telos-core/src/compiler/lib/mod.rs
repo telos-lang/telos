@@ -534,6 +534,13 @@ impl<'vm> Compiler<'vm> {
         is_constructor: bool,
         constructor_name: Option<String>,
     ) -> Result<ObjRef, CompilerError> {
+        let needs_intrinsic_context = matches!(receiver_mode, state::ActivationReceiverMode::Block)
+            && self.lowering().is_some_and(|lowering| {
+                statements.iter().any(|statement| {
+                    let outer = statement.range();
+                    lowering.bottom_intrinsics.keys().any(|inner| outer.start <= inner.start && inner.end <= outer.end)
+                })
+            });
         // Intern parameter and receiver names before pushing the function state.
         let mut param_names = params.fixed.iter().map(|param| param.name.clone()).collect::<Vec<_>>();
         if let Some(rest) = &params.positional_rest {
@@ -660,6 +667,8 @@ impl<'vm> Compiler<'vm> {
             lexical_class: None,
             super_anchor: None,
             foreign_receiver_guard: None,
+            needs_intrinsic_context,
+            intrinsic_context: None,
         })));
         Ok(closure)
     }
@@ -715,6 +724,8 @@ impl<'vm> Compiler<'vm> {
             lexical_class: None,
             super_anchor: None,
             foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
         }))))
     }
 
@@ -772,6 +783,8 @@ impl<'vm> Compiler<'vm> {
             lexical_class: None,
             super_anchor: None,
             foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
         })));
 
         let module_obj = self.vm.heap.module_mut(self.module);

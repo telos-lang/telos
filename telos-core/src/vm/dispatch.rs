@@ -1096,6 +1096,9 @@ impl VM {
                                 self.execute_non_local_return(target, value)?;
                                 continue;
                             }
+                            ControlStepOutcome::Propagate(Transfer::OperatorDecline { .. }) => {
+                                return Err(RuntimeError::Internal("operator decline escaped its probe".into()).into());
+                            }
                         }
                     }
 
@@ -1253,6 +1256,9 @@ impl VM {
                                         ControlStepOutcome::Propagate(Transfer::NonLocalReturn { target, value }) => {
                                             self.execute_non_local_return(target, value)?;
                                             break;
+                                        }
+                                        ControlStepOutcome::Propagate(Transfer::OperatorDecline { .. }) => {
+                                            return Err(RuntimeError::Internal("operator decline escaped its probe".into()).into());
                                         }
                                     }
                                 } else {
@@ -2361,6 +2367,12 @@ impl VM {
                     let lexical_class = self.heap.closure(template_id).lexical_class.or(self.heap.closure(closure_id).lexical_class);
                     let super_anchor = self.heap.closure(template_id).super_anchor.or(self.heap.closure(closure_id).super_anchor);
                     let foreign_receiver_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
+                    let needs_intrinsic_context = self.heap.closure(template_id).needs_intrinsic_context;
+                    let intrinsic_context = needs_intrinsic_context.then(|| {
+                        self.heap.closure(closure_id).intrinsic_context.unwrap_or_else(|| {
+                            (self.stack[stack_offset], self.heap.closure(closure_id).callable.name_sym)
+                        })
+                    });
 
                     let mut upvalues = Vec::with_capacity(descriptors.len());
                     for desc in &descriptors {
@@ -2379,6 +2391,8 @@ impl VM {
                         lexical_class,
                         super_anchor,
                         foreign_receiver_guard,
+                        needs_intrinsic_context,
+                        intrinsic_context,
                     })));
                     let token = self.current_frame_token().expect("closure created inside a frame");
                     let type_env = self
@@ -3710,6 +3724,9 @@ impl VM {
                                 hoisted = None;
                                 continue;
                             }
+                            ControlStepOutcome::Propagate(Transfer::OperatorDecline { .. }) => {
+                                return Err(RuntimeError::Internal("operator decline escaped its probe".into()).into());
+                            }
                         }
                     }
 
@@ -3781,6 +3798,9 @@ impl VM {
                             }
                             ControlStepOutcome::Propagate(Transfer::Raise(e)) => {
                                 return Err(e);
+                            }
+                            ControlStepOutcome::Propagate(Transfer::OperatorDecline { .. }) => {
+                                return Err(RuntimeError::Internal("operator decline escaped its probe".into()).into());
                             }
                         }
                     } else {

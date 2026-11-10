@@ -394,6 +394,15 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
 
         // --- 2. Variables and Identifiers ---
         Expr::Var { value, range } => {
+            if value == "unsupported" {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::NameUnresolved,
+                    "unsupported is a reserved call form and cannot be used as a value",
+                    *range,
+                ));
+                return TypedExpression::unknown(UnknownReason::UnresolvedName(value.as_str().into()));
+            }
             if let Some(fact) = ctx.lookup_local(value) {
                 let mut typed = TypedExpression::new(fact.knowledge.clone().with_range(*range));
                 // Reading a `Dynamic` binding crosses no boundary. The send or
@@ -5454,6 +5463,26 @@ fn synthesize_implicit_self_getter(
 }
 
 fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &UnqualifiedCallExpr, expected: &ExpectedType) -> TypedExpression {
+    if crate::bottom_intrinsic::BottomIntrinsic::from_name(&call.name) == Some(crate::bottom_intrinsic::BottomIntrinsic::Unsupported) {
+        if !call.args.is_empty() {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::CallShapeMismatch,
+                "unsupported() takes no arguments",
+                call.range,
+            ));
+            for argument in &call.args {
+                let expression = match argument {
+                    PackItem::Positional { expr, .. } | PackItem::Labeled { value: expr, .. } | PackItem::Expand { expr, .. } => expr,
+                };
+                analyze_expression(ctx, expression, &ExpectedType::None);
+            }
+        }
+        ctx.record_throw_exit_and_terminate();
+        let mut typed = TypedExpression::established(ctx.store.never(), EvidenceOrigin::Syntax, call.range);
+        typed.bottom_intrinsic = Some(crate::bottom_intrinsic::BottomIntrinsic::Unsupported);
+        return typed;
+    }
     // 1. Local callable variable lookup
     if ctx.lookup_local(&call.name).is_some() {
         let callee_expression = Expr::Var {

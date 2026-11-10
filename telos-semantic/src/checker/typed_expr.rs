@@ -25,6 +25,7 @@ pub(crate) struct SymbolicInferenceResult {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TypedExpression {
     pub expression_id: Option<ExpressionId>,
+    pub bottom_intrinsic: Option<crate::bottom_intrinsic::BottomIntrinsic>,
     pub callable: Option<CallableId>,
     pub explanation_parents: Vec<ExplanationId>,
     pub knowledge: TypeKnowledge,
@@ -84,6 +85,7 @@ impl TypedExpression {
         };
         Self {
             expression_id: None,
+            bottom_intrinsic: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge: knowledge.clone(),
@@ -113,6 +115,7 @@ impl TypedExpression {
         provenance.ranges.push(range);
         Self {
             expression_id: None,
+            bottom_intrinsic: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge,
@@ -139,6 +142,7 @@ impl TypedExpression {
         provenance.ranges.push(range);
         Self {
             expression_id: None,
+            bottom_intrinsic: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge,
@@ -162,6 +166,7 @@ impl TypedExpression {
     pub fn unknown(reason: UnknownReason) -> Self {
         Self {
             expression_id: None,
+            bottom_intrinsic: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge: TypeKnowledge::Unknown(reason),
@@ -185,6 +190,7 @@ impl TypedExpression {
     pub fn dynamic(reason: crate::types::evidence::DynamicReason) -> Self {
         Self {
             expression_id: None,
+            bottom_intrinsic: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge: TypeKnowledge::Dynamic(reason.clone()),
@@ -286,6 +292,7 @@ impl From<crate::checker::analysis::ExpressionAnalysis> for TypedExpression {
     fn from(analysis: crate::checker::analysis::ExpressionAnalysis) -> Self {
         let mut expr = Self::new(analysis.knowledge);
         expr.expression_id = Some(analysis.id);
+        expr.bottom_intrinsic = analysis.bottom_intrinsic;
         expr.callable = analysis.callable;
         expr.binding_read = analysis.binding_read;
         expr.binding_write = analysis.binding_write;

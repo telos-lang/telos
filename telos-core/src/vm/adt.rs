@@ -18,6 +18,62 @@ struct RuntimeEnumClassBinding {
 }
 
 impl VM {
+    /// Constructs the surface error for an ordinary member refusal.
+    pub(crate) fn unsupported_member_error(&mut self, receiver: Value, selector: crate::interner::Symbol) -> crate::error::PhResult<RuntimeError> {
+        let variant = self.unsupported_variant(true)?;
+        let original_len = self.stack.len();
+        self.stack.push(receiver);
+        let result = (|| -> crate::error::PhResult<RuntimeError> {
+            let handle = crate::typing::reify::runtime_type_of_value(self, receiver);
+            let class_name = match handle {
+                crate::typing::RuntimeTypeRef::Overlay(id) => match self.runtime_typing_context.overlay.type_node(id) {
+                    Some(crate::typing::overlay::RuntimeOverlayTypeNode::Applied { .. }) => "AppliedType",
+                    _ => "TypeDescriptor",
+                },
+                crate::typing::RuntimeTypeRef::Base { pool, node } => match self.typing_registry.get_pool(pool).and_then(|pool| pool.bundle.types.get(node.0 as usize)).map(|entry| &entry.form) {
+                    Some(telos_type_meta::type_node::TypeNode::Applied { .. }) => "AppliedType",
+                    _ => "TypeDescriptor",
+                },
+            };
+            let descriptor_class = self.universe.typing_classes.get(class_name).ok_or_else(|| RuntimeError::Internal(format!("missing {class_name} runtime class")))?;
+            let descriptor = crate::typing::reify::reify_runtime_type_form(
+                &mut self.runtime_typing_context, handle, &self.typing_registry, &mut self.heap, descriptor_class,
+            ).map_err(|error| RuntimeError::Internal(error.to_string()))?;
+            self.stack.push(descriptor);
+            let selector_text = self.resolve_symbol(selector).to_owned();
+            let parsed = telos_common::selector::Selector::try_decode_exact(&selector_text)
+                .map_err(|error| RuntimeError::Internal(format!("invalid member selector: {error}")))?;
+            let selector_value = Value::obj(self.heap.alloc(Object::Selector(Box::new(crate::heap::SelectorObject { selector: parsed, symbol: selector }))));
+            self.stack.push(selector_value);
+            let error = self.construct_variant_value(variant, vec![descriptor, selector_value])?;
+            self.stack.push(error);
+            let message = self.get_or_intern("message");
+            let rendered = self.send_dynamic(error, message, &[])?.to_string(self);
+            Ok(RuntimeError::Raise {
+                error,
+                rendered,
+                traceback: None,
+                help: None,
+            })
+        })();
+        self.stack.truncate(original_len);
+        result
+    }
+
+    /// Finds a registered Universe `Unsupported` variant by canonical identity.
+    pub(crate) fn unsupported_variant(&self, member: bool) -> Result<RuntimeVariantId, RuntimeError> {
+        let (name, arity) = if member { ("Member", 2) } else { ("Operands", 3) };
+        let selector = telos_common::selector::Selector::method(
+            name,
+            vec![telos_common::selector::SelectorSlot::Positional; arity],
+        )
+        .map_err(|error| RuntimeError::Internal(format!("invalid Unsupported variant selector: {error}")))?;
+        let identity = VariantId::new(CoreDeclarationIds::default().unsupported, selector);
+        self.adt_registry
+            .variant_by_semantic(&identity)
+            .ok_or_else(|| RuntimeError::Internal(format!("canonical Unsupported::{name} is not registered")))
+    }
+
     fn canonical_universe_enum_root(&self, owner: &DeclarationId) -> Option<ClassId> {
         let ids = CoreDeclarationIds::default();
         let key = if ids.is_option(owner) {
@@ -319,6 +375,8 @@ impl VM {
                         lexical_class: Some(case_class_id),
                         super_anchor: Some(case_class_id),
                         foreign_receiver_guard: None,
+                        needs_intrinsic_context: false,
+                        intrinsic_context: None,
                     })));
 
                     let method = crate::method::MethodObject::new(

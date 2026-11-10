@@ -2588,6 +2588,7 @@ fn hash_expression_analysis(
         // reconstructed from the current AST; they do not change semantic
         // products or cross artifact boundaries.
         interpolation_site: _,
+        bottom_intrinsic,
         knowledge,
         callable,
         call_specialization,
@@ -2608,6 +2609,7 @@ fn hash_expression_analysis(
         binding_write,
     } = expression;
     expression_id.hash(hasher);
+    bottom_intrinsic.hash(hasher);
     hash_type_knowledge(knowledge, false, identity, hasher);
     callable.hash(hasher);
     hash_call_specialization(call_specialization.as_ref(), identity, hasher);
