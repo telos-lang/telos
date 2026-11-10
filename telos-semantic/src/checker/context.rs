@@ -444,6 +444,42 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         self.inner.resolve_module_alias(current_module, alias)
     }
 
+    fn resolve_imported_capability(
+        &self,
+        current_module: &ModuleId,
+        name: &str,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::linker::SymbolicImportBinding> {
+        if is_query_owned_module(current_module) {
+            record_query_dependency(&self.dependencies, SemanticDependency::LinkedName(current_module.clone(), name.to_string()));
+        }
+        let capability = self.inner.resolve_imported_capability(current_module, name, selector);
+        if let Some(ref binding) = capability {
+            if let telos_modules::linker::SymbolicImportTarget::Function { ref provider, ref selector } = binding.target {
+                if is_query_owned_module(provider) {
+                    record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(provider.clone(), selector.encode()));
+                }
+            }
+        }
+        capability
+    }
+
+    fn resolve_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+        let route = self.inner.resolve_module_route(module, selector);
+        if is_query_owned_module(module) {
+            if route.is_some() {
+                record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(module.clone(), selector.encode()));
+            } else {
+                record_query_dependency(&self.dependencies, SemanticDependency::LinkedInterface(module.clone()));
+            }
+        }
+        route
+    }
+
     fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
         self.inner.resolve_module_export_symbol(module, public_name)
     }
@@ -570,6 +606,23 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
 
     fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
         self.inner.resolve_module_alias(current_module, alias)
+    }
+
+    fn resolve_imported_capability(
+        &self,
+        current_module: &ModuleId,
+        name: &str,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::linker::SymbolicImportBinding> {
+        self.inner.resolve_imported_capability(current_module, name, selector)
+    }
+
+    fn resolve_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+        self.inner.resolve_module_route(module, selector)
     }
 
     fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
@@ -1502,27 +1555,44 @@ impl<'a> CheckingContext<'a> {
         self.seed_symbolic_module_import_values(semantic_module, linked_module, bindings);
     }
 
-    /// Resolves `module_alias.public_name` as an exported *value*, without
-    /// treating the module as an object with a synthetic dispatch surface.
+    /// Resolves `module_alias.public_name` as an exported *value*, routing through
+    /// exact Getter route authority.
     pub(crate) fn resolve_module_export_value(&self, module_alias: &str, public_name: &str) -> Option<ValueSemanticFact> {
         self.record_semantic_dependency(SemanticDependency::LinkedName(self.current_module.clone(), module_alias.to_owned()));
         let module = self.resolver.resolve_module_alias(&self.current_module, module_alias)?;
-        self.record_semantic_dependency(SemanticDependency::PublicExport(module.clone(), public_name.to_owned()));
-        self.record_semantic_dependency(SemanticDependency::ModuleStaticBindingCatalog(module.clone()));
-        // Program modules publish their exports through the linker-owned map;
-        // an imported artifact module answers through the resolver's linked view.
-        let symbol = match self.module_value_exports.and_then(|exports| exports.get(&(module.clone(), public_name.to_owned()))) {
-            Some(symbol) => symbol.clone(),
-            None => self.resolver.resolve_module_export_symbol(&module, public_name)?,
+        let selector = telos_common::selector::Selector::getter(public_name).ok()?;
+        let route = self.resolver.resolve_module_route(&module, &selector)?;
+        let symbol = match &route.target {
+            telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } => symbol.clone(),
+            _ => return None,
         };
         let bindings = self.module_value_bindings?;
         let fact = bindings.get(&symbol.module)?.get(&symbol)?;
-        self.record_semantic_dependency(SemanticDependency::PublicExport(module, public_name.to_owned()));
         self.record_semantic_dependency(SemanticDependency::ModuleStaticBindings(symbol.module.clone()));
         Some(ValueSemanticFact {
             knowledge: fact.state.current.clone(),
             denotation: fact.state.denotation.clone(),
         })
+    }
+
+    pub(crate) fn resolve_imported_capability(
+        &self,
+        name: &str,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::linker::SymbolicImportBinding> {
+        self.resolver.resolve_imported_capability(&self.current_module, name, selector)
+    }
+
+    pub(crate) fn resolve_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+        self.resolver.resolve_module_route(module, selector)
+    }
+
+    pub(crate) fn module_binding_fact(&self, module: &ModuleId, symbol: &telos_modules::linker::SymbolId) -> Option<&crate::module_bindings::ModuleBindingFact> {
+        self.module_value_bindings.and_then(|bindings| bindings.get(module)).and_then(|index| index.get(symbol))
     }
 
     /// Projects the current checker scope into the shared access relation.
@@ -5863,6 +5933,282 @@ mod tests {
         };
         assert_eq!(resolved.callable, callable);
         assert_eq!(resolved.signature.return_type.ty(), Some(int));
+    }
+
+    #[derive(Default)]
+    struct MockRouteTypeResolver {
+        imported: std::collections::BTreeMap<(ModuleId, String, telos_common::selector::Selector), telos_modules::linker::SymbolicImportBinding>,
+        routes: std::collections::BTreeMap<(ModuleId, telos_common::selector::Selector), telos_modules::interface::LinkedModuleRoute>,
+        aliases: std::collections::BTreeMap<(ModuleId, String), ModuleId>,
+    }
+
+    impl TypeResolver for MockRouteTypeResolver {
+        fn resolve_type_name(&self, _current_module: &ModuleId, _root: &str, _members: &[String]) -> Option<DeclarationId> {
+            None
+        }
+        fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
+            self.aliases.get(&(current_module.clone(), alias.to_string())).cloned()
+        }
+        fn resolve_imported_capability(
+            &self,
+            current_module: &ModuleId,
+            name: &str,
+            selector: &telos_common::selector::Selector,
+        ) -> Option<telos_modules::linker::SymbolicImportBinding> {
+            self.imported.get(&(current_module.clone(), name.to_string(), selector.clone())).cloned()
+        }
+        fn resolve_module_route(
+            &self,
+            module: &ModuleId,
+            selector: &telos_common::selector::Selector,
+        ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+            self.routes.get(&(module.clone(), selector.clone())).cloned()
+        }
+    }
+
+    #[test]
+    fn tracking_resolver_records_imported_capability_and_route_dependencies() {
+        let current_module = ModuleId::universe_root();
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        let provider = ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("math").unwrap(),
+            ]),
+        );
+        let selector = telos_common::selector::Selector::method("sqrt", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let binding = telos_modules::linker::SymbolicImportBinding {
+            id: telos_modules::identity::SourceImportBindingId {
+                site: telos_modules::identity::ImportSiteId::new(current_module.clone(), telos_modules::identity::ImportSiteLocalId(0)),
+                local: telos_modules::identity::ImportBindingLocalId(0),
+            },
+            local_name: "sqrt".into(),
+            local_selector: selector.clone(),
+            target: telos_modules::linker::SymbolicImportTarget::Function {
+                provider: provider.clone(),
+                selector: selector.clone(),
+            },
+            provider: provider.clone(),
+            kind: telos_modules::ReferenceKind::SelectiveImport,
+            range: SourceRange { start: 0, end: 10 },
+        };
+        let route = telos_modules::interface::LinkedModuleRoute {
+            public_selector: selector.clone(),
+            target: telos_modules::interface::LinkedModuleRouteTarget::Function {
+                module: provider.clone(),
+                selector: selector.clone(),
+            },
+            range: SourceRange { start: 0, end: 10 },
+        };
+
+        let mut mock = MockRouteTypeResolver::default();
+        mock.imported.insert((current_module.clone(), "sqrt".to_string(), selector.clone()), binding.clone());
+        mock.routes.insert((provider.clone(), selector.clone()), route.clone());
+
+        let dependencies = Rc::new(RefCell::new(BTreeSet::new()));
+        let tracking = TrackingTypeResolver::new(&mock, dependencies.clone());
+
+        let resolved_cap = tracking.resolve_imported_capability(&current_module, "sqrt", &selector);
+        assert_eq!(resolved_cap, Some(binding));
+        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::LinkedName(current_module.clone(), "sqrt".to_string())));
+        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode())));
+
+        let resolved_route = tracking.resolve_module_route(&provider, &selector);
+        assert_eq!(resolved_route, Some(route));
+        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode())));
+    }
+
+    #[test]
+    fn tracking_resolver_records_missing_route_dependency_on_linked_interface() {
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        let provider = ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("math").unwrap(),
+            ]),
+        );
+        let selector = telos_common::selector::Selector::method("unknown", []).unwrap();
+        let mock = MockRouteTypeResolver::default();
+        let dependencies = Rc::new(RefCell::new(BTreeSet::new()));
+        let tracking = TrackingTypeResolver::new(&mock, dependencies.clone());
+
+        let resolved_route = tracking.resolve_module_route(&provider, &selector);
+        assert!(resolved_route.is_none());
+        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::LinkedInterface(provider)));
+    }
+
+    #[test]
+    fn synthesize_method_call_resolves_exact_module_function_route() {
+        let current_module = ModuleId::universe_root();
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        let provider = ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("math").unwrap(),
+            ]),
+        );
+        let selector = telos_common::selector::Selector::method("add", [
+            telos_common::selector::SelectorSlot::Positional,
+            telos_common::selector::SelectorSlot::Positional,
+        ]).unwrap();
+        let route = telos_modules::interface::LinkedModuleRoute {
+            public_selector: selector.clone(),
+            target: telos_modules::interface::LinkedModuleRouteTarget::Function {
+                module: provider.clone(),
+                selector: selector.clone(),
+            },
+            range: SourceRange { start: 0, end: 10 },
+        };
+
+        let mut mock = MockRouteTypeResolver::default();
+        mock.aliases.insert((current_module.clone(), "math".to_string()), provider.clone());
+        mock.routes.insert((provider.clone(), selector.clone()), route);
+
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &mock, &declarations, current_module.clone());
+
+        let callable = CallableId::new(
+            crate::identity::module_behavior_declaration(provider.clone()),
+            selector.clone(),
+            DispatchSide::Instance,
+        );
+        let int_decl = DeclarationId::new(current_module.clone(), "Int".into());
+        let int_ty = ctx.store.nominal(int_decl);
+        let param_fact = crate::declaration_type::DeclaredTypeFact::known(
+            crate::types::parameter::TypeTerm::Canonical(int_ty),
+            crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+        );
+        let param0 = crate::signature::CallableParameterSemantic {
+            id: crate::identity::CallableParameterId::new(callable.clone(), 0),
+            local_name: "a".into(),
+            external_label: None,
+            rest: telos_ast::ast::RestMode::None,
+            declared_type: param_fact.clone(),
+            contract: crate::signature::ParameterContract::Fixed(param_fact.clone()),
+            source: None,
+        };
+        let param1 = crate::signature::CallableParameterSemantic {
+            id: crate::identity::CallableParameterId::new(callable.clone(), 1),
+            local_name: "b".into(),
+            external_label: None,
+            rest: telos_ast::ast::RestMode::None,
+            declared_type: param_fact.clone(),
+            contract: crate::signature::ParameterContract::Fixed(param_fact),
+            source: None,
+        };
+        let signature = crate::signature::CallableSemanticSignature {
+            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+            owner: callable.declaration_owner().clone(),
+            side: callable.side,
+            selector: callable.selector.clone(),
+            callable: callable.clone(),
+            generics: None,
+            parameters: Box::new([param0, param1]),
+            declared_return: crate::declaration_type::DeclaredTypeFact::known(
+                crate::types::parameter::TypeTerm::Canonical(int_ty),
+                crate::declaration_type::DeclaredTypeBasis::SourceAnnotation,
+            ),
+            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+            inferred_return: None,
+            source: None,
+            implementation: telos_common::modifier::ImplementationKind::Telos,
+            native_id: None,
+            effects: telos_native_meta::EffectSpec::Unknown,
+            raises: telos_native_meta::RaisesSpec::Unknown,
+            flow: telos_native_meta::ReturnFlowSpec::Value,
+            lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
+            is_final: false,
+            is_intrinsic: false,
+        };
+        let mut signature_table = crate::signature::CallableSignatureTable::new();
+        signature_table.insert(signature);
+        ctx.callable_signatures = Some(&signature_table);
+
+        let parsed = telos_ast::parse("math.add(1, 2)\n", 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let typed = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
+        assert_eq!(typed.callable, Some(callable));
+        assert_eq!(typed.knowledge.ty(), Some(int_ty));
+        assert!(!ctx.diagnostics.iter().any(|d| d.severity == crate::diagnostic::DiagnosticSeverity::Error));
+    }
+
+    #[test]
+    fn synthesize_method_call_emits_hint_when_only_getter_route_exists() {
+        let current_module = ModuleId::universe_root();
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        let provider = ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("api").unwrap(),
+            ]),
+        );
+        let getter_selector = telos_common::selector::Selector::getter("callback").unwrap();
+        let route = telos_modules::interface::LinkedModuleRoute {
+            public_selector: getter_selector.clone(),
+            target: telos_modules::interface::LinkedModuleRouteTarget::Function {
+                module: provider.clone(),
+                selector: getter_selector.clone(),
+            },
+            range: SourceRange { start: 0, end: 10 },
+        };
+
+        let mut mock = MockRouteTypeResolver::default();
+        mock.aliases.insert((current_module.clone(), "api".to_string()), provider.clone());
+        mock.routes.insert((provider.clone(), getter_selector.clone()), route);
+
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &mock, &declarations, current_module.clone());
+
+        let parsed = telos_ast::parse("api.callback(1)\n", 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
+        assert!(ctx.diagnostics.iter().any(|d| d.code == DiagnosticCode::CallShapeMismatch));
+    }
+
+    #[test]
+    fn synthesize_set_property_rejects_when_only_getter_route_exists() {
+        let current_module = ModuleId::universe_root();
+        let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
+        let provider = ModuleId::synthetic(
+            alloc.allocate(),
+            telos_modules::identity::ModulePath::from_components(vec![
+                telos_modules::identity::ModuleComponent::from_identifier("settings").unwrap(),
+            ]),
+        );
+        let getter_selector = telos_common::selector::Selector::getter("precision").unwrap();
+        let route = telos_modules::interface::LinkedModuleRoute {
+            public_selector: getter_selector.clone(),
+            target: telos_modules::interface::LinkedModuleRouteTarget::Binding {
+                symbol: telos_modules::linker::SymbolId {
+                    module: provider.clone(),
+                    name: "precision".into(),
+                },
+                semantics: telos_modules::interface::ModuleBindingSemantics::Runtime { mutable: false },
+                access: telos_modules::interface::ModuleBindingAccess::Get,
+            },
+            range: SourceRange { start: 0, end: 10 },
+        };
+
+        let mut mock = MockRouteTypeResolver::default();
+        mock.aliases.insert((current_module.clone(), "settings".to_string()), provider.clone());
+        mock.routes.insert((provider.clone(), getter_selector), route);
+
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &mock, &declarations, current_module.clone());
+
+        let parsed = telos_ast::parse("settings.precision = 16\n", 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
+        assert!(ctx.diagnostics.iter().any(|d| d.code == DiagnosticCode::AssignmentToImmutable));
     }
 }
 

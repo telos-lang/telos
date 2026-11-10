@@ -45,8 +45,9 @@ public route authority; the compiler and VM consume those published products.
 - Missing body products remain incomplete. Bodyless module functions stay
   incomplete until their required native or intrinsic runtime products are
   represented.
-- Existing user changes in this worktree are preserved; do not clean, reset,
-  stage, or commit them as part of this work.
+- Preserve unrelated worktree changes unless the user explicitly authorizes
+  committing and pushing them; such edits should remain separate from the
+  LANG014 implementation commit.
 
 ## Stable interface and takeover map
 
@@ -91,6 +92,18 @@ public route authority; the compiler and VM consume those published products.
 - P2 P2: `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
   module_functions::tests` passes (7 tests), including parity between the
   shared source classifier and `ModuleBehaviorSurface`.
+- P3 initial semantic route work: `RUSTFLAGS='' cargo check -j 2 -p
+  telos-semantic` passes. Focused checker tests pass:
+  `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
+  synthesize_method_call_` (2),
+  `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
+  tracking_resolver_records_` (2), and
+  `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
+  synthesize_set_property_rejects_when_only_getter_route_exists` (1).
+  These tests cover exact qualified Method selection, Getter-only call
+  rejection, import/route dependency recording, and rejection of Setter writes
+  when only a Getter route exists. Full P3 semantic/incremental integration
+  coverage is still outstanding.
 
 The two core failures do not isolate a detached-method defect. The canonical
 test advances past the earlier missing `Iterate` header and fails at the final
@@ -139,7 +152,12 @@ semantics is recorded above.
 
 - Active: `LANG014.C1.P2`.
 - Latest completed work: P2 unified source contribution classification across
-  semantic behavior collection and interface route extraction. Focused
-  interface, regression, and semantic unit tests pass.
-- Next: complete P3 semantic exact-route consumption. Keep Universe bootstrap
-  certification deferred because `unsupported()` has no executable product.
+  semantic behavior collection and interface route extraction. P3 is in
+  progress: the semantic resolver now exposes exact imported capabilities and
+  public routes, while the checker handles current-module/imported Methods,
+  module Getter routes, module aliases, and Setter route checks. Focused unit
+  tests and the semantic crate check pass; exact route incrementality and the
+  plan's integration cases have not been established.
+- Next: finish P3's exact-route behavior and incremental tests, then proceed in
+  order through P4–P14. Keep Universe bootstrap certification deferred because
+  `unsupported()` has no executable product.

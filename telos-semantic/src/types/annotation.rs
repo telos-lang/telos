@@ -288,6 +288,25 @@ pub trait TypeResolver {
         None
     }
 
+    /// Resolve an imported callable capability by name and exact selector in the current module context.
+    fn resolve_imported_capability(
+        &self,
+        _current_module: &ModuleId,
+        _name: &str,
+        _selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::linker::SymbolicImportBinding> {
+        None
+    }
+
+    /// Resolve an exact public route in `module`.
+    fn resolve_module_route(
+        &self,
+        _module: &ModuleId,
+        _selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+        None
+    }
+
     /// Resolve the value binding `module` exports under `public_name`.
     ///
     /// The module may be a source module of this program or an imported
@@ -394,6 +413,23 @@ impl TypeResolver for ProjectedRecordKeyResolver<'_> {
         self.parent.resolve_module_alias(current_module, alias)
     }
 
+    fn resolve_imported_capability(
+        &self,
+        current_module: &ModuleId,
+        name: &str,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::linker::SymbolicImportBinding> {
+        self.parent.resolve_imported_capability(current_module, name, selector)
+    }
+
+    fn resolve_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+        self.parent.resolve_module_route(module, selector)
+    }
+
     fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
         self.parent.resolve_module_export_symbol(module, public_name)
     }
@@ -483,6 +519,23 @@ impl<'a> TypeResolver for ScopedTypeResolver<'a> {
 
     fn resolve_module_alias(&self, current_module: &ModuleId, alias: &str) -> Option<ModuleId> {
         self.parent.resolve_module_alias(current_module, alias)
+    }
+
+    fn resolve_imported_capability(
+        &self,
+        current_module: &ModuleId,
+        name: &str,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::linker::SymbolicImportBinding> {
+        self.parent.resolve_imported_capability(current_module, name, selector)
+    }
+
+    fn resolve_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+        self.parent.resolve_module_route(module, selector)
     }
 
     fn resolve_module_export_symbol(&self, module: &ModuleId, public_name: &str) -> Option<telos_modules::linker::SymbolId> {
