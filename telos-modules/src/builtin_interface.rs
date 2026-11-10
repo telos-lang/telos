@@ -3,9 +3,13 @@
 use crate::builtin::UniverseSourceProvider;
 use crate::error::{ModuleLoadError, ModuleResolutionError};
 use crate::identity::{ModuleId, ProjectIdentity, SourceLocation};
-use crate::interface::{DeclarationSurface, ExportSurface, InterfaceBuilder, UnlinkedExportTarget, UnlinkedModuleInterface};
+use crate::interface::{
+    DeclarationSurface, InterfaceBuilder, ModuleBindingAccess, ModuleBindingSemantics, UnlinkedModuleInterface, UnlinkedModuleRoute,
+    UnlinkedModuleRouteTarget,
+};
 use crate::source::ParsedModuleUnit;
 use telos_common::range::SourceRange;
+use telos_common::selector::Selector;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -168,20 +172,23 @@ impl BuiltinInterfaceBuilder {
             let catalog = UniverseSourceDeclarationCatalog::canonical(provider)?;
             for binding in telos_native_meta::UNIVERSE_BINDINGS.iter().filter(|binding| binding.exported) {
                 let name = binding.name.to_string();
-                if !iface.exports.contains_key(&name) {
-                    let (module, declaration_name) = catalog.declaration_for(binding.key)?;
-                    iface.exports.insert(
-                        name.clone(),
-                        ExportSurface {
-                            exported_name: name.clone(),
-                            internal_name: name,
-                            target: UnlinkedExportTarget::CanonicalDeclaration {
-                                module,
-                                name: declaration_name,
+                if let Ok(getter) = Selector::getter(&name) {
+                    if !iface.routes.contains_key(&getter) {
+                        let (module, declaration_name) = catalog.declaration_for(binding.key)?;
+                        iface.routes.insert(
+                            getter.clone(),
+                            UnlinkedModuleRoute {
+                                public_selector: getter,
+                                target: UnlinkedModuleRouteTarget::CanonicalBinding {
+                                    module,
+                                    name: declaration_name.into(),
+                                    semantics: ModuleBindingSemantics::Declaration,
+                                    access: ModuleBindingAccess::Get,
+                                },
+                                range: SourceRange::default(),
                             },
-                            range: SourceRange::default(),
-                        },
-                    );
+                        );
+                    }
                 }
             }
         }

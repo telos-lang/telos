@@ -1,6 +1,6 @@
 //! Core capability traits for equality, hashing, ordering, and enums.
 
-from universe.typing.types import Any
+from universe.any import Any
 from universe.ordering import Ordering
 
 /// Equivalence relation on Self: reflexive, symmetric, and transitive.

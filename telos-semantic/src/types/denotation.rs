@@ -6,7 +6,7 @@ use super::id::{KindId, StaticDomainId, TypeId};
 use crate::associated::AssociatedMemberId;
 use crate::checker::associated::BehavioralFamilySpec;
 use crate::dispatch::ConditionalDispatchSelection;
-use crate::identity::{AssociatedFamilyId, DeclarationId, InvocationTargetId};
+use crate::identity::{AssociatedFamilyId, DeclarationId, InvocationTargetId, ModuleId};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -83,6 +83,8 @@ pub enum SemanticDenotation {
     AssociatedValue(Box<AssociatedValueDenotation>),
     /// A behavioral family captured from an ordinary receiver.
     BehavioralFamily(Box<BehavioralFamilyDenotation>),
+    /// An exact module descriptor value.
+    ModuleDescriptor(ModuleId),
 }
 
 impl SemanticDenotation {
@@ -96,6 +98,9 @@ impl SemanticDenotation {
             Self::StaticDomain(id) => Self::StaticDomain(*id),
             Self::StaticTerm(id) => Self::StaticTerm(*id),
             Self::StaticApplication(id) => Self::StaticApplication(id.clone_with_allocation_budget(allocations)?),
+            Self::ModuleDescriptor(module) => {
+                Self::ModuleDescriptor(module.clone_with_allocation_budget(allocations)?)
+            }
             Self::AssociatedValue(box_val) => {
                 let cloned_val = match box_val.as_ref() {
                     AssociatedValueDenotation::Exact {

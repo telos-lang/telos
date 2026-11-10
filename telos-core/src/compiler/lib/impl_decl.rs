@@ -136,6 +136,19 @@ impl<'vm> Compiler<'vm> {
                     };
                     member
                 }
+                crate::modules::semantic_lowering::DetachedMethodSource::ModuleFunction { module: _, selector } => {
+                    let Some(member) = program.statements.iter().find_map(|statement| match statement {
+                        telos_ast::ast::Statement::Function(function)
+                            if function.selector().as_ref() == Some(selector) =>
+                        {
+                            Some(function.behavior.clone())
+                        }
+                        _ => None,
+                    }) else {
+                        return Err(CompilerError::ImplCallableMismatch(SourceRange::new(0, 0)));
+                    };
+                    member
+                }
             };
             let compiled = self.compile_behavior_member(&member, &spec.callable)?;
             self.register_detached_method_metadata(&spec.callable, compiled.method_obj)?;

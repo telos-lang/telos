@@ -26,9 +26,8 @@ fn inline_binding_exports_include_each_destructured_name() {
     .expect("inline declaration exports build");
 
     for name in ["left", "right", "answer", "Widget", "Signal", "Printable", "UserId"] {
-        assert!(interface.exports.contains_key(name), "missing inline export {name}");
+        assert!(interface.getter_route(name).is_some(), "missing inline export {name}");
     }
-    assert!(interface.function_exports.is_empty());
 }
 
 #[test]
@@ -38,12 +37,9 @@ fn inline_function_export_retains_only_its_exact_selector() {
     )
     .expect("function exports are captured without linking");
 
-    let export = interface.function_exports.get("lookup").expect("lookup function export");
-    assert_eq!(
-        export.selector,
-        Selector::method("lookup", [SelectorSlot::Positional]).expect("selector"),
-    );
-    assert!(interface.exports.is_empty(), "function routes stay separate from binding exports");
+    let lookup_sel = Selector::method("lookup", [SelectorSlot::Positional]).expect("selector");
+    let export = interface.route(&lookup_sel).expect("lookup function export");
+    assert_eq!(export.public_selector, lookup_sel);
 }
 
 #[test]
@@ -51,10 +47,10 @@ fn inline_and_explicit_exports_share_duplicate_validation() {
     for source in [
         "export const answer = 42\nexport answer\n",
         "export fn parse -> Int { 1 }\nexport parse\n",
-        "export fn parse -> Int { 1 }\nexport fn parse() -> Int { 1 }\n",
+        "export fn parse -> Int { 1 }\nexport fn parse -> Int { 2 }\n",
     ] {
         assert!(
-            matches!(build(source), Err(InterfaceError::DuplicateExport { name, .. }) if name == "answer" || name == "parse"),
+            matches!(build(source), Err(InterfaceError::DuplicateExportRoute { selector, .. }) if selector == "answer" || selector == "parse"),
             "expected duplicate export for {source:?}"
         );
     }
@@ -89,10 +85,10 @@ fn module_world_artifact_round_trip_preserves_inline_function_exports() {
     )
     .expect("canonical world builds");
 
-    let bytes = world.encode_artifact(&ValidationLimits::default()).expect("schema 6 artifact encodes");
-    let restored = CanonicalExternalModuleWorld::decode_artifact(&bytes, &ValidationLimits::default()).expect("schema 6 artifact decodes");
+    let bytes = world.encode_artifact(&ValidationLimits::default()).expect("schema 7 artifact encodes");
+    let restored = CanonicalExternalModuleWorld::decode_artifact(&bytes, &ValidationLimits::default()).expect("schema 7 artifact decodes");
     assert_eq!(
-        restored.interfaces().get(&module).unwrap().function_exports,
-        interface.function_exports,
+        restored.interfaces().get(&module).unwrap().routes,
+        interface.routes,
     );
 }

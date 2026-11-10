@@ -6,13 +6,25 @@ pub use telos_modules::{
 };
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 
+pub const MODULE_BEHAVIOR_DECLARATION_NAME: &str = "<module-behavior>";
+
 /// Returns the canonical declaration owner for behavior held by one module.
 ///
 /// The reserved declaration component is not source-spellable. Keeping its
 /// construction here ensures module functions use a stable declaration-owned
 /// callable identity without adding a second callable-owner variant.
 pub fn module_behavior_declaration(module: ModuleId) -> DeclarationId {
-    DeclarationId::new(module, "<module-behavior>".into())
+    DeclarationId::new(module, MODULE_BEHAVIOR_DECLARATION_NAME.into())
+}
+
+pub trait ModuleBehaviorIdentityExt {
+    fn is_module_behavior(&self) -> bool;
+}
+
+impl ModuleBehaviorIdentityExt for DeclarationId {
+    fn is_module_behavior(&self) -> bool {
+        self.name.as_ref() == MODULE_BEHAVIOR_DECLARATION_NAME
+    }
 }
 
 /// Stable source identity for an associated static type-data declaration.
@@ -556,6 +568,13 @@ impl CallableId {
 
     pub fn module(&self) -> &ModuleId {
         self.owner.module()
+    }
+
+    pub fn is_module_function(&self) -> bool {
+        self.side == DispatchSide::Instance
+            && self
+                .try_declaration_owner()
+                .is_some_and(ModuleBehaviorIdentityExt::is_module_behavior)
     }
 }
 

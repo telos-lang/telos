@@ -1120,6 +1120,7 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 }
                 Ok(())
             }
+            SemanticDenotation::ModuleDescriptor(_) => Ok(()),
         }
     }
     fn term(&mut self, term: &TypeTerm) -> Result<(), ArtifactError> {

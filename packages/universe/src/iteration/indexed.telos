@@ -31,3 +31,5 @@ impl<I> Iter for IndexedIter<I>
 {
   type Item = (Int, <I as Iter>::Item)
 }
+
+export IndexedIter

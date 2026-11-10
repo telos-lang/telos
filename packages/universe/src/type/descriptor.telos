@@ -1,0 +1,35 @@
+/// A reified type. Ground for runtime values; `Parameter` appears only inside
+/// generic signatures and declarations.
+intrinsic data TypeDescriptor {
+  Applied(_ head: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Variant(_ sum: TypeDescriptor, _ selector: Selector)
+  Existential(_ trait: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)  // any Tr
+  Tuple(_ elements: PositionalPack<TypeDescriptor>)
+  Record(_ row: RecordRowDescriptor)
+  Callable(_ signature: CallableSignature)
+  Routes(_ arms: PositionalPack<CallableSignature>)   // two or more arms (ROUTE-DESC-ONE)
+  Intersection(_ members: PositionalPack<TypeDescriptor>)   // two or more canonical members
+  Surface(_ surface: SurfaceDescriptor)
+  Generated(_ identity: GeneratedTypeIdentity, _ surface: SurfaceDescriptor)
+  Union(_ members: PositionalPack<TypeDescriptor>)
+  Singleton(_ value: Any)                    // admitted canonical static values only
+  Meta(_ instance: TypeDescriptor)
+  Parameter(_ parameter: ParameterIdentity)
+  Top                                         // Any
+  Bottom                                      // Never
+}
+
+impl TypeDescriptor {
+  /// Exact reified type of a value. Total.
+  native Self.of(_ value: Any) -> TypeDescriptor
+  /// Descriptor of a type in scope, including the current frame's type parameters. Total.
+  native Self.reflect<T>() -> TypeDescriptor
+  /// The checker's subtype relation as seen from `Public` (VIEW-SITES). Total on descriptors that exist
+  /// (REIFY-DECIDABLE); forming a type past the depth limit fails earlier (REIFY-LIMIT).
+  native <:(_ other: TypeDescriptor) -> Bool
+  /// Subtype test as seen from `viewer`. The viewer matters only through non-public entries
+  /// (VIEW-ACCESS-ONLY), and a viewer the caller has no authority over gives `Public` (REFL-VIEWER).
+  native isSubtype(of other: TypeDescriptor, viewedFrom viewer: Module) -> Bool
+  /// Behavioral surface as seen from `viewer` (SURF-ACCESS-RELATIVE). Total on ground descriptors.
+  native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+}

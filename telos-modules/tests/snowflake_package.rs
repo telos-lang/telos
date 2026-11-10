@@ -6,7 +6,7 @@ use telos_ast::parse;
 use telos_common::source_layout::is_telos_source_file_name;
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{FilesystemSourceProvider, ModuleKind, SourceProvider};
-use telos_modules::{InterfaceBuilder, ModuleComponent, ModuleId, ModuleLinker, ModulePath, ModuleResolver, SymbolId, SymbolicImportTarget};
+use telos_modules::{InterfaceBuilder, ModuleComponent, ModuleId, ModuleLinker, ModulePath, ModuleResolver, SymbolId};
 
 #[test]
 fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
@@ -48,7 +48,7 @@ fn snowflake_package_sources_and_conformance_fixtures_parse_and_export() {
                         "TypedSnowflake",
                         "TypedSnowflakeNode",
                     ] {
-                        assert!(interface.exports.contains_key(name), "missing Snowflake export {name}");
+                        assert!(interface.getter_route(name).is_some(), "missing Snowflake export {name}");
                     }
                 }
             }
@@ -108,8 +108,8 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
     for name in ["codec", "id"] {
         let module = ModuleId::resolved(package_id, ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]));
         assert_eq!(
-            linked.modules[&module].imports.get("Bytes").expect("Snowflake imports Bytes").target,
-            SymbolicImportTarget::Binding(SymbolId {
+            linked.modules[&module].imports.get("Bytes").expect("Snowflake imports Bytes").target.symbol(),
+            Some(&SymbolId {
                 module: bytes_id.clone(),
                 name: "Bytes".into()
             })
@@ -121,8 +121,8 @@ fn snowflake_package_and_fixtures_link_against_authored_bytes_interface() {
     );
     let id_module = ModuleId::resolved(package_id, ModulePath::from_components(vec![ModuleComponent::from_identifier("id").unwrap()]));
     assert_eq!(
-        linked.modules[&fixture].imports.get("SnowflakeId").expect("fixture imports SnowflakeId").target,
-        SymbolicImportTarget::Binding(SymbolId {
+        linked.modules[&fixture].imports.get("SnowflakeId").expect("fixture imports SnowflakeId").target.symbol(),
+        Some(&SymbolId {
             module: id_module,
             name: "SnowflakeId".into()
         })

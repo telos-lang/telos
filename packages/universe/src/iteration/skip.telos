@@ -86,3 +86,5 @@ impl<I> Iter for SkipWhileIter<I>
 {
   type Item = <I as Iter>::Item
 }
+
+export SkipIter, SkipWhileIter

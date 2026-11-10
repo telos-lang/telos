@@ -2,35 +2,47 @@
 //!
 //! Provides direct bindings to host floating-point transcendental functions.
 
-export native fn sqrt(_ value: Float) -> Float
-export native fn cbrt(_ value: Float) -> Float
-export native fn exp(_ value: Float) -> Float
-export native fn exp2(_ value: Float) -> Float
-export native fn expm1(_ value: Float) -> Float
-export native fn ln(_ value: Float) -> Float
-export native fn ln1p(_ value: Float) -> Float
-export native fn log(_ value: Float, base: Float) -> Float
-export native fn log2(_ value: Float) -> Float
-export native fn log10(_ value: Float) -> Float
-export native fn sin(_ value: Float) -> Float
-export native fn cos(_ value: Float) -> Float
-export native fn tan(_ value: Float) -> Float
-export native fn asin(_ value: Float) -> Float
-export native fn acos(_ value: Float) -> Float
-export native fn atan(_ value: Float) -> Float
-export native fn atan2(_ y: Float, _ x: Float) -> Float
-export native fn sinh(_ value: Float) -> Float
-export native fn cosh(_ value: Float) -> Float
-export native fn tanh(_ value: Float) -> Float
-export native fn asinh(_ value: Float) -> Float
-export native fn acosh(_ value: Float) -> Float
-export native fn atanh(_ value: Float) -> Float
+/// Source-owned native kernels for binary64 mathematical operations.
+native class FloatMathKernel is Object {
+  native Self.sqrt(_ value: Float) -> Float
+  native Self.cbrt(_ value: Float) -> Float
+  native Self.exp(_ value: Float) -> Float
+  native Self.exp2(_ value: Float) -> Float
+  native Self.expm1(_ value: Float) -> Float
+  native Self.ln(_ value: Float) -> Float
+  native Self.ln1p(_ value: Float) -> Float
+  native Self.log(_ value: Float, base: Float) -> Float
+  native Self.log2(_ value: Float) -> Float
+  native Self.log10(_ value: Float) -> Float
+  native Self.sin(_ value: Float) -> Float
+  native Self.cos(_ value: Float) -> Float
+  native Self.tan(_ value: Float) -> Float
+  native Self.asin(_ value: Float) -> Float
+  native Self.acos(_ value: Float) -> Float
+  native Self.atan(_ value: Float) -> Float
+  native Self.atan2(_ y: Float, _ x: Float) -> Float
+  native Self.sinh(_ value: Float) -> Float
+  native Self.cosh(_ value: Float) -> Float
+  native Self.tanh(_ value: Float) -> Float
+  native Self.asinh(_ value: Float) -> Float
+  native Self.acosh(_ value: Float) -> Float
+  native Self.atanh(_ value: Float) -> Float
+  /// Computes hypot(x, y) with the Float backend's binary64 semantics.
+  native Self.hypot(_ x: Float, _ y: Float) -> Float
+}
 
-/// Computes hypot(x, y) with the Float backend's binary64 semantics.
-export native fn hypot(_ x: Float, _ y: Float) -> Float
+/// Source-authored angle conversions; arguments and results use radians
+/// except for `degrees`' result and `radians`' input.
+class FloatAngleHelpers {
 
-export fn degrees(_ value: Float) -> Float
-  = value * (180.0 / 3.141592653589793)
+  Self.degrees(_ value: Float) -> Float {
+    return value * (180.0 / 3.141592653589793)
+  }
 
-export fn radians(_ value: Float) -> Float
-  = value * (3.141592653589793 / 180.0)
+
+  Self.radians(_ value: Float) -> Float {
+    return value * (3.141592653589793 / 180.0)
+  }
+}
+
+export FloatMathKernel, FloatAngleHelpers

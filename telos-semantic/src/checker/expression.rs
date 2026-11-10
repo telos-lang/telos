@@ -465,6 +465,15 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             }
         }
         Expr::SelfVar { range } => {
+            if matches!(ctx.receiver_context, crate::checker::context::ReceiverContext::Module { .. }) {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::SelfOutsideMethod,
+                    "`self` cannot be used inside a module function",
+                    *range,
+                ));
+                return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+            }
             if let Some(self_ty) = ctx.receiver_value_override {
                 TypedExpression::established(self_ty, EvidenceOrigin::Flow, *range)
             } else if let Some(class_decl) = ctx.current_class.clone() {
@@ -490,6 +499,15 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             }
         }
         Expr::SelfClass { range } => {
+            if matches!(ctx.receiver_context, crate::checker::context::ReceiverContext::Module { .. }) {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::SelfTypeOutsideClass,
+                    "`Self` cannot be used inside a module function",
+                    *range,
+                ));
+                return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+            }
             let Some(class_decl) = ctx.current_class.clone() else {
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
             };
@@ -503,6 +521,15 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 .with_denotation(SemanticDenotation::TypeForm(class_form))
         }
         Expr::SuperVar { range } => {
+            if matches!(ctx.receiver_context, crate::checker::context::ReceiverContext::Module { .. }) {
+                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                    ctx.current_module.clone(),
+                    DiagnosticCode::SuperOutsideMethod,
+                    "`super` cannot be used inside a module function",
+                    *range,
+                ));
+                return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+            }
             if ctx.trait_surface.is_some() {
                 return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
             }
@@ -1212,7 +1239,22 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         }
         // Ellipsis is a compiler/runtime singleton, not a statically declared
         // value in the semantic universe surface.
-        Expr::Ellipsis { .. } | Expr::CurrentModule { .. } => TypedExpression::unknown(UnknownReason::UncheckedExpression),
+        Expr::Ellipsis { .. } => TypedExpression::unknown(UnknownReason::UncheckedExpression),
+        Expr::CurrentModule { range } => {
+            let module_id = match &ctx.receiver_context {
+                crate::checker::context::ReceiverContext::Module { module } => module.clone(),
+                _ => ctx.current_module.clone(),
+            };
+            let key = if module_id.path.is_root() {
+                telos_native_meta::UniverseKey::Package
+            } else {
+                telos_native_meta::UniverseKey::Module
+            };
+            let decl = crate::core_surface::identity::universe_declaration(key);
+            let module_type = ctx.instance_type_of(&decl).unwrap_or_else(|| ctx.store.nominal(decl));
+            TypedExpression::established(module_type, EvidenceOrigin::DeclarationSemantics, *range)
+                .with_denotation(SemanticDenotation::ModuleDescriptor(module_id))
+        }
         Expr::TypeForm(annotation) => {
             if let Some(static_application) = analyze_checked_static_application(ctx, annotation) {
                 return static_application;
@@ -5286,7 +5328,33 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         return analyze_unresolved_application(ctx, &premise, &arguments, reason).into();
     }
 
-    // 2. Dispatch send on `self` if inside a class
+    // 2. Current-module exact Method selector (or imported exact callable route)
+    let arguments = application_arguments(&call.args);
+    if let StaticCallShape::Exact(slots) = static_call_shape(&arguments)
+        && let Ok(selector) = Selector::method(&call.name, slots)
+    {
+        let callable = crate::identity::CallableId::new(
+            crate::identity::module_behavior_declaration(ctx.current_module.clone()),
+            selector.clone(),
+            DispatchSide::Instance,
+        );
+        if let Some(sig) = ctx.resolve_callable_signature(&callable) {
+            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(
+                ctx.current_module.clone(),
+                selector,
+            ));
+            let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
+            let target = CallableApplicationTarget::exact(callable, projected);
+            let premise = CallPremise::established(TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence));
+            return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+        } else {
+            ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(
+                ctx.current_module.clone(),
+            ));
+        }
+    }
+
+    // 3. Dispatch send on `self` if inside a class
     if let Some(ref class_decl) = implicit_receiver_declaration(ctx) {
         let Some(class_ty) = implicit_receiver_type(ctx, class_decl) else {
             return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);

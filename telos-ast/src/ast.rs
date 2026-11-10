@@ -89,7 +89,7 @@ impl Statement {
             Self::Trait(trait_def) => trait_def.range,
             Self::Impl(impl_def) => impl_def.range,
             Self::TypeDefinition(definition) | Self::TypeAlias(definition) => definition.range,
-            Self::Function(function) => function.method.range,
+            Self::Function(function) => function.range(),
             Self::Let(binding) => binding.range,
             Self::Return(statement) => statement.range,
             Self::Expr { range, .. } | Self::Break { range } | Self::Continue { range } | Self::Throw { range, .. } => *range,
@@ -187,6 +187,7 @@ pub struct ImportAlias {
 pub struct ImportItem {
     pub name: String,
     pub name_range: SourceRange,
+    pub selector: SelectorSpecSyntax,
     pub alias: Option<ImportAlias>,
     pub range: SourceRange,
 }
@@ -214,6 +215,7 @@ pub struct ExportAlias {
 pub struct ExportItem {
     pub local_or_remote_name: String,
     pub name_range: SourceRange,
+    pub selector: SelectorSpecSyntax,
     pub alias: Option<ExportAlias>,
     pub range: SourceRange,
 }
@@ -830,6 +832,69 @@ impl BehaviorMember {
             BehaviorMember::Getter(g) => g.intrinsic_range,
             BehaviorMember::Setter(s) => s.intrinsic_range,
             BehaviorMember::Index(i) => i.intrinsic_range,
+        }
+    }
+
+    pub fn name(&self) -> &str {
+        match self {
+            BehaviorMember::Method(m) => &m.name,
+            BehaviorMember::Getter(g) => &g.name,
+            BehaviorMember::Setter(s) => &s.name,
+            BehaviorMember::Index(_) => "[]",
+        }
+    }
+
+    pub fn generic_parameters(&self) -> &[GenericParameterSyntax] {
+        match self {
+            BehaviorMember::Method(m) => &m.generic_parameters,
+            BehaviorMember::Getter(g) => &g.generic_parameters,
+            BehaviorMember::Setter(s) => &s.generic_parameters,
+            BehaviorMember::Index(i) => &i.generic_parameters,
+        }
+    }
+
+    pub fn where_clause(&self) -> Option<&WhereClauseSyntax> {
+        match self {
+            BehaviorMember::Method(m) => m.where_clause.as_ref(),
+            BehaviorMember::Getter(g) => g.where_clause.as_ref(),
+            BehaviorMember::Setter(s) => s.where_clause.as_ref(),
+            BehaviorMember::Index(i) => i.where_clause.as_ref(),
+        }
+    }
+
+    pub fn body(&self) -> &MemberBody {
+        match self {
+            BehaviorMember::Method(m) => &m.body,
+            BehaviorMember::Getter(g) => &g.body,
+            BehaviorMember::Setter(s) => &s.body,
+            BehaviorMember::Index(i) => &i.body,
+        }
+    }
+
+    pub fn return_annotation(&self) -> Option<&TypeAnnotation> {
+        match self {
+            BehaviorMember::Method(m) => m.return_annotation.as_ref(),
+            BehaviorMember::Getter(g) => g.return_annotation.as_ref(),
+            BehaviorMember::Setter(s) => s.return_annotation.as_ref(),
+            BehaviorMember::Index(i) => i.return_annotation.as_ref(),
+        }
+    }
+
+    pub fn is_const(&self) -> bool {
+        match self {
+            BehaviorMember::Method(m) => m.is_const,
+            BehaviorMember::Getter(g) => g.is_const,
+            BehaviorMember::Setter(s) => s.is_const,
+            BehaviorMember::Index(i) => i.is_const,
+        }
+    }
+
+    pub fn const_range(&self) -> Option<SourceRange> {
+        match self {
+            BehaviorMember::Method(m) => m.const_range,
+            BehaviorMember::Getter(g) => g.const_range,
+            BehaviorMember::Setter(s) => s.const_range,
+            BehaviorMember::Index(i) => i.const_range,
         }
     }
 }
@@ -2246,56 +2311,83 @@ pub struct MethodDef {
     pub name_range: SourceRange,
 }
 
-/// The source selector shape of a module function.
+/// A top-level module behavior declaration introduced by `fn`.
 ///
-/// An empty parameter list alone cannot distinguish a getter (`fn size`) from
-/// a zero-argument Method (`fn size()`). Both forms reuse [`MethodDef`] for
-/// their signature and body, so this field preserves the selector kind for
-/// semantic identity construction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum FunctionSelectorForm {
-    Getter,
-    Method,
-}
-
-/// A top-level function declaration, represented with the shared Method
-/// signature/body structure while keeping function-only syntax explicit.
-///
-/// The embedded [`MethodDef::visibility`] is the shared record's neutral
-/// default only; module-function visibility is not source syntax or semantic
-/// access authority. The `const` contract is carried by [`MethodDef::is_const`]
-/// and [`MethodDef::const_range`] on the embedded record.
+/// `behavior` uses the exact same structural member categories as class/impl
+/// behavior. `fn_range` and `export_range` remain function-declaration syntax
+/// metadata rather than behavior semantics.
 #[derive(Debug, Clone)]
 pub struct FunctionDef {
-    pub method: MethodDef,
-    pub selector_form: FunctionSelectorForm,
+    pub behavior: BehaviorMember,
     pub fn_range: SourceRange,
-    /// Source range of an inline top-level `export` modifier, if present.
     pub export_range: Option<SourceRange>,
 }
 
-/// Constructs the exact selector authored by a module function.
-///
-/// This helper is shared by semantic collection and module-interface export
-/// extraction so both layers preserve the same getter/method and parameter-label
-/// identity.
-pub fn selector_for_function(function: &FunctionDef) -> Option<Selector> {
-    match function.selector_form {
-        FunctionSelectorForm::Getter => Selector::getter(&function.method.name).ok(),
-        FunctionSelectorForm::Method => {
-            let slots = function
-                .method
+impl FunctionDef {
+    pub fn behavior(&self) -> &BehaviorMember {
+        &self.behavior
+    }
+
+    pub fn range(&self) -> SourceRange {
+        self.behavior.range()
+    }
+
+    pub fn name_range(&self) -> SourceRange {
+        self.behavior.name_range()
+    }
+
+    pub fn selector(&self) -> Option<Selector> {
+        selector_for_behavior_member(&self.behavior)
+    }
+}
+
+pub fn selector_for_behavior_member(member: &BehaviorMember) -> Option<Selector> {
+    match member {
+        BehaviorMember::Method(method) => {
+            let slots = method
                 .params
                 .iter()
                 .filter(|parameter| parameter.rest_mode == RestMode::None)
-                .map(|parameter| match parameter.label.as_deref() {
-                    Some("_") | None => SelectorSlot::Positional,
-                    Some(label) => SelectorSlot::Label(label.to_owned()),
+                .map(|parameter| {
+                    parameter.label.as_deref().map_or(
+                        SelectorSlot::Positional,
+                        |label| if label == "_" {
+                            SelectorSlot::Positional
+                        } else {
+                            SelectorSlot::Label(label.to_owned())
+                        },
+                    )
                 })
                 .collect::<Vec<_>>();
-            Selector::method(&function.method.name, slots).ok()
+            Selector::method(&method.name, slots).ok()
+        }
+        BehaviorMember::Getter(getter) => Selector::getter(&getter.name).ok(),
+        BehaviorMember::Setter(setter) => Selector::setter(&setter.name).ok(),
+        BehaviorMember::Index(index) => {
+            let slots = index
+                .params
+                .iter()
+                .map(|parameter| {
+                    parameter.label.as_deref().map_or(
+                        SelectorSlot::Positional,
+                        |label| if label == "_" {
+                            SelectorSlot::Positional
+                        } else {
+                            SelectorSlot::Label(label.to_owned())
+                        },
+                    )
+                })
+                .collect::<Vec<_>>();
+            match index.accessor {
+                IndexAccessor::Get => Selector::subscript_get(slots).ok(),
+                IndexAccessor::Set { .. } => Selector::subscript_set(slots).ok(),
+            }
         }
     }
+}
+
+pub fn selector_for_function(function: &FunctionDef) -> Option<Selector> {
+    selector_for_behavior_member(&function.behavior)
 }
 
 #[derive(Debug, Clone)]
@@ -3376,13 +3468,13 @@ pub struct AssociatedInvokeExpr {
 /// Source-oriented selector specification. Unlike the runtime selector model,
 /// this keeps component ranges so diagnostics and editor features can point at
 /// the base, slots, labels, and gap independently.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SelectorSpecSyntax {
     Exact(ExactSelectorSyntax),
     Pattern(SelectorPatternSyntax),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ExactSelectorSyntax {
     pub base: String,
     pub kind: SelectorKind,
@@ -3393,7 +3485,7 @@ pub struct ExactSelectorSyntax {
     pub range: SourceRange,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SelectorPatternSyntax {
     pub base: String,
     pub kind: SelectorKindPattern,
@@ -3406,7 +3498,7 @@ pub struct SelectorPatternSyntax {
     pub range: SourceRange,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SelectorSlotSyntax {
     pub slot: SelectorSlot,
     pub range: SourceRange,

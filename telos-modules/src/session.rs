@@ -739,8 +739,8 @@ fn compute_connected_components(
                 adjacency.entry(root_id.clone()).or_default().insert(module.clone());
             }
         }
-        for export in iface.exports.values() {
-            if let crate::interface::UnlinkedExportTarget::CanonicalDeclaration { module: target, .. } = &export.target {
+        for route in iface.routes.values() {
+            if let crate::interface::UnlinkedModuleRouteTarget::CanonicalBinding { module: target, .. } = &route.target {
                 if interfaces.contains_key(target) {
                     adjacency.entry(module.clone()).or_default().insert(target.clone());
                     adjacency.entry(target.clone()).or_default().insert(module.clone());

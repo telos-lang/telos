@@ -1269,14 +1269,20 @@ pub(crate) fn semantic_signature_for_module_function(ctx: &mut CheckingContext<'
         type_parameters: HashMap::new(),
     };
     let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::module(module));
-    signature_for_callable_syntax(
+    let signature = signature_for_callable_syntax(
         ctx,
         callable,
         &holder,
         &declaration_resolver,
         &formation_site,
-        CallableSyntaxRef::Method(&function.method),
-    )
+        CallableSyntaxRef::from(&function.behavior),
+    )?;
+    if signature.static_call_contract == crate::signature::StaticCallContract::DeclaredConst
+        && signature.implementation == telos_common::modifier::ImplementationKind::Native
+    {
+        super::declaration::validate_const_native(ctx, &signature.callable, function.range());
+    }
+    Some(signature)
 }
 
 pub(crate) fn semantic_signature_for_conformance_syntax(

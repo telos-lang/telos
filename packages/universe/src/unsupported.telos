@@ -1,0 +1,34 @@
+//!
+//!
+
+///
+export intrinsic unsupported() -> Never
+
+///
+export data Unsupported {
+  ///
+  Member(
+    receiver: TypeDescriptor,
+    selector: Selector,
+  )
+
+  ///
+  Operands(
+    operator: Selector,
+    left: TypeDescriptor,
+    right: TypeDescriptor,
+  )
+}
+
+impl Error for Unsupported {
+  ///
+  message -> String {
+    match self {
+      Unsupported::Member(r, s) =>
+        "\(r) does not support \(s)"
+
+      Unsupported::Operands(o, l, r) =>
+        "unsupported operands for \(o): \(l) and \(r)"
+    }
+  }
+}

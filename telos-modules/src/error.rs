@@ -181,6 +181,21 @@ pub enum InterfaceError {
     #[error("Duplicate export: '{name}' is exported more than once")]
     DuplicateExport { name: String, range: SourceRange },
 
+    #[error("Duplicate export: route '{selector}' is exported more than once")]
+    DuplicateExportRoute { selector: String, range: SourceRange },
+
+    #[error("Missing export selector: selector '{selector}' is not declared in this module for '{name}'")]
+    MissingExportSelector { name: String, selector: String, range: SourceRange },
+
+    #[error("Empty export pattern: pattern '{pattern}' for '{name}' matched no declarations in this module")]
+    EmptyExportPattern { name: String, pattern: String, range: SourceRange },
+
+    #[error("Invalid export selector: '{name}' is not a valid selector")]
+    InvalidExportSelector { name: String, range: SourceRange },
+
+    #[error("cannot alias subscript selectors")]
+    ExportAliasOnSubscript { range: SourceRange },
+
     #[error("Invalid expose target: expose operand must be an immediate child (.child), got '{0}'")]
     InvalidExposeTarget(String, SourceRange),
 

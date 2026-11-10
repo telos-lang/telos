@@ -6,6 +6,7 @@
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe, RuntimeTypeRef};
 use telos_ast::ast::{InterpolationSiteId, MemberBody};
 use telos_common::range::SourceRange;
+use telos_common::selector::Selector;
 use telos_modules::{DeclarationId, ModuleId, SourceId};
 use telos_semantic::associated::AssociatedMemberId;
 use telos_semantic::checker::associated::{
@@ -744,6 +745,10 @@ pub enum DetachedMethodSource {
     TraitDefault {
         trait_declaration: DeclarationId,
         source_member_index: usize,
+    },
+    ModuleFunction {
+        module: ModuleId,
+        selector: Selector,
     },
 }
 
@@ -1644,6 +1649,24 @@ pub(crate) fn project_module_lowering_with_source(
     }
     if let Some(program) = source_program {
         for statement in &program.statements {
+            if let telos_ast::ast::Statement::Function(function) = statement {
+                if let Some(callable) = telos_semantic::module_functions::callable_id_for_function(module.clone(), function) {
+                    if let Some(table) = snapshot.module_function_tables.get(module) {
+                        if table.by_selector(&callable.selector).is_some_and(|decl| decl.callable() == Some(&callable)) {
+                            detached_methods.insert(
+                                callable.clone(),
+                                DetachedMethodSpec {
+                                    callable: callable.clone(),
+                                    source: DetachedMethodSource::ModuleFunction {
+                                        module: module.clone(),
+                                        selector: callable.selector.clone(),
+                                    },
+                                },
+                            );
+                        }
+                    }
+                }
+            }
             let telos_ast::ast::Statement::Trait(trait_def) = statement else { continue };
             let trait_declaration = DeclarationId::new(module.clone(), trait_def.name.clone().into());
             let Some(surface) = snapshot.trait_surfaces.get(&trait_declaration) else {

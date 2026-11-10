@@ -3,7 +3,7 @@
 //! [`Object`] is the root superclass of reference-identity allocations in Telos (object stratum).
 //! Universal reflection, conversion, and classification operations are inherited from [`Any`].
 
-from universe.typing.types import Any
+from universe.any import Any
 
 /// Root class for reference-identity allocated objects in Telos (object stratum).
 native primitive class Object is Any {

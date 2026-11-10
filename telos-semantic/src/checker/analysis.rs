@@ -645,6 +645,8 @@ pub enum SemanticDependency {
     LinkedName(ModuleId, String),
     PublicExport(ModuleId, String),
     ModuleStaticBindings(ModuleId),
+    ModuleBehaviorCatalog(ModuleId),
+    ModuleBehaviorRoute(ModuleId, telos_common::selector::Selector),
 }
 
 /// Status of callable-body analysis.

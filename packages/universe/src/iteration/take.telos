@@ -73,3 +73,5 @@ impl<I> Iter for TakeWhileIter<I>
 {
   type Item = <I as Iter>::Item
 }
+
+export TakeIter, TakeWhileIter

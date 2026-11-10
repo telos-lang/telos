@@ -338,17 +338,42 @@ impl TypeReferenceTargetCollector<'_> {
                     self.annotation(body, &alias_bound);
                 }
             }
-            Statement::Function(function) => {
-                let method = &function.method;
-                let function_bound = self.generic_parameters(bound, &method.generic_parameters);
-                for parameter in &method.params {
-                    self.parameter_annotation(parameter, &function_bound);
+            Statement::Function(function) => match &function.behavior {
+                BehaviorMember::Method(method) => {
+                    let function_bound = self.generic_parameters(bound, &method.generic_parameters);
+                    for parameter in &method.params {
+                        self.parameter_annotation(parameter, &function_bound);
+                    }
+                    if let Some(annotation) = &method.return_annotation {
+                        self.annotation(annotation, &function_bound);
+                    }
+                    self.where_clause(method.where_clause.as_ref(), &function_bound);
                 }
-                if let Some(annotation) = &method.return_annotation {
-                    self.annotation(annotation, &function_bound);
+                BehaviorMember::Getter(getter) => {
+                    if let Some(annotation) = &getter.return_annotation {
+                        self.annotation(annotation, bound);
+                    }
                 }
-                self.where_clause(method.where_clause.as_ref(), &function_bound);
-            }
+                BehaviorMember::Setter(setter) => {
+                    self.parameter_annotation(&setter.param, bound);
+                    if let Some(annotation) = &setter.return_annotation {
+                        self.annotation(annotation, bound);
+                    }
+                }
+                BehaviorMember::Index(index) => {
+                    let index_bound = self.generic_parameters(bound, &index.generic_parameters);
+                    for parameter in &index.params {
+                        self.parameter_annotation(parameter, &index_bound);
+                    }
+                    if let telos_ast::ast::IndexAccessor::Set { value } = &index.accessor {
+                        self.parameter_annotation(value, &index_bound);
+                    }
+                    if let Some(annotation) = &index.return_annotation {
+                        self.annotation(annotation, &index_bound);
+                    }
+                    self.where_clause(index.where_clause.as_ref(), &index_bound);
+                }
+            },
             Statement::Let(binding) => {
                 if let Some(annotation) = &binding.annotation {
                     self.annotation(annotation, bound);
@@ -2201,33 +2226,110 @@ impl SourceScopeBuilder<'_> {
     /// The local scope and parameter bindings remain source-local module facts; this does not
     /// manufacture a `CallableId` or a resolved function declaration target.
     fn visit_function_syntax(&mut self, parent: SourceScopeId, function: &FunctionDef) {
-        let method = &function.method;
-        for parameter in &method.params {
-            if let Some(annotation) = parameter.type_annotation() {
-                self.visit_annotation_projection_targets(annotation);
-            } else if let Some(lane) = parameter.rest_lane_annotation() {
-                self.visit_annotation_projection_targets(&lane.operand);
-            }
-        }
-        if let Some(annotation) = &method.return_annotation {
-            self.visit_annotation_projection_targets(annotation);
-        }
+        match &function.behavior {
+            BehaviorMember::Method(method) => {
+                for parameter in &method.params {
+                    if let Some(annotation) = parameter.type_annotation() {
+                        self.visit_annotation_projection_targets(annotation);
+                    } else if let Some(lane) = parameter.rest_lane_annotation() {
+                        self.visit_annotation_projection_targets(&lane.operand);
+                    }
+                }
+                if let Some(annotation) = &method.return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
 
-        let scope = self.new_scope(parent, method.range);
-        for parameter in &method.params {
-            self.declare_with_annotation(
-                scope,
-                parameter.name.clone(),
-                SourceBindingKind::MethodParameter,
-                parameter.name_range.unwrap_or(parameter.range),
-                false,
-                parameter.annotation.is_some(),
-            );
-        }
-        if let Some(statements) = method.body.statements() {
-            self.visit_statements(scope, statements, false);
-        } else if let telos_ast::ast::MemberBody::Expression(expression) = &method.body {
-            self.visit_expr(scope, expression);
+                let scope = self.new_scope(parent, method.range);
+                for parameter in &method.params {
+                    self.declare_with_annotation(
+                        scope,
+                        parameter.name.clone(),
+                        SourceBindingKind::MethodParameter,
+                        parameter.name_range.unwrap_or(parameter.range),
+                        false,
+                        parameter.annotation.is_some(),
+                    );
+                }
+                if let Some(statements) = method.body.statements() {
+                    self.visit_statements(scope, statements, false);
+                } else if let telos_ast::ast::MemberBody::Expression(expression) = &method.body {
+                    self.visit_expr(scope, expression);
+                }
+            }
+            BehaviorMember::Getter(getter) => {
+                if let Some(annotation) = &getter.return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+                let scope = self.new_scope(parent, getter.range);
+                if let Some(statements) = getter.body.statements() {
+                    self.visit_statements(scope, statements, false);
+                } else if let telos_ast::ast::MemberBody::Expression(expression) = &getter.body {
+                    self.visit_expr(scope, expression);
+                }
+            }
+            BehaviorMember::Setter(setter) => {
+                if let Some(annotation) = setter.param.type_annotation() {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+                if let Some(annotation) = &setter.return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+                let scope = self.new_scope(parent, setter.range);
+                self.declare_with_annotation(
+                    scope,
+                    setter.param.name.clone(),
+                    SourceBindingKind::SetterParameter,
+                    setter.param.name_range.unwrap_or(setter.param.range),
+                    false,
+                    setter.param.annotation.is_some(),
+                );
+                if let Some(statements) = setter.body.statements() {
+                    self.visit_statements(scope, statements, false);
+                } else if let telos_ast::ast::MemberBody::Expression(expression) = &setter.body {
+                    self.visit_expr(scope, expression);
+                }
+            }
+            BehaviorMember::Index(index) => {
+                for parameter in &index.params {
+                    if let Some(annotation) = parameter.type_annotation() {
+                        self.visit_annotation_projection_targets(annotation);
+                    }
+                }
+                if let telos_ast::ast::IndexAccessor::Set { value } = &index.accessor {
+                    if let Some(annotation) = value.type_annotation() {
+                        self.visit_annotation_projection_targets(annotation);
+                    }
+                }
+                if let Some(annotation) = &index.return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+                let scope = self.new_scope(parent, index.range);
+                for parameter in &index.params {
+                    self.declare_with_annotation(
+                        scope,
+                        parameter.name.clone(),
+                        SourceBindingKind::IndexParameter,
+                        parameter.name_range.unwrap_or(parameter.range),
+                        false,
+                        parameter.annotation.is_some(),
+                    );
+                }
+                if let telos_ast::ast::IndexAccessor::Set { value } = &index.accessor {
+                    self.declare_with_annotation(
+                        scope,
+                        value.name.clone(),
+                        SourceBindingKind::IndexParameter,
+                        value.name_range.unwrap_or(value.range),
+                        false,
+                        value.annotation.is_some(),
+                    );
+                }
+                if let Some(statements) = index.body.statements() {
+                    self.visit_statements(scope, statements, false);
+                } else if let telos_ast::ast::MemberBody::Expression(expression) = &index.body {
+                    self.visit_expr(scope, expression);
+                }
+            }
         }
     }
 

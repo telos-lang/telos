@@ -114,13 +114,13 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
     let iteration = modules.get(&iteration_path).expect("iteration package source exists");
     assert_eq!(iteration.interface.kind, ModuleKind::Package);
     assert_eq!(
-        iteration.interface.exports.len(),
+        iteration.interface.routes.len(),
         ITERATION_DECLARATIONS.len(),
         "iteration package exports exactly the public protocol and adapter set"
     );
     for name in ITERATION_DECLARATIONS {
         assert!(iteration.interface.declarations.contains_key(name), "iteration declaration `{name}` is missing");
-        assert!(iteration.interface.exports.contains_key(name), "iteration declaration `{name}` is not exported");
+        assert!(iteration.interface.getter_route(name).is_some(), "iteration declaration `{name}` is not exported");
 
         let owners = modules
             .iter()
@@ -145,7 +145,7 @@ fn universe_canonical_sources_match_catalog_and_have_valid_unlinked_interfaces()
             "collection declaration `collections.{module_name}.{declaration}` is missing"
         );
         assert!(
-            module.interface.exports.contains_key(declaration),
+            module.interface.getter_route(declaration).is_some(),
             "collection declaration `collections.{module_name}.{declaration}` is not exported"
         );
     }
@@ -272,7 +272,7 @@ fn validate_canonical_relationships(modules: &BTreeMap<ModulePath, CanonicalModu
                 ImportSurface::ReExport(reexport) => reexport.items.iter().map(|item| item.local_or_remote_name.as_str()).collect::<Vec<_>>(),
             };
             for name in imported_names {
-                if !target.interface.exports.contains_key(name) {
+                if target.interface.getter_route(name).is_none() {
                     errors.push(format!(
                         "{}: import from universe.{target_path} selects `{name}`, which is not exported",
                         module.source_path.display()

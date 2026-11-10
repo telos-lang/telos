@@ -189,6 +189,14 @@ pub(crate) fn semantic_dependency_query_key(dependency: &crate::checker::analysi
         crate::checker::analysis::SemanticDependency::ModuleStaticBindingCatalog(module) => QueryKey::ModuleStaticBindingCatalog(module.clone()),
         crate::checker::analysis::SemanticDependency::ModuleStaticBindings(module) => QueryKey::ModuleStaticBindings(module.clone()),
         crate::checker::analysis::SemanticDependency::StaticConstant(id) => QueryKey::StaticConstant(id.clone()),
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module) => QueryKey::LinkedInterface(module.clone()),
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, selector) => QueryKey::CallableSignature(
+            crate::identity::CallableId::new(
+                crate::identity::module_behavior_declaration(module.clone()),
+                selector.clone(),
+                crate::identity::DispatchSide::Instance,
+            ),
+        ),
     }
 }
 
@@ -2533,6 +2541,27 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                 QueryOutcome::Blocked(BlockReason::SuppressedDependency)
             }
         }
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(module) => {
+            return ensure_formal_semantic_dependency_current(
+                db,
+                &crate::checker::analysis::SemanticDependency::LinkedInterface(module.clone()),
+                inputs,
+                store,
+            );
+        }
+        crate::checker::analysis::SemanticDependency::ModuleBehaviorRoute(module, selector) => {
+            let callable = crate::identity::CallableId::new(
+                crate::identity::module_behavior_declaration(module.clone()),
+                selector.clone(),
+                crate::identity::DispatchSide::Instance,
+            );
+            return ensure_formal_semantic_dependency_current(
+                db,
+                &crate::checker::analysis::SemanticDependency::CallableSignature(callable),
+                inputs,
+                store,
+            );
+        }
     };
 
     // Guarded-rule ConformanceDispatch remains a borrowed semantic view; source
@@ -3181,17 +3210,19 @@ pub fn query_callable_signature_with_inputs(
         return query_failure(db, key, format!("source unit does not own callable {callable:?}"));
     }
 
-    let Some(declaration_info) = declarations.get(callable.declaration_owner()).cloned() else {
-        return query_failure(db, key, format!("missing declaration metadata for {:?}", callable.owner));
-    };
-    match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info)), store) {
-        QueryOutcome::Ready(_) => {}
-        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
-        QueryOutcome::Blocked(reason) => {
-            return QueryOutcome::Blocked(reason);
+    if !callable.is_module_function() {
+        let Some(declaration_info) = declarations.get(callable.declaration_owner()).cloned() else {
+            return query_failure(db, key, format!("missing declaration metadata for {:?}", callable.owner));
+        };
+        match query_declaration_shell(db, Arc::new(TypeDeclarationShell::Nominal(declaration_info)), store) {
+            QueryOutcome::Ready(_) => {}
+            QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+            QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+            QueryOutcome::Blocked(reason) => {
+                return QueryOutcome::Blocked(reason);
+            }
+            QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
         }
-        QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
 
     let linked_key = QueryKey::LinkedInterface(callable.module().clone());
@@ -3222,23 +3253,45 @@ pub fn query_callable_signature_with_inputs(
     // ARTF003 S6: reuse is decided from syntax-derived direct input before
     // the signature provider runs; resolution influences are edges.
     let input_fingerprint = {
-        let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
-            class_def.members.iter().find(|member| {
-                crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member)
-                    .is_some_and(|candidate| candidate == callable)
+        let source_function = if callable.is_module_function() {
+            unit.program.statements.iter().find_map(|stmt| {
+                if let telos_ast::ast::Statement::Function(f) = stmt {
+                    if crate::module_functions::callable_id_for_function(unit.id.clone(), f).as_ref() == Some(&callable) {
+                        return Some(f);
+                    }
+                }
+                None
             })
-        });
-        crate::db::fingerprint::signature_projection_input_fingerprint(
-            crate::db::fingerprint::signature_direct_input_fingerprint(
+        } else {
+            None
+        };
+        if let Some(function) = source_function {
+            crate::db::fingerprint::function_signature_direct_input_fingerprint(
                 "CallableSignature",
-                source_member,
+                Some(function),
                 uses_effective_definition,
                 db.ready_product_fingerprint(&linked_key),
                 db.ready_product_fingerprint(&QueryKey::ResolvedImports(callable.module().clone())),
-            ),
-            record_key_projections,
-            store,
-        )
+            )
+        } else {
+            let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
+                class_def.members.iter().find(|member| {
+                    crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member)
+                        .is_some_and(|candidate| candidate == callable)
+                })
+            });
+            crate::db::fingerprint::signature_projection_input_fingerprint(
+                crate::db::fingerprint::signature_direct_input_fingerprint(
+                    "CallableSignature",
+                    source_member,
+                    uses_effective_definition,
+                    db.ready_product_fingerprint(&linked_key),
+                    db.ready_product_fingerprint(&QueryKey::ResolvedImports(callable.module().clone())),
+                ),
+                record_key_projections,
+                store,
+            )
+        }
     };
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_callable_signature()) {
@@ -3253,6 +3306,29 @@ pub fn query_callable_signature_with_inputs(
 
     let (signature, mut captured_dependencies, signature_diagnostics) = if let Some(definition) = effective_definition {
         (Arc::new(definition.signature.clone()), BTreeSet::new(), Arc::from([]))
+    } else if callable.is_module_function() {
+        let function = unit.program.statements.iter().find_map(|stmt| {
+            if let telos_ast::ast::Statement::Function(f) = stmt {
+                if crate::module_functions::callable_id_for_function(unit.id.clone(), f).as_ref() == Some(&callable) {
+                    return Some(f);
+                }
+            }
+            None
+        });
+        let Some(function) = function else {
+            return query_failure(db, key, format!("source module does not declare module function {callable:?}"));
+        };
+        db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
+        let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
+        if let Some(table) = trait_surfaces {
+            context.attach_trait_surface_table(table);
+        }
+        let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_module_function(&mut context, function) else {
+            return query_failure(db, key, format!("source function cannot publish callable signature {callable:?}"));
+        };
+        let dependencies = context.semantic_dependencies_snapshot();
+        let diagnostics = Arc::<[SemanticDiagnostic]>::from(context.diagnostics.into_boxed_slice());
+        (Arc::new(signature), dependencies, diagnostics)
     } else if let Some(class_def) = class_definition_for(&unit, callable.declaration_owner()) {
         if let Some(member) = class_def.members.iter().find(|member| {
             crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).is_some_and(|candidate| candidate == callable)
@@ -3294,7 +3370,11 @@ pub fn query_callable_signature_with_inputs(
         }
     }
 
-    let mut dependency_keys = BTreeSet::from([QueryKey::DeclarationShell(callable.declaration_owner().clone())]);
+    let mut dependency_keys = if callable.is_module_function() {
+        BTreeSet::new()
+    } else {
+        BTreeSet::from([QueryKey::DeclarationShell(callable.declaration_owner().clone())])
+    };
     if generated_declaration_signature(db, &callable).is_some() {
         dependency_keys.insert(QueryKey::DeclarationSurface(callable.declaration_owner().clone()));
     }
@@ -3845,6 +3925,9 @@ pub(crate) fn declaration_signature_id_for_body(
     unit: &ParsedModuleUnit,
     constructor_initializations: Option<&crate::signature::ConstructorInitializationTable>,
 ) -> Option<CallableId> {
+    if callable.is_module_function() {
+        return Some(callable.clone());
+    }
     // Initializer bodies have a distinct hidden instance identity. Their
     // declaration contract (including callable-local generics) belongs to the
     // paired public class-side factory recorded by the construction product.
@@ -3935,12 +4018,14 @@ fn ensure_callable_signature_with_inputs(
             return QueryOutcome::Ready(signature.clone());
         }
     }
-    match ensure_declaration_shell(db, callable.declaration_owner(), formal_inputs.declarations, store) {
-        QueryOutcome::Ready(_) => {}
-        QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
-        QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
-        QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
-        QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+    if !callable.is_module_function() {
+        match ensure_declaration_shell(db, callable.declaration_owner(), formal_inputs.declarations, store) {
+            QueryOutcome::Ready(_) => {}
+            QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
+            QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
+            QueryOutcome::Blocked(reason) => return QueryOutcome::Blocked(reason),
+            QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
+        }
     }
     match ensure_linked_interface(db, callable.module(), formal_inputs.linked) {
         QueryOutcome::Ready(_) => {}

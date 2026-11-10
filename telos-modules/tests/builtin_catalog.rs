@@ -92,9 +92,9 @@ fn bcat_05_load_interface_selector_exports_selector() {
     let id = make_universe_id(&["diagnostic", "unsupported"]);
     let iface = provider.load_interface(&id).expect("load unsupported interface");
     assert!(
-        iface.exports.contains_key("unsupported"),
+        iface.getter_route("unsupported").is_some(),
         "unsupported missing from exports of universe.diagnostic.unsupported: {:?}",
-        iface.exports.keys().collect::<Vec<_>>()
+        iface.routes.keys().collect::<Vec<_>>()
     );
 }
 
@@ -107,7 +107,7 @@ fn bcat_06_load_interface_root_exports_universe_bindings() {
 
     for binding in telos_native_meta::UNIVERSE_BINDINGS.iter().filter(|b| b.exported) {
         assert!(
-            iface.exports.contains_key(binding.name),
+            iface.getter_route(binding.name).is_some(),
             "native binding {:?} missing from universe root exports",
             binding.name
         );
@@ -137,7 +137,7 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
         ("Ordering", make_universe_id(&["ordering"])),
     ];
     root.imports.clear();
-    root.exports.retain(|name, _| aliases.iter().any(|(alias, _)| name == alias));
+    root.routes.retain(|sel, _| aliases.iter().any(|(alias, _)| sel.name() == Some(*alias)));
 
     let mut interfaces = BTreeMap::from([(root_id.clone(), root)]);
     for (name, owner) in &aliases {
@@ -151,16 +151,16 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
 
     let root = &interfaces[&root_id];
     for (name, owner) in &aliases {
-        assert!(root.exports.contains_key(*name), "root convenience alias {name} must remain exported");
+        assert!(root.getter_route(*name).is_some(), "root convenience alias {name} must remain exported");
         assert!(
             !root.declarations.contains_key(*name),
             "root convenience alias {name} must not fabricate universe::<root>::{name}"
         );
         assert!(
             matches!(
-                root.exports[*name].target,
-                telos_modules::UnlinkedExportTarget::CanonicalDeclaration { ref module, name: ref target_name }
-                    if module == owner && target_name == *name
+                root.getter_route(*name).unwrap().target,
+                telos_modules::UnlinkedModuleRouteTarget::CanonicalBinding { ref module, name: ref target_name, .. }
+                    if module == owner && target_name.as_ref() == *name
             ),
             "root {name} export must target its canonical source declaration rather than a local root binding"
         );
@@ -171,7 +171,7 @@ fn bcat_08_root_alias_does_not_create_synthetic_declaration() {
         .expect("root aliases and source owners should link");
     for (name, owner) in aliases {
         assert_eq!(
-            linked.modules[&root_id].interface.exports[name].symbol(),
+            linked.modules[&root_id].interface.getter_route(name).and_then(|r| r.symbol()),
             Some(&SymbolId {
                 module: owner,
                 name: name.into(),
@@ -191,7 +191,7 @@ fn bcat_09_non_root_source_declarations_are_not_implicitly_exported() {
 
     assert!(iface.declarations.contains_key("MapIterator"), "source declaration must remain discoverable");
     assert!(
-        !iface.exports.contains_key("MapIterator"),
+        iface.getter_route("MapIterator").is_none(),
         "universe.collection.map::MapIterator is not public without an ordinary source export"
     );
 }

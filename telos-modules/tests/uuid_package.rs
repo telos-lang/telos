@@ -39,7 +39,7 @@ fn uuid_package_and_conformance_sources_parse_and_export() {
                         "UUIDv7",
                         "UUIDv7ParseError",
                     ] {
-                        assert!(interface.exports.contains_key(name), "missing UUID export {name}");
+                        assert!(interface.getter_route(name).is_some(), "missing UUID export {name}");
                     }
                 }
             }
@@ -52,11 +52,11 @@ fn uuid_package_and_conformance_sources_parse_and_export() {
     let parsed = parse(&fs::read_to_string(sha1).unwrap(), 0);
     assert!(parsed.errors.is_empty(), "SHA-1 module: {:?}", parsed.errors);
     let sha1_interface = InterfaceBuilder::build(ModuleId::universe(ModulePath::root()), ModuleKind::Module, &parsed.program).expect("SHA-1 interface builds");
-    assert!(sha1_interface.exports.contains_key("SHA1"));
+    assert!(sha1_interface.getter_route("SHA1").is_some());
 
     let bytes = root.join("../universe/src/collections/bytes.telos");
     let parsed = parse(&fs::read_to_string(bytes).unwrap(), 0);
     assert!(parsed.errors.is_empty(), "Bytes module: {:?}", parsed.errors);
     let bytes_interface = InterfaceBuilder::build(ModuleId::universe(ModulePath::root()), ModuleKind::Module, &parsed.program).expect("Bytes interface builds");
-    assert!(bytes_interface.exports.contains_key("Bytes"));
+    assert!(bytes_interface.getter_route("Bytes").is_some());
 }

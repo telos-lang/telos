@@ -1079,6 +1079,10 @@ pub(crate) fn hash_denotation(denotation: &Option<SemanticDenotation>, digest: &
             7u8.hash(hasher);
             application.hash(hasher);
         }
+        Some(SemanticDenotation::ModuleDescriptor(module)) => {
+            8u8.hash(hasher);
+            module.hash(hasher);
+        }
     }
 }
 
@@ -4797,7 +4801,9 @@ fn hash_semantic_dependency(dependency: &crate::checker::analysis::SemanticDepen
         | D::ResolvedImport(_)
         | D::LinkedName(..)
         | D::PublicExport(..)
-        | D::ModuleStaticBindings(_) => dependency.hash(hasher),
+        | D::ModuleStaticBindings(_)
+        | D::ModuleBehaviorCatalog(_)
+        | D::ModuleBehaviorRoute(..) => dependency.hash(hasher),
     }
 }
 
@@ -5382,6 +5388,29 @@ pub fn signature_direct_input_fingerprint(
         Some(member) => {
             1u8.hash(&mut hasher);
             telos_ast::hash_member_signature_structure(member, &mut hasher);
+        }
+        None => 0u8.hash(&mut hasher),
+    }
+    uses_effective_definition.hash(&mut hasher);
+    linked_interface.hash(&mut hasher);
+    resolved_imports.hash(&mut hasher);
+    finish_input(hasher)
+}
+
+pub fn function_signature_direct_input_fingerprint(
+    family: &str,
+    function: Option<&telos_ast::ast::FunctionDef>,
+    uses_effective_definition: bool,
+    linked_interface: Option<ProductFingerprint>,
+    resolved_imports: Option<ProductFingerprint>,
+) -> InputFingerprint {
+    let mut hasher = StableHasher::new();
+    "SignatureDirectInput/v1".hash(&mut hasher);
+    family.hash(&mut hasher);
+    match function {
+        Some(function) => {
+            1u8.hash(&mut hasher);
+            telos_ast::hash_behavior_signature_structure(function.behavior(), &mut hasher);
         }
         None => 0u8.hash(&mut hasher),
     }

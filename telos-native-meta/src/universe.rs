@@ -421,7 +421,7 @@ impl UniverseKey {
     /// support class. The path is semantic identity, not a leaf-name lookup.
     pub const fn source_path(&self) -> &'static [&'static str] {
         match self {
-            Self::Any => &["typing", "types"],
+            Self::Any => &["any"],
             Self::Object => &["object"],
             Self::Value => &["value"],
             Self::Data => &["data"],
@@ -465,7 +465,8 @@ impl UniverseKey {
             Self::Module => &["module"],
             Self::Package => &["package"],
             Self::Project => &["project"],
-            Self::System | Self::Fiber => &["concurrency", "fiber"],
+            Self::System => &["system"],
+            Self::Fiber => &["concurrency", "fiber"],
             Self::SystemClock => &["time", "clock"],
             Self::SystemWallClock => &["time", "timestamp"],
             Self::TimeZone => &["time", "timezone"],

@@ -502,6 +502,10 @@ pub struct VM {
 }
 
 impl VM {
+    /// Returns the compiled detached method object for a callable, if present.
+    pub fn detached_method(&self, callable: &CallableId) -> Option<ObjRef> {
+        self.detached_method_objects.get(callable).copied()
+    }
     /// Unwraps an existential carrier value to its underlying semantic value.
     pub fn unwrap_existential(&self, mut value: Value) -> Value {
         while let Some(carrier_ref) = value.as_existential() {

@@ -1,4 +1,4 @@
-native class System {
+native class System is Object {
 
   /// Prints the string representation of an object to the standard output.
   ///
@@ -94,3 +94,5 @@ native class System {
     ()
   }
 }
+
+export System

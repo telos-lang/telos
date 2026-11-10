@@ -1,5 +1,8 @@
 //! Type-level classifier forms and the top and bottom types.
 
+from universe.any import Any
+from universe.option import Option
+
 /// The type of types whose kind is `K`.
 ///
 /// The `K: Kind` classifier lands with T5 (classifier elaboration).
@@ -18,6 +21,19 @@ intrinsic type SubtypeOf<B: Type>
 /// Types testable against `B`.
 intrinsic type TestOf<B: Type>
 
+/// Concrete representations that provide complete membership evidence bounded by `B`.
+/// Membership operations use the canonical type-test kernel.
+trait Narrow<B> {
+  narrow(_ value: Any) -> Option<B> = Option<B>::None
+  admits(_ value: Any) -> Bool = self.narrow(value).isSome
+}
 
+impl<B> Narrow<B> for TestOf<B> {}
+
+/// The metatype of `C`.
+intrinsic type Meta<C: Type>
+
+/// The bottom type.
+intrinsic type Never
 
 export TypeForm, AnyForm, Type, SubtypeOf, TestOf, Narrow, Meta, Any, Never

@@ -88,7 +88,7 @@ fn multiple_package_authorities_resolve_imports_without_source() {
         let interface = InterfaceBuilder::build(importer.clone(), ModuleKind::Package, &parsed.program).unwrap();
         let target = resolver.resolve_import(&importer, interface.imports[0].path()).unwrap();
         assert_eq!(&target.id, expected);
-        assert!(resolver.load_interface(expected).unwrap().exports.contains_key("Model"));
+        assert!(resolver.load_interface(expected).unwrap().getter_route("Model").is_some());
         assert!(
             matches!(resolver.load_parsed(expected), Err(ModuleLoadError::Resolution(ModuleResolutionError::Source(SourceError::CapabilityUnavailable { module }))) if module == *expected)
         );
@@ -197,8 +197,8 @@ fn artifact_project_receipts_survive_root_updates_and_source_edits() {
         external
             .interface(&ModuleId::resolved(dep_id, ModulePath::root()))
             .unwrap()
-            .exports
-            .contains_key("Model")
+            .getter_route("Model")
+            .is_some()
     );
 }
 

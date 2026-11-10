@@ -197,6 +197,7 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::module_world::MODULE_WORLD_SCHEMA_V4
                         || schema_version == crate::module_world_v5::MODULE_WORLD_SCHEMA_V5
                         || schema_version == crate::module_world_v6::MODULE_WORLD_SCHEMA_V6
+                        || schema_version == crate::module_world_v7::MODULE_WORLD_SCHEMA_V7
                 }
                 SectionKind::SemanticWorld => {
                     schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V8

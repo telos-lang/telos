@@ -87,6 +87,14 @@ pub enum GenericBinderContext {
     TypeLambda,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BehaviorDeclarationContext {
+    ClassOrImpl {
+        allow_index_declaration: bool,
+    },
+    ModuleFunction,
+}
+
 /// Result of parsing a Telos source string with error recovery.
 ///
 /// Carries the [`Program`] built from every statement that parsed successfully,
@@ -827,6 +835,23 @@ impl<'source> Parser<'source> {
         }
     }
 
+    /// Returns whether a named selector pattern's final `=` or `...` is
+    /// followed by a physical line break that the lexer suppressed as an
+    /// expression continuation.
+    fn has_suppressed_selector_item_line_break(&self) -> bool {
+        let previous = self.pos.checked_sub(1).and_then(|index| self.tokens.get(index));
+        if !previous.is_some_and(|token| matches!(token.token, Token::Equal | Token::DotDotDot)) {
+            return false;
+        }
+        let Some(start) = self.prev_end.checked_sub(self.offset) else {
+            return false;
+        };
+        let Some(end) = self.cur_start().checked_sub(self.offset) else {
+            return false;
+        };
+        self.source.get(start..end).is_some_and(|gap| gap.contains('\n') || gap.contains('\r'))
+    }
+
     // ── Program / statements ─────────────────────────────────────────────────
 
     /// Parses a whole program in three distinct structural phases:
@@ -1098,6 +1123,7 @@ impl<'source> Parser<'source> {
                     self.advance();
                 }
                 Token::Eof => break,
+                _ if self.has_suppressed_selector_item_line_break() => {}
                 _ => return Err(self.error_here(strs(&["newline", "\";\""]))),
             }
         }
@@ -1225,6 +1251,7 @@ impl<'source> Parser<'source> {
                 let name_start = self.cur_start();
                 let name = self.expect_identifier(&["imported item name"])?;
                 let name_range = (name_start..self.prev_end).into();
+                let selector = self.parse_named_selector_spec(name.clone(), name_range)?;
                 let alias = if self.eat(&Token::As) {
                     let alias_start = self.cur_start();
                     let alias_name = self.expect_identifier(&["import alias"])?;
@@ -1240,6 +1267,7 @@ impl<'source> Parser<'source> {
                 items.push(ImportItem {
                     name,
                     name_range,
+                    selector,
                     alias,
                     range: item_range,
                 });
@@ -1257,6 +1285,7 @@ impl<'source> Parser<'source> {
                 let name_start = self.cur_start();
                 let name = self.expect_identifier(&["imported item name"])?;
                 let name_range = (name_start..self.prev_end).into();
+                let selector = self.parse_named_selector_spec(name.clone(), name_range)?;
                 let alias = if self.eat(&Token::As) {
                     let alias_start = self.cur_start();
                     let alias_name = self.expect_identifier(&["import alias"])?;
@@ -1272,6 +1301,7 @@ impl<'source> Parser<'source> {
                 items.push(ImportItem {
                     name,
                     name_range,
+                    selector,
                     alias,
                     range: item_range,
                 });
@@ -1313,6 +1343,7 @@ impl<'source> Parser<'source> {
                 let name_start = self.cur_start();
                 let local_or_remote_name = self.expect_identifier(&["exported item name"])?;
                 let name_range = (name_start..self.prev_end).into();
+                let selector = self.parse_named_selector_spec(local_or_remote_name.clone(), name_range)?;
                 let alias = if self.eat(&Token::As) {
                     let alias_start = self.cur_start();
                     let alias_name = self.expect_identifier(&["export alias"])?;
@@ -1328,6 +1359,7 @@ impl<'source> Parser<'source> {
                 items.push(ExportItem {
                     local_or_remote_name,
                     name_range,
+                    selector,
                     alias,
                     range: item_range,
                 });
@@ -1345,6 +1377,7 @@ impl<'source> Parser<'source> {
                 let name_start = self.cur_start();
                 let local_or_remote_name = self.expect_identifier(&["exported item name"])?;
                 let name_range = (name_start..self.prev_end).into();
+                let selector = self.parse_named_selector_spec(local_or_remote_name.clone(), name_range)?;
                 let alias = if self.eat(&Token::As) {
                     let alias_start = self.cur_start();
                     let alias_name = self.expect_identifier(&["export alias"])?;
@@ -1360,6 +1393,7 @@ impl<'source> Parser<'source> {
                 items.push(ExportItem {
                     local_or_remote_name,
                     name_range,
+                    selector,
                     alias,
                     range: item_range,
                 });
@@ -1464,12 +1498,20 @@ impl<'source> Parser<'source> {
         } else {
             ParsedModifiers::default()
         };
-        if matches!(self.peek(), Token::Fn) {
+        if matches!(self.peek(), Token::Fn)
+            || (modifiers.implementation != ImplementationKind::Telos
+                && matches!(self.peek(), Token::Identifier(_))
+                && matches!(self.peek_next(), Token::LParen | Token::Arrow))
+        {
             let function = self.parse_module_function(header_attrs, modifiers)?;
             out.push(function);
             // Module functions follow other compound declarations and require
-            // the same explicit newline boundary at module scope.
-            self.expect(&Token::Newline, &["newline"])?;
+            // the same explicit newline boundary at module scope, unless at EOF.
+            if matches!(self.peek(), Token::Newline) {
+                self.advance();
+            } else if !matches!(self.peek(), Token::Eof) {
+                return Err(self.error_here(strs(&["newline"])));
+            }
             return Ok(());
         }
         if !header_attrs.is_empty()
@@ -1562,28 +1604,34 @@ impl<'source> Parser<'source> {
                 return Err(self.error_here(strs(&["\"class\"", "\"data\"", "\"trait\"", "\"impl\"", "\"type\""])));
             };
             out.push(stmt);
-            // A compound statement requires a NEWLINE terminator, not EOF.
-            self.expect(&Token::Newline, &["newline"])?;
+            // A compound statement requires a NEWLINE terminator, unless at EOF.
+            if matches!(self.peek(), Token::Newline) {
+                self.advance();
+            } else if !matches!(self.peek(), Token::Eof) {
+                return Err(self.error_here(strs(&["newline"])));
+            }
             Ok(())
         } else {
-            loop {
+            let last_statement_is_export = loop {
                 let stmt = self.parse_small_statement()?;
+                let is_export = matches!(stmt, Statement::Export(_));
                 out.push(stmt);
                 if matches!(self.peek(), Token::Semicolon) {
                     self.advance();
                     if matches!(self.peek(), Token::Newline | Token::Eof) {
-                        break; // trailing ';'
+                        break is_export; // trailing ';'
                     }
                 } else {
-                    break;
+                    break is_export;
                 }
-            }
+            };
             match self.peek() {
                 Token::Newline => {
                     self.advance();
                     Ok(())
                 }
                 Token::Eof => Ok(()),
+                _ if last_statement_is_export && self.has_suppressed_selector_item_line_break() => Ok(()),
                 _ => Err(self.error_here(strs(&["\";\"", "newline"]))),
             }
         }
@@ -1613,17 +1661,31 @@ impl<'source> Parser<'source> {
         if !matches!(self.peek(), Token::Export) {
             return Ok(None);
         }
-        let mut offset = 0;
-        while matches!(self.peek_at(offset), Token::Export) {
+        let mut export_count = 0;
+        while matches!(self.peek_at(export_count), Token::Export) {
+            export_count += 1;
+        }
+        let mut offset = export_count;
+        while Self::is_declaration_modifier_token(self.peek_at(offset)) {
+            if matches!(self.peek_at(offset), Token::Const) {
+                let mut lookahead = offset + 1;
+                while Self::is_declaration_modifier_token(self.peek_at(lookahead)) {
+                    lookahead += 1;
+                }
+                if !matches!(self.peek_at(lookahead), Token::Fn) {
+                    break;
+                }
+            }
             offset += 1;
         }
         let target = self.peek_at(offset);
         let is_target = matches!(target, Token::Fn | Token::Class | Token::Data | Token::Trait | Token::Let | Token::Const)
-            || (matches!(target, Token::TypeKw) && !matches!(self.peek_at(offset + 1), Token::Data));
+            || (matches!(target, Token::TypeKw) && !matches!(self.peek_at(offset + 1), Token::Data))
+            || (offset > export_count && matches!(target, Token::Identifier(_)) && matches!(self.peek_at(offset + 1), Token::LParen | Token::Arrow));
         if !is_target {
             return Ok(None);
         }
-        if offset > 1 {
+        if export_count > 1 {
             let duplicate = &self.tokens[self.pos + 1];
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message("export.duplicate_modifier: duplicate `export` modifier".to_string()),
@@ -1729,16 +1791,7 @@ impl<'source> Parser<'source> {
         }
     }
 
-    fn parse_module_function(&mut self, attributes: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
-        let declaration_start = modifiers
-            .export_range
-            .or(modifiers.visibility_range)
-            .or(modifiers.const_range)
-            .or(modifiers.implementation_range)
-            .or(modifiers.primitive_range)
-            .map(|range| range.start)
-            .unwrap_or_else(|| self.cur_start());
-
+    fn validate_module_function_modifiers(&self, modifiers: &ParsedModifiers) -> ParserResult<()> {
         if let Some(range) = modifiers.visibility_range {
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message(
@@ -1764,50 +1817,66 @@ impl<'source> Parser<'source> {
                 range: range.start..range.end,
             });
         }
+        if modifiers.is_final {
+            let range = modifiers.final_range.unwrap_or_else(|| (self.cur_start()..self.tokens[self.pos].end).into());
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message(
+                    "final.illegal_target: 'final' is only supported on class and trait methods".to_string(),
+                ),
+                range: range.start..range.end,
+            });
+        }
+        Ok(())
+    }
+
+    fn parse_module_function(&mut self, attributes: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
+        let declaration_start = modifiers
+            .export_range
+            .or(modifiers.visibility_range)
+            .or(modifiers.const_range)
+            .or(modifiers.implementation_range)
+            .or(modifiers.primitive_range)
+            .map(|range| range.start)
+            .unwrap_or_else(|| self.cur_start());
+
+        self.validate_module_function_modifiers(&modifiers)?;
 
         let fn_start = self.cur_start();
-        self.expect(&Token::Fn, &["\"fn\""])?;
-        let fn_range: SourceRange = (fn_start..self.prev_end).into();
-        let name_start = self.cur_start();
-        let name = self.parse_method_name()?;
-        let name_range: SourceRange = (name_start..self.prev_end).into();
-        let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::Callable)?;
-
-        let (params, selector_form) = if self.eat(&Token::LParen) {
-            let params = self.parse_selector_params(Token::RParen)?;
-            self.expect(&Token::RParen, &["\")\""])?;
-            (params, FunctionSelectorForm::Method)
+        let fn_range: SourceRange = if self.eat(&Token::Fn) {
+            (fn_start..self.prev_end).into()
         } else {
-            (Vec::new(), FunctionSelectorForm::Getter)
+            (declaration_start..declaration_start).into()
         };
-        self.require_typed_function_params(&params)?;
 
-        self.skip_newlines_if_followed_by(&Token::Arrow);
-        let return_annotation = if self.eat(&Token::Arrow) {
-            Some(self.parse_type_after_arrow()?)
-        } else {
-            None
-        };
-        if return_annotation.is_none() {
-            let message = match selector_form {
-                FunctionSelectorForm::Getter => "module function getters require an explicit `-> Type` result annotation",
-                FunctionSelectorForm::Method => "module functions require an explicit `-> Type` result annotation",
+        let mut member_modifiers = modifiers;
+        member_modifiers.visibility = Visibility::Public;
+        member_modifiers.visibility_range = None;
+        member_modifiers.is_final = false;
+        member_modifiers.final_range = None;
+        member_modifiers.is_primitive = false;
+        member_modifiers.primitive_range = None;
+
+        let behavior = self.parse_behavior_after_head(
+            BehaviorDeclarationContext::ModuleFunction,
+            attributes,
+            member_modifiers,
+            declaration_start,
+            crate::ast::MemberSideSyntax::Instance,
+            None,
+        )?;
+
+        if behavior.return_annotation().is_none() {
+            let message = match &behavior {
+                BehaviorMember::Getter(_) => "module function getters require an explicit `-> Type` result annotation",
+                _ => "module functions require an explicit `-> Type` result annotation",
             };
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message(message.to_string()),
-                range: name_range.start..name_range.end,
+                range: behavior.name_range().start..behavior.name_range().end,
             });
         }
-        self.skip_newlines_if_followed_by(&Token::Where);
-        let where_clause = if matches!(self.peek(), Token::Where) {
-            Some(self.parse_where_clause()?)
-        } else {
-            None
-        };
-        self.skip_newlines_if_followed_by(&Token::Equal);
-        self.skip_newlines_if_followed_by(&Token::LBrace);
-        let body = self.parse_member_body()?;
-        match (modifiers.implementation, &body) {
+
+        match (modifiers.implementation, behavior.body()) {
             (ImplementationKind::Telos, MemberBody::Declaration) => {
                 return Err(SyntaxError {
                     kind: SyntaxErrorKind::Message(
@@ -1827,43 +1896,8 @@ impl<'source> Parser<'source> {
             _ => {}
         }
 
-        if modifiers.is_final {
-            let range = modifiers.final_range.unwrap_or(fn_range);
-            return Err(SyntaxError {
-                kind: SyntaxErrorKind::Message(
-                    "final.illegal_target: 'final' is only supported on class and trait methods".to_string(),
-                ),
-                range: range.start..range.end,
-            });
-        }
-
-        let method = MethodDef {
-            name,
-            generic_parameters,
-            params,
-            visibility: Visibility::Public,
-            visibility_range: None,
-            implementation: modifiers.implementation,
-            implementation_range: modifiers.implementation_range,
-            is_const: modifiers.is_const,
-            const_range: modifiers.const_range,
-            is_primitive: false,
-            is_final: false,
-            final_range: None,
-            is_intrinsic: modifiers.is_intrinsic,
-            intrinsic_range: modifiers.intrinsic_range,
-            return_annotation,
-            where_clause,
-            body,
-            side: crate::ast::MemberSideSyntax::Instance,
-            class_side_range: None,
-            attributes,
-            range: (declaration_start..self.prev_end).into(),
-            name_range,
-        };
         Ok(Statement::Function(FunctionDef {
-            method,
-            selector_form,
+            behavior,
             fn_range,
             export_range: modifiers.export_range,
         }))
@@ -5788,6 +5822,7 @@ impl<'source> Parser<'source> {
                 });
             }
             members.push(self.parse_trait_member(std::mem::take(&mut pending_attrs))?);
+            self.eat(&Token::Semicolon);
             self.skip_newlines();
         }
         if !pending_attrs.is_empty() {
@@ -6452,11 +6487,11 @@ impl<'source> Parser<'source> {
     fn finish_member_declaration(&mut self, start: usize) -> ParserResult<SourceRange> {
         let range = (start..self.prev_end).into();
         match self.peek() {
-            Token::Newline => {
+            Token::Newline | Token::Semicolon => {
                 self.advance();
             }
             Token::RBrace | Token::Eof => {}
-            _ => return Err(self.error_here(strs(&["newline", "\"}\""]))),
+            _ => return Err(self.error_here(strs(&["newline", "\";\"", "\"}\""]))),
         }
         Ok(range)
     }
@@ -6819,20 +6854,50 @@ impl<'source> Parser<'source> {
                 });
             }
         }
+        self.parse_behavior_after_head(
+            BehaviorDeclarationContext::ClassOrImpl { allow_index_declaration },
+            pending_attrs,
+            modifiers,
+            start,
+            side,
+            class_side_range,
+        )
+    }
+
+    fn parse_behavior_after_head(
+        &mut self,
+        context: BehaviorDeclarationContext,
+        pending_attrs: Vec<Attribute>,
+        modifiers: ParsedModifiers,
+        start: usize,
+        side: crate::ast::MemberSideSyntax,
+        class_side_range: Option<SourceRange>,
+    ) -> ParserResult<BehaviorMember> {
         if matches!(self.peek(), Token::LBracket) {
+            let allow_index_declaration = match context {
+                BehaviorDeclarationContext::ClassOrImpl { allow_index_declaration } => allow_index_declaration,
+                BehaviorDeclarationContext::ModuleFunction => modifiers.implementation != ImplementationKind::Telos,
+            };
             let class_member = self.parse_index_member(start, allow_index_declaration, modifiers)?;
             if let ClassMember::Index(mut idx) = class_member {
                 idx.side = side;
                 idx.attributes = pending_attrs;
+                if context == BehaviorDeclarationContext::ModuleFunction {
+                    self.require_typed_function_params(&idx.params)?;
+                    if let IndexAccessor::Set { value } = &idx.accessor {
+                        self.require_typed_function_params(std::slice::from_ref(value))?;
+                    }
+                }
                 return Ok(BehaviorMember::Index(idx));
             } else {
                 unreachable!()
             }
         }
         let name_start = self.cur_start();
-        let name = if self.eat(&Token::SelfKw) {
+        let mut side = side;
+        let name = if context != BehaviorDeclarationContext::ModuleFunction && self.eat(&Token::SelfKw) {
             "call".to_string()
-        } else if matches!(self.peek(), Token::Identifier(name) if name == "Self") {
+        } else if context != BehaviorDeclarationContext::ModuleFunction && matches!(self.peek(), Token::Identifier(name) if name == "Self") {
             self.advance();
             side = crate::ast::MemberSideSyntax::Class;
             "call".to_string()
@@ -6874,6 +6939,9 @@ impl<'source> Parser<'source> {
                 annotation,
                 range: (start_value..self.prev_end).into(),
             };
+            if context == BehaviorDeclarationContext::ModuleFunction {
+                self.require_typed_function_params(std::slice::from_ref(&param))?;
+            }
             // A member signature may continue its return type on the next line.
             self.skip_newlines_if_followed_by(&Token::Arrow);
             let return_annotation = if self.eat(&Token::Arrow) {
@@ -6908,6 +6976,10 @@ impl<'source> Parser<'source> {
                 && modifiers.implementation != ImplementationKind::Native
                 && !modifiers.is_intrinsic
             {
+                let allow_index_declaration = match context {
+                    BehaviorDeclarationContext::ClassOrImpl { allow_index_declaration } => allow_index_declaration,
+                    BehaviorDeclarationContext::ModuleFunction => false,
+                };
                 return Err(SyntaxError {
                     kind: SyntaxErrorKind::Message(
                         if allow_index_declaration {
@@ -6948,7 +7020,11 @@ impl<'source> Parser<'source> {
         let params = if self.eat(&Token::LParen) {
             let list = self.parse_selector_params(Token::RParen)?;
             self.expect(&Token::RParen, &["\")\""])?;
-            self.require_typed_method_params(&list)?;
+            if context == BehaviorDeclarationContext::ModuleFunction {
+                self.require_typed_function_params(&list)?;
+            } else {
+                self.require_typed_method_params(&list)?;
+            }
             Some(list)
         } else {
             None
@@ -6960,7 +7036,7 @@ impl<'source> Parser<'source> {
         } else {
             None
         };
-        if return_annotation.is_none() {
+        if return_annotation.is_none() && context != BehaviorDeclarationContext::ModuleFunction {
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message(if params.is_some() {
                     "methods require an explicit `-> Type` result annotation".to_string()
@@ -7001,6 +7077,10 @@ impl<'source> Parser<'source> {
             && modifiers.implementation != ImplementationKind::Native
             && !modifiers.is_intrinsic
         {
+            let allow_index_declaration = match context {
+                BehaviorDeclarationContext::ClassOrImpl { allow_index_declaration } => allow_index_declaration,
+                BehaviorDeclarationContext::ModuleFunction => false,
+            };
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message(
                     if allow_index_declaration {
@@ -7280,11 +7360,11 @@ impl<'source> Parser<'source> {
         let default = if self.eat(&Token::Equal) { Some(self.parse_expr()?) } else { None };
         let range = (start..self.prev_end).into();
         match self.peek() {
-            Token::Newline => {
+            Token::Newline | Token::Semicolon => {
                 self.advance();
             }
             Token::RBrace | Token::Eof => {}
-            _ => return Err(self.error_here(strs(&["newline", "\"}\""]))),
+            _ => return Err(self.error_here(strs(&["newline", "\";\"", "\"}\""]))),
         }
         Ok(ClassMember::Field(FieldDef {
             name,
@@ -8271,6 +8351,9 @@ impl<'source> Parser<'source> {
         let mut labels = std::collections::HashMap::<String, SourceRange>::new();
         loop {
             self.skip_newlines();
+            if self.peek() == &end {
+                break;
+            }
             let start = self.cur_start();
             if labeled_rest || complete_rest {
                 let kind = if labeled_rest && matches!(self.peek(), Token::DoubleAsterisk) {
@@ -8550,7 +8633,7 @@ impl<'source> Parser<'source> {
                 self.expect(&Token::RBrace, &["\"}\""])?;
                 Ok(crate::ast::MemberBody::Block(stmts))
             }
-            Token::Newline | Token::RBrace | Token::Eof => Ok(crate::ast::MemberBody::Declaration),
+            Token::Newline | Token::RBrace | Token::Eof | Token::Semicolon => Ok(crate::ast::MemberBody::Declaration),
             _ => Err(self.error_here(strs(&["\"{\"", "newline or member terminator"]))),
         }
     }
@@ -9754,7 +9837,7 @@ impl<'source> Parser<'source> {
                         let name = self.parse_method_name()?;
                         let name_range = (name_start..self.prev_end).into();
                         if is_target {
-                            let selector = self.parse_callable_reference_selector(name, name_range)?;
+                            let selector = self.parse_named_selector_spec(name, name_range)?;
                             let range = (start..self.prev_end).into();
                             return Ok(Expr::CallableReference(Box::new(CallableReferenceExpr {
                                 ampersand_range,
@@ -9770,7 +9853,7 @@ impl<'source> Parser<'source> {
                     let name = self.parse_property_name()?;
                     let name_range = (name_start..self.prev_end).into();
                     if is_target {
-                        let selector = self.parse_callable_reference_selector(name.clone(), name_range)?;
+                        let selector = self.parse_named_selector_spec(name.clone(), name_range)?;
                         let member = CallableReferenceMemberSyntax::Named { name, name_range, selector };
                         let range = (start..self.prev_end).into();
                         return Ok(Expr::CallableReference(Box::new(CallableReferenceExpr {
@@ -9855,7 +9938,7 @@ impl<'source> Parser<'source> {
                         let name = self.parse_method_name()?;
                         let name_range = (name_start..self.prev_end).into();
                         if is_target {
-                            let selector = self.parse_callable_reference_selector(name, name_range)?;
+                            let selector = self.parse_named_selector_spec(name, name_range)?;
                             let range = (start..self.prev_end).into();
                             return Ok(Expr::CallableReference(Box::new(CallableReferenceExpr {
                                 ampersand_range,
@@ -9871,7 +9954,7 @@ impl<'source> Parser<'source> {
                     let name = self.parse_property_name()?;
                     let name_range = (name_start..self.prev_end).into();
                     if is_target {
-                        let selector = self.parse_callable_reference_selector(name.clone(), name_range)?;
+                        let selector = self.parse_named_selector_spec(name.clone(), name_range)?;
                         let member = CallableReferenceMemberSyntax::Named { name, name_range, selector };
                         let range = (start..self.prev_end).into();
                         return Ok(Expr::CallableReference(Box::new(CallableReferenceExpr {
@@ -10028,7 +10111,7 @@ impl<'source> Parser<'source> {
     /// Parses the optional selector signature/pattern after a named reference
     /// base. The selector text remains a [`SelectorSpecSyntax`] node and is
     /// never lowered as an invocation argument pack.
-    fn parse_callable_reference_selector(&mut self, base: String, base_range: SourceRange) -> ParserResult<SelectorSpecSyntax> {
+    fn parse_named_selector_spec(&mut self, base: String, base_range: SourceRange) -> ParserResult<SelectorSpecSyntax> {
         let base_start = base_range.start;
         let selector = if self.eat(&Token::LParen) {
             let (prefix, suffix, gap_range, end) = self.parse_selector_spec_slots(Token::RParen)?;

@@ -41,3 +41,5 @@ impl<I, S> Iter for FlatMapIter<I, S>
 {
   type Item = <S as Iterate>::Item
 }
+
+export FlatMapIter

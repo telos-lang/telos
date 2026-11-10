@@ -2,6 +2,13 @@
 
 from universe.pack import PositionalPack
 
+/// A kind classifies type-level entities.
+intrinsic data Kind {
+  Type
+  Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
+  Row(_ field: Type)
+  Bound(_ level: Int)
+}
 
 /// One arrow parameter: how arguments are collected and the classifier of each element.
 intrinsic data Parameter(_ mode: BinderMode, _ element: Type)

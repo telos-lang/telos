@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 215
 expression: "parse(\"let x = 1 + 2\")"
 ---
 Program {
@@ -56,6 +57,7 @@ Program {
                         },
                     ),
                 ),
+                export_range: None,
                 range: CopyRange {
                     start: 0,
                     end: 13,

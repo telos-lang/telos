@@ -120,6 +120,10 @@ pub(crate) fn reconstruct_semantic_denotation(
             };
             SemanticDenotation::BehavioralFamily(allocations.boxed(family).map_err(ArtifactError::Allocation)?)
         }
+        SemanticDenotationV1::ModuleDescriptor { module } => {
+            let imported = crate::artifact::import::import_stable_module_with_allocation_budget(module, allocations)?;
+            SemanticDenotation::ModuleDescriptor(imported)
+        }
     })
 }
 

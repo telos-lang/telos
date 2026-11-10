@@ -34,7 +34,7 @@ pub fn classify_source_file_name(name: &str) -> SourceFileName<'_> {
     if name == PACKAGE_ROOT_FILE {
         return SourceFileName::PackageRoot;
     }
-    if name == "package.telos" || name == ".package.telos" {
+    if name == ".package.telos" {
         return SourceFileName::ForbiddenPackageRoot(name);
     }
     if name == MAIN_SOURCE_FILE {

@@ -37,3 +37,5 @@ impl<I, J> Iter for StrictZipIter<I, J>
 {
   type Item = (<I as Iter>::Item, <J as Iter>::Item)
 }
+
+export StrictZipIter

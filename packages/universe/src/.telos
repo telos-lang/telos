@@ -4,6 +4,7 @@
 //! collections, iteration, concurrency, I/O, text processing, math, and system
 //! capabilities.
 
+expose .any
 expose .object
 expose .value
 expose .data
@@ -28,6 +29,7 @@ expose .selector
 expose .project
 expose .module
 expose .package
+expose .system
 expose .message
 expose .attribute
 expose .result
@@ -37,7 +39,7 @@ expose .functional
 expose .time
 expose .concurrency
 expose .diagnostic
-expose .features
+expose .feature
 expose .collection
 expose .iteration
 expose .tuple
@@ -56,7 +58,7 @@ expose .random
 expose .crypto
 expose .process
 expose .net
-expose .typing
+expose .type;
 
 export Attribute from .attribute
 export (Boundary, Dynamic) from .boundary
@@ -128,7 +130,7 @@ export (
   Ellipsis,
   ellipsis
 ) from .ellipsis
-export OffBehavior from .features
+export OffBehavior from .feature
 export Float from .float
 export (
   State,
@@ -424,6 +426,6 @@ export (
   Meta,
   Any,
   Never
-) from .typing
+) from .type;
 export Unit from .unit
 export Value from .value

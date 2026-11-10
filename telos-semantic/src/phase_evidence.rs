@@ -980,9 +980,10 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                     loop_depths.pop();
                 }
                 Statement::Function(function) => {
-                    if let Some(body) = function.method.body.statements() {
-                        scan_statements(body, function_depth + 1, loop_depths, traps);
-                    } else if let MemberBody::Expression(expression) = &function.method.body {
+                    let body = function.behavior.body();
+                    if let Some(statements) = body.statements() {
+                        scan_statements(statements, function_depth + 1, loop_depths, traps);
+                    } else if let MemberBody::Expression(expression) = body {
                         scan_expr(expression, function_depth + 1, loop_depths, traps);
                     }
                 }
@@ -1379,7 +1380,7 @@ fn add_lowering_runtime_requirements(
                 }
             }
             Statement::Function(function) => {
-                collect_body(&function.method.body, &mut roots, &mut ignored_complete);
+                collect_body(function.behavior.body(), &mut roots, &mut ignored_complete);
                 // P3.2 owns the canonical module-function callable and runtime
                 // body dependency products. Keep source evidence incomplete
                 // until those products exist.
@@ -1429,7 +1430,7 @@ fn add_lowering_runtime_requirements(
 fn statement_attributes(statement: &Statement) -> Vec<&Attribute> {
     let mut attributes = Vec::new();
     match statement {
-        Statement::Function(function) => attributes.extend(function.method.attributes.iter()),
+        Statement::Function(function) => attributes.extend(function.behavior.attributes().iter()),
         Statement::Class(class) => {
             attributes.extend(class.attributes.iter());
             for associated_type_data in &class.associated_type_data {
@@ -2065,19 +2066,52 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                             }
                         }
                     }
-                    Statement::Function(function) => {
-                        for parameter in &function.method.params {
-                            if let Some(annotation) = parameter.type_annotation() {
+                    Statement::Function(function) => match &function.behavior {
+                        telos_ast::ast::BehaviorMember::Method(method) => {
+                            for parameter in &method.params {
+                                if let Some(annotation) = parameter.type_annotation() {
+                                    collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                                }
+                            }
+                            if let Some(annotation) = &method.return_annotation {
+                                collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                            }
+                            if let Some(where_clause) = &method.where_clause {
+                                collect_where_clause_roots(where_clause, &mut decl_type_roots);
+                            }
+                        }
+                        telos_ast::ast::BehaviorMember::Getter(getter) => {
+                            if let Some(annotation) = &getter.return_annotation {
                                 collect_type_annotation_roots(annotation, &mut decl_type_roots);
                             }
                         }
-                        if let Some(annotation) = &function.method.return_annotation {
-                            collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                        telos_ast::ast::BehaviorMember::Setter(setter) => {
+                            if let Some(annotation) = setter.param.type_annotation() {
+                                collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                            }
+                            if let Some(annotation) = &setter.return_annotation {
+                                collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                            }
                         }
-                        if let Some(where_clause) = &function.method.where_clause {
-                            collect_where_clause_roots(where_clause, &mut decl_type_roots);
+                        telos_ast::ast::BehaviorMember::Index(idx) => {
+                            for parameter in &idx.params {
+                                if let Some(annotation) = parameter.type_annotation() {
+                                    collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                                }
+                            }
+                            if let telos_ast::ast::IndexAccessor::Set { value } = &idx.accessor {
+                                if let Some(annotation) = value.type_annotation() {
+                                    collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                                }
+                            }
+                            if let Some(annotation) = &idx.return_annotation {
+                                collect_type_annotation_roots(annotation, &mut decl_type_roots);
+                            }
+                            if let Some(where_clause) = &idx.where_clause {
+                                collect_where_clause_roots(where_clause, &mut decl_type_roots);
+                            }
                         }
-                    }
+                    },
                     Statement::Data(data_def) => {
                         if let Some(wc) = &data_def.where_clause {
                             collect_where_clause_roots(wc, &mut decl_type_roots);

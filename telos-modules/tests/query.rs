@@ -1,5 +1,6 @@
 use telos_common::range::SourceRange;
-use telos_modules::interface::{LinkedExport, LinkedExportTarget, LinkedModuleInterface, UnlinkedModuleInterface};
+use telos_common::selector::Selector;
+use telos_modules::interface::{LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, UnlinkedModuleInterface};
 use telos_modules::metadata::ModuleMetadata;
 use telos_modules::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleQueryFacade, ProjectUniverse, SourceId, SourceLocation};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,8 +26,8 @@ fn facade_exposes_canonical_roots_children_exports_and_provenance() {
             id: root.clone(),
             kind: ModuleKind::Package,
             declarations: Default::default(),
-            exports: Default::default(),
-            function_exports: Default::default(),
+            routes: Default::default(),
+            route_patterns: Vec::new(),
             imports: Vec::new(),
             exposed_children: BTreeSet::from([component("math")]).into(),
             metadata: ModuleMetadata::default(),
@@ -34,20 +35,22 @@ fn facade_exposes_canonical_roots_children_exports_and_provenance() {
     );
 
     let mut linked = BTreeMap::new();
+    let answer_sel = Selector::getter("answer").unwrap();
     linked.insert(
         child.clone(),
         LinkedModuleInterface {
             module: child.clone(),
             kind: ModuleKind::Module,
-            exports: BTreeMap::from([(
-                "answer".into(),
-                LinkedExport {
-                    public_name: "answer".into(),
-                    target: LinkedExportTarget::Module(child.clone()),
+            routes: [(
+                answer_sel.clone(),
+                LinkedModuleRoute {
+                    public_selector: answer_sel,
+                    target: LinkedModuleRouteTarget::Module(child.clone()),
                     range: SourceRange { start: 0, end: 6 },
                 },
-            )])
-            .into(),
+            )]
+            .into_iter()
+            .collect(),
             metadata: ModuleMetadata::default(),
         },
     );
@@ -69,7 +72,7 @@ fn facade_exposes_canonical_roots_children_exports_and_provenance() {
     let roots = facade.import_roots(&root);
     assert!(roots.contains_key(&component("universe")));
     assert_eq!(facade.import_children(&root, &ModulePath::root()), vec![child.clone()]);
-    assert!(facade.public_exports(&child).unwrap().contains_key("answer"));
+    assert!(facade.public_routes(&child).unwrap().get(&Selector::getter("answer").unwrap()).is_some());
     assert_eq!(facade.resolved_import_target(&root, "universe.math"), Some(&child));
     assert_eq!(facade.reverse_importers(&child), vec![root.clone()]);
     assert_eq!(
@@ -91,8 +94,8 @@ fn facade_rejects_unexposed_package_children() {
             id: root.clone(),
             kind: ModuleKind::Package,
             declarations: Default::default(),
-            exports: Default::default(),
-            function_exports: Default::default(),
+            routes: Default::default(),
+            route_patterns: Vec::new(),
             imports: Vec::new(),
             exposed_children: Default::default(),
             metadata: ModuleMetadata::default(),
@@ -103,7 +106,7 @@ fn facade_rejects_unexposed_package_children() {
         LinkedModuleInterface {
             module: child,
             kind: ModuleKind::Module,
-            exports: Default::default(),
+            routes: Default::default(),
             metadata: ModuleMetadata::default(),
         },
     )]);
@@ -131,8 +134,8 @@ fn facade_with_topology_and_reverse_imports_accelerates_lookups() {
             id: root.clone(),
             kind: ModuleKind::Package,
             declarations: Default::default(),
-            exports: Default::default(),
-            function_exports: Default::default(),
+            routes: Default::default(),
+            route_patterns: Vec::new(),
             imports: Vec::new(),
             exposed_children: BTreeSet::from([component("math")]).into(),
             metadata: ModuleMetadata::default(),
@@ -143,7 +146,7 @@ fn facade_with_topology_and_reverse_imports_accelerates_lookups() {
         LinkedModuleInterface {
             module: child.clone(),
             kind: ModuleKind::Module,
-            exports: Default::default(),
+            routes: Default::default(),
             metadata: ModuleMetadata::default(),
         },
     )]);
@@ -199,8 +202,8 @@ fn unindexed_facade_records_fallback_scans_while_indexed_records_zero() {
             id: root.clone(),
             kind: ModuleKind::Package,
             declarations: Default::default(),
-            exports: Default::default(),
-            function_exports: Default::default(),
+            routes: Default::default(),
+            route_patterns: Vec::new(),
             imports: Vec::new(),
             exposed_children: BTreeSet::from([component("math")]).into(),
             metadata: ModuleMetadata::default(),
@@ -211,7 +214,7 @@ fn unindexed_facade_records_fallback_scans_while_indexed_records_zero() {
         LinkedModuleInterface {
             module: child.clone(),
             kind: ModuleKind::Module,
-            exports: Default::default(),
+            routes: Default::default(),
             metadata: ModuleMetadata::default(),
         },
     )]);
@@ -291,8 +294,8 @@ fn synthetic_large_scale_topology_query_work_count() {
             id: root.clone(),
             kind: ModuleKind::Package,
             declarations: Default::default(),
-            exports: Default::default(),
-            function_exports: Default::default(),
+            routes: Default::default(),
+            route_patterns: Vec::new(),
             imports: Vec::new(),
             exposed_children: root_exposed.into(),
             metadata: ModuleMetadata::default(),
@@ -314,8 +317,8 @@ fn synthetic_large_scale_topology_query_work_count() {
                 id: p_id.clone(),
                 kind: ModuleKind::Package,
                 declarations: Default::default(),
-                exports: Default::default(),
-                function_exports: Default::default(),
+                routes: Default::default(),
+                route_patterns: Vec::new(),
                 imports: Vec::new(),
                 exposed_children: p_exposed.into(),
                 metadata: ModuleMetadata::default(),
@@ -337,8 +340,8 @@ fn synthetic_large_scale_topology_query_work_count() {
                     id: sp_id.clone(),
                     kind: ModuleKind::Package,
                     declarations: Default::default(),
-                    exports: Default::default(),
-                    function_exports: Default::default(),
+                    routes: Default::default(),
+                    route_patterns: Vec::new(),
                     imports: Vec::new(),
                     exposed_children: sp_exposed.into(),
                     metadata: ModuleMetadata::default(),
@@ -356,8 +359,8 @@ fn synthetic_large_scale_topology_query_work_count() {
                         id: m_id.clone(),
                         kind: ModuleKind::Module,
                         declarations: Default::default(),
-                        exports: Default::default(),
-                        function_exports: Default::default(),
+                        routes: Default::default(),
+                        route_patterns: Vec::new(),
                         imports: Vec::new(),
                         exposed_children: Default::default(),
                         metadata: ModuleMetadata::default(),

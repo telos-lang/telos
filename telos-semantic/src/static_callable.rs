@@ -283,6 +283,9 @@ pub fn index_callable_bodies(statements: &[Statement]) -> BTreeMap<(usize, usize
                     }
                 }
             }
+            Statement::Function(function) => {
+                behavior(&mut index, function.behavior());
+            }
             _ => {}
         }
     }

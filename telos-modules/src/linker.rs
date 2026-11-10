@@ -7,10 +7,14 @@ use crate::graph::{
     RuntimeRequirementProvenance, RuntimeRequirementTarget, RuntimeRequirementTiming, SemanticEdge, SemanticEdgeKind, SemanticNodeId,
 };
 use crate::identity::{ImportBindingLocalId, ModuleId, ModulePath, SourceImportBindingId};
-use crate::interface::{ImportSurface, LinkedExport, LinkedModuleInterface, UnlinkedExportTarget, UnlinkedModuleInterface};
+use crate::interface::{
+    ImportSurface, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, ModuleBindingAccess, ModuleBindingSemantics,
+    UnlinkedModuleInterface, UnlinkedModuleRouteTarget,
+};
 use crate::project::ProjectUniverse;
-use telos_ast::ast::{ImportPath, StaticSymbolRef};
+use telos_ast::ast::{ImportPath, NormalizedSelectorSpec, StaticSymbolRef};
 use telos_common::range::SourceRange;
+use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorPattern, rebase_selector};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use thiserror::Error;
@@ -216,13 +220,32 @@ pub struct RuntimeAvailabilityWitness {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum SymbolicImportTarget {
     Module(ModuleId),
-    Binding(SymbolId),
+    Binding {
+        symbol: SymbolId,
+        semantics: ModuleBindingSemantics,
+        access: ModuleBindingAccess,
+    },
+    Function {
+        provider: ModuleId,
+        selector: Selector,
+    },
+}
+
+impl SymbolicImportTarget {
+    /// Returns the binding symbol if this target is a binding.
+    pub fn symbol(&self) -> Option<&SymbolId> {
+        match self {
+            Self::Binding { symbol, .. } => Some(symbol),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SymbolicImportBinding {
     pub id: SourceImportBindingId,
     pub local_name: Box<str>,
+    pub local_selector: Selector,
     pub target: SymbolicImportTarget,
     /// Authored provider, which may differ from the canonical declaration owner.
     pub provider: ModuleId,
@@ -233,12 +256,31 @@ pub struct SymbolicImportBinding {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct SymbolicImportTable {
     pub bindings: BTreeMap<SourceImportBindingId, SymbolicImportBinding>,
-    pub by_local_name: BTreeMap<Box<str>, SourceImportBindingId>,
+    pub by_local_name: BTreeMap<Box<str>, BTreeMap<Selector, SourceImportBindingId>>,
 }
 
 impl SymbolicImportTable {
+    /// Exact Getter capability for a local name (backwards-compatible value query).
     pub fn get(&self, name: &str) -> Option<&SymbolicImportBinding> {
-        self.by_local_name.get(name).and_then(|id| self.bindings.get(id))
+        let getter = Selector::getter(name).ok()?;
+        self.capability(name, &getter)
+    }
+
+    /// Looks up a capability by local name and exact selector.
+    pub fn capability(&self, name: &str, selector: &Selector) -> Option<&SymbolicImportBinding> {
+        self.by_local_name
+            .get(name)
+            .and_then(|map| map.get(selector))
+            .and_then(|id| self.bindings.get(id))
+    }
+
+    /// Yields all capabilities registered under a local name.
+    pub fn capabilities<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a SymbolicImportBinding> {
+        self.by_local_name
+            .get(name)
+            .into_iter()
+            .flat_map(|map| map.values())
+            .filter_map(|id| self.bindings.get(id))
     }
 }
 
@@ -280,15 +322,21 @@ impl SemanticLinkedProgram {
             let mut bindings = ModuleBindingLayout {
                 local_globals: symbolic.local_globals.clone().into(),
                 imports: BTreeMap::new().into(),
+                import_writes: BTreeMap::new().into(),
             };
             let mut linked_reads = Vec::new();
 
             for import in symbolic.imports.bindings.values() {
                 let target_module = symbolic_import_target_module(&import.target);
-                let read = symbolic_import_read(&import.target);
-                let slot = ImportBindingId(linked_reads.len() as u32);
-                linked_reads.push(read);
-                bindings.imports.insert(import.local_name.clone(), slot);
+                if let Some(read) = symbolic_import_read(&import.target) {
+                    let slot = ImportBindingId(linked_reads.len() as u32);
+                    linked_reads.push(read);
+                    if matches!(import.target, SymbolicImportTarget::Binding { access: ModuleBindingAccess::Set, .. }) {
+                        bindings.import_writes.insert(import.local_name.clone(), slot);
+                    } else {
+                        bindings.imports.insert(import.local_name.clone(), slot);
+                    }
+                }
 
                 graphs.runtime.add(RuntimeDependencyEdge {
                     importer: module.clone(),
@@ -325,14 +373,16 @@ impl SemanticLinkedProgram {
 fn symbolic_import_target_module(target: &SymbolicImportTarget) -> ModuleId {
     match target {
         SymbolicImportTarget::Module(module) => module.clone(),
-        SymbolicImportTarget::Binding(symbol) => symbol.module.clone(),
+        SymbolicImportTarget::Binding { symbol, .. } => symbol.module.clone(),
+        SymbolicImportTarget::Function { provider, .. } => provider.clone(),
     }
 }
 
-fn symbolic_import_read(target: &SymbolicImportTarget) -> LinkedReadSpec {
+fn symbolic_import_read(target: &SymbolicImportTarget) -> Option<LinkedReadSpec> {
     match target {
-        SymbolicImportTarget::Module(module) => LinkedReadSpec::Module(module.clone()),
-        SymbolicImportTarget::Binding(symbol) => LinkedReadSpec::Binding(symbol.clone()),
+        SymbolicImportTarget::Module(module) => Some(LinkedReadSpec::Module(module.clone())),
+        SymbolicImportTarget::Binding { symbol, .. } => Some(LinkedReadSpec::Binding(symbol.clone())),
+        SymbolicImportTarget::Function { .. } => None,
     }
 }
 
@@ -492,7 +542,7 @@ impl ExecutableLinkedProgram {
                     .entry((module_id.clone(), read.clone()))
                     .or_insert(ImportBindingId(slot));
             }
-            for slot in module.bindings.imports.values() {
+            for slot in module.bindings.imports.values().chain(module.bindings.import_writes.values()) {
                 if slot.0 as usize >= module.linked_reads.len() {
                     return Err(LinkError::InvalidImportSlot {
                         module: module_id.clone(),
@@ -541,6 +591,8 @@ pub struct ModuleBindingLayout {
     pub local_globals: ModuleAuthorityMap<Box<str>, GlobalBindingId>,
     /// Immutable imported bindings.
     pub imports: ModuleAuthorityMap<Box<str>, ImportBindingId>,
+    /// Write-capable imported bindings.
+    pub import_writes: ModuleAuthorityMap<Box<str>, ImportBindingId>,
 }
 
 /// Index of a local global in a linked module layout.
@@ -585,15 +637,15 @@ pub enum LinkError {
     /// A path used by an import was not resolved before linking.
     #[error("unresolved import '{path}' from module {module}")]
     UnresolvedImport { module: ModuleId, path: String, range: SourceRange },
-    /// A selected name is absent from a target interface.
+    /// A selected route is absent from a target interface.
     ///
     /// `module` identifies the provider being queried; `importer` owns the
     /// source range and therefore owns the resulting diagnostic.
-    #[error("module {module} does not export '{name}'")]
-    MissingExport {
+    #[error("module {module} does not export route '{selector}'")]
+    MissingRoute {
         module: ModuleId,
         importer: ModuleId,
-        name: String,
+        selector: String,
         range: SourceRange,
     },
     /// A local name is not declared or imported.
@@ -629,9 +681,32 @@ pub enum LinkError {
         dependency: ModuleId,
         range: SourceRange,
     },
-    /// A re-export loop cannot produce a canonical symbol.
-    #[error("cyclic re-export involving module {module} and '{name}'")]
-    CyclicReExport { module: ModuleId, name: String },
+    /// A re-export loop cannot produce a canonical symbol or route.
+    #[error("cyclic re-export route involving module {module} and '{selector}'")]
+    CyclicRoute { module: ModuleId, selector: String },
+    /// A pattern import matched no public routes from the provider.
+    #[error("selector pattern '{pattern}' matched no exported routes from module {module}")]
+    ImportedSelectorEmpty {
+        module: ModuleId,
+        importer: ModuleId,
+        pattern: String,
+        range: SourceRange,
+    },
+    /// A static type lookup did not resolve to a type declaration.
+    #[error("static type route '{name}' in module {module} must resolve to a declaration, found {found}")]
+    StaticTypeRouteNotDeclaration {
+        module: ModuleId,
+        name: String,
+        found: &'static str,
+        range: SourceRange,
+    },
+    /// Duplicate route produced during pattern expansion.
+    #[error("duplicate route '{selector}' in module {module}")]
+    DuplicateRoute {
+        module: ModuleId,
+        selector: String,
+        range: SourceRange,
+    },
     /// Runtime graph validation failed.
     #[error(transparent)]
     RuntimeCycle(#[from] ModuleGraphError),
@@ -641,12 +716,15 @@ impl LinkError {
     pub fn module(&self) -> Option<&ModuleId> {
         match self {
             Self::UnresolvedImport { module, .. }
-            | Self::MissingExport { module, .. }
+            | Self::MissingRoute { module, .. }
             | Self::MissingBinding { module, .. }
             | Self::BindingCollision { module, .. }
             | Self::MissingModule { module }
             | Self::InvalidImportSlot { module, .. }
-            | Self::CyclicReExport { module, .. } => Some(module),
+            | Self::CyclicRoute { module, .. }
+            | Self::ImportedSelectorEmpty { module, .. }
+            | Self::StaticTypeRouteNotDeclaration { module, .. }
+            | Self::DuplicateRoute { module, .. } => Some(module),
             Self::UncoveredRuntimeRead { importer, .. }
             | Self::RuntimeReadTargetMismatch { importer, .. }
             | Self::RuntimeRequirementProvenanceMismatch { importer, .. } => Some(importer),
@@ -658,9 +736,12 @@ impl LinkError {
     pub fn range(&self) -> SourceRange {
         match self {
             Self::UnresolvedImport { range, .. }
-            | Self::MissingExport { range, .. }
+            | Self::MissingRoute { range, .. }
             | Self::MissingBinding { range, .. }
-            | Self::BindingCollision { range, .. } => *range,
+            | Self::BindingCollision { range, .. }
+            | Self::ImportedSelectorEmpty { range, .. }
+            | Self::StaticTypeRouteNotDeclaration { range, .. }
+            | Self::DuplicateRoute { range, .. } => *range,
             Self::DuplicateRuntimeDependencyRequirement { range, .. } => *range,
             _ => SourceRange::default(),
         }
@@ -848,54 +929,187 @@ impl ModuleLinker {
             let mut imports = SymbolicImportTable::default();
             for (site, import) in interface.import_sites() {
                 let provider = context.target(module, import.path(), import.range())?;
-                let items: Vec<(String, SourceRange, ReferenceKind)> = match import {
-                    ImportSurface::Module(decl) => vec![(
-                        decl.alias
+                let mut ordinal = 0u32;
+                match import {
+                    ImportSurface::Module(decl) => {
+                        let local = decl
+                            .alias
                             .as_ref()
                             .map(|alias| alias.name.clone())
                             .or_else(|| default_module_binding(&decl.path).map(str::to_owned))
-                            .unwrap_or_else(|| provider.path.to_string()),
-                        decl.range,
-                        ReferenceKind::WholeModuleImport,
-                    )],
-                    ImportSurface::Selective(decl) => decl
-                        .items
-                        .iter()
-                        .map(|item| {
-                            (
-                                item.alias.as_ref().map(|alias| alias.name.clone()).unwrap_or_else(|| item.name.clone()),
-                                item.range,
-                                ReferenceKind::SelectiveImport,
+                            .unwrap_or_else(|| provider.path.to_string());
+                        let local_box = local.into_boxed_str();
+                        let local_selector = Selector::getter(&*local_box).unwrap_or_else(|_| {
+                            Selector::new(
+                                telos_common::selector::SelectorBase::Named(local_box.to_string()),
+                                telos_common::selector::SelectorKind::Getter,
+                                vec![].into_boxed_slice(),
                             )
-                        })
-                        .collect(),
-                    ImportSurface::ReExport(decl) => decl
-                        .items
-                        .iter()
-                        .map(|item| (item.local_or_remote_name.clone(), item.range, ReferenceKind::ReExport))
-                        .collect(),
-                };
-                for (ordinal, (local, range, kind)) in items.into_iter().enumerate() {
-                    let target = match &context.import_targets[&(module.clone(), local.clone())] {
-                        LinkedReadSpec::Module(target) => SymbolicImportTarget::Module(target.clone()),
-                        LinkedReadSpec::Binding(target) => SymbolicImportTarget::Binding(target.clone()),
-                    };
-                    let id = SourceImportBindingId {
-                        site: site.clone(),
-                        local: ImportBindingLocalId(ordinal as u32),
-                    };
-                    imports.by_local_name.insert(local.clone().into_boxed_str(), id.clone());
-                    imports.bindings.insert(
-                        id.clone(),
-                        SymbolicImportBinding {
-                            id,
-                            local_name: local.into_boxed_str(),
-                            target,
-                            provider: provider.clone(),
-                            kind,
-                            range,
-                        },
-                    );
+                            .expect("valid selector")
+                        });
+                        let target = match context.import_routes.get(&(module.clone(), local_box.clone(), local_selector.clone())) {
+                            Some(LinkedModuleRouteTarget::Module(m)) => SymbolicImportTarget::Module(m.clone()),
+                            _ => SymbolicImportTarget::Module(provider.clone()),
+                        };
+                        let id = SourceImportBindingId {
+                            site: site.clone(),
+                            local: ImportBindingLocalId(ordinal),
+                        };
+                        ordinal += 1;
+                        imports.by_local_name.entry(local_box.clone()).or_default().insert(local_selector.clone(), id.clone());
+                        imports.bindings.insert(
+                            id.clone(),
+                            SymbolicImportBinding {
+                                id,
+                                local_name: local_box,
+                                local_selector,
+                                target,
+                                provider: provider.clone(),
+                                kind: ReferenceKind::WholeModuleImport,
+                                range: decl.range,
+                            },
+                        );
+                    }
+                    ImportSurface::Selective(decl) => {
+                        for item in &decl.items {
+                            let local_base = item.alias.as_ref().map(|alias| alias.name.clone()).unwrap_or_else(|| item.name.clone());
+                            let local_base_box = local_base.into_boxed_str();
+                            let normalized = match item.selector.normalize() {
+                                Ok(n) => n,
+                                Err(_) => continue,
+                            };
+                            let selectors = match normalized {
+                                NormalizedSelectorSpec::Exact(remote_selector) => {
+                                    let local_selector = if let Some(alias) = &item.alias {
+                                        rebase_selector(&remote_selector, &alias.name).unwrap_or(remote_selector)
+                                    } else {
+                                        remote_selector
+                                    };
+                                    vec![local_selector]
+                                }
+                                NormalizedSelectorSpec::Pattern(remote_pattern) => {
+                                    let matched = context.expand_provider_pattern(&provider, &remote_pattern, item.range, module).unwrap_or_default();
+                                    let mut local_sels = Vec::new();
+                                    for remote_sel in matched {
+                                        let local_sel = if let Some(alias) = &item.alias {
+                                            rebase_selector(&remote_sel, &alias.name).unwrap_or(remote_sel)
+                                        } else {
+                                            remote_sel
+                                        };
+                                        local_sels.push(local_sel);
+                                    }
+                                    local_sels
+                                }
+                            };
+                            for local_sel in selectors {
+                                let target = match context.import_routes.get(&(module.clone(), local_base_box.clone(), local_sel.clone())) {
+                                    Some(LinkedModuleRouteTarget::Binding { symbol, semantics, access }) => {
+                                        SymbolicImportTarget::Binding {
+                                            symbol: symbol.clone(),
+                                            semantics: *semantics,
+                                            access: *access,
+                                        }
+                                    }
+                                    Some(LinkedModuleRouteTarget::Function { module: fn_mod, selector: fn_sel }) => {
+                                        SymbolicImportTarget::Function {
+                                            provider: fn_mod.clone(),
+                                            selector: fn_sel.clone(),
+                                        }
+                                    }
+                                    Some(LinkedModuleRouteTarget::Module(m)) => SymbolicImportTarget::Module(m.clone()),
+                                    None => continue,
+                                };
+                                let id = SourceImportBindingId {
+                                    site: site.clone(),
+                                    local: ImportBindingLocalId(ordinal),
+                                };
+                                ordinal += 1;
+                                imports.by_local_name.entry(local_base_box.clone()).or_default().insert(local_sel.clone(), id.clone());
+                                imports.bindings.insert(
+                                    id.clone(),
+                                    SymbolicImportBinding {
+                                        id,
+                                        local_name: local_base_box.clone(),
+                                        local_selector: local_sel,
+                                        target,
+                                        provider: provider.clone(),
+                                        kind: ReferenceKind::SelectiveImport,
+                                        range: item.range,
+                                    },
+                                );
+                            }
+                        }
+                    }
+                    ImportSurface::ReExport(decl) => {
+                        for item in &decl.items {
+                            let local_base = item.local_or_remote_name.clone();
+                            let local_base_box = local_base.into_boxed_str();
+                            let normalized = match item.selector.normalize() {
+                                Ok(n) => n,
+                                Err(_) => continue,
+                            };
+                            let selectors = match normalized {
+                                NormalizedSelectorSpec::Exact(remote_selector) => {
+                                    let local_selector = if let Some(alias) = &item.alias {
+                                        rebase_selector(&remote_selector, &alias.name).unwrap_or(remote_selector)
+                                    } else {
+                                        remote_selector
+                                    };
+                                    vec![local_selector]
+                                }
+                                NormalizedSelectorSpec::Pattern(remote_pattern) => {
+                                    let matched = context.expand_provider_pattern(&provider, &remote_pattern, item.range, module).unwrap_or_default();
+                                    let mut local_sels = Vec::new();
+                                    for remote_sel in matched {
+                                        let local_sel = if let Some(alias) = &item.alias {
+                                            rebase_selector(&remote_sel, &alias.name).unwrap_or(remote_sel)
+                                        } else {
+                                            remote_sel
+                                        };
+                                        local_sels.push(local_sel);
+                                    }
+                                    local_sels
+                                }
+                            };
+                            for local_sel in selectors {
+                                let target = match context.import_routes.get(&(module.clone(), local_base_box.clone(), local_sel.clone())) {
+                                    Some(LinkedModuleRouteTarget::Binding { symbol, semantics, access }) => {
+                                        SymbolicImportTarget::Binding {
+                                            symbol: symbol.clone(),
+                                            semantics: *semantics,
+                                            access: *access,
+                                        }
+                                    }
+                                    Some(LinkedModuleRouteTarget::Function { module: fn_mod, selector: fn_sel }) => {
+                                        SymbolicImportTarget::Function {
+                                            provider: fn_mod.clone(),
+                                            selector: fn_sel.clone(),
+                                        }
+                                    }
+                                    Some(LinkedModuleRouteTarget::Module(m)) => SymbolicImportTarget::Module(m.clone()),
+                                    None => continue,
+                                };
+                                let id = SourceImportBindingId {
+                                    site: site.clone(),
+                                    local: ImportBindingLocalId(ordinal),
+                                };
+                                ordinal += 1;
+                                imports.by_local_name.entry(local_base_box.clone()).or_default().insert(local_sel.clone(), id.clone());
+                                imports.bindings.insert(
+                                    id.clone(),
+                                    SymbolicImportBinding {
+                                        id,
+                                        local_name: local_base_box.clone(),
+                                        local_selector: local_sel,
+                                        target,
+                                        provider: provider.clone(),
+                                        kind: ReferenceKind::ReExport,
+                                        range: item.range,
+                                    },
+                                );
+                            }
+                        }
+                    }
                 }
             }
             let local_globals = interface
@@ -977,8 +1191,10 @@ impl ModuleLinker {
             let mut bindings = ModuleBindingLayout {
                 local_globals: symbolic.local_globals.clone().into(),
                 imports: BTreeMap::new().into(),
+                import_writes: BTreeMap::new().into(),
             };
             let mut linked_reads = Vec::new();
+            let mut read_slots: BTreeMap<LinkedReadSpec, ImportBindingId> = BTreeMap::new();
             for (id, import) in symbolic.imports.bindings {
                 let target_module = symbolic_import_target_module(&import.target);
                 let runtime = match import.kind {
@@ -997,13 +1213,29 @@ impl ModuleLinker {
                 if !runtime {
                     continue;
                 }
-                let read = symbolic_import_read(&import.target);
-                let slot = ImportBindingId(linked_reads.len() as u32);
-                linked_reads.push(read);
+                let Some(read) = symbolic_import_read(&import.target) else {
+                    graphs.runtime.add(RuntimeDependencyEdge {
+                        importer: module.clone(),
+                        dependency: target_module.clone(),
+                        range: import.range,
+                        reason: runtime_reason(import.kind),
+                        provenance: None,
+                    });
+                    continue;
+                };
+                let slot = *read_slots.entry(read.clone()).or_insert_with(|| {
+                    let idx = ImportBindingId(linked_reads.len() as u32);
+                    linked_reads.push(read.clone());
+                    idx
+                });
                 canonical_runtime_reads
-                    .entry((module.clone(), linked_reads[slot.0 as usize].clone()))
+                    .entry((module.clone(), read.clone()))
                     .or_insert(slot);
-                bindings.imports.insert(import.local_name.clone(), slot);
+                if matches!(import.target, SymbolicImportTarget::Binding { access: ModuleBindingAccess::Set, .. }) {
+                    bindings.import_writes.insert(import.local_name.clone(), slot);
+                } else {
+                    bindings.imports.insert(import.local_name.clone(), slot);
+                }
                 let read = &linked_reads[slot.0 as usize];
                 let target = requirement_target_from_read(read);
                 let default_provenance = RuntimeRequirementProvenance {
@@ -1246,8 +1478,8 @@ impl ModuleLinker {
                     }
                 }
             }
-            for export in interface.exports.values() {
-                let UnlinkedExportTarget::CanonicalDeclaration { module: target, .. } = &export.target else {
+            for route in interface.routes.values() {
+                let UnlinkedModuleRouteTarget::CanonicalBinding { module: target, .. } = &route.target else {
                     continue;
                 };
                 if self.is_external(target) {
@@ -1278,36 +1510,93 @@ impl ModuleLinker {
             range: reference.range,
         })?;
         if reference.is_bare() {
-            if interface.declarations.contains_key(&reference.root) {
-                return Ok(SymbolId {
+            if let Some(decl) = interface.declarations.get(&reference.root) {
+                let found = match decl.semantics {
+                    ModuleBindingSemantics::Declaration => {
+                        return Ok(SymbolId {
+                            module: module.clone(),
+                            name: reference.root.clone().into_boxed_str(),
+                        });
+                    }
+                    ModuleBindingSemantics::StaticConstant => "static constant",
+                    ModuleBindingSemantics::Runtime { .. } => "runtime binding",
+                };
+                return Err(LinkError::StaticTypeRouteNotDeclaration {
                     module: module.clone(),
-                    name: reference.root.clone().into_boxed_str(),
+                    name: reference.root.clone(),
+                    found,
+                    range: reference.root_range,
                 });
             }
             let mut context = LinkContext::new(self, resolved, false, false);
             context.collect_imports_and_graphs()?;
-            for import in &interface.imports {
-                let Some((path, remote, range)) = (match import {
-                    ImportSurface::Selective(decl) => decl.items.iter().find_map(|item| {
-                        let local = item.alias.as_ref().map(|alias| alias.name.as_str()).unwrap_or(item.name.as_str());
-                        (local == reference.root).then_some((&decl.path, item.name.as_str(), item.range))
-                    }),
-                    ImportSurface::ReExport(decl) => decl.items.iter().find_map(|item| {
-                        let local = item.local_or_remote_name.as_str();
-                        (local == reference.root).then_some((&decl.path, item.local_or_remote_name.as_str(), item.range))
-                    }),
-                    ImportSurface::Module(_) => None,
-                }) else {
-                    continue;
-                };
-                let target = context.target(module, path, range)?;
-                let export = context.resolve_export(&target, remote, range, module)?;
-                let symbol = export.symbol().cloned().ok_or_else(|| LinkError::MissingBinding {
-                    module: target.clone(),
-                    name: remote.to_string(),
-                    range,
-                })?;
-                return Ok(symbol);
+            let getter = Selector::getter(&reference.root).map_err(|_| LinkError::MissingBinding {
+                module: module.clone(),
+                name: reference.root.clone(),
+                range: reference.root_range,
+            })?;
+            let key = (module.clone(), reference.root.clone().into_boxed_str(), getter);
+            if let Some(target) = context.import_routes.get(&key) {
+                match target {
+                    LinkedModuleRouteTarget::Binding {
+                        symbol,
+                        semantics: ModuleBindingSemantics::Declaration,
+                        access: ModuleBindingAccess::Get,
+                    } => return Ok(symbol.clone()),
+                    LinkedModuleRouteTarget::Binding {
+                        semantics: ModuleBindingSemantics::StaticConstant,
+                        ..
+                    } => {
+                        return Err(LinkError::StaticTypeRouteNotDeclaration {
+                            module: module.clone(),
+                            name: reference.root.clone(),
+                            found: "static constant",
+                            range: reference.root_range,
+                        });
+                    }
+                    LinkedModuleRouteTarget::Binding {
+                        semantics: ModuleBindingSemantics::Runtime { .. },
+                        ..
+                    } => {
+                        return Err(LinkError::StaticTypeRouteNotDeclaration {
+                            module: module.clone(),
+                            name: reference.root.clone(),
+                            found: "runtime binding",
+                            range: reference.root_range,
+                        });
+                    }
+                    LinkedModuleRouteTarget::Function { .. } => {
+                        return Err(LinkError::StaticTypeRouteNotDeclaration {
+                            module: module.clone(),
+                            name: reference.root.clone(),
+                            found: "function",
+                            range: reference.root_range,
+                        });
+                    }
+                    LinkedModuleRouteTarget::Module(_) => {
+                        return Err(LinkError::StaticTypeRouteNotDeclaration {
+                            module: module.clone(),
+                            name: reference.root.clone(),
+                            found: "runtime binding",
+                            range: reference.root_range,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            if context
+                .import_routes
+                .keys()
+                .any(|(m, name, _)| m == module && name.as_ref() == reference.root)
+            {
+                return Err(LinkError::MissingRoute {
+                    module: module.clone(),
+                    importer: module.clone(),
+                    selector: Selector::getter(&reference.root)
+                        .map(|s| s.encode())
+                        .unwrap_or_else(|_| reference.root.clone()),
+                    range: reference.root_range,
+                });
             }
             return Err(LinkError::MissingBinding {
                 module: module.clone(),
@@ -1351,13 +1640,56 @@ impl ModuleLinker {
         let name = reference.leaf_name();
         let mut context = LinkContext::new(self, resolved, false, false);
         context.collect_imports_and_graphs()?;
-        let export = context.resolve_export(&target, name, reference.range, module)?;
-        let symbol = export.symbol().cloned().ok_or_else(|| LinkError::MissingBinding {
-            module: target,
-            name: name.to_string(),
+        let getter = Selector::getter(name).map_err(|_| LinkError::MissingRoute {
+            module: target.clone(),
+            importer: module.clone(),
+            selector: name.to_string(),
             range: reference.range,
         })?;
-        Ok(symbol)
+        let route = context.resolve_route(&target, &getter, reference.range, module)?;
+        match &route.target {
+            LinkedModuleRouteTarget::Binding {
+                symbol,
+                semantics: ModuleBindingSemantics::Declaration,
+                access: ModuleBindingAccess::Get,
+            } => Ok(symbol.clone()),
+            LinkedModuleRouteTarget::Binding {
+                semantics: ModuleBindingSemantics::StaticConstant,
+                ..
+            } => Err(LinkError::StaticTypeRouteNotDeclaration {
+                module: target,
+                name: name.to_string(),
+                found: "static constant",
+                range: reference.range,
+            }),
+            LinkedModuleRouteTarget::Binding {
+                semantics: ModuleBindingSemantics::Runtime { .. },
+                ..
+            } => Err(LinkError::StaticTypeRouteNotDeclaration {
+                module: target,
+                name: name.to_string(),
+                found: "runtime binding",
+                range: reference.range,
+            }),
+            LinkedModuleRouteTarget::Function { .. } => Err(LinkError::StaticTypeRouteNotDeclaration {
+                module: target,
+                name: name.to_string(),
+                found: "function",
+                range: reference.range,
+            }),
+            LinkedModuleRouteTarget::Module(_) => Err(LinkError::StaticTypeRouteNotDeclaration {
+                module: target,
+                name: name.to_string(),
+                found: "runtime binding",
+                range: reference.range,
+            }),
+            _ => Err(LinkError::MissingRoute {
+                module: target,
+                importer: module.clone(),
+                selector: getter.encode(),
+                range: reference.range,
+            }),
+        }
     }
 }
 
@@ -1366,10 +1698,12 @@ struct LinkContext<'a> {
     resolved: &'a BTreeMap<(ModuleId, String), ModuleId>,
     allow_unresolved_imports: bool,
     tolerant: bool,
-    import_targets: BTreeMap<(ModuleId, String), LinkedReadSpec>,
-    import_symbols: BTreeMap<(ModuleId, String), Option<SymbolId>>,
-    linked_exports: BTreeMap<(ModuleId, String), LinkedExport>,
-    resolving_exports: BTreeSet<(ModuleId, String)>,
+    import_routes: BTreeMap<(ModuleId, Box<str>, Selector), LinkedModuleRouteTarget>,
+    import_sources: BTreeMap<(ModuleId, Box<str>, Selector), (SourceRange, ReferenceKind, ModuleId)>,
+    linked_routes: BTreeMap<(ModuleId, Selector), LinkedModuleRoute>,
+    resolving_routes: BTreeSet<(ModuleId, Selector)>,
+    expanding_providers: BTreeSet<ModuleId>,
+    expanded_providers: BTreeSet<ModuleId>,
     graphs: ModuleGraphs,
     pub diagnostics: Vec<LinkError>,
     pub blocked_modules: BTreeSet<ModuleId>,
@@ -1384,10 +1718,12 @@ impl<'a> LinkContext<'a> {
             resolved,
             allow_unresolved_imports,
             tolerant,
-            import_targets: BTreeMap::new(),
-            import_symbols: BTreeMap::new(),
-            linked_exports: BTreeMap::new(),
-            resolving_exports: BTreeSet::new(),
+            import_routes: BTreeMap::new(),
+            import_sources: BTreeMap::new(),
+            linked_routes: BTreeMap::new(),
+            resolving_routes: BTreeSet::new(),
+            expanding_providers: BTreeSet::new(),
+            expanded_providers: BTreeSet::new(),
             graphs: ModuleGraphs::default(),
             diagnostics: Vec::new(),
             blocked_modules: BTreeSet::new(),
@@ -1398,28 +1734,14 @@ impl<'a> LinkContext<'a> {
         self.collect_imports_and_graphs()?;
         let module_ids = self.linker.interfaces.keys().cloned().collect::<Vec<_>>();
         for module in &module_ids {
-            let names = self
-                .linker
-                .interfaces
-                .get(module)
-                .map(|interface| {
-                    interface
-                        .exports
-                        .iter()
-                        .map(|(name, surface)| (name.clone(), surface.range))
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            for (name, range) in names {
-                match self.resolve_export(module, &name, range, module) {
-                    Ok(_) => {}
-                    Err(err) => {
-                        if self.tolerant {
-                            self.diagnostics.push(err);
-                            self.blocked_modules.insert(module.clone());
-                        } else {
-                            return Err(err);
-                        }
+            match self.ensure_provider_expanded(module) {
+                Ok(_) => {}
+                Err(err) => {
+                    if self.tolerant {
+                        self.diagnostics.push(err);
+                        self.blocked_modules.insert(module.clone());
+                    } else {
+                        return Err(err);
                     }
                 }
             }
@@ -1519,19 +1841,38 @@ impl<'a> LinkContext<'a> {
             };
             let mut bindings = ModuleBindingLayout::default();
             let mut linked_reads = Vec::new();
+            let mut read_slots: BTreeMap<LinkedReadSpec, ImportBindingId> = BTreeMap::new();
+
             if let Some(unlinked) = self.linker.interfaces.get(&module) {
                 for name in unlinked.declarations.keys() {
                     let next = bindings.local_globals.len() as u32;
                     bindings.local_globals.insert(name.clone().into_boxed_str(), GlobalBindingId(next));
                 }
-                for (local, read) in self
-                    .import_targets
-                    .iter()
-                    .filter_map(|((owner, local), read)| (owner == &module).then_some((local, read)))
-                {
-                    let index = linked_reads.len() as u32;
-                    linked_reads.push(read.clone());
-                    bindings.imports.insert(local.clone().into_boxed_str(), ImportBindingId(index));
+                for ((owner, local, _sel), target) in &self.import_routes {
+                    if owner != &module {
+                        continue;
+                    }
+                    let (read_spec, is_set) = match target {
+                        LinkedModuleRouteTarget::Binding { symbol, access, .. } => {
+                            (Some(LinkedReadSpec::Binding(symbol.clone())), *access == ModuleBindingAccess::Set)
+                        }
+                        LinkedModuleRouteTarget::Module(target_mod) => {
+                            (Some(LinkedReadSpec::Module(target_mod.clone())), false)
+                        }
+                        LinkedModuleRouteTarget::Function { .. } => (None, false),
+                    };
+                    if let Some(read) = read_spec {
+                        let slot = *read_slots.entry(read.clone()).or_insert_with(|| {
+                            let idx = ImportBindingId(linked_reads.len() as u32);
+                            linked_reads.push(read);
+                            idx
+                        });
+                        if is_set {
+                            bindings.import_writes.insert(local.clone(), slot);
+                        } else {
+                            bindings.imports.insert(local.clone(), slot);
+                        }
+                    }
                 }
             }
             let mut runtime_dependencies = self
@@ -1592,7 +1933,21 @@ impl<'a> LinkContext<'a> {
                             .map(|alias| alias.name.clone())
                             .or_else(|| default_module_binding(&decl.path).map(str::to_owned))
                             .unwrap_or_else(|| target.path.to_string());
-                        self.add_import(module, local, LinkedReadSpec::Module(target), None, decl.range)?;
+                        let local_box: Box<str> = local.clone().into_boxed_str();
+                        let local_selector = Selector::getter(&local).map_err(|_| LinkError::BindingCollision {
+                            module: module.clone(),
+                            name: local.clone(),
+                            range: decl.range,
+                        })?;
+                        self.check_import_collision(module, &local_box, &local_selector, decl.range)?;
+                        self.import_routes.insert(
+                            (module.clone(), local_box.clone(), local_selector.clone()),
+                            LinkedModuleRouteTarget::Module(target.clone()),
+                        );
+                        self.import_sources.insert(
+                            (module.clone(), local_box, local_selector),
+                            (decl.range, ReferenceKind::WholeModuleImport, target),
+                        );
                     }
                     ImportSurface::Selective(decl) => {
                         let Some(target) = self.target_if_present(module, &decl.path, decl.range)? else {
@@ -1611,19 +1966,6 @@ impl<'a> LinkContext<'a> {
                                 kind: SemanticEdgeKind::ModuleInterface,
                                 range: item.range,
                             });
-                            self.graphs.runtime.add(RuntimeDependencyEdge {
-                                importer: module.clone(),
-                                dependency: target.clone(),
-                                range: item.range,
-                                reason: RuntimeDependencyReason::SelectiveValueImport,
-                                provenance: None,
-                            });
-                            let local = item.alias.as_ref().map(|alias| alias.name.clone()).unwrap_or_else(|| item.name.clone());
-                            let provisional = SymbolId {
-                                module: target.clone(),
-                                name: item.name.clone().into_boxed_str(),
-                            };
-                            self.add_import(module, local, LinkedReadSpec::Binding(provisional.clone()), Some(provisional), item.range)?;
                         }
                     }
                     ImportSurface::ReExport(decl) => {
@@ -1643,28 +1985,14 @@ impl<'a> LinkContext<'a> {
                                 kind: SemanticEdgeKind::ModuleInterface,
                                 range: item.range,
                             });
-                            self.graphs.runtime.add(RuntimeDependencyEdge {
-                                importer: module.clone(),
-                                dependency: target.clone(),
-                                range: item.range,
-                                reason: RuntimeDependencyReason::ReExport,
-                                provenance: None,
-                            });
-                            let local = item.local_or_remote_name.clone();
-                            let provisional = SymbolId {
-                                module: target.clone(),
-                                name: item.local_or_remote_name.clone().into_boxed_str(),
-                            };
-                            self.add_import(module, local, LinkedReadSpec::Binding(provisional.clone()), Some(provisional), item.range)?;
                         }
                     }
                 }
             }
             self.graphs.references.replace(module.clone(), reference_edges);
         }
-        // All local import names now exist, so canonicalize selected imports
-        // and re-exports in a second pass. This keeps interface-map iteration
-        // order from affecting linked symbol identity.
+
+        // Pass B: Resolve routes and add runtime edges
         for (module, interface) in &self.linker.interfaces {
             for import in &interface.imports {
                 match import {
@@ -1673,10 +2001,18 @@ impl<'a> LinkContext<'a> {
                             continue;
                         };
                         for item in &decl.items {
-                            let local = item.alias.as_ref().map(|alias| alias.name.clone()).unwrap_or_else(|| item.name.clone());
-                            let linked_exp = match self.resolve_export(&target, &item.name, item.range, module) {
-                                Ok(exp) => exp,
-                                Err(err) => {
+                            let local_base = item.alias.as_ref().map(|alias| alias.name.clone()).unwrap_or_else(|| item.name.clone());
+                            let local_base_box: Box<str> = local_base.into_boxed_str();
+
+                            let normalized = match item.selector.normalize() {
+                                Ok(n) => n,
+                                Err(_) => {
+                                    let err = LinkError::MissingRoute {
+                                        module: target.clone(),
+                                        importer: module.clone(),
+                                        selector: item.name.clone(),
+                                        range: item.range,
+                                    };
                                     if self.tolerant {
                                         self.diagnostics.push(err);
                                         self.blocked_modules.insert(module.clone());
@@ -1686,31 +2022,108 @@ impl<'a> LinkContext<'a> {
                                     }
                                 }
                             };
-                            // Reads address the canonical export owner, which can differ
-                            // from the authored import target after a re-export chain.
-                            // Project that owner before validating initialization order.
-                            let owner = match &linked_exp.target {
-                                crate::interface::LinkedExportTarget::Binding(symbol) => symbol.module.clone(),
-                                crate::interface::LinkedExportTarget::Module(module) => module.clone(),
+
+                            let selectors_to_resolve = match normalized {
+                                NormalizedSelectorSpec::Exact(remote_selector) => {
+                                    let local_selector = if let Some(alias) = &item.alias {
+                                        match rebase_selector(&remote_selector, &alias.name) {
+                                            Ok(rebased) => rebased,
+                                            Err(_) => {
+                                                let err = LinkError::MissingRoute {
+                                                    module: target.clone(),
+                                                    importer: module.clone(),
+                                                    selector: remote_selector.encode(),
+                                                    range: item.range,
+                                                };
+                                                if self.tolerant {
+                                                    self.diagnostics.push(err);
+                                                    self.blocked_modules.insert(module.clone());
+                                                    continue;
+                                                } else {
+                                                    return Err(err);
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        remote_selector.clone()
+                                    };
+                                    vec![(remote_selector, local_selector)]
+                                }
+                                NormalizedSelectorSpec::Pattern(remote_pattern) => {
+                                    let matched = match self.expand_provider_pattern(&target, &remote_pattern, item.range, module) {
+                                        Ok(m) => m,
+                                        Err(err) => {
+                                            if self.tolerant {
+                                                self.diagnostics.push(err);
+                                                self.blocked_modules.insert(module.clone());
+                                                continue;
+                                            } else {
+                                                return Err(err);
+                                            }
+                                        }
+                                    };
+                                    let mut pairs = Vec::new();
+                                    for remote_sel in matched {
+                                        let local_sel = if let Some(alias) = &item.alias {
+                                            match rebase_selector(&remote_sel, &alias.name) {
+                                                Ok(rebased) => rebased,
+                                                Err(_) => continue,
+                                            }
+                                        } else {
+                                            remote_sel.clone()
+                                        };
+                                        pairs.push((remote_sel, local_sel));
+                                    }
+                                    pairs
+                                }
                             };
-                            self.graphs.runtime.add(RuntimeDependencyEdge {
-                                importer: module.clone(),
-                                dependency: owner,
-                                range: item.range,
-                                reason: RuntimeDependencyReason::SelectiveValueImport,
-                                provenance: None,
-                            });
-                            match &linked_exp.target {
-                                crate::interface::LinkedExportTarget::Binding(symbol) => {
-                                    self.import_targets
-                                        .insert((module.clone(), local.clone()), LinkedReadSpec::Binding(symbol.clone()));
-                                    self.import_symbols.insert((module.clone(), local), Some(symbol.clone()));
+
+                            for (remote_selector, local_selector) in selectors_to_resolve {
+                                if let Err(err) = self.check_import_collision(module, &local_base_box, &local_selector, item.range) {
+                                    if self.tolerant {
+                                        self.diagnostics.push(err);
+                                        self.blocked_modules.insert(module.clone());
+                                        continue;
+                                    } else {
+                                        return Err(err);
+                                    }
                                 }
-                                crate::interface::LinkedExportTarget::Module(mod_id) => {
-                                    self.import_targets
-                                        .insert((module.clone(), local.clone()), LinkedReadSpec::Module(mod_id.clone()));
-                                    self.import_symbols.insert((module.clone(), local), None);
-                                }
+
+                                let linked_route = match self.resolve_route(&target, &remote_selector, item.range, module) {
+                                    Ok(r) => r,
+                                    Err(err) => {
+                                        if self.tolerant {
+                                            self.diagnostics.push(err);
+                                            self.blocked_modules.insert(module.clone());
+                                            continue;
+                                        } else {
+                                            return Err(err);
+                                        }
+                                    }
+                                };
+
+                                let owner = match &linked_route.target {
+                                    LinkedModuleRouteTarget::Binding { symbol, .. } => symbol.module.clone(),
+                                    LinkedModuleRouteTarget::Module(m) => m.clone(),
+                                    LinkedModuleRouteTarget::Function { module: fn_mod, .. } => fn_mod.clone(),
+                                };
+
+                                self.graphs.runtime.add(RuntimeDependencyEdge {
+                                    importer: module.clone(),
+                                    dependency: owner,
+                                    range: item.range,
+                                    reason: RuntimeDependencyReason::SelectiveValueImport,
+                                    provenance: None,
+                                });
+
+                                self.import_routes.insert(
+                                    (module.clone(), local_base_box.clone(), local_selector.clone()),
+                                    linked_route.target,
+                                );
+                                self.import_sources.insert(
+                                    (module.clone(), local_base_box.clone(), local_selector),
+                                    (item.range, ReferenceKind::SelectiveImport, target.clone()),
+                                );
                             }
                         }
                     }
@@ -1719,10 +2132,18 @@ impl<'a> LinkContext<'a> {
                             continue;
                         };
                         for item in &decl.items {
-                            let local = item.local_or_remote_name.clone();
-                            let linked_exp = match self.resolve_export(&target, &item.local_or_remote_name, item.range, module) {
-                                Ok(exp) => exp,
-                                Err(err) => {
+                            let local_base = item.local_or_remote_name.clone();
+                            let local_base_box: Box<str> = local_base.into_boxed_str();
+
+                            let normalized = match item.selector.normalize() {
+                                Ok(n) => n,
+                                Err(_) => {
+                                    let err = LinkError::MissingRoute {
+                                        module: target.clone(),
+                                        importer: module.clone(),
+                                        selector: item.local_or_remote_name.clone(),
+                                        range: item.range,
+                                    };
                                     if self.tolerant {
                                         self.diagnostics.push(err);
                                         self.blocked_modules.insert(module.clone());
@@ -1732,31 +2153,108 @@ impl<'a> LinkContext<'a> {
                                     }
                                 }
                             };
-                            // Reads address the canonical export owner, which can differ
-                            // from the authored import target after a re-export chain.
-                            // Project that owner before validating initialization order.
-                            let owner = match &linked_exp.target {
-                                crate::interface::LinkedExportTarget::Binding(symbol) => symbol.module.clone(),
-                                crate::interface::LinkedExportTarget::Module(module) => module.clone(),
+
+                            let selectors_to_resolve = match normalized {
+                                NormalizedSelectorSpec::Exact(remote_selector) => {
+                                    let local_selector = if let Some(alias) = &item.alias {
+                                        match rebase_selector(&remote_selector, &alias.name) {
+                                            Ok(rebased) => rebased,
+                                            Err(_) => {
+                                                let err = LinkError::MissingRoute {
+                                                    module: target.clone(),
+                                                    importer: module.clone(),
+                                                    selector: remote_selector.encode(),
+                                                    range: item.range,
+                                                };
+                                                if self.tolerant {
+                                                    self.diagnostics.push(err);
+                                                    self.blocked_modules.insert(module.clone());
+                                                    continue;
+                                                } else {
+                                                    return Err(err);
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        remote_selector.clone()
+                                    };
+                                    vec![(remote_selector, local_selector)]
+                                }
+                                NormalizedSelectorSpec::Pattern(remote_pattern) => {
+                                    let matched = match self.expand_provider_pattern(&target, &remote_pattern, item.range, module) {
+                                        Ok(m) => m,
+                                        Err(err) => {
+                                            if self.tolerant {
+                                                self.diagnostics.push(err);
+                                                self.blocked_modules.insert(module.clone());
+                                                continue;
+                                            } else {
+                                                return Err(err);
+                                            }
+                                        }
+                                    };
+                                    let mut pairs = Vec::new();
+                                    for remote_sel in matched {
+                                        let local_sel = if let Some(alias) = &item.alias {
+                                            match rebase_selector(&remote_sel, &alias.name) {
+                                                Ok(rebased) => rebased,
+                                                Err(_) => continue,
+                                            }
+                                        } else {
+                                            remote_sel.clone()
+                                        };
+                                        pairs.push((remote_sel, local_sel));
+                                    }
+                                    pairs
+                                }
                             };
-                            self.graphs.runtime.add(RuntimeDependencyEdge {
-                                importer: module.clone(),
-                                dependency: owner,
-                                range: item.range,
-                                reason: RuntimeDependencyReason::ReExport,
-                                provenance: None,
-                            });
-                            match &linked_exp.target {
-                                crate::interface::LinkedExportTarget::Binding(symbol) => {
-                                    self.import_targets
-                                        .insert((module.clone(), local.clone()), LinkedReadSpec::Binding(symbol.clone()));
-                                    self.import_symbols.insert((module.clone(), local), Some(symbol.clone()));
+
+                            for (remote_selector, local_selector) in selectors_to_resolve {
+                                if let Err(err) = self.check_import_collision(module, &local_base_box, &local_selector, item.range) {
+                                    if self.tolerant {
+                                        self.diagnostics.push(err);
+                                        self.blocked_modules.insert(module.clone());
+                                        continue;
+                                    } else {
+                                        return Err(err);
+                                    }
                                 }
-                                crate::interface::LinkedExportTarget::Module(mod_id) => {
-                                    self.import_targets
-                                        .insert((module.clone(), local.clone()), LinkedReadSpec::Module(mod_id.clone()));
-                                    self.import_symbols.insert((module.clone(), local), None);
-                                }
+
+                                let linked_route = match self.resolve_route(&target, &remote_selector, item.range, module) {
+                                    Ok(r) => r,
+                                    Err(err) => {
+                                        if self.tolerant {
+                                            self.diagnostics.push(err);
+                                            self.blocked_modules.insert(module.clone());
+                                            continue;
+                                        } else {
+                                            return Err(err);
+                                        }
+                                    }
+                                };
+
+                                let owner = match &linked_route.target {
+                                    LinkedModuleRouteTarget::Binding { symbol, .. } => symbol.module.clone(),
+                                    LinkedModuleRouteTarget::Module(m) => m.clone(),
+                                    LinkedModuleRouteTarget::Function { module: fn_mod, .. } => fn_mod.clone(),
+                                };
+
+                                self.graphs.runtime.add(RuntimeDependencyEdge {
+                                    importer: module.clone(),
+                                    dependency: owner,
+                                    range: item.range,
+                                    reason: RuntimeDependencyReason::ReExport,
+                                    provenance: None,
+                                });
+
+                                self.import_routes.insert(
+                                    (module.clone(), local_base_box.clone(), local_selector.clone()),
+                                    linked_route.target,
+                                );
+                                self.import_sources.insert(
+                                    (module.clone(), local_base_box.clone(), local_selector),
+                                    (item.range, ReferenceKind::ReExport, target.clone()),
+                                );
                             }
                         }
                     }
@@ -1767,17 +2265,15 @@ impl<'a> LinkContext<'a> {
         Ok(())
     }
 
-    fn add_import(&mut self, module: &ModuleId, local: String, target: LinkedReadSpec, symbol: Option<SymbolId>, range: SourceRange) -> Result<(), LinkError> {
-        let key = (module.clone(), local.clone());
-        if self.import_targets.contains_key(&key) {
+    fn check_import_collision(&self, module: &ModuleId, local: &str, selector: &Selector, range: SourceRange) -> Result<(), LinkError> {
+        let key = (module.clone(), local.to_string().into_boxed_str(), selector.clone());
+        if self.import_routes.contains_key(&key) {
             return Err(LinkError::BindingCollision {
                 module: module.clone(),
-                name: local,
+                name: local.to_string(),
                 range,
             });
         }
-        self.import_targets.insert(key.clone(), target);
-        self.import_symbols.insert(key, symbol);
         Ok(())
     }
 
@@ -1801,23 +2297,138 @@ impl<'a> LinkContext<'a> {
         }
     }
 
-    fn resolve_export(&mut self, module: &ModuleId, name: &str, range: SourceRange, importer: &ModuleId) -> Result<LinkedExport, LinkError> {
-        if let Some(remote) = self.linker.external.as_ref().and_then(|image| image.linked_module(module)) {
-            return remote.interface.exports.get(name).cloned().ok_or_else(|| LinkError::MissingExport {
-                module: module.clone(),
+    fn ensure_provider_expanded(&mut self, provider: &ModuleId) -> Result<(), LinkError> {
+        if self.expanded_providers.contains(provider) || self.linker.is_external(provider) {
+            return Ok(());
+        }
+        if !self.expanding_providers.insert(provider.clone()) {
+            return Err(LinkError::CyclicRoute {
+                module: provider.clone(),
+                selector: "*".to_string(),
+            });
+        }
+
+        let unlinked = self
+            .linker
+            .interfaces
+            .get(provider)
+            .ok_or_else(|| LinkError::MissingModule { module: provider.clone() })?;
+
+        // 1. Resolve all exact routes
+        let exact_selectors: Vec<(Selector, SourceRange)> = unlinked.routes.iter().map(|(sel, r)| (sel.clone(), r.range)).collect();
+        for (sel, range) in exact_selectors {
+            self.resolve_route(provider, &sel, range, provider)?;
+        }
+
+        // 2. Expand all route_patterns
+        let patterns = unlinked.route_patterns.clone();
+        for pattern_export in patterns {
+            let target_mod = self.target(provider, &pattern_export.path, pattern_export.range)?;
+            self.ensure_provider_expanded(&target_mod)?;
+
+            let matched_selectors = self.expand_provider_pattern_internal(&target_mod, &pattern_export.remote, pattern_export.range, provider)?;
+            for remote_sel in matched_selectors {
+                let public_sel = if let Some(ref public_base) = pattern_export.public_base {
+                    rebase_selector(&remote_sel, public_base).map_err(|_| LinkError::DuplicateRoute {
+                        module: provider.clone(),
+                        selector: remote_sel.encode(),
+                        range: pattern_export.range,
+                    })?
+                } else {
+                    remote_sel.clone()
+                };
+
+                let resolved = self.resolve_route(&target_mod, &remote_sel, pattern_export.range, provider)?;
+                let route = LinkedModuleRoute {
+                    public_selector: public_sel.clone(),
+                    target: resolved.target,
+                    range: pattern_export.range,
+                };
+                let key = (provider.clone(), public_sel.clone());
+                if self.linked_routes.contains_key(&key) {
+                    return Err(LinkError::DuplicateRoute {
+                        module: provider.clone(),
+                        selector: public_sel.encode(),
+                        range: pattern_export.range,
+                    });
+                }
+                self.linked_routes.insert(key, route);
+            }
+        }
+
+        self.expanding_providers.remove(provider);
+        self.expanded_providers.insert(provider.clone());
+        Ok(())
+    }
+
+    fn expand_provider_pattern_internal(
+        &self,
+        provider: &ModuleId,
+        pattern: &SelectorPattern,
+        range: SourceRange,
+        importer: &ModuleId,
+    ) -> Result<Vec<Selector>, LinkError> {
+        let mut matches = Vec::new();
+        if let Some(remote) = self.linker.external.as_ref().and_then(|image| image.linked_module(provider)) {
+            for (sel, _) in &remote.interface.routes {
+                if pattern.matches(sel) {
+                    matches.push(sel.clone());
+                }
+            }
+        } else {
+            for ((m, sel), _) in &self.linked_routes {
+                if m == provider && pattern.matches(sel) {
+                    matches.push(sel.clone());
+                }
+            }
+        }
+        matches.sort();
+        matches.dedup();
+        if matches.is_empty() {
+            return Err(LinkError::ImportedSelectorEmpty {
+                module: provider.clone(),
                 importer: importer.clone(),
-                name: name.to_owned(),
+                pattern: pattern.encode(),
                 range,
             });
         }
-        let key = (module.clone(), name.to_string());
-        if let Some(export) = self.linked_exports.get(&key) {
-            return Ok(export.clone());
-        }
-        if !self.resolving_exports.insert(key.clone()) {
-            return Err(LinkError::CyclicReExport {
+        Ok(matches)
+    }
+
+    fn expand_provider_pattern(
+        &mut self,
+        provider: &ModuleId,
+        pattern: &SelectorPattern,
+        range: SourceRange,
+        importer: &ModuleId,
+    ) -> Result<Vec<Selector>, LinkError> {
+        self.ensure_provider_expanded(provider)?;
+        self.expand_provider_pattern_internal(provider, pattern, range, importer)
+    }
+
+    fn resolve_route(
+        &mut self,
+        module: &ModuleId,
+        selector: &Selector,
+        range: SourceRange,
+        importer: &ModuleId,
+    ) -> Result<LinkedModuleRoute, LinkError> {
+        if let Some(remote) = self.linker.external.as_ref().and_then(|image| image.linked_module(module)) {
+            return remote.interface.route(selector).cloned().ok_or_else(|| LinkError::MissingRoute {
                 module: module.clone(),
-                name: name.to_string(),
+                importer: importer.clone(),
+                selector: selector.encode(),
+                range,
+            });
+        }
+        let key = (module.clone(), selector.clone());
+        if let Some(route) = self.linked_routes.get(&key) {
+            return Ok(route.clone());
+        }
+        if !self.resolving_routes.insert(key.clone()) {
+            return Err(LinkError::CyclicRoute {
+                module: module.clone(),
+                selector: selector.encode(),
             });
         }
         let interface = self
@@ -1825,68 +2436,115 @@ impl<'a> LinkContext<'a> {
             .interfaces
             .get(module)
             .ok_or_else(|| LinkError::MissingModule { module: module.clone() })?;
-        let surface = interface.exports.get(name).ok_or_else(|| LinkError::MissingExport {
-            module: module.clone(),
-            importer: importer.clone(),
-            name: name.to_string(),
-            range,
-        })?;
-        let (target, export_range) = match &surface.target {
-            UnlinkedExportTarget::Local(local) => {
-                if let Some(declaration) = interface.declarations.get(local) {
+
+        let unlinked_route = if let Some(r) = interface.routes.get(selector) {
+            r.clone()
+        } else {
+            if !interface.route_patterns.is_empty() && !self.expanded_providers.contains(module) {
+                self.resolving_routes.remove(&key);
+                self.ensure_provider_expanded(module)?;
+                if let Some(r) = self.linked_routes.get(&key) {
+                    return Ok(r.clone());
+                }
+            }
+            self.resolving_routes.remove(&key);
+            return Err(LinkError::MissingRoute {
+                module: module.clone(),
+                importer: importer.clone(),
+                selector: selector.encode(),
+                range,
+            });
+        };
+
+        let (target, export_range) = match &unlinked_route.target {
+            UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => {
+                if let Some(declaration) = interface.declarations.get(name.as_ref()) {
                     (
-                        crate::interface::LinkedExportTarget::Binding(SymbolId {
-                            module: module.clone(),
-                            name: local.clone().into_boxed_str(),
-                        }),
+                        LinkedModuleRouteTarget::Binding {
+                            symbol: SymbolId {
+                                module: module.clone(),
+                                name: name.clone(),
+                            },
+                            semantics: *semantics,
+                            access: *access,
+                        },
                         declaration.range,
                     )
-                } else if let Some(Some(symbol)) = self.import_symbols.get(&(module.clone(), local.clone())) {
-                    (crate::interface::LinkedExportTarget::Binding(symbol.clone()), surface.range)
-                } else if let Some(LinkedReadSpec::Module(target_mod)) = self.import_targets.get(&(module.clone(), local.clone())) {
-                    (crate::interface::LinkedExportTarget::Module(target_mod.clone()), surface.range)
                 } else {
+                    self.resolving_routes.remove(&key);
                     return Err(LinkError::MissingBinding {
                         module: module.clone(),
-                        name: local.clone(),
-                        range: surface.range,
+                        name: name.to_string(),
+                        range: unlinked_route.range,
                     });
                 }
             }
-            UnlinkedExportTarget::ReExport { path, remote } => {
-                let target_mod = self.target(module, path, surface.range)?;
-                let linked = self.resolve_export(&target_mod, remote, surface.range, module)?;
-                (linked.target, surface.range)
+            UnlinkedModuleRouteTarget::LocalFunction { selector: fn_sel } => {
+                (
+                    LinkedModuleRouteTarget::Function {
+                        module: module.clone(),
+                        selector: fn_sel.clone(),
+                    },
+                    unlinked_route.range,
+                )
             }
-            UnlinkedExportTarget::CanonicalDeclaration { module: target_module, name } => {
+            UnlinkedModuleRouteTarget::ImportedLocal { local, local_selector } => {
+                let import_key = (module.clone(), local.clone(), local_selector.clone());
+                if let Some(found) = self.import_routes.get(&import_key) {
+                    (found.clone(), unlinked_route.range)
+                } else {
+                    self.resolving_routes.remove(&key);
+                    return Err(LinkError::MissingBinding {
+                        module: module.clone(),
+                        name: local.to_string(),
+                        range: unlinked_route.range,
+                    });
+                }
+            }
+            UnlinkedModuleRouteTarget::ReExport { path, remote } => {
+                let target_mod = self.target(module, path, unlinked_route.range)?;
+                let linked = self.resolve_route(&target_mod, remote, unlinked_route.range, module)?;
+                (linked.target, unlinked_route.range)
+            }
+            UnlinkedModuleRouteTarget::CanonicalBinding { module: target_module, name, semantics, access } => {
                 let target_interface = self
                     .linker
                     .interfaces
                     .get(target_module)
                     .ok_or_else(|| LinkError::MissingModule { module: target_module.clone() })?;
-                if !target_interface.declarations.contains_key(name) {
+                if !target_interface.declarations.contains_key(name.as_ref()) {
+                    self.resolving_routes.remove(&key);
                     return Err(LinkError::MissingBinding {
                         module: target_module.clone(),
-                        name: name.clone(),
-                        range: surface.range,
+                        name: name.to_string(),
+                        range: unlinked_route.range,
                     });
                 }
                 (
-                    crate::interface::LinkedExportTarget::Binding(SymbolId {
-                        module: target_module.clone(),
-                        name: name.clone().into_boxed_str(),
-                    }),
-                    surface.range,
+                    LinkedModuleRouteTarget::Binding {
+                        symbol: SymbolId {
+                            module: target_module.clone(),
+                            name: name.clone(),
+                        },
+                        semantics: *semantics,
+                        access: *access,
+                    },
+                    unlinked_route.range,
                 )
             }
+            UnlinkedModuleRouteTarget::Module { path } => {
+                let target_mod = self.target(module, path, unlinked_route.range)?;
+                (LinkedModuleRouteTarget::Module(target_mod), unlinked_route.range)
+            }
         };
-        self.resolving_exports.remove(&key);
-        let linked = LinkedExport {
-            public_name: name.to_owned().into_boxed_str(),
+
+        self.resolving_routes.remove(&key);
+        let linked = LinkedModuleRoute {
+            public_selector: selector.clone(),
             target,
             range: export_range,
         };
-        self.linked_exports.insert(key, linked.clone());
+        self.linked_routes.insert(key, linked.clone());
         Ok(linked)
     }
 
@@ -1896,15 +2554,17 @@ impl<'a> LinkContext<'a> {
             .interfaces
             .get(module)
             .ok_or_else(|| LinkError::MissingModule { module: module.clone() })?;
-        let mut exports = BTreeMap::new();
-        for (name, surface) in &unlinked.exports {
-            let linked = self.resolve_export(module, name, surface.range, module)?;
-            exports.insert(name.clone().into_boxed_str(), linked);
+        self.ensure_provider_expanded(module)?;
+        let mut routes = BTreeMap::new();
+        for ((m, sel), route) in &self.linked_routes {
+            if m == module {
+                routes.insert(sel.clone(), route.clone());
+            }
         }
         Ok(LinkedModuleInterface {
             module: module.clone(),
             kind: unlinked.kind,
-            exports: exports.into(),
+            routes: routes.into(),
             metadata: unlinked.metadata.clone(),
         })
     }

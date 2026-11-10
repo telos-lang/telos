@@ -1,0 +1,101 @@
+//! Deterministic delay schedules for retry and polling loops.
+
+from universe.diagnostic.argument import ArgumentError
+from universe.time.duration import Duration
+from universe.system import System
+
+/// A deterministic delay schedule.
+///
+/// `retry` is zero-based:
+///
+/// - `0` is the first retry after the initial operation failed;
+/// - `1` is the second retry;
+/// - and so on.
+///
+/// `Backoff::None` always returns zero.
+/// `Backoff::Fixed(d)` always returns `d`.
+/// `Backoff::Exponential(initial, maximum)` returns:
+///
+///     min(maximum, initial * 2^retry)
+///
+/// Exponential calculation saturates at `maximum` and must not overflow.
+data Backoff {
+  None
+  Fixed(_ delay: Duration)
+  Exponential(_ initial: Duration, _ maximum: Duration)
+}
+
+impl Backoff {
+  /// No delay between retries
+  const Self.none -> Backoff
+    = Backoff::None
+
+  /// A constant delay between retries
+  const Self.fixed(_ delay: Duration) -> Backoff {
+    if delay < Duration.milliseconds(0) {
+      throw ArgumentError(
+        "Backoff.fixed: delay must be non-negative"
+      )
+    }
+
+    Backoff::Fixed(delay)
+  }
+
+  /// Exponential delay capped at `maximum`
+  const Self.exponential(
+    _ initial: Duration,
+    _ maximum: Duration,
+  ) -> Backoff {
+    if initial < Duration.milliseconds(0) {
+      throw ArgumentError(
+        "Backoff.exponential: initial delay must be non-negative"
+      )
+    }
+
+    if maximum < initial {
+      throw ArgumentError(
+        "Backoff.exponential: maximum must be greater than or equal to initial"
+      )
+    }
+
+    Backoff::Exponential(initial, maximum)
+  }
+
+  /// Delay before zero-based retry `retry`.
+  const delayFor(_ retry: Int) -> Duration {
+    if retry < 0 {
+      throw ArgumentError(
+        "Backoff.delayFor: retry index must be non-negative"
+      )
+    }
+
+    match self {
+      Backoff::None =>
+        Duration.milliseconds(0)
+
+      Backoff::Fixed(delay) =>
+        delay
+
+      Backoff::Exponential(initial, maximum) =>
+        exponentialDelay(initial, maximum, retry)
+    }
+  }
+
+  /// Asynchronously suspends the current fiber for the calculated backoff delay.
+  ///
+  /// @param attempt Zero-indexed attempt number.
+  waitBefore(_ attempt: Int) -> Unit {
+    const delay = delayFor(attempt)
+    if delay == 0 {
+      return ()
+    }
+
+    System.sleep(
+      Duration.milliseconds(delay)
+    ).await
+
+    return ()
+  }
+}
+
+export Backoff

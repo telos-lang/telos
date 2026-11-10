@@ -72,6 +72,8 @@ pub enum SelectorError {
     MissingGap,
     #[error("selector pattern has an impossible slot ordering")]
     InvalidPatternSlots,
+    #[error("subscript selectors and patterns cannot be aliased")]
+    SubscriptAliasUnsupported,
     #[error("invalid selector syntax: {0}")]
     InvalidSyntax(String),
 }
@@ -124,6 +126,14 @@ impl Selector {
     /// Returns the number of parameter slots in this selector.
     pub fn parameter_count(&self) -> usize {
         self.slots.len()
+    }
+
+    /// Returns the named base of this selector, if it is a named selector.
+    pub fn name(&self) -> Option<&str> {
+        match &self.base {
+            SelectorBase::Named(name) => Some(name.as_str()),
+            SelectorBase::Subscript => None,
+        }
     }
 
     /// Returns canonical comma-form selector text.
@@ -570,6 +580,41 @@ impl fmt::Display for SelectorPattern {
     }
 }
 
+/// Rebases an exact selector's named base to `public_base`.
+///
+/// Aliases are only supported on named selectors (Getter, Setter, Method).
+/// Subscript selectors return [`SelectorError::SubscriptAliasUnsupported`].
+pub fn rebase_selector(selector: &Selector, public_base: &str) -> Result<Selector, SelectorError> {
+    match &selector.base {
+        SelectorBase::Named(_) => Selector::new(
+            SelectorBase::Named(public_base.to_string()),
+            selector.kind,
+            selector.slots.clone(),
+        ),
+        SelectorBase::Subscript => Err(SelectorError::SubscriptAliasUnsupported),
+    }
+}
+
+/// Rebases a selector pattern's named base to `public_base`.
+///
+/// Aliases are only supported on named patterns.
+/// Subscript patterns return [`SelectorError::SubscriptAliasUnsupported`].
+pub fn rebase_selector_pattern(
+    pattern: &SelectorPattern,
+    public_base: &str,
+) -> Result<SelectorPattern, SelectorError> {
+    match &pattern.base {
+        SelectorBase::Named(_) => SelectorPattern::new(
+            SelectorBase::Named(public_base.to_string()),
+            pattern.kind.clone(),
+            pattern.prefix.clone(),
+            pattern.suffix.clone(),
+            pattern.has_gap,
+        ),
+        SelectorBase::Subscript => Err(SelectorError::SubscriptAliasUnsupported),
+    }
+}
+
 fn encode_pattern_slots(prefix: &[SelectorSlot], suffix: &[SelectorSlot], has_gap: bool) -> String {
     let mut slots = prefix.iter().chain(suffix.iter()).map(encode_slot).collect::<Vec<_>>();
     if has_gap {
@@ -918,5 +963,37 @@ mod tests {
             assert_eq!(direct, via_decode, "mismatch for {text:?}: direct={direct}, via_decode={via_decode}");
             assert_eq!(direct, expected, "unexpected result for {text:?}");
         }
+    }
+
+    #[test]
+    fn rebase_selector_replaces_named_base_and_preserves_slots() {
+        let getter = Selector::getter("old").unwrap();
+        let rebased_getter = rebase_selector(&getter, "new").unwrap();
+        assert_eq!(rebased_getter.encode(), "new");
+
+        let setter = Selector::setter("old").unwrap();
+        let rebased_setter = rebase_selector(&setter, "new").unwrap();
+        assert_eq!(rebased_setter.encode(), "new=(_)");
+
+        let method = Selector::method("old", vec![SelectorSlot::Positional, SelectorSlot::Label("b".into())]).unwrap();
+        let rebased_method = rebase_selector(&method, "new").unwrap();
+        assert_eq!(rebased_method.encode(), "new(_,b)");
+
+        let subscript = Selector::subscript_get(vec![SelectorSlot::Positional]).unwrap();
+        assert_eq!(rebase_selector(&subscript, "new"), Err(SelectorError::SubscriptAliasUnsupported));
+    }
+
+    #[test]
+    fn rebase_selector_pattern_replaces_named_base() {
+        let pattern = SelectorPattern::try_decode_pattern("old(...)").unwrap();
+        let rebased = rebase_selector_pattern(&pattern, "new").unwrap();
+        assert_eq!(rebased.encode(), "new(...)");
+
+        let pattern_accessors = SelectorPattern::try_decode_pattern("old=").unwrap();
+        let rebased_accessors = rebase_selector_pattern(&pattern_accessors, "new").unwrap();
+        assert_eq!(rebased_accessors.encode(), "new=");
+
+        let subscript_pattern = SelectorPattern::try_decode_pattern("[...]").unwrap();
+        assert_eq!(rebase_selector_pattern(&subscript_pattern, "new"), Err(SelectorError::SubscriptAliasUnsupported));
     }
 }

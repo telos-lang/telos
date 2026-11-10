@@ -8,6 +8,9 @@
 //!
 from universe.diagnostic.argument import ArgumentError
 from universe.diagnostic.error import TimeoutError
+from universe.system import System
+from .future import Future
+from .subscription import FutureSubscription
 
 /// Low-level system interface for scheduling, I/O, garbage collection, and diagnostics.
 /// Lightweight cooperative execution context (coroutine / fiber).

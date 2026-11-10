@@ -1,5 +1,8 @@
 use telos_ast::parser::parse;
-use telos_modules::{ImportSurface, InterfaceBuilder, InterfaceError, ModuleComponent, ModuleId, ModuleKind, ModulePath, UnlinkedExportTarget};
+use telos_modules::{
+    ImportSurface, InterfaceBuilder, InterfaceError, ModuleBindingAccess, ModuleBindingSemantics, ModuleComponent, ModuleId, ModuleKind,
+    ModulePath, UnlinkedModuleRouteTarget,
+};
 
 fn make_test_id(name: &str) -> ModuleId {
     ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier(name).unwrap()]))
@@ -16,8 +19,12 @@ fn iface_01_declaration_becomes_exportable() {
     let iface = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program).expect("build interface");
     assert!(iface.declarations.contains_key("Foo"));
     assert_eq!(
-        iface.exports.get("Foo").map(|e| &e.target),
-        Some(&UnlinkedExportTarget::Local("Foo".to_string()))
+        iface.getter_route("Foo").map(|e| &e.target),
+        Some(&UnlinkedModuleRouteTarget::LocalBinding {
+            name: "Foo".into(),
+            semantics: ModuleBindingSemantics::Declaration,
+            access: ModuleBindingAccess::Get,
+        })
     );
 }
 
@@ -48,7 +55,7 @@ fn iface_03_selective_import_not_in_exports_or_declarations() {
     let iface = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program).expect("build interface");
     assert_eq!(iface.imports.len(), 1);
     assert!(matches!(iface.imports[0], ImportSurface::Selective(_)));
-    assert!(iface.exports.is_empty());
+    assert!(iface.routes.is_empty());
     assert!(!iface.declarations.contains_key("Foo"));
 }
 
@@ -93,10 +100,10 @@ fn iface_06_reexport_produces_reexport_target() {
     assert!(parse_result.errors.is_empty());
 
     let iface = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program).expect("build interface");
-    let export_foo = iface.exports.get("Foo").expect("Foo export exists");
+    let export_foo = iface.getter_route("Foo").expect("Foo export exists");
     match &export_foo.target {
-        UnlinkedExportTarget::ReExport { remote, .. } => {
-            assert_eq!(remote, "Foo");
+        UnlinkedModuleRouteTarget::ReExport { remote, .. } => {
+            assert_eq!(remote.name(), Some("Foo"));
         }
         other => panic!("expected ReExport target, got {:?}", other),
     }
@@ -113,8 +120,8 @@ fn iface_07_duplicate_export_rejected() {
 
     let result = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program);
     assert!(
-        matches!(result, Err(InterfaceError::DuplicateExport { ref name, .. }) if name == "Foo"),
-        "expected DuplicateExport for 'Foo', got {:?}",
+        matches!(result, Err(InterfaceError::DuplicateExportRoute { ref selector, .. }) if selector == "Foo"),
+        "expected DuplicateExportRoute for 'Foo', got {:?}",
         result
     );
 }
@@ -146,8 +153,12 @@ fn iface_09_data_becomes_exportable() {
     let iface = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program).expect("build interface");
     assert!(iface.declarations.contains_key("Option"));
     assert_eq!(
-        iface.exports.get("Option").map(|e| &e.target),
-        Some(&UnlinkedExportTarget::Local("Option".to_string()))
+        iface.getter_route("Option").map(|e| &e.target),
+        Some(&UnlinkedModuleRouteTarget::LocalBinding {
+            name: "Option".into(),
+            semantics: ModuleBindingSemantics::Declaration,
+            access: ModuleBindingAccess::Get,
+        })
     );
 }
 
@@ -176,8 +187,12 @@ fn iface_trait_declaration_is_exportable() {
     let iface = InterfaceBuilder::build(id, ModuleKind::Module, &parsed.program).expect("build interface");
     assert!(iface.declarations.contains_key("Display"));
     assert_eq!(
-        iface.exports.get("Display").map(|export| &export.target),
-        Some(&UnlinkedExportTarget::Local("Display".to_string()))
+        iface.getter_route("Display").map(|export| &export.target),
+        Some(&UnlinkedModuleRouteTarget::LocalBinding {
+            name: "Display".into(),
+            semantics: ModuleBindingSemantics::Declaration,
+            access: ModuleBindingAccess::Get,
+        })
     );
 }
 
@@ -211,8 +226,12 @@ fn iface_11_type_alias_is_declaration_and_exportable() {
     let iface = InterfaceBuilder::build(id, ModuleKind::Module, &parse_result.program).expect("build interface");
     assert!(iface.declarations.contains_key("UserId"));
     assert_eq!(
-        iface.exports.get("UserId").map(|e| &e.target),
-        Some(&UnlinkedExportTarget::Local("UserId".to_string()))
+        iface.getter_route("UserId").map(|e| &e.target),
+        Some(&UnlinkedModuleRouteTarget::LocalBinding {
+            name: "UserId".into(),
+            semantics: ModuleBindingSemantics::Declaration,
+            access: ModuleBindingAccess::Get,
+        })
     );
 }
 

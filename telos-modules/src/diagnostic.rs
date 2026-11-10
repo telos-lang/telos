@@ -5,6 +5,7 @@ use crate::identity::ModuleId;
 use crate::interface::UnlinkedModuleInterface;
 use crate::linker::LinkError;
 use telos_common::range::SourceRange;
+use telos_common::selector::Selector;
 use std::path::PathBuf;
 
 /// Specific category of a module-authored source error.
@@ -220,6 +221,36 @@ impl ModuleDiagnostic {
                 range,
                 message: format!("Duplicate export '{}'", name),
             },
+            InterfaceError::DuplicateExportRoute { selector, range } => Self {
+                module,
+                kind: ModuleDiagnosticKind::DuplicateExport { name: selector.clone() },
+                range,
+                message: format!("Duplicate export route '{}'", selector),
+            },
+            InterfaceError::MissingExportSelector { name, selector, range } => Self {
+                module,
+                kind: ModuleDiagnosticKind::UnknownExport { name: format!("{name} ({selector})") },
+                range,
+                message: format!("Missing export selector '{}' for '{}'", selector, name),
+            },
+            InterfaceError::EmptyExportPattern { name, pattern, range } => Self {
+                module,
+                kind: ModuleDiagnosticKind::InterfaceError(format!("Empty export pattern '{pattern}' for '{name}'")),
+                range,
+                message: format!("Empty export pattern '{}' for '{}'", pattern, name),
+            },
+            InterfaceError::InvalidExportSelector { name, range } => Self {
+                module,
+                kind: ModuleDiagnosticKind::InterfaceError(format!("Invalid export selector for '{name}'")),
+                range,
+                message: format!("Invalid export selector for '{}'", name),
+            },
+            InterfaceError::ExportAliasOnSubscript { range } => Self {
+                module,
+                kind: ModuleDiagnosticKind::InterfaceError("cannot alias subscript selectors".to_string()),
+                range,
+                message: "cannot alias subscript selectors".to_string(),
+            },
             InterfaceError::InvalidExposeTarget(target, range) => Self {
                 module,
                 kind: ModuleDiagnosticKind::InvalidExposeTarget(target.clone()),
@@ -352,32 +383,39 @@ impl ModuleDiagnostic {
                 range,
                 message: format!("unresolved import '{}'", path),
             },
-            LinkError::MissingExport {
+            LinkError::MissingRoute {
                 module: target,
                 importer,
-                name,
+                selector,
                 range,
             } => {
-                let is_private = target_interface.is_some_and(|iface| iface.declarations.contains_key(&name));
+                let is_private = target_interface.is_some_and(|iface| {
+                    if let Ok(exact_sel) = Selector::try_decode_exact(&selector) {
+                        if let Some(base) = exact_sel.name() {
+                            return iface.declarations.contains_key(base);
+                        }
+                    }
+                    false
+                });
                 if is_private {
                     Self {
                         module: importer,
                         kind: ModuleDiagnosticKind::NonExportedImport {
                             module: target.to_string(),
-                            name: name.clone(),
+                            name: selector.clone(),
                         },
                         range,
-                        message: format!("module {} declares '{}' but does not export it", target, name),
+                        message: format!("module {} declares '{}' but does not export route '{}'", target, selector, selector),
                     }
                 } else {
                     Self {
                         module: importer,
                         kind: ModuleDiagnosticKind::UnknownImportName {
                             module: target.to_string(),
-                            name: name.clone(),
+                            name: selector.clone(),
                         },
                         range,
-                        message: format!("module {} does not export '{}'", target, name),
+                        message: format!("module {} does not export route '{}'", target, selector),
                     }
                 }
             }
@@ -402,6 +440,50 @@ impl ModuleDiagnostic {
                 range: SourceRange::default(),
                 message: format!("module {} is absent from the link universe", module),
             },
+            LinkError::ImportedSelectorEmpty {
+                module: target,
+                importer,
+                pattern,
+                range,
+            } => Self {
+                module: importer,
+                kind: ModuleDiagnosticKind::InterfaceError(format!(
+                    "selector pattern '{pattern}' matched no exported routes from module {target}"
+                )),
+                range,
+                message: format!(
+                    "selector pattern '{}' matched no exported routes from module {}",
+                    pattern, target
+                ),
+            },
+            LinkError::StaticTypeRouteNotDeclaration {
+                module: target,
+                name,
+                found,
+                range,
+            } => Self {
+                module: target.clone(),
+                kind: ModuleDiagnosticKind::InterfaceError(format!(
+                    "static type route '{name}' in module {target} must resolve to a declaration, found {found}"
+                )),
+                range,
+                message: format!(
+                    "static type route '{}' in module {} must resolve to a declaration, found {}",
+                    name, target, found
+                ),
+            },
+            LinkError::DuplicateRoute {
+                module: target,
+                selector,
+                range,
+            } => Self {
+                module: target.clone(),
+                kind: ModuleDiagnosticKind::DuplicateExport {
+                    name: selector.clone(),
+                },
+                range,
+                message: format!("duplicate route '{}' in module {}", selector, target),
+            },
             error @ (LinkError::InvalidImportSlot { .. }
             | LinkError::UncoveredRuntimeRead { .. }
             | LinkError::RuntimeReadTargetMismatch { .. }
@@ -415,11 +497,11 @@ impl ModuleDiagnostic {
                     message: error.to_string(),
                 }
             }
-            LinkError::CyclicReExport { module, name } => Self {
+            LinkError::CyclicRoute { module, selector } => Self {
                 module: module.clone(),
-                kind: ModuleDiagnosticKind::CyclicReExport { name: name.clone() },
+                kind: ModuleDiagnosticKind::CyclicReExport { name: selector.clone() },
                 range: SourceRange::default(),
-                message: format!("cyclic re-export involving module {} and '{}'", module, name),
+                message: format!("cyclic re-export route involving module {} and '{}'", module, selector),
             },
             LinkError::RuntimeCycle(ModuleGraphError::RuntimeCycle { cycle, components, path }) => {
                 let primary_module = cycle.first().cloned().unwrap_or_else(ModuleId::universe_root);

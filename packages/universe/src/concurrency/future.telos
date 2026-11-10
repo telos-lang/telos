@@ -620,3 +620,5 @@ class Future<T> {
     result
   }
 }
+
+export Future

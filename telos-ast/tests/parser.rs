@@ -3177,3 +3177,48 @@ fn intrinsic_type_data_keeps_the_separator_before_the_next_top_level_item() {
 
     assert!(matches!(program.statements.as_slice(), [Statement::Data(_), Statement::TypeDefinition(_)]));
 }
+
+#[test]
+fn selector_specs_parse_in_import_export_and_reexport_items() {
+    let source = "from .codec import (parse(_), value=(_), access=)\nexport parse(_) as decode from .codec\nlet value = 1\nexport parse(...), value=(_)\n";
+    let program = parse_source(source, 0).expect("selector-aware import/export items should parse");
+    assert_eq!(program.preamble.dependencies.len(), 2);
+    assert_eq!(program.statements.len(), 2);
+
+    let telos_ast::ast::DependencyDecl::Import(telos_ast::ast::ImportDecl::Selective(import)) = &program.preamble.dependencies[0] else {
+        panic!("expected selective import")
+    };
+    assert!(matches!(
+        &import.items[0].selector,
+        telos_ast::ast::SelectorSpecSyntax::Exact(selector)
+            if selector.normalize().unwrap() == telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap()
+    ));
+    assert!(matches!(
+        &import.items[1].selector,
+        telos_ast::ast::SelectorSpecSyntax::Exact(selector)
+            if selector.kind == telos_common::selector::SelectorKind::Setter
+    ));
+    assert!(matches!(
+        &import.items[2].selector,
+        telos_ast::ast::SelectorSpecSyntax::Pattern(selector)
+            if matches!(selector.kind, telos_common::selector::SelectorKindPattern::NamedAccessors)
+    ));
+
+    let telos_ast::ast::DependencyDecl::ReExport(reexport) = &program.preamble.dependencies[1] else {
+        panic!("expected selector-aware re-export")
+    };
+    assert!(matches!(
+        &reexport.items[0].selector,
+        telos_ast::ast::SelectorSpecSyntax::Exact(selector)
+            if selector.kind == telos_common::selector::SelectorKind::Method
+    ));
+
+    let Statement::Export(local_export) = &program.statements[1] else {
+        panic!("expected selector-aware local export")
+    };
+    assert!(matches!(
+        &local_export.items[0].selector,
+        telos_ast::ast::SelectorSpecSyntax::Pattern(selector)
+            if matches!(selector.kind, telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Method))
+    ));
+}

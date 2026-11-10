@@ -328,3 +328,23 @@ class Box<K, R>
         panic!("class-side invocation on associated projection must compile: {err:?}");
     }
 }
+
+#[test]
+fn module_function_lowers_and_compiles_to_detached_method() {
+    let source = r#"
+fn add(_ a: Int, _ b: Int) -> Int {
+  a + b
+}
+
+let x = 1
+"#;
+    let (vm, program, _closure) = compile_inline(source).expect("module function should compile");
+    let lowering = &program.modules[&program.entry].lowering;
+    assert_eq!(lowering.detached_methods.len(), 1);
+    let detached_spec = lowering.detached_methods.values().next().unwrap();
+    assert!(matches!(
+        detached_spec.source,
+        telos_core::modules::semantic_lowering::DetachedMethodSource::ModuleFunction { .. }
+    ));
+    assert!(vm.detached_method(&detached_spec.callable).is_some());
+}

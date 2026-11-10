@@ -136,9 +136,9 @@ fn snapshot_publishes_formal_source_and_advisory_products_together() {
 }
 
 #[test]
-fn module_functions_mark_aggregate_products_partial_without_losing_other_facts() {
+fn module_function_body_products_complete_aggregate_products_without_losing_other_facts() {
     let module = module_id();
-    let source = "fn pi() -> Int { 1 }\nlet top = 1\n";
+    let source = "fn pi() -> Int { 1 }\nfn current() -> Module { module }\nlet top = 1\n";
     let mut session = SemanticWorkspaceSession::new();
     let update = session
         .update(module_function_input(module.clone(), source, 1))
@@ -150,16 +150,46 @@ fn module_functions_mark_aggregate_products_partial_without_losing_other_facts()
         DispatchSide::Instance,
     );
     let main_analysis = update.snapshot.callable_analyses.get(&main).expect("synthetic module body analysis");
-    assert_eq!(main_analysis.status, CallableAnalysisStatus::Partial);
+    let module_function = update.snapshot.module_function_tables[&module]
+        .by_selector(&Selector::method("pi", []).unwrap())
+        .and_then(|route| route.callable())
+        .expect("module function callable");
+    let function_analysis = update
+        .snapshot
+        .callable_analyses
+        .get(module_function)
+        .expect("module function body analysis");
+    assert_eq!(function_analysis.status, CallableAnalysisStatus::Complete, "diagnostics: {:?}", function_analysis.diagnostics);
+
+    let current_callable = update.snapshot.module_function_tables[&module]
+        .by_selector(&Selector::method("current", []).unwrap())
+        .and_then(|route| route.callable())
+        .expect("current-module callable");
+    let current_analysis = update
+        .snapshot
+        .callable_analyses
+        .get(current_callable)
+        .expect("current-module body analysis");
+    let module_expression_offset = source.find("module }").expect("module expression offset");
+    let module_expression = current_analysis
+        .expressions
+        .values()
+        .find(|expression| expression.range.start == module_expression_offset)
+        .expect("module expression analysis");
+    assert_eq!(
+        module_expression.denotation,
+        Some(telos_semantic::types::denotation::SemanticDenotation::ModuleDescriptor(module.clone()))
+    );
+    assert_eq!(main_analysis.status, CallableAnalysisStatus::Complete);
 
     let advisory_module = update.snapshot.advisory().module(&module).expect("advisory module product");
-    assert_eq!(advisory_module.status, AdvisoryProductStatus::Partial);
-    assert!(!update.snapshot.advisory().is_complete());
-    assert!(matches!(update.snapshot.status, telos_semantic::snapshot::SnapshotStatus::Partial { .. }));
+    assert_eq!(advisory_module.status, AdvisoryProductStatus::Complete);
+    assert!(update.snapshot.advisory().is_complete());
+    assert!(matches!(update.snapshot.status, telos_semantic::snapshot::SnapshotStatus::Complete));
     let module_functions = update.snapshot.module_function_tables.get(&module).expect("module function selector table");
     let pi = module_functions.by_selector(&Selector::method("pi", []).unwrap()).expect("zero-argument method selector");
     assert_eq!(
-        pi.callable.owner,
+        pi.callable().unwrap().owner,
         telos_semantic::identity::CallableOwnerId::Declaration(telos_semantic::identity::module_behavior_declaration(module.clone()))
     );
 
@@ -190,14 +220,14 @@ fn module_function_snapshot_refreshes_body_metadata_and_invalidates_changed_sele
         .expect("initial function collection should succeed");
     let first_table = first.snapshot.module_function_tables.get(&module).unwrap().clone();
     let first_selector = Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
-    let first_callable = first_table.by_selector(&first_selector).unwrap().callable.clone();
+    let first_callable = first_table.by_selector(&first_selector).unwrap().callable().unwrap().clone();
 
     let body_edit_source = "fn parse(_ value: Int) -> Int { value + 1 }\n";
     let body_edit = session
         .update(module_function_input(module.clone(), body_edit_source, 2))
         .expect("body-only update should succeed");
     let body_edit_table = body_edit.snapshot.module_function_tables.get(&module).unwrap();
-    assert_eq!(body_edit_table.by_selector(&first_selector).unwrap().callable, first_callable);
+    assert_eq!(body_edit_table.by_selector(&first_selector).unwrap().callable(), Some(&first_callable));
     assert_ne!(body_edit_table.by_selector(&first_selector).unwrap().source_range, first_table.by_selector(&first_selector).unwrap().source_range);
     assert!(!Arc::ptr_eq(body_edit_table, &first_table), "changed source offsets must refresh declaration metadata");
 
@@ -216,17 +246,20 @@ fn module_function_snapshot_refreshes_body_metadata_and_invalidates_changed_sele
     assert!(selector_table.by_selector(&first_selector).is_none());
     assert!(selector_table.by_selector(&changed_selector).is_some());
 
-    let base_collision = session
+    let coexistence = session
         .update(module_function_input(
             module.clone(),
             "fn parse(_ value: Int) -> Int { value }\nlet parse = 1\n",
             4,
         ))
-        .expect("base namespace collision should produce a semantic diagnostic");
-    assert!(base_collision.snapshot.module_function_tables[&module].by_base("parse").is_none());
-    assert!(base_collision.snapshot.diagnostics[&module]
-        .iter()
-        .any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::DeclarationDuplicateName));
+        .expect("same base with disjoint selectors should succeed");
+    let parse_base = telos_common::selector::SelectorBase::Named("parse".into());
+    assert_eq!(coexistence.snapshot.module_function_tables[&module].by_base(&parse_base).unwrap().len(), 2);
+    assert!(!coexistence
+        .snapshot
+        .diagnostics
+        .get(&module)
+        .is_some_and(|diags| diags.iter().any(|diagnostic| diagnostic.code == telos_semantic::DiagnosticCode::DeclarationDuplicateSelector)));
 }
 
 fn module_function_signature(
@@ -237,7 +270,7 @@ fn module_function_signature(
 }
 
 fn module_function_callable(snapshot: &telos_semantic::snapshot::SemanticSnapshot, module: &ModuleId, selector: &Selector) -> Option<CallableId> {
-    snapshot.module_function_tables.get(module)?.by_selector(selector).map(|declaration| declaration.callable.clone())
+    snapshot.module_function_tables.get(module)?.by_selector(selector).and_then(|declaration| declaration.callable().cloned())
 }
 
 #[test]
@@ -264,10 +297,11 @@ fn module_function_getter_and_zero_argument_method_publish_distinct_signatures()
         assert_eq!(signature.parameter_count(), 0);
     }
 
-    // Products stay partial: signatures are published without body checking.
+    assert!(update.snapshot.callable_analyses.get(&getter).is_some_and(|analysis| analysis.status.is_complete()));
+    assert!(update.snapshot.callable_analyses.get(&method).is_some_and(|analysis| analysis.status.is_complete()));
     let advisory_module = update.snapshot.advisory().module(&module).expect("advisory module product");
-    assert_eq!(advisory_module.status, AdvisoryProductStatus::Partial);
-    assert!(!update.snapshot.advisory().is_complete());
+    assert_eq!(advisory_module.status, AdvisoryProductStatus::Complete);
+    assert!(update.snapshot.advisory().is_complete());
 }
 
 #[test]
@@ -377,6 +411,26 @@ fn module_function_interface_extraction_accepts_declarations_without_exporting_t
     let interface = InterfaceBuilder::build(module, ModuleKind::Module, &parsed.program).expect("module function declaration is accepted");
     assert!(interface.exports.is_empty());
     assert!(interface.function_exports.is_empty());
+}
+
+#[test]
+fn module_function_unqualified_call_resolves_exact_selector() {
+    let module = module_id();
+    let source = "fn helper(_ x: Int) -> Int { x + 1 }\nfn compute(_ y: Int) -> Int { helper(y) }\n";
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .update(module_function_input(module.clone(), source, 1))
+        .expect("unqualified call resolution update should succeed");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+
+    let compute_selector = Selector::method("compute", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let compute_callable = CallableId::new(
+        telos_semantic::identity::module_behavior_declaration(module.clone()),
+        compute_selector,
+        DispatchSide::Instance,
+    );
+    let analysis = update.snapshot.callable_analyses.get(&compute_callable).expect("compute callable analysis");
+    assert_eq!(analysis.status, CallableAnalysisStatus::Complete);
 }
 
 #[test]

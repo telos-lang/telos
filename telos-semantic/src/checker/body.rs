@@ -224,7 +224,7 @@ fn analyze_callable_body_with_attribute_context(
     } else {
         None
     };
-    let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(store, hierarchy, &scoped_resolver, declarations, dispatch, module, control);
+    let mut ctx = CheckingContext::new_with_dispatch_ref_and_control(store, hierarchy, &scoped_resolver, declarations, dispatch, module.clone(), control);
     if let Some(package) = caller_package {
         ctx.set_caller_package(package);
     }
@@ -326,6 +326,12 @@ fn analyze_callable_body_with_attribute_context(
     if module_initialization_attribute {
         ctx.current_callable = None;
         ctx.current_class = None;
+        ctx.receiver_context = crate::checker::context::ReceiverContext::Module { module: module.clone() };
+    } else if callable.is_module_function() {
+        ctx.current_callable = Some(callable.clone());
+        ctx.current_class = None;
+        ctx.current_side = callable.side;
+        ctx.receiver_context = crate::checker::context::ReceiverContext::Module { module: callable.module().clone() };
     } else {
         ctx.current_callable = Some(callable.clone());
         ctx.current_class = match callable.owner {
@@ -334,6 +340,17 @@ fn analyze_callable_body_with_attribute_context(
             _ => None,
         };
         ctx.current_side = callable.side;
+        if let Some(owner) = ctx.current_class.clone() {
+            if callable.side == crate::identity::DispatchSide::Class {
+                let receiver_type = ctx.declaration_info(&owner).and_then(|i| i.class_object_type).unwrap_or_else(|| ctx.store.nominal(owner.clone()));
+                ctx.receiver_context = crate::checker::context::ReceiverContext::Class { owner, receiver_type };
+            } else {
+                let receiver_type = ctx.instance_type_of(&owner).unwrap_or_else(|| ctx.store.nominal(owner.clone()));
+                ctx.receiver_context = crate::checker::context::ReceiverContext::Instance { owner, receiver_type };
+            }
+        } else {
+            ctx.receiver_context = crate::checker::context::ReceiverContext::None;
+        }
     }
 
     // 1. Build flow graph for the body statements

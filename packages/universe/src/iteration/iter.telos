@@ -25,3 +25,5 @@ trait Iter {
     where J |= Iter
   { StrictZipIter(self, other) }
 }
+
+export Iter

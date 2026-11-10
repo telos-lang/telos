@@ -150,16 +150,16 @@ impl ModuleSemanticStructureShard {
             if !module_function_collection
                 .table
                 .by_selector(&callable.selector)
-                .is_some_and(|declaration| declaration.callable == callable)
+                .is_some_and(|declaration| declaration.callable() == Some(&callable))
             {
                 continue;
             }
             module_function_signature_fingerprints.insert(
                 callable.clone(),
-                hash_range_without_bodies(&source, function.method.range, vec![function.method.range]),
+                hash_range_without_bodies(&source, function.behavior.range(), vec![function.behavior.range()]),
             );
-            if function.method.body.is_executable() {
-                module_function_body_fingerprints.insert(callable, hash_range(&source, function.method.range));
+            if function.behavior.body().is_executable() {
+                module_function_body_fingerprints.insert(callable, hash_range(&source, function.behavior.range()));
             }
         }
 
@@ -212,8 +212,8 @@ impl ModuleSemanticStructureShard {
                         }
                     }
                 }
-                Statement::Function(function) if function.method.body.is_executable() => {
-                    body_ranges.push(function.method.range);
+                Statement::Function(function) if function.behavior.body().is_executable() => {
+                    body_ranges.push(function.behavior.range());
                 }
                 _ => {}
             }
@@ -340,9 +340,9 @@ fn module_function_signature_fingerprints_for_source(
         let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
         if module_functions
             .by_selector(&callable.selector)
-            .is_some_and(|declaration| declaration.callable == callable)
+            .is_some_and(|route| route.callable() == Some(&callable))
         {
-            fingerprints.insert(callable, hash_range_without_bodies(source, function.method.range, vec![function.method.range]));
+            fingerprints.insert(callable, hash_range_without_bodies(source, function.behavior.range(), vec![function.behavior.range()]));
         }
     }
     fingerprints
@@ -352,15 +352,15 @@ fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, modul
     let mut fingerprints = BTreeMap::new();
     for statement in &source.program.statements {
         let Statement::Function(function) = statement else { continue };
-        if function.method.body.is_declaration() {
+        if function.behavior.body().is_declaration() {
             continue;
         }
         let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
         if module_functions
             .by_selector(&callable.selector)
-            .is_some_and(|declaration| declaration.callable == callable)
+            .is_some_and(|route| route.callable() == Some(&callable))
         {
-            fingerprints.insert(callable, hash_range(source, function.method.range));
+            fingerprints.insert(callable, hash_range(source, function.behavior.range()));
         }
     }
     fingerprints
@@ -753,7 +753,7 @@ trait Surface {
         let first = source("fn ping(_ value: Int) -> Int = value\nfn pi -> Int = 1\n");
         let shard = ModuleSemanticStructureShard::from_source(first.clone());
         let ping_selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
-        let ping = shard.module_functions.by_selector(&ping_selector).expect("module function").callable.clone();
+        let ping = shard.module_functions.by_selector(&ping_selector).expect("module function").callable().unwrap().clone();
         let signature_before = shard.module_function_signature_fingerprints[&ping];
         let body_before = shard.module_function_body_fingerprints[&ping];
 
@@ -766,14 +766,14 @@ trait Surface {
         let refreshed = ModuleSemanticStructureShard::with_source(&shard, second.clone());
         assert_eq!(refreshed.module_function_signature_fingerprints[&ping], signature_before);
         assert_ne!(refreshed.module_function_body_fingerprints[&ping], body_before);
-        assert_eq!(refreshed.module_functions.by_selector(&ping_selector).unwrap().callable, ping);
+        assert_eq!(refreshed.module_functions.by_selector(&ping_selector).unwrap().callable().unwrap(), &ping);
 
         let Statement::Function(updated_ping) = &second.program.statements[0] else {
             panic!("fixture must start with a module function");
         };
         assert_eq!(
             refreshed.module_functions.by_selector(&ping_selector).unwrap().source_range,
-            updated_ping.method.range,
+            updated_ping.behavior.range(),
             "retained canonical identity must carry current source provenance",
         );
     }
@@ -783,14 +783,14 @@ trait Surface {
         let first = source("fn ping(_ value: Int) -> Int = value\n");
         let shard = ModuleSemanticStructureShard::from_source(first);
         let selector = telos_common::selector::Selector::method("ping", [telos_common::selector::SelectorSlot::Positional]).unwrap();
-        let callable = shard.module_functions.by_selector(&selector).unwrap().callable.clone();
+        let callable = shard.module_functions.by_selector(&selector).unwrap().callable().unwrap().clone();
         let before = shard.module_function_signature_fingerprints[&callable];
 
         let body_only = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Int) -> Int = value + 2\n"));
         assert_eq!(body_only.module_function_signature_fingerprints[&callable], before, "body edits keep the signature fingerprint");
 
         let annotated = ModuleSemanticStructureShard::with_source(&shard, source("fn ping(_ value: Bool) -> Int = 1\n"));
-        assert_eq!(annotated.module_functions.by_selector(&selector).unwrap().callable, callable);
+        assert_eq!(annotated.module_functions.by_selector(&selector).unwrap().callable().unwrap(), &callable);
         assert_ne!(annotated.module_function_signature_fingerprints[&callable], before, "parameter annotations change the signature fingerprint");
     }
 
@@ -799,7 +799,7 @@ trait Surface {
         let first = source("fn parse(_ value: Int) -> Int = value\n");
         let shard = ModuleSemanticStructureShard::from_source(first);
         let old_selector = telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
-        let old_callable = shard.module_functions.by_selector(&old_selector).unwrap().callable.clone();
+        let old_callable = shard.module_functions.by_selector(&old_selector).unwrap().callable().unwrap().clone();
 
         let revised = source("fn parse(_ value: Int, mode: Bool) -> Int = value\n");
         let revised_shard = ModuleSemanticStructureShard::from_source(revised);

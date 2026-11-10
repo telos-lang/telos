@@ -5,11 +5,11 @@ use crate::identity::{ModuleComponent, ModuleId};
 use crate::metadata::ModuleMetadata;
 use crate::source::ModuleKind;
 use telos_ast::ast::{
-    BindingKind, DependencyDecl, ImportDecl, ImportPath, ModuleImportDecl, Pattern, Program, ReExportDecl, SelectiveImportDecl, Statement, TuplePatternEntry,
-    selector_for_function,
+    BindingKind, DependencyDecl, ExactSelectorSyntax, ExportDecl, ExportItem, ImportDecl, ImportPath, ModuleImportDecl, NormalizedSelectorSpec, Pattern,
+    Program, ReExportDecl, SelectiveImportDecl, SelectorPatternSyntax, SelectorSpecSyntax, Statement, TuplePatternEntry, selector_for_function,
 };
 use telos_common::range::SourceRange;
-use telos_common::selector::Selector;
+use telos_common::selector::{Selector, SelectorBase, SelectorError, SelectorKind, SelectorPattern, rebase_selector, rebase_selector_pattern};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -20,6 +20,13 @@ pub enum ModuleBindingSemantics {
     Runtime { mutable: bool },
     StaticConstant,
     Declaration,
+}
+
+/// Capability access mode for a module binding route.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ModuleBindingAccess {
+    Get,
+    Set,
 }
 
 /// Surface declaration for a top-level binding defined in a module.
@@ -36,63 +43,87 @@ impl DeclarationSurface {
     }
 }
 
-/// Surface representation of an exported binding.
+/// Route target before project linking.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ExportSurface {
-    pub exported_name: String,
-    pub internal_name: String,
-    /// Source-local target before project linking.
-    pub target: UnlinkedExportTarget,
+pub enum UnlinkedModuleRouteTarget {
+    /// Declaration or inline-exported binding in this module.
+    LocalBinding {
+        name: Box<str>,
+        semantics: ModuleBindingSemantics,
+        access: ModuleBindingAccess,
+    },
+    /// Authored `fn` in this module; selector is the canonical authored selector.
+    LocalFunction {
+        selector: Selector,
+    },
+    /// Local import name (selective import or re-export alias) selected by exact selector.
+    ImportedLocal {
+        local: Box<str>,
+        local_selector: Selector,
+    },
+    /// `export ... from path`. `remote` is exact; patterns are expanded into one route per match at link time.
+    ReExport {
+        path: ImportPath,
+        remote: Selector,
+    },
+    /// Provider-owned convenience export (Universe root); replaces CanonicalDeclaration.
+    CanonicalBinding {
+        module: ModuleId,
+        name: Box<str>,
+        semantics: ModuleBindingSemantics,
+        access: ModuleBindingAccess,
+    },
+    Module {
+        path: ImportPath,
+    },
+}
+
+/// Exact route exposed by an unlinked module interface.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnlinkedModuleRoute {
+    pub public_selector: Selector,
+    pub target: UnlinkedModuleRouteTarget,
     pub range: SourceRange,
 }
 
-/// Exact selector route exposed by an inline `export fn` declaration.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct FunctionExportSurface {
-    pub exported_name: String,
-    pub selector: Selector,
+/// Unexpanded pattern export whose match set depends on a provider that is unknown until linking.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnlinkedRoutePatternExport {
+    pub path: ImportPath,
+    pub remote: SelectorPattern,
+    pub public_base: Option<Box<str>>,
     pub range: SourceRange,
 }
 
-/// Export target before import paths have been resolved to module identities.
-#[derive(Clone, Debug, PartialEq)]
-pub enum UnlinkedExportTarget {
-    /// A declaration or imported local name in the current module.
-    Local(String),
-    /// A name selected from another module path.
-    ReExport { path: ImportPath, remote: String },
-    /// A convenience export that names a declaration owned by another canonical module.
-    ///
-    /// Unlike a source re-export, this target has no local import binding. It preserves
-    /// the defining declaration identity for provider-owned interface policy such as
-    /// Universe root convenience names.
-    CanonicalDeclaration { module: ModuleId, name: String },
-}
-
-/// Target of a linked export: either a live global declaration or a whole module identity.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub enum LinkedExportTarget {
-    Binding(crate::linker::SymbolId),
+/// Canonical target of a linked module route.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum LinkedModuleRouteTarget {
+    Binding {
+        symbol: crate::linker::SymbolId,
+        semantics: ModuleBindingSemantics,
+        access: ModuleBindingAccess,
+    },
+    Function {
+        module: ModuleId,
+        selector: Selector,
+    },
     Module(ModuleId),
 }
 
-/// Canonical export after linking.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct LinkedExport {
-    /// Public name exposed by the exporting module.
-    pub public_name: Box<str>,
-    /// Export target (binding symbol or module).
-    pub target: LinkedExportTarget,
-    /// Source span of the export item.
+/// Canonical route after linking.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct LinkedModuleRoute {
+    pub public_selector: Selector,
+    pub target: LinkedModuleRouteTarget,
     pub range: SourceRange,
 }
 
-impl LinkedExport {
-    /// Helper returning reference to the binding symbol if target is `LinkedExportTarget::Binding`.
+impl LinkedModuleRoute {
+    /// Helper returning reference to the binding symbol if target is `LinkedModuleRouteTarget::Binding`.
     pub fn symbol(&self) -> Option<&crate::linker::SymbolId> {
         match &self.target {
-            LinkedExportTarget::Binding(sym) => Some(sym),
-            LinkedExportTarget::Module(_) => None,
+            LinkedModuleRouteTarget::Binding { symbol, .. } => Some(symbol),
+            _ => None,
         }
     }
 }
@@ -104,23 +135,49 @@ pub struct LinkedModuleInterface {
     pub module: ModuleId,
     /// Source kind retained for compile/materialization policy.
     pub kind: ModuleKind,
-    /// Canonical public exports.
-    pub exports: ModuleAuthorityMap<Box<str>, LinkedExport>,
+    /// Canonical public routes.
+    pub routes: ModuleAuthorityMap<Selector, LinkedModuleRoute>,
     /// Module metadata retained from source.
     pub metadata: ModuleMetadata,
 }
 
 impl LinkedModuleInterface {
+    /// Exact route for a given selector.
+    pub fn route(&self, selector: &Selector) -> Option<&LinkedModuleRoute> {
+        self.routes.get(selector)
+    }
+
+    /// Exact Getter route for a public name.
+    pub fn getter_route(&self, name: &str) -> Option<&LinkedModuleRoute> {
+        let selector = Selector::getter(name).ok()?;
+        self.routes.get(&selector)
+    }
+
+    /// All exact Getter routes (name, route). Used by value-only consumers.
+    pub fn getter_routes(&self) -> impl Iterator<Item = (&str, &LinkedModuleRoute)> {
+        self.routes.iter().filter_map(|(selector, route)| {
+            if selector.kind == SelectorKind::Getter {
+                if let SelectorBase::Named(name) = &selector.base {
+                    return Some((name.as_str(), route));
+                }
+            }
+            None
+        })
+    }
+
     /// Clones the interface with budgeted owned identities and metadata.
-    /// Frozen exports share their immutable canonical backing; source exports
+    /// Frozen routes share their immutable canonical backing; source routes
     /// are copied into a budgeted frozen map.
     pub fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
-        let exports = if let Some(frozen) = self.exports.as_frozen() {
+        let routes = if let Some(frozen) = self.routes.as_frozen() {
             ModuleAuthorityMap::Frozen(Arc::clone(frozen))
         } else {
-            let mut entries = allocations.vector(self.exports.len())?;
-            for (name, export) in self.exports.iter() {
-                entries.push((allocations.boxed_str(name)?, clone_linked_export_with_allocation_budget(export, allocations)?));
+            let mut entries = allocations.vector(self.routes.len())?;
+            for (selector, route) in self.routes.iter() {
+                entries.push((
+                    clone_selector_with_allocation_budget(selector, allocations)?,
+                    clone_linked_route_with_allocation_budget(route, allocations)?,
+                ));
             }
             ModuleAuthorityMap::from_budgeted_entries(entries, allocations).map_err(|error| match error {
                 ModuleAuthorityBuildError::Allocation(error) => error,
@@ -130,7 +187,7 @@ impl LinkedModuleInterface {
         Ok(Self {
             module: self.module.clone_with_allocation_budget(allocations)?,
             kind: self.kind,
-            exports,
+            routes,
             metadata: self.metadata.clone_with_allocation_budget(allocations)?,
         })
     }
@@ -141,18 +198,63 @@ impl LinkedModuleInterface {
     }
 }
 
-fn clone_linked_export_with_allocation_budget(export: &LinkedExport, allocations: &mut AllocationBudget) -> Result<LinkedExport, AllocationError> {
-    let target = match &export.target {
-        LinkedExportTarget::Binding(symbol) => LinkedExportTarget::Binding(crate::linker::SymbolId {
-            module: symbol.module.clone_with_allocation_budget(allocations)?,
-            name: allocations.boxed_str(&symbol.name)?,
-        }),
-        LinkedExportTarget::Module(module) => LinkedExportTarget::Module(module.clone_with_allocation_budget(allocations)?),
+fn clone_selector_with_allocation_budget(
+    selector: &Selector,
+    allocations: &mut AllocationBudget,
+) -> Result<Selector, AllocationError> {
+    let base = match &selector.base {
+        SelectorBase::Named(name) => SelectorBase::Named(allocations.string(name)?),
+        SelectorBase::Subscript => SelectorBase::Subscript,
     };
-    Ok(LinkedExport {
-        public_name: allocations.boxed_str(&export.public_name)?,
+    let mut slots_vec = allocations.vector(selector.slots.len())?;
+    for slot in selector.slots.iter() {
+        let cloned_slot = match slot {
+            telos_common::selector::SelectorSlot::Positional => telos_common::selector::SelectorSlot::Positional,
+            telos_common::selector::SelectorSlot::Label(label) => {
+                telos_common::selector::SelectorSlot::Label(allocations.string(label)?)
+            }
+        };
+        slots_vec.push(cloned_slot);
+    }
+    Ok(Selector {
+        base,
+        kind: selector.kind,
+        slots: slots_vec.into_boxed_slice(),
+    })
+}
+
+fn clone_linked_route_with_allocation_budget(
+    route: &LinkedModuleRoute,
+    allocations: &mut AllocationBudget,
+) -> Result<LinkedModuleRoute, AllocationError> {
+    let public_selector = clone_selector_with_allocation_budget(&route.public_selector, allocations)?;
+    let target = match &route.target {
+        LinkedModuleRouteTarget::Binding {
+            symbol,
+            semantics,
+            access,
+        } => LinkedModuleRouteTarget::Binding {
+            symbol: crate::linker::SymbolId {
+                module: symbol.module.clone_with_allocation_budget(allocations)?,
+                name: allocations.boxed_str(&symbol.name)?,
+            },
+            semantics: *semantics,
+            access: *access,
+        },
+        LinkedModuleRouteTarget::Function { module, selector } => {
+            LinkedModuleRouteTarget::Function {
+                module: module.clone_with_allocation_budget(allocations)?,
+                selector: clone_selector_with_allocation_budget(selector, allocations)?,
+            }
+        }
+        LinkedModuleRouteTarget::Module(module) => {
+            LinkedModuleRouteTarget::Module(module.clone_with_allocation_budget(allocations)?)
+        }
+    };
+    Ok(LinkedModuleRoute {
+        public_selector,
         target,
-        range: export.range,
+        range: route.range,
     })
 }
 
@@ -190,10 +292,8 @@ pub struct UnlinkedModuleInterface {
     pub id: ModuleId,
     pub kind: ModuleKind,
     pub declarations: ModuleAuthorityMap<String, DeclarationSurface>,
-    pub exports: ModuleAuthorityMap<String, ExportSurface>,
-    /// Inline module-function exports, kept separate from value/declaration
-    /// exports so the existing linker cannot widen them to a base-name family.
-    pub function_exports: ModuleAuthorityMap<String, FunctionExportSurface>,
+    pub routes: ModuleAuthorityMap<Selector, UnlinkedModuleRoute>,
+    pub route_patterns: Vec<UnlinkedRoutePatternExport>,
     pub imports: Vec<ImportSurface>,
     pub exposed_children: ModuleAuthoritySet<ModuleComponent>,
     pub metadata: ModuleMetadata,
@@ -214,6 +314,29 @@ impl UnlinkedModuleInterface {
             )
         })
     }
+
+    /// Exact route for a given selector.
+    pub fn route(&self, selector: &Selector) -> Option<&UnlinkedModuleRoute> {
+        self.routes.get(selector)
+    }
+
+    /// Exact Getter route for a public name.
+    pub fn getter_route(&self, name: &str) -> Option<&UnlinkedModuleRoute> {
+        let selector = Selector::getter(name).ok()?;
+        self.routes.get(&selector)
+    }
+
+    /// All exact Getter routes (name, route).
+    pub fn getter_routes(&self) -> impl Iterator<Item = (&str, &UnlinkedModuleRoute)> {
+        self.routes.iter().filter_map(|(selector, route)| {
+            if selector.kind == SelectorKind::Getter {
+                if let SelectorBase::Named(name) = &selector.base {
+                    return Some((name.as_str(), route));
+                }
+            }
+            None
+        })
+    }
 }
 
 /// Path exposure surface of a package.
@@ -226,7 +349,7 @@ pub struct PackagePathSurface {
 #[derive(Clone, Debug, PartialEq)]
 pub enum ModuleNamespaceBinding {
     Declaration { semantics: ModuleBindingSemantics, range: SourceRange },
-    Import { range: SourceRange },
+    Import { range: SourceRange, site_range: SourceRange },
 }
 
 impl ModuleNamespaceBinding {
@@ -247,11 +370,12 @@ impl InterfaceBuilder {
     pub fn build(id: ModuleId, kind: ModuleKind, program: &Program) -> Result<UnlinkedModuleInterface, InterfaceError> {
         let metadata = ModuleMetadata::from_ast(&program.preamble.metadata, kind)?;
         let mut declarations = BTreeMap::new();
-        let mut exports = BTreeMap::new();
-        let mut function_exports = BTreeMap::new();
+        let mut routes = BTreeMap::new();
+        let mut route_patterns = Vec::new();
         let mut imports = Vec::new();
         let mut exposed_children = BTreeSet::new();
         let mut namespace = BTreeMap::new();
+        let mut authored_functions: Vec<(Selector, String)> = Vec::new();
 
         // ─────────────────────────────────────────────────────────────────
         // Pass 1: Collect body declarations into namespace and declaration surface
@@ -263,7 +387,7 @@ impl InterfaceBuilder {
                     Self::validate_dunder(&class_def.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&class_def.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
                     if let Some(export_range) = class_def.export_range {
-                        Self::collect_inline_binding_export(&class_def.name, export_range, &mut exports, &function_exports)?;
+                        Self::collect_inline_binding_routes(&class_def.name, ModuleBindingSemantics::Declaration, export_range, &mut routes)?;
                     }
                 }
                 Statement::Data(data_def) => {
@@ -271,7 +395,7 @@ impl InterfaceBuilder {
                     Self::validate_dunder(&data_def.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&data_def.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
                     if let Some(export_range) = data_def.export_range {
-                        Self::collect_inline_binding_export(&data_def.name, export_range, &mut exports, &function_exports)?;
+                        Self::collect_inline_binding_routes(&data_def.name, ModuleBindingSemantics::Declaration, export_range, &mut routes)?;
                     }
                 }
                 Statement::Trait(trait_def) => {
@@ -279,7 +403,7 @@ impl InterfaceBuilder {
                     Self::validate_dunder(&trait_def.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&trait_def.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
                     if let Some(export_range) = trait_def.export_range {
-                        Self::collect_inline_binding_export(&trait_def.name, export_range, &mut exports, &function_exports)?;
+                        Self::collect_inline_binding_routes(&trait_def.name, ModuleBindingSemantics::Declaration, export_range, &mut routes)?;
                     }
                 }
                 Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
@@ -287,7 +411,7 @@ impl InterfaceBuilder {
                     Self::validate_dunder(&alias.name, DunderRole::Binding, range)?;
                     Self::collect_declaration(&alias.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
                     if let Some(export_range) = alias.export_range {
-                        Self::collect_inline_binding_export(&alias.name, export_range, &mut exports, &function_exports)?;
+                        Self::collect_inline_binding_routes(&alias.name, ModuleBindingSemantics::Declaration, export_range, &mut routes)?;
                     }
                 }
                 Statement::Let(let_binding) => {
@@ -301,25 +425,32 @@ impl InterfaceBuilder {
                     if let Some(export_range) = let_binding.export_range {
                         for name in declarations.keys() {
                             if !previous_names.contains(name) {
-                                Self::collect_inline_binding_export(name, export_range, &mut exports, &function_exports)?;
+                                let decl_semantics = declarations[name].semantics;
+                                Self::collect_inline_binding_routes(name, decl_semantics, export_range, &mut routes)?;
                             }
                         }
                     }
                 }
                 Statement::Function(function) => {
+                    let name = function.behavior.name().to_string();
+                    let selector = selector_for_function(function).ok_or_else(|| InterfaceError::InvalidFunctionExportSelector {
+                        name: name.clone(),
+                        range: function.behavior.name_range(),
+                    })?;
+                    authored_functions.push((selector.clone(), name.clone()));
                     if let Some(export_range) = function.export_range {
-                        let name = function.method.name.clone();
                         Self::validate_dunder(&name, DunderRole::Export, export_range)?;
-                        Self::ensure_unique_export(&name, export_range, &exports, &function_exports)?;
-                        let selector = selector_for_function(function).ok_or_else(|| InterfaceError::InvalidFunctionExportSelector {
-                            name: name.clone(),
-                            range: function.method.name_range,
-                        })?;
-                        function_exports.insert(
-                            name.clone(),
-                            FunctionExportSurface {
-                                exported_name: name,
-                                selector,
+                        if routes.contains_key(&selector) {
+                            return Err(InterfaceError::DuplicateExportRoute {
+                                selector: selector.encode(),
+                                range: export_range,
+                            });
+                        }
+                        routes.insert(
+                            selector.clone(),
+                            UnlinkedModuleRoute {
+                                public_selector: selector.clone(),
+                                target: UnlinkedModuleRouteTarget::LocalFunction { selector },
                                 range: export_range,
                             },
                         );
@@ -360,7 +491,11 @@ impl InterfaceBuilder {
                             };
 
                             Self::validate_dunder(&binding_name, DunderRole::ImportAlias, mod_decl.range)?;
-                            Self::declare_namespace(&mut namespace, binding_name, ModuleNamespaceBinding::Import { range: mod_decl.range })?;
+                            Self::declare_namespace(
+                                &mut namespace,
+                                binding_name,
+                                ModuleNamespaceBinding::Import { range: mod_decl.range, site_range: mod_decl.range },
+                            )?;
                             imports.push(ImportSurface::Module(mod_decl.clone()));
                         }
                         ImportDecl::Selective(sel_decl) => {
@@ -372,7 +507,11 @@ impl InterfaceBuilder {
                                 };
 
                                 Self::validate_dunder(&binding_name, DunderRole::ImportAlias, item.range)?;
-                                Self::declare_namespace(&mut namespace, binding_name, ModuleNamespaceBinding::Import { range: item.range })?;
+                                Self::declare_namespace(
+                                    &mut namespace,
+                                    binding_name,
+                                    ModuleNamespaceBinding::Import { range: item.range, site_range: sel_decl.range },
+                                )?;
                             }
                             imports.push(ImportSurface::Selective(sel_decl.clone()));
                         }
@@ -380,36 +519,75 @@ impl InterfaceBuilder {
                 }
                 DependencyDecl::ReExport(reexport_decl) => {
                     for item in &reexport_decl.items {
-                        let exported_name = if let Some(alias) = &item.alias {
-                            alias.name.clone()
-                        } else {
-                            item.local_or_remote_name.clone()
-                        };
-
-                        Self::validate_dunder(&exported_name, DunderRole::Export, item.range)?;
-                        Self::validate_dunder(&item.local_or_remote_name, DunderRole::ImportAlias, item.range)?;
-
-                        Self::ensure_unique_export(&exported_name, item.range, &exports, &function_exports)?;
-
-                        // Direct re-export creates an immutable local import binding as well.
+                        let local_name = item.local_or_remote_name.clone();
+                        Self::validate_dunder(&local_name, DunderRole::ImportAlias, item.range)?;
                         Self::declare_namespace(
                             &mut namespace,
-                            item.local_or_remote_name.clone(),
-                            ModuleNamespaceBinding::Import { range: item.range },
+                            local_name.clone(),
+                            ModuleNamespaceBinding::Import { range: item.range, site_range: reexport_decl.range },
                         )?;
 
-                        exports.insert(
-                            exported_name.clone(),
-                            ExportSurface {
-                                exported_name,
-                                internal_name: item.local_or_remote_name.clone(),
-                                target: UnlinkedExportTarget::ReExport {
+                        let normalized = item.selector.normalize().map_err(|_| InterfaceError::InvalidExportSelector {
+                            name: local_name.clone(),
+                            range: item.selector.range(),
+                        })?;
+
+                        match normalized {
+                            NormalizedSelectorSpec::Exact(remote_selector) => {
+                                let public_selector = if let Some(alias) = &item.alias {
+                                    rebase_selector(&remote_selector, &alias.name).map_err(|e| match e {
+                                        SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
+                                        _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                    })?
+                                } else {
+                                    remote_selector.clone()
+                                };
+
+                                if let SelectorBase::Named(ref base) = public_selector.base {
+                                    Self::validate_dunder(base, DunderRole::Export, item.range)?;
+                                }
+
+                                if routes.contains_key(&public_selector) {
+                                    return Err(InterfaceError::DuplicateExportRoute {
+                                        selector: public_selector.encode(),
+                                        range: item.range,
+                                    });
+                                }
+
+                                routes.insert(
+                                    public_selector.clone(),
+                                    UnlinkedModuleRoute {
+                                        public_selector,
+                                        target: UnlinkedModuleRouteTarget::ReExport {
+                                            path: reexport_decl.path.clone(),
+                                            remote: remote_selector,
+                                        },
+                                        range: item.range,
+                                    },
+                                );
+                            }
+                            NormalizedSelectorSpec::Pattern(remote_pattern) => {
+                                if let Some(alias) = &item.alias {
+                                    if matches!(remote_pattern.base, SelectorBase::Subscript) {
+                                        return Err(InterfaceError::ExportAliasOnSubscript { range: item.range });
+                                    }
+                                    let _ = rebase_selector_pattern(&remote_pattern, &alias.name).map_err(|e| match e {
+                                        SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
+                                        _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                    })?;
+                                    Self::validate_dunder(&alias.name, DunderRole::Export, item.range)?;
+                                } else if let SelectorBase::Named(ref base) = remote_pattern.base {
+                                    Self::validate_dunder(base, DunderRole::Export, item.range)?;
+                                }
+
+                                route_patterns.push(UnlinkedRoutePatternExport {
                                     path: reexport_decl.path.clone(),
-                                    remote: item.local_or_remote_name.clone(),
-                                },
-                                range: item.range,
-                            },
-                        );
+                                    remote: remote_pattern,
+                                    public_base: item.alias.as_ref().map(|a| a.name.clone().into_boxed_str()),
+                                    range: item.range,
+                                });
+                            }
+                        }
                     }
                     imports.push(ImportSurface::ReExport(reexport_decl.clone()));
                 }
@@ -425,39 +603,216 @@ impl InterfaceBuilder {
         }
 
         // ─────────────────────────────────────────────────────────────────
+        // Local route catalog (for Pass 3 validation and expansion)
+        // ─────────────────────────────────────────────────────────────────
+        let mut catalog: BTreeMap<Selector, UnlinkedModuleRouteTarget> = BTreeMap::new();
+
+        // 1. Declarations (Getter, and Setter for mutable runtime bindings)
+        for (name, decl) in &declarations {
+            if let Ok(getter) = Selector::getter(name) {
+                catalog.insert(
+                    getter,
+                    UnlinkedModuleRouteTarget::LocalBinding {
+                        name: name.clone().into_boxed_str(),
+                        semantics: decl.semantics,
+                        access: ModuleBindingAccess::Get,
+                    },
+                );
+            }
+            if matches!(decl.semantics, ModuleBindingSemantics::Runtime { mutable: true }) {
+                if let Ok(setter) = Selector::setter(name) {
+                    catalog.insert(
+                        setter,
+                        UnlinkedModuleRouteTarget::LocalBinding {
+                            name: name.clone().into_boxed_str(),
+                            semantics: decl.semantics,
+                            access: ModuleBindingAccess::Set,
+                        },
+                    );
+                }
+            }
+        }
+
+        // 2. Authored functions
+        for (selector, _) in &authored_functions {
+            catalog.insert(
+                selector.clone(),
+                UnlinkedModuleRouteTarget::LocalFunction {
+                    selector: selector.clone(),
+                },
+            );
+        }
+
+        // 3. Imported local names (available for re-export in Pass 3)
+        for import in &imports {
+            match import {
+                ImportSurface::Module(decl) => {
+                    let local_name = if let Some(alias) = &decl.alias {
+                        alias.name.clone()
+                    } else if decl.path.segments.is_empty() {
+                        match &decl.path.root {
+                            telos_ast::ast::ImportRoot::Absolute(seg) => seg.name.clone(),
+                            telos_ast::ast::ImportRoot::Relative { .. } => continue,
+                        }
+                    } else {
+                        decl.path.segments.last().unwrap().name.clone()
+                    };
+                    if let Ok(getter) = Selector::getter(&local_name) {
+                        catalog.insert(
+                            getter.clone(),
+                            UnlinkedModuleRouteTarget::ImportedLocal {
+                                local: local_name.into_boxed_str(),
+                                local_selector: getter,
+                            },
+                        );
+                    }
+                }
+                ImportSurface::Selective(decl) => {
+                    for item in &decl.items {
+                        let local_base = if let Some(alias) = &item.alias {
+                            alias.name.clone()
+                        } else {
+                            item.name.clone()
+                        };
+                        if let Ok(NormalizedSelectorSpec::Exact(remote_selector)) = item.selector.normalize() {
+                            let local_selector = if let Some(alias) = &item.alias {
+                                rebase_selector(&remote_selector, &alias.name).unwrap_or(remote_selector)
+                            } else {
+                                remote_selector
+                            };
+                            catalog.insert(
+                                local_selector.clone(),
+                                UnlinkedModuleRouteTarget::ImportedLocal {
+                                    local: local_base.into_boxed_str(),
+                                    local_selector,
+                                },
+                            );
+                        }
+                    }
+                }
+                ImportSurface::ReExport(decl) => {
+                    for item in &decl.items {
+                        let local_base = item.local_or_remote_name.clone();
+                        if let Ok(NormalizedSelectorSpec::Exact(remote_selector)) = item.selector.normalize() {
+                            catalog.insert(
+                                remote_selector.clone(),
+                                UnlinkedModuleRouteTarget::ImportedLocal {
+                                    local: local_base.into_boxed_str(),
+                                    local_selector: remote_selector,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // ─────────────────────────────────────────────────────────────────
         // Pass 3: Validate body export statements against unified namespace
         // ─────────────────────────────────────────────────────────────────
         for stmt in &program.statements {
             if let Statement::Export(export_decl) = stmt {
                 for item in &export_decl.items {
-                    let exported_name = if let Some(alias) = &item.alias {
-                        alias.name.clone()
-                    } else {
-                        item.local_or_remote_name.clone()
-                    };
-
-                    Self::validate_dunder(&exported_name, DunderRole::Export, item.range)?;
-
-                    Self::ensure_unique_export(&exported_name, item.range, &exports, &function_exports)?;
-
-                    // Validate that local_or_remote_name exists as a declaration or imported binding
                     let internal = &item.local_or_remote_name;
-                    if !namespace.contains_key(internal) {
+                    if !namespace.contains_key(internal) && !authored_functions.iter().any(|(_, name)| name == internal) {
                         return Err(InterfaceError::UnknownExport {
                             name: internal.clone(),
                             range: item.range,
                         });
                     }
 
-                    exports.insert(
-                        exported_name.clone(),
-                        ExportSurface {
-                            exported_name,
-                            internal_name: internal.clone(),
-                            target: UnlinkedExportTarget::Local(internal.clone()),
-                            range: item.range,
-                        },
-                    );
+                    let normalized = item.selector.normalize().map_err(|_| InterfaceError::InvalidExportSelector {
+                        name: internal.clone(),
+                        range: item.selector.range(),
+                    })?;
+
+                    match normalized {
+                        NormalizedSelectorSpec::Exact(exact_selector) => {
+                            let target = catalog.get(&exact_selector).ok_or_else(|| InterfaceError::MissingExportSelector {
+                                name: internal.clone(),
+                                selector: exact_selector.encode(),
+                                range: item.range,
+                            })?.clone();
+
+                            let public_selector = if let Some(alias) = &item.alias {
+                                rebase_selector(&exact_selector, &alias.name).map_err(|e| match e {
+                                    SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
+                                    _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                })?
+                            } else {
+                                exact_selector
+                            };
+
+                            if let SelectorBase::Named(ref base) = public_selector.base {
+                                Self::validate_dunder(base, DunderRole::Export, item.range)?;
+                            }
+
+                            if routes.contains_key(&public_selector) {
+                                return Err(InterfaceError::DuplicateExportRoute {
+                                    selector: public_selector.encode(),
+                                    range: item.range,
+                                });
+                            }
+
+                            routes.insert(
+                                public_selector.clone(),
+                                UnlinkedModuleRoute {
+                                    public_selector,
+                                    target,
+                                    range: item.range,
+                                },
+                            );
+                        }
+                        NormalizedSelectorSpec::Pattern(pattern) => {
+                            let mut matches = Vec::new();
+                            for (cat_sel, cat_target) in &catalog {
+                                if let SelectorBase::Named(ref base) = cat_sel.base {
+                                    if base == internal && pattern.matches(cat_sel) {
+                                        matches.push((cat_sel.clone(), cat_target.clone()));
+                                    }
+                                }
+                            }
+
+                            if matches.is_empty() {
+                                return Err(InterfaceError::EmptyExportPattern {
+                                    name: internal.clone(),
+                                    pattern: pattern.encode(),
+                                    range: item.range,
+                                });
+                            }
+
+                            for (matched_sel, target) in matches {
+                                let public_selector = if let Some(alias) = &item.alias {
+                                    rebase_selector(&matched_sel, &alias.name).map_err(|e| match e {
+                                        SelectorError::SubscriptAliasUnsupported => InterfaceError::ExportAliasOnSubscript { range: item.range },
+                                        _ => InterfaceError::InvalidExportSelector { name: alias.name.clone(), range: item.range },
+                                    })?
+                                } else {
+                                    matched_sel
+                                };
+
+                                if let SelectorBase::Named(ref base) = public_selector.base {
+                                    Self::validate_dunder(base, DunderRole::Export, item.range)?;
+                                }
+
+                                if routes.contains_key(&public_selector) {
+                                    return Err(InterfaceError::DuplicateExportRoute {
+                                        selector: public_selector.encode(),
+                                        range: item.range,
+                                    });
+                                }
+
+                                routes.insert(
+                                    public_selector.clone(),
+                                    UnlinkedModuleRoute {
+                                        public_selector,
+                                        target,
+                                        range: item.range,
+                                    },
+                                );
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -466,45 +821,64 @@ impl InterfaceBuilder {
             id,
             kind,
             declarations: declarations.into(),
-            exports: exports.into(),
-            function_exports: function_exports.into(),
+            routes: routes.into(),
+            route_patterns,
             imports,
             exposed_children: exposed_children.into(),
             metadata,
         })
     }
 
-    fn collect_inline_binding_export(
+    fn collect_inline_binding_routes(
         name: &str,
+        semantics: ModuleBindingSemantics,
         range: SourceRange,
-        exports: &mut BTreeMap<String, ExportSurface>,
-        function_exports: &BTreeMap<String, FunctionExportSurface>,
+        routes: &mut BTreeMap<Selector, UnlinkedModuleRoute>,
     ) -> Result<(), InterfaceError> {
         Self::validate_dunder(name, DunderRole::Export, range)?;
-        Self::ensure_unique_export(name, range, exports, function_exports)?;
-        exports.insert(
-            name.to_string(),
-            ExportSurface {
-                exported_name: name.to_string(),
-                internal_name: name.to_string(),
-                target: UnlinkedExportTarget::Local(name.to_string()),
+        let getter = Selector::getter(name).map_err(|_| InterfaceError::InvalidExportSelector {
+            name: name.to_string(),
+            range,
+        })?;
+        if routes.contains_key(&getter) {
+            return Err(InterfaceError::DuplicateExportRoute {
+                selector: getter.encode(),
+                range,
+            });
+        }
+        routes.insert(
+            getter.clone(),
+            UnlinkedModuleRoute {
+                public_selector: getter,
+                target: UnlinkedModuleRouteTarget::LocalBinding {
+                    name: name.to_string().into_boxed_str(),
+                    semantics,
+                    access: ModuleBindingAccess::Get,
+                },
                 range,
             },
         );
-        Ok(())
-    }
 
-    fn ensure_unique_export(
-        name: &str,
-        range: SourceRange,
-        exports: &BTreeMap<String, ExportSurface>,
-        function_exports: &BTreeMap<String, FunctionExportSurface>,
-    ) -> Result<(), InterfaceError> {
-        if exports.contains_key(name) || function_exports.contains_key(name) {
-            return Err(InterfaceError::DuplicateExport {
-                name: name.to_string(),
-                range,
-            });
+        if matches!(semantics, ModuleBindingSemantics::Runtime { mutable: true }) {
+            let setter = Selector::setter(name).expect("validated binding name");
+            if routes.contains_key(&setter) {
+                return Err(InterfaceError::DuplicateExportRoute {
+                    selector: setter.encode(),
+                    range,
+                });
+            }
+            routes.insert(
+                setter.clone(),
+                UnlinkedModuleRoute {
+                    public_selector: setter,
+                    target: UnlinkedModuleRouteTarget::LocalBinding {
+                        name: name.to_string().into_boxed_str(),
+                        semantics,
+                        access: ModuleBindingAccess::Set,
+                    },
+                    range,
+                },
+            );
         }
         Ok(())
     }
@@ -559,13 +933,24 @@ impl InterfaceBuilder {
         binding: ModuleNamespaceBinding,
     ) -> Result<(), InterfaceError> {
         if let Some(previous) = namespace.get(&name) {
-            let previous_range = match previous {
-                ModuleNamespaceBinding::Declaration { range, .. } | ModuleNamespaceBinding::Import { range } => *range,
-            };
-            let range = match &binding {
-                ModuleNamespaceBinding::Declaration { range, .. } | ModuleNamespaceBinding::Import { range } => *range,
-            };
-            return Err(InterfaceError::DuplicateBinding { name, previous_range, range });
+            match (previous, &binding) {
+                (
+                    ModuleNamespaceBinding::Import { site_range: prev_site, .. },
+                    ModuleNamespaceBinding::Import { site_range: new_site, .. },
+                ) if prev_site == new_site => {
+                    // Idempotent for multiple import capabilities of the same name from the same import declaration
+                    return Ok(());
+                }
+                _ => {
+                    let previous_range = match previous {
+                        ModuleNamespaceBinding::Declaration { range, .. } | ModuleNamespaceBinding::Import { range, .. } => *range,
+                    };
+                    let range = match &binding {
+                        ModuleNamespaceBinding::Declaration { range, .. } | ModuleNamespaceBinding::Import { range, .. } => *range,
+                    };
+                    return Err(InterfaceError::DuplicateBinding { name, previous_range, range });
+                }
+            }
         }
         namespace.insert(name, binding);
         Ok(())

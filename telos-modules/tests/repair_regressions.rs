@@ -1,7 +1,7 @@
 use telos_ast::ast::{ImportPath, ImportRoot, PathSegment};
 use telos_ast::parser::parse;
 use telos_modules::{
-    FilesystemSourceProvider, InterfaceBuilder, InterfaceError, LinkedExportTarget, Manifest, ManifestError, MetadataTarget, ModuleComponent, ModuleId,
+    FilesystemSourceProvider, InterfaceBuilder, InterfaceError, LinkedModuleRouteTarget, Manifest, ManifestError, MetadataTarget, ModuleComponent, ModuleId,
     ModuleKind, ModuleLinker, ModuleLoadError, ModuleMetadata, ModulePath, ModuleResolutionError, ModuleResolver, ProjectError, ProjectIdentity,
     ProjectUniverse, ResolvedProjectId, SourceProvider, SyntheticProjectIdAllocator, World,
 };
@@ -50,7 +50,7 @@ fn test_export_before_class_declaration_succeeds_order_independent() {
     let mut ids = SyntheticProjectIdAllocator;
     let module_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
     let interface = InterfaceBuilder::build(module_id, ModuleKind::Module, &program).expect("export before class should succeed");
-    assert!(interface.exports.contains_key("Foo"));
+    assert!(interface.getter_route("Foo").is_some());
     assert!(interface.declarations.contains_key("Foo"));
 }
 
@@ -63,8 +63,8 @@ fn test_impl_does_not_create_module_namespace_declaration() {
     let interface = InterfaceBuilder::build(module_id, ModuleKind::Module, &program).expect("build interface");
     assert_eq!(interface.declarations.len(), 1);
     assert!(interface.declarations.contains_key("User"));
-    assert_eq!(interface.exports.len(), 1);
-    assert!(interface.exports.contains_key("User"));
+    assert_eq!(interface.routes.len(), 1);
+    assert!(interface.getter_route("User").is_some());
 }
 
 #[test]
@@ -133,7 +133,7 @@ fn test_data_declaration_publishes_interface() {
     let mut ids = SyntheticProjectIdAllocator;
     let module_id = ModuleId::synthetic(ids.allocate(), ModulePath::root());
     let interface = InterfaceBuilder::build(module_id, ModuleKind::Module, &program).expect("data export should succeed");
-    assert!(interface.exports.contains_key("Point"));
+    assert!(interface.getter_route("Point").is_some());
     assert!(interface.declarations.contains_key("Point"));
 }
 
@@ -226,8 +226,8 @@ fn test_whole_module_reexport_links_to_module_target() {
     let linker = ModuleLinker::new(Arc::new(ProjectUniverse::new()), interfaces);
     let linked = linker.link(b.clone(), &resolved).expect("linking whole-module export should succeed");
 
-    let sub_export = &linked.modules[&b].interface.exports["sub"];
-    assert_eq!(sub_export.target, LinkedExportTarget::Module(a));
+    let sub_route = linked.modules[&b].interface.getter_route("sub").unwrap();
+    assert_eq!(sub_route.target, LinkedModuleRouteTarget::Module(a));
 }
 
 #[test]

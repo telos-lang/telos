@@ -3,7 +3,7 @@
 //! Values are immutable structural types whose exact sameness is determined
 //! by exact semantic type and structural/canonical representation.
 
-from universe.typing.types import Any
+from universe.any import Any
 
 native primitive class Value is Any {}
 

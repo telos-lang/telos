@@ -1,3 +1,4 @@
+from .iter import Iter
 from universe.text.builder import StringBuilder
 from universe.diagnostic.argument import ArgumentError
 
@@ -328,3 +329,5 @@ impl<I> Iterate for I
 
   iter -> I = self
 }
+
+export Iterate

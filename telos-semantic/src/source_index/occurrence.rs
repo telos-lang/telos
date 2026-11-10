@@ -447,13 +447,13 @@ impl OccurrenceBuilder<'_> {
         match statement {
             Statement::Function(function) => {
                 self.record_targeted(
-                    function.method.name_range,
+                    function.behavior.name_range(),
                     OccurrenceKind::Declaration,
                     OccurrenceRole::Declaration,
-                    Some(OccurrenceHint::Name(function.method.name.clone().into())),
+                    Some(OccurrenceHint::Name(function.behavior.name().to_string().into())),
                     None,
                 );
-                self.member_body(&function.method.body);
+                self.member_body(function.behavior.body());
             }
             Statement::Class(class) => {
                 for member in &class.members {

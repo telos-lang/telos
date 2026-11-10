@@ -96,7 +96,13 @@ pub enum TypingBuiltinsError {
 
 fn typing_module(leaf: &str) -> ModuleId {
     let component = |name: &str| ModuleComponent::from_identifier(name).expect("canonical Universe component");
-    ModuleId::universe(ModulePath::from_components(vec![component("typing"), component(leaf)]))
+    if leaf == "boundary" {
+        ModuleId::universe(ModulePath::from_components(vec![component("boundary")]))
+    } else if leaf == "any" {
+        ModuleId::universe(ModulePath::from_components(vec![component("any")]))
+    } else {
+        ModuleId::universe(ModulePath::from_components(vec![component("type"), component(leaf)]))
+    }
 }
 
 impl TypingBuiltins {
@@ -115,13 +121,13 @@ impl TypingBuiltins {
                 Ok(DeclarationId::new(module, name.into()))
             } else {
                 Err(TypingBuiltinsError::Missing {
-                    module: format!("universe.typing.{leaf}"),
+                    module: format!("{module}"),
                     name,
                 })
             }
         };
         Ok(Self {
-            any: find("types", "Any")?,
+            any: find("any", "Any")?,
             never: find("types", "Never")?,
             type_alias: find("types", "Type")?,
             type_form: find("types", "TypeForm")?,

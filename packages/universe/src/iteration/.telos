@@ -7,7 +7,8 @@ export Iter from .iter
 export Iterate from .iterate
 export (MappedIter, MapWhileIter) from .map
 export (FilterIter, FilterMapIter) from .filter
-export (FlatMapIter, FlattenIter) from .flatten
+export FlatMapIter from .flatmap
+export FlattenIter from .flatten
 export ChainIter from .chain
 export (SkipIter, SkipWhileIter) from .skip
 export (TakeIter, TakeWhileIter) from .take

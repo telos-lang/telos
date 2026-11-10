@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 500
 expression: "parse(\"let s = #move(_,to,duration)\")"
 ---
 Program {
@@ -45,6 +46,7 @@ Program {
                         },
                     ),
                 ),
+                export_range: None,
                 range: CopyRange {
                     start: 0,
                     end: 28,

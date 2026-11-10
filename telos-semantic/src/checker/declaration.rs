@@ -232,7 +232,7 @@ pub(crate) fn validate_class_const_receivers(ctx: &mut CheckingContext<'_>, clas
 /// Reports `const.body-not-static` for a `const native` callable outside the
 /// Universe or without a registered static implementation (Static Evaluation
 /// §15.4, §16).
-fn validate_const_native(ctx: &mut CheckingContext<'_>, callable: &crate::identity::CallableId, range: telos_common::range::SourceRange) {
+pub(crate) fn validate_const_native(ctx: &mut CheckingContext<'_>, callable: &crate::identity::CallableId, range: telos_common::range::SourceRange) {
     let reason = if !ctx.current_module.project.is_universe() {
         "`const native` is reserved for the Universe"
     } else if crate::const_native::ConstNativeRegistry::canonical().operation(callable).is_none() {

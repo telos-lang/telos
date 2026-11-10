@@ -70,3 +70,5 @@ impl<I, U> Iter for FilterMapIter<I, U>
 {
   type Item = U
 }
+
+export FilterIter, FilterMapIter

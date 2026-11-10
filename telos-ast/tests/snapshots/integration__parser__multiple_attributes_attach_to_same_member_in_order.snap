@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 1003
 expression: "parse(\"class Point {\\n  @requires(x > 0)\\n  @requires(x < 100)\\n  set(x: Int) -> Unit {\\n    self.x = x\\n  }\\n}\\n\")"
 ---
 Program {
@@ -15,6 +16,7 @@ Program {
         Class(
             ClassDef {
                 name: "Point",
+                export_range: None,
                 generic_parameters: [],
                 superclass: None,
                 derivations: [],

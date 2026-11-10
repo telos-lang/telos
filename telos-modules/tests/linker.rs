@@ -101,11 +101,17 @@ fn semantic_link_preserves_item_identity_without_executable_slots() {
 
     let linked = linker.link_semantic(importer.clone(), &resolved).expect("symbolic link should succeed");
     let module = &linked.modules[&importer];
-    let one = module.imports.by_local_name.get("One").expect("alias should be symbolically resolvable");
+    let one = module
+        .imports
+        .by_local_name
+        .get("One")
+        .and_then(|m| m.get(&telos_common::selector::Selector::getter("One").unwrap()))
+        .expect("first item should be symbolically resolvable");
     let second = module
         .imports
         .by_local_name
         .get("Second")
+        .and_then(|m| m.get(&telos_common::selector::Selector::getter("Second").unwrap()))
         .expect("second item should be symbolically resolvable");
 
     assert_ne!(one, second);
@@ -114,17 +120,25 @@ fn semantic_link_preserves_item_identity_without_executable_slots() {
     assert_eq!(second.local.0, 1);
     assert_eq!(
         module.imports.bindings[one].target,
-        telos_modules::SymbolicImportTarget::Binding(SymbolId {
-            module: exporter.clone(),
-            name: "First".into(),
-        })
+        telos_modules::SymbolicImportTarget::Binding {
+            symbol: SymbolId {
+                module: exporter.clone(),
+                name: "First".into(),
+            },
+            semantics: telos_modules::ModuleBindingSemantics::Declaration,
+            access: telos_modules::ModuleBindingAccess::Get,
+        }
     );
     assert_eq!(
         module.imports.bindings[second].target,
-        telos_modules::SymbolicImportTarget::Binding(SymbolId {
-            module: exporter,
-            name: "Second".into(),
-        })
+        telos_modules::SymbolicImportTarget::Binding {
+            symbol: SymbolId {
+                module: exporter,
+                name: "Second".into(),
+            },
+            semantics: telos_modules::ModuleBindingSemantics::Declaration,
+            access: telos_modules::ModuleBindingAccess::Get,
+        }
     );
 
     let unfinalized = linked.to_unfinalized_program();
@@ -147,7 +161,11 @@ fn semantic_link_resolves_a_cycle_before_executable_validation() {
     let symbolic = linker.link_semantic(a.clone(), &resolved).expect("symbolic cycles are not runtime cycles");
     assert_eq!(
         symbolic.modules[&a].imports.get("B").unwrap().target,
-        telos_modules::SymbolicImportTarget::Binding(SymbolId { module: b, name: "B".into() })
+        telos_modules::SymbolicImportTarget::Binding {
+            symbol: SymbolId { module: b, name: "B".into() },
+            semantics: telos_modules::ModuleBindingSemantics::Declaration,
+            access: telos_modules::ModuleBindingAccess::Get,
+        }
     );
     assert!(matches!(linker.link_all(a, &resolved), Err(LinkError::RuntimeCycle(_))));
 }
@@ -165,8 +183,8 @@ fn finalization_omits_proven_interface_import_and_keeps_unknown_runtime() {
     );
     let resolved = BTreeMap::from([((importer.clone(), ".exporter".to_string()), exporter)]);
     let semantic = linker.link_semantic(importer.clone(), &resolved).expect("symbolic link should succeed");
-    let type_only = semantic.modules[&importer].imports.by_local_name["TypeOnly"].clone();
-    let unknown = semantic.modules[&importer].imports.by_local_name["Unknown"].clone();
+    let type_only = semantic.modules[&importer].imports.by_local_name["TypeOnly"][&telos_common::selector::Selector::getter("TypeOnly").unwrap()].clone();
+    let unknown = semantic.modules[&importer].imports.by_local_name["Unknown"][&telos_common::selector::Selector::getter("Unknown").unwrap()].clone();
     let phase = ModuleImportPhaseProduct {
         module: importer.clone(),
         bindings: BTreeMap::from([(
@@ -202,7 +220,7 @@ fn finalization_includes_generated_runtime_requirements() {
     );
     let resolved = BTreeMap::from([((importer.clone(), ".exporter".to_string()), exporter.clone())]);
     let semantic = linker.link_semantic(importer.clone(), &resolved).expect("symbolic link should succeed");
-    let type_only = semantic.modules[&importer].imports.by_local_name["TypeOnly"].clone();
+    let type_only = semantic.modules[&importer].imports.by_local_name["TypeOnly"][&telos_common::selector::Selector::getter("TypeOnly").unwrap()].clone();
     let phase = ModuleImportPhaseProduct {
         module: importer.clone(),
         bindings: BTreeMap::from([(
@@ -710,7 +728,7 @@ fn individually_acyclic_generated_requirement_families_can_form_combined_cycle()
     assert!(path.iter().all(|edge| edge.provenance.is_some()));
 }
 
-/// LINK-02 — Selective import of non-exported name produces LinkError::MissingExport
+/// LINK-02 — Selective import of non-exported name produces LinkError::MissingRoute
 #[test]
 fn link_02_selective_import_missing_export() {
     let exporter = module("exporter");
@@ -721,9 +739,9 @@ fn link_02_selective_import_missing_export() {
     let result = linker.link(importer.clone(), &resolved);
 
     assert!(
-        matches!(result, Err(LinkError::MissingExport { ref module, importer: ref error_importer, ref name, .. })
-            if module == &exporter && error_importer == &importer && name == "Private"),
-        "expected MissingExport for Private, got {:?}",
+        matches!(result, Err(LinkError::MissingRoute { ref module, importer: ref error_importer, ref selector, .. })
+            if module == &exporter && error_importer == &importer && selector == "Private"),
+        "expected MissingRoute for Private, got {:?}",
         result
     );
 }
@@ -737,8 +755,8 @@ fn link_02b_missing_export_diagnostic_uses_importer_range_owner() {
     let resolved = BTreeMap::from([((importer.clone(), ".exporter".to_string()), exporter.clone())]);
     let linker = ModuleLinker::new(Arc::new(ProjectUniverse::new()), iface_map.clone());
     let error = linker.link(importer.clone(), &resolved).expect_err("link should report a missing export");
-    let LinkError::MissingExport { range, .. } = error.clone() else {
-        panic!("expected MissingExport, got {error:?}");
+    let LinkError::MissingRoute { range, .. } = error.clone() else {
+        panic!("expected MissingRoute, got {error:?}");
     };
 
     let diagnostic = ModuleDiagnostic::from_link_error(error, Some(&iface_map[&exporter]));
@@ -814,7 +832,7 @@ fn link_05_reexport_chains_to_original_symbol() {
     assert!(order.iter().position(|id| id == &mod_a).unwrap() < order.iter().position(|id| id == &mod_c).unwrap());
 }
 
-/// LINK-06 — Cyclic re-export produces LinkError::CyclicReExport
+/// LINK-06 — Cyclic re-export produces LinkError::CyclicRoute
 #[test]
 fn link_06_cyclic_reexport_rejected() {
     let mod_a = module("mod_a");
@@ -828,8 +846,8 @@ fn link_06_cyclic_reexport_rejected() {
     let result = linker.link(mod_a, &resolved);
 
     assert!(
-        matches!(result, Err(LinkError::CyclicReExport { .. })),
-        "expected CyclicReExport, got {:?}",
+        matches!(result, Err(LinkError::CyclicRoute { .. })),
+        "expected CyclicRoute, got {:?}",
         result
     );
 }

@@ -355,32 +355,6 @@ It does not imply unfinished implementation work.
 
 The corresponding structured error family is:
 
-```telos
-data Unsupported {
-  Member(
-    receiver: TypeDescriptor,
-    selector: Selector,
-  )
-
-  Operands(
-    operator: Selector,
-    left: TypeDescriptor,
-    right: TypeDescriptor,
-  )
-}
-
-impl Error for Unsupported {
-  message -> String {
-    match self {
-      Unsupported::Member(r, s) =>
-        "\(r) does not support \(s)"
-
-      Unsupported::Operands(o, l, r) =>
-        "unsupported operands for \(o): \(l) and \(r)"
-    }
-  }
-}
-```
 
 The cases have distinct meanings.
 

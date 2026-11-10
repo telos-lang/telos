@@ -1031,8 +1031,8 @@ impl<'vm> Compiler<'vm> {
             Statement::Export(_export_decl) => {
                 // Local exports in v1 Part 1 are static declarations for interface building; no runtime opcode emitted
             }
-            Statement::Function(function) => {
-                return Err(CompilerError::ModuleFunctionUnsupported(function.method.name, function.fn_range));
+            Statement::Function(_function) => {
+                // Module functions are compiled into detached methods; no runtime opcode emitted in the module initializer.
             }
             Statement::TypeAlias(_type_alias) | Statement::TypeDefinition(_type_alias) => {
                 // Transparent type aliases (Spec 04) are compile-time declarations; no runtime opcode emitted

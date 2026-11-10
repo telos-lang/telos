@@ -672,11 +672,11 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
             }
             Statement::Function(function) => {
                 out.push(DeclNameOverride {
-                    range: function.method.name_range,
+                    range: function.behavior.name_range(),
                     kind: SemanticTokenKind::Method,
-                    is_index: false,
+                    is_index: matches!(function.behavior, BehaviorMember::Index(_)),
                 });
-                collect_member_body_names(&function.method.body, out);
+                collect_member_body_names(function.behavior.body(), out);
             }
             Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
                 out.push(DeclNameOverride {

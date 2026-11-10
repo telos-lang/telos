@@ -9,8 +9,9 @@
 use crate::authority::{ModuleAuthorityMapRef, ReverseImportsRef};
 use crate::external_authority::ExternalModuleAuthority;
 use crate::identity::{ImportRootTarget, ModuleComponent, ModuleId, ModulePath, ProjectIdentity, SourceId, SourceLocation};
-use crate::interface::{LinkedExport, LinkedModuleInterface, UnlinkedModuleInterface};
+use crate::interface::{LinkedModuleInterface, LinkedModuleRoute, UnlinkedModuleInterface};
 use crate::project::ProjectUniverse;
+use telos_common::selector::Selector;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -410,9 +411,9 @@ impl<'a> ModuleQueryFacade<'a> {
         self.external_import_children(importer.project, prefix)
     }
 
-    /// Returns linked public exports for a module.
-    pub fn public_exports(&self, module: &ModuleId) -> Option<ModuleAuthorityMapRef<'_, Box<str>, LinkedExport>> {
-        self.linked_interface(module).map(|interface| ModuleAuthorityMapRef::from(&interface.exports))
+    /// Returns linked public routes for a module.
+    pub fn public_routes(&self, module: &ModuleId) -> Option<ModuleAuthorityMapRef<'_, Selector, LinkedModuleRoute>> {
+        self.linked_interface(module).map(|interface| ModuleAuthorityMapRef::from(&interface.routes))
     }
 
     /// Returns a previously computed canonical resolution for an import path.

@@ -3,7 +3,9 @@
 //! Provides deterministic input and product fingerprint hashing for unlinked and
 //! linked module interfaces.
 
-use crate::interface::{ImportSurface, LinkedExportTarget, LinkedModuleInterface, UnlinkedExportTarget, UnlinkedModuleInterface};
+use crate::interface::{
+    ImportSurface, LinkedModuleInterface, LinkedModuleRouteTarget, ModuleBindingAccess, UnlinkedModuleInterface, UnlinkedModuleRouteTarget,
+};
 use crate::metadata::{MetadataTarget, ModuleMetadata};
 use crate::source::ModuleKind;
 use telos_ast::ast::{ImportPath, ImportRoot, MetadataLiteral};
@@ -224,41 +226,57 @@ pub fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_rang
         }
     }
 
-    interface.exports.len().hash(hasher);
-    for (name, export) in &interface.exports {
-        name.hash(hasher);
-        export.exported_name.hash(hasher);
-        export.internal_name.hash(hasher);
-        match &export.target {
-            UnlinkedExportTarget::Local(local) => {
+    "module-routes-v2".hash(hasher);
+    interface.routes.len().hash(hasher);
+    for (selector, route) in &interface.routes {
+        selector.encode().hash(hasher);
+        match &route.target {
+            UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => {
                 0u8.hash(hasher);
-                local.hash(hasher);
+                name.hash(hasher);
+                semantics.hash(hasher);
+                access.hash(hasher);
             }
-            UnlinkedExportTarget::ReExport { path, remote } => {
+            UnlinkedModuleRouteTarget::LocalFunction { selector } => {
                 1u8.hash(hasher);
-                hash_import_path(path, include_ranges, hasher);
-                remote.hash(hasher);
+                selector.encode().hash(hasher);
             }
-            UnlinkedExportTarget::CanonicalDeclaration { module, name } => {
+            UnlinkedModuleRouteTarget::ImportedLocal { local, local_selector } => {
                 2u8.hash(hasher);
+                local.hash(hasher);
+                local_selector.encode().hash(hasher);
+            }
+            UnlinkedModuleRouteTarget::ReExport { path, remote } => {
+                3u8.hash(hasher);
+                hash_import_path(path, include_ranges, hasher);
+                remote.encode().hash(hasher);
+            }
+            UnlinkedModuleRouteTarget::CanonicalBinding { module, name, semantics, access } => {
+                4u8.hash(hasher);
                 module.hash(hasher);
                 name.hash(hasher);
+                semantics.hash(hasher);
+                access.hash(hasher);
+            }
+            UnlinkedModuleRouteTarget::Module { path } => {
+                5u8.hash(hasher);
+                hash_import_path(path, include_ranges, hasher);
             }
         }
         if include_ranges {
-            hash_range(export.range, hasher);
+            hash_range(route.range, hasher);
         }
     }
 
-    if !interface.function_exports.is_empty() {
-        "module-function-exports".hash(hasher);
-        interface.function_exports.len().hash(hasher);
-        for (name, export) in &interface.function_exports {
-            name.hash(hasher);
-            export.exported_name.hash(hasher);
-            export.selector.hash(hasher);
+    if !interface.route_patterns.is_empty() {
+        "route-patterns".hash(hasher);
+        interface.route_patterns.len().hash(hasher);
+        for pattern in &interface.route_patterns {
+            hash_import_path(&pattern.path, include_ranges, hasher);
+            pattern.remote.encode().hash(hasher);
+            pattern.public_base.hash(hasher);
             if include_ranges {
-                hash_range(export.range, hasher);
+                hash_range(pattern.range, hasher);
             }
         }
     }
@@ -274,22 +292,30 @@ pub fn hash_unlinked_interface(interface: &UnlinkedModuleInterface, include_rang
 pub fn hash_linked_interface(interface: &LinkedModuleInterface, include_ranges: bool, hasher: &mut impl Hasher) {
     interface.module.hash(hasher);
     hash_module_kind(interface.kind, hasher);
-    interface.exports.len().hash(hasher);
-    for (name, export) in &interface.exports {
-        name.hash(hasher);
-        export.public_name.hash(hasher);
-        match &export.target {
-            LinkedExportTarget::Binding(symbol) => {
+    "module-routes-v2".hash(hasher);
+    interface.routes.len().hash(hasher);
+    for (selector, route) in &interface.routes {
+        selector.encode().hash(hasher);
+        match &route.target {
+            LinkedModuleRouteTarget::Binding { symbol, semantics, access } => {
                 0u8.hash(hasher);
-                symbol.hash(hasher);
+                symbol.module.hash(hasher);
+                symbol.name.hash(hasher);
+                semantics.hash(hasher);
+                access.hash(hasher);
             }
-            LinkedExportTarget::Module(module) => {
+            LinkedModuleRouteTarget::Function { module, selector } => {
                 1u8.hash(hasher);
+                module.hash(hasher);
+                selector.encode().hash(hasher);
+            }
+            LinkedModuleRouteTarget::Module(module) => {
+                2u8.hash(hasher);
                 module.hash(hasher);
             }
         }
         if include_ranges {
-            hash_range(export.range, hasher);
+            hash_range(route.range, hasher);
         }
     }
     hash_metadata(&interface.metadata, include_ranges, hasher);

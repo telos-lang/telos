@@ -38,3 +38,5 @@ impl<I> Iter for FlattenIter<I>
 {
   type Item = < <I as Iter>::Item as Iterate>::Item
 }
+
+export FlattenIter

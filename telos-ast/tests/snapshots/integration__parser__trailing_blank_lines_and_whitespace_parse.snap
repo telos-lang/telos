@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 605
 expression: "parse(\"\\n\\nlet x = 1\\n  \\n\")"
 ---
 Program {
@@ -33,6 +34,7 @@ Program {
                         },
                     },
                 ),
+                export_range: None,
                 range: CopyRange {
                     start: 2,
                     end: 11,

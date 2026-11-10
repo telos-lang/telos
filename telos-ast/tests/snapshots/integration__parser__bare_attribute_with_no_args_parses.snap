@@ -1,5 +1,6 @@
 ---
 source: telos-ast/tests/parser.rs
+assertion_line: 998
 expression: "parse(\"class Point {\\n  @pure\\n  x -> Int {\\n    return 1\\n  }\\n}\\n\")"
 ---
 Program {
@@ -15,6 +16,7 @@ Program {
         Class(
             ClassDef {
                 name: "Point",
+                export_range: None,
                 generic_parameters: [],
                 superclass: None,
                 derivations: [],

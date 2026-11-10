@@ -763,6 +763,22 @@ pub enum EvaluationPhase {
 }
 
 /// The active context during semantic type checking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ReceiverContext {
+    None,
+    Instance {
+        owner: DeclarationId,
+        receiver_type: TypeId,
+    },
+    Class {
+        owner: DeclarationId,
+        receiver_type: TypeId,
+    },
+    Module {
+        module: ModuleId,
+    },
+}
+
 pub struct CheckingContext<'a> {
     pub store: &'a mut TypeStore,
     pub hierarchy: TrackingTypeHierarchy<'a>,
@@ -897,6 +913,7 @@ pub struct CheckingContext<'a> {
     pub ambient_constraints: Vec<crate::types::parameter::GenericConstraint>,
     pub receiver_value_override: Option<TypeId>,
     pub instance_self_override: Option<TypeId>,
+    pub receiver_context: ReceiverContext,
     pub core_ids: CoreDeclarationIds,
     pub(crate) rigids: RigidArena,
     /// Active branch-local constraints used only while checking one branch.
@@ -1084,6 +1101,7 @@ impl<'a> CheckingContext<'a> {
             ambient_constraints: Vec::new(),
             receiver_value_override: None,
             instance_self_override: None,
+            receiver_context: ReceiverContext::None,
             core_ids: CoreDeclarationIds::default(),
             rigids: RigidArena::new(),
             active_local_constraints: Vec::new(),
@@ -1220,6 +1238,7 @@ impl<'a> CheckingContext<'a> {
             ambient_constraints: Vec::new(),
             receiver_value_override: None,
             instance_self_override: None,
+            receiver_context: ReceiverContext::None,
             core_ids: CoreDeclarationIds::default(),
             rigids: RigidArena::new(),
             active_local_constraints: Vec::new(),
@@ -1335,6 +1354,7 @@ impl<'a> CheckingContext<'a> {
             ambient_constraints: self.ambient_constraints.clone(),
             receiver_value_override: self.receiver_value_override,
             instance_self_override: self.instance_self_override,
+            receiver_context: self.receiver_context.clone(),
             core_ids: self.core_ids.clone(),
             rigids: self.rigids.clone(),
             active_local_constraints: self.active_local_constraints.clone(),

@@ -5392,7 +5392,7 @@ impl SemanticWorkspaceSession {
                 let Some(callable) = crate::module_functions::callable_id_for_function(module_id.clone(), function) else {
                     continue;
                 };
-                if !shard.module_functions.by_selector(&callable.selector).is_some_and(|declaration| declaration.callable == callable) {
+                if !shard.module_functions.by_selector(&callable.selector).is_some_and(|declaration| declaration.callable() == Some(&callable)) {
                     continue;
                 }
                 if let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_module_function(&mut context, function) {
@@ -9155,7 +9155,9 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(&parsed_unit.program.statements) {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
+                callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
+            }) {
                 crate::checker::CallableAnalysisStatus::Partial
             } else {
                 crate::checker::CallableAnalysisStatus::Complete
@@ -9279,7 +9281,9 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(&parsed_unit.program.statements) {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
+                callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
+            }) {
                 crate::checker::CallableAnalysisStatus::Partial
             } else {
                 crate::checker::CallableAnalysisStatus::Complete
@@ -9341,7 +9345,25 @@ impl SemanticWorkspaceSession {
             }),
             semantic_linked: input.semantic_linked.as_deref(),
         };
-        let module_body_callables = callable_analyses.keys().cloned().collect::<BTreeSet<_>>();
+        let mut module_body_callables = callable_analyses.keys().cloned().collect::<BTreeSet<_>>();
+        for (module, shard) in &self.semantic_structure_shards {
+            for statement in &shard.source.program.statements {
+                let Statement::Function(function) = statement else {
+                    continue;
+                };
+                let Some(callable) = crate::module_functions::callable_id_for_function(module.clone(), function) else {
+                    continue;
+                };
+                if function.behavior.body().is_executable()
+                    && shard
+                        .module_functions
+                        .by_selector(&callable.selector)
+                        .is_some_and(|route| route.callable() == Some(&callable))
+                {
+                    module_body_callables.insert(callable);
+                }
+            }
+        }
         for callable in module_body_callables {
             let Some(unit) = retained_sources.get(callable.module()) else {
                 continue;
@@ -9550,6 +9572,8 @@ impl SemanticWorkspaceSession {
             let mut callables = BTreeSet::new();
             callables.extend(shard.callable_signature_fingerprints.keys().cloned());
             callables.extend(shard.callable_body_fingerprints.keys().cloned());
+            callables.extend(shard.module_function_signature_fingerprints.keys().cloned());
+            callables.extend(shard.module_function_body_fingerprints.keys().cloned());
             callables.insert(CallableId::new(
                 DeclarationId::new(module.clone(), "<main>".into()),
                 Selector::getter("<main>").unwrap(),
@@ -9685,9 +9709,10 @@ impl SemanticWorkspaceSession {
         }
         retire_blocked_declaration_shell_queries(&mut self.db, &blocked_declarations, &type_aliases);
         callable_analyses.retain(|callable, _| {
-            callable
-                .try_declaration_owner()
-                .is_none_or(|owner| owner.name.as_ref() == "<main>" || current_declarations.contains(owner))
+            callable.is_module_function()
+                || callable
+                    .try_declaration_owner()
+                    .is_none_or(|owner| owner.name.as_ref() == "<main>" || current_declarations.contains(owner))
         });
         let previous_formal = self.last_snapshot.as_ref().map(|s| s.formal_projection.as_ref());
         let mut formal_projection = previous_formal.cloned().unwrap_or_default();
@@ -10795,7 +10820,9 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(&parsed_unit.program.statements) {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
+                callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
+            }) {
                 crate::checker::CallableAnalysisStatus::Partial
             } else {
                 crate::checker::CallableAnalysisStatus::Complete
@@ -11007,10 +11034,14 @@ impl SemanticWorkspaceSession {
                 blocked_modules: input.blocked_modules.len() as u32,
             };
         }
-        if self
-            .semantic_structure_shards
-            .values()
-            .any(|shard| module_function_products_pending(&shard.source.program.statements))
+        if self.semantic_structure_shards.iter().any(|(module, shard)| {
+            module_function_products_pending(module, &shard.source.program.statements, |callable| {
+                snapshot_obj
+                    .callable_analyses
+                    .get(callable)
+                    .is_some_and(|analysis| analysis.status.is_complete())
+            })
+        })
         {
             snapshot_obj.status = crate::snapshot::SnapshotStatus::Partial {
                 blocked_modules: input.blocked_modules.len() as u32,
@@ -14146,7 +14177,9 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
             let mut bindings = BTreeMap::new();
             let mut parameters = BTreeMap::new();
             let mut targets = BTreeMap::new();
-            let mut module_partial = module_function_products_pending(&source.program.statements);
+            let mut module_partial = module_function_products_pending(module, &source.program.statements, |callable| {
+                callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
+            });
 
             for (site, target) in &scope_index.targets {
                 targets.insert(site.clone(), advisory_target_resolution(site, target));
@@ -14170,12 +14203,24 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
 
             let mut member_bodies = BTreeMap::new();
             for statement in &source.program.statements {
-                let Statement::Class(class) = statement else { continue };
-                let declaration = DeclarationId::new(module.clone(), class.name.clone().into());
-                for member in &class.members {
-                    if let Some((callable, body, _range)) = advisory_callable_member(&declaration, member) {
-                        member_bodies.insert(callable, body);
+                match statement {
+                    Statement::Class(class) => {
+                        let declaration = DeclarationId::new(module.clone(), class.name.clone().into());
+                        for member in &class.members {
+                            if let Some((callable, body, _range)) = advisory_callable_member(&declaration, member) {
+                                member_bodies.insert(callable, body);
+                            }
+                        }
                     }
+                    Statement::Function(function) => {
+                        if let (Some(callable), Some(body)) = (
+                            crate::module_functions::callable_id_for_function(module.clone(), function),
+                            body_content(function.behavior.body()),
+                        ) {
+                            member_bodies.insert(callable, body);
+                        }
+                    }
+                    _ => {}
                 }
             }
 
@@ -14228,7 +14273,10 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
                     fields: &fields,
                     callable_returns: &advisory_returns,
                     builtins: &builtins,
-                    current_owner: analysis.callable.try_declaration_owner(),
+                    current_owner: analysis
+                        .callable
+                        .try_declaration_owner()
+                        .filter(|_| !analysis.callable.is_module_function()),
                     dispatch_side: analysis.callable.side,
                     source_site_for_range: &site_for_range,
                     resolved_callable_for_range: &resolved_callable_for_range,
@@ -14614,10 +14662,26 @@ fn advisory_target_resolution(site: &SourceSiteId, target: &SemanticTargetId) ->
     }
 }
 
-/// Module-function identities exist, but signature and body products are not
-/// yet complete. Keep aggregates partial until those canonical products exist.
-fn module_function_products_pending(statements: &[Statement]) -> bool {
-    statements.iter().any(|statement| matches!(statement, Statement::Function(_)))
+/// Returns whether the module still lacks a required module-function product.
+/// Declaration-only functions remain pending until their native or intrinsic
+/// runtime authority is represented by the canonical pipeline.
+fn module_function_products_pending(
+    module: &ModuleId,
+    statements: &[Statement],
+    is_complete: impl Fn(&CallableId) -> bool,
+) -> bool {
+    statements.iter().any(|statement| {
+        let Statement::Function(function) = statement else {
+            return false;
+        };
+        if !function.behavior.body().is_executable() {
+            return true;
+        }
+        let Some(callable) = crate::module_functions::callable_id_for_function(module.clone(), function) else {
+            return false;
+        };
+        !is_complete(&callable)
+    })
 }
 
 fn advisory_status(status: crate::checker::CallableAnalysisStatus) -> AdvisoryProductStatus {
@@ -14645,6 +14709,22 @@ fn source_body_for_callable<'a>(
     definition: Option<&crate::impls::EffectiveCallableDefinition>,
     unit: &'a ParsedModuleUnit,
 ) -> Option<(crate::checker::body::CallableBodyContent<'a>, SourceRange)> {
+    if callable.is_module_function() {
+        for statement in &unit.program.statements {
+            let Statement::Function(function) = statement else {
+                continue;
+            };
+            let Some(selected) = crate::module_functions::callable_id_for_function(unit.id.clone(), function) else {
+                continue;
+            };
+            if &selected != callable {
+                continue;
+            }
+            let body = body_content(function.behavior.body())?;
+            return Some((body, function.range()));
+        }
+        return None;
+    }
     callable.try_declaration_owner()?;
     let owner = callable.declaration_owner();
     for (statement_index, statement) in unit.program.statements.iter().enumerate() {

@@ -2097,6 +2097,8 @@ tagged!(StaticSemanticDependencyV1 {
     23 => PublicExport { module: StableModuleRef, name: Box<str> },
     24 => ModuleStaticBindings { module: StableModuleRef },
     25 => ConformanceHeadDispatch { head: StableConformanceHeadRefV1 },
+    26 => ModuleBehaviorCatalog { module: StableModuleRef },
+    27 => ModuleBehaviorRoute { module: StableModuleRef, selector: ExactSelectorV1 },
 });
 
 tagged!(StaticCallableBodyLaneV1 {
@@ -2227,6 +2229,7 @@ tagged!(SemanticDenotationV1 {
     4 => StaticApplication { body: StableDeclarationRef, ordinal: u32 },
     5 => AssociatedValue { value: AssociatedValueDenotationV1 },
     6 => BehavioralFamily { family: BehavioralFamilyDenotationV1 },
+    7 => ModuleDescriptor { module: StableModuleRef },
 });
 
 tagged!(AssociatedValueDenotationV1 {
@@ -3578,6 +3581,9 @@ impl SemanticWorldValidationView<'_> {
                     }
                 }
                 Ok(())
+            }
+            SemanticDenotationV1::ModuleDescriptor { module } => {
+                crate::semantic::operational::validate_module(module, limits)
             }
         }
     }

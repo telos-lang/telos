@@ -206,6 +206,12 @@ pub enum DiagnosticCode {
     ProofConditionUnreachableBranch,
     /// A member marked `final` cannot be overridden or redefined.
     FinalMemberOverridden,
+    /// `self` is not available in this context (e.g. inside a module function).
+    SelfOutsideMethod,
+    /// `Self` is not available in this context (e.g. inside a module function).
+    SelfTypeOutsideClass,
+    /// `super` is not available in this context (e.g. inside a module function).
+    SuperOutsideMethod,
 }
 
 impl DiagnosticCode {
@@ -379,6 +385,9 @@ impl DiagnosticCode {
             Self::ProofRefinementNonRefiningAlias => "proof.refinement.non_refining_alias",
             Self::ProofConditionUnreachableBranch => "proof.condition.unreachable_branch",
             Self::FinalMemberOverridden => "final.overridden",
+            Self::SelfOutsideMethod => "context.self_outside_method",
+            Self::SelfTypeOutsideClass => "context.self_type_outside_class",
+            Self::SuperOutsideMethod => "context.super_outside_method",
         }
     }
 
@@ -557,6 +566,9 @@ impl DiagnosticCode {
             "proof.refinement.non_refining_alias" => Self::ProofRefinementNonRefiningAlias,
             "proof.condition.unreachable_branch" => Self::ProofConditionUnreachableBranch,
             "final.overridden" => Self::FinalMemberOverridden,
+            "context.self_outside_method" => Self::SelfOutsideMethod,
+            "context.self_type_outside_class" => Self::SelfTypeOutsideClass,
+            "context.super_outside_method" => Self::SuperOutsideMethod,
             _ => return None,
         })
     }

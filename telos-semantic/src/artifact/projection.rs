@@ -250,10 +250,7 @@ pub struct ArtifactSemanticProjection<'a> {
 /// Artifact projections exclude these rows until the P3 interface slice
 /// defines their export and import, so export stays fail-closed for them.
 pub fn is_module_behavior_callable(callable: &CallableId) -> bool {
-    matches!(
-        &callable.owner,
-        crate::identity::CallableOwnerId::Declaration(owner) if owner == &crate::identity::module_behavior_declaration(callable.module().clone())
-    )
+    callable.is_module_function()
 }
 
 impl<'a> ArtifactSemanticProjection<'a> {

@@ -6,7 +6,7 @@ use telos_ast::parse;
 use telos_common::source_layout::is_telos_source_file_name;
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::{FilesystemSourceProvider, ModuleKind, SourceProvider};
-use telos_modules::{InterfaceBuilder, LinkedExportTarget, ModuleComponent, ModuleId, ModuleLinker, ModulePath, ModuleResolver, SymbolId};
+use telos_modules::{InterfaceBuilder, ModuleComponent, ModuleId, ModuleLinker, ModulePath, ModuleResolver, SymbolId};
 
 #[test]
 fn nanoid_package_manifest_and_sources_are_valid() {
@@ -47,15 +47,15 @@ fn nanoid_package_manifest_and_sources_are_valid() {
             let interface = InterfaceBuilder::build(module_id, kind, &parsed.program).expect("interface builds cleanly");
 
             if path.file_name().unwrap() == ".telos" {
-                assert!(interface.exports.contains_key("Alphabet"), "exports Alphabet");
-                assert!(interface.exports.contains_key("NanoIdGenerator"), "exports NanoIdGenerator");
-                assert!(interface.exports.contains_key("NanoId"), "exports NanoId");
-                assert!(interface.exports.contains_key("Id"), "exports Id");
-                assert!(interface.exports.contains_key("TypedNanoIdGenerator"), "exports TypedNanoIdGenerator");
-                assert!(interface.exports.contains_key("NanoIdParseError"), "exports NanoIdParseError");
-                assert!(interface.exports.contains_key("InvalidAlphabetError"), "exports InvalidAlphabetError");
-                assert!(interface.exports.contains_key("InvalidIdLengthError"), "exports InvalidIdLengthError");
-                assert!(interface.exports.contains_key("EntropyError"), "exports EntropyError");
+                assert!(interface.getter_route("Alphabet").is_some(), "exports Alphabet");
+                assert!(interface.getter_route("NanoIdGenerator").is_some(), "exports NanoIdGenerator");
+                assert!(interface.getter_route("NanoId").is_some(), "exports NanoId");
+                assert!(interface.getter_route("Id").is_some(), "exports Id");
+                assert!(interface.getter_route("TypedNanoIdGenerator").is_some(), "exports TypedNanoIdGenerator");
+                assert!(interface.getter_route("NanoIdParseError").is_some(), "exports NanoIdParseError");
+                assert!(interface.getter_route("InvalidAlphabetError").is_some(), "exports InvalidAlphabetError");
+                assert!(interface.getter_route("InvalidIdLengthError").is_some(), "exports InvalidIdLengthError");
+                assert!(interface.getter_route("EntropyError").is_some(), "exports EntropyError");
             }
         }
     }
@@ -159,7 +159,7 @@ fn nanoid_root_preserves_the_tagged_id_declaration_identity() {
         .expect("nanoid package import/re-export graph links");
     let id = ModuleId::resolved(project, ModulePath::from_components(vec![ModuleComponent::from_identifier("id").unwrap()]));
     assert_eq!(
-        linked.modules[&root_id].interface.exports["Id"].target,
-        LinkedExportTarget::Binding(SymbolId { module: id, name: "Id".into() })
+        linked.modules[&root_id].interface.getter_route("Id").and_then(|r| r.symbol()),
+        Some(&SymbolId { module: id, name: "Id".into() })
     );
 }

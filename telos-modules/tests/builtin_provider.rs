@@ -106,7 +106,7 @@ fn universe_functional_sources_parse_and_export_typed_computations() {
         provider.load_parsed(&id).unwrap_or_else(|error| panic!("{id} must parse: {error}"));
         let interface = provider.load_interface(&id).unwrap_or_else(|error| panic!("{id} interface must load: {error}"));
         for name in *exports {
-            assert!(interface.exports.contains_key(*name), "{id} must export {name}");
+            assert!(interface.getter_route(*name).is_some(), "{id} must export {name}");
         }
     }
     // Exercise the modified prelude declarations without executing Universe.
@@ -127,7 +127,7 @@ fn builtin_universe_provider_has_virtual_identity_and_exports() {
     let provider = UniverseSourceProvider::new();
     assert_eq!(provider.source_id(&id).unwrap().0.as_ref(), "telos://universe/");
     let interface = provider.load_interface(&id).unwrap();
-    assert!(interface.exports.contains_key("Object"));
+    assert!(interface.getter_route("Object").is_some());
     assert_eq!(id.project, ProjectIdentity::Universe);
 }
 
@@ -194,13 +194,16 @@ fn root_leaf_interfaces_export_their_public_native_declarations() {
         let interface = provider.load_interface(&id).unwrap_or_else(|_| panic!("interface for {id} should load"));
 
         for expected in *expected_exports {
-            let export = interface
-                .exports
-                .get(*expected)
+            let route = interface
+                .getter_route(*expected)
                 .unwrap_or_else(|| panic!("{id} must publicly export {expected}"));
-            assert_eq!(export.exported_name, *expected);
-            assert_eq!(export.internal_name, *expected);
-            assert_eq!(export.target, telos_modules::UnlinkedExportTarget::Local((*expected).to_owned()));
+            assert_eq!(route.public_selector.name(), Some(*expected));
+            assert!(
+                matches!(
+                    &route.target,
+                    telos_modules::UnlinkedModuleRouteTarget::LocalBinding { name, .. } if name.as_ref() == *expected
+                )
+            );
         }
     }
 }
@@ -222,7 +225,7 @@ fn universe_random_provider_registers_facade_and_source_modules() {
         "SecureRandom",
         "EntropyError",
     ] {
-        assert!(interface.exports.contains_key(export), "random facade exports {export}");
+        assert!(interface.getter_route(export).is_some(), "random facade exports {export}");
     }
 
     for child in ["generator", "xoshiro256pp", "distribution", "uniform_int", "bernoulli", "secure"] {

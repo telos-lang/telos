@@ -63,9 +63,9 @@ pub use identity::{
     SyntheticProjectId, SyntheticProjectIdAllocator, universe_module_from_uri, universe_module_uri,
 };
 pub use interface::{
-    DeclarationSurface, ExportSurface, FunctionExportSurface, ImportSurface, InterfaceBuilder, LinkedExport, LinkedExportTarget, LinkedModuleInterface,
-    PackagePathSurface,
-    UnlinkedExportTarget, UnlinkedModuleInterface,
+    DeclarationSurface, ImportSurface, InterfaceBuilder, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget,
+    ModuleBindingAccess, ModuleBindingSemantics, PackagePathSurface, UnlinkedModuleInterface, UnlinkedModuleRoute, UnlinkedModuleRouteTarget,
+    UnlinkedRoutePatternExport,
 };
 pub use layout::{
     MAIN_SOURCE_FILE, PACKAGE_ROOT_FILE, PROJECT_STATE_DIRECTORY, PhysicalSourceComponent, PhysicalSourceComponentKind, SOURCE_EXTENSION, SOURCE_SUFFIX,

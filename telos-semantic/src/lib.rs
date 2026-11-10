@@ -159,7 +159,11 @@ pub use invalidation::{DeclarationFingerprint, InvalidationIndex};
 pub use match_semantics::*;
 pub use member_projection::*;
 pub use module_bindings::{ModuleBindingFact, ModuleBindingPhase, ModuleStaticBindingCatalog, ModuleStaticBindingIndex, ModuleStaticBindingSeed};
-pub use module_functions::{ModuleFunctionCollection, ModuleFunctionDecl, ModuleFunctionFamily, ModuleFunctionTable, callable_id_for_function, selector_for_function};
+pub use module_functions::{
+    ModuleBehaviorCollection, ModuleBehaviorRoute, ModuleBehaviorSurface, ModuleBehaviorTarget,
+    ModuleFunctionCollection, ModuleFunctionDecl, ModuleFunctionFamily, ModuleFunctionTable,
+    callable_id_for_function, selector_for_function,
+};
 pub use telos_modules::WorkspaceSourceBatchMutation;
 pub use prelude::PreludeTypeMap;
 pub use presentation::{

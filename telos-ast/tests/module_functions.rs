@@ -2,8 +2,12 @@ use std::hash::{DefaultHasher, Hasher};
 
 use telos_ast::{
     StructuralHash, parse_source,
-    ast::{Expr, FunctionDef, FunctionSelectorForm, ImplementationKind, MemberBody, Statement},
+    ast::{
+        BehaviorMember, Expr, FunctionDef, ImplementationKind, MemberBody, Statement,
+        selector_for_function,
+    },
 };
+use telos_common::selector::{Selector, SelectorKind, SelectorKindPattern, SelectorSlot};
 
 fn parse_function(source: &str) -> FunctionDef {
     let program = parse_source(source, 0).unwrap_or_else(|error| panic!("{source:?} should parse: {error:?}"));
@@ -24,15 +28,30 @@ fn parse_top_level_function_reuses_method_signature_and_body() {
     let source = "fn clamp(_ value: Int, min: Int, max: Int) -> Int { value }\n";
     let function = parse_function(source);
 
-    assert_eq!(function.method.name, "clamp");
-    assert_eq!(function.selector_form, FunctionSelectorForm::Method);
-    assert_eq!(function.method.params.len(), 3);
-    assert_eq!(function.method.params[0].label, None);
-    assert_eq!(function.method.params[1].label.as_deref(), Some("min"));
-    assert_eq!(function.method.implementation, ImplementationKind::Telos);
-    assert!(matches!(function.method.body, MemberBody::Block(_)));
-    assert_eq!(function.method.side, telos_ast::ast::MemberSideSyntax::Instance);
-    assert!(!function.method.is_primitive);
+    let BehaviorMember::Method(method) = &function.behavior else {
+        panic!("expected Method behavior");
+    };
+
+    assert_eq!(method.name, "clamp");
+    assert_eq!(
+        selector_for_function(&function).unwrap(),
+        Selector::method(
+            "clamp",
+            [
+                SelectorSlot::Positional,
+                SelectorSlot::Label("min".to_owned()),
+                SelectorSlot::Label("max".to_owned()),
+            ]
+        )
+        .unwrap()
+    );
+    assert_eq!(method.params.len(), 3);
+    assert_eq!(method.params[0].label, None);
+    assert_eq!(method.params[1].label.as_deref(), Some("min"));
+    assert_eq!(method.implementation, ImplementationKind::Telos);
+    assert!(matches!(method.body, MemberBody::Block(_)));
+    assert_eq!(method.side, telos_ast::ast::MemberSideSyntax::Instance);
+    assert!(!method.is_primitive);
     assert_eq!(&source[function.fn_range.start..function.fn_range.end], "fn");
 }
 
@@ -40,10 +59,14 @@ fn parse_top_level_function_reuses_method_signature_and_body() {
 fn parse_generic_module_function() {
     let function = parse_function("fn identity<T>(_ value: T) -> T { value }\n");
 
-    assert_eq!(function.method.generic_parameters.len(), 1);
-    assert_eq!(function.method.generic_parameters[0].name, "T");
-    assert_eq!(function.method.params.len(), 1);
-    assert!(function.method.return_annotation.is_some());
+    let BehaviorMember::Method(method) = &function.behavior else {
+        panic!("expected Method behavior");
+    };
+
+    assert_eq!(method.generic_parameters.len(), 1);
+    assert_eq!(method.generic_parameters[0].name, "T");
+    assert_eq!(method.params.len(), 1);
+    assert!(method.return_annotation.is_some());
 }
 
 #[test]
@@ -77,7 +100,7 @@ fn inline_export_modifier_parses_named_module_declarations() {
     let [Statement::Function(function)] = const_function.statements.as_slice() else {
         panic!("expected exported function, got {:?}", const_function.statements);
     };
-    assert!(function.method.is_const);
+    assert!(function.behavior.is_const());
     assert!(function.export_range.is_some());
 }
 
@@ -104,7 +127,7 @@ fn inline_export_modifier_rejects_duplicate_and_non_declaration_targets() {
         "export export class Widget {}\n",
         "export impl T for U {}\n",
         "export 42\n",
-        "export foo()\n",
+        "export foo() {}\n",
         "class Widget { export fn hidden() -> Int { 1 } }\n",
     ] {
         assert!(parse_source(source, 0).is_err(), "{source:?} must be rejected");
@@ -116,38 +139,76 @@ fn getter_and_zero_argument_method_functions_keep_distinct_selector_forms() {
     let getter = parse_function("fn pi -> Float { 3.14 }\n");
     let method = parse_function("fn pi() -> Float { 3.14 }\n");
 
-    assert_eq!(getter.selector_form, FunctionSelectorForm::Getter);
-    assert_eq!(method.selector_form, FunctionSelectorForm::Method);
-    assert!(getter.method.params.is_empty());
-    assert!(method.method.params.is_empty());
+    assert_eq!(
+        selector_for_function(&getter).unwrap(),
+        Selector::getter("pi").unwrap()
+    );
+    assert_eq!(
+        selector_for_function(&method).unwrap(),
+        Selector::method("pi", []).unwrap()
+    );
     assert_ne!(structural_hash(&getter), structural_hash(&method));
+}
+
+#[test]
+fn setter_and_index_and_operator_module_functions_parse() {
+    let setter = parse_function("fn mode=(_ value: Mode) -> Unit { }\n");
+    assert_eq!(
+        selector_for_function(&setter).unwrap(),
+        Selector::setter("mode").unwrap()
+    );
+    assert!(matches!(setter.behavior, BehaviorMember::Setter(_)));
+
+    let index_get = parse_function("fn [_ key: Symbol] -> Option<Value> { Option.None }\n");
+    assert_eq!(
+        selector_for_function(&index_get).unwrap(),
+        Selector::subscript_get([SelectorSlot::Positional]).unwrap()
+    );
+    assert!(matches!(index_get.behavior, BehaviorMember::Index(_)));
+
+    let index_set = parse_function("fn [_ key: Symbol]=(_ value: Value) -> Unit { }\n");
+    assert_eq!(
+        selector_for_function(&index_set).unwrap(),
+        Selector::subscript_set([SelectorSlot::Positional]).unwrap()
+    );
+    assert!(matches!(index_set.behavior, BehaviorMember::Index(_)));
+
+    let operator = parse_function("fn +(_ offset: Offset) -> Offset { offset }\n");
+    assert_eq!(
+        selector_for_function(&operator).unwrap(),
+        Selector::method("+", [SelectorSlot::Positional]).unwrap()
+    );
+    assert!(matches!(operator.behavior, BehaviorMember::Method(_)));
 }
 
 #[test]
 fn const_and_implementation_modifiers_are_preserved_independently() {
     let const_function = parse_function("const fn cells(rows: Int, columns: Int) -> Int { rows * columns }\n");
-    assert!(const_function.method.is_const);
-    assert!(const_function.method.const_range.is_some());
-    assert_eq!(const_function.method.implementation, ImplementationKind::Telos);
+    assert!(const_function.behavior.is_const());
+    assert!(const_function.behavior.const_range().is_some());
+    assert_eq!(const_function.behavior.implementation(), ImplementationKind::Telos);
     assert_ne!(
         structural_hash(&const_function),
         structural_hash(&parse_function("fn cells(rows: Int, columns: Int) -> Int { rows * columns }\n"))
     );
 
     let native_getter = parse_function("native fn platformName -> String\n");
-    assert!(!native_getter.method.is_const);
-    assert_eq!(native_getter.method.implementation, ImplementationKind::Native);
-    assert!(matches!(native_getter.method.body, MemberBody::Declaration));
-    assert_eq!(native_getter.selector_form, FunctionSelectorForm::Getter);
+    assert!(!native_getter.behavior.is_const());
+    assert_eq!(native_getter.behavior.implementation(), ImplementationKind::Native);
+    assert!(matches!(native_getter.behavior.body(), MemberBody::Declaration));
+    assert_eq!(
+        selector_for_function(&native_getter).unwrap(),
+        Selector::getter("platformName").unwrap()
+    );
 
     let const_native = parse_function("const native fn pageSize() -> Int\n");
-    assert!(const_native.method.is_const);
-    assert_eq!(const_native.method.implementation, ImplementationKind::Native);
-    assert!(matches!(const_native.method.body, MemberBody::Declaration));
+    assert!(const_native.behavior.is_const());
+    assert_eq!(const_native.behavior.implementation(), ImplementationKind::Native);
+    assert!(matches!(const_native.behavior.body(), MemberBody::Declaration));
 
     let intrinsic = parse_function("intrinsic fn typeTag() -> Type\n");
-    assert_eq!(intrinsic.method.implementation, ImplementationKind::Intrinsic);
-    assert!(matches!(intrinsic.method.body, MemberBody::Declaration));
+    assert_eq!(intrinsic.behavior.implementation(), ImplementationKind::Intrinsic);
+    assert!(matches!(intrinsic.behavior.body(), MemberBody::Declaration));
 }
 
 #[test]
@@ -162,7 +223,7 @@ fn module_expression_has_a_distinct_ast_node() {
     ));
 
     let function = parse_function("fn owner() -> Module { module }\n");
-    let MemberBody::Block(body) = function.method.body else {
+    let MemberBody::Block(body) = function.behavior.body() else {
         panic!("expected function body");
     };
     assert!(matches!(
@@ -175,7 +236,7 @@ fn module_expression_has_a_distinct_ast_node() {
 }
 
 #[test]
-fn function_hash_ignores_source_ranges_but_includes_selector_form() {
+fn function_hash_ignores_source_ranges_but_includes_behavior() {
     let compact = parse_function("fn pi() -> Float { 3.14 }\n");
     let shifted = parse_function("\nfn pi() -> Float { 3.14 }\n");
     let getter = parse_function("fn pi -> Float { 3.14 }\n");
@@ -233,8 +294,62 @@ fn module_functions_require_typed_parameters_and_an_explicit_result() {
         ("fn no_result_getter { 1 }\n", "module function getters require an explicit `-> Type` result annotation"),
         ("native fn no_result()\n", "module functions require an explicit `-> Type` result annotation"),
         ("intrinsic fn no_result_getter\n", "module function getters require an explicit `-> Type` result annotation"),
+        ("fn mode=(_ value: Mode) { }\n", "module functions require an explicit `-> Type` result annotation"),
+        ("fn mode=(_ value) -> Unit { }\n", "module function parameters require explicit type annotations"),
+        ("fn [key] -> Int { 1 }\n", "parameters require explicit type annotations"),
+        ("fn [_ key: Symbol] { Option.None }\n", "index getters require an explicit `-> Type` result annotation"),
+        ("fn [_ key: Symbol]=(_ value) -> Unit { }\n", "module function parameters require explicit type annotations"),
     ] {
         let error = parse_source(source, 0).expect_err("signature rule must reject");
         assert!(error.to_string().contains(expected), "unexpected diagnostic for {source:?}: {error}");
     }
+}
+
+#[test]
+fn import_and_export_items_preserve_exact_selectors_and_patterns() {
+    let source = concat!(
+        "from math import getValue, putValue=(_), parse(...), field=\n",
+        "export getValue, putValue=(_), parse(...) as decode, field=\n",
+        "export all...\n",
+        "let after = true\n",
+    );
+    let program = parse_source(source, 0).expect("selector-aware import and export items parse");
+
+    let telos_ast::ast::DependencyDecl::Import(telos_ast::ast::ImportDecl::Selective(import)) = &program.preamble.dependencies[0] else {
+        panic!("expected selective import");
+    };
+    assert_eq!(import.items[0].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::getter("getValue").unwrap()));
+    assert_eq!(import.items[1].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::setter("putValue").unwrap()));
+    assert!(matches!(
+        import.items[2].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)
+            if pattern.kind == SelectorKindPattern::Exact(SelectorKind::Method)
+    ));
+    assert!(matches!(
+        import.items[3].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)
+            if pattern.kind == SelectorKindPattern::NamedAccessors
+    ));
+
+    let [Statement::Export(export), Statement::Export(family_export), Statement::Let(_)] = &program.statements[..] else {
+        panic!("expected explicit exports followed by a binding");
+    };
+    assert_eq!(export.items[0].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::getter("getValue").unwrap()));
+    assert_eq!(export.items[1].selector.normalize().unwrap(), telos_ast::ast::NormalizedSelectorSpec::Exact(Selector::setter("putValue").unwrap()));
+    assert!(matches!(
+        export.items[2].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)
+            if pattern.kind == SelectorKindPattern::Exact(SelectorKind::Method)
+    ));
+    assert_eq!(export.items[2].alias.as_ref().unwrap().name, "decode");
+    assert!(matches!(
+        export.items[3].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)
+            if pattern.kind == SelectorKindPattern::NamedAccessors
+    ));
+    assert!(matches!(
+        family_export.items[0].selector.normalize().unwrap(),
+        telos_ast::ast::NormalizedSelectorSpec::Pattern(pattern)
+            if pattern.kind == SelectorKindPattern::AnyNamed
+    ));
 }

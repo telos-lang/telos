@@ -246,11 +246,11 @@ impl StructuralHash for ImportDecl {
 structure!(ModuleImportDecl { path, alias ; range });
 structure!(SelectiveImportDecl { path, items ; range });
 structure!(ImportAlias { name ; range });
-structure!(ImportItem { name, alias ; name_range, range });
+structure!(ImportItem { name, selector, alias ; name_range, range });
 structure!(ReExportDecl { path, items ; range });
 structure!(ExportDecl { items ; range });
 structure!(ExportAlias { name ; range });
-structure!(ExportItem { local_or_remote_name, alias ; name_range, range });
+structure!(ExportItem { local_or_remote_name, selector, alias ; name_range, range });
 structure!(ExposeDecl { child ; range });
 structure!(ModuleMetadataAttribute { name, arguments ; range });
 #[allow(deprecated)]
@@ -1227,16 +1227,7 @@ impl StructuralHash for MemberBody {
 }
 
 structure!(MethodDef { name, generic_parameters, params, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, class_side_range, range, name_range });
-structure!(FunctionDef { method, selector_form, export_range ; fn_range });
-impl StructuralHash for FunctionSelectorForm {
-    fn hash_structure(&self, state: &mut impl Hasher) {
-        "FunctionSelectorForm".hash_structure(state);
-        match self {
-            Self::Getter => 0u16.hash_structure(state),
-            Self::Method => 1u16.hash_structure(state),
-        }
-    }
-}
+structure!(FunctionDef { behavior, export_range ; fn_range });
 structure!(GetterDef { name, generic_parameters, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, class_side_range, range, name_range });
 structure!(SetterDef { name, generic_parameters, param, visibility, implementation, is_primitive, is_final, is_intrinsic, return_annotation, where_clause, body, side, is_const, attributes ; visibility_range, implementation_range, const_range, final_range, intrinsic_range, class_side_range, range, name_range });
 #[allow(deprecated)]
@@ -2321,6 +2312,178 @@ structure!(SelectorPattern { base, kind, prefix, suffix, has_gap ;  });
 /// declaration-only member and a defined member publish different
 /// signatures. Fields and other bodiless members hash their full structure.
 /// Editing a method body therefore leaves this hash unchanged.
+/// Hashes the signature structure of a behavior member (method, getter, setter, index).
+///
+/// Hashing ignores body statements and includes only whether a body is present.
+pub fn hash_behavior_signature_structure(behavior: &BehaviorMember, state: &mut impl Hasher) {
+    fn body_presence(body: &MemberBody, state: &mut impl Hasher) {
+        match body {
+            MemberBody::Declaration => 0u16.hash_structure(state),
+            MemberBody::Block(_) | MemberBody::Expression(_) => 1u16.hash_structure(state),
+        }
+    }
+    "BehaviorSignature".hash_structure(state);
+    match behavior {
+        BehaviorMember::Method(MethodDef {
+            name,
+            generic_parameters,
+            params,
+            visibility,
+            implementation,
+            is_primitive,
+            is_final,
+            is_intrinsic,
+            return_annotation,
+            where_clause,
+            body,
+            side,
+            class_side_range: _,
+            is_const,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            const_range: _,
+            final_range: _,
+            intrinsic_range: _,
+            range: _,
+            name_range: _,
+        }) => {
+            0u16.hash_structure(state);
+            name.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            params.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            side.hash_structure(state);
+            is_const.hash_structure(state);
+            attributes.hash_structure(state);
+        }
+        BehaviorMember::Getter(GetterDef {
+            name,
+            generic_parameters,
+            visibility,
+            implementation,
+            is_primitive,
+            is_final,
+            is_intrinsic,
+            return_annotation,
+            where_clause,
+            body,
+            side,
+            class_side_range: _,
+            is_const,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            const_range: _,
+            final_range: _,
+            intrinsic_range: _,
+            range: _,
+            name_range: _,
+        }) => {
+            1u16.hash_structure(state);
+            name.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            side.hash_structure(state);
+            is_const.hash_structure(state);
+            attributes.hash_structure(state);
+        }
+        BehaviorMember::Setter(SetterDef {
+            name,
+            generic_parameters,
+            param,
+            visibility,
+            implementation,
+            is_primitive,
+            is_final,
+            is_intrinsic,
+            return_annotation,
+            where_clause,
+            body,
+            side,
+            class_side_range: _,
+            is_const,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            const_range: _,
+            final_range: _,
+            intrinsic_range: _,
+            range: _,
+            name_range: _,
+        }) => {
+            2u16.hash_structure(state);
+            name.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            param.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            side.hash_structure(state);
+            is_const.hash_structure(state);
+            attributes.hash_structure(state);
+        }
+        BehaviorMember::Index(IndexMethodDef {
+            params,
+            generic_parameters,
+            accessor,
+            side,
+            visibility,
+            implementation,
+            is_primitive,
+            is_final,
+            is_intrinsic,
+            return_annotation,
+            where_clause,
+            body,
+            is_const,
+            attributes,
+            visibility_range: _,
+            implementation_range: _,
+            const_range: _,
+            final_range: _,
+            intrinsic_range: _,
+            name_range: _,
+            range: _,
+        }) => {
+            3u16.hash_structure(state);
+            params.hash_structure(state);
+            generic_parameters.hash_structure(state);
+            accessor.hash_structure(state);
+            side.hash_structure(state);
+            visibility.hash_structure(state);
+            implementation.hash_structure(state);
+            is_primitive.hash_structure(state);
+            is_final.hash_structure(state);
+            is_intrinsic.hash_structure(state);
+            return_annotation.hash_structure(state);
+            where_clause.hash_structure(state);
+            body_presence(body, state);
+            is_const.hash_structure(state);
+            attributes.hash_structure(state);
+        }
+    }
+}
+
 pub fn hash_member_signature_structure(member: &ClassMember, state: &mut impl Hasher) {
     fn body_presence(body: &MemberBody, state: &mut impl Hasher) {
         match body {

@@ -4092,6 +4092,13 @@ fn export_static_semantic_dependency(
         Dependency::ModuleStaticBindings(module) => Portable::ModuleStaticBindings {
             module: to_stable_module_with_context(module, types.identity_context()),
         },
+        Dependency::ModuleBehaviorCatalog(module) => Portable::ModuleBehaviorCatalog {
+            module: to_stable_module_with_context(module, types.identity_context()),
+        },
+        Dependency::ModuleBehaviorRoute(module, selector) => Portable::ModuleBehaviorRoute {
+            module: to_stable_module_with_context(module, types.identity_context()),
+            selector: export_exact_selector(selector),
+        },
     })
 }
 
@@ -4304,6 +4311,9 @@ pub(super) fn export_semantic_denotation(
                     })
                     .collect(),
             },
+        },
+        SemanticDenotation::ModuleDescriptor(module) => SemanticDenotationV1::ModuleDescriptor {
+            module: to_stable_module_with_context(module, types.identity_context()),
         },
     })
 }

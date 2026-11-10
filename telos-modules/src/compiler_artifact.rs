@@ -9,16 +9,20 @@ use crate::linker::*;
 use crate::metadata::*;
 use crate::{ModuleComponent, ModuleId, ModuleKind, ModulePath, ModuleTopology, ProjectUniverse, ResolverGeneration, TopologyNode};
 use telos_ast::ast::{
-    ExportAlias, ExportItem, ImportAlias, ImportItem, ImportPath, ImportRoot, MetadataLiteral, ModuleImportDecl, PathSegment, ReExportDecl, SelectiveImportDecl,
+    ExactSelectorSyntax, ExportAlias, ExportItem, ImportAlias, ImportItem, ImportPath, ImportRoot, MetadataLiteral, ModuleImportDecl, PathSegment,
+    ReExportDecl, SelectiveImportDecl, SelectorSpecSyntax,
 };
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_common::range::SourceRange;
-use telos_common::selector::{Selector, SelectorBase};
+use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorPattern};
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::module_world::*;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
 use telos_compiler_artifact::module_world_v6::{FunctionExportV1, ModuleWorldV6};
+use telos_compiler_artifact::module_world_v7::{
+    BindingAccessV1, MODULE_WORLD_SCHEMA_V7, ModuleRouteV1, ModuleWorldV7, RoutePatternV1, RouteTargetV1,
+};
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
@@ -208,6 +212,53 @@ fn path_in(path: &ImportPathV1, allocations: &mut AllocationBudget) -> Result<Im
         range: range(&path.span)?,
     })
 }
+fn parse_import_path(raw: &str, range: SourceRange) -> Result<ImportPath, ArtifactError> {
+    if raw.is_empty() {
+        return Err(invalid("empty import path"));
+    }
+    let dots = raw.chars().take_while(|c| *c == '.').count();
+    if dots > 0 {
+        let rest = &raw[dots..];
+        let segments = if rest.is_empty() {
+            Vec::new()
+        } else {
+            let rest = rest.strip_prefix('/').unwrap_or(rest);
+            rest.split(|c| c == '.' || c == '/')
+                .filter(|s| !s.is_empty())
+                .map(|name| PathSegment {
+                    name: name.to_string(),
+                    range,
+                })
+                .collect()
+        };
+        Ok(ImportPath {
+            root: ImportRoot::Relative {
+                dots: u16::try_from(dots).map_err(|_| invalid("too many leading dots in import path"))?,
+                range,
+            },
+            segments,
+            range,
+        })
+    } else {
+        let mut parts = raw.split(|c| c == '.' || c == '/').filter(|s| !s.is_empty());
+        let first = parts.next().ok_or_else(|| invalid("empty absolute import path"))?;
+        let root = ImportRoot::Absolute(PathSegment {
+            name: first.to_string(),
+            range,
+        });
+        let segments = parts
+            .map(|name| PathSegment {
+                name: name.to_string(),
+                range,
+            })
+            .collect();
+        Ok(ImportPath {
+            root,
+            segments,
+            range,
+        })
+    }
+}
 fn alias_out(alias: &ImportAlias) -> AliasV1 {
     AliasV1 {
         name: alias.name.clone(),
@@ -224,8 +275,27 @@ fn alias_in(alias: &AliasV1, allocations: &mut AllocationBudget) -> Result<Impor
         range: range(&alias.span)?,
     })
 }
-fn import_out(import: &ImportSurface) -> ImportV1 {
-    match import {
+fn require_legacy_name_selector(selector: &SelectorSpecSyntax, name: &str) -> Result<(), ArtifactError> {
+    let expected = Selector::getter(name).map_err(|error| invalid(format!("invalid legacy Getter selector: {error}")))?;
+    match selector.normalize() {
+        Ok(telos_ast::ast::NormalizedSelectorSpec::Exact(actual)) if actual == expected => Ok(()),
+        _ => Err(invalid("selector-aware import/export requires a module-world schema that preserves selector capabilities")),
+    }
+}
+
+fn legacy_name_selector(base: String, base_range: SourceRange, range: SourceRange) -> SelectorSpecSyntax {
+    SelectorSpecSyntax::Exact(ExactSelectorSyntax {
+        base,
+        kind: SelectorKind::Getter,
+        slots: Vec::new(),
+        is_subscript: false,
+        base_range,
+        range,
+    })
+}
+
+fn import_out(import: &ImportSurface) -> Result<ImportV1, ArtifactError> {
+    Ok(match import {
         ImportSurface::Module(value) => ImportV1::Module {
             path: path_out(&value.path),
             alias: value.alias.as_ref().map(alias_out),
@@ -236,13 +306,16 @@ fn import_out(import: &ImportSurface) -> ImportV1 {
             items: value
                 .items
                 .iter()
-                .map(|item| ImportItemV1 {
-                    name: item.name.clone(),
-                    name_span: span(item.name_range),
-                    alias: item.alias.as_ref().map(alias_out),
-                    span: span(item.range),
+                .map(|item| {
+                    require_legacy_name_selector(&item.selector, &item.name)?;
+                    Ok(ImportItemV1 {
+                        name: item.name.clone(),
+                        name_span: span(item.name_range),
+                        alias: item.alias.as_ref().map(alias_out),
+                        span: span(item.range),
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, ArtifactError>>()?,
             span: span(value.range),
         },
         ImportSurface::ReExport(value) => ImportV1::ReExport {
@@ -250,19 +323,22 @@ fn import_out(import: &ImportSurface) -> ImportV1 {
             items: value
                 .items
                 .iter()
-                .map(|item| ImportItemV1 {
-                    name: item.local_or_remote_name.clone(),
-                    name_span: span(item.name_range),
-                    alias: item.alias.as_ref().map(|alias| AliasV1 {
-                        name: alias.name.clone(),
-                        span: span(alias.range),
-                    }),
-                    span: span(item.range),
+                .map(|item| {
+                    require_legacy_name_selector(&item.selector, &item.local_or_remote_name)?;
+                    Ok(ImportItemV1 {
+                        name: item.local_or_remote_name.clone(),
+                        name_span: span(item.name_range),
+                        alias: item.alias.as_ref().map(|alias| AliasV1 {
+                            name: alias.name.clone(),
+                            span: span(alias.range),
+                        }),
+                        span: span(item.range),
+                    })
                 })
-                .collect(),
+                .collect::<Result<_, ArtifactError>>()?,
             span: span(value.range),
         },
-    }
+    })
 }
 fn import_in(import: &ImportV1, allocations: &mut AllocationBudget) -> Result<ImportSurface, ArtifactError> {
     Ok(match import {
@@ -275,12 +351,16 @@ fn import_in(import: &ImportV1, allocations: &mut AllocationBudget) -> Result<Im
             let mut item_vec = allocations.vector::<ImportItem>(items.len()).map_err(allocation_error)?;
             for item in items {
                 let name = allocations.string(&item.name).map_err(allocation_error)?;
+                let selector_base = allocations.string(&item.name).map_err(allocation_error)?;
+                let name_range = range(&item.name_span)?;
+                let item_range = range(&item.span)?;
                 let alias = item.alias.as_ref().map(|a| alias_in(a, allocations)).transpose()?;
                 item_vec.push(ImportItem {
                     name,
-                    name_range: range(&item.name_span)?,
+                    name_range,
+                    selector: legacy_name_selector(selector_base, name_range, item_range),
                     alias,
-                    range: range(&item.span)?,
+                    range: item_range,
                 });
             }
             ImportSurface::Selective(SelectiveImportDecl {
@@ -293,6 +373,9 @@ fn import_in(import: &ImportV1, allocations: &mut AllocationBudget) -> Result<Im
             let mut item_vec = allocations.vector::<ExportItem>(items.len()).map_err(allocation_error)?;
             for item in items {
                 let local_or_remote_name = allocations.string(&item.name).map_err(allocation_error)?;
+                let selector_base = allocations.string(&item.name).map_err(allocation_error)?;
+                let name_range = range(&item.name_span)?;
+                let item_range = range(&item.span)?;
                 let alias = item
                     .alias
                     .as_ref()
@@ -305,9 +388,10 @@ fn import_in(import: &ImportV1, allocations: &mut AllocationBudget) -> Result<Im
                     .transpose()?;
                 item_vec.push(ExportItem {
                     local_or_remote_name,
-                    name_range: range(&item.name_span)?,
+                    name_range,
+                    selector: legacy_name_selector(selector_base, name_range, item_range),
                     alias,
-                    range: range(&item.span)?,
+                    range: item_range,
                 });
             }
             ImportSurface::ReExport(ReExportDecl {
@@ -519,49 +603,51 @@ pub fn project_module_world(world: &CanonicalExternalModuleWorld, limits: &Valid
                     })
                     .collect::<Result<_, _>>()?,
                 exports: interface
-                    .exports
-                    .iter()
-                    .map(|(name, export)| {
-                        if name != &export.exported_name {
-                            return Err(invalid("export key/name mismatch"));
-                        }
+                    .getter_routes()
+                    .map(|(name, route)| {
                         Ok(ExportV1 {
-                            exported_name: export.exported_name.clone(),
-                            internal_name: export.internal_name.clone(),
-                            target: match &export.target {
-                                UnlinkedExportTarget::Local(name) => UnlinkedTargetV1::Local { name: name.clone() },
-                                UnlinkedExportTarget::ReExport { path, remote } => UnlinkedTargetV1::ReExport {
+                            exported_name: name.to_string(),
+                            internal_name: name.to_string(),
+                            target: match &route.target {
+                                UnlinkedModuleRouteTarget::LocalBinding { name, .. } => UnlinkedTargetV1::Local { name: name.to_string() },
+                                UnlinkedModuleRouteTarget::ReExport { path, remote } => UnlinkedTargetV1::ReExport {
                                     path: path_out(path),
-                                    remote: remote.clone(),
+                                    remote: remote.name().map(|s| s.to_string()).unwrap_or_else(|| remote.encode()),
                                 },
-                                UnlinkedExportTarget::CanonicalDeclaration { module, name } => UnlinkedTargetV1::CanonicalDeclaration {
+                                UnlinkedModuleRouteTarget::CanonicalBinding { module, name, .. } => UnlinkedTargetV1::CanonicalDeclaration {
                                     module: portable_id(&ids, module)?,
-                                    name: name.clone(),
+                                    name: name.to_string(),
                                 },
+                                UnlinkedModuleRouteTarget::LocalFunction { selector } => {
+                                    UnlinkedTargetV1::Local { name: selector.encode() }
+                                }
+                                UnlinkedModuleRouteTarget::ImportedLocal { local, .. } => {
+                                    UnlinkedTargetV1::Local { name: local.to_string() }
+                                }
+                                UnlinkedModuleRouteTarget::Module { .. } => {
+                                    UnlinkedTargetV1::Local { name: name.to_string() }
+                                }
                             },
-                            span: span(export.range),
+                            span: span(route.range),
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,
-                imports: interface.imports.iter().map(import_out).collect(),
+                imports: interface.imports.iter().map(import_out).collect::<Result<_, ArtifactError>>()?,
                 exposed_children: interface.exposed_children.iter().map(|part| part.as_str().to_owned()).collect(),
                 metadata: metadata_out(&interface.metadata, limits)?,
                 linked_exports: module
                     .interface
-                    .exports
-                    .iter()
-                    .map(|(name, export)| {
-                        if name != &export.public_name {
-                            return Err(invalid("linked export key/name mismatch"));
-                        }
-                        let read = match &export.target {
-                            LinkedExportTarget::Binding(symbol) => LinkedReadSpec::Binding(symbol.clone()),
-                            LinkedExportTarget::Module(module) => LinkedReadSpec::Module(module.clone()),
+                    .getter_routes()
+                    .map(|(name, route)| {
+                        let read = match &route.target {
+                            LinkedModuleRouteTarget::Binding { symbol, .. } => LinkedReadSpec::Binding(symbol.clone()),
+                            LinkedModuleRouteTarget::Module(module) => LinkedReadSpec::Module(module.clone()),
+                            LinkedModuleRouteTarget::Function { module, .. } => LinkedReadSpec::Module(module.clone()),
                         };
                         Ok(LinkedExportV1 {
                             name: name.to_string(),
                             target: target_out(&read, &ids)?,
-                            span: span(export.range),
+                            span: span(route.range),
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,
@@ -729,11 +815,32 @@ pub fn project_package_module_world_v5(
     availability: &AvailabilityContract,
     limits: &ValidationLimits,
 ) -> Result<ModuleWorldV5, ArtifactError> {
-    project_package_module_world_base(world, executable, external, stable_module_ref, availability, limits, false)
+    project_package_module_world_base(world, executable, external, stable_module_ref, availability, limits)
 }
 
-/// Projects package module authority to schema 6, including exact inline
-/// module-function selector routes.
+/// Projects package module authority to schema 7, carrying canonical selector
+/// routes and unexpanded route patterns.
+pub fn project_package_module_world_v7(
+    world: &CanonicalExternalModuleWorld,
+    executable: &ExecutableLinkedProgram,
+    external: &dyn crate::ExternalModuleAuthority,
+    stable_module_ref: &dyn Fn(&ModuleId) -> StableModuleRef,
+    availability: &AvailabilityContract,
+    limits: &ValidationLimits,
+) -> Result<ModuleWorldV7, ArtifactError> {
+    let mut module_world = project_package_module_world_base(world, executable, external, stable_module_ref, availability, limits)?;
+    let (routes, route_patterns) = project_module_routes(world)?;
+    module_world.refresh_portable_topology_fingerprint()?;
+    let projected = ModuleWorldV7 {
+        module_world,
+        routes,
+        route_patterns,
+    };
+    projected.validate(limits)?;
+    Ok(projected)
+}
+
+/// Legacy wrapper for schema 6 projection during consumer migration.
 pub fn project_package_module_world_v6(
     world: &CanonicalExternalModuleWorld,
     executable: &ExecutableLinkedProgram,
@@ -742,36 +849,104 @@ pub fn project_package_module_world_v6(
     availability: &AvailabilityContract,
     limits: &ValidationLimits,
 ) -> Result<ModuleWorldV6, ArtifactError> {
-    let mut module_world = project_package_module_world_base(world, executable, external, stable_module_ref, availability, limits, true)?;
-    let function_exports = project_inline_function_exports(world)?;
-    module_world.refresh_portable_topology_fingerprint()?;
-    let projected = ModuleWorldV6 {
-        module_world,
-        function_exports,
-    };
-    projected.validate(limits)?;
-    Ok(projected)
+    let v7 = project_package_module_world_v7(world, executable, external, stable_module_ref, availability, limits)?;
+    Ok(ModuleWorldV6 {
+        module_world: v7.module_world,
+        function_exports: Vec::new(),
+    })
 }
 
-fn project_inline_function_exports(world: &CanonicalExternalModuleWorld) -> Result<Vec<FunctionExportV1>, ArtifactError> {
-    let mut function_exports = Vec::new();
+fn project_module_routes(world: &CanonicalExternalModuleWorld) -> Result<(Vec<ModuleRouteV1>, Vec<RoutePatternV1>), ArtifactError> {
+    let mut routes = Vec::new();
+    let mut route_patterns = Vec::new();
+
     for (index, module) in world.linked().modules.keys().enumerate() {
         let interface = world.interfaces().get(module).ok_or_else(|| invalid("missing canonical interface"))?;
         let module_id = ArtifactModuleId(u32::try_from(index).map_err(|_| invalid("module index exceeds u32"))?);
-        for (name, export) in &interface.function_exports {
-            if name != &export.exported_name || !matches!(export.selector.base, SelectorBase::Named(ref base) if base == name) {
-                return Err(invalid("function export key, public name, and selector base differ"));
-            }
-            function_exports.push(FunctionExportV1 {
+
+        for (selector, route) in &interface.routes {
+            let target = match &route.target {
+                UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => {
+                    RouteTargetV1::LocalBinding {
+                        name: name.to_string(),
+                        semantics: match semantics {
+                            ModuleBindingSemantics::Runtime { mutable } => BindingSemanticsV1::Runtime { mutable: *mutable },
+                            ModuleBindingSemantics::StaticConstant => BindingSemanticsV1::StaticConstant,
+                            ModuleBindingSemantics::Declaration => BindingSemanticsV1::Declaration,
+                        },
+                        access: match access {
+                            ModuleBindingAccess::Get => BindingAccessV1::Get,
+                            ModuleBindingAccess::Set => BindingAccessV1::Set,
+                        },
+                    }
+                }
+                UnlinkedModuleRouteTarget::LocalFunction { selector } => {
+                    RouteTargetV1::LocalFunction {
+                        selector: selector.encode(),
+                    }
+                }
+                UnlinkedModuleRouteTarget::ImportedLocal { local, local_selector } => {
+                    RouteTargetV1::ImportedLocal {
+                        local: local.to_string(),
+                        local_selector: local_selector.encode(),
+                    }
+                }
+                UnlinkedModuleRouteTarget::ReExport { path, remote } => {
+                    RouteTargetV1::ReExport {
+                        import_path: path.to_string(),
+                        remote: remote.encode(),
+                    }
+                }
+                UnlinkedModuleRouteTarget::CanonicalBinding { module: target_mod, name, semantics, access } => {
+                    let target_idx = world.linked().modules.keys().position(|m| m == target_mod)
+                        .ok_or_else(|| invalid("canonical binding target module not in artifact"))?;
+                    RouteTargetV1::CanonicalBinding {
+                        module: telos_compiler_artifact::module_world_v5::ModuleRefV1::Local { module: ArtifactModuleId(target_idx as u32) },
+                        name: name.to_string(),
+                        semantics: match semantics {
+                            ModuleBindingSemantics::Runtime { mutable } => BindingSemanticsV1::Runtime { mutable: *mutable },
+                            ModuleBindingSemantics::StaticConstant => BindingSemanticsV1::StaticConstant,
+                            ModuleBindingSemantics::Declaration => BindingSemanticsV1::Declaration,
+                        },
+                        access: match access {
+                            ModuleBindingAccess::Get => BindingAccessV1::Get,
+                            ModuleBindingAccess::Set => BindingAccessV1::Set,
+                        },
+                    }
+                }
+                UnlinkedModuleRouteTarget::Module { path } => {
+                    RouteTargetV1::Module {
+                        import_path: path.to_string(),
+                    }
+                }
+            };
+
+            routes.push(ModuleRouteV1 {
                 module: module_id,
-                name: name.clone(),
-                selector: export.selector.encode(),
-                span: span(export.range),
+                public_selector: selector.encode(),
+                target,
+                span: span(route.range),
+            });
+        }
+
+        for pattern in &interface.route_patterns {
+            route_patterns.push(RoutePatternV1 {
+                module: module_id,
+                import_path: pattern.path.to_string(),
+                remote: pattern.remote.encode(),
+                public_base: pattern.public_base.as_ref().map(|b| b.to_string()),
+                span: span(pattern.range),
             });
         }
     }
-    function_exports.sort_by(|left, right| (left.module.0, left.name.as_str()).cmp(&(right.module.0, right.name.as_str())));
-    Ok(function_exports)
+
+    routes.sort_by(|a, b| {
+        let sel_a = Selector::try_decode_exact(&a.public_selector).unwrap();
+        let sel_b = Selector::try_decode_exact(&b.public_selector).unwrap();
+        (a.module.0, sel_a).cmp(&(b.module.0, sel_b))
+    });
+
+    Ok((routes, route_patterns))
 }
 
 fn project_package_module_world_base(
@@ -781,7 +956,6 @@ fn project_package_module_world_base(
     stable_module_ref: &dyn Fn(&ModuleId) -> StableModuleRef,
     availability: &AvailabilityContract,
     limits: &ValidationLimits,
-    allow_function_exports: bool,
 ) -> Result<ModuleWorldV5, ArtifactError> {
     use telos_compiler_artifact::module_world_v5 as v5;
 
@@ -797,9 +971,6 @@ fn project_package_module_world_base(
     }
     if linked.modules.len() > limits.max_modules {
         return Err(invalid("too many canonical modules"));
-    }
-    if !allow_function_exports && world.interfaces().values().any(|interface| !interface.function_exports.is_empty()) {
-        return Err(invalid("inline function exports require module-world schema 6"));
     }
 
     let local_ids = linked
@@ -827,17 +998,20 @@ fn project_package_module_world_base(
     let mut referenced = linked.modules.keys().cloned().collect::<BTreeSet<_>>();
     for (id, module) in &linked.modules {
         let interface = world.interfaces().get(id).ok_or_else(|| invalid("missing canonical interface"))?;
-        for export in interface.exports.values() {
-            if let UnlinkedExportTarget::CanonicalDeclaration { module, .. } = &export.target {
+        for route in interface.routes.values() {
+            if let UnlinkedModuleRouteTarget::CanonicalBinding { module, .. } = &route.target {
                 referenced.insert(module.clone());
             }
         }
-        for export in module.interface.exports.values() {
-            match &export.target {
-                LinkedExportTarget::Binding(symbol) => {
+        for route in module.interface.routes.values() {
+            match &route.target {
+                LinkedModuleRouteTarget::Binding { symbol, .. } => {
                     referenced.insert(symbol.module.clone());
                 }
-                LinkedExportTarget::Module(module) => {
+                LinkedModuleRouteTarget::Module(module) => {
+                    referenced.insert(module.clone());
+                }
+                LinkedModuleRouteTarget::Function { module, .. } => {
                     referenced.insert(module.clone());
                 }
             }
@@ -939,46 +1113,62 @@ fn project_package_module_world_base(
             let node = world.topology().nodes.get(id).ok_or_else(|| invalid("missing canonical topology node"))?;
             let identity = stable_by_module.get(id).ok_or_else(|| invalid("owned module identity is absent"))?.clone();
             let exports = interface
-                .exports
-                .iter()
-                .map(|(name, export)| {
-                    if name != &export.exported_name {
-                        return Err(invalid("export key/name mismatch"));
-                    }
-                    Ok(v5::ExportV2 {
-                        exported_name: export.exported_name.clone(),
-                        internal_name: export.internal_name.clone(),
-                        target: match &export.target {
-                            UnlinkedExportTarget::Local(name) => v5::UnlinkedTargetV2::Local { name: name.clone() },
-                            UnlinkedExportTarget::ReExport { path, remote } => v5::UnlinkedTargetV2::ReExport {
+                .getter_routes()
+                .map(|(name, route)| {
+                    let target = match &route.target {
+                        UnlinkedModuleRouteTarget::LocalBinding { name: local_name, .. } => {
+                            v5::UnlinkedTargetV2::Local { name: local_name.to_string() }
+                        }
+                        UnlinkedModuleRouteTarget::ReExport { path, remote } => {
+                            v5::UnlinkedTargetV2::ReExport {
                                 path: path_out(path),
-                                remote: remote.clone(),
-                            },
-                            UnlinkedExportTarget::CanonicalDeclaration { module, name } => v5::UnlinkedTargetV2::CanonicalDeclaration {
+                                remote: remote.name().unwrap_or("").to_string(),
+                            }
+                        }
+                        UnlinkedModuleRouteTarget::CanonicalBinding { module, name: target_name, .. } => {
+                            v5::UnlinkedTargetV2::CanonicalDeclaration {
                                 module: package_module_ref(module, &local_ids, &stable_by_module, &external_ids)?,
-                                name: name.clone(),
-                            },
+                                name: target_name.to_string(),
+                            }
+                        }
+                        UnlinkedModuleRouteTarget::Module { path } => {
+                            v5::UnlinkedTargetV2::ReExport {
+                                path: path_out(path),
+                                remote: name.to_string(),
+                            }
+                        }
+                        UnlinkedModuleRouteTarget::LocalFunction { .. } | UnlinkedModuleRouteTarget::ImportedLocal { .. } => {
+                            v5::UnlinkedTargetV2::Local { name: name.to_string() }
+                        }
+                    };
+                    Ok(v5::ExportV2 {
+                        exported_name: name.to_string(),
+                        internal_name: match &route.target {
+                            UnlinkedModuleRouteTarget::LocalBinding { name: local_name, .. } => local_name.to_string(),
+                            UnlinkedModuleRouteTarget::CanonicalBinding { name: target_name, .. } => target_name.to_string(),
+                            UnlinkedModuleRouteTarget::ReExport { remote, .. } => remote.name().unwrap_or("").to_string(),
+                            UnlinkedModuleRouteTarget::Module { .. } => name.to_string(),
+                            UnlinkedModuleRouteTarget::LocalFunction { selector } => selector.name().unwrap_or("").to_string(),
+                            UnlinkedModuleRouteTarget::ImportedLocal { local, .. } => local.to_string(),
                         },
-                        span: span(export.range),
+                        target,
+                        span: span(route.range),
                     })
                 })
                 .collect::<Result<Vec<_>, ArtifactError>>()?;
             let linked_exports = module
                 .interface
-                .exports
-                .iter()
-                .map(|(name, export)| {
-                    if name != &export.public_name {
-                        return Err(invalid("linked export key/name mismatch"));
-                    }
-                    let read = match &export.target {
-                        LinkedExportTarget::Binding(symbol) => LinkedReadSpec::Binding(symbol.clone()),
-                        LinkedExportTarget::Module(module) => LinkedReadSpec::Module(module.clone()),
+                .getter_routes()
+                .map(|(name, route)| {
+                    let read = match &route.target {
+                        LinkedModuleRouteTarget::Binding { symbol, .. } => LinkedReadSpec::Binding(symbol.clone()),
+                        LinkedModuleRouteTarget::Module(module) => LinkedReadSpec::Module(module.clone()),
+                        LinkedModuleRouteTarget::Function { module, .. } => LinkedReadSpec::Module(module.clone()),
                     };
                     Ok(v5::LinkedExportV2 {
                         name: name.to_string(),
                         target: package_target(&read, &local_ids, &stable_by_module, &external_ids)?,
-                        span: span(export.range),
+                        span: span(route.range),
                     })
                 })
                 .collect::<Result<Vec<_>, ArtifactError>>()?;
@@ -1037,7 +1227,7 @@ fn project_package_module_world_base(
                     })
                     .collect::<Result<_, _>>()?,
                 exports,
-                imports: interface.imports.iter().map(import_out).collect(),
+                imports: interface.imports.iter().map(import_out).collect::<Result<_, ArtifactError>>()?,
                 exposed_children: interface.exposed_children.iter().map(|part| part.as_str().to_owned()).collect(),
                 metadata: metadata_out(&interface.metadata, limits)?,
                 linked_exports,
@@ -2006,69 +2196,42 @@ fn semantic_node_order_key(node: SemanticNodeRead<'_>) -> ((u8, u32), u8, &str) 
     }
 }
 
-/// Loads completed canonical products directly, with no source parsing or linking.
-pub fn load_module_world(wire: &ModuleWorldV5, limits: &ValidationLimits) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
-    let mut allocations = AllocationBudget::new(budget_limit);
-    load_module_world_with_allocation_budget(wire, limits, &mut allocations)
-}
-
-/// Loads module authority using the caller's cumulative load transaction.
-pub fn load_module_world_with_allocation_budget(
-    wire: &ModuleWorldV5,
-    limits: &ValidationLimits,
-    transaction: &mut AllocationBudget,
-) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    let wire = ModuleWorldRead::V5(wire);
-    let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
-    let mut allocations = transaction.child(section_limit);
-    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
-        return Err(invalid("portable module topology fingerprint mismatch"));
-    }
-    let projects = allocations.arc(ProjectUniverse::new()).map_err(allocation_error)?;
-    let world = load_module_world_inner(wire, limits, &mut allocations, projects, None)?;
-    transaction.commit_child(allocations).map_err(allocation_error)?;
-    Ok(world)
-}
-
-/// Loads schema-6 module authority while retaining exact function export routes.
-pub fn load_module_world_v6(
-    wire: &ModuleWorldV6,
+/// Loads schema-7 module authority directly.
+pub fn load_module_world_v7(
+    wire: &ModuleWorldV7,
     limits: &ValidationLimits,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
     let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = AllocationBudget::new(budget_limit);
-    load_module_world_v6_with_project_catalog_and_allocation_budget(wire, limits, &mut allocations, Arc::new(ProjectUniverse::new()))
+    load_module_world_v7_with_project_catalog_and_allocation_budget(wire, limits, &mut allocations, Arc::new(ProjectUniverse::new()))
 }
 
-/// Loads schema-6 authority using the caller's cumulative transaction and project catalog.
-pub fn load_module_world_v6_with_project_catalog_and_allocation_budget(
-    wire: &ModuleWorldV6,
+/// Loads schema-7 authority using the caller's cumulative transaction and project catalog.
+pub fn load_module_world_v7_with_project_catalog_and_allocation_budget(
+    wire: &ModuleWorldV7,
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
     projects: Arc<ProjectUniverse>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    wire.validate(limits)?;
     let wire_read = ModuleWorldRead::V5(&wire.module_world);
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
     if wire_read.portable_topology_fingerprint()? != wire_read.topology_fingerprint() {
         return Err(invalid("portable module topology fingerprint mismatch"));
     }
-    let world = load_module_world_inner(wire_read, limits, &mut allocations, projects, Some(&wire.function_exports))?;
+    let world = load_module_world_inner(wire_read, limits, &mut allocations, projects, Some(&wire.routes), Some(&wire.route_patterns))?;
     transaction.commit_child(allocations).map_err(ArtifactError::Allocation)?;
     Ok(world)
 }
 
-/// Loads schema-6 package authority against previously admitted prefix modules.
-pub fn load_module_world_v6_with_prefix_authority(
-    wire: &ModuleWorldV6,
+/// Loads schema-7 package authority against previously admitted prefix modules.
+pub fn load_module_world_v7_with_prefix_authority(
+    wire: &ModuleWorldV7,
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
     projects: Arc<ProjectUniverse>,
     prefix: &dyn ExternalModuleAuthority,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    wire.validate(limits)?;
     let wire_read = ModuleWorldRead::V5(&wire.module_world);
     let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
     let mut allocations = transaction.child(section_limit);
@@ -2091,10 +2254,64 @@ pub fn load_module_world_v6_with_prefix_authority(
         projects,
         &external_ids,
         Some(prefix),
-        Some(&wire.function_exports),
+        Some(&wire.routes),
+        Some(&wire.route_patterns),
     )?;
     transaction.commit_child(allocations).map_err(ArtifactError::Allocation)?;
     Ok(world)
+}
+
+/// Loads completed canonical products directly, with no source parsing or linking.
+pub fn load_module_world(wire: &ModuleWorldV5, limits: &ValidationLimits) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let mut allocations = AllocationBudget::new(budget_limit);
+    load_module_world_with_allocation_budget(wire, limits, &mut allocations)
+}
+
+/// Loads module authority using the caller's cumulative load transaction.
+pub fn load_module_world_with_allocation_budget(
+    wire: &ModuleWorldV5,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    let lifted = ModuleWorldV7::lift_v6(ModuleWorldV6 {
+        module_world: wire.clone(),
+        function_exports: Vec::new(),
+    })?;
+    load_module_world_v7_with_project_catalog_and_allocation_budget(&lifted, limits, transaction, Arc::new(ProjectUniverse::new()))
+}
+
+/// Loads schema-6 module authority while retaining exact function export routes.
+pub fn load_module_world_v6(
+    wire: &ModuleWorldV6,
+    limits: &ValidationLimits,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
+    let mut allocations = AllocationBudget::new(budget_limit);
+    load_module_world_v6_with_project_catalog_and_allocation_budget(wire, limits, &mut allocations, Arc::new(ProjectUniverse::new()))
+}
+
+/// Loads schema-6 authority using the caller's cumulative transaction and project catalog.
+pub fn load_module_world_v6_with_project_catalog_and_allocation_budget(
+    wire: &ModuleWorldV6,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+    projects: Arc<ProjectUniverse>,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    let lifted = ModuleWorldV7::lift_v6(wire.clone())?;
+    load_module_world_v7_with_project_catalog_and_allocation_budget(&lifted, limits, transaction, projects)
+}
+
+/// Loads schema-6 package authority against previously admitted prefix modules.
+pub fn load_module_world_v6_with_prefix_authority(
+    wire: &ModuleWorldV6,
+    limits: &ValidationLimits,
+    transaction: &mut AllocationBudget,
+    projects: Arc<ProjectUniverse>,
+    prefix: &dyn ExternalModuleAuthority,
+) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
+    let lifted = ModuleWorldV7::lift_v6(wire.clone())?;
+    load_module_world_v7_with_prefix_authority(&lifted, limits, transaction, projects, prefix)
 }
 
 /// Loads the closed V4 module-world schema directly from borrowed wire rows.
@@ -2103,16 +2320,12 @@ pub fn load_module_world_v4_with_allocation_budget(
     limits: &ValidationLimits,
     transaction: &mut AllocationBudget,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    let wire = ModuleWorldRead::V4(wire);
-    let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
-    let mut allocations = transaction.child(section_limit);
-    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
-        return Err(invalid("portable module topology fingerprint mismatch"));
-    }
-    let projects = allocations.arc(ProjectUniverse::new()).map_err(allocation_error)?;
-    let world = load_module_world_inner(wire, limits, &mut allocations, projects, None)?;
-    transaction.commit_child(allocations).map_err(allocation_error)?;
-    Ok(world)
+    let v5 = ModuleWorldV5::from(wire.clone());
+    let lifted = ModuleWorldV7::lift_v6(ModuleWorldV6 {
+        module_world: v5,
+        function_exports: Vec::new(),
+    })?;
+    load_module_world_v7_with_project_catalog_and_allocation_budget(&lifted, limits, transaction, Arc::new(ProjectUniverse::new()))
 }
 
 /// Loads module authority while retaining the validated caller-owned project catalog.
@@ -2122,28 +2335,15 @@ pub fn load_module_world_with_project_catalog_and_allocation_budget(
     transaction: &mut AllocationBudget,
     projects: Arc<ProjectUniverse>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    let wire = ModuleWorldRead::V5(wire);
-    let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
-    let mut allocations = transaction.child(section_limit);
-    // The caller-owned project catalog does not weaken the wire integrity
-    // contract enforced by the self-contained module-world import path.
-    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
-        return Err(invalid("portable module topology fingerprint mismatch"));
-    }
-    let world = load_module_world_inner(wire, limits, &mut allocations, projects, None)?;
-    transaction.commit_child(allocations).map_err(allocation_error)?;
-    Ok(world)
+    let lifted = ModuleWorldV7::lift_v6(ModuleWorldV6 {
+        module_world: wire.clone(),
+        function_exports: Vec::new(),
+    })?;
+    load_module_world_v7_with_project_catalog_and_allocation_budget(&lifted, limits, transaction, projects)
 }
 
 /// Loads one package's module authority against already admitted prefix
 /// authority (rule `MW5-M2`).
-///
-/// Every `External { k }` reference is relocated into an extended reference
-/// space (local rows, then the external table), and each external row is
-/// resolved through `projects` to a native [`ModuleId`] that `prefix` must
-/// already contain. No local row is created for a foreign module: the
-/// returned world owns exactly the artifact's local modules, while its edges,
-/// reads and exports may point into earlier generations.
 pub fn load_module_world_with_prefix_authority(
     wire: &ModuleWorldV5,
     limits: &ValidationLimits,
@@ -2151,26 +2351,11 @@ pub fn load_module_world_with_prefix_authority(
     projects: Arc<ProjectUniverse>,
     prefix: &dyn ExternalModuleAuthority,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    let wire = ModuleWorldRead::V5(wire);
-    let section_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
-    let mut allocations = transaction.child(section_limit);
-    if wire.portable_topology_fingerprint()? != wire.topology_fingerprint() {
-        return Err(invalid("portable module topology fingerprint mismatch"));
-    }
-    let mut external_ids = allocations.vector::<ModuleId>(wire.external_module_count()).map_err(allocation_error)?;
-    for index in 0..wire.external_module_count() {
-        let external = wire
-            .external_module(index)
-            .ok_or_else(|| invalid("external module table changed during loading"))?;
-        let id = resolve_external_module(external, &projects, limits, &mut allocations)?;
-        if !prefix.contains(&id) {
-            return Err(invalid(format!("external module {id} is absent from admitted prefix authority")));
-        }
-        external_ids.push(id);
-    }
-    let world = load_module_world_inner_with_prefix(wire, limits, &mut allocations, projects, &external_ids, Some(prefix), None)?;
-    transaction.commit_child(allocations).map_err(allocation_error)?;
-    Ok(world)
+    let lifted = ModuleWorldV7::lift_v6(ModuleWorldV6 {
+        module_world: wire.clone(),
+        function_exports: Vec::new(),
+    })?;
+    load_module_world_v7_with_prefix_authority(&lifted, limits, transaction, projects, prefix)
 }
 
 /// Resolves one stable external module row to its native identity.
@@ -2241,9 +2426,10 @@ fn load_module_world_inner(
     limits: &ValidationLimits,
     allocations: &mut AllocationBudget,
     universe: Arc<ProjectUniverse>,
-    function_exports: Option<&[FunctionExportV1]>,
+    routes: Option<&[ModuleRouteV1]>,
+    route_patterns: Option<&[RoutePatternV1]>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
-    load_module_world_inner_with_prefix(wire, limits, allocations, universe, &[], None, function_exports)
+    load_module_world_inner_with_prefix(wire, limits, allocations, universe, &[], None, routes, route_patterns)
 }
 
 /// Shared loader body. Indices below `wire.modules.len()` name local rows;
@@ -2255,7 +2441,8 @@ fn load_module_world_inner_with_prefix(
     universe: Arc<ProjectUniverse>,
     external_ids: &[ModuleId],
     prefix: Option<&dyn ExternalModuleAuthority>,
-    function_exports: Option<&[FunctionExportV1]>,
+    routes: Option<&[ModuleRouteV1]>,
+    route_patterns: Option<&[RoutePatternV1]>,
 ) -> Result<CanonicalExternalModuleWorld, ArtifactError> {
     // Validate external projects
     let external_projects = wire.external_projects();
@@ -2371,70 +2558,153 @@ fn load_module_world_inner_with_prefix(
         }
         let declarations = ModuleAuthorityMap::from_budgeted_sorted_entries(decl_entries, allocations).map_err(authority_error)?;
 
-        let mut export_entries = allocations
-            .vector::<(String, ExportSurface)>(payload.export_count())
-            .map_err(allocation_error)?;
-        for export_index in 0..payload.export_count() {
-            let value = payload.export(export_index).ok_or_else(|| invalid("export table changed during loading"))?;
-            let key_name = allocations.string(value.exported_name).map_err(allocation_error)?;
-            let exported_name = allocations.string(value.exported_name).map_err(allocation_error)?;
-            let internal_name = allocations.string(value.internal_name).map_err(allocation_error)?;
-            let target = match value.target {
-                UnlinkedTargetRead::Local { name } => UnlinkedExportTarget::Local(allocations.string(name).map_err(allocation_error)?),
-                UnlinkedTargetRead::ReExport { path, remote } => UnlinkedExportTarget::ReExport {
-                    path: path_in(path, allocations)?,
-                    remote: allocations.string(remote).map_err(allocation_error)?,
-                },
-                UnlinkedTargetRead::CanonicalDeclaration { module, name } => UnlinkedExportTarget::CanonicalDeclaration {
-                    module: module_reference_id(&ids, external_ids, module, allocations)?,
-                    name: allocations.string(name).map_err(allocation_error)?,
-                },
-            };
-            export_entries.push((
-                key_name,
-                ExportSurface {
-                    exported_name,
-                    internal_name,
-                    target,
-                    range: range(value.span)?,
-                },
-            ));
-        }
-        let exports = ModuleAuthorityMap::from_budgeted_sorted_entries(export_entries, allocations).map_err(authority_error)?;
-
-        let mut function_export_entries = allocations
-            .vector::<(String, crate::interface::FunctionExportSurface)>(
-                function_exports.map_or(0, |rows| rows.iter().filter(|row| row.module.0 as usize == index).count()),
-            )
-            .map_err(allocation_error)?;
-        if let Some(rows) = function_exports {
-            let mut previous_name: Option<&str> = None;
-            for value in rows.iter().filter(|row| row.module.0 as usize == index) {
-                if previous_name.is_some_and(|previous| previous >= value.name.as_str()) || exports.contains_key(&value.name) {
-                    return Err(invalid("function export rows are duplicated or overlap a binding export"));
+        let (unlinked_routes, unlinked_route_patterns) = if let Some(all_routes) = routes {
+            let mut route_entries = allocations
+                .vector::<(Selector, UnlinkedModuleRoute)>(
+                    all_routes.iter().filter(|r| r.module.0 as usize == index).count(),
+                )
+                .map_err(allocation_error)?;
+            for r in all_routes.iter().filter(|r| r.module.0 as usize == index) {
+                let public_selector = Selector::try_decode_exact(&r.public_selector)
+                    .map_err(|_| invalid("invalid selector in module route"))?;
+                if public_selector.encode() != r.public_selector {
+                    return Err(invalid("route selector is not canonical spelling"));
                 }
-                previous_name = Some(&value.name);
-                if !telos_common::selector::is_canonical_exact_selector(&value.selector) {
-                    return Err(invalid("invalid exact function export selector"));
-                }
-                reserve_function_selector_decode(&value.selector, allocations)?;
-                let selector = Selector::try_decode_exact(&value.selector).map_err(|_| invalid("invalid exact function export selector"))?;
-                if !matches!(selector.kind, telos_common::selector::SelectorKind::Getter | telos_common::selector::SelectorKind::Method)
-                    || !matches!(&selector.base, telos_common::selector::SelectorBase::Named(base) if base == value.name.as_str())
-                {
-                    return Err(invalid("function export selector does not match its public name"));
-                }
-                function_export_entries.push((
-                    allocations.string(&value.name).map_err(allocation_error)?,
-                    crate::interface::FunctionExportSurface {
-                        exported_name: allocations.string(&value.name).map_err(allocation_error)?,
-                        selector,
-                        range: range(&value.span)?,
+                reserve_function_selector_decode(&r.public_selector, allocations)?;
+                let target = match &r.target {
+                    RouteTargetV1::LocalBinding { name, semantics, access } => {
+                        UnlinkedModuleRouteTarget::LocalBinding {
+                            name: allocations.boxed_str(name).map_err(allocation_error)?,
+                            semantics: match semantics {
+                                BindingSemanticsV1::Runtime { mutable } => ModuleBindingSemantics::Runtime { mutable: *mutable },
+                                BindingSemanticsV1::StaticConstant => ModuleBindingSemantics::StaticConstant,
+                                BindingSemanticsV1::Declaration => ModuleBindingSemantics::Declaration,
+                            },
+                            access: match access {
+                                BindingAccessV1::Get => ModuleBindingAccess::Get,
+                                BindingAccessV1::Set => ModuleBindingAccess::Set,
+                            },
+                        }
+                    }
+                    RouteTargetV1::LocalFunction { selector } => {
+                        let fn_sel = Selector::try_decode_exact(selector).map_err(|_| invalid("invalid function selector"))?;
+                        reserve_function_selector_decode(selector, allocations)?;
+                        UnlinkedModuleRouteTarget::LocalFunction { selector: fn_sel }
+                    }
+                    RouteTargetV1::ImportedLocal { local, local_selector } => {
+                        let sel = Selector::try_decode_exact(local_selector).map_err(|_| invalid("invalid imported selector"))?;
+                        reserve_function_selector_decode(local_selector, allocations)?;
+                        UnlinkedModuleRouteTarget::ImportedLocal {
+                            local: allocations.boxed_str(local).map_err(allocation_error)?,
+                            local_selector: sel,
+                        }
+                    }
+                    RouteTargetV1::ReExport { import_path, remote } => {
+                        let parsed_path = parse_import_path(import_path, range(&r.span)?)?;
+                        let remote_sel = Selector::try_decode_exact(remote).map_err(|_| invalid("invalid remote selector"))?;
+                        reserve_function_selector_decode(remote, allocations)?;
+                        UnlinkedModuleRouteTarget::ReExport {
+                            path: parsed_path,
+                            remote: remote_sel,
+                        }
+                    }
+                    RouteTargetV1::CanonicalBinding { module: target_mod, name, semantics, access } => {
+                        UnlinkedModuleRouteTarget::CanonicalBinding {
+                            module: module_reference_id(&ids, external_ids, module_reference_read(*target_mod), allocations)?,
+                            name: allocations.boxed_str(name).map_err(allocation_error)?,
+                            semantics: match semantics {
+                                BindingSemanticsV1::Runtime { mutable } => ModuleBindingSemantics::Runtime { mutable: *mutable },
+                                BindingSemanticsV1::StaticConstant => ModuleBindingSemantics::StaticConstant,
+                                BindingSemanticsV1::Declaration => ModuleBindingSemantics::Declaration,
+                            },
+                            access: match access {
+                                BindingAccessV1::Get => ModuleBindingAccess::Get,
+                                BindingAccessV1::Set => ModuleBindingAccess::Set,
+                            },
+                        }
+                    }
+                    RouteTargetV1::Module { import_path } => {
+                        let parsed_path = parse_import_path(import_path, range(&r.span)?)?;
+                        UnlinkedModuleRouteTarget::Module { path: parsed_path }
+                    }
+                };
+                route_entries.push((
+                    public_selector.clone(),
+                    UnlinkedModuleRoute {
+                        public_selector,
+                        target,
+                        range: range(&r.span)?,
                     },
                 ));
             }
-        }
-        let function_exports = ModuleAuthorityMap::from_budgeted_sorted_entries(function_export_entries, allocations).map_err(authority_error)?;
+            let routes_map = ModuleAuthorityMap::from_budgeted_sorted_entries(route_entries, allocations).map_err(authority_error)?;
+
+            let mut patterns = Vec::new();
+            if let Some(all_patterns) = route_patterns {
+                for pattern in all_patterns.iter().filter(|p| p.module.0 as usize == index) {
+                    let parsed_path = parse_import_path(&pattern.import_path, range(&pattern.span)?)?;
+                    let remote_pat = SelectorPattern::try_decode_pattern(&pattern.remote)
+                        .map_err(|_| invalid("invalid remote selector pattern"))?;
+                    let public_base = pattern
+                        .public_base
+                        .as_ref()
+                        .map(|b| allocations.boxed_str(b))
+                        .transpose()
+                        .map_err(allocation_error)?;
+                    patterns.push(UnlinkedRoutePatternExport {
+                        path: parsed_path,
+                        remote: remote_pat,
+                        public_base,
+                        range: range(&pattern.span)?,
+                    });
+                }
+            }
+            (routes_map, patterns)
+        } else {
+            // Legacy schema: lift payload.exports into getter routes
+            let mut route_entries = allocations
+                .vector::<(Selector, UnlinkedModuleRoute)>(payload.export_count())
+                .map_err(allocation_error)?;
+            for export_index in 0..payload.export_count() {
+                let value = payload.export(export_index).ok_or_else(|| invalid("export table changed during loading"))?;
+                let sel = Selector::getter(value.exported_name).map_err(|_| invalid("invalid getter selector"))?;
+                let target = match value.target {
+                    UnlinkedTargetRead::Local { name } => {
+                        let decl = declarations.get(name).ok_or_else(|| invalid("local export references absent declaration"))?;
+                        UnlinkedModuleRouteTarget::LocalBinding {
+                            name: allocations.boxed_str(name).map_err(allocation_error)?,
+                            semantics: decl.semantics,
+                            access: ModuleBindingAccess::Get,
+                        }
+                    }
+                    UnlinkedTargetRead::ReExport { path, remote } => {
+                        let parsed_path = path_in(path, allocations)?;
+                        let remote_sel = Selector::getter(remote).map_err(|_| invalid("invalid remote getter"))?;
+                        UnlinkedModuleRouteTarget::ReExport {
+                            path: parsed_path,
+                            remote: remote_sel,
+                        }
+                    }
+                    UnlinkedTargetRead::CanonicalDeclaration { module, name } => {
+                        UnlinkedModuleRouteTarget::CanonicalBinding {
+                            module: module_reference_id(&ids, external_ids, module, allocations)?,
+                            name: allocations.boxed_str(name).map_err(allocation_error)?,
+                            semantics: ModuleBindingSemantics::Declaration,
+                            access: ModuleBindingAccess::Get,
+                        }
+                    }
+                };
+                route_entries.push((
+                    sel.clone(),
+                    UnlinkedModuleRoute {
+                        public_selector: sel,
+                        target,
+                        range: range(value.span)?,
+                    },
+                ));
+            }
+            (ModuleAuthorityMap::from_budgeted_sorted_entries(route_entries, allocations).map_err(authority_error)?, Vec::new())
+        };
 
         let mut imports = allocations.vector::<ImportSurface>(payload.imports().len()).map_err(allocation_error)?;
         for import in payload.imports() {
@@ -2472,8 +2742,8 @@ fn load_module_world_inner_with_prefix(
             id: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             kind,
             declarations,
-            exports,
-            function_exports,
+            routes: unlinked_routes,
+            route_patterns: unlinked_route_patterns,
             imports,
             exposed_children: exposed_children.clone(),
             metadata: unlinked_metadata,
@@ -2482,39 +2752,97 @@ fn load_module_world_inner_with_prefix(
             return Err(invalid("unlinked interface fingerprint mismatch"));
         }
 
-        let mut linked_export_entries = allocations
-            .vector::<(Box<str>, LinkedExport)>(payload.linked_export_count())
+        let mut linked_route_entries = allocations
+            .vector::<(Selector, LinkedModuleRoute)>(interface.routes.len().max(payload.linked_export_count()))
             .map_err(allocation_error)?;
+
+        let mut resolved_routes: BTreeMap<Selector, LinkedModuleRoute> = BTreeMap::new();
+        for (sel, route) in &interface.routes {
+            let target = match &route.target {
+                UnlinkedModuleRouteTarget::LocalBinding { name, semantics, access } => {
+                    LinkedModuleRouteTarget::Binding {
+                        symbol: SymbolId {
+                            module: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                            name: allocations.boxed_str(name).map_err(allocation_error)?,
+                        },
+                        semantics: *semantics,
+                        access: *access,
+                    }
+                }
+                UnlinkedModuleRouteTarget::LocalFunction { selector } => {
+                    LinkedModuleRouteTarget::Function {
+                        module: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                        selector: selector.clone(),
+                    }
+                }
+                UnlinkedModuleRouteTarget::CanonicalBinding { module: target_mod, name, semantics, access } => {
+                    LinkedModuleRouteTarget::Binding {
+                        symbol: SymbolId {
+                            module: target_mod.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+                            name: allocations.boxed_str(name).map_err(allocation_error)?,
+                        },
+                        semantics: *semantics,
+                        access: *access,
+                    }
+                }
+                UnlinkedModuleRouteTarget::Module { .. }
+                | UnlinkedModuleRouteTarget::ReExport { .. }
+                | UnlinkedModuleRouteTarget::ImportedLocal { .. } => {
+                    continue;
+                }
+            };
+            resolved_routes.insert(
+                sel.clone(),
+                LinkedModuleRoute {
+                    public_selector: sel.clone(),
+                    target,
+                    range: route.range,
+                },
+            );
+        }
+
         for export_index in 0..payload.linked_export_count() {
             let value = payload
                 .linked_export(export_index)
                 .ok_or_else(|| invalid("linked export table changed during loading"))?;
-            let target = match target_read_in(value.target, &ids, external_ids, allocations)? {
-                LinkedReadSpec::Module(module) => LinkedExportTarget::Module(module),
-                LinkedReadSpec::Binding(symbol) => LinkedExportTarget::Binding(symbol),
+            let read_target = target_read_in(value.target, &ids, external_ids, allocations)?;
+            let sel = Selector::getter(value.name).map_err(|_| invalid("invalid getter selector"))?;
+            let target = match read_target {
+                LinkedReadSpec::Module(module) => LinkedModuleRouteTarget::Module(module),
+                LinkedReadSpec::Binding(symbol) => {
+                    let (semantics, access) = if let Some(unlinked) = interface.routes.get(&sel) {
+                        match &unlinked.target {
+                            UnlinkedModuleRouteTarget::LocalBinding { semantics, access, .. }
+                            | UnlinkedModuleRouteTarget::CanonicalBinding { semantics, access, .. } => (*semantics, *access),
+                            _ => (ModuleBindingSemantics::Declaration, ModuleBindingAccess::Get),
+                        }
+                    } else {
+                        (ModuleBindingSemantics::Declaration, ModuleBindingAccess::Get)
+                    };
+                    LinkedModuleRouteTarget::Binding { symbol, semantics, access }
+                }
             };
-            let key_name = allocations.boxed_str(value.name).map_err(allocation_error)?;
-            let public_name = allocations.boxed_str(value.name).map_err(allocation_error)?;
-            linked_export_entries.push((
-                key_name,
-                LinkedExport {
-                    public_name,
+            resolved_routes.insert(
+                sel.clone(),
+                LinkedModuleRoute {
+                    public_selector: sel,
                     target,
                     range: range(value.span)?,
                 },
-            ));
+            );
         }
-        let linked_exports = ModuleAuthorityMap::from_budgeted_sorted_entries(linked_export_entries, allocations).map_err(authority_error)?;
-        if interface.exports.keys().map(String::as_str).ne((0..payload.linked_export_count())
-            .filter_map(|i| payload.linked_export(i))
-            .map(|value| value.name))
-        {
+
+        for (sel, route) in resolved_routes {
+            linked_route_entries.push((sel, route));
+        }
+        let linked_routes = ModuleAuthorityMap::from_budgeted_sorted_entries(linked_route_entries, allocations).map_err(authority_error)?;
+        if !interface.routes.keys().all(|sel| linked_routes.contains_key(sel)) {
             return Err(invalid("unlinked and linked public export names disagree"));
         }
         let linked_interface = LinkedModuleInterface {
             module: id.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
             kind,
-            exports: linked_exports,
+            routes: linked_routes,
             metadata: linked_metadata,
         };
         if linked_interface.fingerprint().raw() != payload.linked_interface_fingerprint() {
@@ -2560,6 +2888,7 @@ fn load_module_world_inner_with_prefix(
             bindings: ModuleBindingLayout {
                 local_globals: globals,
                 imports: import_bindings,
+                import_writes: ModuleAuthorityMap::new(),
             },
             linked_reads,
             runtime_dependencies,
@@ -2748,15 +3077,16 @@ fn load_module_world_inner_with_prefix(
         for target in &module.linked_reads {
             validate_target(target, &interfaces, prefix)?;
         }
-        for export in module.interface.exports.values() {
-            match &export.target {
-                LinkedExportTarget::Module(_) => {}
-                LinkedExportTarget::Binding(symbol) => validate_binding_target(&symbol.module, &symbol.name, &interfaces, prefix)?,
+        for route in module.interface.routes.values() {
+            match &route.target {
+                LinkedModuleRouteTarget::Module(_) => {}
+                LinkedModuleRouteTarget::Function { .. } => {}
+                LinkedModuleRouteTarget::Binding { symbol, .. } => validate_binding_target(&symbol.module, &symbol.name, &interfaces, prefix)?,
             }
         }
         if let Some(iface) = interfaces.get(&module.interface.module) {
-            for export in iface.exports.values() {
-                if let UnlinkedExportTarget::CanonicalDeclaration { module, name } = &export.target {
+            for route in iface.routes.values() {
+                if let UnlinkedModuleRouteTarget::CanonicalBinding { module, name, .. } = &route.target {
                     validate_binding_target(module, name, &interfaces, prefix)?;
                 }
             }
@@ -2891,7 +3221,7 @@ fn validate_binding_target(
     let interface_binding = interfaces
         .get(module)
         .or_else(|| prefix.and_then(|prefix| prefix.interface(module)))
-        .is_some_and(|interface| interface.declarations.contains_key(name) || interface.exports.contains_key(name));
+        .is_some_and(|interface| interface.declarations.contains_key(name) || interface.getter_route(name).is_some());
     let catalog_binding = module.project.is_universe()
         && telos_native_meta::UNIVERSE_BINDINGS.iter().any(|binding| {
             binding.name == name
@@ -2921,11 +3251,12 @@ fn validate_target(
 
 impl CanonicalExternalModuleWorld {
     pub fn encode_artifact(&self, limits: &ValidationLimits) -> Result<Vec<u8>, ArtifactError> {
+        let (routes, route_patterns) = project_module_routes(self)?;
         let module_world = ModuleWorldV5::from(project_module_world(self, limits)?);
-        let function_exports = project_inline_function_exports(self)?;
-        let projected = ModuleWorldV6 {
+        let projected = ModuleWorldV7 {
             module_world,
-            function_exports,
+            routes,
+            route_patterns,
         };
         projected.validate(limits)?;
         projected.encode()
@@ -2933,8 +3264,8 @@ impl CanonicalExternalModuleWorld {
     pub fn decode_artifact(bytes: &[u8], limits: &ValidationLimits) -> Result<Self, ArtifactError> {
         let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
         let mut allocations = AllocationBudget::new(budget_limit);
-        let projected = ModuleWorldV6::decode_any_with_allocation_budget(bytes, limits, &mut allocations)?;
-        load_module_world_v6(&projected, limits)
+        let projected = ModuleWorldV7::decode_any_with_allocation_budget(bytes, limits, &mut allocations)?;
+        load_module_world_v7(&projected, limits)
     }
 }
 

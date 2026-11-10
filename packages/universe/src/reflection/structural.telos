@@ -8,7 +8,7 @@
 
 from universe.pack import PositionalPack, LabeledPack, CompletePack
 from universe.record import FieldKey
-from universe.typing.types import Type
+from universe.type import Type
 
 /// Trait implemented by structural product types (tuples and records).
 trait Product {

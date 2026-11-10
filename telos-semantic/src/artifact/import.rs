@@ -4339,6 +4339,11 @@ fn import_static_semantic_dependency(
             allocations.string(name).map_err(allocation_error)?,
         ),
         Portable::ModuleStaticBindings { module } => Dependency::ModuleStaticBindings(import_stable_module_with_allocation_budget(module, allocations)?),
+        Portable::ModuleBehaviorCatalog { module } => Dependency::ModuleBehaviorCatalog(import_stable_module_with_allocation_budget(module, allocations)?),
+        Portable::ModuleBehaviorRoute { module, selector } => Dependency::ModuleBehaviorRoute(
+            import_stable_module_with_allocation_budget(module, allocations)?,
+            import_exact_selector_with_budget(selector, allocations)?,
+        ),
     })
 }
 
@@ -4728,6 +4733,10 @@ fn import_semantic_denotation_inner(
                 members: budgeted_arc_slice(members, allocations)?,
             };
             SemanticDenotation::BehavioralFamily(allocations.boxed(family).map_err(allocation_error)?)
+        }
+        SemanticDenotationV1::ModuleDescriptor { module } => {
+            let imported = import_stable_module_with_allocation_budget(module, allocations)?;
+            SemanticDenotation::ModuleDescriptor(imported)
         }
     })
 }
