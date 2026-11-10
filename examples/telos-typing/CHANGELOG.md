@@ -54,7 +54,7 @@
 - `docs/spec/design/typing/01-protocol-foundation.md`
 - first-class `Protocol` declaration-product semantics;
 - signature-only instance-side and class-side requirements;
-- validated direct manual construction through `Protocol.new(...)`;
+- validated direct manual construction through `Protocol(...)`;
 - complete protocol foundation source model in Telos syntax;
 - compiler, AST, metadata, interpreter, VM, bootstrap, GC, and reflection obligations;
 - stable diagnostic taxonomy and source-range requirements;

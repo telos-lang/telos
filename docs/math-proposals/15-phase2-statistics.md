@@ -9,7 +9,7 @@ Keep exact counts and integer sums exact. Make approximate statistical kernels
 Float-only, with explicit conversion at the call site. V1 `mean(xs)` accepts an
 Iterable whose associated Item is Float; it does not accept Number, silently
 convert arbitrary-size Int, or infer a global promotion. Users can write
-`xs.iter.map |x| { Float.new(x) }` when rounding is acceptable.
+`xs.iter.map |x| { Float(x) }` when rounding is acceptable.
 
 | Input / operation | Result policy |
 |---|---|

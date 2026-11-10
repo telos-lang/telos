@@ -1,4 +1,4 @@
-from universe.numbers import Addable, Subtractable, Multipliable, Zero
+from universe.scalar.numbers import Addable, Subtractable, Multipliable, Zero
 from ..buffer import Sized
 
 /// N is a static extent; Space is a nominal coordinate-space tag. Equal extents

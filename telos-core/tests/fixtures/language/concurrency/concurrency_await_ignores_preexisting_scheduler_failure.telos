@@ -4,10 +4,10 @@
 
 // An older detached failure is reported by the ordinary scheduler boundary and
 // must not be reused as causal context for a later await window.
-System.schedule || { Error.new("old detached failure").raise() }
+System.schedule || { Error("old detached failure").raise() }
 System.runScheduled()
 
-let pending = Future.new()
+let pending = Future()
 try {
   pending.await
 } catch e {

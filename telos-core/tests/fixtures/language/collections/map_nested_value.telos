@@ -6,14 +6,14 @@
 // not a snapshot).
 
 let inner = [1, 2]
-let m = Map.new()
+let m = Map()
 m.at("nums", put: inner)
 System.print(m["nums"])
 m["nums"].append(3)
 System.print(m["nums"])
 System.print(m["nums"].size)
 
-let outer = Map.new()
-outer.at("inner", put: Map.new().at("x", put: 1))
+let outer = Map()
+outer.at("inner", put: Map().at("x", put: 1))
 System.print(outer["inner"]["x"])
 System.print(outer["inner"])

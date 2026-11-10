@@ -15,7 +15,7 @@ class TypeEnvironment {
   const _bindings: const List<TypeBinding>
 
   Self.empty -> TypeEnvironment {
-    return TypeEnvironment.new(bindings: const [])
+    return TypeEnvironment(bindings: const [])
   }
 
   init Self(bindings: const List<TypeBinding>) {
@@ -36,7 +36,7 @@ class TypeEnvironment {
     while index >= 0 {
       const binding = _bindings.at(index)
       if binding.parameter.equivalentTo(parameter) {
-        return Some.new(binding.type)
+        return Some(binding.type)
       }
       index--
     }
@@ -52,13 +52,13 @@ class TypeEnvironment {
         return self
       }
 
-      throw Errors.TypeEnvironmentConflictError.new(
+      throw Errors.TypeEnvironmentConflictError(
         "conflicting substitution for \(parameter): \(existing.unwrap) and \(to)"
       )
     }
 
-    const binding = TypeBinding.new(parameter: parameter, type: to)
-    return TypeEnvironment.new(
+    const binding = TypeBinding(parameter: parameter, type: to)
+    return TypeEnvironment(
       bindings: _bindings.appending(binding).freeze
     )
   }

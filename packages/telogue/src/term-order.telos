@@ -71,8 +71,8 @@ class TermOrder {
       return left.compare(right)
     }
 
-    let leftFloat = if left is Int { Float.new(left) } else { left }
-    let rightFloat = if right is Int { Float.new(right) } else { right }
+    let leftFloat = if left is Int { Float(left) } else { left }
+    let rightFloat = if right is Int { Float(right) } else { right }
     leftFloat.compare(rightFloat)
   }
 

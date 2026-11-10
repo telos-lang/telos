@@ -2,9 +2,9 @@
 // spec: error-handling.md §1, U-STRING
 // status: PASS
 // ArgumentError — the boundary-guard exception class (U-STRING).
-// Uses Error's inherited primary-initializer compatibility path, `.new(msg)`.
+// Uses Error's inherited primary initializer through class-call syntax, `Error(message)`.
 
-let mut err = ArgumentError.new("age must be >= 0")
+let mut err = ArgumentError("age must be >= 0")
 System.print(err.message)
 System.print(Error.hasInstance(err))
 System.print(ArgumentError.hasInstance(err))

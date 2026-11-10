@@ -35,7 +35,7 @@ fn fiber_state_inspection_during_yield() {
     let closure = vm
         .compile_closure_as(
             module,
-            "class Inspector { check() -> Unit {} }\nconst f = Fiber.new || { Inspector.new().check(); Fiber.yield(5); 9 }\nf.call()\n",
+            "class Inspector { check() -> Unit {} }\nconst f = Fiber(|| { Inspector().check(); Fiber.yield(5); 9 })\nf.call()\n",
             UnitKind::File,
         )
         .unwrap();

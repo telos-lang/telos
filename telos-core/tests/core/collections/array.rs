@@ -47,7 +47,7 @@ fn array_runtime_class_and_fixed_size() {
     let mut vm = VM::new();
     let arr = eval_expr(&mut vm, "<Int>[10, 20, 30]");
     let class = arr.class(&vm);
-    assert_eq!(class, vm.universe.classes.array_class);
+    assert_eq!(class, vm.universe.object.classes.array_class);
 
     let size = send0(&mut vm, arr, "size");
     assert_eq!(size.as_int(), Some(3));
@@ -116,7 +116,7 @@ fn array_structural_equality() {
     let a2 = eval_expr(&mut vm, "<Int>[1, 2, 3]");
     let a3 = eval_expr(&mut vm, "<Int>[1, 2, 4]");
     let a4 = eval_expr(&mut vm, "<Int>[1, 2]");
-    let list = eval_expr(&mut vm, "List<Int>.new()");
+    let list = eval_expr(&mut vm, "List<Int>()");
 
     // Same elements -> equal
     let eq = send1(&mut vm, a1, "==(_)", a2);
@@ -163,7 +163,7 @@ let second = trace[1]
     assert_eq!(global(&vm, module, "first"), Value::int(1));
     assert_eq!(global(&vm, module, "second"), Value::int(2));
     let values = global(&vm, module, "values");
-    assert_eq!(values.class(&vm), vm.universe.classes.array_class);
+    assert_eq!(values.class(&vm), vm.universe.object.classes.array_class);
 }
 
 #[test]
@@ -200,7 +200,7 @@ fn array_rejected_as_map_and_set_key() {
     let mut vm = VM::new();
     let script_map = r#"
 let a = <Int>[1, 2, 3]
-let m = Map.new()
+let m = Map()
 m.put(a, 999)
 "#;
     let module_map = vm.create_module("map-key-test", "map-key-test");
@@ -209,7 +209,7 @@ m.put(a, 999)
 
     let script_set = r#"
 let a = <Int>[1, 2, 3]
-let s = Set.new()
+let s = Set()
 s.add(a)
 "#;
     let module_set = vm.create_module("set-key-test", "set-key-test");

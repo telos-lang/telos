@@ -9,22 +9,22 @@ from .support import RealSupport
 data Gamma private(_ shape: Float, _ rate: Float)
 
 impl Gamma {
-  Self.new(shape: Float, rate: Float) -> Gamma {
+  Self(shape: Float, rate: Float) -> Gamma {
     if not shape.isFinite or not rate.isFinite or shape <= 0.0 or rate <= 0.0 {
-      ArgumentError.new("Gamma requires positive finite shape and rate").raise()
+      ArgumentError("Gamma requires positive finite shape and rate").raise()
     }
     return Gamma(shape, rate)
   }
 
   mean -> Float {
     let result = self.shape / self.rate
-    if not result.isFinite { NumericalRangeError.new("Gamma mean is outside the finite Float range").raise() }
+    if not result.isFinite { NumericalRangeError("Gamma mean is outside the finite Float range").raise() }
     return result
   }
 
   variance -> Float {
     let result = (self.shape / self.rate) / self.rate
-    if not result.isFinite { NumericalRangeError.new("Gamma variance is outside the finite Float range").raise() }
+    if not result.isFinite { NumericalRangeError("Gamma variance is outside the finite Float range").raise() }
     return result
   }
 
@@ -32,13 +32,13 @@ impl Gamma {
 
   Self.fromScale(shape: Float, scale: Float) -> Gamma {
     if not scale.isFinite or scale <= 0.0 {
-      ArgumentError.new("Gamma scale must be positive and finite").raise()
+      ArgumentError("Gamma scale must be positive and finite").raise()
     }
     let rate = 1.0 / scale
     if not rate.isFinite or rate <= 0.0 {
-      NumericalRangeError.new("Gamma scale reciprocal is outside the finite Float range").raise()
+      NumericalRangeError("Gamma scale reciprocal is outside the finite Float range").raise()
     }
-    return Gamma.new(shape: shape, rate: rate)
+    return Gamma(shape: shape, rate: rate)
   }
 }
 
@@ -48,13 +48,13 @@ impl HasDensity for Gamma {
   pdf(_ value: Float) -> Float {
     let result = math.exp(self.logPdf(value))
     if result.isInfinite and value != 0.0 {
-      NumericalRangeError.new("Gamma density is outside the finite Float range").raise()
+      NumericalRangeError("Gamma density is outside the finite Float range").raise()
     }
     return result
   }
 
   logPdf(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Gamma log density does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Gamma log density does not accept NaN").raise() }
     if value < 0.0 or value == 1.0 / 0.0 { return -1.0 / 0.0 }
     if value == 0.0 {
       if self.shape < 1.0 { return 1.0 / 0.0 }
@@ -63,14 +63,14 @@ impl HasDensity for Gamma {
     }
     let scaled = self.rate * value
     if not scaled.isFinite {
-      NumericalRangeError.new("Gamma log density is outside the finite Float range").raise()
+      NumericalRangeError("Gamma log density is outside the finite Float range").raise()
     }
     let result = self.shape * math.ln(self.rate)
       - special.Gamma.log(self.shape)
       + (self.shape - 1.0) * math.ln(value)
       - scaled
     if result.isNaN {
-      NumericalRangeError.new("Gamma log density is numerically indeterminate").raise()
+      NumericalRangeError("Gamma log density is numerically indeterminate").raise()
     }
     return result
   }
@@ -80,28 +80,28 @@ impl HasOrderedTails for Gamma {
   type Cut = Float
 
   cdf(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Gamma CDF does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Gamma CDF does not accept NaN").raise() }
     if value <= 0.0 { return 0.0 }
     if value == 1.0 / 0.0 { return 1.0 }
     return special.Gamma.p(self.shape, self.rate * value)
   }
 
   survival(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Gamma survival does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Gamma survival does not accept NaN").raise() }
     if value <= 0.0 { return 1.0 }
     if value == 1.0 / 0.0 { return 0.0 }
     return special.Gamma.q(self.shape, self.rate * value)
   }
 
   logCdf(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Gamma log CDF does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Gamma log CDF does not accept NaN").raise() }
     if value <= 0.0 { return -1.0 / 0.0 }
     if value == 1.0 / 0.0 { return 0.0 }
     return special.Gamma.logP(self.shape, self.rate * value)
   }
 
   logSurvival(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Gamma log survival does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Gamma log survival does not accept NaN").raise() }
     if value <= 0.0 { return 0.0 }
     if value == 1.0 / 0.0 { return -1.0 / 0.0 }
     return special.Gamma.logQ(self.shape, self.rate * value)
@@ -117,7 +117,7 @@ impl HasQuantile for Gamma {
     if q == 1.0 { return 1.0 / 0.0 }
     let result = special.Gamma.inverseP(self.shape, q) / self.rate
     if not result.isFinite or result <= 0.0 {
-      NumericalRangeError.new("Gamma quantile is outside the finite Float range").raise()
+      NumericalRangeError("Gamma quantile is outside the finite Float range").raise()
     }
     return result
   }
@@ -137,7 +137,7 @@ impl Distribution for Gamma {
     let logUnit = GammaKernel.sampleLog(self.shape, using: generator)
     let result = math.exp(logUnit - math.ln(self.rate))
     if not result.isFinite or result == 0.0 {
-      NumericalRangeError.new("Gamma sample is outside the positive finite Float range").raise()
+      NumericalRangeError("Gamma sample is outside the positive finite Float range").raise()
     }
     return result
   }
@@ -158,14 +158,14 @@ impl Gamma {
         high = Float.maxFinite
         bracketed = distribution.logSurvival(high) <= targetLog
         if not bracketed {
-          NumericalRangeError.new("Gamma upper quantile exceeds finite Float range").raise()
+          NumericalRangeError("Gamma upper quantile exceeds finite Float range").raise()
         }
       } else {
         high = high * 2.0
       }
       attempts = attempts + 1
     }
-    if not bracketed { NumericalEvaluationError.new("Gamma upper quantile bracket did not converge").raise() }
+    if not bracketed { NumericalEvaluationError("Gamma upper quantile bracket did not converge").raise() }
     let mut low = 0.0
     let mut steps = 0
     while steps < 1100 {
@@ -185,9 +185,9 @@ impl Gamma {
 data Beta private(_ alpha: Float, _ beta: Float)
 
 impl Beta {
-  Self.new(alpha: Float, beta: Float) -> Beta {
+  Self(alpha: Float, beta: Float) -> Beta {
     if not alpha.isFinite or not beta.isFinite or alpha <= 0.0 or beta <= 0.0 {
-      ArgumentError.new("Beta requires positive finite alpha and beta").raise()
+      ArgumentError("Beta requires positive finite alpha and beta").raise()
     }
     return Beta(alpha, beta)
   }
@@ -220,13 +220,13 @@ impl HasDensity for Beta {
   pdf(_ value: Float) -> Float {
     let result = math.exp(self.logPdf(value))
     if result.isInfinite and value > 0.0 and value < 1.0 {
-      NumericalRangeError.new("Beta density is outside the finite Float range").raise()
+      NumericalRangeError("Beta density is outside the finite Float range").raise()
     }
     return result
   }
 
   logPdf(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Beta log density does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Beta log density does not accept NaN").raise() }
     if value < 0.0 or value > 1.0 { return -1.0 / 0.0 }
     if value == 0.0 {
       if self.alpha < 1.0 { return 1.0 / 0.0 }
@@ -248,28 +248,28 @@ impl HasOrderedTails for Beta {
   type Cut = Float
 
   cdf(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Beta CDF does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Beta CDF does not accept NaN").raise() }
     if value <= 0.0 { return 0.0 }
     if value >= 1.0 { return 1.0 }
     return special.Beta.regularized(value, self.alpha, self.beta)
   }
 
   survival(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Beta survival does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Beta survival does not accept NaN").raise() }
     if value <= 0.0 { return 1.0 }
     if value >= 1.0 { return 0.0 }
     return special.Beta.complement(value, self.alpha, self.beta)
   }
 
   logCdf(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Beta log CDF does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Beta log CDF does not accept NaN").raise() }
     if value <= 0.0 { return -1.0 / 0.0 }
     if value >= 1.0 { return 0.0 }
     return special.Beta.logRegularized(value, self.alpha, self.beta)
   }
 
   logSurvival(_ value: Float) -> Float {
-    if value.isNaN { ArgumentError.new("Beta log survival does not accept NaN").raise() }
+    if value.isNaN { ArgumentError("Beta log survival does not accept NaN").raise() }
     if value <= 0.0 { return 0.0 }
     if value >= 1.0 { return -1.0 / 0.0 }
     return special.Beta.logComplement(value, self.alpha, self.beta)
@@ -315,13 +315,13 @@ class GammaKernel {
       let boosted = GammaKernel.sampleLog(shape + 1.0, using: generator)
       let result = boosted + math.ln(generator.openUnit) / shape
       if not result.isFinite {
-        NumericalRangeError.new("Gamma log sample is outside finite Float range").raise()
+        NumericalRangeError("Gamma log sample is outside finite Float range").raise()
       }
       return result
     }
     let d = shape - 1.0 / 3.0
     let c = 1.0 / math.sqrt(9.0 * d)
-    let normal = Normal.new(mean: 0.0, stddev: 1.0)
+    let normal = Normal(mean: 0.0, stddev: 1.0)
     let mut attempts = 0
     while attempts < 1024 {
       let x = normal.sample(using: generator)
@@ -338,7 +338,7 @@ class GammaKernel {
       }
       attempts = attempts + 1
     }
-    NumericalEvaluationError.new("Gamma rejection sampler did not accept within its attempt budget").raise()
+    NumericalEvaluationError("Gamma rejection sampler did not accept within its attempt budget").raise()
   }
 }
 

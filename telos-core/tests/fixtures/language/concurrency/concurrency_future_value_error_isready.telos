@@ -11,6 +11,6 @@ let ok = Future.value(42)
 System.print(ok.isReady)
 System.print(ok.value)
 
-let bad = Future.error(Error.new())
+let bad = Future.error(Error())
 System.print(bad.isReady)
 System.print(bad.value)

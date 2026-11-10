@@ -9,11 +9,11 @@
 // `primitive/fiber.rs`, registered in `universe/primitives.rs` alongside the
 // U-FIBER floor's `call`/`try`/`yield`/`current`/`abort`).
 
-let ok = Fiber.new || {
+let ok = Fiber(|| {
   System.print("1")
   Fiber.yield()
   System.print("2")
-}
+})
 
 System.print(ok.isDone)
 ok.call()
@@ -21,9 +21,9 @@ System.print(ok.isDone)
 ok.call()
 System.print(ok.isDone)
 
-let failing = Fiber.new || {
+let failing = Fiber(|| {
   "s".unknown
-}
+})
 
 System.print(failing.error)
 let result = failing.try()

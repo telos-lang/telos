@@ -11,7 +11,7 @@
 // A reentrancy-guard flag (`_triggered`) keeps the malicious `==` from
 // recursing into itself when `remove` re-locates the same bucket.
 
-let mut m = Map.new()
+let mut m = Map()
 
 class BadKey {
   mut _triggered
@@ -28,8 +28,8 @@ class BadKey {
   }
 }
 
-let a = BadKey.new()
-let b = BadKey.new()
+let a = BadKey()
+let b = BadKey()
 m.at(a, put: 1)
 m.at(b, put: 2)
 System.print("unreachable")

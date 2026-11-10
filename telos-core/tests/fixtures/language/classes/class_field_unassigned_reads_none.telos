@@ -10,5 +10,5 @@ class Person {
   age -> Int = _age
   age=(_ v: Int) -> Unit { _age = v }
 }
-let p = Person.new(name: "Ada")
+let p = Person(name: "Ada")
 System.print(p.age)

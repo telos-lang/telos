@@ -18,9 +18,9 @@ class NumWrapper {
   toString -> String = "NumWrapper(\(_n))"
 }
 
-let mut w1 = NumWrapper.new(10)
-let mut w2 = NumWrapper.new(20)
-let mut w3 = NumWrapper.new(10)
+let mut w1 = NumWrapper(10)
+let mut w2 = NumWrapper(20)
+let mut w3 = NumWrapper(10)
 
 System.print(w1 <=> w2)
 System.print(w2 <=> w1)

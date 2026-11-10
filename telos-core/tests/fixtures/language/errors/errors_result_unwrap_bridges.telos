@@ -5,14 +5,14 @@
 // `Option` (result.md §5 "absence <-> error").
 
 class UErr is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
 
-System.print(Ok.new(7).unwrap)
-let caught = || { Err.new(UErr.new("nope")).unwrap }.on(Error) |e| { e.message }
+System.print(Ok(7).unwrap)
+let caught = || { Err(UErr("nope")).unwrap }.on(Error) |e| { e.message }
 System.print(caught)
 
-System.print(Ok.new(9).ok.toString)
-System.print(Err.new("e").ok.toString)
+System.print(Ok(9).ok.toString)
+System.print(Err("e").ok.toString)
 System.print(Some(9).okOr("missing").toString)
 System.print(None.okOr("missing").toString)

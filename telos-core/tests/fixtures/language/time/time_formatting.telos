@@ -3,10 +3,10 @@
 
 from universe.time import Date, DateTime, Duration, Month, Period, Time, TimeZone, Timestamp, UtcOffset, ZonedDateTime
 
-System.print(Date.new(2024, Month::January, 5))
-System.print(Time.new(3, 4, 5, 0))
-System.print(Time.new(3, 4, 5, 123_000_000))
-System.print(DateTime.new(Date.new(2024, Month::January, 5), Time.new(3, 4, 5, 0)))
+System.print(Date(2024, Month::January, 5))
+System.print(Time(3, 4, 5, 0))
+System.print(Time(3, 4, 5, 123_000_000))
+System.print(DateTime(Date(2024, Month::January, 5), Time(3, 4, 5, 0)))
 System.print(UtcOffset.seconds(3_600))
 System.print(UtcOffset.seconds(-21_036))
 System.print(UtcOffset.parse("+01:00"))

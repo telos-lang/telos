@@ -97,123 +97,123 @@ impl Value {
     #[inline]
     pub fn class(&self, vm: &VM) -> ClassId {
         if self.is_none() {
-            return vm.universe.classes.none_class;
+            return vm.universe.object.classes.none_class;
         }
         if self.is_some() {
-            return vm.universe.classes.some_class;
+            return vm.universe.object.classes.some_class;
         }
         if let Some(rid) = self.as_adt_singleton() {
             if let Some(vdesc) = vm.adt_registry.variant_descriptor(rid) {
                 return vdesc.behavior_class;
             }
-            return vm.universe.classes.object_class;
+            return vm.universe.object.classes.object_class;
         }
         if let Some(did) = self.as_data_singleton() {
             if let Some(desc) = vm.data_registry.descriptor(did) {
                 return desc.behavior_class;
             }
-            return vm.universe.classes.object_class;
+            return vm.universe.object.classes.object_class;
         }
         if self.is_nil() {
-            return vm.universe.classes.nil_class;
+            return vm.universe.object.classes.nil_class;
         }
         if self.is_unit() {
-            return vm.universe.classes.tuple_class;
+            return vm.universe.object.classes.tuple_class;
         }
         if self.is_empty_record() {
-            return vm.universe.classes.record_class;
+            return vm.universe.object.classes.record_class;
         }
         if self.is_empty_pack() {
-            return vm.universe.classes.pack_class;
+            return vm.universe.object.classes.pack_class;
         }
         if let Some(b) = self.as_bool() {
-            return if b { vm.universe.classes.true_class } else { vm.universe.classes.false_class };
+            return if b { vm.universe.object.classes.true_class } else { vm.universe.object.classes.false_class };
         }
         if self.is_int() {
-            return vm.universe.classes.int_class;
+            return vm.universe.object.classes.int_class;
         }
         if self.is_char() {
-            return vm.universe.classes.char_class;
+            return vm.universe.object.classes.char_class;
         }
         if self.is_float() {
-            return vm.universe.classes.float_class;
+            return vm.universe.object.classes.float_class;
         }
         if self.is_symbol() {
-            return vm.universe.classes.symbol_class;
+            return vm.universe.object.classes.symbol_class;
         }
         if let Some(id) = self.as_obj() {
             return match vm.heap.get(id) {
                 Object::Instance(instance) => instance.class,
                 Object::Class(class) => class.class,
-                Object::Method(_) => vm.universe.classes.method_class,
+                Object::Method(_) => vm.universe.object.classes.method_class,
                 Object::Module(module) => match module.kind {
-                    crate::heap::ModuleKind::Module => vm.universe.classes.module_class,
-                    crate::heap::ModuleKind::Package => vm.universe.classes.package_class,
+                    crate::heap::ModuleKind::Module => vm.universe.object.classes.module_class,
+                    crate::heap::ModuleKind::Package => vm.universe.object.classes.package_class,
                 },
-                Object::Str(_) => vm.universe.classes.string_class,
-                Object::Closure(_) => vm.universe.classes.closure_class,
+                Object::Str(_) => vm.universe.object.classes.string_class,
+                Object::Closure(_) => vm.universe.object.classes.closure_class,
                 // Transitional home-frame wrapper. Public closure values
                 // surface as `Closure` until Task Set 4 removes this wrapper.
-                Object::Block(_) => vm.universe.classes.closure_class,
-                Object::BoundMethod(_) => vm.universe.classes.bound_method_class,
-                Object::List(_) => vm.universe.classes.list_class,
-                Object::Array(_) => vm.universe.classes.array_class,
-                Object::Vector(_) => vm.universe.classes.vector_class,
-                Object::Buffer(_) => vm.universe.classes.buffer_class,
-                Object::Slice(_) => vm.universe.classes.slice_class,
-                Object::ArrayLiteralBuilder(_) => vm.universe.classes.nil_class,
-                Object::Bytes(_) => vm.universe.classes.bytes_class,
-                Object::Fiber(_) => vm.universe.classes.fiber_class,
-                Object::Map(_) => vm.universe.classes.map_class,
-                Object::Set(_) => vm.universe.classes.set_class,
-                Object::MutableBag(_) => vm.universe.classes.mutable_bag_class,
-                Object::IndexedDict(_) => vm.universe.classes.indexed_dict_class,
-                Object::OrderedSet(_) => vm.universe.classes.ordered_set_class,
-                Object::Bag(_) => vm.universe.classes.bag_class,
-                Object::Bijection(_) => vm.universe.classes.bijection_class,
-                Object::Tuple(_) => vm.universe.classes.tuple_class,
-                Object::Record(_) => vm.universe.classes.record_class,
-                Object::Pack(_) => vm.universe.classes.pack_class,
-                Object::Range(_) => vm.universe.classes.range_class,
+                Object::Block(_) => vm.universe.object.classes.closure_class,
+                Object::BoundMethod(_) => vm.universe.object.classes.bound_method_class,
+                Object::List(_) => vm.universe.object.classes.list_class,
+                Object::Array(_) => vm.universe.object.classes.array_class,
+                Object::Vector(_) => vm.universe.object.classes.vector_class,
+                Object::Buffer(_) => vm.universe.object.classes.buffer_class,
+                Object::Slice(_) => vm.universe.object.classes.slice_class,
+                Object::ArrayLiteralBuilder(_) => vm.universe.object.classes.nil_class,
+                Object::Bytes(_) => vm.universe.object.classes.bytes_class,
+                Object::Fiber(_) => vm.universe.object.classes.fiber_class,
+                Object::Map(_) => vm.universe.object.classes.map_class,
+                Object::Set(_) => vm.universe.object.classes.set_class,
+                Object::MutableBag(_) => vm.universe.object.classes.mutable_bag_class,
+                Object::IndexedDict(_) => vm.universe.object.classes.indexed_dict_class,
+                Object::OrderedSet(_) => vm.universe.object.classes.ordered_set_class,
+                Object::Bag(_) => vm.universe.object.classes.bag_class,
+                Object::Bijection(_) => vm.universe.object.classes.bijection_class,
+                Object::Tuple(_) => vm.universe.object.classes.tuple_class,
+                Object::Record(_) => vm.universe.object.classes.record_class,
+                Object::Pack(_) => vm.universe.object.classes.pack_class,
+                Object::Range(_) => vm.universe.object.classes.range_class,
                 // `&` callable reference (selectors.md §3) — reached
                 // through `Value::obj` exactly as `Object::List` is; no
                 // `Value::Family` arm (ADR-0010 keeps `Value` minimal).
-                Object::Family(_) => vm.universe.classes.family_class,
-                Object::Selector(_) => vm.universe.classes.selector_class,
-                Object::SelectorPattern(_) => vm.universe.classes.selector_pattern_class,
-                Object::MethodFamily(_) => vm.universe.classes.method_family_class,
-                Object::BoundMethodFamily(_) => vm.universe.classes.bound_method_family_class,
-                Object::LargeInt(_) => vm.universe.classes.int_class,
-                Object::Project(_) => vm.universe.classes.project_class,
-                Object::ProjectManifest(_) => vm.universe.classes.project_manifest_class,
-                Object::PackageInfo(_) => vm.universe.classes.package_info_class,
-                Object::PackageAuthor(_) => vm.universe.classes.package_author_class,
-                Object::PackageRequirement(_) => vm.universe.classes.package_requirement_class,
-                Object::ResolvedProjectDependency(_) => vm.universe.classes.resolved_project_dependency_class,
-                Object::ModuleDependency(_) => vm.universe.classes.module_dependency_class,
-                Object::ExportTable(_) => vm.universe.classes.export_table_class,
-                Object::Export(_) => vm.universe.classes.export_class,
-                Object::ChildModuleTable(_) => vm.universe.classes.child_module_table_class,
-                Object::ModuleIdentity(_) => vm.universe.classes.module_identity_class,
-                Object::PackageIdentity(_) => vm.universe.classes.package_identity_class,
-                Object::ProjectIdentity(_) => vm.universe.classes.project_identity_class,
-                Object::Uri(_) => vm.universe.classes.uri_class,
+                Object::Family(_) => vm.universe.object.classes.family_class,
+                Object::Selector(_) => vm.universe.object.classes.selector_class,
+                Object::SelectorPattern(_) => vm.universe.object.classes.selector_pattern_class,
+                Object::MethodFamily(_) => vm.universe.object.classes.method_family_class,
+                Object::BoundMethodFamily(_) => vm.universe.object.classes.bound_method_family_class,
+                Object::LargeInt(_) => vm.universe.object.classes.int_class,
+                Object::Project(_) => vm.universe.object.classes.project_class,
+                Object::ProjectManifest(_) => vm.universe.object.classes.project_manifest_class,
+                Object::PackageInfo(_) => vm.universe.object.classes.package_info_class,
+                Object::PackageAuthor(_) => vm.universe.object.classes.package_author_class,
+                Object::PackageRequirement(_) => vm.universe.object.classes.package_requirement_class,
+                Object::ResolvedProjectDependency(_) => vm.universe.object.classes.resolved_project_dependency_class,
+                Object::ModuleDependency(_) => vm.universe.object.classes.module_dependency_class,
+                Object::ExportTable(_) => vm.universe.object.classes.export_table_class,
+                Object::Export(_) => vm.universe.object.classes.export_class,
+                Object::ChildModuleTable(_) => vm.universe.object.classes.child_module_table_class,
+                Object::ModuleIdentity(_) => vm.universe.object.classes.module_identity_class,
+                Object::PackageIdentity(_) => vm.universe.object.classes.package_identity_class,
+                Object::ProjectIdentity(_) => vm.universe.object.classes.project_identity_class,
+                Object::Uri(_) => vm.universe.object.classes.uri_class,
                 Object::Typing(t) => t.class,
                 Object::AdtCase(case) => {
                     if let Some(vdesc) = vm.adt_registry.variant_descriptor(case.variant) {
                         vdesc.behavior_class
                     } else {
-                        vm.universe.classes.object_class
+                        vm.universe.object.classes.object_class
                     }
                 }
                 Object::Data(data) => {
                     if let Some(desc) = vm.data_registry.descriptor(data.descriptor) {
                         desc.behavior_class
                     } else {
-                        vm.universe.classes.object_class
+                        vm.universe.object.classes.object_class
                     }
                 }
-                Object::AssociatedFamily(_) => vm.universe.classes.family_class,
+                Object::AssociatedFamily(_) => vm.universe.object.classes.family_class,
                 Object::Upvalue(_) => panic!("upvalues are not surface values"),
                 Object::PackBuilder(_) => panic!("pack builders are not surface values"),
                 Object::RecordLiteralBuilder(_) => panic!("Record literal builders are not surface values"),
@@ -228,11 +228,10 @@ impl Value {
     /// Returns the resolved [`MethodObject`](crate::method::MethodObject) handle,
     /// or `None` if no class in the chain defines it.
     ///
-    /// A class receiver needs no constructor-specific fallback here:
-    /// constructors install on the metaclass under the ordinary selector their
-    /// call sites encode, so the plain hierarchy walk resolves `Foo.new()` to
-    /// `Foo`'s constructor — shadowing the bare allocator `Class >> new()` at
-    /// the tower root — exactly as it resolves any other class-side method.
+    /// Class-object application has no constructor-specific fallback:
+    /// the ordinary hierarchy walk finds the initializer on the receiver's
+    /// metaclass, shadowing inherited class-object allocation at the root
+    /// just as it resolves any other class-side call.
     pub fn lookup_method(&self, vm: &VM, selector: Symbol) -> Option<ObjRef> {
         let class = self.class(vm);
         lookup_method_in_hierarchy(&vm.heap, class, selector)

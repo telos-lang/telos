@@ -11,8 +11,8 @@ class D { v -> String = "D"
 }
 
 // One call site hit with different receiver classes
-System.print(A.new().v)
-System.print(B.new().v)
-System.print(C.new().v)
-System.print(D.new().v)
-System.print(A.new().v)
+System.print(A().v)
+System.print(B().v)
+System.print(C().v)
+System.print(D().v)
+System.print(A().v)

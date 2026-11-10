@@ -452,7 +452,7 @@ fn spec03_bootstraps_typing_surface_and_context_capabilities() {
     assert_eq!(tuple_values(&vm, restricted_capabilities).len(), 1);
     let apply_selector = vm.get_or_intern("apply(_,_)");
     let empty_arguments = tuple(&mut vm, Vec::new());
-    let list_class = vm.universe.classes.list_class;
+    let list_class = vm.universe.object.classes.list_class;
     assert!(vm.send_dynamic(restricted, apply_selector, &[Value::obj(list_class), empty_arguments]).is_err());
 }
 
@@ -460,8 +460,8 @@ fn spec03_bootstraps_typing_surface_and_context_capabilities() {
 fn spec03_reifies_applied_type_forms_and_returns_bounded_results() {
     let mut vm = VM::new();
     let typing_class = vm.universe.typing_classes.get("Typing").expect("Typing class");
-    let list_class = vm.universe.classes.list_class;
-    let int_class = vm.universe.classes.int_class;
+    let list_class = vm.universe.object.classes.list_class;
+    let int_class = vm.universe.object.classes.int_class;
     let type_class = vm.universe.typing_classes.get("AtomicKind").expect("AtomicKind class");
     let descriptor_class = vm.universe.typing_classes.get("AppliedType").expect("AppliedType class");
     let known_class = vm.universe.typing_classes.get("TypingKnown").expect("TypingKnown class");
@@ -477,8 +477,8 @@ fn spec03_reifies_applied_type_forms_and_returns_bounded_results() {
     assert_eq!(send0(&mut vm, Value::obj(list_class), "remainingParameterCount").as_int(), Some(1));
 
     for (collection_class, expected_display) in [
-        (vm.universe.classes.slice_class, "Slice<Int>"),
-        (vm.universe.classes.buffer_class, "Buffer<Int>"),
+        (vm.universe.object.classes.slice_class, "Slice<Int>"),
+        (vm.universe.object.classes.buffer_class, "Buffer<Int>"),
     ] {
         let collection_kind = send0(&mut vm, Value::obj(collection_class), "kind");
         assert_eq!(send0(&mut vm, collection_kind, "argumentCount").as_int(), Some(1));
@@ -689,7 +689,7 @@ fn spec03_record_reflection_and_runtime_validation() {
     let debug_sym = Value::symbol(vm.get_or_intern("debug"));
     let context_known = send1(&mut vm, Value::obj(typing_class), "contextFor(_)", debug_sym);
     let context = send0(&mut vm, context_known, "value");
-    let int_class = vm.universe.classes.int_class;
+    let int_class = vm.universe.object.classes.int_class;
 
     // Create record type: {x: Int}
     let f_name = Value::symbol(vm.get_or_intern("x"));
@@ -707,7 +707,7 @@ fn spec03_record_reflection_and_runtime_validation() {
 
     // Dynamic boundary on erased generic match
     let list_inst = vm.heap.alloc(Object::List(ListObject::new(vec![Value::int(1), Value::int(2)])));
-    let list_class = vm.universe.classes.list_class;
+    let list_class = vm.universe.object.classes.list_class;
     let list_args = tuple(&mut vm, vec![Value::obj(int_class)]);
     let applied_list_known = send2(&mut vm, context, "apply(_,_)", Value::obj(list_class), list_args);
     let applied_list = send0(&mut vm, applied_list_known, "value");
@@ -720,7 +720,7 @@ fn spec03_record_reflection_and_runtime_validation() {
     assert_eq!(send0(&mut vm, val_result, "value").as_bool(), Some(true));
 
     // Reflective construct
-    let bool_class = vm.universe.classes.bool_class;
+    let bool_class = vm.universe.object.classes.bool_class;
     let bool_arg = tuple(&mut vm, vec![Value::int(1)]);
     let constructed_known = send2(&mut vm, context, "construct(_,_)", Value::obj(bool_class), bool_arg);
     assert_eq!(constructed_known.class(&vm), vm.universe.typing_classes.get("TypingKnown").unwrap());
@@ -731,11 +731,11 @@ fn spec03_record_reflection_and_runtime_validation() {
 #[test]
 fn spec03_reflection_relations_and_kinds() {
     let mut vm = VM::new();
-    let int_class = vm.universe.classes.int_class;
-    let number_class = vm.universe.classes.number_class;
-    let object_class = vm.universe.classes.object_class;
-    let option_class = vm.universe.classes.resolve(telos_native_meta::UniverseKey::Option);
-    let some_class = vm.universe.classes.resolve(telos_native_meta::UniverseKey::Some);
+    let int_class = vm.universe.object.classes.int_class;
+    let number_class = vm.universe.object.classes.number_class;
+    let object_class = vm.universe.object.classes.object_class;
+    let option_class = vm.universe.object.classes.resolve(telos_native_meta::UniverseKey::Option);
+    let some_class = vm.universe.object.classes.resolve(telos_native_meta::UniverseKey::Some);
 
     // Option.kind and Some.kind must be FunctionKind (Type -> Type)
     let option_kind = send0(&mut vm, Value::obj(option_class), "kind");

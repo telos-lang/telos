@@ -15,8 +15,8 @@ class Person {
   name -> String = _name
   age -> Int = _age
 }
-let p1 = Person.new("Ada")
-let p2 = Person.new("Grace", 36)
+let p1 = Person("Ada")
+let p2 = Person("Grace", 36)
 System.print(p1.name)
 System.print(p1.age)
 System.print(p2.name)

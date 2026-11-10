@@ -162,7 +162,7 @@ class Router {
   route(_ value: Int) -> Int { value }
 }
 
-let family = &Router.new().route(_)
+let family = &Router().route(_)
 let result = family(7)
 "#;
     let (mut vm, program, closure) = compile_inline(source).expect("bound callable reference should compile");

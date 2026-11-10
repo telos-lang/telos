@@ -23,7 +23,7 @@ pub fn resource_attach(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResul
             .into());
         }
     };
-    let resource_class = vm.universe.classes.resource_class;
+    let resource_class = vm.universe.object.classes.resource_class;
     if class != resource_class && !is_strict_subclass(&vm.heap, class, resource_class) {
         return Err(RuntimeError::Type {
             expected: "Resource instance",
@@ -80,7 +80,7 @@ pub fn resource_ensure_open(vm: &mut VM, receiver: &Value, _args: &[Value]) -> P
 /// Helper to raise a UseAfterCloseError surface error.
 fn raise_use_after_close(vm: &mut VM, message: &str) -> PhResult<Value> {
     let msg_obj = vm.heap.alloc_string(message.to_string());
-    let uace_cls = vm.universe.classes.use_after_close_error_class;
+    let uace_cls = vm.universe.object.classes.use_after_close_error_class;
     let mut inst = crate::heap::InstanceObject::new(uace_cls, 4);
     inst.slots[0] = Value::obj(msg_obj);
     let err_obj = vm.heap.alloc(crate::heap::Object::Instance(inst));

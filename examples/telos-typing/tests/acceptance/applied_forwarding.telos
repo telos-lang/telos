@@ -10,8 +10,8 @@ class Product {
 
 class Factory<T> {
   Self.make(value: T) -> Product {
-    assert(Typing.Type.currentApplication == Some.new(Factory<T>))
-    return Product.new(value: value)
+    assert(Typing.Type.currentApplication == Some(Factory<T>))
+    return Product(value: value)
   }
 
   Self.makeIndirect(value: T) -> Product {

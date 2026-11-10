@@ -383,7 +383,7 @@ async fn cross_file_hover_resolves_the_doc_from_the_declaring_file() {
     let workspace = ScratchWorkspace::new("cross-file");
     workspace.write(".telos", "");
     workspace.write("mover.telos", "class Mover {\n  /// Moves the mover by `x`.\n  move(_ x: Int) -> Unit { }\n}\n");
-    let main_text = "import .mover as MoverModule\nlet m = MoverModule.Mover.new();\nm.move(1);\n";
+    let main_text = "import .mover as MoverModule\nlet m = MoverModule.Mover();\nm.move(1);\n";
     workspace.write("main.telos", main_text);
 
     let (mut client_end, server_task, publication) = spawn_server();
@@ -434,7 +434,7 @@ async fn receiver_qualified_hover_selects_one_of_repeated_new_members() {
     initialize(&mut client_end, None).await;
 
     let uri = "file:///workspace/main.telos";
-    let text = "class Counter { init Self() { } }\nclass Other { init Self() { } }\nlet c = Counter.new()\n";
+    let text = "class Counter { init Self() { } }\nclass Other { init Self() { } }\nlet c = Counter()\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
     let declaration = hover_at(&mut client_end, 2, uri, text, "Self()").await;
@@ -442,7 +442,7 @@ async fn receiver_qualified_hover_selects_one_of_repeated_new_members() {
     assert!(declaration_value.contains("on Counter"), "{declaration_value:?}");
     assert!(!declaration_value.contains("Other"), "{declaration_value:?}");
 
-    let call_offset = text.rfind("Counter.new()").unwrap() + "Counter.".len();
+    let call_offset = text.rfind("Counter()").unwrap() + "Counter.".len();
     let line = text[..call_offset].matches('\n').count();
     let character = call_offset - text[..call_offset].rfind('\n').map(|index| index + 1).unwrap_or(0);
     write_message(
@@ -547,7 +547,7 @@ async fn hover_over_a_top_level_binding_usage_surfaces_its_doc() {
     // receiver, whose enclosing `MethodCall` range would otherwise resolve
     // to *that* call's own selector first) — the case
     // `index::top_level_binding_at_offset` is meant to catch.
-    let text = "/// The application's shared counter.\nlet counter = Counter.new();\nlet echo = counter;\n";
+    let text = "/// The application's shared counter.\nlet counter = Counter();\nlet echo = counter;\n";
     did_open(&mut client_end, &publication, uri, text).await;
 
     // Hover the *usage* on the last line, not the declaration.

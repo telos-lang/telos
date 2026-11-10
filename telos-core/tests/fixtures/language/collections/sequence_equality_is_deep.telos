@@ -5,14 +5,14 @@
 // order-sensitive, holds for two empty lists, and is `false` across kinds
 // (a `List` is never `==` to a non-`List`, without raising).
 
-let nestedA = List<Dynamic>.new()
+let nestedA = List<Dynamic>()
 let innerA: List<Int> = []
 innerA.append(1)
 innerA.append(2)
 nestedA.append(innerA)
 nestedA.append(3)
 
-let nestedB = List<Dynamic>.new()
+let nestedB = List<Dynamic>()
 let innerB: List<Int> = []
 innerB.append(1)
 innerB.append(2)
@@ -21,7 +21,7 @@ nestedB.append(3)
 
 System.print(nestedA == nestedB)
 
-let reordered = List<Dynamic>.new()
+let reordered = List<Dynamic>()
 let innerC: List<Int> = []
 innerC.append(2)
 innerC.append(1)

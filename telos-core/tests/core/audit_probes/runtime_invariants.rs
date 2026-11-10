@@ -55,7 +55,7 @@ fn gc_lexical_owner_survives_collection() {
 #[test]
 fn native_recursion_depth() {
     let mut vm = VM::new_kernel();
-    let class = vm.universe.classes.int_class;
+    let class = vm.universe.object.classes.int_class;
     let selector = vm.get_or_intern("auditRecurse(_)");
     let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_positional_primitive(
         selector,

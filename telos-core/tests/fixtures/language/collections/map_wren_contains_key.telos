@@ -4,7 +4,7 @@
 // Ported from wren/test/core/map/contains_key.wren (Wren's `containsKey` is
 // Telos's `hasKey(_)`).
 
-let m = Map.new()
+let m = Map()
 m.at("one", put: 1)
 m.at("two", put: 2)
 m.at("three", put: 3)

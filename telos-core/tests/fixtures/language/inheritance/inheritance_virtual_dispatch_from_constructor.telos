@@ -14,8 +14,8 @@ class A {
   report -> String = _tag
 }
 class B is A {
-  init Self() { super.new() }
+  init Self() { super() }
   label -> String = "B"
 }
-let b = B.new()
+let b = B()
 System.print(b.report)

@@ -1,7 +1,7 @@
 # `Map<K,V>`
 
 `Map<K,V>` is a mutable mapping from keys of type `K` to values of type `V`.
-`Map.new()` creates an empty instance. A key's hash and the keyed-collection
+`Map<K,V>()` creates an empty instance. A key's hash and the keyed-collection
 equivalence relation determine key identity; equivalent keys occupy one
 association. Numeric keys use the SameValueZero-style equivalence specified by
 [`../numeric-types.md`](../numeric-types.md), which groups NaNs and signed zeroes
@@ -32,7 +32,7 @@ key or Set member.
 The map literal `{key: value, ...}` is accepted only for one or more
 comma-separated key/value pairs. Bare identifier keys are Symbols; literal and
 parenthesized expression keys use their expression values. Empty braces remain
-an empty block; use `Map.new()` for an empty map. Elements evaluate left to
+an empty block; use `Map<K,V>()` for an empty map. Elements evaluate left to
 right and the literal returns a fresh mutable map. See
 [`../collection-literals.md`](../collection-literals.md).
 

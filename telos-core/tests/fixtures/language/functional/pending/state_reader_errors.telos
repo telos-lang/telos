@@ -1,7 +1,7 @@
 // status: PENDING
 from universe.functional import StateResult, StateStep, ReaderResult
 let mut later = 0
-let fail = StateResult<Int, Int, String>.new(|state| {
+let fail = StateResult<Int, Int, String>(|state| {
   StateStep<Int, Result<Int, String>>(state: state + 1, value: Result<Int, String>::Error("bad"))
 })
 let chained = fail.flatMap(|value| {
@@ -16,7 +16,7 @@ System.print(chained.transactional().run(5).state)
 let recovered = fail.orElse(|error| { StateResult<Int, Int, String>.pure(error.rawByteCount) }).run(5)
 System.print(recovered.state)
 System.print(recovered.value.ok.unwrap)
-let reader = ReaderResult<Int, Int, String>.new(|environment| {
+let reader = ReaderResult<Int, Int, String>(|environment| {
   if environment < 0 { Result<Int, String>::Error("negative") } else { Result<Int, String>::Ok(environment) }
 })
 let pipeline = reader.flatMap(|value| { ReaderResult<Int, Int, String>.pure(value * 2) })

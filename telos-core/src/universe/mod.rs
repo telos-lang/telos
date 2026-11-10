@@ -355,7 +355,7 @@ impl TypingClasses {
 // Rewritten here, in-crate, driving the exact install sequence
 // `Bytecode::Method`'s own handler runs (`dispatch.rs`: `add_method`, bump
 // `world_version`, then `note_method_installed` for a non-static instance
-// method) directly against the kernel `ClassId`s in `vm.universe.classes`,
+// method) directly against the kernel `ClassId`s in `vm.universe.object.classes`,
 // which needs `pub(crate) VM::world_version` — unreachable from an
 // integration test, reachable from inside the crate (mirrors the two
 // `ic_*` tests in `chunk.rs`, U-CLASSCLOSE §1.5/§11.2).
@@ -407,12 +407,12 @@ mod tests {
         // testing it directly covers both surfaces at once.
         let mut vm = VM::new();
         assert!(
-            vm.universe.number_tostring_pristine,
+            vm.universe.scalar.number_tostring_pristine,
             "post-bootstrap baseline must start pristine (VM::new calls mark_leaf_tostring_pristine last)"
         );
         assert_eq!(Value::int(1).to_display_string(&mut vm).unwrap(), "1");
 
-        let number_class = vm.universe.classes.number_class;
+        let number_class = vm.universe.object.classes.number_class;
         let selector = vm.get_or_intern("toString");
         fn returns_n(vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
             Ok(vm.alloc_string_value("N".to_string()))
@@ -425,7 +425,7 @@ mod tests {
         install_kernel_method(&mut vm, number_class, selector, method);
 
         assert!(
-            !vm.universe.number_tostring_pristine,
+            !vm.universe.scalar.number_tostring_pristine,
             "installing toString on Number must flip the leaf fast-path flag"
         );
         assert_eq!(
@@ -447,7 +447,7 @@ mod tests {
         // nested conditionals, compiled as ordinary sends, compute the same
         // answers as the (separately-tested) fast path.
         let mut vm = VM::new();
-        let bool_class = vm.universe.classes.bool_class;
+        let bool_class = vm.universe.object.classes.bool_class;
         let and_selector = vm.get_or_intern("and(_)");
         fn returns_false(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
             Ok(Value::bool(false))
@@ -458,7 +458,7 @@ mod tests {
             MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(returns_false)),
         ))));
         install_kernel_method(&mut vm, bool_class, and_selector, method);
-        assert!(!vm.universe.bool_sacred_pristine, "installing `and` (sacred) must flip the Bool guard flag");
+        assert!(!vm.universe.scalar.bool_sacred_pristine, "installing `and` (sacred) must flip the Bool guard flag");
 
         let module = vm.create_module("main", "kernel_bool_sacred_override_deopts_nested_iftrue");
         let source = "
@@ -488,7 +488,7 @@ let noneCheck = (n < 2).ifTrue(|| { (n < 4).ifTrue(|| { \"inner\" }) }).isNone
         // Some-lift (WrapSome on the fast path) still holds through the
         // primitive path (`bool_if_true`/`bool_if_false`) once deopted.
         let mut vm = VM::new();
-        let bool_class = vm.universe.classes.bool_class;
+        let bool_class = vm.universe.object.classes.bool_class;
         let and_selector = vm.get_or_intern("and(_)");
         fn returns_false(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
             Ok(Value::bool(false))
@@ -499,7 +499,7 @@ let noneCheck = (n < 2).ifTrue(|| { (n < 4).ifTrue(|| { \"inner\" }) }).isNone
             MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(returns_false)),
         ))));
         install_kernel_method(&mut vm, bool_class, and_selector, method);
-        assert!(!vm.universe.bool_sacred_pristine);
+        assert!(!vm.universe.scalar.bool_sacred_pristine);
 
         let module = vm.create_module("main", "kernel_bool_sacred_override_deopts_some_lift");
         let source = "
@@ -526,7 +526,7 @@ let d = true.ifTrue || { }.isSome
         // returns a Number no correct loop could ever produce, so "the
         // override's return value came through" is unambiguous.
         let mut vm = VM::new();
-        let closure_class = vm.universe.classes.closure_class;
+        let closure_class = vm.universe.object.classes.closure_class;
         let while_true_selector = vm.get_or_intern("whileTrue(_)");
         fn returns_sentinel(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
             Ok(Value::int(-999))
@@ -576,7 +576,7 @@ let baselineNone = None.isNone
         assert_eq!(read_global(&vm, baseline_module, "baselineSome"), Value::bool(true));
         assert_eq!(read_global(&vm, baseline_module, "baselineNone"), Value::bool(true));
 
-        let option_class = vm.universe.classes.option_class;
+        let option_class = vm.universe.object.classes.option_class;
         let match_selector = vm.get_or_intern("match(some,none)");
         fn always_takes_none_arm(vm: &mut VM, _recv: &Value, args: &[Value]) -> PhResult<Value> {
             crate::primitive::block::block_call(vm, &args[1], &[])

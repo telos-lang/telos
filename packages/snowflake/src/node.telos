@@ -21,13 +21,13 @@ class SnowflakeNode {
     self._sequence = 0
   }
 
-  Self.new(_ nodeId: Int) -> SnowflakeNode {
+  Self(nodeId: Int) -> SnowflakeNode {
     SnowflakeNode.configured(nodeId: nodeId, layout: SnowflakeLayout.twitter)
   }
 
   Self.configured(nodeId: Int, layout: SnowflakeLayout) -> SnowflakeNode {
     if nodeId < 0 or nodeId > layout.nodeMax {
-      throw ArgumentError.new("Snowflake node ID is outside the configured node-bit range")
+      throw ArgumentError("Snowflake node ID is outside the configured node-bit range")
     }
     SnowflakeNode.create(nodeId, layout)
   }
@@ -46,13 +46,13 @@ class SnowflakeNode {
   generateAt(_ unixMillis: Int) -> SnowflakeId {
     let delta = unixMillis - self._layout.epochMillis
     if delta < 0 or delta > self._layout.maxDeltaMillis {
-      throw SnowflakeGenerationError.new("Snowflake timestamp is outside its layout range")
+      throw SnowflakeGenerationError("Snowflake timestamp is outside its layout range")
     }
     if self._started and unixMillis < self._lastMillis {
-      throw SnowflakeGenerationError.new("Snowflake clock moved backward")
+      throw SnowflakeGenerationError("Snowflake clock moved backward")
     }
     if self._started and unixMillis == self._lastMillis and self._sequence == self._layout.sequenceMax {
-      throw SnowflakeGenerationError.new("Snowflake sequence exhausted for this millisecond")
+      throw SnowflakeGenerationError("Snowflake sequence exhausted for this millisecond")
     }
     let next = if self._started and unixMillis == self._lastMillis { self._sequence + 1 } else { 0 }
     let bits = (delta << self._layout.timeShift) | (self._nodeId << self._layout.sequenceBits) | next

@@ -36,7 +36,7 @@ class CellNum is CellValue {
     _n = n
   }
 
-  Self.of(_ n: Float) -> CellNum = CellNum.new(n)
+  Self.of(_ n: Float) -> CellNum = CellNum(n)
 
   value -> Float = _n
 
@@ -168,7 +168,7 @@ class CellText is CellValue {
     _s = s
   }
 
-  Self.of(_ s: String) -> CellText = CellText.new(s)
+  Self.of(_ s: String) -> CellText = CellText(s)
 
   value -> String = _s
 
@@ -216,7 +216,7 @@ class CellBool is CellValue {
     _b = b
   }
 
-  Self.of(_ b: Bool) -> CellBool = CellBool.new(b)
+  Self.of(_ b: Bool) -> CellBool = CellBool(b)
 
   value -> Bool = _b
 
@@ -265,7 +265,7 @@ class CellBool is CellValue {
 class CellEmpty is CellValue {
   init Self() {}
 
-  Self.of -> CellEmpty = CellEmpty.new()
+  Self.of -> CellEmpty = CellEmpty()
 
   plus(_ other: CellValue) -> CellValue {
     if (other.isError) {
@@ -351,7 +351,7 @@ class CellEmpty is CellValue {
 
 let mut x = CellNum.of(10)
 let mut y = CellNum.of(5)
-let mut z = CellEmpty.new()
+let mut z = CellEmpty()
 let mut result1 = x.minus(y)
 let mut result2 = z.minus(x)
 
@@ -364,13 +364,13 @@ class ErrorVal is CellValue {
     _display = display
   }
 
-  Self.typeError -> ErrorVal = ErrorVal.new(#TYPE, "#VALUE!")
+  Self.typeError -> ErrorVal = ErrorVal(#TYPE, "#VALUE!")
 
-  Self.divByZero -> ErrorVal = ErrorVal.new(#DIV0, "#DIV/0!")
+  Self.divByZero -> ErrorVal = ErrorVal(#DIV0, "#DIV/0!")
 
-  Self.circRef -> ErrorVal = ErrorVal.new(#CIRC, "#CIRC!")
+  Self.circRef -> ErrorVal = ErrorVal(#CIRC, "#CIRC!")
 
-  Self.nameError -> ErrorVal = ErrorVal.new(#NAME, "#NAME?")
+  Self.nameError -> ErrorVal = ErrorVal(#NAME, "#NAME?")
 
   symbol -> Symbol = _sym
 

@@ -2,7 +2,7 @@
 class Test {
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
-      throw Error.new("FAILED: " + message)
+      throw Error("FAILED: " + message)
     }
   }
 

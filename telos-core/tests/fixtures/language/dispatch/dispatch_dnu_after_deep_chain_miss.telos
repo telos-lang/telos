@@ -22,6 +22,6 @@ class C is B {
   init Self() { }
   greet -> String = "hi"
 }
-let c = C.new()
+let c = C()
 System.print(c.greet)
 c.mystery()

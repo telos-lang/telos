@@ -10,7 +10,7 @@ from testkit import Suite
 
 // Furthest-offset preference: the alternative that got further wins.
 
-let suite = Suite.new("errors")
+let suite = Suite("errors")
 suite.case("errors") || {
   let digit = Text.asciiDigit
   let letterThenDigit = Text.asciiLetter.before(Text.asciiDigit)
@@ -19,7 +19,7 @@ suite.case("errors") || {
   let digitOrLetter = digit.orElse(Text.asciiLetter)
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitOrLetter, TextSource.new("!"))),
+    Testing.Test.show(Parse.run(digitOrLetter, TextSource("!"))),
     "err:expected digit or letter at offset 0"
   )
 
@@ -27,7 +27,7 @@ suite.case("errors") || {
   let deeper = digit.orElse(letterThenDigit)
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(deeper, TextSource.new("a!"))),
+    Testing.Test.show(Parse.run(deeper, TextSource("a!"))),
     "err:expected digit at offset 1"
   )
 
@@ -37,7 +37,7 @@ suite.case("errors") || {
     .orElse(Text.char("("))
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(triple, TextSource.new(")"))),
+    Testing.Test.show(Parse.run(triple, TextSource(")"))),
     "err:expected digit, letter or ( at offset 0"
   )
 
@@ -47,7 +47,7 @@ suite.case("errors") || {
     .before(digit)
     .named("assignment")
 
-  let framedShow = Testing.Test.show(Parse.run(framed, TextSource.new("1=")))
+  let framedShow = Testing.Test.show(Parse.run(framed, TextSource("1=")))
 
   Testing.Test.expect(
     framedShow.contains("expected digit"),
@@ -64,7 +64,7 @@ suite.case("errors") || {
 
   // spanned() records the exact consumed interval.
   let spannedPair = Text.literal("ab").spanned
-  let outcome = Parse.run(spannedPair.before(Text.end), TextSource.new("ab"))
+  let outcome = Parse.run(spannedPair.before(Text.end), TextSource("ab"))
 
   match outcome {
     RunResult::Ok(value) => {
@@ -73,7 +73,7 @@ suite.case("errors") || {
       Testing.Test.expect(value.span.end == 2, "span end covers the consumed prefix")
     }
     RunResult::Err(error) => {
-      throw Error.new("spanned should succeed: " + error.describe)
+      throw Error("spanned should succeed: " + error.describe)
     }
   }
 

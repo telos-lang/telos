@@ -1,4 +1,4 @@
-let mut runtimeMonad = StringEitherMonad.new()
+let mut runtimeMonad = StringEitherMonad()
 let mut runtimeRight: Either<String, Int> = Either::Right(41)
 let mut runtimeLeft: Either<String, Int> = Either::Left("boom")
 

@@ -6,13 +6,13 @@ from .domain.shipment import Shipment
 
 class Main {
   Self.main -> Unit {
-    let origin: Point = Point.new(0, y: 0)
-    let destination: Point = Point.new(3, y: 4)
+    let origin: Point = Point(0, y: 0)
+    let destination: Point = Point(3, y: 4)
 
-    let parcel: Parcel = Parcel.new(
+    let parcel: Parcel = Parcel(
       "PKG-001", 
       destination: destination, 
-      weight: Weight.new(12)
+      weight: Weight(12)
     )
 
     let shipment: Shipment = Planner.plan(parcel, origin: origin)

@@ -19,7 +19,7 @@ class Coordinates {
     System.print(transform.apply(origin).coordinates.values)
     // Dimension-safe displacement: lengths are handled by measure's scalar
     // capabilities, rather than asserting that Quantity has a new conformance.
-    let displacement = Vector<Quantity<Length, Float>, 2, World>.tabulate(|index| { m.approx(Float.new(index + 1)) })
+    let displacement = Vector<Quantity<Length, Float>, 2, World>.tabulate(|index| { m.approx(Float(index + 1)) })
     System.print(QuantityVectors.scaled(displacement, by: 2.0).coordinates.values)
     ()
   }

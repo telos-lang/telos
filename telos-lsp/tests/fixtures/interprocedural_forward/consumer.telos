@@ -5,5 +5,5 @@ class Product {
   productOnly() -> Unit { }
 }
 
-let result = Provider.Relay.new().forward(Product.new())
+let result = Provider.Relay().forward(Product())
 result./*@result*/toString()

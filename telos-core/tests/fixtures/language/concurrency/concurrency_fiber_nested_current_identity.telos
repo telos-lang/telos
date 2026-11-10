@@ -10,16 +10,16 @@
 // `call()` return, never sees `inner`'s intermediate yield.
 let mut outer = None
 let mut inner = None
-outer = Fiber.new || {
+outer = Fiber(|| {
   System.print(Fiber.current == outer)
-  inner = Fiber.new || {
+  inner = Fiber(|| {
     System.print(Fiber.current == inner)
     System.print(Fiber.current == outer)
     Fiber.yield("inner-yield")
     "inner-done"
-  }
+  })
   System.print(inner.call())
   System.print(Fiber.current == outer)
   "outer-done"
-}
+})
 System.print(outer.call())

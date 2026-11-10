@@ -4,7 +4,7 @@ from ..choices.choice import Choice
 /// Simplifies integer-like choices toward their targets in deterministic order.
 class IntegerShrinkPass {
   integerCandidates(value: Int, min: Int, max: Int, target: Int) -> List<Int> {
-    let mut result = List.new()
+    let mut result = List()
     self.appendCandidate(
       values: result,
       candidate: target,
@@ -82,7 +82,7 @@ class IntegerShrinkPass {
 
   /// Returns ordered, in-domain simplifications for integer-like choices.
   candidates(choice: Choices.Choice) -> List<Choices.Choice> {
-    let mut result = List.new()
+    let mut result = List()
 
     match choice {
       Choices.Choice::Integer(value, min, max, target) => {

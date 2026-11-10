@@ -3,7 +3,7 @@
 // status: PASS
 // `Map` implements the shared `Iterable#isEmpty` predicate.
 
-System.print(Map.new().isEmpty)
-let m = Map.new()
+System.print(Map().isEmpty)
+let m = Map()
 m.at(1, put: 1)
 System.print(m.isEmpty)

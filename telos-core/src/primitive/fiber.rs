@@ -70,7 +70,7 @@ pub(crate) fn load_live_from(vm: &mut VM, fiber_ref: ObjRef) {
 /// message text — the surface class (and thus what a `catch` clause matches
 /// on) stays the same for both restricted-switch violations (D-FIB-1).
 fn cannot_switch_across_native_frame(vm: &mut VM, rendered: String) -> crate::error::PhError {
-    let class = vm.universe.classes.cannot_yield_across_native_frame_class;
+    let class = vm.universe.object.classes.cannot_yield_across_native_frame_class;
     let field_count = vm.heap.class(class).field_count;
     let mut inst = InstanceObject::new(class, field_count);
     inst.slots[0] = vm.alloc_string_value(rendered.clone());
@@ -171,7 +171,7 @@ pub(crate) fn new_fiber_ref(vm: &mut VM, entry: Value) -> PhResult<ObjRef> {
     let mut fiber = crate::heap::FiberObject::new_entry(entry_id);
     // Display id (traceback implementation spec §6): the constructor above
     // leaves `seq` at its `0` placeholder, since it has no `VM` to draw from.
-    // This is the one seam every spawn — `Fiber.new` and `System.schedule` alike
+    // This is the one seam every spawn — `Fiber(...)` and `System.schedule` alike
     // — funnels through, so it is the only place that needs to touch the
     // counter.
     fiber.seq = vm.next_fiber_seq;
@@ -510,7 +510,7 @@ pub fn fiber_park(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
         vm.heap.fiber_mut(fiber_ref).status = FiberStatus::Running;
         load_live_from(vm, fiber_ref);
         let msg = "await: the future is still pending and the scheduler is empty; nothing can settle it".to_string();
-        let class = vm.universe.classes.error_class;
+        let class = vm.universe.object.classes.error_class;
         let field_count = vm.heap.class(class).field_count;
         let mut inst = crate::heap::InstanceObject::new(class, field_count);
         inst.slots[0] = vm.alloc_string_value(msg.clone());

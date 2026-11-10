@@ -127,7 +127,7 @@ catch-all error channel.
 | G6 typing | Probability reuses `universe.random::Distribution::Output` in generic sampling and uses associated types in evaluation capabilities | Exercise canonical evidence/projection through exported Families; keep one sampling trait identity | Verification prerequisite; source acceptance remains open |
 | G7 language | No supertraits/trait objects, E25 | Use independent nominal traits and concrete/callable adapters | No; no enhancement proposed |
 | G8 compiler/runtime | No cross-platform bitwise transcendental guarantee, Phase 1 file 05 | Document backend sensitivity; deterministic backend only separately funded | No for version/platform-scoped sampling |
-| G9 ergonomic | Validated data factory is more verbose than direct construction, E24 | Explicit .new/tryNew; preserve inaccessible raw constructor | No new constructor validation syntax |
+| G9 ergonomic | Validated data factory is more verbose than direct construction, E24 | Bare validated type call or named tryNew; preserve the inaccessible raw constructor | No new constructor validation syntax |
 | G10 stdlib | Float representability helpers were absent in the inspected baseline; they are now declared and implemented on `feat/complex-math` | Keep scalar-owned nextDown and machine metadata; source acceptance remains open | Implemented slice; source verification pending |
 | G11 stdlib | No dedicated split/counter-based generator | Later source-defined generator/capability with explicit stream laws | No, serial explicit streams suffice |
 | G12 typing/ergonomic | Heterogeneous feature products do not imply homogeneous Float iteration, E27–E28 | User-authored extraction/normalization callback; later schema libraries | No |

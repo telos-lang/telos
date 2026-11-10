@@ -27,11 +27,11 @@
 
 class Skynet {
   Self.makeFiber(_ num: Int, _ size: Int, _ div: Int) -> Fiber {
-    return Fiber.new || {
+    return Fiber(|| {
       if (size == 1) {
         Fiber.yield(num)
       } else {
-        let fibers = List.new()
+        let fibers = List()
         let i = 0
         while (i < div) {
           let subNum = num + i * (size / div)
@@ -44,7 +44,7 @@ class Skynet {
         }
         Fiber.yield(sum)
       }
-    }
+    })
   }
 }
 

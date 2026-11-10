@@ -116,7 +116,7 @@ class DisposalEntry {
 
 class Probe {
   _action: () -> Unit
-  init Self.new(_ action: () -> Unit) { _action = action }
+  init Self(_ action: () -> Unit) { _action = action }
   dispose() -> Unit { _action.call() }
 }
 
@@ -124,7 +124,7 @@ impl Disposable for Probe {}
 
 class Composite {
   _resources: List<DisposalEntry>
-  init Self.new() { _resources = List<DisposalEntry>() }
+  init Self() { _resources = List<DisposalEntry>() }
   add<D>(_ resource: D) -> Unit where D |= Disposable {
     _resources.append(DisposalEntry(|| { resource.dispose() }))
   }
@@ -142,8 +142,8 @@ class Composite {
 impl Disposable for Composite {}
 
 let events = List<Int>()
-let composite = Composite.new()
-composite.add(Probe.new(|| { events.append(1) }))
+let composite = Composite()
+composite.add(Probe(|| { events.append(1) }))
 composite.dispose()
 let result = events.size
 "#;
@@ -239,7 +239,7 @@ fn random_rejects_secure_conformance_hidden_children_and_wrong_output_types() {
         ),
         ("import universe.random.xoshiro256pp\n", "moduleexposurerejected"),
         (
-            "from universe.random import Xoshiro256PlusPlus, Bernoulli\nlet wrong: Int = Bernoulli.new(0.5).sample(using: Xoshiro256PlusPlus.seed(42))",
+            "from universe.random import Xoshiro256PlusPlus, Bernoulli\nlet wrong: Int = Bernoulli(probability: 0.5).sample(using: Xoshiro256PlusPlus.seed(42))",
             "assignable",
         ),
         (
@@ -270,7 +270,7 @@ class Script {
 }
 
 impl Generator for Script {}
-let result = Script.new().nextInt(below: 1 << 69)
+let result = Script().nextInt(below: 1 << 69)
 "#;
     let mut session = telos_core::modules::compile_session::ProgramCompilationSession::standalone().unwrap();
     let program = session.compile_fixture(std::path::Path::new("random-policy.telos"), source).unwrap();
@@ -347,21 +347,21 @@ impl Combine for Mixer {
   combine<X, Y>(_ left: X, _ right: Y) -> Int
     where Y |= Supplies, X |= Supplies
   {
-    let leftValues = List<X>.new()
+    let leftValues = List<X>()
     leftValues.append(left)
     System.gc
     left.label * 10 + right.label + leftValues.size - 1
   }
 }
 class Caller {
-  Self.exact(_ mixer: Mixer) -> Int = mixer.combine(Left.new(), Right.new())
+  Self.exact(_ mixer: Mixer) -> Int = mixer.combine(Left(), Right())
   Self.forwarded<P, Q>(_ mixer: Mixer, _ left: P, _ right: Q) -> Int
     where P |= Supplies, Q |= Supplies
   = mixer.combine(left, right)
 }
-let top = Mixer.new().combine(Left.new(), Right.new())
-let member = Caller.exact(Mixer.new())
-let forwarded = Caller.forwarded(Mixer.new(), Right.new(), Left.new())
+let top = Mixer().combine(Left(), Right())
+let member = Caller.exact(Mixer())
+let forwarded = Caller.forwarded(Mixer(), Right(), Left())
 "#;
     let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("generic trait source analyzes");
     assert!(!analyzed.semantic.has_errors(), "{:#?}", analyzed.semantic.diagnostics);
@@ -431,7 +431,7 @@ class Other {
   render() -> String = "other"
 }
 
-let result = Other.new().render()
+let result = Other().render()
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("trait and unrelated class execute");
     assert_eq!(named(&vm, module, "result").expect("result binding").to_string(&vm), "other");
@@ -448,7 +448,7 @@ trait Identified {
 class User {}
 impl Identified for User { name -> String = "user" }
 class Caller { run(_ user: User) -> String = user.label }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("trait evidence compiles");
     let lowering = &program.modules[&program.entry].lowering;
@@ -543,7 +543,7 @@ trait Identified {
 class User {}
 impl Identified for User { name -> String = "user" }
 class Caller { run(_ user: User) -> String { let f = &user.label; f() } }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("trait bound reference compiles");
     let mut vm = vm_support::universe_vm();
@@ -559,7 +559,7 @@ trait Marked { marker -> String }
 class User {}
 impl Marked for User { marker -> String = "witness-user" }
 class Caller { run(_ user: User) -> String { let f = &user.marker; f() } }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("trait witness bound reference compiles");
     let mut vm = vm_support::universe_vm();
@@ -586,7 +586,7 @@ trait Identified {
 class User {}
 impl Identified for User { name -> String = "user" }
 class Caller { run(_ user: User) -> String = user.decorated }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("nested trait defaults compile");
     let mut vm = vm_support::universe_vm();
@@ -608,7 +608,7 @@ class User {
 }
 impl Named for User {}
 class Caller { run(_ user: User) -> String = user.label }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("inherent trait witness compiles");
     let mut vm = vm_support::universe_vm();
@@ -631,7 +631,7 @@ class Entity {
 class User is Entity {}
 impl Named for User {}
 class Caller { run(_ user: User) -> String = user.label }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("inherited trait witness compiles");
     let mut vm = vm_support::universe_vm();
@@ -653,7 +653,7 @@ impl Scalable<Int> for Doubler {
   scale(_ value: Int) -> Int = value * 2
 }
 class Caller { run(_ value: Doubler) -> Int { value.twice(3) } }
-let result = Caller.new().run(Doubler.new())
+let result = Caller().run(Doubler())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("generic trait default compiles");
     let mut vm = vm_support::universe_vm();
@@ -673,9 +673,9 @@ class Caller {
   stringTag(_ value: Value<String>) -> String = value.tag
   intTag(_ value: Value<Int>) -> String = value.tag
 }
-let caller = Caller.new()
-let stringValue: Value<String> = Value.new()
-let intValue: Value<Int> = Value.new()
+let caller = Caller()
+let stringValue: Value<String> = Value()
+let intValue: Value<Int> = Value()
 let stringResult = caller.stringTag(stringValue)
 let intResult = caller.intTag(intValue)
 "#;
@@ -700,8 +700,8 @@ class Value<T> { init Self() {} }
 impl<T> Value<T> where T <: NumericBase { tag -> String = "number" }
 impl<T> Tagged for Value<T> {}
 class Caller { run(_ value: Value<Numeric>) -> String = value.label }
-let value: Value<Numeric> = Value.new()
-let result = Caller.new().run(value)
+let value: Value<Numeric> = Value()
+let result = Caller().run(value)
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("conditional inherent trait witness compiles");
     let mut vm = vm_support::universe_vm();
@@ -724,7 +724,7 @@ trait Recursive {
 class User {}
 impl Recursive for User {}
 class Caller { run(_ user: User) -> Int = user.countdown(3) }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("recursive trait default compiles");
     let mut vm = vm_support::universe_vm();
@@ -746,7 +746,7 @@ trait Identified {
 class User {}
 impl Identified for User { name -> String = "gc-user" }
 class Caller { run(_ user: User) -> String = user.label }
-let result = Caller.new().run(User.new())
+let result = Caller().run(User())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("GC trait default compiles");
     let mut vm = vm_support::universe_vm();
@@ -766,7 +766,7 @@ trait Named {
 data Person(name: String)
 impl Named for Person {}
 class Caller { run(_ person: Person) -> String = person.label }
-let result = Caller.new().run(Person(name: "data-user"))
+let result = Caller().run(Person(name: "data-user"))
 "#;
     let analyzed = ProgramAnalyzer::analyze_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("data-component trait source analyzes");
     assert!(!analyzed.semantic.has_errors(), "semantic diagnostics: {:#?}", analyzed.semantic.diagnostics);

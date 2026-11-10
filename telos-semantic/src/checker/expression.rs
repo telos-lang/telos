@@ -4410,10 +4410,23 @@ fn synthesize_applied_data_constructor_call(
     let (owner, supplied_arguments) = ctx.store.applied_nominal_static_parts(*owner_form)?;
     let data_info = ctx.data_info(&owner)?.clone();
 
+    let arguments = application_arguments(&call.args);
+    if let Some(class_object_type) = receiver.knowledge.ty()
+        && let Some(factory) = synthesize_data_type_factory_call(
+            ctx,
+            *owner_form,
+            class_object_type,
+            &arguments,
+            expected,
+            call.range,
+        )
+    {
+        return Some(factory);
+    }
+
     let mut target = specialize_data_constructor_target(ctx, &data_info, &supplied_arguments)?;
     target.access_denied = !ctx.data_constructor_is_accessible(&data_info);
 
-    let arguments = application_arguments(&call.args);
     let premise = CallPremise::from_typed(ctx, receiver);
     let result = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range);
     let result_type = result.knowledge.ty().or_else(|| target.signature.return_type.ty());
@@ -4437,6 +4450,49 @@ fn synthesize_applied_data_constructor_call(
         );
     }
     Some(result.into())
+}
+
+/// Gives an explicit class-side `call(...)` factory on a data type the same
+/// ordinary dispatch opportunity as other class objects. A data declaration's
+/// intrinsic primary constructor remains the fallback when no exact call
+/// selector is declared.
+fn synthesize_data_type_factory_call(
+    ctx: &mut CheckingContext<'_>,
+    class_form: TypeId,
+    class_object_type: TypeId,
+    arguments: &[ApplicationArgument<'_>],
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> Option<TypedExpression> {
+    let StaticCallShape::Exact(slots) = super::call::static_call_shape(arguments) else {
+        return None;
+    };
+    let selector = Selector::method("call", slots).ok()?;
+    let premise = CallPremise::established(TypeKnowledge::established(class_object_type, EvidenceOrigin::DeclarationSemantics));
+    let lookup = crate::dispatch::DispatchLookup::Normal;
+
+    match ctx.resolve_dispatch_target_with_specialization(class_object_type, Some(class_form), DispatchSide::Class, &selector, lookup) {
+        ResolvedDispatchResult::Found(resolved) => {
+            let target = specialize_class_side_target(ctx, CallableApplicationTarget::from_dispatch(resolved), Some(class_form));
+            Some(apply_resolved_callable(ctx, &target, &premise, arguments, expected, range).into())
+        }
+        ResolvedDispatchResult::Missing { .. } => None,
+        ResolvedDispatchResult::Ambiguous(_) => Some(
+            analyze_unresolved_application(ctx, &premise, arguments, UnresolvedApplicationReason::DispatchAmbiguous(range)).into(),
+        ),
+        ResolvedDispatchResult::TraitTerminal(terminal) => {
+            Some(analyze_unresolved_application(ctx, &premise, arguments, UnresolvedApplicationReason::TraitTerminal(terminal)).into())
+        }
+        ResolvedDispatchResult::Dynamic => Some(
+            analyze_unresolved_application(
+                ctx,
+                &premise,
+                arguments,
+                UnresolvedApplicationReason::PremiseDynamic(DynamicReason::RuntimeReflection),
+            )
+            .into(),
+        ),
+    }
 }
 
 fn synthesize_primary_initializer_factory_call(
@@ -5313,8 +5369,20 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
     // 3. Constructor or nominal reference
     if let Some(decl) = ctx.resolve_type_name(&call.name) {
         if let Some(data_info) = ctx.data_info(&decl).cloned() {
-            let premise = CallPremise::established(TypeKnowledge::established(data_info.root_form, EvidenceOrigin::DeclarationSemantics));
             let arguments = application_arguments(&call.args);
+            if let Some(class_object_type) = ctx.declaration_info(&decl).map(|info| info.class_object_type)
+                && let Some(factory) = synthesize_data_type_factory_call(
+                    ctx,
+                    data_info.root_form,
+                    class_object_type,
+                    &arguments,
+                    expected,
+                    call.range,
+                )
+            {
+                return factory;
+            }
+            let premise = CallPremise::established(TypeKnowledge::established(data_info.root_form, EvidenceOrigin::DeclarationSemantics));
             let mut target = callable_target_for_data_info(&data_info);
             target.access_denied = !ctx.data_constructor_is_accessible(&data_info);
             // A typed open Pack remainder is a supertype of the inferred exact

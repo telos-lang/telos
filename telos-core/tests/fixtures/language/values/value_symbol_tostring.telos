@@ -5,4 +5,4 @@
 // (`Value::to_string`'s `Symbol` arm) paths now agree on the `#{text}` form
 // — byte-stable without U-LEX's `#…` literal syntax.
 
-System.print(Symbol.new("foo").toString)
+System.print(Symbol("foo").toString)

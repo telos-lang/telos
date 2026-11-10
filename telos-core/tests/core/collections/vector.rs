@@ -17,7 +17,7 @@ fn vector_fixed_and_exact_spread_construction_preserve_native_identity_and_order
     let (vm, module) = vm_support::run_inline("let base = <Int, 2>[2, 3]\nlet result = <Int, _>[1, *base, *(4, 5, named: 99), *(), 6]\n")
         .expect("checked Vector program compiles and runs");
     let result = global(&vm, module, "result");
-    assert_eq!(result.class(&vm), vm.universe.classes.vector_class);
+    assert_eq!(result.class(&vm), vm.universe.object.classes.vector_class);
     assert_eq!(
         vm.heap.vector(result.as_obj().expect("Vector object")).elements(),
         &[Value::int(1), Value::int(2), Value::int(3), Value::int(4), Value::int(5), Value::int(6),]
@@ -168,12 +168,12 @@ fn vector_structural_keys_preserve_map_and_set_laws() {
 let first = <Int, 2>[1, 2]
 let equal = <Int, 2>[1, 2]
 let different = <Int, 2>[2, 1]
-let map = Map<Vector<Int, 2>, Int>.new()
+let map = Map<Vector<Int, 2>, Int>()
 map[first] = 10
 map[equal] = 20
 map[different] = 30
 let mapSize = map.size
-let set = Set<Vector<Int, 2>>.new()
+let set = Set<Vector<Int, 2>>()
 set.add(first)
 set.add(equal)
 set.add(different)

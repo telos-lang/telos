@@ -2,7 +2,7 @@
 // spec: docs/specs/collection-families.md §4
 // status: PASS
 
-let mut values = OrderedSet<Int>.new()
+let mut values = OrderedSet<Int>()
 values.add(10)
 values.add(20)
 values.add(10)

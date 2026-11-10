@@ -163,22 +163,22 @@ impl Value {
     /// `toString` message, unconditionally.
     pub fn to_display_string(&self, vm: &mut VM) -> PhResult<String> {
         if self.is_int() {
-            if vm.universe.int_tostring_pristine {
+            if vm.universe.scalar.int_tostring_pristine {
                 return Ok(self.to_string(vm));
             }
         } else if self.is_float() {
-            if vm.universe.float_tostring_pristine {
+            if vm.universe.scalar.float_tostring_pristine {
                 return Ok(self.to_string(vm));
             }
         } else if self.is_symbol() {
-            if vm.universe.symbol_tostring_pristine {
+            if vm.universe.scalar.symbol_tostring_pristine {
                 return Ok(self.to_string(vm));
             }
         } else if let Some(id) = self.as_obj() {
             if vm.universe.str_tostring_pristine && matches!(vm.heap.get(id), Object::Str(_)) {
                 return Ok(self.to_string(vm));
             }
-            if vm.universe.int_tostring_pristine && matches!(vm.heap.get(id), Object::LargeInt(_)) {
+            if vm.universe.scalar.int_tostring_pristine && matches!(vm.heap.get(id), Object::LargeInt(_)) {
                 return Ok(self.to_string(vm));
             }
         }

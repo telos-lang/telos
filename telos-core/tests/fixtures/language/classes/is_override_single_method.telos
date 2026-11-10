@@ -19,7 +19,7 @@ class Probe {
   Self.notDrawable(_ o: Object) -> Bool = o is not Drawable
 }
 
-let s = Shape.new()
+let s = Shape()
 System.print(Probe.drawable(s))
 System.print(Probe.notDrawable(s))
 System.print(Drawable.hasInstance(s))

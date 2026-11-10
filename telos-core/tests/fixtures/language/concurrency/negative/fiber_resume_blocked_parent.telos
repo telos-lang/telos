@@ -7,11 +7,11 @@
 let mut parent = None
 let mut child = None
 
-parent = Fiber.new || {
-  child = Fiber.new || {
+parent = Fiber(|| {
+  child = Fiber(|| {
     parent.call()
-  }
+  })
   child.call()
-}
+})
 
 parent.call()

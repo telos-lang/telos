@@ -16,7 +16,7 @@ class Box<+T> {
 
 class Maker<T> {
   wrap(_ value: T) -> Box<T> {
-    Box<T>.new(value)
+    Box<T>(value)
   }
 }
 
@@ -27,7 +27,7 @@ class AnimalMaker<T> is Maker<T> {
 class SelfNode {
   init Self() {}
   boxed() -> Box<Self> {
-    Box<Self>.new(self)
+    Box<Self>(self)
   }
 }
 
@@ -35,11 +35,11 @@ class CatNode is SelfNode {}
 
 class Service {
   Self.makeCat(_ maker: AnimalMaker<Cat>) -> Box<Animal> {
-    maker.wrap(maker.echo(Cat.new()))
+    maker.wrap(maker.echo(Cat()))
   }
 
   Self.makeNode() -> Box<CatNode> {
-    CatNode.new().boxed()
+    CatNode().boxed()
   }
 }
 

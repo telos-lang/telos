@@ -14,4 +14,4 @@ class Dog is Animal {
   }
 }
 
-System.print(Dog.new().speak())
+System.print(Dog().speak())

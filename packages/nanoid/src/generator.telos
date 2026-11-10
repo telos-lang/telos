@@ -34,7 +34,7 @@ class NanoIdGenerator {
 
   Self.default -> NanoIdGenerator {
     if _default == None {
-      _default = NanoIdGenerator.new(Alphabet.urlSafe, 21)
+      _default = NanoIdGenerator(Alphabet.urlSafe, 21)
     }
     _default
   }
@@ -49,12 +49,12 @@ class NanoIdGenerator {
   }
 
   /// Constructs a reusable generator for the given alphabet and default size.
-  Self.new(_ alphabet: Alphabet, _ size: Int) -> NanoIdGenerator {
+  Self(_ alphabet: Alphabet, _ size: Int) -> NanoIdGenerator {
     if size < 0 {
-      throw InvalidIdLengthError.new("NanoIdGenerator: size must be non-negative, got: \(size)")
+      throw InvalidIdLengthError("NanoIdGenerator: size must be non-negative, got: \(size)")
     }
     if size > MAX_ID_SIZE {
-      throw InvalidIdLengthError.new("NanoIdGenerator: size exceeds maximum supported limit (\(MAX_ID_SIZE)), got: \(size)")
+      throw InvalidIdLengthError("NanoIdGenerator: size exceeds maximum supported limit (\(MAX_ID_SIZE)), got: \(size)")
     }
 
     let mask = NanoIdGenerator.maskFor(alphabet.size)
@@ -85,16 +85,16 @@ class NanoIdGenerator {
   /// Generates an identifier with an explicitly requested size.
   generate(_ length: Int) -> String {
     if length < 0 {
-      throw InvalidIdLengthError.new("NanoIdGenerator#generate: length must be non-negative, got: \(length)")
+      throw InvalidIdLengthError("NanoIdGenerator#generate: length must be non-negative, got: \(length)")
     }
     if length > MAX_ID_SIZE {
-      throw InvalidIdLengthError.new("NanoIdGenerator#generate: length exceeds maximum supported limit (\(MAX_ID_SIZE)), got: \(length)")
+      throw InvalidIdLengthError("NanoIdGenerator#generate: length exceeds maximum supported limit (\(MAX_ID_SIZE)), got: \(length)")
     }
     if length == 0 {
       return ""
     }
 
-    let output = Bytes.new(length)
+    let output = Bytes(length)
     let random = SecureRandom.system
     let mut written = 0
 
@@ -130,7 +130,7 @@ class NanoIdGenerator {
     match output.utf8 {
       Option::Some(id) => id
       Option::None => {
-        throw Error.new("NanoId invariant violated: output is not valid UTF-8")
+        throw Error("NanoId invariant violated: output is not valid UTF-8")
       }
     }
   }

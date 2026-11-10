@@ -12,6 +12,6 @@ class Point {
     return "moved to " + to.toString + " over " + duration.toString
   }
 }
-let p = Point.new(0, 0)
+let p = Point(0, 0)
 let f = (Point >> #move(to, duration)).bind(p)
 System.print(f(to: 5, duration: 2))

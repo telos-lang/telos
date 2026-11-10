@@ -16,8 +16,8 @@ or per-distribution private seed.
 from universe.random import Pcg32
 from numerics.probability import Normal
 
-let rng = Pcg32.new(seed: 42, stream: 7)
-let normal = Normal.new(mean: 0.0, stddev: 1.0)
+let rng = Pcg32(seed: 42, stream: 7)
+let normal = Normal(mean: 0.0, stddev: 1.0)
 let x: Float = normal.sample(using: rng)
 ```
 

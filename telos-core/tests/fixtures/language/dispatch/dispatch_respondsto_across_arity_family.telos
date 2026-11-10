@@ -12,8 +12,8 @@ class Overload {
   m(_ a: Int) -> Int = a
   m(_ a: Int, _ b: Int) -> Int = a + b
 }
-let o = Overload.new()
-System.print(o.respondsTo(Symbol.new("m()")))
-System.print(o.respondsTo(Symbol.new("m(_)")))
-System.print(o.respondsTo(Symbol.new("m(_,_)")))
-System.print(o.respondsTo(Symbol.new("m(_,_,_)")))
+let o = Overload()
+System.print(o.respondsTo(Symbol("m()")))
+System.print(o.respondsTo(Symbol("m(_)")))
+System.print(o.respondsTo(Symbol("m(_,_)")))
+System.print(o.respondsTo(Symbol("m(_,_,_)")))

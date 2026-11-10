@@ -25,7 +25,7 @@ fn semantic_snapshot_publishes_relative_import_alias_path_and_provenance() {
         .apply_module_mutations([
             WorkspaceSourceBatchMutation::SetOverlay {
                 source: main,
-                text: Arc::from("import .shapes as shapes\nfrom .shapes import Circle\nlet c = Circle.new()\n"),
+                text: Arc::from("import .shapes as shapes\nfrom .shapes import Circle\nlet c = Circle()\n"),
                 revision: SourceRevision(1),
                 recovered_program: None,
             },

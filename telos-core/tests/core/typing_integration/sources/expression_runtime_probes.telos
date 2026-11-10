@@ -1,5 +1,5 @@
-let mut expressionEvaluationMonad = StringEitherMonad.new()
-let mut expressionConstructionMonad = StringEitherExpressionMonad.new()
+let mut expressionEvaluationMonad = StringEitherMonad()
+let mut expressionConstructionMonad = StringEitherExpressionMonad()
 
 let mut pureExpression: Expression<<X> =>> Either<String, X>, Int> = Expression::Pure(41)
 let mut pureResult = ExpressionEvaluation.eval(expressionEvaluationMonad, pureExpression)

@@ -4,7 +4,7 @@
 // A Call-mode child failure terminally fails the scheduler-owned action, and
 // the durable observer still rejects the outer Future exactly once.
 
-let inner = Fiber.new || { throw Error.new("cascade failure") }
+let inner = Fiber(|| { throw Error("cascade failure") })
 let result = Future.async || { inner.call() }
 System.runScheduled()
 try {

@@ -7,28 +7,28 @@ from parse.text import Text
 from testkit import Suite
 
 
-let suite = Suite.new("sequence")
+let suite = Suite("sequence")
 suite.case("sequence") || {
   let digitValue = Text.asciiDigit.map |byte| { byte - 48 }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue, TextSource.new("7"))),
+    Testing.Test.show(Parse.run(digitValue, TextSource("7"))),
     "ok:7"
   )
 
   let pair = digitValue.zip(digitValue).map |both| { "\(both.first)/\(both.second)" }
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(pair, TextSource.new("73"))),
+    Testing.Test.show(Parse.run(pair, TextSource("73"))),
     "ok:7/3"
   )
 
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(Text.char("-").then(digitValue), TextSource.new("-5"))),
+    Testing.Test.show(Parse.run(Text.char("-").then(digitValue), TextSource("-5"))),
     "ok:5"
   )
   Testing.Test.expectEqual(
-    Testing.Test.show(Parse.run(digitValue.before(Text.char("!")), TextSource.new("5!"))),
+    Testing.Test.show(Parse.run(digitValue.before(Text.char("!")), TextSource("5!"))),
     "ok:5"
   )
 

@@ -12,17 +12,17 @@ type ValidateStandardKeys: Bool {
     for right at j in StandardLaws {
       if i < j {
         if Equivalent<left[1], right[1]> and Equivalent<left[2], right[2]> {
-          throw InvalidSemanticLawError.new("duplicate product law key")
+          throw InvalidSemanticLawError("duplicate product law key")
         }
         if Equivalent<left[1], right[2]> and Equivalent<left[2], right[1]> {
-          throw InvalidSemanticLawError.new("duplicate product law key")
+          throw InvalidSemanticLawError("duplicate product law key")
         }
         if Equivalent<left[0], right[0]> {
           if Equivalent<left[1], right[1]> or Equivalent<left[1], right[2]> {
-            throw InvalidSemanticLawError.new("duplicate quotient law key")
+            throw InvalidSemanticLawError("duplicate quotient law key")
           }
           if Equivalent<left[2], right[1]> or Equivalent<left[2], right[2]> {
-            throw InvalidSemanticLawError.new("duplicate quotient law key")
+            throw InvalidSemanticLawError("duplicate quotient law key")
           }
         }
       }

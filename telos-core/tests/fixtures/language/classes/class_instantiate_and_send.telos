@@ -9,7 +9,7 @@ class Counter {
     _v = v
   }
   inc() -> Counter {
-    return Counter.new(_v + 1)
+    return Counter(_v + 1)
   }
 }
-System.print(Counter.new(0).inc().inc().inc().value)
+System.print(Counter(0).inc().inc().inc().value)

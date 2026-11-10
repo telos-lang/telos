@@ -2,13 +2,13 @@
 class Test {
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
-      throw Error.new(message)
+      throw Error(message)
     }
   }
 
   Self.expectEqual(_ actual: Dynamic, _ expected: Dynamic, _ label: String) -> Unit {
     if actual != expected {
-      throw Error.new("\(label): expected \(expected), got \(actual)")
+      throw Error("\(label): expected \(expected), got \(actual)")
     }
   }
 

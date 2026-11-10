@@ -83,7 +83,7 @@ data Status {
   Pending
 }
 
-let invalid = Status.new()
+let invalid = Status()
 "#;
     assert!(run_inline(source).is_err());
 }

@@ -51,7 +51,7 @@ fn static_duplicate_labels_fail_before_static_send_lowering() {
 class Receiver {
   target(x: Int) -> Int { return x }
 }
-let receiver = Receiver.new()
+let receiver = Receiver()
 receiver.target(x: 1, x: 2)
 "#,
     )
@@ -109,7 +109,7 @@ fn native_rest_method_installs_during_method_definition() {
 fn reflective_send_uses_rest_family_fallback() {
     let mut vm = VM::new();
     let main = vm.create_module("main", "reflective_rest_send");
-    vm.interpret_source(main, "class C {\n  sum(*args: PositionalPack<Dynamic>) -> Int { return args.size }\n}\nlet c = C.new()\n")
+    vm.interpret_source(main, "class C {\n  sum(*args: PositionalPack<Dynamic>) -> Int { return args.size }\n}\nlet c = C()\n")
         .expect("rest method should install");
     let receiver = vm.heap.module(main).get(vm.interner.intern("c")).expect("receiver should exist");
     let selector = vm.get_or_intern("sum(_,_)");
@@ -132,7 +132,7 @@ fn positional_spread_of_non_iterable_has_structured_boundary() {
 class Receiver {
   target(_ value: Int) -> Int { return value }
 }
-let receiver = Receiver.new()
+let receiver = Receiver()
 receiver.target(*1)
 "#,
             )
@@ -154,7 +154,7 @@ fn canonical_lowering_rejects_non_iterable_spread_without_selector_fallback() {
 class Receiver {
   target(_ value: Int) -> Int { return value }
 }
-let receiver = Receiver.new()
+let receiver = Receiver()
 receiver.target(*1)
 "#,
     )))
@@ -174,7 +174,7 @@ fn canonical_lowering_executes_selected_iterable_requirements() {
 class Receiver {
   collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }
 }
-let result = Receiver.new().collect(*(1..=3))
+let result = Receiver().collect(*(1..=3))
 "#,
     )))
     .expect("canonical Iterable spread should compile");
@@ -316,7 +316,7 @@ class Container {
   _items
 
   init Self() {
-    _items = Map.new()
+    _items = Map()
   }
   [_ key: Int] -> Int {
     return _items[key]
@@ -326,7 +326,7 @@ class Container {
   }
 }
 
-let c = Container.new()
+let c = Container()
 c[10] = 42
 let result = c[10]
 "#;
@@ -409,7 +409,7 @@ class Calculator {
   }
 }
 
-let calc = Calculator.new()
+let calc = Calculator()
 let r1 = calc.add(10, to: 20)
 let r2 = calc.compute(multiplier: 3, offset: 5)
 "#;
@@ -431,7 +431,7 @@ class Box {
   }
 }
 
-let b = Box.new()
+let b = Box()
 b.val = 99
 let r = b.val
 "#;
@@ -446,7 +446,7 @@ class Storage {
   _m
 
   init Self() {
-    _m = Map.new()
+    _m = Map()
   }
   [_ k: Int] -> Int {
     return _m[k]
@@ -456,7 +456,7 @@ class Storage {
   }
 }
 
-let s = Storage.new()
+let s = Storage()
 s[100] = 777
 let r = s[100]
 "#;
@@ -469,36 +469,36 @@ let r = s[100]
 #[test]
 fn private_member_allows_defining_class_and_rejects_external_call() {
     let ok = eval_source(
-        "class Vault {\n  private secret -> Int = 42\n  reveal -> Int = secret\n}\nlet result = Vault.new().reveal\n",
+        "class Vault {\n  private secret -> Int = 42\n  reveal -> Int = secret\n}\nlet result = Vault().reveal\n",
         "result",
     );
     assert_eq!(ok.unwrap(), Value::int(42));
 
-    let err = run_source("class Vault {\n  private secret -> Int = 42\n}\nVault.new().secret\n").unwrap_err();
+    let err = run_source("class Vault {\n  private secret -> Int = 42\n}\nVault().secret\n").unwrap_err();
     assert!(err.contains("member.private_access"), "unexpected error: {err}");
 }
 
 #[test]
 fn protected_member_allows_subclass_and_rejects_external_call() {
     let ok = eval_source(
-        "class Base {\n  protected secret -> Int = 42\n}\nclass Child is Base {\n  reveal -> Int = secret\n}\nlet result = Child.new().reveal\n",
+        "class Base {\n  protected secret -> Int = 42\n}\nclass Child is Base {\n  reveal -> Int = secret\n}\nlet result = Child().reveal\n",
         "result",
     );
     assert_eq!(ok.unwrap(), Value::int(42));
 
-    let err = run_source("class Base {\n  protected secret -> Int = 42\n}\nBase.new().secret\n").unwrap_err();
+    let err = run_source("class Base {\n  protected secret -> Int = 42\n}\nBase().secret\n").unwrap_err();
     assert!(err.contains("member.protected_access"), "unexpected error: {err}");
 }
 
 #[test]
 fn private_subscript_enforces_visibility() {
-    let err = run_source("class SecretList {\n  private [_ index: Int] -> Int { return index }\n}\nSecretList.new()[0]\n").unwrap_err();
+    let err = run_source("class SecretList {\n  private [_ index: Int] -> Int { return index }\n}\nSecretList()[0]\n").unwrap_err();
     assert!(err.contains("member.private_access"), "unexpected error: {err}");
 }
 
 #[test]
 fn reflection_cannot_bypass_private_visibility() {
-    let err = run_source("class Vault {\n  private secret -> Int = 42\n}\nVault.new().perform(#secret)\n").unwrap_err();
+    let err = run_source("class Vault {\n  private secret -> Int = 42\n}\nVault().perform(#secret)\n").unwrap_err();
     assert!(err.contains("member.private_access"), "unexpected error: {err}");
 }
 
@@ -512,7 +512,7 @@ fn primitive_and_intrinsic_metadata_are_universe_only() {
 
 #[test]
 fn ordinary_source_rejects_retired_selector_namespace() {
-    let err = run_source("List.new()._$at(0)\n").unwrap_err();
+    let err = run_source("List()._$at(0)\n").unwrap_err();
     assert!(err.contains("Invalid token"), "unexpected error: {err}");
 }
 

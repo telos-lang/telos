@@ -3,7 +3,7 @@ from .support import Test
 from testkit import Suite
 from universe.collections.list import List
 
-let suite = Suite.new("state-coordination")
+let suite = Suite("state-coordination")
 
 suite.case("transaction commit rollback and escaped handle") || {
   let state = TransactionalCell<Int>(1)

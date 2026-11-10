@@ -34,7 +34,7 @@ class RefRange is Collection {
   maxRow -> Float = _maxRow
   width -> Float = _width
 
-  iterator -> RefRangeIterator = RefRangeIterator.new(self)
+  iterator -> RefRangeIterator = RefRangeIterator(self)
 
   /// Test whether a Ref is in this range.
   contains(_ ref: Ref) -> Bool {
@@ -87,5 +87,5 @@ impl CanonicalIterator for RefRangeIterator {
 impl CanonicalIterable for RefRange {
   type Item = Dynamic
   type Iterator = RefRangeIterator
-  iterator -> RefRangeIterator = RefRangeIterator.new(self)
+  iterator -> RefRangeIterator = RefRangeIterator(self)
 }

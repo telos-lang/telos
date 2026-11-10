@@ -5,5 +5,5 @@ class Person {
   rename(_ value: Dynamic) -> Dynamic = value
 }
 
-let person = Person.new()
+let person = Person()
 person./*@completion*/greet()

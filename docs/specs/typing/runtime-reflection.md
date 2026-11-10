@@ -43,7 +43,7 @@ Descriptors are observations of canonical semantic handles, not user-constructed
 
 ## 3. `TypingContext`
 
-`Typing.current` and `TypingContext.new()` acquire a `RuntimePublic` query context. `Typing.contextFor(_)` acquires a context for an explicitly selected profile or capability set and returns a `TypingResult`. A context exposes its profile, capabilities, semantic-model version, metadata snapshot, and runtime-world version. Static metadata queries remain pinned to the context's snapshot; `refresh` creates a view for current metadata. Operations that cross into the live runtime must reconcile the runtime-world version.
+`Typing.current` and `TypingContext()` acquire a `RuntimePublic` query context. `Typing.contextFor(_)` acquires a context for an explicitly selected profile or capability set and returns a `TypingResult`. A context exposes its profile, capabilities, semantic-model version, metadata snapshot, and runtime-world version. Static metadata queries remain pinned to the context's snapshot; `refresh` creates a view for current metadata. Operations that cross into the live runtime must reconcile the runtime-world version.
 
 A context is an explicit authority boundary. Query methods must check the capability required for the operation. `restrictTo(_)` is attenuating: the result context may retain only capabilities already held by the original context. A request expressed as a symbol or other ordinary source value is not, by itself, authority to inspect private declarations, invoke methods reflectively, inspect proofs, or validate arbitrary runtime values. Granting privileged capabilities remains subject to the runtime's trusted profile or host policy.
 

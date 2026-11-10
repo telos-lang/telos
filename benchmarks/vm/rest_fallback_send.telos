@@ -11,7 +11,7 @@
 class V {
   sum(*args: PositionalPack<Int>) -> Int { return args.size }
 }
-let v = V.new()
+let v = V()
 let mut i = 0
 let mut acc = 0
 while (i < 2000000) {

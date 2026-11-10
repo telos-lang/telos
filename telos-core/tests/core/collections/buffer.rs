@@ -17,7 +17,7 @@ fn global(vm: &VM, module: ObjRef, name: &str) -> Value {
 #[test]
 fn buffer_is_bounded_typed_mutable_and_gc_traced() {
     let source = r#"
-let buffer = Buffer<Int>.new(2)
+let buffer = Buffer<Int>(2)
 let initialSize = buffer.size
 let initialCapacity = buffer.capacity
 let firstPush = buffer.push(11)
@@ -32,13 +32,13 @@ let first = buffer.at(0)
 let setResult = buffer.set(-1, 44)
 let last = buffer.at(-1)
 let sizeAfterSet = buffer.size
-let empty = Buffer<Int>.new(0)
+let empty = Buffer<Int>(0)
 let emptyPush = empty.push(1)
 let emptyPushFailed = emptyPush.isErr
 "#;
     let (mut vm, module) = vm_support::run_inline(source).expect("Buffer source API compiles and runs");
     let buffer = global(&vm, module, "buffer");
-    assert_eq!(buffer.class(&vm), vm.universe.classes.buffer_class);
+    assert_eq!(buffer.class(&vm), vm.universe.object.classes.buffer_class);
     assert_eq!(global(&vm, module, "initialSize"), Value::int(0));
     assert_eq!(global(&vm, module, "initialCapacity"), Value::int(2));
     assert_eq!(global(&vm, module, "firstPushSucceeded"), Value::bool(true));
@@ -51,7 +51,7 @@ let emptyPushFailed = emptyPush.isErr
     assert_eq!(global(&vm, module, "sizeAfterSet"), Value::int(2));
     assert_eq!(global(&vm, module, "emptyPushFailed"), Value::bool(true));
 
-    let receiver = Value::obj(vm.universe.classes.buffer_class);
+    let receiver = Value::obj(vm.universe.object.classes.buffer_class);
     for invalid in [Value::int(-1), Value::float(2.5), Value::float(2.0)] {
         assert!(buffer_class_new(&mut vm, &receiver, &[invalid]).is_err(), "invalid capacity {invalid:?}");
     }

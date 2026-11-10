@@ -188,7 +188,7 @@ pub fn project_class_reference(
             .or_else(|| {
                 telos_native_meta::UNIVERSE_BINDINGS
                     .iter()
-                    .find(|binding| vm.universe.classes.resolve(binding.key) == class)
+                    .find(|binding| vm.universe.object.classes.resolve(binding.key) == class)
                     .map(|binding| {
                         telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(binding.key))
                     })

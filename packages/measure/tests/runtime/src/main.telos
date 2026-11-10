@@ -10,7 +10,7 @@ import measure_tests.standard_test as StandardTest
 import measure_tests.measure_test as MeasureTest
 import measure_tests.static_agreement_test as StaticAgreementTest
 
-let harness = Harness.new()
+let harness = Harness()
 harness.register(RationalTest.suite)
 harness.register(PrefixTest.suite)
 harness.register(DimensionTest.suite)

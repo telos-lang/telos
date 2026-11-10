@@ -32,7 +32,7 @@ class Box {
   }
 }
 
-let b = Box.new(5)
+let b = Box(5)
 System.print(b.val)
 
 // @requires(amount > 0) is stripped under --unchecked — an invalid argument

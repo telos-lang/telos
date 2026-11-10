@@ -7,4 +7,4 @@
 // `RuntimeError::MessageNotUnderstood` path (R-INV-6.2).
 
 class Widget {}
-System.print(Widget.new().frobnicate())
+System.print(Widget().frobnicate())

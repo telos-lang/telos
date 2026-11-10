@@ -264,7 +264,7 @@ pub enum CompilerError {
     ///
     /// Module-scoped class identity alone would already make a user's own
     /// `List` a distinct, harmless local class — literals bind
-    /// `universe.classes.list_class` by [`crate::heap::ClassId`], not by
+    /// `universe.object.classes.list_class` by [`crate::heap::ClassId`], not by
     /// name — but "`class List` is silently not `List`" is a trap users
     /// would only discover at a confusing call site. Reserving the name
     /// makes the closed kernel a stateable rule instead of an emergent

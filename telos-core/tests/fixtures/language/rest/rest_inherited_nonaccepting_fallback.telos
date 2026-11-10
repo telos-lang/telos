@@ -10,7 +10,7 @@ class ChildRest is ParentRest {
   route(_ fixed: Int, **extra: LabeledPack<Dynamic>) -> Int { return 200 + extra.size }
 }
 
-let child = ChildRest.new()
+let child = ChildRest()
 System.print(child.route(1, 2))
 
 let positional = (1, 2)

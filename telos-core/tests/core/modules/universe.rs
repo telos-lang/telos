@@ -53,10 +53,10 @@ fn project_hierarchy_preserves_class_relationships_and_root_bindings() {
     vm.run_compiled(&program).expect("project_hierarchy runs");
 
     // MODEL-01: Verify Project < Object, Package < Module class relationship in kernel tower
-    let project_class = vm.universe.classes.project_class;
-    let package_class = vm.universe.classes.package_class;
-    let module_class = vm.universe.classes.module_class;
-    let object_class = vm.universe.classes.object_class;
+    let project_class = vm.universe.object.classes.project_class;
+    let package_class = vm.universe.object.classes.package_class;
+    let module_class = vm.universe.object.classes.module_class;
+    let object_class = vm.universe.object.classes.object_class;
 
     assert_eq!(vm.heap.class(project_class).superclass, Some(object_class));
     assert_eq!(vm.heap.class(package_class).superclass, Some(module_class));
@@ -166,7 +166,7 @@ fn universe_package_intrinsics_match_provider_neutral_package_rules() {
 #[test]
 fn slice_and_buffer_are_canonical_collection_classes() {
     let mut vm = VM::new();
-    let classes = vm.universe.classes;
+    let classes = vm.universe.object.classes;
     let collection_class = classes.collection_class;
 
     let collections_id = ModuleId::universe(ModulePath::from_components(vec![

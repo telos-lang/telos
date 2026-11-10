@@ -33,14 +33,14 @@ class SearchSession {
   mut _steps: Int
 
   /// Creates the search state for one database handle.
-  init Self.new(_ knowledgeBase: KnowledgeBase) {
+  init Self(_ knowledgeBase: KnowledgeBase) {
     _knowledgeBase = knowledgeBase
     _nextBarrier = 0
     _steps = 0
   }
 
   /// Creates isolated search state over a snapshot of this session's database.
-  internal snapshot -> SearchSession = SearchSession.new(_knowledgeBase.snapshot)
+  internal snapshot -> SearchSession = SearchSession(_knowledgeBase.snapshot)
 
   /// Allocates the cut boundary for one predicate or control invocation.
   private freshBarrier -> Int {
@@ -66,10 +66,10 @@ class SearchSession {
       scope: scope,
       barrier: barrier
     )
-    let solutions = List<Solution>.new()
+    let solutions = List<Solution>()
     let result = self.search(
       pendingGoals,
-      Substitution.new(),
+      Substitution(),
       scope,
       into: solutions,
       limits: config,
@@ -218,7 +218,7 @@ class SearchSession {
 
     if goal is NegationGoal {
       // Trial bindings and cuts stay inside the nested invocation.
-      let nestedSolutions = List<Solution>.new()
+      let nestedSolutions = List<Solution>()
       let nestedBarrier = self.freshBarrier
 
       match self.search(
@@ -251,7 +251,7 @@ class SearchSession {
 
     if goal is OnceGoal {
       // Retain only the first nested proof, then resume the outer conjunction.
-      let nestedSolutions = List<Solution>.new()
+      let nestedSolutions = List<Solution>()
       let nestedBarrier = self.freshBarrier
 
       match self.search(

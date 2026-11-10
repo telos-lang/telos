@@ -13,6 +13,6 @@ class Dog is Animal {
   init Self() { }
   describe -> String = "a dog"
 }
-let d = Dog.new()
+let d = Dog()
 System.print(d.legs)
 System.print(d.describe)

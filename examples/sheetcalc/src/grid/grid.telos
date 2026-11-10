@@ -16,7 +16,7 @@ class Grid {
   mut _maxRow: Float
   /// Internal storage of cells, keyed by Ref.
   init Self() {
-    _cells  = Map.new()
+    _cells  = Map()
     _minCol = -1.0
     _maxCol = -1.0
     _minRow = -1.0

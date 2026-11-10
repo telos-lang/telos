@@ -8,6 +8,6 @@ class Point {
   x -> Int = _x
   y -> Int = _y
 }
-let mut p = Point.new(2, 3)
+let mut p = Point(2, 3)
 System.print(p.x)
 System.print(p.y)

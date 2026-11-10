@@ -190,8 +190,8 @@ pub fn module_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     }
 
     let module_cls = match module_kind {
-        crate::heap::ModuleKind::Module => vm.universe.classes.module_class,
-        crate::heap::ModuleKind::Package => vm.universe.classes.package_class,
+        crate::heap::ModuleKind::Module => vm.universe.object.classes.module_class,
+        crate::heap::ModuleKind::Package => vm.universe.object.classes.package_class,
     };
     let understands_method = crate::heap::lookup_method_in_hierarchy(&vm.heap, module_cls, name_sym).is_some();
 

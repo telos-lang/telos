@@ -147,15 +147,15 @@ class Source {
 
   init Self.from(probe) { _probe = probe }
 
-  iterator -> SourceIterator = SourceIterator.new(_probe)
+  iterator -> SourceIterator = SourceIterator(_probe)
 }
 
 class Receiver {
   accept(_ first: Int, _ second: Int, _ later: Int) -> Int { return later }
 }
 
-let probe = Probe.new()
-let receiver = Receiver.new()
+let probe = Probe()
+let receiver = Receiver()
 let result = probe.receiver(receiver).accept(*probe.makeSource(), probe.later())
 "#,
             "result",
@@ -181,8 +181,8 @@ class Probe {
 class Receiver {
   take(left: Int) -> Int { return left }
 }
-let probe = Probe.new()
-Receiver.new().take(**(left: 1,), left: probe.sideEffect())
+let probe = Probe()
+Receiver().take(**(left: 1,), left: probe.sideEffect())
 "#,
     );
 
@@ -210,8 +210,8 @@ class Probe {
 class Receiver {
   take(value: Int) -> Int { return value }
 }
-let probe = Probe.new()
-Receiver.new().take([probe.badLabel()]: probe.sideEffect())
+let probe = Probe()
+Receiver().take([probe.badLabel()]: probe.sideEffect())
 "#,
     );
 
@@ -238,8 +238,8 @@ class Probe {
 class Sink {
   [put]=(_ value: Int) -> Int { return value }
 }
-let probe = Probe.new()
-let sink = Sink.new()
+let probe = Probe()
+let sink = Sink()
 let assignment = sink[**(put: 1,)] = probe.sideEffect()
 "#,
     );
@@ -257,7 +257,7 @@ fn positional_spread_reuses_e3_at_the_actual_pack_site() {
         run_source(
             r#"
 class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
-Receiver.new().collect(*(0..))
+Receiver().collect(*(0..))
 "#,
         )
     })
@@ -272,7 +272,7 @@ Receiver.new().collect(*(0..))
             r#"
 class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
 const source = (0..)
-Receiver.new().collect(*source)
+Receiver().collect(*source)
 "#,
         )
     })
@@ -288,7 +288,7 @@ Receiver.new().collect(*source)
 from universe.collections.iteration import TakeIterator
 
 class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
-let result = Receiver.new().collect(*TakeIterator.new((0..).iterator, 3))
+let result = Receiver().collect(*TakeIterator((0..).iterator, 3))
 "#,
             "result",
         )
@@ -302,7 +302,7 @@ fn non_iterable_star_operand_is_a_pack_specific_runtime_error() {
         run_source(
             r#"
 class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
-Receiver.new().collect(*42)
+Receiver().collect(*42)
 "#,
         )
     })
@@ -319,9 +319,9 @@ fn labeled_and_complete_expansion_edge_errors_are_structured() {
         run_source(
             r#"
 class Receiver { take(value: Dynamic) -> Dynamic { return value } }
-let labels = Map.new()
+let labels = Map()
 labels[1] = 2
-Receiver.new().take(**labels)
+Receiver().take(**labels)
 "#,
         )
     })
@@ -335,7 +335,7 @@ Receiver.new().take(**labels)
         run_source(
             r#"
 class Receiver { take(left: Dynamic) -> Dynamic { return left } }
-Receiver.new().take(**(left: 1,), **(left: 2,))
+Receiver().take(**(left: 1,), **(left: 2,))
 "#,
         )
     })
@@ -346,7 +346,7 @@ Receiver.new().take(**(left: 1,), **(left: 2,))
         run_source(
             r#"
 class Receiver { take(_ value: Dynamic) -> Dynamic { return value } }
-Receiver.new().take(***[1])
+Receiver().take(***[1])
 "#,
         )
     })
@@ -363,7 +363,7 @@ fn unit_expansions_are_empty_in_labeled_and_complete_lanes() {
         eval_source(
             r#"
 class Receiver { zero() -> Int { return 7 } }
-let result = Receiver.new().zero(**())
+let result = Receiver().zero(**())
 "#,
             "result",
         )
@@ -374,7 +374,7 @@ let result = Receiver.new().zero(**())
         eval_source(
             r#"
 class Receiver { zero() -> Int { return 8 } }
-let result = Receiver.new().zero(***())
+let result = Receiver().zero(***())
 "#,
             "result",
         )
@@ -391,7 +391,7 @@ class Receiver {
   pick(left: Int, right: Int) -> Int { return 12 }
   pick(right: Int, left: Int) -> Int { return 21 }
 }
-let result = Receiver.new().pick(**(right: 2, left: 1))
+let result = Receiver().pick(**(right: 2, left: 1))
 "#,
             "result",
         )
@@ -408,7 +408,7 @@ class Receiver {
   collect(*values: PositionalPack<Dynamic>) -> Int { return 1 }
   doesNotUnderstand(_ message: Dynamic) -> Dynamic { return 99 }
 }
-let result = Receiver.new().collect(**(x: 1,))
+let result = Receiver().collect(**(x: 1,))
 "#,
             "result",
         )
@@ -427,7 +427,7 @@ class Parent {
 class Child is Parent {
   probe(_ args: Tuple) -> Dynamic { return super.missing(*args) }
 }
-let result = Child.new().probe((1,))
+let result = Child().probe((1,))
 "#,
             "result",
         )
@@ -442,7 +442,7 @@ fn dynamic_method_arity_accepts_255_and_rejects_256_before_dispatch() {
         r#"
 class Receiver {{ collect(*values: PositionalPack<Dynamic>) -> Int {{ return values.size }} }}
 let args = {tuple_255}
-let result = Receiver.new().collect(*args)
+let result = Receiver().collect(*args)
 "#
     );
     let accepted = on_large_stack(move || eval_source(&ok_source, "result"));
@@ -452,10 +452,10 @@ let result = Receiver.new().collect(*args)
     let overflow_source = format!(
         r#"
 class Receiver {{
-  doesNotUnderstand(_ message: Dynamic) -> Dynamic {{ throw Error.new("DNU-RAN") }}
+  doesNotUnderstand(_ message: Dynamic) -> Dynamic {{ throw Error("DNU-RAN") }}
 }}
 let args = {tuple_256}
-Receiver.new().missing(*args)
+Receiver().missing(*args)
 "#
     );
     let error = on_large_stack(move || run_source(&overflow_source)).expect_err("256 dynamic args must fail");
@@ -473,7 +473,7 @@ fn dynamic_subscript_set_arity_counts_the_rhs_value() {
         r#"
 class Sink {{ doesNotUnderstand(_ message) {{ return 0 }} }}
 let indices = {indices_254}
-let sink = Sink.new()
+let sink = Sink()
 let result = sink[*indices] = 7
 "#
     );
@@ -483,9 +483,9 @@ let result = sink[*indices] = 7
     let indices_255 = tuple_literal(255);
     let overflow_source = format!(
         r#"
-class Sink {{ doesNotUnderstand(_ message) {{ throw Error.new("SETTER-DNU-RAN") }} }}
+class Sink {{ doesNotUnderstand(_ message) {{ throw Error("SETTER-DNU-RAN") }} }}
 let indices = {indices_255}
-let sink = Sink.new()
+let sink = Sink()
 sink[*indices] = 7
 "#
     );
@@ -520,7 +520,7 @@ fn ordinary_source_cannot_mint_compiler_internal_pack_authority() {
         run_source(
             r#"
 class Receiver {}
-let receiver = Receiver.new()
+let receiver = Receiver()
 let args = (1,)
 receiver.f2InternalProbe(*args)
 "#,
@@ -557,7 +557,7 @@ class Receiver {
   labeled(timeout: Int) -> Int { return timeout }
   [_ index: Int] -> Int = index
 }
-let receiver = Receiver.new()
+let receiver = Receiver()
 receiver.zero()
 receiver.one(1)
 receiver.labeled(timeout: 2)
@@ -591,7 +591,7 @@ fn dynamic_send_and_dynamic_tuple_emit_the_pack_lane() {
         r#"
 class Receiver { collect(*values: PositionalPack<Dynamic>) -> Int { return values.size } }
 let values = (1, 2)
-let count = Receiver.new().collect(*values)
+let count = Receiver().collect(*values)
 let product = (0, *values)
 "#,
     );
@@ -650,7 +650,7 @@ fn p3_pack_construction_bytecode_boundaries() {
     let tuple = disasm_source("let result = (0, *(1, 2))\n");
     assert!(tuple.contains("FinishTuplePack"), "{tuple}");
     assert!(!tuple.contains("FinishPack"), "{tuple}");
-    let call = disasm_source("class Receiver { take(_ value: Int) -> Int { value } }\nReceiver.new().take(1)\n");
+    let call = disasm_source("class Receiver { take(_ value: Int) -> Int { value } }\nReceiver().take(1)\n");
     for forbidden in ["NewArgumentPack", "FinishPack", "BuildPack", "BuildStaticPack"] {
         assert!(!call.contains(forbidden), "{call}");
     }
@@ -693,7 +693,7 @@ fn p3_analyzed_pack_construction_uses_canonical_static_product() {
 
 #[test]
 fn p3_shadowed_pack_name_remains_an_ordinary_call() {
-    let text = disasm_source("let Pack = List<Int>.new()\nlet result = Pack(7)\n");
+    let text = disasm_source("let Pack = List<Int>()\nlet result = Pack(7)\n");
     for forbidden in ["BuildPack", "BuildStaticPack", "FinishPack", "NewArgumentPack"] {
         assert!(!text.contains(forbidden), "{text}");
     }
@@ -735,7 +735,7 @@ class Receiver {
   complete(***values: CompletePack<Dynamic>) -> CompletePack<Dynamic> { return values }
   relay(***values: CompletePack<Dynamic>) -> CompletePack<Dynamic> { return self.complete(***values) }
 }
-let receiver = Receiver.new()
+let receiver = Receiver()
 let positional_empty = receiver.positional()
 let positional = receiver.positional(1, 2)
 let labeled_empty = receiver.labeled()
@@ -748,9 +748,9 @@ let forwarded_from_pack = receiver.relay(***Pack(1, 2, right: 3, left: 4))
 let block = |*values| { values }
 let block_empty = block.call()
 let block_rest = block.call(5, 6)
-let fiber_empty = Fiber.new(|*values| { Fiber.yield(values) })
+let fiber_empty = Fiber(|*values| { Fiber.yield(values) })
 let fiber_empty_rest = fiber_empty.call()
-let fiber_rest = Fiber.new(|*values| { Fiber.yield(values) }).call(7)
+let fiber_rest = Fiber(|*values| { Fiber.yield(values) }).call(7)
 "#;
         let (mut interp, main, result) = run_source_keep(source);
         result.expect("all language rest activation paths must accept Pack captures");
@@ -782,7 +782,7 @@ class Receiver {
   labeled(**values: LabeledPack<Dynamic>) -> LabeledPack<Dynamic> { return values }
   complete(***values: CompletePack<Dynamic>) -> CompletePack<Dynamic> { return values }
 }
-let receiver = Receiver.new()
+let receiver = Receiver()
 let source = Pack(1, 2, right: 3, left: 4)
 let positionals = receiver.positional(*source)
 let labels = receiver.labeled(**source)
@@ -814,7 +814,7 @@ let identities = tuple is not Pack and roundtrip is Pack
         assert_eq!(construction.matches("NewArgumentPack").count(), 1, "{construction}");
         assert_eq!(construction.matches("FinishPack").count(), 1, "{construction}");
         let call = disasm_source(
-            "class Receiver { collect(*values: PositionalPack<Dynamic>) -> PositionalPack<Dynamic> { return values } }\nlet receiver = Receiver.new()\nlet result = receiver.collect(*Pack(1), *Pack(2))\n",
+            "class Receiver { collect(*values: PositionalPack<Dynamic>) -> PositionalPack<Dynamic> { return values } }\nlet receiver = Receiver()\nlet result = receiver.collect(*Pack(1), *Pack(2))\n",
         );
         assert_eq!(call.matches("NewArgumentPack").count(), 1, "{call}");
         assert_eq!(call.matches("InvokePack").count(), 1, "{call}");
@@ -878,9 +878,9 @@ let labeled_first = match labeled_view {
   _ => -2
 }
 let labeled_first_name = match labeled_view {
-  LabeledPackView::Empty => Symbol.new("")
+  LabeledPackView::Empty => Symbol("")
   LabeledPackView::Entry(label, _, _) => label
-  _ => Symbol.new("")
+  _ => Symbol("")
 }
 let labeled_rest = match labeled_view {
   LabeledPackView::Empty => Pack()
@@ -888,9 +888,9 @@ let labeled_rest = match labeled_view {
   _ => Pack()
 }
 let labeled_second_name = match labeled_rest.labeledView {
-  LabeledPackView::Empty => Symbol.new("")
+  LabeledPackView::Empty => Symbol("")
   LabeledPackView::Entry(label, _, _) => label
-  _ => Symbol.new("")
+  _ => Symbol("")
 }
 "#;
         let (mut vm, main) = run_compiled_source(source);

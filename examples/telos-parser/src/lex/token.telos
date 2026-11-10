@@ -104,9 +104,9 @@ class TokenBuffer {
 }
 
 impl TokenBuffer {
-    Self.new(
-        _ source: SourceText,
-        _ tokens: List<Token>
+    Self(
+        source: SourceText,
+        tokens: List<Token>
     ) -> TokenBuffer {
         if tokens.length == 0 {
             tokens.push(

@@ -6,7 +6,7 @@
 // must become a rejected Future only; it must not also leak into the pump's
 // unhandled-failure channel.
 let owned = Future.async || {
-  Error.new("owned failure").raise()
+  Error("owned failure").raise()
 }
 
 // Drain the action and its terminal observer before consuming the rejected

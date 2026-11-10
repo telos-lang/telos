@@ -1,6 +1,6 @@
-let a = Future.new()
-let b = Future.new()
-let c = Future.new()
+let a = Future()
+let b = Future()
+let c = Future()
 let result = Future.async || {
   System.print(a.await)
   System.print(b.await)
@@ -18,8 +18,8 @@ System.runScheduled()
 c.settleValue("C")
 System.runScheduled()
 System.print(result.value)
-let pending = Future.new()
-let failed = Future.async || { pending.await; Error.new("late failure").raise() }
+let pending = Future()
+let failed = Future.async || { pending.await; Error("late failure").raise() }
 System.runScheduled()
 pending.settleValue(1)
 System.runScheduled()

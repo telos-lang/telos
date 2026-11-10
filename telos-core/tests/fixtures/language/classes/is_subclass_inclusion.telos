@@ -14,11 +14,11 @@ class Probe {
   Self.notDog(_ a: Animal) -> Bool { a is not Dog }
 }
 
-let d = Dog.new()
+let d = Dog()
 System.print(Probe.isAnimal(d))
 System.print(d.class === Animal)
 System.print(Probe.isDog(d))
 System.print(Probe.notDog(d))
-System.print(Probe.isDog(Animal.new()))
+System.print(Probe.isDog(Animal()))
 System.print(d.class === Dog)
 System.print(Probe.isAnimal(3))

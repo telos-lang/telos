@@ -328,7 +328,7 @@ fn string_builder_and_writer() {
     let source = r#"
 from universe.text import StringBuilder, TextWriter, Substring
 
-let sb = StringBuilder.new()
+let sb = StringBuilder()
 let emptyBefore = sb.isEmpty
 let countBefore = sb.byteCount
 
@@ -350,7 +350,7 @@ class StreamLogger {
   }
 }
 
-let writerSb = StringBuilder.new()
+let writerSb = StringBuilder()
 StreamLogger.log(writerSb, "streaming message")
 let writerResult = writerSb.toString
 
@@ -388,7 +388,7 @@ from universe.text import TextCursor, LineMap, SourceLocation, Substring
 from universe.scalar import StringIndex
 
 let input = "let x = 42"
-let cursor = TextCursor.new(input)
+let cursor = TextCursor(input)
 let peekBefore = cursor.peek()
 let isAtEndBefore = cursor.isAtEnd
 
@@ -405,7 +405,7 @@ let nextChar = cursor.next()
 let remEnd = cursor.remaining.toString
 
 let sourceText = "hello\nworld\r\ntelos"
-let lineMap = LineMap.new(sourceText)
+let lineMap = LineMap(sourceText)
 
 let loc1 = lineMap.location(of: StringIndex(0))
 let loc2 = lineMap.location(of: StringIndex(6))
@@ -451,7 +451,7 @@ let validBytes = Bytes.fromString("hello")
 let validStrRes = String.fromUtf8(validBytes)
 let validStr = validStrRes.unwrap
 
-let invalidBytes = Bytes.new(2)
+let invalidBytes = Bytes(2)
 invalidBytes[0] = 255
 invalidBytes[1] = 255
 let invalidRes = String.fromUtf8(invalidBytes)

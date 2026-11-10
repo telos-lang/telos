@@ -4,11 +4,11 @@ from universe.functional import Reader
 
 data Config(_ scale: Int, _ offset: Int)
 let mut calls = 0
-let scale = Reader<Config, Int>.new(|config| {
+let scale = Reader<Config, Int>(|config| {
   calls = calls + 1
   config.scale
 })
-let offset = Reader<Config, Int>.new(|config| { config.offset })
+let offset = Reader<Config, Int>(|config| { config.offset })
 let pipeline = scale.flatMap(|factor| { offset.map(|shift| { factor * 10 + shift }) })
 let config = Config(2, 3)
 System.print(calls)

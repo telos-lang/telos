@@ -1,6 +1,6 @@
 from universe.random import Xoshiro256PlusPlus
 
-let values = List<Int>.new()
+let values = List<Int>()
 let mut index = 0
 while index < 100 {
   values.append(index)

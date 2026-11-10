@@ -336,7 +336,7 @@ fn callable_reference_matrix_keeps_bound_and_associated_targets_distinct() {
         "&object.method(_, _, ...)",
         "&object.method(..., _, param)",
         "&Fiber.new",
-        "&Fiber.new(_)",
+        "&Fiber(_)",
     ] {
         assert!(
             matches!(parse_expr_stmt(source), Expr::CallableReference(_)),

@@ -104,7 +104,7 @@ use super::Universe;
 impl Universe {
     /// Installs every native primitive method onto the core classes.
     pub fn install_primitives(vm: &mut VM) {
-        let object_cls = vm.universe.classes.object_class;
+        let object_cls = vm.universe.object.classes.object_class;
         primitive!(vm, object_cls, "name", SignatureKind::Getter, object_name);
         primitive!(vm, object_cls, "class", SignatureKind::Getter, object_class);
         primitive!(vm, object_cls, "class", SignatureKind::Setter, object_set_class);
@@ -156,13 +156,13 @@ impl Universe {
         // slots directly (`VM::new_message`); `Message` has no `.telos` surface.
         // `name` deliberately shadows `Object::name` on a `Message` receiver —
         // it returns the sent *method* name, not the class name.
-        let message_cls = vm.universe.classes.message_class;
+        let message_cls = vm.universe.object.classes.message_class;
         primitive!(vm, message_cls, "selector", SignatureKind::Getter, message_selector);
         primitive!(vm, message_cls, "name", SignatureKind::Getter, message_name);
         primitive!(vm, message_cls, "labels", SignatureKind::Getter, message_labels);
         primitive!(vm, message_cls, "args", SignatureKind::Getter, message_args);
 
-        let behavior_cls = vm.universe.classes.behavior_class;
+        let behavior_cls = vm.universe.object.classes.behavior_class;
         primitive!(vm, behavior_cls, "superclass", SignatureKind::Getter, class_superclass);
         primitive!(vm, behavior_cls, "superclass", SignatureKind::Setter, class_set_superclass);
         // Class-side reflection (ADR-0023): `name` returns the receiver class's
@@ -174,11 +174,11 @@ impl Universe {
         primitive!(vm, behavior_cls, "methods", SignatureKind::Getter, behavior_methods);
         primitive_shape!(vm, behavior_cls, ">>", SignatureKind::Method(1), behavior_extract_shape);
 
-        let class_cls = vm.universe.classes.class_class;
+        let class_cls = vm.universe.object.classes.class_class;
         primitive!(vm, class_cls, "+", SignatureKind::Method(1), class_add);
         primitive_internal!(vm, class_cls, "allocate", SignatureKind::Method(0), class_new_);
 
-        let number_cls = vm.universe.classes.number_class;
+        let number_cls = vm.universe.object.classes.number_class;
         // U5 (control-flow.md §1): every arithmetic/comparison operator is an
         // ordinary, non-sacred send — never inlined (U5-plan.md §4.1).
         primitive!(vm, number_cls, "+", SignatureKind::Method(1), number_add);
@@ -208,7 +208,7 @@ impl Universe {
         primitive_static!(vm, number_cls, "call", SignatureKind::Method(0), number_class_new);
         primitive_static!(vm, number_cls, "call", SignatureKind::Method(1), number_class_new);
 
-        let int_cls = vm.universe.classes.int_class;
+        let int_cls = vm.universe.object.classes.int_class;
         primitive!(vm, int_cls, "&", SignatureKind::Method(1), int_and);
         primitive!(vm, int_cls, "|", SignatureKind::Method(1), int_or);
         primitive!(vm, int_cls, "^", SignatureKind::Method(1), int_xor);
@@ -225,7 +225,7 @@ impl Universe {
         primitive_internal!(vm, int_cls, "rawToStringRadix", SignatureKind::Method(1), int_raw_to_string_radix);
         primitive_static_internal!(vm, int_cls, "rawParse", SignatureKind::Method(2), int_class_raw_parse);
 
-        let float_cls = vm.universe.classes.float_class;
+        let float_cls = vm.universe.object.classes.float_class;
         primitive_static!(vm, float_cls, "call", SignatureKind::Method(0), float_class_new);
         primitive_static!(vm, float_cls, "call", SignatureKind::Method(1), float_class_new);
         primitive_static!(vm, float_cls, "epsilon", SignatureKind::Getter, float_epsilon);
@@ -256,7 +256,7 @@ impl Universe {
         primitive!(vm, float_cls, "ulp", SignatureKind::Getter, float_ulp);
         primitive!(vm, float_cls, "totalCompare", SignatureKind::Method(1), float_total_compare);
 
-        let string_cls = vm.universe.classes.string_class;
+        let string_cls = vm.universe.object.classes.string_class;
         primitive!(vm, string_cls, "+", SignatureKind::Method(1), string_add);
         // Value digest (ADR-0023): the cached djb2 CONTENT hash, so two
         // distinct-handle equal-content strings hash equal (R-INV-1.3).
@@ -277,7 +277,7 @@ impl Universe {
         primitive!(vm, string_cls, "lowercase", SignatureKind::Method(0), string_lowercase);
         primitive!(vm, string_cls, "uppercase", SignatureKind::Method(0), string_uppercase);
 
-        let char_cls = vm.universe.classes.char_class;
+        let char_cls = vm.universe.object.classes.char_class;
         primitive!(vm, char_cls, "codePoint", SignatureKind::Getter, char_code_point);
         primitive!(vm, char_cls, "utf8Length", SignatureKind::Getter, char_utf8_length);
         primitive!(vm, char_cls, "toString", SignatureKind::Getter, char_to_string);
@@ -295,7 +295,7 @@ impl Universe {
         primitive!(vm, char_cls, "simpleUppercase", SignatureKind::Getter, char_simple_uppercase);
         primitive_static!(vm, char_cls, "fromCodePoint", SignatureKind::Method(1), char_from_code_point);
 
-        let bool_cls = vm.universe.classes.bool_class;
+        let bool_cls = vm.universe.object.classes.bool_class;
         primitive_static!(vm, bool_cls, "call", SignatureKind::Method(0), bool_class_new);
         primitive_static!(vm, bool_cls, "call", SignatureKind::Method(1), bool_class_new);
         // Sacred selectors (control-flow.md §2–3): registered here as the
@@ -330,7 +330,7 @@ impl Universe {
         // stable. NOT a sacred selector (no deopt budget; see `bool_hash`).
         primitive!(vm, bool_cls, "hash", SignatureKind::Getter, bool_hash);
 
-        let symbol_cls = vm.universe.classes.symbol_class;
+        let symbol_cls = vm.universe.object.classes.symbol_class;
         primitive!(vm, symbol_cls, "toString", SignatureKind::Getter, symbol_tostring);
         // Value digest (ADR-0023): the interned id, so equal symbols agree.
         primitive!(vm, symbol_cls, "hash", SignatureKind::Getter, symbol_hash);
@@ -338,10 +338,10 @@ impl Universe {
         primitive!(vm, symbol_cls, "isSelectorPattern", SignatureKind::Getter, symbol_is_selector_pattern);
         primitive_static!(vm, symbol_cls, "call", SignatureKind::Method(1), symbol_class_new);
 
-        let selector_cls = vm.universe.classes.selector_class;
+        let selector_cls = vm.universe.object.classes.selector_class;
         primitive_static!(vm, selector_cls, "call", SignatureKind::Method(1), selector_class_call);
         primitive_static!(vm, selector_cls, "from", SignatureKind::Method(1), selector_class_from);
-        primitive_static!(vm, selector_cls, "new", SignatureKind::Method(1), selector_class_new);
+        primitive_static!(vm, selector_cls, "call", SignatureKind::Method(1), selector_class_new);
         primitive!(vm, selector_cls, "base", SignatureKind::Getter, selector_base);
         primitive!(vm, selector_cls, "kind", SignatureKind::Getter, selector_kind);
         primitive!(vm, selector_cls, "slots", SignatureKind::Getter, selector_slots);
@@ -349,10 +349,10 @@ impl Universe {
         primitive!(vm, selector_cls, "==", SignatureKind::Method(1), selector_equals);
         primitive!(vm, selector_cls, "hash", SignatureKind::Getter, selector_hash);
 
-        let selector_pattern_cls = vm.universe.classes.selector_pattern_class;
+        let selector_pattern_cls = vm.universe.object.classes.selector_pattern_class;
         primitive_static!(vm, selector_pattern_cls, "call", SignatureKind::Method(1), selector_pattern_class_call);
         primitive_static!(vm, selector_pattern_cls, "from", SignatureKind::Method(1), selector_pattern_class_from);
-        primitive_static!(vm, selector_pattern_cls, "new", SignatureKind::Method(1), selector_pattern_class_new);
+        primitive_static!(vm, selector_pattern_cls, "call", SignatureKind::Method(1), selector_pattern_class_new);
         primitive!(vm, selector_pattern_cls, "base", SignatureKind::Getter, selector_pattern_base);
         primitive!(vm, selector_pattern_cls, "matches", SignatureKind::Method(1), selector_pattern_matches);
         primitive!(vm, selector_pattern_cls, "toString", SignatureKind::Getter, selector_pattern_to_string);
@@ -366,14 +366,14 @@ impl Universe {
         // `match` in `core.telos`. There is intentionally no surface `Nil` class or
         // `nil` constructor — the private `Value::Nil` sentinel (ADR-0010) is
         // surfaced to `None` at read boundaries only.
-        let some_cls = vm.universe.classes.some_class;
+        let some_cls = vm.universe.object.classes.some_class;
         primitive_static!(vm, some_cls, "call", SignatureKind::Method(1), some_call);
 
         // `match(some:none:)` is installed on the abstract `Option` class so
         // both `Some` and `None` inherit it (values-and-absence.md §3.2). Both
         // arguments are labeled, so `make_signature` (label-free) can't build
         // the selector; encode it explicitly like `ifTrue(_:ifFalse:)`.
-        let option_cls = vm.universe.classes.option_class;
+        let option_cls = vm.universe.object.classes.option_class;
         {
             let sig_str = crate::method::encode_selector("match", &[Some("some".to_string()), Some("none".to_string())], SignatureKind::Method(2));
             let symbol = vm.get_or_intern(&sig_str);
@@ -388,7 +388,7 @@ impl Universe {
             vm.world_version += 1;
         }
 
-        let method_cls = vm.universe.classes.method_class;
+        let method_cls = vm.universe.object.classes.method_class;
         primitive_static!(vm, method_cls, "call", SignatureKind::Method(1), method_class_new);
         primitive!(vm, method_cls, "arity", SignatureKind::Getter, block_arity);
         primitive!(vm, method_cls, "name", SignatureKind::Getter, block_name);
@@ -409,7 +409,7 @@ impl Universe {
         primitive!(vm, method_cls, "selector", SignatureKind::Getter, method_selector);
         primitive!(vm, method_cls, "holder", SignatureKind::Getter, method_holder);
 
-        let family_cls = vm.universe.classes.family_class;
+        let family_cls = vm.universe.object.classes.family_class;
         primitive!(vm, family_cls, "receiver", SignatureKind::Getter, family_receiver);
         primitive!(vm, family_cls, "selector", SignatureKind::Getter, family_selector);
         primitive!(vm, family_cls, "pattern", SignatureKind::Getter, family_pattern);
@@ -421,13 +421,13 @@ impl Universe {
         primitive_shape!(vm, family_cls, "get", SignatureKind::Method(1), family_get_shape);
         primitive_shape!(vm, family_cls, "set", SignatureKind::Method(2), family_set_shape);
 
-        let method_family_cls = vm.universe.classes.method_family_class;
+        let method_family_cls = vm.universe.object.classes.method_family_class;
         primitive!(vm, method_family_cls, "selectors", SignatureKind::Getter, method_family_selectors);
         primitive!(vm, method_family_cls, "size", SignatureKind::Getter, method_family_size);
         primitive_shape!(vm, method_family_cls, "methodFor", SignatureKind::Method(1), method_family_method_for_shape);
         primitive!(vm, method_family_cls, "bind", SignatureKind::Method(1), method_family_bind);
 
-        let function_cls = vm.universe.classes.function_class;
+        let function_cls = vm.universe.object.classes.function_class;
         primitive!(vm, function_cls, "arity", SignatureKind::Getter, block_arity);
         primitive!(vm, function_cls, "name", SignatureKind::Getter, block_name);
         primitive_shape!(vm, function_cls, "callWith", SignatureKind::Method(1), block_call_with_shape);
@@ -442,7 +442,7 @@ impl Universe {
             block_call_shape
         );
 
-        let block_cls = vm.universe.classes.closure_class;
+        let block_cls = vm.universe.object.classes.closure_class;
         primitive!(vm, block_cls, "arity", SignatureKind::Getter, block_arity);
         primitive!(vm, block_cls, "name", SignatureKind::Getter, block_name);
         // Sacred loop fallback (control-flow.md §1/§3); `repeat(_)` is
@@ -461,7 +461,7 @@ impl Universe {
         primitive_shape!(vm, block_cls, "on", SignatureKind::Method(2), block_on_shape);
         primitive_shape!(vm, block_cls, "ensure", SignatureKind::Method(1), block_ensure_shape);
 
-        let system_cls = vm.universe.classes.system_class;
+        let system_cls = vm.universe.object.classes.system_class;
         primitive_static!(vm, system_cls, "print", SignatureKind::Method(1), system_class_print);
         primitive_static!(vm, system_cls, "call", SignatureKind::Method(0), system_class_new);
         // Native ready-queue scheduler seam: public code admits work with
@@ -492,7 +492,7 @@ impl Universe {
         // literal I/O act that `System.write`/`writeObject_` funnel over.
         primitive_static_internal!(vm, system_cls, "rawWrite", SignatureKind::Method(1), system_raw_write);
 
-        let module_cls = vm.universe.classes.module_class;
+        let module_cls = vm.universe.object.classes.module_class;
         primitive_static!(vm, module_cls, "call", SignatureKind::Method(0), module_class_new);
         primitive!(vm, module_cls, "doesNotUnderstand", SignatureKind::Method(1), module_does_not_understand);
         primitive!(vm, module_cls, "name", SignatureKind::Getter, module_name);
@@ -516,7 +516,7 @@ impl Universe {
         primitive!(vm, module_cls, "__path__", SignatureKind::Getter, module_path);
         primitive!(vm, module_cls, "toString", SignatureKind::Getter, module_to_string);
 
-        let package_cls = vm.universe.classes.package_class;
+        let package_cls = vm.universe.object.classes.package_class;
         primitive!(vm, package_cls, "package", SignatureKind::Getter, package_package);
         primitive!(vm, package_cls, "parentPackage", SignatureKind::Getter, package_parent_package);
         primitive!(vm, package_cls, "rootPackage", SignatureKind::Getter, package_root_package);
@@ -529,7 +529,7 @@ impl Universe {
         primitive!(vm, package_cls, "__namespace__", SignatureKind::Getter, package_namespace);
         primitive!(vm, package_cls, "toString", SignatureKind::Getter, package_to_string);
 
-        let project_cls = vm.universe.classes.project_class;
+        let project_cls = vm.universe.object.classes.project_class;
         primitive!(vm, project_cls, "name", SignatureKind::Getter, project_name);
         primitive!(vm, project_cls, "namespace", SignatureKind::Getter, project_namespace);
         primitive!(vm, project_cls, "manifest", SignatureKind::Getter, project_manifest);
@@ -539,7 +539,7 @@ impl Universe {
         primitive!(vm, project_cls, "identity", SignatureKind::Getter, project_identity);
         primitive!(vm, project_cls, "toString", SignatureKind::Getter, project_to_string);
 
-        let project_manifest_cls = vm.universe.classes.project_manifest_class;
+        let project_manifest_cls = vm.universe.object.classes.project_manifest_class;
         primitive!(vm, project_manifest_cls, "name", SignatureKind::Getter, project_manifest_name);
         primitive!(vm, project_manifest_cls, "namespace", SignatureKind::Getter, project_manifest_namespace);
         primitive!(vm, project_manifest_cls, "version", SignatureKind::Getter, project_manifest_version);
@@ -561,7 +561,7 @@ impl Universe {
         primitive!(vm, project_manifest_cls, "dependencies", SignatureKind::Getter, project_manifest_dependencies);
         primitive!(vm, project_manifest_cls, "toString", SignatureKind::Getter, project_manifest_to_string);
 
-        let package_info_cls = vm.universe.classes.package_info_class;
+        let package_info_cls = vm.universe.object.classes.package_info_class;
         primitive!(vm, package_info_cls, "name", SignatureKind::Getter, package_info_name);
         primitive!(vm, package_info_cls, "namespace", SignatureKind::Getter, package_info_namespace);
         primitive!(vm, package_info_cls, "version", SignatureKind::Getter, package_info_version);
@@ -575,12 +575,12 @@ impl Universe {
         primitive!(vm, package_info_cls, "identity", SignatureKind::Getter, package_info_identity);
         primitive!(vm, package_info_cls, "toString", SignatureKind::Getter, package_info_to_string);
 
-        let package_author_cls = vm.universe.classes.package_author_class;
+        let package_author_cls = vm.universe.object.classes.package_author_class;
         primitive!(vm, package_author_cls, "name", SignatureKind::Getter, package_author_name);
         primitive!(vm, package_author_cls, "email", SignatureKind::Getter, package_author_email);
         primitive!(vm, package_author_cls, "url", SignatureKind::Getter, package_author_url);
 
-        let package_requirement_cls = vm.universe.classes.package_requirement_class;
+        let package_requirement_cls = vm.universe.object.classes.package_requirement_class;
         primitive!(vm, package_requirement_cls, "alias", SignatureKind::Getter, package_requirement_alias);
         primitive!(vm, package_requirement_cls, "package", SignatureKind::Getter, package_requirement_package);
         primitive!(
@@ -592,7 +592,7 @@ impl Universe {
         );
         primitive!(vm, package_requirement_cls, "optional", SignatureKind::Getter, package_requirement_optional);
 
-        let resolved_project_dependency_cls = vm.universe.classes.resolved_project_dependency_class;
+        let resolved_project_dependency_cls = vm.universe.object.classes.resolved_project_dependency_class;
         primitive!(
             vm,
             resolved_project_dependency_cls,
@@ -629,12 +629,12 @@ impl Universe {
             resolved_project_dependency_origin
         );
 
-        let module_dependency_cls = vm.universe.classes.module_dependency_class;
+        let module_dependency_cls = vm.universe.object.classes.module_dependency_class;
         primitive!(vm, module_dependency_cls, "module", SignatureKind::Getter, module_dependency_module);
         primitive!(vm, module_dependency_cls, "phase", SignatureKind::Getter, module_dependency_phase);
         primitive!(vm, module_dependency_cls, "reason", SignatureKind::Getter, module_dependency_reason);
 
-        let export_table_cls = vm.universe.classes.export_table_class;
+        let export_table_cls = vm.universe.object.classes.export_table_class;
         primitive!(vm, export_table_cls, "names", SignatureKind::Getter, export_table_names);
         primitive!(vm, export_table_cls, "keys", SignatureKind::Getter, export_table_names);
         primitive!(vm, export_table_cls, "size", SignatureKind::Getter, export_table_size);
@@ -642,7 +642,7 @@ impl Universe {
         primitive!(vm, export_table_cls, "descriptor", SignatureKind::Method(1), export_table_descriptor);
         primitive!(vm, export_table_cls, "get", SignatureKind::Method(1), export_table_get);
 
-        let export_cls = vm.universe.classes.export_class;
+        let export_cls = vm.universe.object.classes.export_class;
         primitive!(vm, export_cls, "name", SignatureKind::Getter, export_name);
         primitive!(vm, export_cls, "kind", SignatureKind::Getter, export_kind);
         primitive!(vm, export_cls, "module", SignatureKind::Getter, export_module);
@@ -650,24 +650,24 @@ impl Universe {
         primitive!(vm, export_cls, "isModule", SignatureKind::Getter, export_is_module);
         primitive!(vm, export_cls, "isBinding", SignatureKind::Getter, export_is_binding);
 
-        let child_module_table_cls = vm.universe.classes.child_module_table_class;
+        let child_module_table_cls = vm.universe.object.classes.child_module_table_class;
         primitive!(vm, child_module_table_cls, "names", SignatureKind::Getter, child_module_table_names);
         primitive!(vm, child_module_table_cls, "size", SignatureKind::Getter, child_module_table_size);
         primitive!(vm, child_module_table_cls, "contains", SignatureKind::Method(1), child_module_table_contains);
         primitive!(vm, child_module_table_cls, "get", SignatureKind::Method(1), child_module_table_get);
 
-        let uri_cls = vm.universe.classes.uri_class;
+        let uri_cls = vm.universe.object.classes.uri_class;
         primitive!(vm, uri_cls, "toString", SignatureKind::Getter, uri_to_string);
         primitive!(vm, uri_cls, "==", SignatureKind::Method(1), uri_eq);
 
-        let module_identity_cls = vm.universe.classes.module_identity_class;
+        let module_identity_cls = vm.universe.object.classes.module_identity_class;
         primitive!(vm, module_identity_cls, "uri", SignatureKind::Getter, module_identity_uri);
         primitive!(vm, module_identity_cls, "toString", SignatureKind::Getter, module_identity_to_string);
 
-        let package_identity_cls = vm.universe.classes.package_identity_class;
+        let package_identity_cls = vm.universe.object.classes.package_identity_class;
         primitive!(vm, package_identity_cls, "toString", SignatureKind::Getter, package_identity_to_string);
 
-        let project_identity_cls = vm.universe.classes.project_identity_class;
+        let project_identity_cls = vm.universe.object.classes.project_identity_class;
         primitive!(vm, project_identity_cls, "toString", SignatureKind::Getter, project_identity_to_string);
 
         // Kernel `List` (ADR-0019/0020): internal floor primitives use
@@ -679,7 +679,7 @@ impl Universe {
         // separate "grow" primitive. `call()` and `toString` are public
         // primitives directly, mirroring `String`'s `+(_)` (see the U-LIST
         // return contract for why `toString` is native this unit).
-        let list_cls = vm.universe.classes.list_class;
+        let list_cls = vm.universe.object.classes.list_class;
         primitive_static!(vm, list_cls, "call", SignatureKind::Method(0), list_class_new);
         primitive_static_internal!(vm, list_cls, "rawWithCapacity", SignatureKind::Method(1), list_class_with_capacity);
         primitive_internal!(vm, list_cls, "rawLength", SignatureKind::Getter, list_raw_length);
@@ -690,13 +690,13 @@ impl Universe {
         primitive!(vm, list_cls, "toString", SignatureKind::Getter, list_to_string);
 
         // Kernel `Array` (COLL006.C1.P2)
-        let array_cls = vm.universe.classes.array_class;
+        let array_cls = vm.universe.object.classes.array_class;
         primitive_internal!(vm, array_cls, "rawLength", SignatureKind::Getter, array_raw_length);
         primitive_internal!(vm, array_cls, "rawAt", SignatureKind::Method(1), array_raw_at);
         primitive_internal!(vm, array_cls, "rawSet", SignatureKind::Method(2), array_raw_set);
         primitive!(vm, array_cls, "toString", SignatureKind::Getter, array_to_string);
 
-        let vector_cls = vm.universe.classes.vector_class;
+        let vector_cls = vm.universe.object.classes.vector_class;
         primitive_internal!(vm, vector_cls, "rawLength", SignatureKind::Getter, crate::primitive::vector::vector_raw_length);
         primitive_internal!(vm, vector_cls, "rawAt", SignatureKind::Method(1), crate::primitive::vector::vector_raw_at);
 
@@ -706,7 +706,7 @@ impl Universe {
         // (`each`/`map`/`filter`/`reduce`) stays `.telos`-inherited from
         // `Iterable` so `Fiber#yield` works mid-iteration (bytes.md §3.1) —
         // do NOT add native combinators here.
-        let bytes_cls = vm.universe.classes.bytes_class;
+        let bytes_cls = vm.universe.object.classes.bytes_class;
         primitive_static!(vm, bytes_cls, "call", SignatureKind::Method(1), bytes_class_new);
         primitive_static_internal!(vm, bytes_cls, "rawFromString", SignatureKind::Method(1), bytes_class_from_string);
         primitive_internal!(vm, bytes_cls, "rawSize", SignatureKind::Getter, bytes_raw_size);
@@ -729,7 +729,7 @@ impl Universe {
         // mutable-collection key (DEC-CT-C). `.telos`'s public protocol
         // (`at(_)`/`at(_,put:)`/`size`/`includes(_)`/`remove(_)`/`keys`/
         // `values`/`each(_)`/`add(_)`) wraps these in `core.telos`.
-        let map_cls = vm.universe.classes.map_class;
+        let map_cls = vm.universe.object.classes.map_class;
         primitive_static!(vm, map_cls, "call", SignatureKind::Method(0), map_class_new);
         primitive_internal!(vm, map_cls, "rawSize", SignatureKind::Getter, map_raw_size);
         primitive_internal!(vm, map_cls, "rawGet", SignatureKind::Method(1), map_raw_get);
@@ -739,7 +739,7 @@ impl Universe {
         primitive_internal!(vm, map_cls, "rawKeyAt", SignatureKind::Method(1), map_raw_key_at);
         primitive_internal!(vm, map_cls, "rawValueAt", SignatureKind::Method(1), map_raw_value_at);
 
-        let set_cls = vm.universe.classes.set_class;
+        let set_cls = vm.universe.object.classes.set_class;
         primitive_static!(vm, set_cls, "call", SignatureKind::Method(0), set_class_new);
         primitive_internal!(vm, set_cls, "rawSize", SignatureKind::Getter, set_raw_size);
         primitive_internal!(vm, set_cls, "rawAdd", SignatureKind::Method(1), set_raw_add);
@@ -747,7 +747,7 @@ impl Universe {
         primitive_internal!(vm, set_cls, "rawRemove", SignatureKind::Method(1), set_raw_remove);
         primitive_internal!(vm, set_cls, "rawAt", SignatureKind::Method(1), set_raw_at);
 
-        let mutable_bag_cls = vm.universe.classes.mutable_bag_class;
+        let mutable_bag_cls = vm.universe.object.classes.mutable_bag_class;
         primitive_static!(vm, mutable_bag_cls, "call", SignatureKind::Method(0), mutable_bag_class_new);
         primitive_internal!(vm, mutable_bag_cls, "rawSize", SignatureKind::Getter, mutable_bag_raw_size);
         primitive_internal!(vm, mutable_bag_cls, "rawDistinctCount", SignatureKind::Getter, mutable_bag_raw_distinct_count);
@@ -758,7 +758,7 @@ impl Universe {
         primitive_internal!(vm, mutable_bag_cls, "rawCountAt", SignatureKind::Method(1), mutable_bag_raw_count_at);
         primitive_internal!(vm, mutable_bag_cls, "rawClear", SignatureKind::Getter, mutable_bag_raw_clear);
 
-        let indexed_dict_cls = vm.universe.classes.indexed_dict_class;
+        let indexed_dict_cls = vm.universe.object.classes.indexed_dict_class;
         primitive_static!(vm, indexed_dict_cls, "call", SignatureKind::Method(0), indexed_dict_class_new);
         primitive_internal!(vm, indexed_dict_cls, "rawSize", SignatureKind::Getter, indexed_dict_raw_size);
         primitive_internal!(vm, indexed_dict_cls, "rawPut", SignatureKind::Method(2), indexed_dict_raw_put);
@@ -770,7 +770,7 @@ impl Universe {
         primitive_internal!(vm, indexed_dict_cls, "rawIndexOfKey", SignatureKind::Method(1), indexed_dict_raw_index_of_key);
         primitive_internal!(vm, indexed_dict_cls, "rawClear", SignatureKind::Getter, indexed_dict_raw_clear);
 
-        let ordered_set_cls = vm.universe.classes.ordered_set_class;
+        let ordered_set_cls = vm.universe.object.classes.ordered_set_class;
         primitive_static!(vm, ordered_set_cls, "call", SignatureKind::Method(0), ordered_set_class_new);
         primitive_internal!(vm, ordered_set_cls, "rawSize", SignatureKind::Getter, ordered_set_raw_size);
         primitive_internal!(vm, ordered_set_cls, "rawAdd", SignatureKind::Method(1), ordered_set_raw_add);
@@ -782,7 +782,7 @@ impl Universe {
         primitive_internal!(vm, ordered_set_cls, "rawRemoveAt", SignatureKind::Method(1), ordered_set_raw_remove_at);
         primitive_internal!(vm, ordered_set_cls, "rawClear", SignatureKind::Getter, ordered_set_raw_clear);
 
-        let bag_cls = vm.universe.classes.bag_class;
+        let bag_cls = vm.universe.object.classes.bag_class;
         primitive_static!(vm, bag_cls, "call", SignatureKind::Method(0), bag_class_new);
         primitive_internal!(vm, bag_cls, "rawSize", SignatureKind::Getter, bag_raw_size);
         primitive_internal!(vm, bag_cls, "rawDistinctCount", SignatureKind::Getter, bag_raw_distinct_count);
@@ -791,7 +791,7 @@ impl Universe {
         primitive_internal!(vm, bag_cls, "rawRemoving", SignatureKind::Method(2), bag_raw_removing);
         primitive_internal!(vm, bag_cls, "rawKeys", SignatureKind::Getter, bag_raw_keys);
 
-        let bijection_cls = vm.universe.classes.bijection_class;
+        let bijection_cls = vm.universe.object.classes.bijection_class;
         primitive_static!(vm, bijection_cls, "call", SignatureKind::Method(0), bijection_class_new);
         primitive_internal!(vm, bijection_cls, "rawSize", SignatureKind::Getter, bijection_raw_size);
         primitive_internal!(vm, bijection_cls, "rawGet", SignatureKind::Method(1), bijection_raw_get);
@@ -803,7 +803,7 @@ impl Universe {
         // Kernel `Tuple`: raw immutable lane observations only — no mutation.
         // immutability is structural (TupleObject's Box<[Value]>). `.telos`'s
         // `at(_)`/`size`/`each(_)`/`==`/`!=`/`hash` wrap these in `core.telos`.
-        let tuple_cls = vm.universe.classes.tuple_class;
+        let tuple_cls = vm.universe.object.classes.tuple_class;
         primitive_static_internal!(vm, tuple_cls, "rawFromList", SignatureKind::Method(1), tuple_from_list_internal);
         primitive_internal!(vm, tuple_cls, "rawSize", SignatureKind::Getter, tuple_raw_size);
         primitive_internal!(vm, tuple_cls, "rawAt", SignatureKind::Method(1), tuple_raw_at);
@@ -813,7 +813,7 @@ impl Universe {
         primitive_internal!(vm, tuple_cls, "rawLabeled", SignatureKind::Getter, tuple_raw_labeled);
         primitive_internal!(vm, tuple_cls, "rawSlice", SignatureKind::Method(2), tuple_raw_slice);
 
-        let pack_cls = vm.universe.classes.pack_class;
+        let pack_cls = vm.universe.object.classes.pack_class;
         primitive_internal!(vm, pack_cls, "rawPositionalSize", SignatureKind::Getter, pack_raw_positional_size);
         primitive_internal!(vm, pack_cls, "rawLabeledSize", SignatureKind::Getter, pack_raw_labeled_size);
         primitive_internal!(vm, pack_cls, "rawPositionalAt", SignatureKind::Method(1), pack_raw_positional_at);
@@ -822,7 +822,7 @@ impl Universe {
         primitive_internal!(vm, pack_cls, "rawPositionalRestSlice", SignatureKind::Getter, pack_raw_positional_rest_slice);
         primitive_internal!(vm, pack_cls, "rawLabeledRestSlice", SignatureKind::Getter, pack_raw_labeled_rest_slice);
 
-        let record_cls = vm.universe.classes.record_class;
+        let record_cls = vm.universe.object.classes.record_class;
         primitive_internal!(vm, record_cls, "rawSize", SignatureKind::Getter, record_raw_size);
         primitive_internal!(vm, record_cls, "rawLabelAt", SignatureKind::Method(1), record_raw_label_at);
         primitive_internal!(vm, record_cls, "rawKeyAt", SignatureKind::Method(1), record_raw_key_at);
@@ -831,7 +831,7 @@ impl Universe {
 
         // Range syntax uses BuildRange directly. The floor only observes its
         // optional bounds and inclusion bit.
-        let range_cls = vm.universe.classes.range_class;
+        let range_cls = vm.universe.object.classes.range_class;
         primitive_internal!(vm, range_cls, "rawLower", SignatureKind::Getter, range_raw_lower);
         primitive_internal!(vm, range_cls, "rawUpper", SignatureKind::Getter, range_raw_upper);
         primitive_internal!(vm, range_cls, "rawUpperInclusive", SignatureKind::Getter, range_raw_upper_inclusive);
@@ -842,14 +842,14 @@ impl Universe {
         // the unified unwind's `Raise` payload (`throw expr === expr.raise()`,
         // ADR-0031 §1). Installed only on `Error`, so a non-`Error` receiver
         // has no `raise` (R-INV-6.3). +2 floor bindings, ADR-0023-cleared.
-        let error_cls = vm.universe.classes.error_class;
+        let error_cls = vm.universe.object.classes.error_class;
         primitive!(vm, error_cls, "message", SignatureKind::Getter, error_message);
         primitive!(vm, error_cls, "raise", SignatureKind::Method(0), error_raise);
 
         // `Fiber` (U-FIBER, ADR-0030): `call(_)` builds; `call`/`try` (arity
         // 0 or 1) resume; `yield`/`current`/`abort` are class-side (sent to
         // `Fiber` itself, not an instance).
-        let fiber_cls = vm.universe.classes.fiber_class;
+        let fiber_cls = vm.universe.object.classes.fiber_class;
         primitive_static!(vm, fiber_cls, "call", SignatureKind::Method(1), fiber_new);
         primitive!(vm, fiber_cls, "call", SignatureKind::Method(0), fiber_call);
         primitive!(vm, fiber_cls, "call", SignatureKind::Method(1), fiber_call);
@@ -874,7 +874,7 @@ impl Universe {
         primitive!(vm, fiber_cls, "error", SignatureKind::Getter, fiber_error);
 
         // U-RESOURCE primitives
-        let resource_cls = vm.universe.classes.resource_class;
+        let resource_cls = vm.universe.object.classes.resource_class;
         primitive_internal!(
             vm,
             resource_cls,
@@ -904,7 +904,7 @@ impl Universe {
             crate::primitive::resource::resource_ensure_open
         );
 
-        let system_cls = vm.universe.classes.system_class;
+        let system_cls = vm.universe.object.classes.system_class;
         primitive_static_internal!(
             vm,
             system_cls,
@@ -945,7 +945,7 @@ fn validate_native_surface(vm: &VM) {
             )
         })
         .collect::<BTreeSet<NativeKey>>();
-    let classes = vm.universe.classes;
+    let classes = vm.universe.object.classes;
     let rows = [
         classes.object_class,
         classes.behavior_class,

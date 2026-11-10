@@ -1296,7 +1296,7 @@ mod tests {
 
     #[test]
     fn same_local_binding_ordinal_keeps_distinct_module_lambda_sites_and_source_free_projection() {
-        let source: Arc<str> = Arc::from("import universe.numbers\nclass Packet {}\nlet first = |text| text\nlet second = |text| text\n");
+        let source: Arc<str> = Arc::from("import universe.scalar.numbers\nclass Packet {}\nlet first = |text| text\nlet second = |text| text\n");
         let parsed = parse(&source, 0);
         assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
         let module = ModuleId::universe_root();

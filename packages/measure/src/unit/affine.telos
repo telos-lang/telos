@@ -28,7 +28,7 @@ impl<P> AffineUnit<P>
     offset: Rational
   ) -> AffineUnit<P> {
     if scale.isZero {
-      throw UnitDefinitionError.new("affine unit scale cannot be zero")
+      throw UnitDefinitionError("affine unit scale cannot be zero")
     }
     AffineUnit(kind, symbol, scale, offset)
   }

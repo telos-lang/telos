@@ -42,8 +42,8 @@ fn assert_true(vm: &VM, module: ObjRef, names: &[&str]) {
 #[test]
 fn complex_int_arithmetic_preserves_exact_components_and_generic_identity() {
     let (mut vm, module) = run(r#"
-from universe.numbers import Complex
-let z = Complex.new(3, 4)
+from universe.scalar.numbers import Complex
+let z = Complex(3, 4)
 let direct = Complex(3, 4)
 let rectangular = z.real == 3 and z.imag == 4
 let constructed = direct === z
@@ -82,7 +82,7 @@ let separated = not (Complex(3, 4) === Complex(3.0, 4.0))
 #[test]
 fn complex_third_party_components_use_selected_operation_capabilities() {
     let (vm, module) = run(r#"
-from universe.numbers import Complex, Addable, Subtractable, Multipliable, Negatable
+from universe.scalar.numbers import Complex, Addable, Subtractable, Multipliable, Negatable
 data Scalar(_ value: Int)
 impl Scalar {
   +(_ other: Scalar) -> Scalar { Scalar(value + other.value) }
@@ -107,7 +107,7 @@ let added = sum.real.value == 6 and sum.imag.value == 8
 #[test]
 fn complex_float_equality_keeps_nan_and_signed_zero_semantics() {
     let (vm, module) = run(r#"
-from universe.numbers import Complex
+from universe.scalar.numbers import Complex
 let a = Complex(0.0, 1.0)
 let b = Complex(-0.0, 1.0)
 let numeric = a == b
@@ -131,7 +131,7 @@ fn complex_unsupported_operations_have_no_proven_capability_and_fail_at_runtime(
         fs::write(temp.path().join(".telos"), "expose .main\n").unwrap();
         fs::write(
             temp.path().join("main.telos"),
-            format!("from universe.numbers import Complex\nlet result = {expression}\n"),
+            format!("from universe.scalar.numbers import Complex\nlet result = {expression}\n"),
         )
         .unwrap();
         let program = ProgramCompiler::compile_entry_selection(EntrySelection::Package(temp.path().to_path_buf()))
@@ -193,7 +193,7 @@ fn assert_complex(vm: &VM, module: ObjRef, name: &str, expected: (f64, f64)) {
 #[test]
 fn complex_float_division_scales_large_subnormal_and_unbalanced_operands() {
     let (mut vm, module) = run(r#"
-from universe.numbers import Complex
+from universe.scalar.numbers import Complex
 let ordinary = Complex(3.0, 4.0) / Complex(1.0, -2.0)
 let huge = Complex(1.0e308, 1.0e308) / Complex(1.0e308, 1.0e308)
 let tiny = Complex(5.0e-324, 5.0e-324) / Complex(5.0e-324, 5.0e-324)
@@ -223,7 +223,7 @@ let exact = ordinary === Complex(-1.0, 2.0)
 #[test]
 fn complex_float_magnitude_phase_polar_and_explicit_conversion_preserve_signs() {
     let (mut vm, module) = run(r#"
-from universe.numbers import Complex
+from universe.scalar.numbers import Complex
 let z = Complex(3.0, 4.0)
 let magnitude = z.abs
 let angle = z.arg
@@ -255,7 +255,7 @@ let infinite = Complex(0.0 / 0.0, 1.0 / 0.0).isInfinite
 
 #[test]
 fn complex_elementary_families_match_independent_finite_references() {
-    let mut source = String::from("from universe.numbers import Complex\nimport universe.math.complex as math\nlet z = Complex(0.75, -1.25)\n");
+    let mut source = String::from("from universe.scalar.numbers import Complex\nimport universe.math.complex as math\nlet z = Complex(0.75, -1.25)\n");
     for (name, _, _) in reference::ELEMENTARY {
         source.push_str(&format!("let result_{name} = math.{name}(z)\n"));
     }
@@ -271,7 +271,7 @@ fn complex_elementary_families_match_independent_finite_references() {
 #[test]
 fn complex_elementary_scaled_and_branch_edge_discriminators() {
     let (vm, module) = run(r#"
-from universe.numbers import Complex
+from universe.scalar.numbers import Complex
 import universe.math.complex as math
 let root_upper = math.sqrt(Complex(-1.0, 0.0))
 let root_lower = math.sqrt(Complex(-1.0, -0.0))
@@ -315,7 +315,7 @@ let tanh_infinite = math.tanh(Complex(1.0 / 0.0, 0.75))
 
 #[test]
 fn complex_scaled_elementary_functions_match_high_precision_references() {
-    let mut source = String::from("from universe.numbers import Complex\nimport universe.math.complex as math\n");
+    let mut source = String::from("from universe.scalar.numbers import Complex\nimport universe.math.complex as math\n");
     for (index, &(name, x, y, _, _)) in reference::SCALED.iter().enumerate() {
         source.push_str(&format!("let result{index} = math.{name}(Complex({}, {}))\n", float_source(x), float_source(y)));
     }
@@ -327,7 +327,7 @@ fn complex_scaled_elementary_functions_match_high_precision_references() {
 
 #[test]
 fn complex_elementary_finite_matrix_matches_independent_cut_and_small_references() {
-    let mut source = String::from("from universe.numbers import Complex\nimport universe.math.complex as math\n");
+    let mut source = String::from("from universe.scalar.numbers import Complex\nimport universe.math.complex as math\n");
     for (index, &(name, x, y, _, _)) in reference::FINITE_MATRIX.iter().enumerate() {
         source.push_str(&format!("let result{index} = math.{name}(Complex({}, {}))\n", float_source(x), float_source(y)));
     }
@@ -399,7 +399,7 @@ fn complex_nonfinite_and_signed_cut_cases_follow_the_backend_contract() {
         ("atan", -0.0, 1.0, -0.0, inf),
         ("log1p", -1.0, -0.0, -inf, -0.0),
     ];
-    let mut source = String::from("from universe.numbers import Complex\nimport universe.math.complex as math\n");
+    let mut source = String::from("from universe.scalar.numbers import Complex\nimport universe.math.complex as math\n");
     for (index, &(name, x, y, _, _)) in cases.iter().enumerate() {
         source.push_str(&format!("let result{index} = math.{name}(Complex({}, {}))\n", float_source(x), float_source(y)));
     }
@@ -427,7 +427,7 @@ fn complex_nonfinite_and_signed_cut_cases_follow_the_backend_contract() {
 #[test]
 fn complex_integer_and_principal_powers_preserve_exactness_and_zero_endpoints() {
     let (mut vm, module) = run(r#"
-from universe.numbers import Complex
+from universe.scalar.numbers import Complex
 import universe.math.complex as math
 let exact = (Complex(1, 1) ** 10) === Complex(0, 32)
 let zero_exponent = (Complex(0, 0) ** 0) === Complex(1, 0)

@@ -5,12 +5,12 @@
 // value `Fiber.yield(_)` returns inside the fiber. `System.print(_)` returns
 // `Unit` after emitting its argument.
 
-let echo = Fiber.new || {
+let echo = Fiber(|| {
   let a = Fiber.yield("ready")
   System.print(a)
   let b = Fiber.yield("ready again")
   System.print(b)
-}
+})
 System.print(echo.call())
 System.print(echo.call(10))
 System.print(echo.call(20))

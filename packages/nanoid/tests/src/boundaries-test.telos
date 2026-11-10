@@ -4,7 +4,7 @@ from nanoid.generator import NanoIdGenerator
 from .support.test import Test
 from testkit import Suite
 
-let suite = Suite.new("nanoid")
+let suite = Suite("nanoid")
 suite.case("boundaries") || {
   // Boundary: Length 0
   let emptyId = NanoId.generate(0)
@@ -26,9 +26,9 @@ suite.case("boundaries") || {
   // Boundary: Maximum alphabet size (94 printable ASCII characters)
   // 0x21 ('!') to 0x7E ('~') is 94 characters
   let fullAscii = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
-  let fullAlpha = Alphabet.new(fullAscii)
+  let fullAlpha = Alphabet(fullAscii)
   Test.expectEqual(fullAlpha.size, 94, "max alphabet size is 94")
-  let fullGen = NanoIdGenerator.new(fullAlpha, 15)
+  let fullGen = NanoIdGenerator(fullAlpha, 15)
   let fullId = fullGen.generate()
   Test.expectEqual(fullId.byteCount, 15, "max alphabet id length")
 }

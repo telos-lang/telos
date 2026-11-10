@@ -8,7 +8,7 @@ from hypothesis.property.specification import PropertySpec
 from hypothesis.strategies.primitives import IntStrategy
 import hypothesis_tests.support.test as Testing
 
-let mut script = List.new()
+let mut script = List()
 script.append(Choice::Integer(37, 0, 100, 0))
 
 let specification = PropertySpec<Int, IntStrategy>(
@@ -17,7 +17,7 @@ let specification = PropertySpec<Int, IntStrategy>(
   identity: #integerBelow10
 )
 let settings = Settings(maxExamples: 1, maxShrinkSteps: 100)
-let factory = Providers.ScriptedChoiceProviderFactory.new(script: script)
+let factory = Providers.ScriptedChoiceProviderFactory(script: script)
 let result = Property.check(
   specification: specification,
   settings: settings,
@@ -35,7 +35,7 @@ match result {
     match example.at(index: 0) {
       Choice::Integer(choice, _, _, _) =>
         Testing.Test.expect(choice == 10, "replayed tape must contain the minimized choice")
-      _ => { throw Error.new("expected an integer choice in the minimized example") }
+      _ => { throw Error("expected an integer choice in the minimized example") }
     }
     Testing.Test.expect(statistics.generatedExamples == 1, "search must count the initial example")
     Testing.Test.expect(statistics.shrinkEvaluations > 0, "search must evaluate shrink candidates")
@@ -47,15 +47,15 @@ match result {
   }
 
   PropertyResult::Passed(_) =>
-    { throw Error.new("threshold property unexpectedly passed") }
+    { throw Error("threshold property unexpectedly passed") }
   PropertyResult::Flaky(_, _, _) =>
-    { throw Error.new("deterministic threshold property became flaky") }
+    { throw Error("deterministic threshold property became flaky") }
   PropertyResult::GaveUp(_, _) =>
-    { throw Error.new("search gave up before finding the scripted failure") }
+    { throw Error("search gave up before finding the scripted failure") }
   PropertyResult::Errored(reason, _) =>
-    { throw Error.new("search errored: " + reason) }
+    { throw Error("search errored: " + reason) }
 
-  _ => { throw Error.new("search returned an unrecognized result") }
+  _ => { throw Error("search returned an unrecognized result") }
 }
 
 Testing.Test.pass("engine.deterministic_property_search")

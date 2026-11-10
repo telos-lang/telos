@@ -64,8 +64,8 @@ async fn editing_an_imported_provider_invalidates_consumer_completion() {
 async fn open_change_close_reopen_preserves_latest_compiler_world() {
     let workspace = TestWorkspace::from_fixture_dir("workspace");
     let uri = workspace.file_uri("lifecycle.telos");
-    let before = MarkedSource::parse("class Item {\n  init Self() { }\n  oldOnly() -> Unit { }\n}\nlet item = Item.new()\nitem./*@completion*/\n");
-    let after = MarkedSource::parse("class Item {\n  init Self() { }\n  newOnly() -> Unit { }\n}\nlet item = Item.new()\nitem./*@completion*/\n");
+    let before = MarkedSource::parse("class Item {\n  init Self() { }\n  oldOnly() -> Unit { }\n}\nlet item = Item()\nitem./*@completion*/\n");
+    let after = MarkedSource::parse("class Item {\n  init Self() { }\n  newOnly() -> Unit { }\n}\nlet item = Item()\nitem./*@completion*/\n");
     workspace.write("lifecycle.telos", &before.text);
 
     let mut lsp = TestLsp::start().await;
@@ -110,7 +110,7 @@ async fn watched_file_rename_and_delete_follow_compiler_module_identity() {
     let renamed_uri = workspace.file_uri("renamed-provider.telos");
     let consumer_uri = workspace.file_uri("consumer.telos");
     let provider = "class Product { oldMethod() -> Unit {} }\n";
-    let consumer_before = MarkedSource::parse("import .provider as Provider\n\nProvider.Product.new()./*@product*/oldMethod()\n");
+    let consumer_before = MarkedSource::parse("import .provider as Provider\n\nProvider.Product()./*@product*/oldMethod()\n");
     workspace.write("provider.telos", provider);
 
     let mut lsp = TestLsp::start().await;
@@ -125,7 +125,7 @@ async fn watched_file_rename_and_delete_follow_compiler_module_identity() {
     let renamed_path = Url::parse(&renamed_uri).expect("renamed URI").to_file_path().expect("renamed path");
     fs::rename(&provider_path, &renamed_path).expect("rename provider source");
 
-    let consumer_after = MarkedSource::parse("import .renamed_provider as Provider\n\nProvider.Product.new()./*@product*/oldMethod()\n");
+    let consumer_after = MarkedSource::parse("import .renamed_provider as Provider\n\nProvider.Product()./*@product*/oldMethod()\n");
     let before_change = lsp.counter_snapshot();
     lsp.change(&consumer_uri, &consumer_after.text).await;
     lsp.wait_for_semantic_publication_after(before_change).await;

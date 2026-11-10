@@ -5,7 +5,7 @@ from .source.text_source import TextSource
 from .text import Text
 
 // Smoke entry 1: parse digits over a text source.
-let outcome: RunResult<List<Int>> = Parse.runAll(Text.asciiDigit.many1, TextSource.new("1234"))
+let outcome: RunResult<List<Int>> = Parse.runAll(Text.asciiDigit.many1, TextSource("1234"))
 
 match outcome {
   RunResult::Ok(value) => {
@@ -25,10 +25,10 @@ let odds = ListSource<Int>.satisfy("odd number") |value| {
   }
 }
 
-let numbers = List<Int>.new()
+let numbers = List<Int>()
 numbers.append(21)
 
-match Parse.runAll(odds, ListSource<Int>.new(numbers)) {
+match Parse.runAll(odds, ListSource<Int>(numbers)) {
   RunResult::Ok(value) => {
     System.print(value)
   }

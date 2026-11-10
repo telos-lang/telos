@@ -31,7 +31,7 @@ let family = KnowledgeBase.of(
 
 let who = Variable<Symbol>.named(#Who)
 let question = Query.of(grandparent(#alice, who))
-let answers = LogicEngine.new(family).solve(question).unwrap
+let answers = LogicEngine(family).solve(question).unwrap
 System.print(answers.at(0).value(of: who))
 ```
 
@@ -138,7 +138,7 @@ data whose meaning must stay fixed during search.
 `Solution.value(of: variable)` deeply reifies a binding. Unbound answers retain
 scoped variable identity. Each solution keeps its own binding snapshot.
 
-Use `SearchLimits.new(maxSteps: ..., maxDepth: ..., maxSolutions: ...)` with
+Use `SearchLimits(maxSteps: ..., maxDepth: ..., maxSolutions: ...)` with
 the `limits:` overloads. Zero disables a budget. A solution limit ends normally;
 step or depth exhaustion returns `LogicResourceError`. Arithmetic failures use
 structured instantiation, type, domain, and arithmetic errors. Integer floor

@@ -602,7 +602,7 @@ pub(crate) fn mutable_key_error(vm: &mut VM, class_name: &str) -> RuntimeError {
         "{class_name} key must be immutable: mutable collections and Slice views are not admitted as keys \
          (collection-protocol.md law 4)"
     );
-    let error_class = vm.universe.classes.error_class;
+    let error_class = vm.universe.object.classes.error_class;
     let field_count = vm.heap.class(error_class).field_count;
     let mut inst = crate::heap::InstanceObject::new(error_class, field_count);
     inst.slots[0] = vm.alloc_string_value(rendered.clone());

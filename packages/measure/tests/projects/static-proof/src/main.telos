@@ -22,12 +22,12 @@ const thermalDeltaC: Rational = thermal.in(deltaC)
 // Static assertions: a wrong compile-time value is a compile error.
 class Verifier {
   const Self.verify() -> Bool {
-    if not distanceKm.isEqualTo(Rational.whole(180)) { throw Error.new("distance") }
-    if not weightN.isEqualTo(Rational.whole(15000)) { throw Error.new("weight") }
-    if not loadN.isEqualTo(Rational.whole(6000)) { throw Error.new("load") }
-    if not speedKmph.isEqualTo(Rational.whole(15)) { throw Error.new("speed") }
-    if not workJ.isEqualTo(Rational.whole(30)) { throw Error.new("work") }
-    if not thermalDeltaC.isEqualTo(Rational.whole(10)) { throw Error.new("thermal") }
+    if not distanceKm.isEqualTo(Rational.whole(180)) { throw Error("distance") }
+    if not weightN.isEqualTo(Rational.whole(15000)) { throw Error("weight") }
+    if not loadN.isEqualTo(Rational.whole(6000)) { throw Error("load") }
+    if not speedKmph.isEqualTo(Rational.whole(15)) { throw Error("speed") }
+    if not workJ.isEqualTo(Rational.whole(30)) { throw Error("work") }
+    if not thermalDeltaC.isEqualTo(Rational.whole(10)) { throw Error("thermal") }
     true
   }
 }

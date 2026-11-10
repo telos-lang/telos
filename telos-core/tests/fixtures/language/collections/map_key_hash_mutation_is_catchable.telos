@@ -7,7 +7,7 @@
 // failure. The map is left exactly as it was before the aborted `at(_,put:)`
 // call: the offending key's removal never went through.
 
-let mut m = Map.new()
+let mut m = Map()
 
 class BadKey {
   mut _triggered
@@ -24,8 +24,8 @@ class BadKey {
   }
 }
 
-let a = BadKey.new()
-let b = BadKey.new()
+let a = BadKey()
+let b = BadKey()
 m.at(a, put: 1)
 let caught = || { m.at(b, put: 2) }.on(Error) |e| { e.message }
 System.print(caught)

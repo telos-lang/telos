@@ -33,7 +33,7 @@ export Measurable\nexport Length\nexport Area\nexport Scaler\n";
 const EVIDENCE_CALLER: &str = "from evidenceprov.measure import Measurable, Length, Area\n\
 class Caller {\n  \n  init Self() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
 System.print(Length(3).scaled(4).value)\n\
-System.print(Caller.new().scale(Length(3), 4).value)\n";
+System.print(Caller().scale(Length(3), 4).value)\n";
 
 /// First-hop re-export of the provider's evidence surface, for depth-3 forwarding.
 const EVIDENCE_RELAY: &str = "export Measurable from evidenceprov.measure\nexport Length from evidenceprov.measure\nexport Area from evidenceprov.measure\n";
@@ -42,7 +42,7 @@ const EVIDENCE_RELAY: &str = "export Measurable from evidenceprov.measure\nexpor
 const DEPTH_CALLER: &str = "from evidencerelay.surface import Measurable, Length, Area\n\
 class Caller {\n  \n  init Self() { self }\n  scale<M>(_ value: M, _ factor: Int) -> Area\n    where M |= Measurable, <M as Measurable>::Output == Area\n  { value.scaled(factor) }\n}\n\
 System.print(Length(3).scaled(4).value)\n\
-System.print(Caller.new().scale(Length(3), 4).value)\n";
+System.print(Caller().scale(Length(3), 4).value)\n";
 
 /// Canonical declaration `path` inside `module`.
 fn declaration(module: &StableModuleRef, path: &[&str]) -> StableDeclarationRef {

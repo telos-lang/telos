@@ -27,7 +27,7 @@ fn integer_exactness_is_independent_of_heap_representation_without_float_coercio
 #[test]
 fn number_classes_and_abstract_instantiation() {
     let mut vm = VM::new();
-    let c = vm.universe.classes;
+    let c = vm.universe.object.classes;
 
     // Check class hierarchy & is_abstract flag
     assert!(vm.heap.class(c.number_class).is_abstract, "Number class must be marked abstract");

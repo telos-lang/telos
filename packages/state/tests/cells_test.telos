@@ -2,7 +2,7 @@ from state import Cell, OnceCell, LateInit, ResetCell, TakeCell, DirtyCell
 from .support import Test
 from testkit import Suite
 
-let suite = Suite.new("state-cells")
+let suite = Suite("state-cells")
 
 suite.case("cell aliases and reentrant replacement") || {
   let cell = Cell<Int>(1)

@@ -18,7 +18,7 @@
 let mut i = 0
 let mut acc = 0
 while (i < 20000) {
-  let mut f = Fiber.new || { Fiber.yield(0) }
+  let mut f = Fiber(|| { Fiber.yield(0) })
   acc = f.call()
   i = i + 1
 }

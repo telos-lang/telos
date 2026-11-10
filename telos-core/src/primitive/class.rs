@@ -188,7 +188,7 @@ pub fn class_new_(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Va
     }
     let target_class = vm.heap.class(class_id);
     if target_class.is_abstract {
-        let error_cls = vm.universe.classes.error_class;
+        let error_cls = vm.universe.object.classes.error_class;
         let field_count = vm.heap.class(error_cls).field_count;
         let mut inst = InstanceObject::new(error_cls, field_count);
         let msg = format!("cannot instantiate abstract class {}", target_class.name);

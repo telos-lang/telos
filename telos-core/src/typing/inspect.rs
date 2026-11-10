@@ -149,7 +149,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
 fn class_constructor_arity(universe: &Universe, class: ClassId) -> usize {
     telos_native_meta::universe::UNIVERSE_TYPE_FORMS
         .iter()
-        .find(|spec| universe.classes.resolve(spec.owner) == class)
+        .find(|spec| universe.object.classes.resolve(spec.owner) == class)
         .map_or(0, |spec| spec.parameters.len())
 }
 

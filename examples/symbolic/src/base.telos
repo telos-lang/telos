@@ -23,7 +23,7 @@ class Expr {
     } else if (value is Bool) {
       Var.bool(value)
     } else {
-      throw TypeError.new("Cannot coerce value of type \(value.type) to Expr")
+      throw TypeError("Cannot coerce value of type \(value.type) to Expr")
     }
   }
 }
@@ -84,11 +84,11 @@ class UnaryOp {
   }
 
   Self.negated(operand: Expr) -> UnaryOp {
-    UnaryOp.new(operand, of: "-")
+    UnaryOp(operand, of: "-")
   }
 
   Self.logicalNot(operand: Expr) -> UnaryOp {
-    UnaryOp.new(operand, of: "not")
+    UnaryOp(operand, of: "not")
   }
 
   toString -> String {
@@ -104,7 +104,7 @@ class BinOp {
 
   init Self(_ left, _ right, of op) {
     if (left.type != right.type) {
-      throw TypeError.new("Operands must be of the same type for binary operation")
+      throw TypeError("Operands must be of the same type for binary operation")
     }
     _op = op
     _left = left
@@ -114,58 +114,58 @@ class BinOp {
 
   Self.+(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
-      throw TypeError.new("Both operands must be of type Number for addition")
+      throw TypeError("Both operands must be of type Number for addition")
     }
-    BinOp.new(left, right, of: "+")
+    BinOp(left, right, of: "+")
   }
 
   Self.-(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
-      throw TypeError.new("Both operands must be of type Number for subtraction")
+      throw TypeError("Both operands must be of type Number for subtraction")
     }
-    BinOp.new(left, right, of: "-")
+    BinOp(left, right, of: "-")
   }
 
   Self.*(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
-      throw TypeError.new("Both operands must be of type Number for multiplication")
+      throw TypeError("Both operands must be of type Number for multiplication")
     }
-    BinOp.new(left, right, of: "*")
+    BinOp(left, right, of: "*")
   }
 
   Self./(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
-      throw TypeError.new("Both operands must be of type Number for division")
+      throw TypeError("Both operands must be of type Number for division")
     }
-    BinOp.new(left, right, of: "/")
+    BinOp(left, right, of: "/")
   }
 
   Self.%(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Number and right.type != Number) {
-      throw TypeError.new("Both operands must be of type Number for modulo")
+      throw TypeError("Both operands must be of type Number for modulo")
     }
-    BinOp.new(left, right, of: "%")
+    BinOp(left, right, of: "%")
   }
 
   Self.and(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Bool and right.type != Bool) {
-      throw TypeError.new("Both operands must be of type Bool for logical AND")
+      throw TypeError("Both operands must be of type Bool for logical AND")
     }
-    BinOp.new(left, right, of: "and")
+    BinOp(left, right, of: "and")
   }
 
   Self.or(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != Bool and right.type != Bool) {
-      throw TypeError.new("Both operands must be of type Bool for logical OR")
+      throw TypeError("Both operands must be of type Bool for logical OR")
     }
-    BinOp.new(left, right, of: "or")
+    BinOp(left, right, of: "or")
   }
 
   Self.==(_ left: Expr, _ right: Expr) -> BinOp {
     if (left.type != right.type) {
-      throw TypeError.new("Operands must be of the same type for equality comparison")
+      throw TypeError("Operands must be of the same type for equality comparison")
     }
-    BinOp.new(left, right, of: "==")
+    BinOp(left, right, of: "==")
   }
 
   +(_ other: Expr) -> BinOp = BinOp.+(self, other)

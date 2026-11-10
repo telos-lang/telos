@@ -11,7 +11,7 @@ System.print(sum)
 let eachValues: List<Int> = [10, 20]
 Bytes.fromList(eachValues).each |x| { System.print(x) }
 let mut empty_visits = 0
-Bytes.new(0).each |x| { empty_visits = empty_visits + 1 }
+Bytes(0).each |x| { empty_visits = empty_visits + 1 }
 System.print(empty_visits)
 let roundTripValues: List<Int> = [4, 5]
 let l = Bytes.fromList(roundTripValues).toList

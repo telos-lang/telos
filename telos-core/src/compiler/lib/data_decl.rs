@@ -40,9 +40,9 @@ impl<'vm> Compiler<'vm> {
 
         let name_sym = self.vm.interner.intern(&data_def.name);
         let class = match facade.owner {
-            telos_semantic::declarations::IntrinsicRuntimeOwner::Tuple => self.vm.universe.classes.tuple_class,
-            telos_semantic::declarations::IntrinsicRuntimeOwner::Record => self.vm.universe.classes.record_class,
-            telos_semantic::declarations::IntrinsicRuntimeOwner::Pack => self.vm.universe.classes.pack_class,
+            telos_semantic::declarations::IntrinsicRuntimeOwner::Tuple => self.vm.universe.object.classes.tuple_class,
+            telos_semantic::declarations::IntrinsicRuntimeOwner::Record => self.vm.universe.object.classes.record_class,
+            telos_semantic::declarations::IntrinsicRuntimeOwner::Pack => self.vm.universe.object.classes.pack_class,
         };
 
         self.known_globals.insert(name_sym);

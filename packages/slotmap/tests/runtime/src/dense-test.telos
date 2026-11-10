@@ -4,7 +4,7 @@ from testkit import Suite
 
 data Concepts()
 
-let suite = Suite.new("dense-slotmap")
+let suite = Suite("dense-slotmap")
 suite.case("basic") || {
   let map = DenseSlotMap<Concepts, String>()
 

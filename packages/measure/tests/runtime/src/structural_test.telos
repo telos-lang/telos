@@ -5,7 +5,7 @@ from measure.standard.si.mechanics import N
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("structural")
+let suite = Suite("structural")
 let forceExpr = kg * m / (s ** 2)
 
 suite.case("structural observation") || {

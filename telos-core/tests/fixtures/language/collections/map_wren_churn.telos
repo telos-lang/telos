@@ -7,7 +7,7 @@
 // Wren drove the 0...100 span with a `for`/range; Telos has no `for`-over-
 // numeric-range sugar, so this uses an equivalent `while` counter.
 
-let m = Map.new()
+let m = Map()
 let mut i = 0
 while (i < 100) {
   m.at(i, put: i)

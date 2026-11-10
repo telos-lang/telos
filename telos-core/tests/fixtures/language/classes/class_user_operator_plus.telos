@@ -12,11 +12,11 @@ class Vec {
   x -> Int = _x
   y -> Int = _y
   +(_ other: Vec) -> Vec {
-    return Vec.new(_x + other.x, _y + other.y)
+    return Vec(_x + other.x, _y + other.y)
   }
 }
-let a = Vec.new(1, 2)
-let b = Vec.new(3, 4)
+let a = Vec(1, 2)
+let b = Vec(3, 4)
 let c = a + b
 System.print(c.x)
 System.print(c.y)

@@ -1111,7 +1111,7 @@ fn parse_reserved_word_as_external_label_in_definition_and_call() {
     let res = parse_source("class Map {\n  insert(_ value: Int, for key: String) -> Unit {}\n}\n", 0);
     assert!(res.is_ok(), "failed to parse reserved external label `for key`: {:?}", res.err());
 
-    let res = parse_source("Map.new().insert(1, for: 2)", 0);
+    let res = parse_source("Map().insert(1, for: 2)", 0);
     assert!(res.is_ok(), "failed to parse reserved call label `for:`: {:?}", res.err());
 }
 
@@ -1123,7 +1123,7 @@ fn parse_from_keyword_as_method_selector() {
 
 #[test]
 fn parse_in_keyword_as_method_selector() {
-    let src = "class Q {\n  in(_ unit: Int) -> Int { unit }\n  observe<U>(_ unit: U) -> U { unit }\n}\nQ.new().in(3)\n";
+    let src = "class Q {\n  in(_ unit: Int) -> Int { unit }\n  observe<U>(_ unit: U) -> U { unit }\n}\nQ().in(3)\n";
     let program = parse_source(src, 0).expect("`in` must parse as a declared method name and after `.`");
     let Statement::Expr {
         expr: Expr::MethodCall(call), ..

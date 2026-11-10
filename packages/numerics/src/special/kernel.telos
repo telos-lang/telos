@@ -6,20 +6,20 @@ from universe.math import NumericalRangeError, NumericalEvaluationError
 class SpecialKernel {
   Self.positive(_ x: Float) -> Unit {
     if not x.isFinite or x <= 0.0 {
-      ArgumentError.new("special function requires a positive finite parameter").raise()
+      ArgumentError("special function requires a positive finite parameter").raise()
     }
   }
 
   Self.shape(_ x: Float) -> Unit {
     SpecialKernel.positive(x)
     if x > 1000000.0 {
-      NumericalRangeError.new("special-function shape exceeds 1000000").raise()
+      NumericalRangeError("special-function shape exceeds 1000000").raise()
     }
   }
 
   Self.unit(_ x: Float) -> Unit {
     if not x.isFinite or x < 0.0 or x > 1.0 {
-      ArgumentError.new("special function requires a probability in [0, 1]").raise()
+      ArgumentError("special function requires a probability in [0, 1]").raise()
     }
   }
 
@@ -56,7 +56,7 @@ class SpecialKernel {
       x = x + 1.0
     }
     let result = (x - 0.5) * math.ln(x) - x + 0.9189385332046727 + SpecialKernel.correction(x) + shift
-    if not result.isFinite { NumericalRangeError.new("logGamma result is outside Float range").raise() }
+    if not result.isFinite { NumericalRangeError("logGamma result is outside Float range").raise() }
     return result
   }
 
@@ -81,8 +81,8 @@ class SpecialKernel {
   }
 
   Self.count(_ n: Int) -> Unit {
-    if n < 0 { ArgumentError.new("log combinatorics requires non-negative n").raise() }
-    if n > 9007199254740991 { NumericalRangeError.new("log combinatorics count exceeds exact binary64 count range").raise() }
+    if n < 0 { ArgumentError("log combinatorics requires non-negative n").raise() }
+    if n > 9007199254740991 { NumericalRangeError("log combinatorics count exceeds exact binary64 count range").raise() }
   }
 
   Self.logFactorial(_ n: Int) -> Float {
@@ -92,12 +92,12 @@ class SpecialKernel {
       let mut result = 0.0
       let mut i = 2
       while i <= n {
-        result = result + math.ln(Float.new(i))
+        result = result + math.ln(Float(i))
         i = i + 1
       }
       return result
     }
-    let x = Float.new(n)
+    let x = Float(n)
     return x * (math.ln(x) - 1.0) + 0.5 * math.ln(x) + 0.9189385332046727 + SpecialKernel.correction(x)
   }
 
@@ -111,7 +111,7 @@ class SpecialKernel {
       let mut correction = 0.0
       let mut i = 1
       while i <= count {
-        let term = math.ln(Float.new(n - count + i)) - math.ln(Float.new(i))
+        let term = math.ln(Float(n - count + i)) - math.ln(Float(i))
         let next = sum + term
         if sum >= term {
           correction = correction + ((sum - next) + term)
@@ -123,9 +123,9 @@ class SpecialKernel {
       }
       return sum + correction
     }
-    let x = Float.new(count)
-    let y = Float.new(n - count)
-    let total = Float.new(n)
+    let x = Float(count)
+    let y = Float(n - count)
+    let total = Float(n)
     // Entropy form with Stirling remainders: no subtraction of huge lgammas.
     return x * (math.ln(total) - math.ln(x)) + y * math.ln1p(x / y) + 0.5 * (math.ln(total) - math.ln(x) - math.ln(y)) - 0.9189385332046727 + SpecialKernel.correction(total) - SpecialKernel.correction(x) - SpecialKernel.correction(y)
   }
@@ -138,7 +138,7 @@ class SpecialKernel {
 
   Self.boundedLog(_ value: Float) -> Float {
     if value.isNaN or value > 0.00000001 {
-      NumericalEvaluationError.new("special-function tail evaluation lost its probability range").raise()
+      NumericalEvaluationError("special-function tail evaluation lost its probability range").raise()
     }
     if value > 0.0 { return 0.0 }
     return value
@@ -154,7 +154,7 @@ class SpecialKernel {
       let mut k = 2
       let mut sum = 0.0
       while k < 100 {
-        let term = power / Float.new(k)
+        let term = power / Float(k)
         sum = sum + term
         if term.abs <= sum.abs * 0.0000000000000002 { break }
         power = power * -t
@@ -182,7 +182,7 @@ class SpecialKernel {
       }
       i = i + 1
     }
-    NumericalEvaluationError.new("incomplete gamma series did not converge").raise()
+    NumericalEvaluationError("incomplete gamma series did not converge").raise()
     return 0.0
   }
 
@@ -200,7 +200,7 @@ class SpecialKernel {
     let mut h = d
     let mut i = 1
     while i <= 100000 {
-      let fi = Float.new(i)
+      let fi = Float(i)
       let coefficient = fi * (a - fi)
       b = b + 2.0
       d = 1.0 / SpecialKernel.nonzero(coefficient * d + b)
@@ -212,7 +212,7 @@ class SpecialKernel {
       }
       i = i + 1
     }
-    NumericalEvaluationError.new("incomplete gamma fraction did not converge").raise()
+    NumericalEvaluationError("incomplete gamma fraction did not converge").raise()
     return 0.0
   }
 
@@ -231,7 +231,7 @@ class SpecialKernel {
     let mut sum = term / (a + 1.0)
     let mut n = 2
     while n < 1000 {
-      let floatN = Float.new(n)
+      let floatN = Float(n)
       term = term * (-x / floatN)
       let next = term / (a + floatN)
       sum = sum + next
@@ -240,13 +240,13 @@ class SpecialKernel {
       }
       n = n + 1
     }
-    NumericalEvaluationError.new("small-shape gamma upper series did not converge").raise()
+    NumericalEvaluationError("small-shape gamma upper series did not converge").raise()
     return 0.0
   }
 
   Self.logRegularizedGammaP(_ a: Float, _ x: Float) -> Float {
     SpecialKernel.shape(a)
-    if x.isNaN or x < 0.0 { ArgumentError.new("incomplete gamma requires x >= 0").raise() }
+    if x.isNaN or x < 0.0 { ArgumentError("incomplete gamma requires x >= 0").raise() }
     if x == 0.0 { return -1.0 / 0.0 }
     if x.isInfinite { return 0.0 }
     if a <= 1.0 and x <= 1.0 {
@@ -261,7 +261,7 @@ class SpecialKernel {
 
   Self.logRegularizedGammaQ(_ a: Float, _ x: Float) -> Float {
     SpecialKernel.shape(a)
-    if x.isNaN or x < 0.0 { ArgumentError.new("incomplete gamma requires x >= 0").raise() }
+    if x.isNaN or x < 0.0 { ArgumentError("incomplete gamma requires x >= 0").raise() }
     if x == 0.0 { return 0.0 }
     if x.isInfinite { return -1.0 / 0.0 }
     if a <= 1.0 and x <= 1.0 {
@@ -287,7 +287,7 @@ class SpecialKernel {
     let mut h = d
     let mut m = 1
     while m <= 100000 {
-      let fm = Float.new(m)
+      let fm = Float(m)
       let twice = 2.0 * fm
       let first = fm * (b - fm) * x / ((am + twice) * (a + twice))
       d = 1.0 / SpecialKernel.nonzero(1.0 + first * d)
@@ -301,7 +301,7 @@ class SpecialKernel {
       if (delta - 1.0).abs <= 0.0000000000000004 { return h }
       m = m + 1
     }
-    NumericalEvaluationError.new("incomplete beta fraction did not converge").raise()
+    NumericalEvaluationError("incomplete beta fraction did not converge").raise()
     return 0.0
   }
 
@@ -335,7 +335,7 @@ class SpecialKernel {
   Self.regularizedBetaComplement(_ a: Float, _ b: Float, _ x: Float) -> Float = math.exp(SpecialKernel.logRegularizedBetaComplement(a, b, x))
 
   Self.erf(_ x: Float) -> Float {
-    if x.isNaN { ArgumentError.new("erf requires a non-NaN value").raise() }
+    if x.isNaN { ArgumentError("erf requires a non-NaN value").raise() }
     if x == 0.0 { return x }
     if x == 1.0 / 0.0 { return 1.0 }
     if x == -1.0 / 0.0 { return -1.0 }
@@ -346,7 +346,7 @@ class SpecialKernel {
       let mut sum = 1.0
       let mut n = 1
       while n < 100 {
-        let floatN = Float.new(n)
+        let floatN = Float(n)
         term = term * (-square / floatN)
         let next = term / (2.0 * floatN + 1.0)
         sum = sum + next
@@ -360,7 +360,7 @@ class SpecialKernel {
   }
 
   Self.logErfc(_ x: Float) -> Float {
-    if x.isNaN { ArgumentError.new("logErfc requires a non-NaN value").raise() }
+    if x.isNaN { ArgumentError("logErfc requires a non-NaN value").raise() }
     if x == 0.0 { return 0.0 }
     if x == 1.0 / 0.0 { return -1.0 / 0.0 }
     if x == -1.0 / 0.0 { return 0.6931471805599453 }
@@ -370,7 +370,7 @@ class SpecialKernel {
     let square = x * x
     if square.isInfinite {
       if x < 0.0 { return 0.6931471805599453 }
-      NumericalRangeError.new("logErfc result is outside Float range").raise()
+      NumericalRangeError("logErfc result is outside Float range").raise()
     }
     let tail = SpecialKernel.logRegularizedGammaQ(0.5, square)
     if x > 0.0 { return tail }
@@ -413,7 +413,7 @@ class SpecialKernel {
       }
       i = i + 1
     }
-    NumericalEvaluationError.new("incomplete beta inverse did not converge").raise()
+    NumericalEvaluationError("incomplete beta inverse did not converge").raise()
     return 0.0
   }
 
@@ -434,7 +434,7 @@ class SpecialKernel {
     while SpecialKernel.logRegularizedGammaP(a, high) < math.ln(p) {
       high = high * 2.0
       i = i + 1
-      if i > 1024 or not high.isFinite { NumericalRangeError.new("gamma inverse could not bracket a finite result").raise() }
+      if i > 1024 or not high.isFinite { NumericalRangeError("gamma inverse could not bracket a finite result").raise() }
     }
     i = 0
     while i < 1100 {
@@ -448,7 +448,7 @@ class SpecialKernel {
       }
       i = i + 1
     }
-    NumericalEvaluationError.new("incomplete gamma inverse did not converge").raise()
+    NumericalEvaluationError("incomplete gamma inverse did not converge").raise()
     return 0.0
   }
 
@@ -471,7 +471,7 @@ class SpecialKernel {
       if logTail > target { low = middle } else { high = middle }
       i = i + 1
     }
-    NumericalEvaluationError.new("normal inverse did not converge").raise()
+    NumericalEvaluationError("normal inverse did not converge").raise()
     return 0.0
   }
 }

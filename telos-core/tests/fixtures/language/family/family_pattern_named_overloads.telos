@@ -6,7 +6,7 @@ class Box {
   value() -> Int = 12
   value(_ x: Int) -> Int = x + 1
 }
-let b = Box.new()
+let b = Box()
 let family = (Box >> #value(...)).bind(b)
 System.print(family())
 System.print(family(4))

@@ -1747,7 +1747,7 @@ descriptor + ProductStorage + heap object
 For example:
 
 ```telos
-const p = Point.new(x: 1, y: 2)
+const p = Point(x: 1, y: 2)
 consume(p.x + p.y)
 ```
 

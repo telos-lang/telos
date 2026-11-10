@@ -19,7 +19,7 @@ fn p4_registry_separates_declaration_class_from_exact_descriptors() {
     let mut vm = VM::new();
     let root_mod = vm.runtime_roots.unwrap().universe;
     let owner = DeclarationId::new(vm.heap.module(root_mod).id.clone(), "ShapeGeneric".into());
-    let behavior_class = vm.universe.classes.object_class;
+    let behavior_class = vm.universe.object.classes.object_class;
 
     assert_eq!(vm.data_registry.register_behavior_class(owner.clone(), behavior_class), behavior_class);
     assert_eq!(vm.data_registry.behavior_class_for_declaration(&owner), Some(behavior_class));
@@ -80,7 +80,7 @@ fn row_specializations_with_equal_layout_keep_distinct_exact_descriptors() {
     let mut vm = VM::new();
     let root_mod = vm.runtime_roots.unwrap().universe;
     let owner = DeclarationId::new(vm.heap.module(root_mod).id.clone(), "RowGeneric".into());
-    let behavior_class = vm.universe.classes.object_class;
+    let behavior_class = vm.universe.object.classes.object_class;
     let layout = vm.heap.product_layouts.register(
         ProductLayout::new(vec![ProductComponentLayout {
             logical_index: 0,
@@ -153,7 +153,7 @@ fn data_packed_value_slot_keeps_gc_child_alive() {
 
     let root_mod = vm.runtime_roots.unwrap().universe;
     let dummy_decl = DeclarationId::new(vm.heap.module(root_mod).id.clone(), "DataPacked".into());
-    let rdesc_id = vm.data_registry.register(dummy_decl, vm.universe.classes.object_class, None, layout_id);
+    let rdesc_id = vm.data_registry.register(dummy_decl, vm.universe.object.classes.object_class, None, layout_id);
 
     // Allocate a string on the heap
     let child_str = vm.alloc_string_value("child_string_payload".to_string());
@@ -212,7 +212,7 @@ fn data_exact_relation_ignores_backing_handle() {
 
     let root_mod = vm.runtime_roots.unwrap().universe;
     let dummy_decl = DeclarationId::new(vm.heap.module(root_mod).id.clone(), "Point".into());
-    let rdesc_id = vm.data_registry.register(dummy_decl, vm.universe.classes.object_class, None, layout_id);
+    let rdesc_id = vm.data_registry.register(dummy_decl, vm.universe.object.classes.object_class, None, layout_id);
 
     let mut storage1 = ProductStorage::new(layout_id, &layout);
     storage1.store_component(&layout, 0, Value::int(10)).expect("store x");
@@ -269,7 +269,7 @@ fn data_hash_equal_values_equal_hash() {
 
     let root_mod = vm.runtime_roots.unwrap().universe;
     let dummy_decl = DeclarationId::new(vm.heap.module(root_mod).id.clone(), "Item".into());
-    let rdesc_id = vm.data_registry.register(dummy_decl, vm.universe.classes.object_class, None, layout_id);
+    let rdesc_id = vm.data_registry.register(dummy_decl, vm.universe.object.classes.object_class, None, layout_id);
 
     let sym = vm.get_or_intern("test_symbol");
 

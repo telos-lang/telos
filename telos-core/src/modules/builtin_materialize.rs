@@ -88,7 +88,7 @@ pub fn initialize_canonical_universe(vm: &mut VM) -> PhResult<ObjRef> {
 /// exposes direct child packages from the Universe root.
 pub fn install_universe_native_bindings(vm: &mut VM, modules: &HashMap<ModuleId, ObjRef>, universe_root: ObjRef) -> PhResult<()> {
     for binding in telos_native_meta::UNIVERSE_BINDINGS {
-        let class_id = vm.universe.classes.resolve(binding.key);
+        let class_id = vm.universe.object.classes.resolve(binding.key);
         let name_sym = vm.interner.intern(binding.name);
         let owner_id = VM::canonical_universe_module_id(binding.key).map_err(|error| RuntimeError::Internal(error.to_string()))?;
         let owner = *modules

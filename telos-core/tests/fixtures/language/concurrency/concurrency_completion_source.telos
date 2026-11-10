@@ -2,18 +2,18 @@
 // spec: CONC002.C4.P1
 // status: PASS
 
-let cs = CompletionSource.new()
+let cs = CompletionSource()
 System.print(cs.future == cs.future)
 System.print(cs.future.isReady)
 
 System.print(cs.tryResolve("first"))
 System.print(cs.tryResolve("second"))
-System.print(cs.tryReject(Error.new("error")))
+System.print(cs.tryReject(Error("error")))
 System.print(cs.future.await)
 
-let cs2 = CompletionSource.new()
-System.print(cs2.tryReject(Error.new("failed")))
-System.print(cs2.tryReject(Error.new("second")))
+let cs2 = CompletionSource()
+System.print(cs2.tryReject(Error("failed")))
+System.print(cs2.tryReject(Error("second")))
 System.print(cs2.tryResolve("ok"))
 System.print(cs2.future.isReady)
 System.print(cs2.future.outcome.unwrapOr(None).isErr)

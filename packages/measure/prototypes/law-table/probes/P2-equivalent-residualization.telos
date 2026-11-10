@@ -13,7 +13,7 @@ type Product<A: Type, B: Type>: Type {
       }
     }
   }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 type OpenProduct<A: Type, B: Type>: Type = Product<A, B>

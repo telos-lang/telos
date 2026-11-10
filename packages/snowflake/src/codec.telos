@@ -8,7 +8,7 @@ class SnowflakeCodec {
     let digits = Bytes.fromString(alphabet)
     let base = digits.size
     if raw == 0 { return digits.slice(0, 1).utf8.unwrap }
-    let out = Bytes.new(64)
+    let out = Bytes(64)
     let mut end = 64
     let mut value = raw
     while value > 0 {
@@ -51,7 +51,7 @@ class SnowflakeCodec {
   internal Self.encodeBase64(_ decimal: String) -> String {
     let input = Bytes.fromString(decimal)
     let alphabet = Bytes.fromString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
-    let out = Bytes.new(((input.size + 2) ~/ 3) * 4)
+    let out = Bytes(((input.size + 2) ~/ 3) * 4)
     let mut src = 0
     let mut dst = 0
     while src < input.size {
@@ -83,7 +83,7 @@ class SnowflakeCodec {
     if input.size > 28 { return Result::Error(SnowflakeParseError::OutOfRange) }
     let alphabet = Bytes.fromString("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")
     let padding = if input.at(input.size - 2) == 61 { 2 } else if input.at(input.size - 1) == 61 { 1 } else { 0 }
-    let out = Bytes.new((input.size ~/ 4) * 3 - padding)
+    let out = Bytes((input.size ~/ 4) * 3 - padding)
     let mut src = 0
     let mut dst = 0
     while src < input.size {

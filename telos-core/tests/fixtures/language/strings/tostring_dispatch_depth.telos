@@ -8,7 +8,7 @@
 
 class Secret { toString -> String = "<redacted>"
 }
-let s = Secret.new()
+let s = Secret()
 
 // A `List` nested inside a `List`.
 let inner: List<Secret> = [s]
@@ -16,13 +16,13 @@ let outer: List<List<Secret>> = [inner]
 System.print(outer)
 
 // A `Map` nested inside a `List`.
-let m = Map.new()
+let m = Map()
 m.at("k", put: s)
 let maps: List<Dynamic> = [m]
 System.print(maps)
 
 // A `List` nested inside a `Map`.
-let m2 = Map.new()
+let m2 = Map()
 let nested: List<Secret> = [s]
 m2.at("k", put: nested)
 System.print(m2)

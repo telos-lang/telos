@@ -3,9 +3,9 @@
 // status: PASS
 // A scheduled Fiber with no active coroutine consumer cannot user-yield.
 
-let worker = Fiber.new || {
+let worker = Fiber(|| {
   Fiber.yield(42)
-}
+})
 
 System.schedule(worker)
 System.runScheduled()

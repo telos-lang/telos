@@ -36,14 +36,14 @@ class LastOptionProbe {
   }
 }
 
-let empty: List<Int> = List<Int>.new()
-let populated: List<Int> = List<Int>.new()
+let empty: List<Int> = List<Int>()
+let populated: List<Int> = List<Int>()
 populated.append(2)
 populated.append(5)
 
 let emptyLast: Option<Int> = LastOptionProbe.observeLast(empty)
 let populatedLast: Option<Int> = LastOptionProbe.observeLast(populated)
-let rangeLast: Number = Range.new(2, 8, false).last
+let rangeLast: Number = Range(2, 8, false).last
 let result = rangeLast == 7 and emptyLast.isNone and populatedLast.isSome and populatedLast.unwrap == 5
 "#;
 

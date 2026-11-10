@@ -29,14 +29,14 @@ for each supplied operation.
 
 | Type | Construction | Evaluation and output |
 | --- | --- | --- |
-| `Bernoulli` | Canonical `universe.random.Bernoulli(probability)` | Bool mass/log-mass, ordered tails, quantiles, and explicit-generator sampling. `mean` and `variance` describe the Bool indicator. |
-| `Uniform` | `new(lower:, upper:)` | Continuous density, log-density, ordered tails, quantiles, and sampling on its finite interval. |
-| `Normal` | `new(mean:, stddev:)` or `fromVariance(mean:, variance:)` | Continuous density, log-density, ordered tails, quantiles, and sampling; standard deviation must be positive and finite. |
-| `Exponential` | `new(rate:)` | Continuous density, log-density, ordered tails, quantiles, and sampling for a positive finite rate. |
-| `Binomial` | `new(trials:, probability:)` | Integer mass, ordered tails, integer quantiles, and sampling; `trials` is in `[0, 2^53 - 1]` and probability lies in `[0,1]`. |
-| `Poisson` | `new(rate:)` | Integer mass, ordered tails, integer quantiles, and sampling for a finite rate in `[0, 2^53 - 1]`. |
-| `Gamma` | `new(shape:, rate:)` or `fromScale(shape:, scale:)` | Continuous density, log-density, ordered tails, quantiles, and sampling for positive parameters. |
-| `Beta` | `new(alpha:, beta:)` | Continuous density, log-density, ordered tails, quantiles, and sampling for positive parameters. |
+| `Bernoulli` | Canonical `universe.random.Bernoulli(probability: probability)` | Bool mass/log-mass, ordered tails, quantiles, and explicit-generator sampling. `mean` and `variance` describe the Bool indicator. |
+| `Uniform` | `Uniform(lower:, upper:)` | Continuous density, log-density, ordered tails, quantiles, and sampling on its finite interval. |
+| `Normal` | `Normal(mean:, stddev:)` or `Normal.fromVariance(mean:, variance:)` | Continuous density, log-density, ordered tails, quantiles, and sampling; standard deviation must be positive and finite. |
+| `Exponential` | `Exponential(rate:)` | Continuous density, log-density, ordered tails, quantiles, and sampling for a positive finite rate. |
+| `Binomial` | `Binomial(trials:, probability:)` | Integer mass, ordered tails, integer quantiles, and sampling; `trials` is in `[0, 2^53 - 1]` and probability lies in `[0,1]`. |
+| `Poisson` | `Poisson(rate:)` | Integer mass, ordered tails, integer quantiles, and sampling for a finite rate in `[0, 2^53 - 1]`. |
+| `Gamma` | `Gamma(shape:, rate:)` or `Gamma.fromScale(shape:, scale:)` | Continuous density, log-density, ordered tails, quantiles, and sampling for positive parameters. |
+| `Beta` | `Beta(alpha:, beta:)` | Continuous density, log-density, ordered tails, quantiles, and sampling for positive parameters. |
 | `Categorical<T>` | See constructors below | Mass/log-mass over unique labels and explicit-generator sampling of `T`. |
 
 `Gamma` and `Beta` above are random-variable descriptors. They are not the

@@ -8,7 +8,7 @@
 // delivered — not a re-wrapped copy (`Object#==` identity, unwrapped via
 // `match`, since `Some`/`Option` have no custom `==` override).
 
-let f = Fiber.new || { Error.new("boom").raise() }
+let f = Fiber(|| { Error("boom").raise() })
 
 System.print(f.error)
 let e = f.try()

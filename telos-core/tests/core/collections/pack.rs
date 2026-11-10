@@ -28,7 +28,7 @@ fn empty_pack_immediate_identity_and_class() {
     assert!(!empty.is_nil(), "EmptyPack must not be Nil");
 
     assert_eq!(empty.type_name(), "pack");
-    assert_eq!(empty.class(&vm), vm.universe.classes.pack_class);
+    assert_eq!(empty.class(&vm), vm.universe.object.classes.pack_class);
     assert_eq!(empty.to_string(&vm), "Pack()");
     assert_eq!(empty.to_debug(&vm), "Pack()");
 
@@ -70,7 +70,7 @@ fn pack_root_preserves_lanes_and_order() {
     let pack_val = finish_pack_value(&mut vm, vec![val1, val2], vec![(sym_a, val3), (sym_b, val4)]).expect("finish_pack root");
 
     assert!(!pack_val.is_empty_pack());
-    assert_eq!(pack_val.class(&vm), vm.universe.classes.pack_class);
+    assert_eq!(pack_val.class(&vm), vm.universe.object.classes.pack_class);
     assert_eq!(pack_val.type_name(), "object");
     assert_eq!(vm.heap.kind_of_for_test(pack_val.as_obj().unwrap()), "Pack");
 

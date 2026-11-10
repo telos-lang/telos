@@ -8,7 +8,7 @@ fn as_bool(value: Value) -> bool {
 #[test]
 fn bijection_construction_and_lookup() {
     let source = r#"
-let b0 = Bijection<String, Int>.new()
+let b0 = Bijection<String, Int>()
 let b0Empty = b0.size == 0 and b0.isEmpty and b0.get("one").isNone and b0.keyFor(1).isNone
 
 let b1 = b0.associating("one", 1)
@@ -32,7 +32,7 @@ let passed = b0Empty and b1Props and b0Unchanged and b2Props and b1Unchanged and
 #[test]
 fn bijection_conflict_detection_and_idempotence() {
     let source = r#"
-let b0 = Bijection<String, Int>.new().associating("alpha", 1).associating("beta", 2)
+let b0 = Bijection<String, Int>().associating("alpha", 1).associating("beta", 2)
 
 let keyConflict = || { b0.associating("alpha", 999) }.on(Error) |_| { true }
 let valConflict = || { b0.associating("gamma", 1) }.on(Error) |_| { true }
@@ -54,7 +54,7 @@ let passed = keyConflict == true and valConflict == true and idempotentOk
 #[test]
 fn bijection_inverse_symmetry() {
     let source = r#"
-let b = Bijection<String, Int>.new().associating("k1", 10).associating("k2", 20)
+let b = Bijection<String, Int>().associating("k1", 10).associating("k2", 20)
 let inv = b.inverse
 
 let invSize = inv.size == 2
@@ -77,7 +77,7 @@ let passed = invSize and invForward and invReverse and roundTrip
 #[test]
 fn bijection_removals() {
     let source = r#"
-let b0 = Bijection<String, Int>.new().associating("a", 1).associating("b", 2)
+let b0 = Bijection<String, Int>().associating("a", 1).associating("b", 2)
 
 let b1 = b0.removingKey("a")
 let remKeyOk = b1.size == 1 and b1.get("a").isNone and b1.keyFor(1).isNone and b1.get("b").unwrapOr(0) == 2
@@ -102,9 +102,9 @@ let passed = remKeyOk and remValOk and noOpKeyOk and noOpValOk
 #[test]
 fn bijection_equality_and_hash() {
     let source = r#"
-let b1 = Bijection<String, Int>.new().associating("x", 100).associating("y", 200)
-let b2 = Bijection<String, Int>.new().associating("y", 200).associating("x", 100)
-let b3 = Bijection<String, Int>.new().associating("x", 100).associating("y", 300)
+let b1 = Bijection<String, Int>().associating("x", 100).associating("y", 200)
+let b2 = Bijection<String, Int>().associating("y", 200).associating("x", 100)
+let b3 = Bijection<String, Int>().associating("x", 100).associating("y", 300)
 
 let eqCommutative = (b1 == b2) == true
 let hashMatches = b1.hash == b2.hash
@@ -121,7 +121,7 @@ let passed = eqCommutative and hashMatches and diffNotEq
 #[test]
 fn bijection_iteration() {
     let source = r#"
-let b = Bijection<String, Int>.new().associating("first", 1).associating("second", 2)
+let b = Bijection<String, Int>().associating("first", 1).associating("second", 2)
 let it = b.iterator
 
 let mut count = 0

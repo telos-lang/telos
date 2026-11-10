@@ -4,7 +4,7 @@
 // Map/Set surface protocol: construction, keyed put/get/overwrite, includes,
 // remove idempotence, keys/values in iteration order, Set add idempotence.
 
-let m = Map.new()
+let m = Map()
 System.print(m.size)
 m.at(1, put: 10) // returns receiver
 m.at(2, put: 20) // returns receiver
@@ -20,7 +20,7 @@ System.print(m.size)
 System.print(m.keys.toList)
 System.print(m.values.toList)
 
-let s = Set.new()
+let s = Set()
 s.add(1).add(2).add(1)
 System.print(s.size)
 System.print(s.includes(2))

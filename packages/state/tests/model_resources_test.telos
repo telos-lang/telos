@@ -21,7 +21,7 @@ data DoorEvent {
 
 data Profile(name: String, age: Int)
 
-let suite = Suite.new("state-model-resources")
+let suite = Suite("state-model-resources")
 
 suite.case("store publishes reducer transitions") || {
   let store = Store<Int, CounterAction>.reducing(0, |state, action| {

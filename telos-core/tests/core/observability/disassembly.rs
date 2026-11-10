@@ -67,8 +67,8 @@ fn invoke_shows_selector_name_not_raw_index() {
 #[test]
 fn closure_with_upvalue_shows_captures_annotation() {
     // Declare a counter using a getter-setter pair to avoid `var` hoisting issues.
-    // Alternatively, use Fiber.new which definitely captures a block upvalue.
-    let src = "var f = Fiber.new { Fiber.yield(1) }\n";
+    // Alternatively, use Fiber(...) which definitely captures a block upvalue.
+    let src = "var f = Fiber(|| { Fiber.yield(1) })\n";
     let out = disasm_stdout(src);
     // The block closure capturing the outer scope must annotate upvalues.
     // If no upvalues are captured the annotation is absent — the test is vacuous.

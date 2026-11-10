@@ -249,7 +249,7 @@ fn pow_bigint(base: &BigInt, exp: &BigInt, limit: usize, vm: &mut VM) -> PhResul
     flow = never
 )]
 pub fn number_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let error_cls = vm.universe.classes.error_class;
+    let error_cls = vm.universe.object.classes.error_class;
     let field_count = vm.heap.class(error_cls).field_count;
     let mut inst = crate::heap::InstanceObject::new(error_cls, field_count);
     let msg = "cannot instantiate abstract class Number".to_string();

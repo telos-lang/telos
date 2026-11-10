@@ -17,7 +17,7 @@ class Draft {
   finished -> String = "ok"
 }
 
-let d = Draft.new()
+let d = Draft()
 System.print(d.finished)
 
 try {

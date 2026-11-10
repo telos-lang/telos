@@ -149,8 +149,8 @@ fn blocks() {
 fn functions() {
     // U-CORE-3: `Object#methodFor(_)` / `Method#invokeOn(_,***)` / `Method#bind(_)`
     // / `Method#selector` / `Method#holder` — the Method reflection surface,
-    // exercised over already-supported syntax (`Symbol.new(_)`,
-    // `List.new().add(_)`). The remaining pending fixtures below are gated on
+    // exercised over already-supported syntax (`Symbol(_)`,
+    // `List().add(_)`). The remaining pending fixtures below are gated on
     // U-LEX's `#...`/`[...]`/`::` literals.
     support::check_pass("functions");
 }
@@ -341,7 +341,7 @@ fn iteration_negative() {
     // `each { break }` — cannot statically jump into the enclosing loop's
     // chunk (`same_function` false). Rather than the silent no-op U-ITER
     // originally shipped with, `Compiler::emit_deopt_block_control_trap`
-    // (compiler/lib.rs) now emits `Error.new(message).raise()` with a
+    // (compiler/lib.rs) now emits `Error(message).raise()` with a
     // descriptive message, so the rare cross-block case fails **loudly**
     // instead of quietly no-oping. The common `if (Bool) { break }` path is
     // unaffected (inliner fast path never takes this deopt twin for a real
@@ -408,7 +408,7 @@ fn string() {
     // over onto today's thin `String` floor (`+(_)`/`hash`/`toString`/static
     // `new`, primitive/string.rs) — content-equality `==`/`!=`, `+`
     // concatenation, `toString` identity, `isA`/`class` type tests, and the
-    // `String.new(_)` any-value coercion (a deliberate divergence from
+    // `String(_)` any-value coercion (a deliberate divergence from
     // Wren's constructor-less `String` metaclass).
     support::check_pass("string");
 }

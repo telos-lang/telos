@@ -4,19 +4,19 @@
 // A Future park is not a public coroutine suspension: call, try, and schedule
 // cannot steal it, and the authorized Future wake still resumes the waiter.
 
-let future = Future.new()
-let waiter = Fiber.new || {
+let future = Future()
+let waiter = Fiber(|| {
   System.print("waiter-start")
   future.await
   System.print("waiter-resumed")
-}
+})
 System.schedule(waiter)
 System.runScheduled()
 
-let callProbe = Fiber.new || { waiter.call() }
+let callProbe = Fiber(|| { waiter.call() })
 System.schedule(callProbe)
 System.runScheduled()
-let tryProbe = Fiber.new || { waiter.try() }
+let tryProbe = Fiber(|| { waiter.try() })
 System.schedule(tryProbe)
 System.runScheduled()
 

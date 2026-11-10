@@ -9,7 +9,7 @@ data Thinker(
   name: String
 )
 
-let suite = Suite.new("slotmap")
+let suite = Suite("slotmap")
 suite.case("basic") || {
   let map = SlotMap<Philosophers, String>()
 

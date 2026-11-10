@@ -4,7 +4,7 @@
 // A parked action and its completion observer survive a forced GC before the
 // dependency wakes the action.
 
-let dependency = Future.new()
+let dependency = Future()
 let result = Future.async || {
   dependency.await
   "survived-gc"

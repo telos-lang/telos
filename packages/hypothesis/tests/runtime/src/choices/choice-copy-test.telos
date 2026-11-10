@@ -1,10 +1,10 @@
 from hypothesis.choices.choice import Choice
 import hypothesis_tests.support.test as Testing
 
-let source = Bytes.new(2)
+let source = Bytes(2)
 source[0] = 10
 source[1] = 20
-let shrinkTarget = Bytes.new(1)
+let shrinkTarget = Bytes(1)
 shrinkTarget[0] = 3
 
 let copied = Choice::Bytes(source, 0, 2, shrinkTarget).copy
@@ -24,7 +24,7 @@ match copied {
     value[0] = 44
     Testing.Test.expect(value[0] == 44, "copied byte payload must remain mutable by its owner")
   }
-  _ => { throw Error.new("expected copied byte choice") }
+  _ => { throw Error("expected copied byte choice") }
 }
 
 Testing.Test.expect(source[0] == 99, "mutating a copied choice must not change its source")

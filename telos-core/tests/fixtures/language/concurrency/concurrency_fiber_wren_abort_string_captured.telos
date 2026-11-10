@@ -8,8 +8,8 @@
 // it and hands back the exact value passed to `abort`, unwrapped, not
 // wrapped in an `Error` instance.
 
-let fiber = Fiber.new || {
+let fiber = Fiber(|| {
   Fiber.abort("Error message.")
-}
+})
 
 System.print(fiber.try())

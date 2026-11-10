@@ -23,7 +23,7 @@ class Substitution {
   mut _bindings: BindingChain
 
   /// Creates a substitution with no bindings.
-  init Self.new() {
+  init Self() {
     _bindings = BindingChain::Empty
   }
 
@@ -68,7 +68,7 @@ class Substitution {
   /// Follows variable aliases until reaching an unbound variable or a concrete term.
   dereference(_ original: ScopedTerm) -> ScopedTerm {
     let mut current = original
-    let seen = Set<ScopedVariable>.new()
+    let seen = Set<ScopedVariable>()
 
     // Follow aliases without changing the persistent binding history.
 

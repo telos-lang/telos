@@ -16,4 +16,4 @@ class C is B {
   init Self() { }
   tag -> String = super.tag + "C"
 }
-System.print(C.new().tag)
+System.print(C().tag)

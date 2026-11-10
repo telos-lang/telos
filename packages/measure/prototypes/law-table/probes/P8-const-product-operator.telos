@@ -22,7 +22,7 @@ type Product<A: Type, B: Type>: Type {
       return ResultKind
     }
   }
-  throw Error.new("MissingKindLaw.product")
+  throw Error("MissingKindLaw.product")
 }
 
 data Quantity<K>(_ kind: K, _ value: Int)

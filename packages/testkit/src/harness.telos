@@ -9,7 +9,7 @@ class Harness {
   mut _suites: List<Suite>
 
   /// Creates a harness with nothing registered.
-  init Self.new() {
+  init Self() {
     _suites = List<Suite>()
   }
 

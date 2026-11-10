@@ -9,7 +9,7 @@ class Suite {
   mut _skips: List<String>
 
   /// Creates an empty suite.
-  init Self.new(_ name: String) {
+  init Self(_ name: String) {
     _name = name
     _names = List<String>()
     _bodies = List<() -> Unit>()

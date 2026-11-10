@@ -18,7 +18,7 @@ class RestLanes {
   }
 }
 
-let lanes = RestLanes.new()
+let lanes = RestLanes()
 System.print(lanes.positional(1, 2, 3))
 System.print(lanes.labeled(timeout: 1, debug: 2))
 System.print(lanes.split(1, 2, 3, timeout: 4, debug: 5))
@@ -31,4 +31,4 @@ class ExactParent {
 class RestChild is ExactParent {
   choose(*items: PositionalPack<Dynamic>) -> Int { return items.size }
 }
-System.print(RestChild.new().choose(1, 2))
+System.print(RestChild().choose(1, 2))

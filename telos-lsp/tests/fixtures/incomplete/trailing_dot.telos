@@ -3,5 +3,5 @@ class Person {
   greet() -> Unit {}
 }
 
-const person = Person.new()
+const person = Person()
 person./*@completion*/

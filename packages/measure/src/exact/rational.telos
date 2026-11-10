@@ -33,7 +33,7 @@ impl Rational {
   /// Constructs and canonicalizes `numerator / denominator`.
   const Self.of(_ numerator: Int, over denominator: Int) -> Rational {
     if denominator == 0 {
-      throw ArgumentError.new("Rational denominator cannot be zero")
+      throw ArgumentError("Rational denominator cannot be zero")
     }
     if numerator == 0 { return Rational(0, 1) }
 
@@ -54,7 +54,7 @@ impl Rational {
   /// Constructs an exact decimal `significand × 10^-places`.
   const Self.decimal(_ significand: Int, places: Int) -> Rational {
     if places < 0 {
-      throw ArgumentError.new("Rational.decimal places must be non-negative")
+      throw ArgumentError("Rational.decimal places must be non-negative")
     }
     Rational.of(significand, over: Rational.powerOfTen(places))
   }
@@ -62,7 +62,7 @@ impl Rational {
   /// Exact 10^exponent for non-negative integral exponent.
   const Self.powerOfTen(_ exponent: Int) -> Int {
     if exponent < 0 {
-      throw ArgumentError.new("Rational.powerOfTen exponent must be non-negative")
+      throw ArgumentError("Rational.powerOfTen exponent must be non-negative")
     }
     let mut result = 1
     let mut base = 10
@@ -97,7 +97,7 @@ impl Rational {
 
   const reciprocal -> Rational {
     if self.numerator == 0 {
-      throw ArgumentError.new("zero has no reciprocal")
+      throw ArgumentError("zero has no reciprocal")
     }
     Rational.of(self.denominator, over: self.numerator)
   }
@@ -130,7 +130,7 @@ impl Rational {
 
   const /(_ other: Rational) -> Rational {
     if other.numerator == 0 {
-      throw ArgumentError.new("cannot divide Rational by zero")
+      throw ArgumentError("cannot divide Rational by zero")
     }
     self * other.reciprocal
   }
@@ -183,7 +183,7 @@ impl Rational {
 
   toIntExact -> Int {
     if self.denominator != 1 {
-      throw ArgumentError.new("Rational is not an integer")
+      throw ArgumentError("Rational is not an integer")
     }
     self.numerator
   }

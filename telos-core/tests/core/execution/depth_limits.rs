@@ -35,7 +35,7 @@ fn assert_depth_exceeded(err: PhError, what: &str, limit: usize) {
 #[test]
 fn ph_call_depth_is_bounded() {
     // Unbounded `.telos` recursion: the case that used to hang.
-    let err = run("class Boom {\n\ninit Self() {}\n  go(_ n: Int) -> Unit { return self.go(n + 1) }\n}\nBoom.new().go(0)\n")
+    let err = run("class Boom {\n\ninit Self() {}\n  go(_ n: Int) -> Unit { return self.go(n + 1) }\n}\nBoom().go(0)\n")
         .expect_err("infinite recursion must fail, not hang");
     assert_depth_exceeded(err, "call depth", MAX_CALL_DEPTH);
 }
@@ -45,7 +45,7 @@ fn native_reentry_is_bounded() {
     // Retained native callback surfaces (such as Map/Set hashing/equality probing)
     // use synchronous host re-entry. Nesting that probe recursively
     // must trip the native re-entry ceiling, not the ordinary frame ceiling.
-    let source = "class Probe {\n\ninit Self() {}\n  hash -> Int {\n    let s = Set.new()\n    s.add(Probe.new())\n    1\n  }\n}\nlet s = Set.new()\ns.add(Probe.new())\n";
+    let source = "class Probe {\n\ninit Self() {}\n  hash -> Int {\n    let s = Set()\n    s.add(Probe())\n    1\n  }\n}\nlet s = Set()\ns.add(Probe())\n";
     let err = run(source).expect_err("unbounded native re-entrancy must fail");
     assert_depth_exceeded(err, "native activation depth", MAX_NATIVE_ACTIVATION_DEPTH);
 }
@@ -56,7 +56,7 @@ fn dnu_chain_trips_the_ph_counter_not_the_native_one() {
     // it pushes ordinary `.telos` frames and trips the call-depth ceiling instead.
     // Pinning this stops someone "fixing" the native counter to catch a case that
     // was never on its path.
-    let err = run("class Deep {\n\ninit Self() {}\n  doesNotUnderstand(_ msg: Dynamic) -> Dynamic { return self.alsoMissing() }\n}\nDeep.new().missing()\n")
+    let err = run("class Deep {\n\ninit Self() {}\n  doesNotUnderstand(_ msg: Dynamic) -> Dynamic { return self.alsoMissing() }\n}\nDeep().missing()\n")
         .expect_err("a runaway dNU chain must fail");
     assert_depth_exceeded(err, "call depth", MAX_CALL_DEPTH);
 }
@@ -74,7 +74,7 @@ fn depth_error_is_an_ordinary_catchable_raise() {
     let module = vm.create_module("main", "<test>");
     let source = "class Boom {\n\ninit Self() {}\n  go(_ n: Int) -> Unit { return self.go(n + 1) }\n}\n\
                   let caught = false\n\
-                  try {\n  Boom.new().go(0)\n} catch e {\n  caught = true\n}\n";
+                  try {\n  Boom().go(0)\n} catch e {\n  caught = true\n}\n";
     let closure = vm.compile_closure_as(module, source, UnitKind::File).expect("compiles");
     vm.run_in_module(module, closure).expect("the depth error must be caught, not propagate");
 
@@ -87,7 +87,7 @@ fn depth_error_is_an_ordinary_catchable_raise() {
 #[test]
 fn traceback_survives_a_frame_that_executed_nothing() {
     // Regression guard for the traceback walk at native re-entry depth.
-    let source = "class Probe {\n\ninit Self() {}\n  hash -> Int {\n    let s = Set.new()\n    s.add(Probe.new())\n    1\n  }\n}\nlet s = Set.new()\ns.add(Probe.new())\n";
+    let source = "class Probe {\n\ninit Self() {}\n  hash -> Int {\n    let s = Set()\n    s.add(Probe())\n    1\n  }\n}\nlet s = Set()\ns.add(Probe())\n";
     let err = run(source).expect_err("must raise");
     // Reaching this line at all means the traceback walk did not panic.
     assert_depth_exceeded(err, "native activation depth", MAX_NATIVE_ACTIVATION_DEPTH);

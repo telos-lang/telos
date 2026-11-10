@@ -7,6 +7,6 @@ class Animal {
 }
 class Dog is Animal {
 }
-let d = Dog.new()
+let d = Dog()
 let f = (Dog >> #speak()).bind(d)
 System.print(f())

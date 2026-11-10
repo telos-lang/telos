@@ -1,4 +1,4 @@
-throw Error.new("boom")
+throw Error("boom")
 
 class BadThing {}
 export BadThing

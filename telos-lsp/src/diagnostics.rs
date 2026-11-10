@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn presented_semantic_diagnostic_projects_explanation_guidance_and_context_without_ansi() {
-        let source = "const result: Int = CellNum.new(42)\n";
+        let source = "const result: Int = CellNum(42)\n";
         let index = LineIndex::new(source);
         let uri = tower_lsp::lsp_types::Url::parse("file:///workspace/main.telos").unwrap();
         let presented = telos_semantic::PresentedDiagnostic {

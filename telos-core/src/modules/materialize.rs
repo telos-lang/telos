@@ -899,7 +899,7 @@ impl VM {
             // Register nominal class bindings with their canonical Universe
             // source-module identity.
             for binding in telos_native_meta::UNIVERSE_BINDINGS.iter() {
-                let class_id = self.universe.classes.resolve(binding.key);
+                let class_id = self.universe.object.classes.resolve(binding.key);
                 let module_path = binding
                     .key
                     .source_path()

@@ -6,7 +6,7 @@
 // `Method#invokeOn(_,***)` applies it to an explicit receiver + complete pack,
 // `Method#bind(_)` closes it over a receiver so `bound.call(...)` matches
 // (R-INV-3.3), and `arity`/`name`/`selector` read its reflective surface.
-// Written entirely in already-supported syntax: `Symbol.new("...")` interns
+// Written entirely in already-supported syntax: `Symbol("...")` interns
 // the same symbol the compiler produced (so `methodFor` hits), and
 // `[_]` builds the argument list — no `#...`/`[...]` literals
 // needed (those are U-LEX-gated, see the `pending/` fixtures in this
@@ -16,8 +16,8 @@ class Greeter {
     return "Hello, " + name
   }
 }
-let g = Greeter.new()
-let m = g.methodFor(Symbol.new("greet(_)"))
+let g = Greeter()
+let m = g.methodFor(Symbol("greet(_)"))
 let args = ("World",)
 System.print(m.invokeOn(g, ***args))
 let bound = m.bind(g)
@@ -25,4 +25,4 @@ System.print(bound.call("World"))
 System.print(m.arity)
 System.print(m.name)
 System.print(m.selector.toString)
-System.print(g.methodFor(Symbol.new("nope")).isNone)
+System.print(g.methodFor(Symbol("nope")).isNone)

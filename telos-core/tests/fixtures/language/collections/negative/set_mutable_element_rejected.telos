@@ -6,6 +6,6 @@
 // catchable Error, never silently identity-key it (the `Set` twin of
 // `map_mutable_key_rejected.telos`).
 
-let s = Set.new()
+let s = Set()
 let elem = []
 s.add(elem)

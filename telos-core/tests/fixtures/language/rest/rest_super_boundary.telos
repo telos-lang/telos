@@ -29,7 +29,7 @@ class ChildRestBoundary is ParentRestBoundary {
   }
 }
 
-let child = ChildRestBoundary.new()
+let child = ChildRestBoundary()
 System.print(child.exactSuper())
 System.print(child.exactSuperDynamic())
 System.print(child.fallbackSuper())

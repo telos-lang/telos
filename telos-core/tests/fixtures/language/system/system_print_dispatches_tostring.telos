@@ -10,4 +10,4 @@ class Foo {
   toString -> String = "Foo.toString"
 }
 
-System.print(Foo.new())
+System.print(Foo())

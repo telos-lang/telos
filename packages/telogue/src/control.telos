@@ -8,19 +8,19 @@ from .sequence import LogicSequence
 /// A goal that continues the current conjunction.
 class SucceedGoal {
   /// Creates the control goal value.
-  init Self.new() {}
+  init Self() {}
 }
 
 /// A goal that rejects the current branch.
 class FailGoal {
   /// Creates the control goal value.
-  init Self.new() {}
+  init Self() {}
 }
 
 /// A goal that commits choices within the owning invocation.
 class CutGoal {
   /// Creates the control goal value.
-  init Self.new() {}
+  init Self() {}
 }
 
 /// An equality goal that may extend the branch substitution.
@@ -72,13 +72,13 @@ data TermVariablesGoal(term: Dynamic, variables: Dynamic)
 /// same goal stream as relationships, so control remains explicit in SLD search.
 class Goals {
   /// Constructs true: continue with the remaining goals.
-  Self.succeed -> SucceedGoal = SucceedGoal.new()
+  Self.succeed -> SucceedGoal = SucceedGoal()
 
   /// Constructs fail: reject this branch without producing an error.
-  Self.fail -> FailGoal = FailGoal.new()
+  Self.fail -> FailGoal = FailGoal()
 
   /// Constructs cut: commit choices within the owning invocation.
-  Self.cut -> CutGoal = CutGoal.new()
+  Self.cut -> CutGoal = CutGoal()
 
   /// Constructs an equality goal that may bind variables and performs an occurs check.
   Self.unify(_ left: Dynamic, with right: Dynamic) -> UnifyGoal {

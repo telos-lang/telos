@@ -65,13 +65,13 @@ fn alpha_equivalent_generic_hkt_override_is_accepted() {
         r#"
 class Functor<F: Type -> Type> {
   map<A, B>(_ value: F<A>, _ transform: (A) -> B) -> F<B> {
-    throw Error.new("contract stub")
+    throw Error("contract stub")
   }
 }
 class Either<E, A> {}
 class EitherFunctor<E> is Functor<<X> =>> Either<E, X>> {
   map<X, Y>(_ value: Either<E, X>, _ transform: (X) -> Y) -> Either<E, Y> {
-    throw Error.new("implementation stub")
+    throw Error("implementation stub")
   }
 }
 "#,
@@ -85,13 +85,13 @@ fn generic_hkt_override_with_incompatible_result_is_rejected() {
         r#"
 class Functor<F: Type -> Type> {
   map<A, B>(_ value: F<A>, _ transform: (A) -> B) -> F<B> {
-    throw Error.new("contract stub")
+    throw Error("contract stub")
   }
 }
 class Either<E, A> {}
 class IncompatibleEitherFunctor<E> is Functor<<X> =>> Either<E, X>> {
   map<X, Y>(_ value: Either<E, X>, _ transform: (X) -> Y) -> String {
-    throw Error.new("implementation stub")
+    throw Error("implementation stub")
   }
 }
 "#,
@@ -127,7 +127,7 @@ fn applied_constructor_has_precise_static_type() {
     let f = Fixture::new(
         r#"
 class Box<T> { init Self() {} }
-class Probe { Self.run() -> Unit { let result = Box<Int>.new() } }
+class Probe { Self.run() -> Unit { let result = Box<Int>() } }
 "#,
     );
     f.assert_no_error_diagnostics();
@@ -147,7 +147,7 @@ class Base {}
 class Child<T> is Base { init Self() {} }
 class Probe {
   Self.consume(_ value: Base) -> Int { return 1 }
-  Self.run() -> Unit { let result = Probe.consume(Child<Int>.new()) }
+  Self.run() -> Unit { let result = Probe.consume(Child<Int>()) }
 }
 "#,
     );

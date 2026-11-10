@@ -27,9 +27,9 @@ class DenseSlotMap<Tag, T> {
   mut _free: Option<Int>
 
   init Self() {
-    _slots = List<DenseSlot>.new()
-    _keys = List<SlotKey<Tag>>.new()
-    _values = List<T>.new()
+    _slots = List<DenseSlot>()
+    _keys = List<SlotKey<Tag>>()
+    _values = List<T>()
     _free = Option::None
   }
 
@@ -84,7 +84,7 @@ class DenseSlotMap<Tag, T> {
 
         match slot.state {
           DenseSlotState::Occupied(_) => {
-            throw Error.new("dense slotmap invariant violated: freelist points at an occupied slot")
+            throw Error("dense slotmap invariant violated: freelist points at an occupied slot")
           }
 
           DenseSlotState::Vacant(next) => {
@@ -239,7 +239,7 @@ class DenseSlotMap<Tag, T> {
   [_ key: SlotKey<Tag>] -> T {
     match self.get(key) {
       Option::Some(value) => value
-      Option::None => { throw IndexError.new("invalid or stale DenseSlotMap key") }
+      Option::None => { throw IndexError("invalid or stale DenseSlotMap key") }
     }
   }
 }

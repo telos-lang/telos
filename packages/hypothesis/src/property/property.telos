@@ -16,7 +16,7 @@ class Property {
         S |= StrategyModule.Strategy<T>,
         P |= ChoiceProvider
   {
-    SearchEngine.new(specification: specification).run(
+    SearchEngine(specification: specification).run(
       settings: settings,
       factory: providers
     )

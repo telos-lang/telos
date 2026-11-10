@@ -626,8 +626,8 @@ fn test_bare_static_sequence_defaults_to_exact_vector() {
 #[test]
 fn test_static_bracket_support_does_not_authorize_collection_constructors() {
     for (name, source) in [
-        ("Array", "const value: Array<Int> = Array<Int>.new()\n"),
-        ("Vector", "const value: Vector<Int, 0> = Vector<Int, 0>.new()\n"),
+        ("Array", "const value: Array<Int> = Array<Int>()\n"),
+        ("Vector", "const value: Vector<Int, 0> = Vector<Int, 0>()\n"),
     ] {
         let module = test_module();
         let update = SemanticWorkspaceSession::new()

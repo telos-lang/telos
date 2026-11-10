@@ -106,7 +106,7 @@ class AppliedType is Descriptors.TypeDescriptor || {
 
   methodFor(selector: Selector) -> Option<AppliedMethod> {
     return _origin.methodFor(selector).map |method| {
-      Members.AppliedMethod.new(
+      Members.AppliedMethod(
         method: method,
         environment: _environment
       )
@@ -115,7 +115,7 @@ class AppliedType is Descriptors.TypeDescriptor || {
 
   fields -> const List<AppliedField> {
     return _origin.fields.map |field| {
-      Members.AppliedField.new(
+      Members.AppliedField(
         field: field,
         environment: _environment
       )

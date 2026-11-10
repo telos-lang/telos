@@ -41,7 +41,7 @@ class Receiver {
   collect(*values: PositionalPack<Dynamic>) -> PositionalPack<Dynamic> { return values }
 }
 
-let receiver = Receiver.new()
+let receiver = Receiver()
 let labeledTuple = (1, 2, label: 3)
 let fromTuple = receiver.collect(*labeledTuple)
 let fromUnit = receiver.collect(*())
@@ -82,12 +82,12 @@ class CountdownIterator {
 class Countdown {
 
   init Self.from(n) { _n = n }
-  iterator -> CountdownIterator = CountdownIterator.new(_n)
+  iterator -> CountdownIterator = CountdownIterator(_n)
 }
-let receiver = Receiver.new()
+let receiver = Receiver()
 let fromRange = receiver.collect(*(1..=3))
 let fromUser = receiver.collect(*Countdown.from(n: 2))
-let fromPipeline = receiver.collect(*TakeIterator.new((0..).iterator, 2))
+let fromPipeline = receiver.collect(*TakeIterator((0..).iterator, 2))
 let result = fromRange * 100 + fromUser * 10 + fromPipeline
 "#,
             "result",
@@ -106,7 +106,7 @@ class Receiver {
   sum(left: Int, right: Int) -> Int { return left + right }
 }
 
-let receiver = Receiver.new()
+let receiver = Receiver()
 let fromComplete = receiver.collect(*** (1, 2))
 let fromLabels = receiver.sum(**(left: 3, right: 4))
 let result = fromComplete * 10 + fromLabels
@@ -127,7 +127,7 @@ class Receiver {
 }
 let first = (1,)
 let second = (2,)
-let result = Receiver.new().sum(***first, *second, ***((3, 4)))
+let result = Receiver().sum(***first, *second, ***((3, 4)))
 "#,
             "result",
         )
@@ -186,12 +186,12 @@ class Child is Parent {
 class Recorder {
   doesNotUnderstand(_ message: Dynamic) -> Dynamic { return message.selector == #missing(_) }
 }
-let child = Child.new()
+let child = Child()
 let source = (1, 2)
 let callable = |left, right| { left + right }
 let superResult = child.forward(source)
 let callableResult = callable(*source)
-let dnuResult = Recorder.new().missing(*((7,)))
+let dnuResult = Recorder().missing(*((7,)))
 "#;
     let super_result = on_large_stack(|| eval_source(source, "superResult"));
     assert_eq!(super_result.expect("dynamic super send must execute"), Value::int(2));
@@ -209,14 +209,14 @@ fn dynamic_subscripts_respect_put_and_assignment_result() {
 class Box {
   _values
 
-  init Self() { _values = Map.new() }
+  init Self() { _values = Map() }
   [_ index: Int] -> Int = _values[index]
   [_ index: Int]=(_ value: Int) -> Int {
     _values[index] = value
     return -1
   }
 }
-let box = Box.new()
+let box = Box()
 let index = (5,)
 let assignment = box[*index] = 42
 let read = box[*index]
@@ -232,11 +232,11 @@ let read = box[*index]
 class Box {
   _values
 
-  init Self() { _values = Map.new() }
+  init Self() { _values = Map() }
   [_ index: Int] -> Int = _values[index]
   [_ index: Int]=(_ value: Int) -> Unit { _values[index] = value }
 }
-let box = Box.new()
+let box = Box()
 let index = (5,)
 box[*index] = 42
 let read = box[*index]
@@ -256,7 +256,7 @@ class Receiver {
   sum(left: Int, right: Int) -> Int { return left + right }
 }
 
-let receiver = Receiver.new()
+let receiver = Receiver()
 let result = receiver.sum([#left]: 3, [#right]: 4)
 "#,
             "result",
@@ -268,12 +268,12 @@ let result = receiver.sum([#left]: 3, [#right]: 4)
         run_source(
             r#"
 class Broken {
-  iterator -> Dynamic { throw Error.new("iterate boom") }
+  iterator -> Dynamic { throw Error("iterate boom") }
 }
 class Receiver {
   collect(*values: PositionalPack<Dynamic>) -> Int { return values.size }
 }
-Receiver.new().collect(*Broken.new())
+Receiver().collect(*Broken())
 "#,
         )
     })
@@ -289,7 +289,7 @@ fn dynamic_pack_errors_remain_specific_and_stop_dispatch() {
 class Receiver {
   sum(left: Int, right: Int) -> Int { return left + right }
 }
-Receiver.new().sum(left: 1, **(left: 2, right: 3))
+Receiver().sum(left: 1, **(left: 2, right: 3))
 "#,
         )
     })
@@ -302,7 +302,7 @@ Receiver.new().sum(left: 1, **(left: 2, right: 3))
 class Receiver {
   sum(left: Int, right: Int) -> Int { return left + right }
 }
-Receiver.new().sum([1]: 2, right: 3)
+Receiver().sum([1]: 2, right: 3)
 "#,
         )
     })
@@ -318,7 +318,7 @@ Receiver.new().sum([1]: 2, right: 3)
 class Receiver {
   sum(left: Int, right: Int) -> Int { return left + right }
 }
-Receiver.new().sum(**1)
+Receiver().sum(**1)
 "#,
         )
     })
@@ -334,7 +334,7 @@ Receiver.new().sum(**1)
 class Receiver {
   sum(left: Int, right: Int) -> Int { return left + right }
 }
-Receiver.new().sum(***Map.new())
+Receiver().sum(***Map())
 "#,
         )
     })

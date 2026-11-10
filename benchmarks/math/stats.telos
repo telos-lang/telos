@@ -54,7 +54,7 @@ class Stats {
   }
 
   Self.median(_ xs: List<Int>) -> Number {
-    let s = List.new()
+    let s = List()
     for (x in xs) { s.add(x) }
     let i = 0
     while (i < s.size) {

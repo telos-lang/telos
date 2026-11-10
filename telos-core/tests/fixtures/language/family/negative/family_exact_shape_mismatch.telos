@@ -11,6 +11,6 @@ class Point {
     return "moved to " + target.toString + " over " + d.toString
   }
 }
-let p = Point.new(0, 0)
+let p = Point(0, 0)
 let f = &Point.move(to, duration);
 System.print(f(5))

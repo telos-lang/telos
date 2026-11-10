@@ -115,7 +115,7 @@ impl<K, N> Quantity<K, N>
     let outputKind = (<K as ProductKind<R>>::Output).canonical
     let expected = self.kind.dimension * other.kind.dimension
     if not outputKind.dimension.equivalent(expected) {
-      throw InvalidSemanticLawError.new("ProductKind result dimension does not match operand product")
+      throw InvalidSemanticLawError("ProductKind result dimension does not match operand product")
     }
     Quantity(
       outputKind,
@@ -134,7 +134,7 @@ impl<K, N> Quantity<K, N>
     let outputKind = (<K as QuotientKind<R>>::Output).canonical
     let expected = self.kind.dimension / other.kind.dimension
     if not outputKind.dimension.equivalent(expected) {
-      throw InvalidSemanticLawError.new("QuotientKind result dimension does not match operand quotient")
+      throw InvalidSemanticLawError("QuotientKind result dimension does not match operand quotient")
     }
     Quantity(
       outputKind,

@@ -110,7 +110,7 @@ fn test_parse_impl_with_class_side_and_setter_and_index() {
     let source = r#"
 impl Container {
   Self.create() -> Container {
-    Container.new()
+    Container()
   }
 
   value=(_ v: Int) -> Unit {

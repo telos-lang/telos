@@ -11,4 +11,4 @@ class Calc {
   }
 }
 System.print(Calc.double(5))
-System.print(Calc.new().triple(5))
+System.print(Calc().triple(5))

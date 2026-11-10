@@ -11,6 +11,6 @@ class Source {
   }
   calls -> Int = _calls
 }
-let s = Source.new()
+let s = Source()
 for x in s.makeList { System.print(x) }
 System.print(s.calls)

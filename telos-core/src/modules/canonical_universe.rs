@@ -908,7 +908,7 @@ mod tests {
             if binding.key == UniverseKey::None {
                 assert_eq!(value, crate::value::Value::none());
             } else {
-                let expected = crate::value::Value::obj(vm.universe.classes.resolve(binding.key));
+                let expected = crate::value::Value::obj(vm.universe.object.classes.resolve(binding.key));
                 assert!(value.same_as(&expected), "{} must retain its canonical class identity", binding.name);
             }
             assert!(canonical.native_floor_availability.proofs().any(|proof| {

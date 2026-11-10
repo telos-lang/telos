@@ -7,4 +7,4 @@
 // fix `compile_block` returned `self` and this printed `false`.
 
 class C { m() { } }
-System.print(C.new().m() == None)
+System.print(C().m() == None)

@@ -56,7 +56,7 @@ let a2 = A
     assert!(matches!(vm.heap.get(array), Object::Array(value) if value.is_frozen()));
     assert_eq!(
         Value::obj(array).class(&vm),
-        vm.universe.classes.array_class,
+        vm.universe.object.classes.array_class,
         "freezing preserves the Array runtime classifier"
     );
 
@@ -167,7 +167,7 @@ fn static_const_vector_still_has_no_element_mutation_api() {
 
 #[test]
 fn static_const_array_does_not_become_a_stable_map_key() {
-    let source = "const values: Array<Int> = <Int>[1, 2]\nlet map: Map<Array<Int>, Int> = Map<Array<Int>, Int>.new()\nmap.at(values, put: 9)\n";
+    let source = "const values: Array<Int> = <Int>[1, 2]\nlet map: Map<Array<Int>, Int> = Map<Array<Int>, Int>()\nmap.at(values, put: 9)\n";
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("static Array key fixture compiles");
     let mut vm = VM::new();
     assert!(vm.run_compiled(&program).is_err(), "a frozen Array retains the ordinary non-key Array policy");

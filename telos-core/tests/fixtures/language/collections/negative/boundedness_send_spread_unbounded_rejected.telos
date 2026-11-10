@@ -6,4 +6,4 @@ class Sink {
   take(*items: PositionalPack<Dynamic>) -> Int { return items.size }
 }
 
-Sink.new().take(*(0..))
+Sink().take(*(0..))

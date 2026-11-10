@@ -70,7 +70,7 @@ fn native_lifecycle_nested_dispatch_and_error_propagation() {
 
     for (name, f, expect_err) in cases {
         let mut vm = VM::new_kernel();
-        let class = vm.universe.classes.int_class;
+        let class = vm.universe.object.classes.int_class;
         for (n, p) in [
             ("auditOk()", ok as fn(&mut VM, &Value, &[Value]) -> PhResult<Value>),
             ("auditFail()", fail),
@@ -97,7 +97,7 @@ fn native_lifecycle_nested_dispatch_and_error_propagation() {
 #[test]
 fn native_error_provenance_follows_escaping_producer() {
     let mut vm = VM::new_kernel();
-    let class = vm.universe.classes.int_class;
+    let class = vm.universe.object.classes.int_class;
     for (name, f) in [
         ("auditOk()", ok as fn(&mut VM, &Value, &[Value]) -> PhResult<Value>),
         ("auditFail()", fail),
@@ -127,7 +127,7 @@ fn native_error_provenance_follows_escaping_producer() {
     assert_eq!(vm.resolve_symbol(origin.class), "Int");
 
     let mut vm = VM::new_kernel();
-    let class = vm.universe.classes.int_class;
+    let class = vm.universe.object.classes.int_class;
     for (name, f) in [("auditOk()", ok as fn(&mut VM, &Value, &[Value]) -> PhResult<Value>), ("auditFail()", fail)] {
         let selector = vm.get_or_intern(name);
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_positional_primitive(

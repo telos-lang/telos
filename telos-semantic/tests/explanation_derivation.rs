@@ -15,14 +15,14 @@ class CellNum {
 
 class Probe {
   Self.run() -> CellNum {
-    CellNum.new(42)
+    CellNum(42)
   }
 }
 "#,
     );
 
     let run = f.callable("Probe", "run", DispatchSide::Class);
-    let call = f.expression(run, "CellNum.new(42)");
+    let call = f.expression(run, "CellNum(42)");
 
     let explanation_id = call.explanation.expect("constructor call should have an explanation");
 
@@ -39,12 +39,12 @@ class Probe {
     println!();
     println!("Type derivation");
     println!();
-    println!("CellNum.new(42)");
-    println!("- `CellNum.new` is backed by an initializer");
+    println!("CellNum(42)");
+    println!("- `CellNum(42)` is backed by an initializer");
     println!("- constructors return `Self`");
     println!("- Self = {return_type}");
     println!("- therefore");
-    println!("  CellNum.new(42) : {return_type}");
+    println!("  CellNum(42) : {return_type}");
 
     println!();
     println!("Raw causal slice:");

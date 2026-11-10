@@ -18,7 +18,7 @@ class SearchEngine<T, S>
 {
   _specification: Specifications.PropertySpec<T, S>
 
-  init Self.new(specification: Specifications.PropertySpec<T, S>) {
+  init Self(specification: Specifications.PropertySpec<T, S>) {
     _specification = specification
   }
 
@@ -30,7 +30,7 @@ class SearchEngine<T, S>
       where
         P |= ChoiceProvider
   {
-    let evaluator = Evaluator<T, S>.new()
+    let evaluator = Evaluator<T, S>()
     let mut exampleIndex = 0
     let mut examples = 0
     let mut discards = 0
@@ -57,9 +57,9 @@ class SearchEngine<T, S>
 
     while exampleIndex < maxExamples {
       let provider = factory.create(exampleIndex: exampleIndex)
-      let drawData = DrawData<P>.new(
+      let drawData = DrawData<P>(
         provider: provider,
-        buffer: ChoiceBuffer.new()
+        buffer: ChoiceBuffer()
       )
       let status = evaluator.evaluate(
         specification: _specification,
@@ -77,9 +77,9 @@ class SearchEngine<T, S>
         }
 
         ExampleStatus::Falsified(value, failure, example) => {
-          let shrinker = Shrinker.new(
+          let shrinker = Shrinker(
             specification: _specification,
-            pass: IntegerShrinkPass.new()
+            pass: IntegerShrinkPass()
           )
 
           return shrinker.shrink(

@@ -93,7 +93,7 @@ tests or claims of current package behavior. Complete Telos usage is in file 21.
 
 | Problem | Expected composition / answer | Failure exposed and resolved |
 |---|---|---|
-| A: Coin inference | Beta(2,2) + 8 true/2 false -> Beta(10,4); posterior mean 5/7; predictive Bernoulli(5/7) | Typed count summary and Beta return avoid magical Prior/Posterior conversion; future 20-trial predictive is BetaBinomial |
+| A: Coin inference | Beta(2,2) + 8 true/2 false -> Beta(10,4); posterior mean 5/7; predictive Bernoulli(probability: 5/7) | Typed count summary and Beta return avoid magical Prior/Posterior conversion; future 20-trial predictive is BetaBinomial |
 | B: Large binomial P(X>=k) | Binomial(n=1,000,000,p=0.3), survival(k-1), logSurvival(k-1) for k=320,000 | Complement/tail kernel avoids 1-cdf rounding to zero and factorial overflow; exact integer cut preserves off-by-one |
 | C: Standard Normal upper tail | survival(10) about 7.619853024e-24; logSurvival(40) about -804.608442 | erfc handles representable tail; direct log tail survives Float probability underflow; ln(survival(40)) fails |
 | D: Streaming variance | Values 1e12+1, +2, +3 -> population variance 2/3, sample variance 1, without storing observations | Central moments avoid raw-square cancellation; merge accuracy is tolerance-based |

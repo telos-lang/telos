@@ -107,7 +107,7 @@ the published specialization into executable type/conformance environments.
 - The generic probability implementation's local helper calls no longer report
   the original error. Its client calls with Float list literals and iterators
   made from those literals still fail associated-equality proof.
-- A bounded discriminator using `List<Float>.new()` accepts both the typed List
+- A bounded discriminator using `List<Float>()` accepts both the typed List
   and its iterator. Adding `Probe.accept([1.0])` to that same source fails with
   `GenericConstraintUnsatisfied`. The diagnostic snapshot nevertheless contains
   `List<Float>` knowledge for `[1.0]`.
@@ -125,7 +125,7 @@ class Probe {
   @class accept<I>(_ input: I) -> Float
     where I |= Iterable, <I as Iterable>::Item == Float { 0.0 }
 }
-let values = List<Float>.new()
+let values = List<Float>()
 values.append(1.0)
 let direct = Probe.accept(values)
 let iterated = Probe.accept(values.iterator)

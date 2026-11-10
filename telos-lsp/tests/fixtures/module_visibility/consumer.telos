@@ -1,2 +1,2 @@
-let product = Product.new()
+let product = Product()
 product./*@product_only*/productOnly()

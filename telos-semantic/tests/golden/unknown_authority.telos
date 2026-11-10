@@ -11,7 +11,7 @@ class CellNum {
 
 class Factory {
   Self.known() -> CellNum {
-    CellNum.new()
+    CellNum()
   }
 
   Self.opaque() -> CellNum {

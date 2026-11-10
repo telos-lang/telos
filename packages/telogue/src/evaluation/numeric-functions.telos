@@ -27,8 +27,8 @@ class NumericFunctions {
         return Result<Object, LogicError>::Error(LogicError.typeError("log requires numeric arguments"))
       }
 
-      let valueFloat = if Int.hasInstance(first) { Float.new(first) } else { first }
-      let baseFloat = if Int.hasInstance(base) { Float.new(base) } else { base }
+      let valueFloat = if Int.hasInstance(first) { Float(first) } else { first }
+      let baseFloat = if Int.hasInstance(base) { Float(base) } else { base }
 
       if valueFloat <= 0.0 or baseFloat <= 0.0 or baseFloat == 1.0 or
         valueFloat.isNaN or valueFloat.isInfinite or baseFloat.isNaN or baseFloat.isInfinite {
@@ -54,7 +54,7 @@ class NumericFunctions {
       return Result<Object, LogicError>::Error(LogicError.typeError("arithmetic function requires numbers"))
     }
 
-    let firstFloat = if Int.hasInstance(first) { Float.new(first) } else { first }
+    let firstFloat = if Int.hasInstance(first) { Float(first) } else { first }
 
     if name == #sqrt {
       if firstFloat < 0.0 or firstFloat.isNaN or firstFloat.isInfinite {

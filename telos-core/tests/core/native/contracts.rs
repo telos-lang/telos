@@ -39,7 +39,7 @@ fn system_print_runtime_returns_unit() {
 #[test]
 fn system_gc_runtime_returns_unit() {
     let mut vm = native_vm();
-    let system = Value::obj(vm.universe.classes.system_class);
+    let system = Value::obj(vm.universe.object.classes.system_class);
     let result = system_gc(&mut vm, &system, &[]).expect("System.gc");
     assert_eq!(result, Value::unit());
 }
@@ -60,7 +60,7 @@ fn system_native_metadata_matches_language_contracts() {
 fn unit_alias_is_not_a_runtime_class_catalog_entry() {
     let vm = native_vm();
     assert!(vm.resolve_builtin_class_name("Unit").is_none(), "Unit is a semantic alias, not a runtime class");
-    assert_eq!(vm.resolve_builtin_class_name("Tuple"), Some(vm.universe.classes.tuple_class));
+    assert_eq!(vm.resolve_builtin_class_name("Tuple"), Some(vm.universe.object.classes.tuple_class));
 }
 
 #[test]

@@ -46,7 +46,7 @@ use std::collections::HashSet;
 /// Used by the R-INV-0.x audit substrate to enumerate every class whose own —
 /// or whose metaclass's own — method dictionary can carry a floor binding.
 fn core_class_rows(vm: &VM) -> [(&'static str, ClassId); 40] {
-    let c = vm.universe.classes;
+    let c = vm.universe.object.classes;
     [
         ("Object", c.object_class),
         ("Behavior", c.behavior_class),
@@ -193,7 +193,7 @@ fn expression_result_absence_surfaces_to_none() {
     assert!(print_res.is_unit(), "System.print should yield Unit");
 
     // `Object.superclass` — the root class has no superclass.
-    let object = Value::obj(vm.universe.classes.object_class);
+    let object = Value::obj(vm.universe.object.classes.object_class);
     is_none(class_superclass(&mut vm, &object, &[]).expect("superclass"), "Object.superclass");
 
     let module = vm.create_module("blk", "expression_result_absence_surfaces_to_none");
@@ -238,7 +238,7 @@ fn inlined_tail_let_produces_unit_for_consumers() {
 #[test]
 fn some_construction_never_wraps_the_sentinel() {
     let mut vm = VM::new_native();
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
     let error = some_call(&mut vm, &some_class, &[telos_core::value::NIL]).expect_err("Some must reject the private Nil sentinel");
     assert!(error.to_string().contains("private Nil"), "unexpected error: {error}");
 }
@@ -247,7 +247,7 @@ fn some_construction_never_wraps_the_sentinel() {
 fn some_can_wrap_none() {
     let mut vm = VM::new_native();
     let none = Value::none();
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
     let result = some_call(&mut vm, &some_class, &[none]);
     assert!(result.is_ok(), "Some(None) must succeed — None is a legal immediate payload");
 }
@@ -268,7 +268,7 @@ fn native_rest_primitives_share_the_method_dictionary_and_rest_index() {
     // base-family fallback accelerator. Native rest gateways must obey the
     // same invariant as bytecode rest methods.
     let mut vm = VM::new_native();
-    let c = vm.universe.classes;
+    let c = vm.universe.object.classes;
     let rows = [
         (c.object_class, "perform(_,***)", "perform"),
         (c.method_class, "invokeOn(_,***)", "invokeOn"),
@@ -318,7 +318,7 @@ fn sealed_hierarchy_rejects_runtime_reparent_and_keeps_invariants() {
 
     let mut vm = VM::new();
     let module = vm.create_module("main", "test");
-    let object_class = vm.universe.classes.object_class;
+    let object_class = vm.universe.object.classes.object_class;
     let animal = vm.create_class(module, "Animal", Some(object_class));
     let dog = vm.create_class(module, "Dog", Some(animal));
     let cat = vm.create_class(module, "Cat", Some(object_class));
@@ -348,8 +348,8 @@ fn metaclass_superclass_parallels_instance_superclass() {
     // object-model.md §5 rule 4 / ADR-0002: (X class).superclass ==
     // (X.superclass) class.
     let vm = VM::new();
-    let number_class = vm.universe.classes.number_class;
-    let object_class = vm.universe.classes.object_class;
+    let number_class = vm.universe.object.classes.number_class;
+    let object_class = vm.universe.object.classes.object_class;
 
     let number_meta = vm.heap.class(number_class).class;
     let object_meta = vm.heap.class(object_class).class;
@@ -369,7 +369,7 @@ fn user_subclass_metaclass_parallels_superclass() {
     // `class B is A` and a reflective creation stay parallel.
     let mut vm = VM::new();
     let module = vm.create_module("main", "test");
-    let object_class = vm.universe.classes.object_class;
+    let object_class = vm.universe.object.classes.object_class;
     let animal = vm.create_class(module, "Animal", Some(object_class));
     let dog = vm.create_class(module, "Dog", Some(animal));
 
@@ -386,10 +386,10 @@ fn behavior_class_exists_in_tower() {
     // object-model.md §5 diagram / ADR-0003: Behavior is the shared abstract
     // superclass of Class and Metaclass, itself a subclass of Object.
     let vm = VM::new();
-    let behavior_class = vm.universe.classes.behavior_class;
-    let object_class = vm.universe.classes.object_class;
-    let class_class = vm.universe.classes.class_class;
-    let metaclass_class = vm.universe.classes.metaclass_class;
+    let behavior_class = vm.universe.object.classes.behavior_class;
+    let object_class = vm.universe.object.classes.object_class;
+    let class_class = vm.universe.object.classes.class_class;
+    let metaclass_class = vm.universe.object.classes.metaclass_class;
 
     assert_eq!(
         vm.heap.class(behavior_class).superclass,
@@ -418,9 +418,9 @@ fn metaclass_responds_to_superclass_via_behavior() {
     use telos_core::method::{SignatureKind, make_signature};
 
     let mut vm = VM::new();
-    let behavior_class = vm.universe.classes.behavior_class;
-    let class_class = vm.universe.classes.class_class;
-    let metaclass_class = vm.universe.classes.metaclass_class;
+    let behavior_class = vm.universe.object.classes.behavior_class;
+    let class_class = vm.universe.object.classes.class_class;
+    let metaclass_class = vm.universe.object.classes.metaclass_class;
 
     let getter_sym = vm.get_or_intern(&make_signature("superclass", SignatureKind::Getter));
 
@@ -452,7 +452,7 @@ fn metaclass_is_instance_of_metaclass_class_closing_the_loop() {
     // (Metaclass class).class == Metaclass — the loop closes through a
     // distinct row rather than Metaclass folding into itself (F6).
     let vm = VM::new();
-    let metaclass = vm.universe.classes.metaclass_class;
+    let metaclass = vm.universe.object.classes.metaclass_class;
     let metaclass_meta = vm.heap.class(metaclass).class;
 
     assert_ne!(
@@ -472,8 +472,8 @@ fn class_is_instance_of_class_class_not_metaclass_directly() {
     // row), and (Class class).class == Metaclass — not Class.class ==
     // Metaclass directly (F6: the apex must not be 3-way collapsed).
     let vm = VM::new();
-    let class_class = vm.universe.classes.class_class;
-    let metaclass_class = vm.universe.classes.metaclass_class;
+    let class_class = vm.universe.object.classes.class_class;
+    let metaclass_class = vm.universe.object.classes.metaclass_class;
     let class_meta = vm.heap.class(class_class).class;
 
     assert_ne!(class_meta, metaclass_class, "Class.class should be 'Class class', not Metaclass directly");
@@ -484,8 +484,8 @@ fn class_is_instance_of_class_class_not_metaclass_directly() {
 fn object_class_class_is_metaclass() {
     // object-model.md §5 sanity check: "Object.class.class == Metaclass".
     let vm = VM::new();
-    let object_class = vm.universe.classes.object_class;
-    let metaclass = vm.universe.classes.metaclass_class;
+    let object_class = vm.universe.object.classes.object_class;
+    let metaclass = vm.universe.object.classes.metaclass_class;
     let object_metaclass = vm.heap.class(object_class).class;
     assert_eq!(vm.heap.class(object_metaclass).class, metaclass, "Object.class.class should be Metaclass");
 }
@@ -493,7 +493,7 @@ fn object_class_class_is_metaclass() {
 #[test]
 fn object_has_no_superclass() {
     let vm = VM::new();
-    let object_class = vm.universe.classes.object_class;
+    let object_class = vm.universe.object.classes.object_class;
     assert!(vm.heap.class(object_class).superclass.is_none(), "Object.superclass should be None");
 }
 
@@ -508,18 +508,18 @@ fn core_classes_have_correct_metaclass_and_superclass() {
     // directly under `Object`; its shape is asserted by the dedicated Method
     // reflection invariant and the general parallel-rule check.
     let vm = VM::new();
-    let metaclass = vm.universe.classes.metaclass_class;
-    let object_class = vm.universe.classes.object_class;
+    let metaclass = vm.universe.object.classes.metaclass_class;
+    let object_class = vm.universe.object.classes.object_class;
     let object_meta = vm.heap.class(object_class).class;
 
     let core = [
-        ("Number", vm.universe.classes.number_class),
-        ("String", vm.universe.classes.string_class),
-        ("Nil", vm.universe.classes.nil_class),
-        ("Bool", vm.universe.classes.bool_class),
-        ("Symbol", vm.universe.classes.symbol_class),
-        ("Module", vm.universe.classes.module_class),
-        ("System", vm.universe.classes.system_class),
+        ("Number", vm.universe.object.classes.number_class),
+        ("String", vm.universe.object.classes.string_class),
+        ("Nil", vm.universe.object.classes.nil_class),
+        ("Bool", vm.universe.object.classes.bool_class),
+        ("Symbol", vm.universe.object.classes.symbol_class),
+        ("Module", vm.universe.object.classes.module_class),
+        ("System", vm.universe.object.classes.system_class),
     ];
 
     for (name, class) in core {
@@ -554,7 +554,7 @@ fn user_class_metaclass_superclass_parallels_instance_superclass() {
         .classes
         .get(&ClassKey { module, name })
         .expect("SomeUserClass should be registered as a named class");
-    let object_class = vm.universe.classes.object_class;
+    let object_class = vm.universe.object.classes.object_class;
 
     let user_meta = vm.heap.class(user_class).class;
     let user_super = vm.heap.class(user_class).superclass.expect("SomeUserClass.superclass should be set");
@@ -575,7 +575,7 @@ fn walking_metaclass_superclass_chain_terminates() {
     // chain terminates (does not loop forever / dangle). Bounded walk guards
     // against an infinite loop turning into a hang instead of a failure.
     let vm = VM::new();
-    let number_class = vm.universe.classes.number_class;
+    let number_class = vm.universe.object.classes.number_class;
     let mut current = vm.heap.class(number_class).class;
     let mut steps = 0;
     loop {
@@ -692,7 +692,7 @@ fn subclass_static_field_offset_stability() {
 #[test]
 fn resource_bootstrap_keeps_hidden_slot_without_source_field() {
     let vm = VM::new();
-    let resource = vm.heap.class(vm.universe.classes.resource_class);
+    let resource = vm.heap.class(vm.universe.object.classes.resource_class);
     assert_eq!(resource.field_count, 1);
     assert!(resource.field_slots.is_empty(), "resource handle slot must not be source-addressable");
 }
@@ -809,7 +809,7 @@ fn floor_census_matches_installed_bindings() {
     // `isIntrinsic`, and `implementationKind` (+3, 216 -> 219).
 
     let mut vm = VM::new();
-    let c = vm.universe.classes;
+    let c = vm.universe.object.classes;
 
     // `(class, is_static, human-canonical selector)`. `is_static` bindings are
     // installed on the class's metaclass. Selectors are the interned `_:` form
@@ -1225,7 +1225,7 @@ fn parallel_rule_holds_for_all_ordinary_rows() {
     // rows (both resolve to `Bool class`) and the absence / collection / message
     // rows. The boot half of this rides `Universe::verify_invariants`.
     let vm = VM::new();
-    let c = &vm.universe.classes;
+    let c = &vm.universe.object.classes;
     let rows: [(&str, ClassId); 23] = [
         ("Number", c.number_class),
         ("Int", c.int_class),
@@ -1273,11 +1273,11 @@ fn isa_is_reflexive_and_superclass_closed() {
     // `C.hasInstance(x)` iff `C` is on `x.class`'s superclass chain. Exercised on an immediate, a class
     // receiver, and a user instance.
     let mut vm = VM::new();
-    let number = Value::obj(vm.universe.classes.number_class);
-    let string = Value::obj(vm.universe.classes.string_class);
-    let object = Value::obj(vm.universe.classes.object_class);
-    let class = Value::obj(vm.universe.classes.class_class);
-    let option = Value::obj(vm.universe.classes.option_class);
+    let number = Value::obj(vm.universe.object.classes.number_class);
+    let string = Value::obj(vm.universe.object.classes.string_class);
+    let object = Value::obj(vm.universe.object.classes.object_class);
+    let class = Value::obj(vm.universe.object.classes.class_class);
+    let option = Value::obj(vm.universe.object.classes.option_class);
     let none = Value::none();
 
     // Immediate receiver `3`.
@@ -1338,7 +1338,7 @@ fn hash_is_consistent_with_equality() {
     assert_ne!(ht, hf, "true.hash != false.hash");
 
     // Identity object: same handle ⇒ equal hash.
-    let obj = Value::obj(vm.universe.classes.none_class);
+    let obj = Value::obj(vm.universe.object.classes.none_class);
     let o1 = as_number(object_hash(&mut vm, &obj, &[]).unwrap());
     let o2 = as_number(object_hash(&mut vm, &obj, &[]).unwrap());
     assert_eq!(o1, o2, "same-handle identity hash is equal");
@@ -1353,7 +1353,7 @@ fn hash_is_consistent_with_equality() {
 #[test]
 fn hash_is_stable_across_repeated_calls() {
     let mut vm = VM::new_native();
-    let obj = Value::obj(vm.universe.classes.none_class);
+    let obj = Value::obj(vm.universe.object.classes.none_class);
     let cases: [Value; 4] = [Value::int(42), Value::bool(true), Value::symbol(vm.get_or_intern("stable")), obj];
     for value in cases {
         let first = send0(&mut vm, value, "hash");
@@ -1372,8 +1372,8 @@ fn method_is_a_reified_object_outside_function_hierarchy() {
     // `Method` is a reified dispatch object, not an executable Function
     // descendant. It retains reflection metadata without inheriting call.
     let mut vm = VM::new();
-    let method_class = vm.universe.classes.method_class;
-    let object_class = vm.universe.classes.object_class;
+    let method_class = vm.universe.object.classes.method_class;
+    let object_class = vm.universe.object.classes.object_class;
     assert_eq!(vm.heap.class(method_class).superclass, Some(object_class), "Method.superclass should be Object");
 
     // Parallel rule for Method.
@@ -1404,7 +1404,7 @@ fn method_is_a_reified_object_outside_function_hierarchy() {
 #[test]
 fn callable_surface_is_vm_owned_and_sealed() {
     let vm = VM::new();
-    let c = vm.universe.classes;
+    let c = vm.universe.object.classes;
     assert!(vm.heap.class(c.function_class).is_abstract);
     assert_eq!(vm.heap.class(c.closure_class).superclass, Some(c.function_class));
     assert_eq!(vm.heap.class(c.bound_method_class).superclass, Some(c.function_class));
@@ -1426,7 +1426,7 @@ fn reflection_is_side_effect_free() {
     // without mutating it: two calls agree and the method dictionary is
     // unchanged afterward.
     let mut vm = VM::new();
-    let number_class = vm.universe.classes.number_class;
+    let number_class = vm.universe.object.classes.number_class;
     let receiver = Value::obj(number_class);
     let before = vm.heap.class(number_class).methods.len();
 
@@ -1469,8 +1469,8 @@ fn callable_tower_and_reflection_protocol() {
     // and its bound counterpart both expose `arity`/`name` through the
     // reflection primitives' receiver-shape handling.
     let mut vm = VM::new();
-    let closure_class = vm.universe.classes.closure_class;
-    let function_class = vm.universe.classes.function_class;
+    let closure_class = vm.universe.object.classes.closure_class;
+    let function_class = vm.universe.object.classes.function_class;
     assert_eq!(
         vm.heap.class(closure_class).superclass,
         Some(function_class),
@@ -1480,7 +1480,7 @@ fn callable_tower_and_reflection_protocol() {
     let module = vm.create_module("main", "callable_tower_and_reflection_protocol");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1517,7 +1517,7 @@ fn callable_tower_and_reflection_protocol() {
 fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "invoke_on_preserves_dead_frame_fencing_for_escaping_blocks");
-    vm.interpret_source(module, "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker.new()\n")
+    vm.interpret_source(module, "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n")
         .expect("class + instance should compile and run");
 
     let maker_sym = vm.interner.intern("maker");
@@ -1542,11 +1542,11 @@ fn cross_fiber_non_local_return_raises_dead_frame_error() {
     let module = vm.create_module("main", "cross_fiber_non_local_return_raises_dead_frame_error");
     vm.interpret_source(
         module,
-        "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker.new().make()\n",
+        "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker().make()\n",
     )
     .expect("class + escaping block should compile and run");
 
-    let result = vm.interpret_source(module, "let f = Fiber.new(escaped)\nf.call()\n");
+    let result = vm.interpret_source(module, "let f = Fiber(escaped)\nf.call()\n");
     match result {
         Err(PhError::Runtime(RuntimeError::Raise { error, .. })) => {
             let msg_sym = vm.get_or_intern("message");
@@ -1563,7 +1563,7 @@ fn invoke_on_and_bind_call_are_equivalent() {
     let module = vm.create_module("main", "invoke_on_and_bind_call_are_equivalent");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1590,7 +1590,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
     let module = vm.create_module("main", "invoke_on_and_bind_call_reject_arity_mismatch");
     vm.interpret_source(
         module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter.new()\n",
+        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
     )
     .expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
@@ -1618,7 +1618,7 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
 fn bind_allows_foreign_receiver_for_representation_independent_method() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "bind_allows_foreign_receiver_for_representation_independent_method");
-    vm.interpret_source(module, "class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter.new()\n")
+    vm.interpret_source(module, "class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n")
         .expect("class + instance should run");
     let g = vm.heap.module(module).get(vm.interner.intern("g")).expect("`g` global should exist");
     let selector = vm.get_or_intern("greet(_)");
@@ -1633,7 +1633,7 @@ fn value_type_sweep(vm: &mut VM) -> Vec<(&'static str, Value)> {
     let symbol = Value::symbol(vm.get_or_intern("foo"));
     let list = Value::obj(vm.heap.alloc_list(vec![Value::int(1), Value::int(2)]));
     let none = Value::none();
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
     let some = some_call(vm, &some_class, &[Value::int(42)]).expect("Some(42) should succeed");
     vec![
         ("Number", Value::int(42)),
@@ -1661,7 +1661,7 @@ fn value_tostring_message_agrees_with_print_path() {
 fn value_object_default_tostring_is_angle_bracket_class_name() {
     let mut vm = VM::new();
     let module = vm.create_module("main", "value_object_default_tostring_is_angle_bracket_class_name");
-    vm.interpret_source(module, "class Foo {}\nlet f = Foo.new()\n")
+    vm.interpret_source(module, "class Foo {}\nlet f = Foo()\n")
         .expect("class + instance should compile and run");
     let f_sym = vm.interner.intern("f");
     let f = vm.heap.module(module).get(f_sym).expect("`f` global should exist");
@@ -1684,7 +1684,7 @@ fn option_tostring_matches_none_and_wraps_some() {
     let none_rendered = send0(&mut vm, none, "toString");
     assert_eq!(none_rendered.to_string(&vm), "None");
 
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
     let some = some_call(&mut vm, &some_class, &[Value::int(42)]).expect("Some(42) should succeed");
     let some_rendered = send0(&mut vm, some, "toString");
     assert_eq!(some_rendered.to_string(&vm), "Some(42)");
@@ -1744,11 +1744,11 @@ fn genuine_miss_raises_surface_message_not_understood() {
 
     let cls = raised.class(&vm);
     assert_eq!(
-        cls, vm.universe.classes.message_not_understood_class,
+        cls, vm.universe.object.classes.message_not_understood_class,
         "the raised object's class should be MessageNotUnderstood"
     );
     assert!(
-        is_a(&vm, cls, vm.universe.classes.error_class),
+        is_a(&vm, cls, vm.universe.object.classes.error_class),
         "the raised MessageNotUnderstood must be isA(Error)"
     );
 
@@ -1765,7 +1765,7 @@ fn genuine_miss_raises_surface_message_not_understood() {
     };
     assert_eq!(
         reified_message.class(&vm),
-        vm.universe.classes.message_class,
+        vm.universe.object.classes.message_class,
         "slot 1 should hold a reified Message"
     );
     let reified_selector = send0(&mut vm, reified_message, "selector");
@@ -1785,7 +1785,7 @@ fn only_error_subclasses_respond_to_raise() {
     assert_eq!(responds_to_number.as_bool(), Some(false), "a Number should not respond to `raise`");
 
     let error_instance = {
-        let error_class = vm.universe.classes.error_class;
+        let error_class = vm.universe.object.classes.error_class;
         let field_count = vm.heap.class(error_class).field_count;
         let inst = telos_core::heap::InstanceObject::new(error_class, field_count);
         Value::obj(vm.heap.alloc(telos_core::heap::Object::Instance(inst)))
@@ -1797,7 +1797,7 @@ fn only_error_subclasses_respond_to_raise() {
 #[test]
 fn error_raise_unwinds_through_the_shared_raise_payload() {
     let mut vm = VM::new();
-    let error_class = vm.universe.classes.error_class;
+    let error_class = vm.universe.object.classes.error_class;
     let field_count = vm.heap.class(error_class).field_count;
     let mut inst = telos_core::heap::InstanceObject::new(error_class, field_count);
     let text = vm.alloc_string_value("boom".to_string());
@@ -1821,7 +1821,7 @@ fn error_raise_unwinds_through_the_shared_raise_payload() {
 #[test]
 fn error_constructors_leave_optional_metadata_absent_until_written() {
     let mut vm = VM::new();
-    let error_class = Value::obj(vm.universe.classes.error_class);
+    let error_class = Value::obj(vm.universe.object.classes.error_class);
 
     let blank_error = send0(&mut vm, error_class, "new()");
     let message = vm.alloc_string_value("with message".to_string());
@@ -1877,7 +1877,7 @@ fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
     let module = vm.create_module("main", "overriding_does_not_understand_still_intercepts_before_the_default_raise");
     vm.interpret_source(
         module,
-        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy.new()\n",
+        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n",
     )
     .expect("class + instance should compile and run");
     let p_sym = vm.interner.intern("p");
@@ -1901,7 +1901,7 @@ fn on_catch_restore_survives_a_deep_throw_and_the_vm_stays_healthy() {
         r#"
 class DeepErr is Error {
 
-  init Self(msg) { super.new(msg) }
+  init Self(msg) { super(msg) }
 }
 class M {
   deep(_ n: Int) -> Unit {
@@ -1909,10 +1909,10 @@ class M {
     return self.deep(n - 1)
   }
   boom() -> Unit {
-    throw DeepErr.new("deep")
+    throw DeepErr("deep")
   }
 }
-let r = || { M.new().deep(30) }.on(Error) |e| {
+let r = || { M().deep(30) }.on(Error) |e| {
   let y = "handled:" + e.message
   y
 }
@@ -1950,13 +1950,13 @@ fn on_isa_match_walks_the_superclass_chain() {
         r#"
 class BaseErr is Error {
 
-  init Self(msg) { super.new(msg) }
+  init Self(msg) { super(msg) }
 }
 class SubErr is BaseErr {
 
-  init Self(msg) { super.new(msg) }
+  init Self(msg) { super(msg) }
 }
-let r = || { throw SubErr.new("leaf") }.on(BaseErr) |e| { "caught:" + e.message }
+let r = || { throw SubErr("leaf") }.on(BaseErr) |e| { "caught:" + e.message }
 "#,
     )
     .expect("on(Super) should catch a thrown Sub instance");
@@ -2016,7 +2016,7 @@ let handler = |_| { "handled" }
     let matched = vm.send_dynamic(body, on, &[Value::obj(oops_class), handler])
         .expect("the actual class must match");
     assert_eq!(matched.to_string(&vm), "handled");
-    let error_class = vm.universe.classes.error_class;
+    let error_class = vm.universe.object.classes.error_class;
     let inherited = vm.send_dynamic(body, on, &[Value::obj(error_class), handler])
         .expect("a superclass must match");
     assert_eq!(inherited.to_string(&vm), "handled");
@@ -2058,8 +2058,8 @@ fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
         *vm.classes.get(&ClassKey { module, name }).expect("fixture class registered")
     };
     let (base, derived) = (class_named("Base"), class_named("Derived"));
-    let object = vm.universe.classes.object_class;
-    let class = vm.universe.classes.class_class;
+    let object = vm.universe.object.classes.object_class;
+    let class = vm.universe.object.classes.class_class;
     let meta = |class: ClassId| vm.heap.class(class).class;
     let module_id = telos_modules::ModuleId::universe_root();
     let parsed = telos_ast::parse(source, 0);

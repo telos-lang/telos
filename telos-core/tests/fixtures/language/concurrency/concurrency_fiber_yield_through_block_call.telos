@@ -11,11 +11,11 @@
 // CannotYieldAcrossNativeFrame, someone re-routed block calls through the
 // re-entrant native path — see vm/send.rs `call_method`'s flat-entry fork.
 
-let f = Fiber.new || {
+let f = Fiber(|| {
   let inner = || { Fiber.yield(41) }
   inner.call()
   99
-}
+})
 System.print(f.call())
 System.print(f.call())
 
@@ -24,10 +24,10 @@ System.print(f.call())
 // resumes correctly to completion.
 let byteValues: List<Int> = [10, 20]
 let b = Bytes.fromList(byteValues)
-let g = Fiber.new || {
+let g = Fiber(|| {
   b.each |x| { Fiber.yield(x) }
   "done"
-}
+})
 System.print(g.call())
 System.print(g.call())
 System.print(g.call())

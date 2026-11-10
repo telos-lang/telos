@@ -108,7 +108,7 @@ let knowledgeBase = KnowledgeBase.of(
   outerSecondRule
 )
 
-let engine = LogicEngine.new(knowledgeBase)
+let engine = LogicEngine(knowledgeBase)
 
 let aliasLeft = Variable<Person>.named(#aliasLeft)
 let aliasRight = Variable<Person>.named(#aliasRight)
@@ -120,14 +120,14 @@ Test.expectEqual(aliasSolutions.size, 1)
 Test.expectEqual(aliasSolutions.at(0).value(of: aliasLeft), Person::Alice)
 
 let occursVariable = Variable<Person>.named(#occurs)
-let recursiveArguments = List<Dynamic>.new()
+let recursiveArguments = List<Dynamic>()
 recursiveArguments.append(occursVariable)
 let recursiveTerm = Structure.fromList(#pair, recursiveArguments)
 let occursSolutions = engine.solve(Query.of(Goals.unify(occursVariable, recursiveTerm))).unwrap
 Test.expectEqual(occursSolutions.size, 0)
 
 let listTail = Variable<Person>.named(#listTail)
-let concreteValues = List<Dynamic>.new()
+let concreteValues = List<Dynamic>()
 concreteValues.append(Person::Alice)
 concreteValues.append(Person::Bob)
 let listSolutions = engine.solve(Query.of(
@@ -204,7 +204,7 @@ Test.expectEqual(calledCutSolutions.at(0).value(of: calledValue), Person::Alice)
 Test.expectEqual(calledCutSolutions.at(1).value(of: calledValue), Person::Diana)
 
 let dynamicBase = KnowledgeBase.of(dynamic(Person::Alice))
-let dynamicEngine = LogicEngine.new(dynamicBase)
+let dynamicEngine = LogicEngine(dynamicBase)
 Test.expect(dynamicEngine.proves(Query.of(dynamic(Person::Alice))).unwrap, "initial dynamic fact")
 dynamicBase.assertFirst(dynamic(Person::Bob))
 Test.expect(dynamicEngine.proves(Query.of(dynamic(Person::Bob))).unwrap, "assertFirst")

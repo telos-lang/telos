@@ -13,7 +13,7 @@ let choice = Predicate<*Int>.named(#streamChoice)
 let firstFact = choice(1)
 let secondFact = choice(2)
 let database = KnowledgeBase.of(firstFact, secondFact)
-let engine = LogicEngine.new(database)
+let engine = LogicEngine(database)
 
 let eagerValue = Variable<Int>.named(#eagerValue)
 let eager = engine.solve(Query.of(choice(eagerValue))).unwrap
@@ -47,14 +47,14 @@ match stream.next {
 let boundedValue = Variable<Int>.named(#boundedValue)
 let bounded = engine.stream(
   Query.of(choice(boundedValue)),
-  limits: SearchLimits.new(maxSteps: 0, maxDepth: 0, maxSolutions: 1)
+  limits: SearchLimits(maxSteps: 0, maxDepth: 0, maxSolutions: 1)
 ).collect.unwrap
 Test.expect(bounded.size == 1, "solution limit ends enumeration normally")
 
 let limitedValue = Variable<Int>.named(#limitedValue)
 let limited = engine.solve(
   Query.of(choice(limitedValue)),
-  limits: SearchLimits.new(maxSteps: 1, maxDepth: 0, maxSolutions: 0)
+  limits: SearchLimits(maxSteps: 1, maxDepth: 0, maxSolutions: 0)
 )
 match limited {
   Result::Ok(_) => { Test.expect(false, "step exhaustion should be an error") }

@@ -14319,7 +14319,7 @@ fn advisory_status(status: crate::checker::CallableAnalysisStatus) -> AdvisoryPr
 
 /// Publishes body-derived return summaries into canonical callable signatures,
 /// then refreshes dispatch as a derived lookup projection. The fixed-point pass
-/// is required for calls such as `Probe.run -> Factory.of -> CellNum.new`.
+/// is required for calls such as `Probe.run -> Factory.of -> CellNum(...)`.
 fn member_selector(owner: &DeclarationId, member: &ClassMember) -> Option<Selector> {
     crate::checker::declaration_signature::callable_id_for_member(owner, member).map(|callable| callable.selector)
 }

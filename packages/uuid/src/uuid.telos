@@ -13,13 +13,13 @@ data UUID private(_ high: Int, _ low: Int)
 impl UUID {
   internal Self.fromWords(_ high: Int, _ low: Int) -> UUID {
     if high < 0 or high > 0xffffffffffffffff or low < 0 or low > 0xffffffffffffffff {
-      throw ArgumentError.new("UUID words must be unsigned 64-bit values")
+      throw ArgumentError("UUID words must be unsigned 64-bit values")
     }
     UUID(high, low)
   }
 
   internal Self.fromBytesUnchecked(_ bytes: Bytes) -> UUID {
-    if bytes.size != 16 { throw ArgumentError.new("UUID requires exactly 16 bytes") }
+    if bytes.size != 16 { throw ArgumentError("UUID requires exactly 16 bytes") }
     let mut high = 0
     let mut low = 0
     let mut i = 0
@@ -37,7 +37,7 @@ impl UUID {
   }
 
   toBytes() -> Bytes {
-    let out = Bytes.new(16)
+    let out = Bytes(16)
     let mut i = 0
     while i < 8 {
       out.set(i, (self.high >> ((7 - i) * 8)) & 255)
@@ -146,7 +146,7 @@ impl UUID {
   }
 
   private format(_ canonical: Bool) -> String {
-    let out = Bytes.new(if canonical { 36 } else { 32 })
+    let out = Bytes(if canonical { 36 } else { 32 })
     let mut i = 0
     let mut position = 0
     while i < 32 {
@@ -188,7 +188,7 @@ impl UUID {
 
   Self.v4() -> UUID {
     let bytes = SecureRandom.system.bytes(16)
-    if bytes.size != 16 { throw UUIDGenerationError.new("UUIDv4 entropy length mismatch") }
+    if bytes.size != 16 { throw UUIDGenerationError("UUIDv4 entropy length mismatch") }
     bytes.set(6, (bytes.at(6) & 15) | 0x40)
     bytes.set(8, (bytes.at(8) & 63) | 0x80)
     UUID.fromBytesUnchecked(bytes)
@@ -196,9 +196,9 @@ impl UUID {
 
   internal Self.fromV7Parts(_ millis: Int, _ entropy: Bytes) -> UUID {
     if millis < 0 or millis > 0xffffffffffff {
-      throw UUIDGenerationError.new("UUIDv7 timestamp exceeds 48-bit Unix milliseconds")
+      throw UUIDGenerationError("UUIDv7 timestamp exceeds 48-bit Unix milliseconds")
     }
-    if entropy.size != 10 { throw UUIDGenerationError.new("UUIDv7 entropy length mismatch") }
+    if entropy.size != 10 { throw UUIDGenerationError("UUIDv7 entropy length mismatch") }
     let high = (millis << 16) | 0x7000 | (((entropy.at(0) << 8) | entropy.at(1)) & 0xfff)
     let mut low = 0
     let mut i = 2
@@ -212,7 +212,7 @@ impl UUID {
   Self.v7() -> UUID {
     let millis = Timestamp.now.unixNanoseconds ~/ 1000000
     if millis < 0 or millis > 0xffffffffffff {
-      throw UUIDGenerationError.new("UUIDv7 timestamp exceeds 48-bit Unix milliseconds")
+      throw UUIDGenerationError("UUIDv7 timestamp exceeds 48-bit Unix milliseconds")
     }
     UUID.fromV7Parts(millis, SecureRandom.system.bytes(10))
   }

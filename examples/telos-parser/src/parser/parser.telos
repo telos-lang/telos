@@ -23,9 +23,9 @@ impl Parser {
     Self.parse(_ tokens: TokenBuffer) -> ParseResult {
         let parser = Parser(
             tokens: tokens,
-            arena: AstArena.new(),
+            arena: AstArena(),
             cursor: 0,
-            diagnostics: List<Diagnostic>.new()
+            diagnostics: List<Diagnostic>()
         )
 
         let declarations = parser.parseModule()
@@ -38,7 +38,7 @@ impl Parser {
     }
 
     parseModule -> List<DeclId> {
-        let declarations = List<DeclId>.new()
+        let declarations = List<DeclId>()
 
         skipSeparators()
 

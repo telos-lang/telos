@@ -274,7 +274,7 @@ impl<'a> ExecutableMaterializer<'a> {
                     .strip_prefix("universe:")
                     .ok_or_else(|| internal(format!("invalid primordial role {role}")))?;
                 let key = telos_native_meta::UniverseKey::from_name(key_name).ok_or_else(|| internal(format!("unknown primordial role {role}")))?;
-                let class = self.vm.universe.classes.resolve(key);
+                let class = self.vm.universe.object.classes.resolve(key);
                 let target = match recipe.class.side {
                     StableDispatchSide::Instance => class,
                     StableDispatchSide::Class => self.vm.heap.class(class).class,
@@ -421,7 +421,7 @@ impl<'a> ExecutableMaterializer<'a> {
             self.vm.sealed_classes.insert(key, module);
         }
         if let (Some(parent), Some(parent_class)) = (recipe.superclass.as_ref(), superclass)
-            && parent_class != self.vm.universe.classes.object_class
+            && parent_class != self.vm.universe.object.classes.object_class
         {
             let parent_id = telos_semantic::metadata::stable_identity::from_stable_declaration(&parent.declaration).map_err(internal)?;
             let parent_module = self

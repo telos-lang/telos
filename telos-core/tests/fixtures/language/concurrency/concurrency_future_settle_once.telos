@@ -7,10 +7,10 @@
 
 let f = Future.value(1)
 f.settleValue(999)
-f.settleError(Error.new())
+f.settleError(Error())
 System.print(f.value)
 
-let g = Future.error(Error.new())
+let g = Future.error(Error())
 g.settleValue(7)
 System.print(g.isReady)
 System.print(g.value)

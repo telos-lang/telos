@@ -3,9 +3,9 @@
 // status: PASS
 // System.schedule rejects a Fiber that is already in Yielded status.
 
-let f = Fiber.new || {
+let f = Fiber(|| {
   Fiber.yield("yielded")
-}
+})
 
 f.call()
 

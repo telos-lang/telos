@@ -8,10 +8,10 @@
 // (promoted to a heap cell holding x) before the fiber's stack was
 // discarded.
 let mut leak = || { 0 }
-let mut b = Fiber.new || {
+let mut b = Fiber(|| {
   let mut x = 42
   leak = || { x }
-  Fiber.abort(Error.new())
-}
+  Fiber.abort(Error())
+})
 b.try()
 System.print(leak.call())

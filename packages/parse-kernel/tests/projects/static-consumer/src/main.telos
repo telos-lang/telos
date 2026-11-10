@@ -167,5 +167,5 @@ let runtimeOk = match runtimeScan {
 
 System.print(staticOk)
 if not staticOk or not staticHexOk or not runtimeOk {
-  throw Error.new("static and runtime parse-kernel errors, controls, values, and spans must agree")
+  throw Error("static and runtime parse-kernel errors, controls, values, and spans must agree")
 }

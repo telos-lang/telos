@@ -2,7 +2,7 @@
 // spec: docs/specs/collection-families.md §3
 // status: PASS
 
-let mut dict = IndexedDict<Int, String>.new()
+let mut dict = IndexedDict<Int, String>()
 dict.insert("one", for: 1)
 dict.insert("two", for: 2)
 System.print(dict.size)

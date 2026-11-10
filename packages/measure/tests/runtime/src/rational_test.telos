@@ -2,7 +2,7 @@ from measure.exact.rational import Rational
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("rational")
+let suite = Suite("rational")
 
 suite.case("reduction") || {
   Test.expect(Rational.of(2, over: 4) == Rational.of(1, over: 2), "2/4 reduces to 1/2")

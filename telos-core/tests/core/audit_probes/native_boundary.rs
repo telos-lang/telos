@@ -34,7 +34,7 @@ fn public_native_arity_failure_is_controlled() {
 #[test]
 fn native_only_recursion_is_bounded_separately() {
     let mut vm = VM::new_kernel();
-    let class = vm.universe.classes.int_class;
+    let class = vm.universe.object.classes.int_class;
     let selector = vm.get_or_intern("auditNativeRecurse(_)");
     let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_positional_primitive(
         selector,

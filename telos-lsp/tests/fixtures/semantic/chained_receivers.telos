@@ -5,8 +5,8 @@ class User {
 
 class Factory {
   init Self() {}
-  make() -> User = User.new()
+  make() -> User = User()
 }
 
-let factory = Factory.new()
+let factory = Factory()
 factory.make()./*@completion*/greet()

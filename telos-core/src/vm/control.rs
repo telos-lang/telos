@@ -350,7 +350,7 @@ impl VM {
                             let error_val = match &err {
                                 PhError::Runtime(RuntimeError::Raise { error, .. }) => *error,
                                 _ => {
-                                    let error_class = self.universe.classes.error_class;
+                                    let error_class = self.universe.object.classes.error_class;
                                     let field_count = self.heap.class(error_class).field_count;
                                     let mut inst = InstanceObject::new(error_class, field_count);
                                     inst.slots[0] = self.alloc_string_value(err.to_string());

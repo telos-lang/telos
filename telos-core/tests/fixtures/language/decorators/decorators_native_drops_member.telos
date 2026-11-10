@@ -11,7 +11,7 @@ class Gadget {
   ok -> String = "fine"
 }
 
-let g = Gadget.new()
+let g = Gadget()
 System.print(g.ok)
 
 try {

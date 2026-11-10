@@ -6,4 +6,4 @@ class Child is Base {
 class Probe {
   Self.consume(_ x: Base) -> Int { return x.value() }
 }
-System.print(Probe.consume(Child.new()))
+System.print(Probe.consume(Child()))

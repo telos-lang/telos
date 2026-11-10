@@ -62,7 +62,7 @@ impl<K, N> PhantomQuantity<K, N>
     // through those types. The class-side Dimension calls also remain runtime.
     let expectedDimension = K.dimension * R.dimension
     if not Product<K, R>.dimension.equivalent(expectedDimension) {
-      throw InvalidSemanticLawError.new(
+      throw InvalidSemanticLawError(
         "Product law result dimension does not match its operands"
       )
     }
@@ -82,7 +82,7 @@ impl<K, N> PhantomQuantity<K, N>
     // UNVERIFIED: computed type-function receivers need the same P3/P6 coverage.
     let expectedDimension = K.dimension / R.dimension
     if not Quotient<K, R>.dimension.equivalent(expectedDimension) {
-      throw InvalidSemanticLawError.new(
+      throw InvalidSemanticLawError(
         "Quotient law result dimension does not match its operands"
       )
     }

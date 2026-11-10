@@ -134,7 +134,7 @@ Consider:
 ```telos
 data Point(x: Int, y: Int)
 
-const p = Point.new(x: 10, y: 20)
+const p = Point(x: 10, y: 20)
 ```
 
 `Point` is a nominal transparent immutable product.
@@ -253,7 +253,7 @@ No product component requires GC tracing.
 
 ## 8. Construction
 
-When `Point.new(x: 10, y: 20)` is materialized, the construction path is conceptually:
+When `Point(x: 10, y: 20)` is materialized, the construction path is conceptually:
 
 ```text
 source arguments
@@ -343,7 +343,7 @@ The `DataObject` itself remains reachable through the ordinary object graph, but
 If another Point is independently materialized:
 
 ```telos
-const q = Point.new(x: 10, y: 20)
+const q = Point(x: 10, y: 20)
 ```
 
 `p` and `q` may have different backing `ObjRef`s.
@@ -1041,7 +1041,7 @@ This prevents dynamic or alternate construction paths from introducing an invali
 Consider:
 
 ```telos
-const point = Point.new(x: 10, y: 20)
+const point = Point(x: 10, y: 20)
 const total = point.x + point.y
 ```
 

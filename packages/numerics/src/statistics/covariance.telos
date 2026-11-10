@@ -38,7 +38,7 @@ impl CovarianceSummary {
       if scaleX >= scaleY { (scaleX * fraction) * scaleY } else { (scaleY * fraction) * scaleX }
     }
     if not result.isFinite or (fraction != 0.0 and result == 0.0) {
-      NumericalRangeError.new("covariance is outside the finite Float range").raise()
+      NumericalRangeError("covariance is outside the finite Float range").raise()
     }
     return result
   }
@@ -56,14 +56,14 @@ impl CovarianceSummary {
   populationCovariance -> Option<Float> {
     if self.count == 0 { return Option<Float>::None }
     return Option<Float>::Some(CovarianceSummary.restoreProduct(
-      self.scaleX, self.scaleY, self.coMomentScaled / Float.new(self.count)
+      self.scaleX, self.scaleY, self.coMomentScaled / Float(self.count)
     ))
   }
 
   sampleCovariance -> Option<Float> {
     if self.count < 2 { return Option<Float>::None }
     return Option<Float>::Some(CovarianceSummary.restoreProduct(
-      self.scaleX, self.scaleY, self.coMomentScaled / Float.new(self.count - 1)
+      self.scaleX, self.scaleY, self.coMomentScaled / Float(self.count - 1)
     ))
   }
 
@@ -79,7 +79,7 @@ impl CovarianceSummary {
     if self.count == 0 { return other }
     if other.count == 0 { return self }
     if self.count > maxApproximateCount - other.count {
-      NumericalRangeError.new("merged pair count exceeds the exact Float count range").raise()
+      NumericalRangeError("merged pair count exceeds the exact Float count range").raise()
     }
 
     let combinedCount = self.count + other.count
@@ -95,8 +95,8 @@ impl CovarianceSummary {
     let rightMeanY = other.meanYScaled * rightYRatio
     let deltaX = rightMeanX - leftMeanX
     let deltaY = rightMeanY - leftMeanY
-    let rightShare = Float.new(other.count) / Float.new(combinedCount)
-    let countFactor = Float.new(self.count) * rightShare
+    let rightShare = Float(other.count) / Float(combinedCount)
+    let countFactor = Float(self.count) * rightShare
     let combinedMeanX = leftMeanX + deltaX * rightShare
     let combinedMeanY = leftMeanY + deltaY * rightShare
     let combinedM2X = self.m2XScaled * (leftXRatio * leftXRatio)
@@ -137,10 +137,10 @@ class CovarianceKernel {
       let x: Float = stepX.match(some: |value| { value }, none: || { 0.0 })
       let y: Float = stepY.match(some: |value| { value }, none: || { 0.0 })
       if not x.isFinite or not y.isFinite {
-        ArgumentError.new("covariance requires finite Float pairs").raise()
+        ArgumentError("covariance requires finite Float pairs").raise()
       }
       if count >= maxApproximateCount {
-        NumericalRangeError.new("pair count exceeds the exact Float count range").raise()
+        NumericalRangeError("pair count exceeds the exact Float count range").raise()
       }
       count = count + 1
 
@@ -167,8 +167,8 @@ class CovarianceKernel {
       let normalizedY = if scaleY == 0.0 { 0.0 } else { y / scaleY }
       let deltaX = normalizedX - meanX
       let deltaY = normalizedY - meanY
-      meanX = meanX + deltaX / Float.new(count)
-      meanY = meanY + deltaY / Float.new(count)
+      meanX = meanX + deltaX / Float(count)
+      meanY = meanY + deltaY / Float(count)
       let deltaAfterMeanX = normalizedX - meanX
       let deltaAfterMeanY = normalizedY - meanY
       m2X = m2X + deltaX * deltaAfterMeanX
@@ -178,7 +178,7 @@ class CovarianceKernel {
       stepY = iteratorY.next
     }
     if stepX.isSome or stepY.isSome {
-      ArgumentError.new("covariance requires equal-length input streams").raise()
+      ArgumentError("covariance requires equal-length input streams").raise()
     }
     return CovarianceSummary.fromScaledState(
       count, scaleX, meanX, m2X, scaleY, meanY, m2Y, coMoment
@@ -197,7 +197,7 @@ class RunningCovariance {
   mut _m2YScaled
   mut _coMomentScaled
 
-  init Self.new() {
+  init Self() {
     _count = 0
     _scaleX = 0.0
     _meanXScaled = 0.0
@@ -212,10 +212,10 @@ class RunningCovariance {
 
   push(_ x: Float, with y: Float) -> Unit {
     if not x.isFinite or not y.isFinite {
-      ArgumentError.new("covariance requires finite Float pairs").raise()
+      ArgumentError("covariance requires finite Float pairs").raise()
     }
     if _count >= maxApproximateCount {
-      NumericalRangeError.new("pair count exceeds the exact Float count range").raise()
+      NumericalRangeError("pair count exceeds the exact Float count range").raise()
     }
     let newCount = _count + 1
 
@@ -234,8 +234,8 @@ class RunningCovariance {
     let normalizedY = if newScaleY == 0.0 { 0.0 } else { y / newScaleY }
     let deltaX = normalizedX - previousMeanX
     let deltaY = normalizedY - previousMeanY
-    let newMeanX = previousMeanX + deltaX / Float.new(newCount)
-    let newMeanY = previousMeanY + deltaY / Float.new(newCount)
+    let newMeanX = previousMeanX + deltaX / Float(newCount)
+    let newMeanY = previousMeanY + deltaY / Float(newCount)
     let newM2X = previousM2X + deltaX * (normalizedX - newMeanX)
     let newM2Y = previousM2Y + deltaY * (normalizedY - newMeanY)
     let newCo = previousCo + deltaX * (normalizedY - newMeanY)

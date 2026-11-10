@@ -97,7 +97,7 @@ expanded here: `U` = `telos-core/core/universe/src`, `C` =
 | E16 | Same package, `strategies/primitives.telos` | Data descriptors and explicit Strategy<Int>/Strategy<Bool> impls | Concrete descriptor + capability is a live package pattern |
 | E17 | `C/generic_conformance.rs`, `bounded_generic_function_dispatches_exact_witness_and_default` | Bounded methods carry selected trait witnesses | Third-party participation uses canonical conformance evidence |
 | E18 | `C/associated_traits.rs`, associated-type default/explicit-witness tests | Item projections normalize for generic targets; trait-only methods remain detached | Sample/result association needs no type-directed selector redesign |
-| E19 | `C/data_e2e.rs`, generic identity and primary-constructor tests | Data construction differs from ordinary `.new`; applied data retain exact identity | Validated descriptor factories must control raw construction |
+| E19 | `C/data_e2e.rs`, generic identity and primary-constructor tests | Data construction differs from ordinary `type-call syntax`; applied data retain exact identity | Validated descriptor factories must control raw construction |
 | E20 | `telos-core/tests/fixtures/language/iterator/iterator_terminals.telos` | count/fold/toSet over a pipeline | Use general reduction already provided; avoid a new Statistic protocol |
 | E21 | `telos-core/tests/integration/server/domain/money.telos` | Module-restricted data constructor and explicit factories | Wrapper validation has a current source precedent; individual arithmetic examples are not numeric authority |
 | E22 | Same server fixture, `application/services.telos` | Heterogeneous typed dependencies and associated error equalities appear in a complex fixture | Evidence for advanced intended usage, not blanket certification of all binder syntax |
@@ -108,7 +108,7 @@ expanded here: `U` = `telos-core/core/universe/src`, `C` =
 | E27 | `S/type-level-domains.md`, §§3–5 | Types, static domains, and kinded packs are distinct | Runtime shape/rate/trial count remain values; no distribution parameter type explosion |
 | E28 | `S/structural-products.md`, §§1–2 | Tuple/Record/Pack structure and compiler-derived structural evidence | Tuples serve paired observations; packs do not automatically supply numeric iteration |
 
-Follow-ups: `U/scalar/number.telos` confirms Float.new, classification and narrowing;
+Follow-ups: `U/scalar/number.telos` confirms Float(Int), classification and narrowing;
 `iterator_iter_is_lazy_and_idempotent.telos` and
 `iterator_direct_map_still_eager.telos` distinguish `.iter.map` from direct `.map`;
 `telos-semantic/tests/semantic/integration/data_constructor_visibility.rs`,
@@ -127,7 +127,7 @@ The server fixture contains `T: Trait`-style bounds, while E26 specifies
 conformance in `where`. Its Money fixture also annotates an Int return around
 true division. Neither is copied as current numeric or generic API authority.
 The Phase 2 sketches use `where T |= Trait`, `let mut` for reassignable locals,
-and the current `.new` versus primary-data-constructor distinction.
+and the current `type-call syntax` versus primary-data-constructor distinction.
 
 High confidence: current Float facade, collection protocols, nominal capability
 architecture, error/Option/Result mechanisms. Medium confidence: exact inference

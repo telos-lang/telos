@@ -8,7 +8,7 @@ class Box {
 class Factory {
   Self.make() -> Box {
     System.print("created")
-    return Box.new()
+    return Box()
   }
 }
 let family = (Box >> #value()).bind(Factory.make())

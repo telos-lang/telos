@@ -10,6 +10,6 @@ class Point {
     return "moved to \(target) from \(_x), \(_y) in \(dur)"
   }
 }
-let p = Point.new(1, 0)
+let p = Point(1, 0)
 let f = (Point >> #move(...)).bind(p)
 System.print(f(to: 5, duration: 2))

@@ -5,7 +5,7 @@
 // not a compile-time invariant.
 class Outer { make { || {
         class Inner {}
-        Inner.new()
+        Inner()
     }
   }
 }

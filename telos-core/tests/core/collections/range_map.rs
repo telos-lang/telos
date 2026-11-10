@@ -113,7 +113,7 @@ fn range_map_interval_contains(lower: Option<i64>, lower_included: bool, upper: 
 #[test]
 fn range_map_construction_and_lookup() {
     let source = r#"
-let m0 = RangeMap<Int, String>.new()
+let m0 = RangeMap<Int, String>()
 let m0Empty = m0.size == 0 and m0.isEmpty and m0.get(10).isNone and not m0.containsPoint(10)
 
 let m1 = m0.inserting(Interval<Int>.closed(10, 20), "first")
@@ -137,7 +137,7 @@ let passed = m0Empty and m1Props and m1Outside and m0Unchanged and m2Props and m
 #[test]
 fn range_map_strict_insertion_and_overlap_rejection() {
     let source = r#"
-let base = RangeMap<Int, String>.new().inserting(Interval<Int>.closed(10, 20), "A").inserting(Interval<Int>.closed(30, 40), "B")
+let base = RangeMap<Int, String>().inserting(Interval<Int>.closed(10, 20), "A").inserting(Interval<Int>.closed(30, 40), "B")
 
 let overlapLeft = || { base.inserting(Interval<Int>.closed(5, 15), "conflict") }.on(Error) |_| { true }
 let overlapRight = || { base.inserting(Interval<Int>.closed(15, 25), "conflict") }.on(Error) |_| { true }
@@ -163,7 +163,7 @@ let passed = overlapLeft == true and overlapRight == true and overlapFull == tru
 #[test]
 fn range_map_unbounded_point_lookup() {
     let source = r#"
-let m = RangeMap<Int, String>.new()
+let m = RangeMap<Int, String>()
     .inserting(Interval<Int>.lessThan(0), "negative")
     .inserting(Interval<Int>.singleton(0), "zero")
     .inserting(Interval<Int>.greaterThan(0), "positive")
@@ -183,7 +183,7 @@ let passed = m.size == 3 and negOk and zeroOk and posOk
 #[test]
 fn range_map_coverage_removal() {
     let source = r#"
-let base = RangeMap<Int, String>.new().inserting(Interval<Int>.closed(0, 100), "all")
+let base = RangeMap<Int, String>().inserting(Interval<Int>.closed(0, 100), "all")
 
 // Remove middle [30, 70] -> split into [0, 30) and (70, 100]
 let split = base.removing(Interval<Int>.closed(30, 70))
@@ -214,7 +214,7 @@ let passed = splitLeftOk and splitHoleOk and splitRightOk and baseUnchanged and 
 #[test]
 fn range_map_overlay_and_range_splicing() {
     let source = r#"
-let base = RangeMap<Int, String>.new().inserting(Interval<Int>.closed(0, 50), "base")
+let base = RangeMap<Int, String>().inserting(Interval<Int>.closed(0, 50), "base")
 
 // Overlay [20, 30] with "override"
 let overlaid = base.overlaying(Interval<Int>.closed(20, 30), "override")
@@ -234,7 +234,7 @@ let passed = leftBase and middleOverride and rightBase and basePreserved
 #[test]
 fn range_map_boundary_splices_and_overlay_matrix() {
     let source = r#"
-let base = RangeMap<Int, String>.new().inserting(Interval<Int>.closed(0, 4), "base")
+let base = RangeMap<Int, String>().inserting(Interval<Int>.closed(0, 4), "base")
 let intervalEquality = Bound<Int>::Included(1) == Bound<Int>::Included(1) and Bound<Int>::Unbounded == Bound<Int>::Unbounded and Bound<Int>::Included(1) != Bound<Int>::Excluded(1) and Interval<Int>.closed(0, 4) == Interval<Int>.closed(0, 4) and Interval<Int>.closed(0, 4).hash == Interval<Int>.closed(0, 4).hash
 
 let removeClosed = base.removing(Interval<Int>.closed(1, 3))
@@ -250,25 +250,25 @@ let halfRightExact = removeHalfRight.entries.size == 2 and removeHalfRight.entri
 let removeHalfLeft = base.removing(Interval<Int>.halfOpenLeft(1, 3))
 let halfLeftExact = removeHalfLeft.entries.size == 2 and removeHalfLeft.entries.at(0).interval == Interval<Int>.closed(0, 1) and removeHalfLeft.entries.at(1).interval == Interval<Int>.halfOpenLeft(3, 4)
 
-let openBase = RangeMap<Int, String>.new().inserting(Interval<Int>.open(0, 4), "base")
+let openBase = RangeMap<Int, String>().inserting(Interval<Int>.open(0, 4), "base")
 let openBaseExact = openBase.removing(Interval<Int>.halfOpenRight(1, 3)).entries.size == 2 and openBase.removing(Interval<Int>.halfOpenRight(1, 3)).entries.at(0).interval == Interval<Int>.open(0, 1) and openBase.removing(Interval<Int>.halfOpenRight(1, 3)).entries.at(1).interval == Interval<Int>.halfOpenRight(3, 4)
 
-let lowerUnbounded = RangeMap<Int, String>.new()
+let lowerUnbounded = RangeMap<Int, String>()
     .inserting(Interval<Int>.atMost(4), "base")
     .removing(Interval<Int>.atLeast(2))
 let lowerUnboundedExact = lowerUnbounded.entries.size == 1 and lowerUnbounded.entries.at(0).interval == Interval<Int>.lessThan(2)
 
-let upperUnbounded = RangeMap<Int, String>.new()
+let upperUnbounded = RangeMap<Int, String>()
     .inserting(Interval<Int>.atLeast(0), "base")
     .removing(Interval<Int>.atMost(2))
 let upperUnboundedExact = upperUnbounded.entries.size == 1 and upperUnbounded.entries.at(0).interval == Interval<Int>.greaterThan(2)
 
-let allRemainders = RangeMap<Int, String>.new()
+let allRemainders = RangeMap<Int, String>()
     .inserting(Interval<Int>.all, "base")
     .removing(Interval<Int>.closed(1, 3))
 let allRemaindersExact = allRemainders.entries.size == 2 and allRemainders.entries.at(0).interval == Interval<Int>.lessThan(1) and allRemainders.entries.at(1).interval == Interval<Int>.greaterThan(3)
 
-let emptyOverlay = RangeMap<Int, String>.new().overlaying(Interval<Int>.closed(1, 3), "new")
+let emptyOverlay = RangeMap<Int, String>().overlaying(Interval<Int>.closed(1, 3), "new")
 let emptyOverlayExact = emptyOverlay.entries.size == 1 and emptyOverlay.entries.at(0).interval == Interval<Int>.closed(1, 3) and emptyOverlay.get(2).unwrapOr("") == "new"
 let emptyInterval = Interval<Int>.open(2, 2)
 let emptyRemoveIdentity = base.removing(emptyInterval).size == 1 and base.removing(emptyInterval).get(2).unwrapOr("") == "base"
@@ -276,7 +276,7 @@ let emptyOverlayIdentity = base.overlaying(emptyInterval, "ignored").size == 1 a
 let invalidRemoveRaises = || { base.removing(Interval<Int>.closed(3, 1)) }.on(Error) |_| { true }
 let invalidOverlayRaises = || { base.overlaying(Interval<Int>.closed(3, 1), "invalid") }.on(Error) |_| { true }
 
-let gapBase = RangeMap<Int, String>.new()
+let gapBase = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 1), "left")
     .inserting(Interval<Int>.closed(4, 5), "right")
 let gapOverlay = gapBase.overlaying(Interval<Int>.closed(2, 3), "middle")
@@ -294,7 +294,7 @@ let leftPartialExact = leftPartial.entries.size == 2 and leftPartial.entries.at(
 let rightPartial = base.overlaying(Interval<Int>.closed(3, 5), "new")
 let rightPartialExact = rightPartial.entries.size == 2 and rightPartial.entries.at(0).interval == Interval<Int>.halfOpenRight(0, 3) and rightPartial.entries.at(1).interval == Interval<Int>.closed(3, 5)
 
-let spanningBase = RangeMap<Int, String>.new()
+let spanningBase = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 2), "left")
     .inserting(Interval<Int>.closed(3, 4), "middle")
     .inserting(Interval<Int>.closed(5, 7), "right")
@@ -310,7 +310,7 @@ let upperOverlayExact = upperOverlay.entries.size == 2 and upperOverlay.entries.
 let allOverlay = spanningBase.overlaying(Interval<Int>.all, "all")
 let allOverlayExact = allOverlay.entries.size == 1 and allOverlay.entries.at(0).interval == Interval<Int>.all and allOverlay.get(100).unwrapOr("") == "all"
 
-let adjacentBase = RangeMap<Int, String>.new().inserting(Interval<Int>.halfOpenRight(0, 1), "old")
+let adjacentBase = RangeMap<Int, String>().inserting(Interval<Int>.halfOpenRight(0, 1), "old")
 let adjacentOverlay = adjacentBase.overlaying(Interval<Int>.closed(1, 2), "new")
 let adjacentExact = adjacentOverlay.entries.size == 2 and adjacentOverlay.entries.at(0).interval == Interval<Int>.halfOpenRight(0, 1) and adjacentOverlay.entries.at(1).interval == Interval<Int>.closed(1, 2) and adjacentOverlay.get(1).unwrapOr("") == "new"
 
@@ -372,7 +372,7 @@ let passed = intervalEquality and closedExact and openExact and halfRightExact a
 #[test]
 fn range_map_avl_rotations_and_structural_sharing() {
     let source = r#"
-let empty = RangeMap<Int, Int>.new()
+let empty = RangeMap<Int, Int>()
 
 let ll1 = empty.inserting(Interval<Int>.singleton(30), 30)
 let ll2 = ll1.inserting(Interval<Int>.singleton(20), 20)
@@ -414,7 +414,7 @@ class ComparisonCounter {
     count -> Int { self._count }
 }
 
-let comparisonCounter = ComparisonCounter.new()
+let comparisonCounter = ComparisonCounter()
 class CountedPoint {
     _value: Int
 
@@ -429,20 +429,20 @@ class CountedPoint {
     value -> Int { self._value }
 }
 
-let mut comparisonMap = RangeMap<CountedPoint, Int>.new()
+let mut comparisonMap = RangeMap<CountedPoint, Int>()
 let mut j = 0
 while j < 31 {
-    comparisonMap = comparisonMap.inserting(Interval<CountedPoint>.singleton(CountedPoint.new(j * 2)), j)
+    comparisonMap = comparisonMap.inserting(Interval<CountedPoint>.singleton(CountedPoint(j * 2)), j)
     j = j + 1
 }
 comparisonCounter.reset()
-let countedLookupOk = comparisonMap.get(CountedPoint.new(60)).unwrapOr(-1) == 30
+let countedLookupOk = comparisonMap.get(CountedPoint(60)).unwrapOr(-1) == 30
 let lookupComparisons = comparisonCounter.count
 comparisonCounter.reset()
-let oneRemoved = comparisonMap.removing(Interval<CountedPoint>.singleton(CountedPoint.new(30)))
+let oneRemoved = comparisonMap.removing(Interval<CountedPoint>.singleton(CountedPoint(30)))
 let singleRemovalComparisons = comparisonCounter.count
 comparisonCounter.reset()
-let manyRemoved = comparisonMap.removing(Interval<CountedPoint>.closed(CountedPoint.new(20), CountedPoint.new(40)))
+let manyRemoved = comparisonMap.removing(Interval<CountedPoint>.closed(CountedPoint(20), CountedPoint(40)))
 let multiRemovalComparisons = comparisonCounter.count
 let countedRemovalOk = oneRemoved.size == 30 and manyRemoved.size == 20
 
@@ -516,7 +516,7 @@ let passed = rotationsOrdered and oldVersionsIntact and countedLookupOk and coun
 fn range_map_normalization_and_coalescing() {
     let source = r#"
 // Adjacent contiguous intervals with equal values coalesce: [0, 10] and (10, 20]
-let m1 = RangeMap<Int, String>.new()
+let m1 = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 10), "same")
     .inserting(Interval<Int>.halfOpenLeft(10, 20), "same")
 let mut m1Iterator = m1.iterator
@@ -529,19 +529,19 @@ while m1Next.isSome {
 let coalesced = m1.size == 1 and m1.entries.size == 1 and m1IteratorCount == 1 and m1.entries.at(0).interval == Interval<Int>.closed(0, 20)
 
 // Discontiguous intervals (gap at 10): [0, 10) and (10, 20] do not coalesce
-let m2 = RangeMap<Int, String>.new()
+let m2 = RangeMap<Int, String>()
     .inserting(Interval<Int>.halfOpenRight(0, 10), "same")
     .inserting(Interval<Int>.halfOpenLeft(10, 20), "same")
 let gapNotCoalesced = m2.entries.size == 2
 
 // Contiguous intervals with different values do not coalesce
-let m3 = RangeMap<Int, String>.new()
+let m3 = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 10), "val1")
     .inserting(Interval<Int>.halfOpenLeft(10, 20), "val2")
 let diffValNotCoalesced = m3.size == 2 and m3.entries.size == 2
 
 // Filling an isolated point coalesces both equal neighbors in storage.
-let overlayBase = RangeMap<Int, String>.new()
+let overlayBase = RangeMap<Int, String>()
     .inserting(Interval<Int>.halfOpenRight(0, 1), "same")
     .inserting(Interval<Int>.halfOpenLeft(1, 2), "same")
 let filled = overlayBase.overlaying(Interval<Int>.singleton(1), "same")
@@ -563,16 +563,16 @@ let passed = coalesced and gapNotCoalesced and diffValNotCoalesced and overlayCo
 fn range_map_equality_and_hash() {
     let source = r#"
 // m1 built from two adjoining parts: [0, 10] -> "A" and (10, 20] -> "A" (coalesces to [0, 20])
-let m1 = RangeMap<Int, String>.new()
+let m1 = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 10), "A")
     .inserting(Interval<Int>.halfOpenLeft(10, 20), "A")
 
 // m2 built directly: [0, 20] -> "A"
-let m2 = RangeMap<Int, String>.new()
+let m2 = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 20), "A")
 
 // m3 has different value: [0, 20] -> "B"
-let m3 = RangeMap<Int, String>.new()
+let m3 = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 20), "B")
 
 let m1EqualsM2 = m1 == m2
@@ -592,7 +592,7 @@ let passed = eqCommutative and hashMatches and diffNotEq
 #[test]
 fn range_map_iteration() {
     let source = r#"
-let m = RangeMap<Int, String>.new()
+let m = RangeMap<Int, String>()
     .inserting(Interval<Int>.closed(0, 10), "first")
     .inserting(Interval<Int>.closed(20, 30), "second")
     .inserting(Interval<Int>.closed(40, 50), "third")
@@ -616,20 +616,20 @@ let passed = count == 3
 #[test]
 fn range_map_gc_retains_live_versions_endpoints_values_and_iterators() {
     let source = r#"
-let empty = RangeMap<Int, Int>.new()
+let empty = RangeMap<Int, Int>()
 let old = empty.inserting(Interval<Int>.singleton(1), 11)
 let mut middle = old.inserting(Interval<Int>.singleton(3), 33)
 let latest = middle.overlaying(Interval<Int>.singleton(3), 34).inserting(Interval<Int>.singleton(5), 55)
 middle = empty
 
-let mut objectPoint = HeapPoint.new(7)
-let mut objectPayload = HeapPayload.new(91)
-let objectMap = RangeMap<HeapPoint, HeapPayload>.new()
+let mut objectPoint = HeapPoint(7)
+let mut objectPayload = HeapPayload(91)
+let objectMap = RangeMap<HeapPoint, HeapPayload>()
     .inserting(Interval<HeapPoint>.singleton(objectPoint), objectPayload)
-objectPoint = HeapPoint.new(70)
-objectPayload = HeapPayload.new(0)
+objectPoint = HeapPoint(70)
+objectPayload = HeapPayload(0)
 
-let mut iterMap = RangeMap<Int, Int>.new()
+let mut iterMap = RangeMap<Int, Int>()
     .inserting(Interval<Int>.singleton(10), 10)
     .inserting(Interval<Int>.singleton(20), 20)
     .inserting(Interval<Int>.singleton(30), 30)
@@ -638,7 +638,7 @@ iterMap = empty
 
 System.gc
 let versionsOk = old.size == 1 and old.get(1).unwrapOr(-1) == 11 and old.get(3).isNone and latest.size == 3 and latest.get(1).unwrapOr(-1) == 11 and latest.get(3).unwrapOr(-1) == 34 and latest.get(5).unwrapOr(-1) == 55
-let objectOk = objectMap.get(HeapPoint.new(7)).unwrap.value == 91
+let objectOk = objectMap.get(HeapPoint(7)).unwrap.value == 91
 let mut iteratorCount = 0
 let mut next = iterator.next
 while next.isSome {
@@ -647,7 +647,7 @@ while next.isSome {
 }
 let iteratorOk = iteratorCount == 3
 
-let mut discarded = RangeMap<Int, Int>.new()
+let mut discarded = RangeMap<Int, Int>()
 let mut i = 0
 while i < 5 {
     discarded = discarded.inserting(Interval<Int>.singleton(100 + i * 2), 100 + i)
@@ -697,8 +697,8 @@ class CallbackObserver {
     increment() -> Int = _count = _count + 1
     count -> Int { self._count }
 }
-let callbackObserver = CallbackObserver.new()
-let mut sharedMap = RangeMap<CallbackPoint, Int>.new()
+let callbackObserver = CallbackObserver()
+let mut sharedMap = RangeMap<CallbackPoint, Int>()
 class CallbackPoint {
     _value: Int
 
@@ -706,11 +706,11 @@ class CallbackPoint {
     compare(_ other: CallbackPoint) -> Ordering {
         let observedSize = sharedMap.size
         callbackObserver.increment()
-        let allocated = List<Int>.new()
+        let allocated = List<Int>()
         allocated.append(observedSize)
         System.gc
         if self._value == 99 or other.value == 99 {
-            InvalidIntervalError.new("comparison callback failed").raise()
+            InvalidIntervalError("comparison callback failed").raise()
         }
         if self._value == 88 or other.value == 88 {
             return Ordering::Unordered
@@ -720,12 +720,12 @@ class CallbackPoint {
     value -> Int { self._value }
 }
 
-sharedMap = sharedMap.inserting(Interval<CallbackPoint>.singleton(CallbackPoint.new(1)), 11)
-sharedMap = sharedMap.inserting(Interval<CallbackPoint>.singleton(CallbackPoint.new(3)), 33)
+sharedMap = sharedMap.inserting(Interval<CallbackPoint>.singleton(CallbackPoint(1)), 11)
+sharedMap = sharedMap.inserting(Interval<CallbackPoint>.singleton(CallbackPoint(3)), 33)
 let beforeSize = sharedMap.size
-let throwing = || { sharedMap.overlaying(Interval<CallbackPoint>.singleton(CallbackPoint.new(99)), 99); false }.on(Error) |_| { true }
-let unordered = || { sharedMap.overlaying(Interval<CallbackPoint>.singleton(CallbackPoint.new(88)), 88); false }.on(Error) |_| { true }
-let unchanged = sharedMap.size == beforeSize and sharedMap.get(CallbackPoint.new(1)).unwrapOr(-1) == 11 and sharedMap.get(CallbackPoint.new(3)).unwrapOr(-1) == 33
+let throwing = || { sharedMap.overlaying(Interval<CallbackPoint>.singleton(CallbackPoint(99)), 99); false }.on(Error) |_| { true }
+let unordered = || { sharedMap.overlaying(Interval<CallbackPoint>.singleton(CallbackPoint(88)), 88); false }.on(Error) |_| { true }
+let unchanged = sharedMap.size == beforeSize and sharedMap.get(CallbackPoint(1)).unwrapOr(-1) == 11 and sharedMap.get(CallbackPoint(3)).unwrapOr(-1) == 33
 let passed = throwing and unordered and unchanged and callbackObserver.count > 0
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("RangeMap callback fixture compiles and runs");
@@ -745,7 +745,7 @@ class EqualityObserver {
     increment() -> Int = _count = _count + 1
     count -> Int { self._count }
 }
-let equalityObserver = EqualityObserver.new()
+let equalityObserver = EqualityObserver()
 class CallbackValue {
     _value: Int
 
@@ -754,25 +754,25 @@ class CallbackValue {
         if other is not CallbackValue { return false }
         let observedSize = valueMap.size
         equalityObserver.increment()
-        let allocated = List<Int>.new()
+        let allocated = List<Int>()
         allocated.append(observedSize)
         System.gc
         if self._value == 99 or other.value == 99 {
-            InvalidIntervalError.new("value equality callback failed").raise()
+            InvalidIntervalError("value equality callback failed").raise()
         }
         self._value == other.value
     }
     value -> Int { self._value }
 }
-let mut valueMap = RangeMap<Int, CallbackValue>.new()
-valueMap = valueMap.inserting(Interval<Int>.closed(0, 1), CallbackValue.new(11))
-valueMap = valueMap.inserting(Interval<Int>.halfOpenLeft(1, 2), CallbackValue.new(11))
+let mut valueMap = RangeMap<Int, CallbackValue>()
+valueMap = valueMap.inserting(Interval<Int>.closed(0, 1), CallbackValue(11))
+valueMap = valueMap.inserting(Interval<Int>.halfOpenLeft(1, 2), CallbackValue(11))
 let normalized = valueMap.size == 1 and valueMap.entries.size == 1 and valueMap.entries.at(0).value.value == 11 and valueMap.get(0).unwrap.value == 11 and valueMap.get(2).unwrap.value == 11
-valueMap = valueMap.inserting(Interval<Int>.closed(10, 11), CallbackValue.new(99))
-valueMap = valueMap.inserting(Interval<Int>.closed(13, 14), CallbackValue.new(12))
+valueMap = valueMap.inserting(Interval<Int>.closed(10, 11), CallbackValue(99))
+valueMap = valueMap.inserting(Interval<Int>.closed(13, 14), CallbackValue(12))
 let beforeSize = valueMap.size
-let throwingInsert = || { valueMap.inserting(Interval<Int>.open(2, 10), CallbackValue.new(99)); false }.on(Error) |_| { true }
-let throwingOverlay = || { valueMap.overlaying(Interval<Int>.open(2, 10), CallbackValue.new(99)); false }.on(Error) |_| { true }
+let throwingInsert = || { valueMap.inserting(Interval<Int>.open(2, 10), CallbackValue(99)); false }.on(Error) |_| { true }
+let throwingOverlay = || { valueMap.overlaying(Interval<Int>.open(2, 10), CallbackValue(99)); false }.on(Error) |_| { true }
 let unchanged = valueMap.size == beforeSize and valueMap.size == 3 and valueMap.get(0).unwrap.value == 11 and valueMap.get(2).unwrap.value == 11 and valueMap.get(10).unwrap.value == 99 and valueMap.get(13).unwrap.value == 12
 let passed = normalized and throwingInsert and throwingOverlay and unchanged and equalityObserver.count > 0
 "#;
@@ -798,7 +798,7 @@ fn range_map_randomized_model_conformance_multiple_seeds() {
         let forced_point = 7;
         model[(forced_point - DOMAIN_MIN) as usize] = Some(forced_value);
         source.push_str(&format!(
-            "let mut {map_name} = RangeMap<Int, Int>.new().inserting(Interval<Int>.singleton({forced_point}), {forced_value})\n"
+            "let mut {map_name} = RangeMap<Int, Int>().inserting(Interval<Int>.singleton({forced_point}), {forced_value})\n"
         ));
         let rejected_name = format!("seed{seed_index}DuplicateRejected");
         source.push_str(&format!(
@@ -892,7 +892,7 @@ class ComplexityCounter {
     increment() -> Int = _count = _count + 1
     count -> Int { self._count }
 }
-let comparisonCounter = ComplexityCounter.new()
+let comparisonCounter = ComplexityCounter()
 class ComplexityPoint {
     _value: Int
 
@@ -904,13 +904,13 @@ class ComplexityPoint {
     value -> Int { self._value }
 }
 
-let mut buildingMap = RangeMap<ComplexityPoint, Int>.new()
-let mut map32 = RangeMap<ComplexityPoint, Int>.new()
-let mut map1024 = RangeMap<ComplexityPoint, Int>.new()
-let mut map32768 = RangeMap<ComplexityPoint, Int>.new()
+let mut buildingMap = RangeMap<ComplexityPoint, Int>()
+let mut map32 = RangeMap<ComplexityPoint, Int>()
+let mut map1024 = RangeMap<ComplexityPoint, Int>()
+let mut map32768 = RangeMap<ComplexityPoint, Int>()
 let mut i = 0
 while i < 32768 {
-    buildingMap = buildingMap.inserting(Interval<ComplexityPoint>.singleton(ComplexityPoint.new(i * 2)), i)
+    buildingMap = buildingMap.inserting(Interval<ComplexityPoint>.singleton(ComplexityPoint(i * 2)), i)
     i = i + 1
     if i == 32 { map32 = buildingMap }
     if i == 1024 { map1024 = buildingMap }
@@ -918,54 +918,54 @@ while i < 32768 {
 }
 
 comparisonCounter.reset()
-let lookup32Ok = map32.get(ComplexityPoint.new(62)).unwrapOr(-1) == 31
+let lookup32Ok = map32.get(ComplexityPoint(62)).unwrapOr(-1) == 31
 let lookup32Count = comparisonCounter.count
 comparisonCounter.reset()
-let oneRemoved32 = map32.removing(Interval<ComplexityPoint>.singleton(ComplexityPoint.new(32)))
+let oneRemoved32 = map32.removing(Interval<ComplexityPoint>.singleton(ComplexityPoint(32)))
 let oneRemove32Count = comparisonCounter.count
 comparisonCounter.reset()
-let manyRemoved32 = map32.removing(Interval<ComplexityPoint>.closed(ComplexityPoint.new(24), ComplexityPoint.new(44)))
+let manyRemoved32 = map32.removing(Interval<ComplexityPoint>.closed(ComplexityPoint(24), ComplexityPoint(44)))
 let manyRemove32Count = comparisonCounter.count
 comparisonCounter.reset()
-let oneOverlay32 = map32.overlaying(Interval<ComplexityPoint>.singleton(ComplexityPoint.new(32)), -100)
+let oneOverlay32 = map32.overlaying(Interval<ComplexityPoint>.singleton(ComplexityPoint(32)), -100)
 let oneOverlay32Count = comparisonCounter.count
 comparisonCounter.reset()
-let manyOverlay32 = map32.overlaying(Interval<ComplexityPoint>.closed(ComplexityPoint.new(24), ComplexityPoint.new(44)), -200)
+let manyOverlay32 = map32.overlaying(Interval<ComplexityPoint>.closed(ComplexityPoint(24), ComplexityPoint(44)), -200)
 let manyOverlay32Count = comparisonCounter.count
 
 comparisonCounter.reset()
-let lookup1024Ok = map1024.get(ComplexityPoint.new(2046)).unwrapOr(-1) == 1023
+let lookup1024Ok = map1024.get(ComplexityPoint(2046)).unwrapOr(-1) == 1023
 let lookup1024Count = comparisonCounter.count
 comparisonCounter.reset()
-let oneRemoved1024 = map1024.removing(Interval<ComplexityPoint>.singleton(ComplexityPoint.new(1024)))
+let oneRemoved1024 = map1024.removing(Interval<ComplexityPoint>.singleton(ComplexityPoint(1024)))
 let oneRemove1024Count = comparisonCounter.count
 comparisonCounter.reset()
-let manyRemoved1024 = map1024.removing(Interval<ComplexityPoint>.closed(ComplexityPoint.new(1000), ComplexityPoint.new(1020)))
+let manyRemoved1024 = map1024.removing(Interval<ComplexityPoint>.closed(ComplexityPoint(1000), ComplexityPoint(1020)))
 let manyRemove1024Count = comparisonCounter.count
 comparisonCounter.reset()
-let oneOverlay1024 = map1024.overlaying(Interval<ComplexityPoint>.singleton(ComplexityPoint.new(1024)), -100)
+let oneOverlay1024 = map1024.overlaying(Interval<ComplexityPoint>.singleton(ComplexityPoint(1024)), -100)
 let oneOverlay1024Count = comparisonCounter.count
 comparisonCounter.reset()
-let manyOverlay1024 = map1024.overlaying(Interval<ComplexityPoint>.closed(ComplexityPoint.new(1000), ComplexityPoint.new(1020)), -200)
+let manyOverlay1024 = map1024.overlaying(Interval<ComplexityPoint>.closed(ComplexityPoint(1000), ComplexityPoint(1020)), -200)
 let manyOverlay1024Count = comparisonCounter.count
 
 comparisonCounter.reset()
-let lookup32768Ok = map32768.get(ComplexityPoint.new(65534)).unwrapOr(-1) == 32767
+let lookup32768Ok = map32768.get(ComplexityPoint(65534)).unwrapOr(-1) == 32767
 let lookup32768Count = comparisonCounter.count
 comparisonCounter.reset()
-let oneRemoved32768 = map32768.removing(Interval<ComplexityPoint>.singleton(ComplexityPoint.new(32768)))
+let oneRemoved32768 = map32768.removing(Interval<ComplexityPoint>.singleton(ComplexityPoint(32768)))
 let oneRemove32768Count = comparisonCounter.count
 comparisonCounter.reset()
-let manyRemoved32768 = map32768.removing(Interval<ComplexityPoint>.closed(ComplexityPoint.new(32760), ComplexityPoint.new(32780)))
+let manyRemoved32768 = map32768.removing(Interval<ComplexityPoint>.closed(ComplexityPoint(32760), ComplexityPoint(32780)))
 let manyRemove32768Count = comparisonCounter.count
 comparisonCounter.reset()
-let oneOverlay32768 = map32768.overlaying(Interval<ComplexityPoint>.singleton(ComplexityPoint.new(32768)), -100)
+let oneOverlay32768 = map32768.overlaying(Interval<ComplexityPoint>.singleton(ComplexityPoint(32768)), -100)
 let oneOverlay32768Count = comparisonCounter.count
 comparisonCounter.reset()
-let manyOverlay32768 = map32768.overlaying(Interval<ComplexityPoint>.closed(ComplexityPoint.new(32760), ComplexityPoint.new(32780)), -200)
+let manyOverlay32768 = map32768.overlaying(Interval<ComplexityPoint>.closed(ComplexityPoint(32760), ComplexityPoint(32780)), -200)
 let manyOverlay32768Count = comparisonCounter.count
 
-let passed = lookup32Ok and lookup1024Ok and lookup32768Ok and oneRemoved32.size == 31 and manyRemoved32.size == 21 and oneRemoved1024.size == 1023 and manyRemoved1024.size == 1013 and oneRemoved32768.size == 32767 and manyRemoved32768.size == 32757 and oneOverlay32.size == 32 and oneOverlay32.get(ComplexityPoint.new(32)).unwrapOr(0) == -100 and manyOverlay32.size == 22 and manyOverlay32.get(ComplexityPoint.new(24)).unwrapOr(0) == -200 and manyOverlay32.get(ComplexityPoint.new(44)).unwrapOr(0) == -200 and oneOverlay1024.size == 1024 and oneOverlay1024.get(ComplexityPoint.new(1024)).unwrapOr(0) == -100 and manyOverlay1024.size == 1014 and manyOverlay1024.get(ComplexityPoint.new(1000)).unwrapOr(0) == -200 and manyOverlay1024.get(ComplexityPoint.new(1020)).unwrapOr(0) == -200 and oneOverlay32768.size == 32768 and oneOverlay32768.get(ComplexityPoint.new(32768)).unwrapOr(0) == -100 and manyOverlay32768.size == 32758 and manyOverlay32768.get(ComplexityPoint.new(32760)).unwrapOr(0) == -200 and manyOverlay32768.get(ComplexityPoint.new(32780)).unwrapOr(0) == -200
+let passed = lookup32Ok and lookup1024Ok and lookup32768Ok and oneRemoved32.size == 31 and manyRemoved32.size == 21 and oneRemoved1024.size == 1023 and manyRemoved1024.size == 1013 and oneRemoved32768.size == 32767 and manyRemoved32768.size == 32757 and oneOverlay32.size == 32 and oneOverlay32.get(ComplexityPoint(32)).unwrapOr(0) == -100 and manyOverlay32.size == 22 and manyOverlay32.get(ComplexityPoint(24)).unwrapOr(0) == -200 and manyOverlay32.get(ComplexityPoint(44)).unwrapOr(0) == -200 and oneOverlay1024.size == 1024 and oneOverlay1024.get(ComplexityPoint(1024)).unwrapOr(0) == -100 and manyOverlay1024.size == 1014 and manyOverlay1024.get(ComplexityPoint(1000)).unwrapOr(0) == -200 and manyOverlay1024.get(ComplexityPoint(1020)).unwrapOr(0) == -200 and oneOverlay32768.size == 32768 and oneOverlay32768.get(ComplexityPoint(32768)).unwrapOr(0) == -100 and manyOverlay32768.size == 32758 and manyOverlay32768.get(ComplexityPoint(32760)).unwrapOr(0) == -200 and manyOverlay32768.get(ComplexityPoint(32780)).unwrapOr(0) == -200
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("RangeMap multi-size complexity fixture compiles and runs");
     assert!(

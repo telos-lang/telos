@@ -7,7 +7,7 @@
 // throw -> value -> combinator pipeline (error-handling.md §5's worked
 // example) over an ordinary `Error` throw instead.
 class ParseFailure is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
-let parsed = || { throw ParseFailure.new("bad input") }.attempt()
+let parsed = || { throw ParseFailure("bad input") }.attempt()
 System.print(parsed.map |n| { n * 2 }.unwrapOr(0))

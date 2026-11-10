@@ -86,10 +86,10 @@ pub fn selector_class_from(vm: &mut VM, _receiver: &Value, args: &[Value]) -> Ph
     construct_selector(vm, args)
 }
 
-/// Signature: `Selector.class::new(_)`
+/// Signature: `Selector.class::call(_)`
 #[telos_native_macros::primitive(
     Selector,
-    "new(_)",
+    "call(_)",
     params = [Object],
     returns = Selector,
     types = "(Object) -> Selector",

@@ -7,9 +7,9 @@
 // propagation). The successful call returns the last statement's `Unit`
 // result.
 
-let fiber = Fiber.new || {
+let fiber = Fiber(|| {
   System.print("fiber")
-}
+})
 
 System.print("before")
 System.print(fiber.try())

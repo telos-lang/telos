@@ -6,4 +6,4 @@
 // override of its own.
 
 class Foo {}
-System.print(Foo.new().toString)
+System.print(Foo().toString)

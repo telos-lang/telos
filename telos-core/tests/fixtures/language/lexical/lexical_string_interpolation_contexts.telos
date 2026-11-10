@@ -14,9 +14,9 @@ class Counter {
   }
 }
 
-let counter = Counter.new(4)
+let counter = Counter(4)
 let summary = counter.render("count")
 System.print(summary)
 System.print("argument: \(counter.render("next"))")
 System.print("\(1)|left\(2)|right\(3)")
-System.print("literal \\( stays; nested \(String.new("ok"))")
+System.print("literal \\( stays; nested \(String("ok"))")

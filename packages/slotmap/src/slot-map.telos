@@ -42,7 +42,7 @@ class SlotMap<Tag, T> {
   mut _len: Int
 
   init Self() {
-    _slots = List<Slot<T>>.new()
+    _slots = List<Slot<T>>()
     _free = Option::None
     _len = 0
   }
@@ -103,7 +103,7 @@ class SlotMap<Tag, T> {
 
         match slot.state {
           SlotState::Occupied(_) => {
-            throw Error.new("slotmap invariant violated: freelist points at an occupied slot")
+            throw Error("slotmap invariant violated: freelist points at an occupied slot")
           }
 
           SlotState::Vacant(next) => {
@@ -253,7 +253,7 @@ class SlotMap<Tag, T> {
   [_ key: SlotKey<Tag>] -> T {
     match self.get(key) {
       Option::Some(value) => value
-      Option::None => { throw IndexError.new("invalid or stale SlotMap key") }
+      Option::None => { throw IndexError("invalid or stale SlotMap key") }
     }
   }
 }

@@ -320,7 +320,7 @@ impl ExecutableImageCapture {
         }
 
         for binding in telos_native_meta::UNIVERSE_BINDINGS {
-            let class = vm.universe.classes.resolve(binding.key);
+            let class = vm.universe.object.classes.resolve(binding.key);
             let reference = telos_compiler_artifact::executable::constant::StableClassRefV1 {
                 declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&telos_semantic::core_surface::universe_declaration(binding.key)),
                 side: telos_type_meta::identity::StableDispatchSide::Instance,
@@ -421,9 +421,9 @@ impl ExecutableImageCapture {
     }
 
     fn capture_generated_class_layouts(&mut self, vm: &VM, module: &telos_modules::ModuleId) -> Result<(), ExecutableCaptureError> {
-        let object_class = self.class_reference(vm, vm.universe.classes.object_class)?;
-        let object_class_side = self.class_reference(vm, vm.heap.class(vm.universe.classes.object_class).class)?;
-        let metaclass_instance = self.class_reference(vm, vm.universe.classes.metaclass_class)?;
+        let object_class = self.class_reference(vm, vm.universe.object.classes.object_class)?;
+        let object_class_side = self.class_reference(vm, vm.heap.class(vm.universe.object.classes.object_class).class)?;
+        let metaclass_instance = self.class_reference(vm, vm.universe.object.classes.metaclass_class)?;
 
         let enum_owners = self
             .semantic_snapshot
@@ -542,11 +542,11 @@ impl ExecutableImageCapture {
                 },
             )
         } else {
-            let object = self.class_reference(vm, vm.universe.classes.object_class)?;
-            let object_meta = self.class_reference(vm, vm.heap.class(vm.universe.classes.object_class).class)?;
+            let object = self.class_reference(vm, vm.universe.object.classes.object_class)?;
+            let object_meta = self.class_reference(vm, vm.heap.class(vm.universe.object.classes.object_class).class)?;
             (object, object_meta)
         };
-        let metaclass = self.class_reference(vm, vm.universe.classes.metaclass_class)?;
+        let metaclass = self.class_reference(vm, vm.universe.object.classes.metaclass_class)?;
         let mut instance_fields = layout
             .field_slots
             .iter()
@@ -1102,7 +1102,7 @@ impl ExecutableImageCapture {
 
         let key = telos_native_meta::UNIVERSE_BINDINGS
             .iter()
-            .find(|binding| vm.universe.classes.resolve(binding.key) == class);
+            .find(|binding| vm.universe.object.classes.resolve(binding.key) == class);
         let allocation = if let Some(binding) = key {
             telos_compiler_artifact::executable::module::PortableClassAllocationV1::Primordial {
                 role: format!("universe:{}", binding.key.name()),

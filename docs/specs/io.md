@@ -40,12 +40,12 @@ An absolute right-hand path passed to `join` replaces the left side.
 
 ## In-memory streams
 
-`BytesReader.new(source)` snapshots the source bytes. `read(destination)` copies
+`BytesReader(source)` snapshots the source bytes. `read(destination)` copies
 up to the destination capacity, advances the reader position by the count, and
 returns that count in a Future. A zero count denotes end of stream. The reader
 does not mutate the source buffer.
 
-`BytesWriter.new()` accumulates copied chunks. `write(source)` snapshots the
+`BytesWriter()` accumulates copied chunks. `write(source)` snapshots the
 supplied bytes and returns its byte count in a Future. `flush` is a no-op that
 completes successfully. `toBytes` returns a new concatenated snapshot; later
 writes do not mutate an already returned value.

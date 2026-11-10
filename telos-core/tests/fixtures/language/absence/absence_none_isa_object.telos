@@ -8,5 +8,5 @@
 // its own class name is `"None"`.
 
 System.print(Object.hasInstance(None))
-System.print(None.respondsTo(Symbol.new("toString")))
+System.print(None.respondsTo(Symbol("toString")))
 System.print(None.class.name)

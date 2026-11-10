@@ -4,6 +4,6 @@
 // An uncaught `throw` renders the error's `message` via the trace and exits
 // non-zero — the runtime half of the unified unwind (ADR-0008 §4.3).
 class MyError is Error {
-  init Self(_ msg) { super.new(msg) }
+  init Self(_ msg) { super(msg) }
 }
-throw MyError.new("boom")
+throw MyError("boom")

@@ -45,7 +45,7 @@ class Ordering {
   }
 
   Self.new() -> Never {
-    Error.new("Ordering values cannot be constructed directly").raise()
+    Error("Ordering values cannot be constructed directly").raise()
   }
 
   reverse -> Ordering {

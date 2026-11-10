@@ -263,7 +263,7 @@ fn setup_benchmark_packages() -> (PathBuf, PathBuf) {
     fs::write(synthetic_dir.join(".telos"), "expose .main\n").expect("write synthetic .telos");
     fs::write(
         synthetic_dir.join("main.telos"),
-        "let message = \"synthetic package test\";\nlet opt = Option.some(message);\nprint(opt);\n",
+        "let message = \"synthetic package test\";\nlet opt = Some(message);\nprint(opt);\n",
     )
     .expect("write synthetic main.telos");
 
@@ -272,7 +272,7 @@ fn setup_benchmark_packages() -> (PathBuf, PathBuf) {
     fs::write(
         minimal_dir.join("main.telos"),
         r#"let greeting = "Hello, Telos Persisted Universe!"
-let opt = Option.some(greeting)
+let opt = Some(greeting)
 System.print(greeting)
 System.print(opt)
 "#,
@@ -437,7 +437,7 @@ fn cmd_cold_single(mode: &str, workload: &str, artifact: &Path, sample_id: usize
             let res = match workload {
                 "print42" => ProgramCompiler::compile_entry_selection_with_image(EntrySelection::Inline("print(42);".into()), image.clone()),
                 "option_string" => ProgramCompiler::compile_entry_selection_with_image(
-                    EntrySelection::Inline("let s = \"hello\"; let opt = Option.some(s); print(opt);".into()),
+                    EntrySelection::Inline("let s = \"hello\"; let opt = Some(s); print(opt);".into()),
                     image.clone(),
                 ),
                 "synthetic_pkg" => ProgramCompiler::compile_entry_selection_with_image(EntrySelection::Package(synthetic_dir), image.clone()),
@@ -469,7 +469,7 @@ fn cmd_cold_single(mode: &str, workload: &str, artifact: &Path, sample_id: usize
             let t_comp = Instant::now();
             let res = match workload {
                 "print42" => loaded.compile_user_entry(EntrySelection::Inline("print(42);".into())),
-                "option_string" => loaded.compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Option.some(s); print(opt);".into())),
+                "option_string" => loaded.compile_user_entry(EntrySelection::Inline("let s = \"hello\"; let opt = Some(s); print(opt);".into())),
                 "synthetic_pkg" => loaded.compile_user_entry(EntrySelection::Package(synthetic_dir)),
                 "slotmap" => loaded.compile_user_entry(EntrySelection::Project(PathBuf::from("packages/slotmap"))),
                 _ => panic!("Unknown workload {workload}"),
@@ -804,15 +804,15 @@ fn cmd_warm_child(mode: &str, artifact: &Path, repetitions: usize) {
         }
     };
 
-    let warmup = "let greeting = \"warmup baseline\"; let opt = Option.some(greeting); print(opt);";
+    let warmup = "let greeting = \"warmup baseline\"; let opt = Some(greeting); print(opt);";
     compile(warmup).unwrap_or_else(|error| panic!("Warmup compile failed for {mode}: {error:?}"));
     let pid = std::process::id();
     for sample_id in 1..=repetitions {
         let is_modified = sample_id % 2 == 0;
         let code = if is_modified {
-            "let greeting = \"modified warm string\"; let opt = Option.some(greeting); print(opt);"
+            "let greeting = \"modified warm string\"; let opt = Some(greeting); print(opt);"
         } else {
-            "let greeting = \"warm string unchanged\"; let opt = Option.some(greeting); print(opt);"
+            "let greeting = \"warm string unchanged\"; let opt = Some(greeting); print(opt);"
         };
         let variant = if sample_id == 1 {
             "first_compilation"

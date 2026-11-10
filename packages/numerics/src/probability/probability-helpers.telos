@@ -8,7 +8,7 @@ class UndefinedNormalizationError is Error {}
 class ProbabilityHelpers {
   Self.probability(_ p: Float) -> Unit {
     if not p.isFinite or p < 0.0 or p > 1.0 {
-      ArgumentError.new("probability must be finite and in [0, 1]").raise()
+      ArgumentError("probability must be finite and in [0, 1]").raise()
     }
   }
 
@@ -27,7 +27,7 @@ class ProbabilityHelpers {
   }
 
   Self.invLogit(_ x: Float) -> Float {
-    if x.isNaN { ArgumentError.new("invLogit does not accept NaN").raise() }
+    if x.isNaN { ArgumentError("invLogit does not accept NaN").raise() }
     if x >= 0.0 { return 1.0 / (1.0 + math.exp(-x)) }
     let e = math.exp(x)
     return e / (1.0 + e)
@@ -36,10 +36,10 @@ class ProbabilityHelpers {
   Self.snapshot<I>(_ input: I) -> List<Float>
     where I |= Iterable, <I as Iterable>::Item == Float
   {
-    let result = List<Float>.new()
+    let result = List<Float>()
     let iterator = input.iterator
     while let Option::Some(value) = iterator.next { result.append(value) }
-    if result.size == 0 { ArgumentError.new("normalization requires a nonempty input").raise() }
+    if result.size == 0 { ArgumentError("normalization requires a nonempty input").raise() }
     return result
   }
 
@@ -51,11 +51,11 @@ class ProbabilityHelpers {
     let mut i = 0
     while i < values.size {
       let x: Float = values.at(i)
-      if not x.isFinite or x < 0.0 { ArgumentError.new("weights must be non-negative and finite").raise() }
+      if not x.isFinite or x < 0.0 { ArgumentError("weights must be non-negative and finite").raise() }
       if x > maximum { maximum = x }
       i = i + 1
     }
-    if maximum == 0.0 { UndefinedNormalizationError.new("weights have no positive mass").raise() }
+    if maximum == 0.0 { UndefinedNormalizationError("weights have no positive mass").raise() }
     let mut sum = 0.0
     let mut correction = 0.0
     i = 0
@@ -72,7 +72,7 @@ class ProbabilityHelpers {
       i = i + 1
     }
     let total = sum + correction
-    let result = List<Float>.new()
+    let result = List<Float>()
     i = 0
     while i < values.size {
       let x: Float = values.at(i)
@@ -90,30 +90,30 @@ class ProbabilityHelpers {
     let mut i = 0
     while i < values.size {
       let x: Float = values.at(i)
-      if x.isNaN or x == 1.0 / 0.0 { ArgumentError.new("log weights must be finite or negative infinity").raise() }
+      if x.isNaN or x == 1.0 / 0.0 { ArgumentError("log weights must be finite or negative infinity").raise() }
       if x > maximum { maximum = x }
       i = i + 1
     }
-    if maximum == -1.0 / 0.0 { UndefinedNormalizationError.new("log weights have no possible event").raise() }
-    let shifted = List<Float>.new()
+    if maximum == -1.0 / 0.0 { UndefinedNormalizationError("log weights have no possible event").raise() }
+    let shifted = List<Float>()
     i = 0
     while i < values.size {
       let x: Float = values.at(i)
       let delta = x - maximum
       if logs and x.isFinite and not delta.isFinite {
-        NumericalRangeError.new("normalized log weight is outside Float range").raise()
+        NumericalRangeError("normalized log weight is outside Float range").raise()
       }
       shifted.append(delta)
       i = i + 1
     }
     let normalizer = math.logSumExp(shifted)
-    let result = List<Float>.new()
+    let result = List<Float>()
     i = 0
     while i < shifted.size {
       let x: Float = shifted.at(i)
       let normalized = x - normalizer
       if logs {
-        if x.isFinite and not normalized.isFinite { NumericalRangeError.new("normalized log weight is outside Float range").raise() }
+        if x.isFinite and not normalized.isFinite { NumericalRangeError("normalized log weight is outside Float range").raise() }
         result.append(normalized)
       } else {
         result.append(math.exp(normalized))

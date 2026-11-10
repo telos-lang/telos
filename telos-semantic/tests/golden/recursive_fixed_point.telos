@@ -64,7 +64,7 @@ class Service {
   Self.execute(_ start: Item<Int>, _ limit: Int, _ abort: Bool) -> (Int, Int) {
     let mut current = 0
     let mut index = 0
-    let mut walker = IntWalker.new()
+    let mut walker = IntWalker()
 
     while index < limit {
       if abort {

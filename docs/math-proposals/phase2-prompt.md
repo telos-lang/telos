@@ -1672,8 +1672,8 @@ quantile(xs, -0.1)
 Normal(stddev: 0)
 Beta(alpha: -1, beta: 2)
 
-Bernoulli(p: NaN)
-Bernoulli(p: 1.2)
+Bernoulli(probability: NaN)
+Bernoulli(probability: 1.2)
 
 Categorical([])
 Categorical([0, 0, 0])

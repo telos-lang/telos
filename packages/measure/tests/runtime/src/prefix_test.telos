@@ -4,7 +4,7 @@ from measure.standard.si.base import m
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("prefix")
+let suite = Suite("prefix")
 
 suite.case("const runtime behavior") || {
   Test.expect(kilo.symbol == "k", "const Prefix retains runtime behavior")

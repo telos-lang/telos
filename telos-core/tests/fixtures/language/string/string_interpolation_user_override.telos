@@ -13,5 +13,5 @@ class CustomString {
   }
 }
 
-let mut c = CustomString.new("hello")
+let mut c = CustomString("hello")
 System.print("\(c)")

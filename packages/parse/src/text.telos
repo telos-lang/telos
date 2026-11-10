@@ -13,7 +13,7 @@ from .source.text_source import TextSource
 class Text {
   /// Matches any single byte satisfying `predicate`.
   Self.satisfy(_ expected: String, _ predicate: (Int) -> Bool) -> Rule<TextSource, Int> {
-    Rule.new |cursor| {
+    Rule(|cursor| {
       let source = cursor.source
       if cursor.offset < source.size {
         let token = source.at(cursor.offset)
@@ -31,7 +31,7 @@ class Text {
           false
         )
       }
-    }
+    })
   }
 
   /// Matches the single byte of the one-byte string `c`.
@@ -72,7 +72,7 @@ class Text {
 
   /// Matches the exact string `s` and produces it.
   Self.literal(_ s: String) -> Rule<TextSource, String> {
-    Rule.new |cursor| {
+    Rule(|cursor| {
       let source = cursor.source
       let width = s.size
       let mut fits = cursor.offset + width <= source.size
@@ -95,7 +95,7 @@ class Text {
           false
         )
       }
-    }
+    })
   }
 
   /// Matches `s` only when not followed by an ASCII letter, digit, or
@@ -144,7 +144,7 @@ class Text {
 
   /// Contiguous run of bytes satisfying `predicate`, possibly empty.
   Self.takeWhile(_ predicate: (Int) -> Bool) -> Rule<TextSource, String> {
-    Rule.new |cursor| {
+    Rule(|cursor| {
       let source = cursor.source
       let mut end = cursor.offset
       while end < source.size and predicate.call(source.at(end)) {
@@ -154,12 +154,12 @@ class Text {
         source.slice(cursor.offset, end),
         cursor.advanceBy(end - cursor.offset)
       )
-    }
+    })
   }
 
   /// Contiguous run of bytes satisfying `predicate`; at least one byte.
   Self.takeWhile1(_ expected: String, _ predicate: (Int) -> Bool) -> Rule<TextSource, String> {
-    Rule.new |cursor| {
+    Rule(|cursor| {
       let source = cursor.source
       let mut end = cursor.offset
       while end < source.size and predicate.call(source.at(end)) {
@@ -176,12 +176,12 @@ class Text {
           cursor.advanceBy(end - cursor.offset)
         )
       }
-    }
+    })
   }
 
   /// Succeeds only at end of input.
   Self.end -> Rule<TextSource, Unit> {
-    Rule.new |cursor| {
+    Rule(|cursor| {
       if cursor.atEnd {
         ParseResult<TextSource, Unit>::Success((), cursor)
       } else {
@@ -190,7 +190,7 @@ class Text {
           false
         )
       }
-    }
+    })
   }
 
   /// Possibly empty run of space, tab, carriage return, or newline.

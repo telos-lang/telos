@@ -5,7 +5,7 @@ from measure.standard.si.temperature import K, degC
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("measure")
+let suite = Suite("measure")
 
 suite.case("normalizes to quantity") || {
   let entered = Measure(Rational.whole(5), km)

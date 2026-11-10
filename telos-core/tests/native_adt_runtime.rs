@@ -57,7 +57,7 @@ fn test_native_option_runtime_representation_seam() {
         ]),
     };
 
-    let expected_root = vm.universe.classes.resolve(UniverseKey::Option);
+    let expected_root = vm.universe.object.classes.resolve(UniverseKey::Option);
     let root_class = vm.register_enum_from_spec(&option_spec).expect("register Option enum");
     assert_eq!(root_class, expected_root);
     assert_eq!(vm.heap.class(root_class).name.as_str(), "Option");
@@ -95,7 +95,7 @@ fn test_native_option_runtime_representation_seam() {
 fn canonical_result_reuses_primordial_runtime_root() {
     let mut vm = VM::new();
     let result_decl = universe_declaration(UniverseKey::Result);
-    let expected = vm.universe.classes.resolve(UniverseKey::Result);
+    let expected = vm.universe.object.classes.resolve(UniverseKey::Result);
 
     let actual = vm
         .register_enum_from_spec(&empty_general_enum(result_decl.clone()))
@@ -112,7 +112,7 @@ fn canonical_result_reuses_primordial_runtime_root() {
 fn canonical_ordering_reuses_primordial_root_for_hidden_case_superclass() {
     let mut vm = VM::new();
     let ordering_decl = universe_declaration(UniverseKey::Ordering);
-    let expected = vm.universe.classes.resolve(UniverseKey::Ordering);
+    let expected = vm.universe.object.classes.resolve(UniverseKey::Ordering);
     let less = VariantId::new(ordering_decl.clone(), Selector::getter("Less").unwrap());
     let spec = EnumLoweringSpec {
         owner: ordering_decl.clone(),
@@ -142,7 +142,7 @@ fn canonical_ordering_reuses_primordial_root_for_hidden_case_superclass() {
 fn user_result_does_not_reuse_universe_result_root() {
     let mut vm = VM::new();
     let owner = synthetic_declaration("Result");
-    let universe_result = vm.universe.classes.resolve(UniverseKey::Result);
+    let universe_result = vm.universe.object.classes.resolve(UniverseKey::Result);
 
     let user_root = vm.register_enum_from_spec(&empty_general_enum(owner)).expect("register user Result");
 
@@ -154,8 +154,8 @@ fn conflicting_duplicate_registry_registration_is_rejected() {
     let vm = VM::new();
     let mut registry = telos_core::adt::RuntimeAdtRegistry::new();
     let owner = synthetic_declaration("Choice");
-    let first_root = vm.universe.classes.result_class;
-    let conflicting_root = vm.universe.classes.ordering_class;
+    let first_root = vm.universe.object.classes.result_class;
+    let conflicting_root = vm.universe.object.classes.ordering_class;
 
     let first = registry
         .register_enum_with_representation(owner.clone(), first_root, RuntimeAdtRepresentation::General)

@@ -50,7 +50,7 @@ impl Dimension {
   /// Creates one base dimension axis with exponent +1.
   const Self.base(_ axis: String) -> Dimension {
     if axis.size == 0 {
-      throw ArgumentError.new("dimension axis cannot be empty")
+      throw ArgumentError("dimension axis cannot be empty")
     }
 
     Dimension(

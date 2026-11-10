@@ -49,7 +49,7 @@ class AppliedMethod {
 
   parameters -> const List<AppliedParameter> {
     return _method.parameters.map |parameter| {
-      AppliedParameter.new(
+      AppliedParameter(
         parameter: parameter,
         environment: _environment
       )

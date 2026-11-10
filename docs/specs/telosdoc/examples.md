@@ -61,7 +61,7 @@ A future doctest runner may interpret plain `telos` as runnable.
 /// Opens a server.
 ///
 /// ```telos no_run
-/// let server = Server.new(8080)
+/// let server = Server(8080)
 /// server.start()
 /// ```
 start() {
@@ -267,7 +267,7 @@ serve() {
 /// Generic values must satisfy the declared constraint.
 ///
 /// ```telos compile_fail
-/// constrained_call(Unrelated.new())
+/// constrained_call(Unrelated())
 /// ```
 constrained_call<T: Required>(_ value: T) {
     ...

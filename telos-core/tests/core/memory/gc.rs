@@ -34,7 +34,7 @@ fn settled_vm() -> (VM, usize) {
 /// handle that no root holds is exactly the fixture. Rooting it via a `.telos`
 /// program would defeat the point.
 fn alloc_instance(vm: &mut VM, slots: Vec<Value>) -> telos_core::heap::ObjRef {
-    let class = vm.universe.classes.object_class;
+    let class = vm.universe.object.classes.object_class;
     vm.heap.alloc(Object::Instance(InstanceObject {
         class,
         slots: slots.into_boxed_slice(),
@@ -166,7 +166,7 @@ fn surviving_objects_keep_their_handles() {
 #[test]
 fn system_gc_returns_unit() {
     let (mut vm, _) = settled_vm();
-    let system_cls = Value::obj(vm.universe.classes.system_class);
+    let system_cls = Value::obj(vm.universe.object.classes.system_class);
     use telos_core::primitive::system::system_gc;
     let result = system_gc(&mut vm, &system_cls, &[]).expect("System.gc primitive call");
 
@@ -179,7 +179,7 @@ fn system_gc_returns_unit() {
 fn immediate_some_root_traces_wrapped_object() {
     let (mut vm, before) = settled_vm();
     let inner = alloc_instance(&mut vm, vec![]);
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
     let wrapped = some_call(&mut vm, &some_class, &[Value::obj(inner)]).expect("Some(ObjRef)");
 
     vm.push_root_for_test(wrapped);
@@ -199,7 +199,7 @@ fn immediate_some_root_traces_wrapped_object() {
 fn immediate_some_heap_edge_traces_wrapped_object() {
     let (mut vm, before) = settled_vm();
     let inner = alloc_instance(&mut vm, vec![]);
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
     let wrapped = some_call(&mut vm, &some_class, &[Value::obj(inner)]).expect("Some(ObjRef)");
     let holder = alloc_instance(&mut vm, vec![wrapped]);
 
@@ -224,7 +224,7 @@ fn system_gc_collects_garbage_from_source() {
         class UnusedClass {}
         let mut i = 0
         while (i < 10) {
-            UnusedClass.new()
+            UnusedClass()
             i = i + 1
         }
         System.gc
@@ -240,7 +240,7 @@ fn system_gc_collects_garbage_from_source() {
 #[test]
 fn system_gc_is_idempotent() {
     let (mut vm, _) = settled_vm();
-    let system_cls = Value::obj(vm.universe.classes.system_class);
+    let system_cls = Value::obj(vm.universe.object.classes.system_class);
     use telos_core::primitive::system::system_gc;
 
     system_gc(&mut vm, &system_cls, &[]).expect("first System.gc");
@@ -288,7 +288,7 @@ fn automatic_safepoint_fires() {
         class Trash {}
         let mut i = 0
         while (i < 15000) {
-            Trash.new()
+            Trash()
             i = i + 1
         }
         "#,
@@ -345,7 +345,7 @@ fn suspended_fiber_roots_its_stack() {
 
     vm.interpret_source(
         module,
-        "class RootItem {}\nlet fiber = Fiber.new || {\nlet item = RootItem.new()\nFiber.yield(item)\n}\nfiber.call()\n",
+        "class RootItem {}\nlet fiber = Fiber(|| {\nlet item = RootItem()\nFiber.yield(item)\n})\nfiber.call()\n",
     )
     .expect("interpret_source failed");
 
@@ -436,7 +436,7 @@ fn ensure_outcome_survives_collecting_cleanup() {
         }.ensure(|| {
           let i = 0
           while (i < 6000) {
-            List.new()
+            List()
             i = i + 1
           }
         })
@@ -472,11 +472,11 @@ fn ensure_raised_error_survives_collecting_cleanup() {
         r#"
         let caught = || {
           || {
-            Error.new("boom").raise()
+            Error("boom").raise()
           }.ensure(|| {
             let mut i = 0
             while (i < 6000) {
-              List.new()
+              List()
               i = i + 1
             }
           })

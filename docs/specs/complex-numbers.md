@@ -8,7 +8,7 @@ the rectangular value `real + imag*i`. Construction is explicit:
 
 ```telos
 Complex(real, imag)
-Complex.new(real, imag)
+Complex(real, imag)
 ```
 
 The family does not introduce imaginary literals, implicit numeric promotion, or

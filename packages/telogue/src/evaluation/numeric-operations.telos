@@ -103,8 +103,8 @@ class NumericOperations {
         return Result<Object, LogicError>::Ok(left % right)
       }
 
-      let dividend = if left is Int { Float.new(left) } else { left }
-      let divisor = if right is Int { Float.new(right) } else { right }
+      let dividend = if left is Int { Float(left) } else { left }
+      let divisor = if right is Int { Float(right) } else { right }
       let quotient = dividend / divisor
 
       if quotient.isNaN or quotient.isInfinite {
@@ -112,17 +112,17 @@ class NumericOperations {
       }
 
       let truncated = quotient.truncated
-      Result<Object, LogicError>::Ok(dividend - Float.new(truncated) * divisor)
+      Result<Object, LogicError>::Ok(dividend - Float(truncated) * divisor)
     }
 
     if operator == #divide {
-      let divisor = if right is Int { Float.new(right) } else { right }
+      let divisor = if right is Int { Float(right) } else { right }
 
       if divisor == 0.0 {
         return Result<Object, LogicError>::Error(LogicError.domain("arithmetic division by zero"))
       }
 
-      let dividend = if left is Int { Float.new(left) } else { left }
+      let dividend = if left is Int { Float(left) } else { left }
       return Result<Object, LogicError>::Ok(dividend / divisor)
     }
 
@@ -145,15 +145,15 @@ class NumericOperations {
             return Result<Object, LogicError>::Error(LogicError.domain("zero cannot have a negative exponent"))
           }
 
-          return Result<Object, LogicError>::Ok(Float.new(left) ** Float.new(right))
+          return Result<Object, LogicError>::Ok(Float(left) ** Float(right))
         }
 
         return Result<Object, LogicError>::Ok(left ** right)
       }
     }
 
-    let floatLeft = if left is Int { Float.new(left) } else { left }
-    let floatRight = if right is Int { Float.new(right) } else { right }
+    let floatLeft = if left is Int { Float(left) } else { left }
+    let floatRight = if right is Int { Float(right) } else { right }
 
     if operator == #add {
       return Result<Object, LogicError>::Ok(floatLeft + floatRight)
@@ -207,8 +207,8 @@ class NumericOperations {
       return left >= right
     }
 
-    let leftFloat = if left is Int { Float.new(left) } else { left }
-    let rightFloat = if right is Int { Float.new(right) } else { right }
+    let leftFloat = if left is Int { Float(left) } else { left }
+    let rightFloat = if right is Int { Float(right) } else { right }
 
     if operator == #equal {
       return leftFloat == rightFloat

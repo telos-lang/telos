@@ -16,14 +16,14 @@ data Token {
 // after a collection cycle as well as through parser execution.
 class SourceFactory {
   Self.sourceWithHeapToken -> ListSource<Token> {
-    let caller = List<Token>.new()
+    let caller = List<Token>()
     caller.append(Token::Text("retained through ListSource Slice owner"))
-    ListSource<Token>.new(caller)
+    ListSource<Token>(caller)
   }
 
   // Invoked by the native integration test after collecting the caller List.
   Self.verifyStrings(_ source: ListSource<String>) -> Bool {
-    let cursor = Cursor.new(source, 0)
+    let cursor = Cursor(source, 0)
     Testing.Test.expect(cursor.current == Some("first heap token"), "post-GC cursor reads the first token")
     Testing.Test.expect(cursor.advance.current == Some("second heap token"), "post-GC cursor reads the second token")
     let first = ListSource<String>.satisfy("first") |value| { value == "first heap token" }

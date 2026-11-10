@@ -32,7 +32,7 @@ fn reified_nominal_types_preserve_canonical_identity() {
 
     let resolved_int = vm.typing_registry.resolve_nominal(&int_decl);
     assert!(resolved_int.is_some());
-    assert_eq!(resolved_int.unwrap(), vm.universe.classes.int_class);
+    assert_eq!(resolved_int.unwrap(), vm.universe.object.classes.int_class);
 
     let list_decl = telos_type_meta::identity::StableDeclarationRef {
         module: telos_type_meta::identity::StableModuleRef {
@@ -47,7 +47,7 @@ fn reified_nominal_types_preserve_canonical_identity() {
 
     let resolved_list = vm.typing_registry.resolve_nominal(&list_decl);
     assert!(resolved_list.is_some());
-    assert_eq!(resolved_list.unwrap(), vm.universe.classes.list_class);
+    assert_eq!(resolved_list.unwrap(), vm.universe.object.classes.list_class);
 }
 
 #[test]
@@ -57,7 +57,7 @@ fn synthetic_type_descriptors_use_weak_cache_entries() {
     // Create a context object
     let ctx_data = telos_core::typing::context::TypingContextData::new(Box::new([telos_core::typing::handle::MetadataPoolId(0)]));
     let ctx_obj = telos_core::heap::TypingObject {
-        class: vm.universe.classes.object_class,
+        class: vm.universe.object.classes.object_class,
         payload: telos_core::heap::TypingPayload::Context(ctx_data),
     };
     let ctx_ref = vm.heap.alloc(telos_core::heap::Object::Typing(Box::new(ctx_obj)));
@@ -65,8 +65,8 @@ fn synthetic_type_descriptors_use_weak_cache_entries() {
     let synthetic_handle = telos_core::typing::handle::RuntimeTypeRef::Overlay(telos_core::typing::handle::RuntimeOverlayTypeId(42));
 
     // Reify synthetic type form
-    let val1 = reify_type_form(ctx_ref, synthetic_handle, &vm.typing_registry, &mut vm.heap, vm.universe.classes.object_class).unwrap();
-    let val2 = reify_type_form(ctx_ref, synthetic_handle, &vm.typing_registry, &mut vm.heap, vm.universe.classes.object_class).unwrap();
+    let val1 = reify_type_form(ctx_ref, synthetic_handle, &vm.typing_registry, &mut vm.heap, vm.universe.object.classes.object_class).unwrap();
+    let val2 = reify_type_form(ctx_ref, synthetic_handle, &vm.typing_registry, &mut vm.heap, vm.universe.object.classes.object_class).unwrap();
 
     // Reification returns same descriptor while live
     assert_eq!(val1.as_obj(), val2.as_obj());

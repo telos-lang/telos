@@ -24,7 +24,7 @@ impl ByteSet {
   /// Invalid ranges are caller errors.
   const Self.range(_ first: Int, _ last: Int) -> ByteSet {
     if first < 0 or first > 255 or last < 0 or last > 255 or first > last {
-      throw ArgumentError.new("ByteSet.range: bounds must satisfy 0 <= first <= last <= 255")
+      throw ArgumentError("ByteSet.range: bounds must satisfy 0 <= first <= last <= 255")
     }
     ByteSet::Range(first, last)
   }

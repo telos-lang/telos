@@ -124,7 +124,7 @@ impl Parser {
 
     parseBlockExpression -> ExprId {
         let open = expect(LeftBrace)
-        let statements = List<StmtId>.new()
+        let statements = List<StmtId>()
         var trailing: Option<ExprId> = None
 
         skipSeparators()

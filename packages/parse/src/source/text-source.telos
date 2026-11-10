@@ -10,7 +10,7 @@ class TextSource {
   mut _text: String
   mut _view
 
-  init Self.new(_ text: String) {
+  init Self(_ text: String) {
     _text = text
     _view = text.bytes
   }

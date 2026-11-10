@@ -6,7 +6,7 @@ class Client {
 class Service {
   mut _client: Client
   init Self() {
-    _client = Client.new()
+    _client = Client()
   }
 
   run() -> Unit {

@@ -23,8 +23,8 @@ class Probe {
   }
 }
 
-let mut a = Probe.new("a", trace)
-let mut b = Probe.new("b", trace)
+let mut a = Probe("a", trace)
+let mut b = Probe("b", trace)
 
 let mut result = "\(a.value)-\(b.value)"
 System.print(result)

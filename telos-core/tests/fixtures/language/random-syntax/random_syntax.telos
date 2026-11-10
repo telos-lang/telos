@@ -33,7 +33,7 @@ class ProbeSequence {
 impl ProbeGenerator for ProbeSequence {
   nextU64 -> Int { 0 }
 }
-let sequence = ProbeSequence.new()
+let sequence = ProbeSequence()
 let selected: Option<Int> = sequence.choose([1, 2])
 let sampled: Int = ProbeUniform.from(1, below: 3).sample(using: sequence)
 System.print(sampled)

@@ -1,5 +1,5 @@
 from universe.functional.chain import Chain
-from universe.numbers import Rational, Zero, One
+from universe.scalar.numbers import Rational, Zero, One
 
 data Outcome<T>(_ value: T, _ weight: Rational)
 data FiniteError {

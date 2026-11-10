@@ -47,7 +47,7 @@ pub fn refresh_registered_primitive_origins(vm: &mut VM, source_index: &NativeSo
             .get(&anchor.module)
             .map(|record| record.object)
             .ok_or_else(|| crate::error::PhError::StringError(format!("native declaration module {} is not materialized", anchor.module)))?;
-        let owner = vm.universe.classes.resolve(desc.surface.key.owner);
+        let owner = vm.universe.object.classes.resolve(desc.surface.key.owner);
         let target = match desc.surface.key.side {
             NativeDispatch::Instance => owner,
             NativeDispatch::Class => vm.heap.class(owner).class,
@@ -110,7 +110,7 @@ pub(crate) fn refresh_registered_primitive_origins_from_artifact(
             .get(&declaration.module)
             .map(|record| record.object)
             .ok_or_else(|| crate::error::PhError::StringError(format!("artifact native declaration module {} is not materialized", declaration.module)))?;
-        let owner = vm.universe.classes.resolve(desc.surface.key.owner);
+        let owner = vm.universe.object.classes.resolve(desc.surface.key.owner);
         let target = match desc.surface.key.side {
             NativeDispatch::Instance => owner,
             NativeDispatch::Class => vm.heap.class(owner).class,
@@ -220,7 +220,7 @@ fn is_primordial_owner(owner: UniverseKey) -> bool {
 }
 
 fn install_one(vm: &mut VM, desc: &PrimitiveDescriptor) -> PhResult<()> {
-    let owner = vm.universe.classes.resolve(desc.surface.key.owner);
+    let owner = vm.universe.object.classes.resolve(desc.surface.key.owner);
     install_one_on_owner(vm, desc, owner)
 }
 
@@ -352,7 +352,7 @@ mod tests {
 
         for descriptor in PRIMITIVES {
             let owner = if is_primordial_owner(descriptor.surface.key.owner) {
-                vm.universe.classes.resolve(descriptor.surface.key.owner)
+                vm.universe.object.classes.resolve(descriptor.surface.key.owner)
             } else {
                 let anchor = canonical
                     .source_index()
@@ -414,10 +414,10 @@ mod tests {
 
         for (selector_text, abi, entry) in cases {
             let descriptor = test_descriptor(selector_text, abi, entry);
-            let owner = vm.universe.classes.object_class;
+            let owner = vm.universe.object.classes.object_class;
             super::install_one_on_owner(&mut vm, &descriptor, owner).expect("synthetic descriptor installs");
             let selector = vm.get_or_intern(selector_text);
-            let target = vm.universe.classes.object_class;
+            let target = vm.universe.object.classes.object_class;
             let installed_method = vm.heap.class(target).get_method(selector).expect("synthetic method is installed");
             let installed_signature = vm.heap.method(installed_method).signature.clone();
             let descriptor_signature = descriptor.runtime_signature(&mut vm, selector);
@@ -481,7 +481,7 @@ mod tests {
             };
             vm.typing_registry
                 .register_declaration_identity(declaration.module.clone(), declaration.name.clone(), stable);
-            vm.create_class(module, &declaration.name, Some(vm.universe.classes.object_class));
+            vm.create_class(module, &declaration.name, Some(vm.universe.object.classes.object_class));
         }
 
         let anchors = source_descriptors
@@ -523,7 +523,7 @@ mod tests {
 
         for descriptor in primordial {
             let declaration = telos_semantic::core_surface::universe_declaration(descriptor.surface.key.owner);
-            let owner = vm.universe.classes.resolve(descriptor.surface.key.owner);
+            let owner = vm.universe.object.classes.resolve(descriptor.surface.key.owner);
             let target = match descriptor.surface.key.side {
                 NativeDispatch::Instance => owner,
                 NativeDispatch::Class => vm.heap.class(owner).class,

@@ -9,13 +9,13 @@
 
 class Secret { toString -> String = "<redacted>"
 }
-let s = Secret.new()
+let s = Secret()
 
 let list = [s]
 System.print(list)
 System.print("\(list)")
 
-let m = Map.new()
+let m = Map()
 m.at("k", put: s)
 System.print(m)
 System.print("\(m)")

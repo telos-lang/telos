@@ -33,14 +33,14 @@ fn adt_gc_02_nested_case_traces_inner_case_and_payload() {
 #[test]
 fn adt_gc_03_case_behavior_owner_is_rooted_by_registered_descriptor() {
     let mut vm = VM::new();
-    let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(vm.universe.classes.object_class, 0)));
+    let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(vm.universe.object.classes.object_class, 0)));
     assert!(vm.heap.try_get(owner).is_some());
 }
 
 #[test]
 fn adt_gc_04_family_descriptor_keeps_bound_owner_alive() {
     let mut vm = VM::new();
-    let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(vm.universe.classes.object_class, 0)));
+    let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(vm.universe.object.classes.object_class, 0)));
     let descriptor = Arc::new(ExecutableFamilyDescriptor { entries: Box::new([]) });
     let family = vm.heap.alloc_associated_family(descriptor, Some(Value::obj(owner)));
     vm.push_root_for_test(Value::obj(family));

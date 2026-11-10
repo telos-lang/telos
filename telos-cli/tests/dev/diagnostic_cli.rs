@@ -8,7 +8,7 @@ class CellNum {
 
 class Probe {
   Self.run() -> Unit {
-    let value: Int = CellNum.new()
+    let value: Int = CellNum()
   }
 }
 "#;

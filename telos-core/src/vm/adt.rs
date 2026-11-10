@@ -30,7 +30,7 @@ impl VM {
             return None;
         };
 
-        Some(self.universe.classes.resolve(key))
+        Some(self.universe.object.classes.resolve(key))
     }
 
     fn bind_native_option_classes(&mut self, spec: &EnumLoweringSpec) -> Result<RuntimeEnumClassBinding, RuntimeError> {
@@ -68,11 +68,11 @@ impl VM {
         }
 
         let mut variants = BTreeMap::new();
-        variants.insert(expected_some, self.universe.classes.some_class);
-        variants.insert(expected_none, self.universe.classes.none_class);
+        variants.insert(expected_some, self.universe.object.classes.some_class);
+        variants.insert(expected_none, self.universe.object.classes.none_class);
 
         Ok(RuntimeEnumClassBinding {
-            root: self.universe.classes.option_class,
+            root: self.universe.object.classes.option_class,
             variants,
         })
     }
@@ -82,7 +82,7 @@ impl VM {
         for var_spec in spec.variants.iter() {
             let case_class_name = format!("{}::{}", spec.owner.name, var_spec.id.selector);
             let mut case_class = ClassObject::bare(&case_class_name);
-            case_class.class = self.universe.classes.class_class;
+            case_class.class = self.universe.object.classes.class_class;
             case_class.superclass = Some(root_class_id);
             let case_class_id = self.heap.alloc_class(case_class);
             variants.insert(var_spec.id.clone(), case_class_id);
@@ -100,8 +100,8 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal(format!("enum declaration module {} is not materialized", spec.owner.module)))?;
         let name_sym = self.interner.intern(&spec.owner.name);
         let root_class_id = self
-            .consume_artifact_preallocated_class(module, name_sym, Some(self.universe.classes.object_class))?
-            .unwrap_or_else(|| self.create_class(module, &spec.owner.name, Some(self.universe.classes.object_class)));
+            .consume_artifact_preallocated_class(module, name_sym, Some(self.universe.object.classes.object_class))?
+            .unwrap_or_else(|| self.create_class(module, &spec.owner.name, Some(self.universe.object.classes.object_class)));
         let variants = self.allocate_general_variant_classes(spec, root_class_id)?;
 
         Ok(RuntimeEnumClassBinding { root: root_class_id, variants })

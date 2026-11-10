@@ -1,7 +1,7 @@
 // area: inheritance
 // spec: ADR-0011 (fixed slot layout); object-model.md §5.1; ADR-0040
 // status: PASS
-// U-INH §3.5 extended to 3 levels: `super.new()` chains A -> B -> C, each
+// U-INH §3.5 extended to 3 levels: `super()` chains A -> B -> C, each
 // level allocating its own field into its own fresh slot. All three fields
 // survive independently on the final `C` instance, confirming field-init
 // ordering holds transitively, not just for a single super-construct hop.
@@ -14,7 +14,7 @@ class A {
 class B is A {
   mut _b
   init Self() {
-    super.new()
+    super()
     _b = "B"
   }
   b -> String = _b
@@ -22,12 +22,12 @@ class B is A {
 class C is B {
   mut _c
   init Self() {
-    super.new()
+    super()
     _c = "C"
   }
   c -> String = _c
 }
-let x = C.new()
+let x = C()
 System.print(x.a)
 System.print(x.b)
 System.print(x.c)

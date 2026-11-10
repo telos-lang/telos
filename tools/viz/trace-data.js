@@ -15,12 +15,12 @@ EXAMPLES.e1 = {
   title: 'A switch is a move, not a swap',
   lede: 'One fiber yields twice and finishes. Watch what leaves the VM, what stays behind, and the beat in the middle where the VM holds nothing at all.',
   source: [
-    'let f = Fiber.new {',
+    'let f = Fiber(|| {',
     '  let n = 0',
     '  Fiber.yield(n + 1)',
     '  Fiber.yield(n + 2)',
     '  99',
-    '}',
+    '})',
     '',
     'f.call    // 1',
     'f.call    // 2',
@@ -73,7 +73,7 @@ EXAMPLES.e1 = {
     { line:0, ip:0, push:'<Fiber>', note:'<span class="mono">GetGlobal Fiber</span> — the receiver.' },
     { line:0, ip:1, push:'<blk>', note:'<span class="mono">Closure 0</span> builds the body block.' },
     { line:0, ip:2, pop:2, push:'<Fiber F1>', fiberNew:{id:1,name:'F1'}, resumer:{id:1,to:0},
-      note:'<span class="mono">Fiber.new(_)</span>. <b>F1 appears in the rail with all four compartments empty</b> — it has never run, so it owns nothing yet. <span class="mono">started == false</span>.' },
+      note:'<span class="mono">Fiber(...)</span>. <b>F1 appears in the rail with all four compartments empty</b> — it has never run, so it owns nothing yet. <span class="mono">started == false</span>.' },
     { line:0, ip:3, pop:1,
       note:'<span class="mono">DefineGlobal f</span> — <b>not</b> <span class="mono">SetLocal</span>. Module-level <span class="mono">let</span> compiles to a global; this was checked with <span class="mono">telos disasm</span>. Only function and block bodies have slots, which is why the index row below shows just <span class="mono">self</span>.' },
     { line:7, ip:4, push:'<Fiber F1>', note:'<span class="mono">GetGlobal f</span> — the fiber, as receiver.' },
@@ -138,14 +138,14 @@ EXAMPLES.e2 = {
   title: 'Why an upvalue names a fiber',
   lede: 'A block captures a local, then the fiber parks with that capture still open. Watch what the cell points at — and what happens to the thing it points at.',
   source: [
-    'let f = Fiber.new {',
+    'let f = Fiber(|| {',
     '  let n = 0',
     '  let bump = { n = n + 1 }',
     '  bump.call',
     '  Fiber.yield(n)',
     '  bump.call',
     '  n',
-    '}',
+    '})',
     '',
     'f.call',
     'f.call',
@@ -264,7 +264,7 @@ EXAMPLES.e3 = {
   fwd: 'Deeper: <span class="mono">docs/learn/concurrency/restricted-loop.md</span>',
   sub: [
     { /* A */
-      source: ['Fiber.new {','  let n = 0','  while (true) {','    Fiber.yield(n)','  }','}'],
+      source: ['Fiber(|| {','  let n = 0','  while (true) {','    Fiber.yield(n)','  }','})'],
       chunks: {
         '<module>': { locals:['self'], code:[
           {t:'GetGlobal',a:'Fiber'},{t:'Closure',a:'0'},{t:'Invoke',a:'1 new(_)'},
@@ -302,7 +302,7 @@ EXAMPLES.e3 = {
       ],
     },
     { /* B */
-      source: ['Fiber.new {','  list.each { x =>','    Fiber.yield(x)','  }','}'],
+      source: ['Fiber(|| {','  list.each { x =>','    Fiber.yield(x)','  }','})'],
       chunks: {
         'F1 entry block': { locals:['self'], code:[
           {t:'GetGlobal',a:'list'},
@@ -362,7 +362,7 @@ EXAMPLES.e4 = {
     '  }',
     '}',
     '',
-    'let b   = Box.new()',
+    'let b   = Box()',
     'let blk = b.make()',
     'blk.call',
   ],
@@ -445,9 +445,9 @@ EXAMPLES.e5 = {
   fwd: 'Deeper: ADR-0008 · ADR-0030 §6 · <span class="mono">docs/learn/concurrency/</span> C3',
   sub: (function(){
     const source = [
-      'let f = Fiber.new {',
-      '  Error.new("boom").raise()',
-      '}',
+      'let f = Fiber(|| {',
+      '  Error("boom").raise()',
+      '})',
       '',
       'f.call     // A',
       'f.try      // B',
@@ -471,7 +471,7 @@ EXAMPLES.e5 = {
       { line:0, ip:1, push:'<blk>', note:'The body block.' },
       { line:0, ip:2, pop:2, push:'<Fiber F1>', fiberNew:{id:1,name:'F1'},
         resumer:{id:1,to:0,mode},
-        note:`<span class="mono">Fiber.new(_)</span>. The chain edge is <b>${mode}</b> — set by how we are about to resume it, not by the fiber itself.` },
+        note:`<span class="mono">Fiber(...)</span>. The chain edge is <b>${mode}</b> — set by how we are about to resume it, not by the fiber itself.` },
       { line:0, ip:3, pop:1, note:'<span class="mono">DefineGlobal f</span>.' },
       { line:mode==='call'?4:5, ip:4, push:'<Fiber F1>', note:'Receiver for the resume.' },
       { line:mode==='call'?4:5, ip:5, pop:1, note:`<span class="mono">Invoke ${mode}</span>.` },
@@ -482,7 +482,7 @@ EXAMPLES.e5 = {
         note:'Install — first resume, so the entry frame is pushed.' },
       { line:1, ip:0, push:'<Error>', note:'<span class="mono">GetGlobal Error</span>.' },
       { line:1, ip:1, push:'"boom"', note:'The message.' },
-      { line:1, ip:2, pop:2, push:'<Error boom>', note:'<span class="mono">Error.new(_)</span> — still an ordinary value. Nothing has gone wrong yet.' },
+      { line:1, ip:2, pop:2, push:'<Error boom>', note:'<span class="mono">Error(message)</span> — still an ordinary value. Nothing has gone wrong yet.' },
     ]);
     return [
       { source, chunks, events: [...lead('call'),

@@ -3,4 +3,4 @@
 // status: NEGATIVE
 // Uncaught ArgumentError renders its message and exits non-zero.
 
-throw ArgumentError.new("invalid argument value")
+throw ArgumentError("invalid argument value")

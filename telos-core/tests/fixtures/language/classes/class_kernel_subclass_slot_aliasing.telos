@@ -4,5 +4,5 @@ class Sub is List {
   tag -> String = _tag
 }
 
-let mut s = Sub.new("ok")
+let mut s = Sub("ok")
 System.print(s.tag)

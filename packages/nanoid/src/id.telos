@@ -73,7 +73,7 @@ class TypedNanoIdGenerator<Tag> {
   }
 
   Self.configured(_ alphabet: Alphabet, _ size: Int) -> TypedNanoIdGenerator<Tag> {
-    TypedNanoIdGenerator<Tag>.fromGenerator(NanoIdGenerator.new(alphabet, size))
+    TypedNanoIdGenerator<Tag>.fromGenerator(NanoIdGenerator(alphabet, size))
   }
 
   alphabet -> Alphabet = self._generator.alphabet

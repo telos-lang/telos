@@ -16,7 +16,7 @@ class Basket {
 let items: List<String> = []
 items.append("apple")
 
-let source = Basket.new(items: items, owner: "alice")
+let source = Basket(items: items, owner: "alice")
 let copy = source.with(items: None, owner: "bob")
 
 copy.items.append("banana")

@@ -93,17 +93,17 @@ impl ReplSnapshot {
         }
 
         let core_classes = [
-            vm.universe.classes.object_class,
-            vm.universe.classes.class_class,
-            vm.universe.classes.string_class,
-            vm.universe.classes.list_class,
-            vm.universe.classes.map_class,
-            vm.universe.classes.number_class,
-            vm.universe.classes.bool_class,
-            vm.universe.classes.true_class,
-            vm.universe.classes.false_class,
-            vm.universe.classes.nil_class,
-            vm.universe.classes.symbol_class,
+            vm.universe.object.classes.object_class,
+            vm.universe.object.classes.class_class,
+            vm.universe.object.classes.string_class,
+            vm.universe.object.classes.list_class,
+            vm.universe.object.classes.map_class,
+            vm.universe.object.classes.number_class,
+            vm.universe.object.classes.bool_class,
+            vm.universe.object.classes.true_class,
+            vm.universe.object.classes.false_class,
+            vm.universe.object.classes.nil_class,
+            vm.universe.object.classes.symbol_class,
         ];
 
         for class_id in core_classes {

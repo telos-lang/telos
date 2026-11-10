@@ -10,8 +10,8 @@ from universe.time import (
 )
 
 let zone = TimeZone.named("America/New_York")
-let overlap = DateTime.new(
-  Date.new(2024, Month::November, 3),
-  Time.new(1, 30, 0, 0)
+let overlap = DateTime(
+  Date(2024, Month::November, 3),
+  Time(1, 30, 0, 0)
 )
 overlap.inZone(zone)

@@ -5,7 +5,7 @@
 `universe.numbers.Quaternion<T>` is an immutable four-component value
 `a + bi + cj + dk`. All components have the same applied type `T`; the exact
 applied type remains part of the value's type identity. Construction is
-explicit through `Quaternion(real, i, j, k)` or `Quaternion.new(real, i, j, k)`.
+explicit through `Quaternion(real, i, j, k)` or `Quaternion(real, i, j, k)`.
 There is no implicit conversion among `Quaternion<Int>`,
 `Quaternion<Rational>`, and `Quaternion<Float>`.
 

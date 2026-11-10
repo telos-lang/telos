@@ -360,7 +360,7 @@ impl VM {
                 "None global must resolve to immediate absence".into(),
             ));
         }
-        if none_value == Value::obj(self.universe.classes.none_class) {
+        if none_value == Value::obj(self.universe.object.classes.none_class) {
             return Err(crate::error::VmBootstrapError::Invariant(
                 "None global must not resolve to the None class object".into(),
             ));
@@ -474,14 +474,14 @@ impl VM {
         // method-lookup.md §2). `Message` instances are built directly in Rust
         // and carry no `.telos` field layout.
         {
-            let message_class = vm.universe.classes.message_class;
+            let message_class = vm.universe.object.classes.message_class;
             vm.heap.class_mut(message_class).field_count = 4;
         }
 
         // Stamp fixed layouts for Rust-built error classes. Their fields follow
         // the same inherited slot order as compiler-produced class layouts.
         {
-            let error_class = vm.universe.classes.error_class;
+            let error_class = vm.universe.object.classes.error_class;
             let msg_sym = vm.interner.intern("_message");
             let kind_sym = vm.interner.intern("_kind");
             let cause_sym = vm.interner.intern("_cause");
@@ -493,7 +493,7 @@ impl VM {
             vm.heap.class_mut(error_class).field_count = 4;
         }
         {
-            let mnu = vm.universe.classes.message_not_understood_class;
+            let mnu = vm.universe.object.classes.message_not_understood_class;
             let msg_sym = vm.interner.intern("_message");
             let kind_sym = vm.interner.intern("_kind");
             let cause_sym = vm.interner.intern("_cause");
@@ -509,7 +509,7 @@ impl VM {
         // `CannotYieldAcrossNativeFrame < Error` has no fields beyond its
         // inherited error layout.
         {
-            let cynf = vm.universe.classes.cannot_yield_across_native_frame_class;
+            let cynf = vm.universe.object.classes.cannot_yield_across_native_frame_class;
             let msg_sym = vm.interner.intern("_message");
             let kind_sym = vm.interner.intern("_kind");
             let cause_sym = vm.interner.intern("_cause");
@@ -523,13 +523,13 @@ impl VM {
 
         // Resource base class field stamp (U-RESOURCE): slot 0 is packed handle.
         {
-            let res_class = vm.universe.classes.resource_class;
+            let res_class = vm.universe.object.classes.resource_class;
             vm.heap.class_mut(res_class).field_count = 1;
         }
 
         // UseAfterCloseError < Error.
         {
-            let uace = vm.universe.classes.use_after_close_error_class;
+            let uace = vm.universe.object.classes.use_after_close_error_class;
             let msg_sym = vm.interner.intern("_message");
             let kind_sym = vm.interner.intern("_kind");
             let cause_sym = vm.interner.intern("_cause");
@@ -692,7 +692,7 @@ impl VM {
 
         macro_rules! add_class {
             ($field:ident) => {
-                let class_id = self.universe.classes.$field;
+                let class_id = self.universe.object.classes.$field;
                 let name = self.heap.class(class_id).name.clone();
                 let name_sym = self.interner.intern(&name);
                 self.define_global(m, name_sym, Value::obj(class_id))
@@ -732,11 +732,11 @@ impl VM {
         // common `Function#call...` gateway from user-defined subclasses and
         // keeps all five runtime representations on the sealed hierarchy.
         for class_id in [
-            self.universe.classes.function_class,
-            self.universe.classes.closure_class,
-            self.universe.classes.bound_method_class,
-            self.universe.classes.family_class,
-            self.universe.classes.method_class,
+            self.universe.object.classes.function_class,
+            self.universe.object.classes.closure_class,
+            self.universe.object.classes.bound_method_class,
+            self.universe.object.classes.family_class,
+            self.universe.object.classes.method_class,
         ] {
             let name_sym = self.interner.intern(&self.heap.class(class_id).name.clone());
             self.sealed_classes.insert(crate::vm::ClassKey { module: m, name: name_sym }, m);
@@ -754,7 +754,7 @@ impl VM {
         // see the singleton-binding note below.
         add_class!(option_class);
         {
-            let option_sym = self.interner.intern(&self.heap.class(self.universe.classes.option_class).name.clone());
+            let option_sym = self.interner.intern(&self.heap.class(self.universe.object.classes.option_class).name.clone());
             let option_key = crate::vm::ClassKey { module: m, name: option_sym };
             self.sealed_classes.insert(option_key, m);
         }
@@ -762,7 +762,7 @@ impl VM {
         add_class!(result_class);
         add_class!(ordering_class);
         {
-            let some_sym = self.interner.intern(&self.heap.class(self.universe.classes.some_class).name.clone());
+            let some_sym = self.interner.intern(&self.heap.class(self.universe.object.classes.some_class).name.clone());
             let some_key = crate::vm::ClassKey { module: m, name: some_sym };
             self.sealed_classes.insert(some_key, m);
         }
@@ -821,7 +821,7 @@ impl VM {
         // `class None { ... }` skeleton in `core.telos` reopens this bootstrapped
         // row (compiler `Statement::Class` handling) instead of forging a fresh
         // one that would clobber the `None` global.
-        let none_class = self.universe.classes.none_class;
+        let none_class = self.universe.object.classes.none_class;
         let none_class_name = self.heap.class(none_class).name.clone();
         let none_class_sym = self.interner.intern(&none_class_name);
         let none_class_key = crate::vm::ClassKey {
@@ -837,7 +837,7 @@ impl VM {
         // `Nil` is the private tagged-value sentinel class. It gets a source
         // presentation for census parity, but must not acquire a public class
         // global when its source module is compiled.
-        let nil_class = self.universe.classes.nil_class;
+        let nil_class = self.universe.object.classes.nil_class;
         let nil_class_sym = self.interner.intern(&self.heap.class(nil_class).name.clone());
         let nil_class_key = crate::vm::ClassKey {
             module: m,
@@ -869,7 +869,7 @@ impl VM {
                 .ok_or_else(|| crate::error::VmBootstrapError::Invariant(format!("canonical Universe owner module {owner_id} is not registered")))?
                 .object;
             let name_sym = self.interner.intern(binding.name);
-            let class_id = self.universe.classes.resolve(binding.key);
+            let class_id = self.universe.object.classes.resolve(binding.key);
             self.classes.insert(crate::vm::ClassKey { module: owner, name: name_sym }, class_id);
             self.kernel_class_names.insert(name_sym);
         }
@@ -935,7 +935,7 @@ impl VM {
                 self.heap
                     .module(owner)
                     .get(name)
-                    .unwrap_or_else(|| Value::obj(self.universe.classes.resolve(binding.key)))
+                    .unwrap_or_else(|| Value::obj(self.universe.object.classes.resolve(binding.key)))
             };
             let slot = self.heap.module_mut(root).declare(name).map_err(crate::error::VmBootstrapError::Runtime)?;
             self.heap
@@ -1144,7 +1144,7 @@ impl VM {
     /// source constructor methods during class-body compilation even though
     /// their instance-side superclass is `Error`.
     pub(crate) fn bind_native_error_constructors(&mut self) {
-        let error = self.universe.classes.error_class;
+        let error = self.universe.object.classes.error_class;
         let error_meta = self.heap.class(error).class;
         let constructors = ["call()", "call(_)"]
             .into_iter()
@@ -1155,9 +1155,9 @@ impl VM {
             .collect::<Vec<_>>();
 
         for class in [
-            self.universe.classes.message_not_understood_class,
-            self.universe.classes.cannot_yield_across_native_frame_class,
-            self.universe.classes.use_after_close_error_class,
+            self.universe.object.classes.message_not_understood_class,
+            self.universe.object.classes.cannot_yield_across_native_frame_class,
+            self.universe.object.classes.use_after_close_error_class,
         ] {
             let metaclass = self.heap.class(class).class;
             for (selector, method) in &constructors {
@@ -1169,7 +1169,7 @@ impl VM {
             }
         }
 
-        let class = self.universe.classes.use_after_close_error_class;
+        let class = self.universe.object.classes.use_after_close_error_class;
         let metaclass = self.heap.class(class).class;
         let selector = self.interner.intern("call(_)");
         if !self.heap.class(metaclass).methods.contains_key(&selector) {
@@ -1197,7 +1197,7 @@ impl VM {
     /// one Universe source never touches (`Behavior`, `Metaclass`, `Message`,
     /// `Fiber`, …).
     fn finalize_all_primordial_base_names(&mut self) {
-        let c = self.universe.classes;
+        let c = self.universe.object.classes;
         let rows = [
             c.object_class,
             c.behavior_class,

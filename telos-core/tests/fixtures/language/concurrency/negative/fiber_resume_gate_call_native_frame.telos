@@ -10,11 +10,11 @@
 
 class Probe {
   hash -> Int {
-    let f = Fiber.new || { 1 }
+    let f = Fiber(|| { 1 })
     f.call()
     return 0
   }
 }
 
-let mut s = Set.new()
-s.add(Probe.new())
+let mut s = Set()
+s.add(Probe())

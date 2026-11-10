@@ -77,7 +77,7 @@ class Probe {
   }
 }
 
-let c = CounterIter.new(10)
+let c = CounterIter(10)
 let res = Probe.same(c)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("derived conformance identity execution");
@@ -134,7 +134,7 @@ class Consumer {
   }
 }
 
-let c = CounterIter.new()
+let c = CounterIter()
 let res = Consumer.forward(c)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("generic callee accepts derived evidence");
@@ -189,7 +189,7 @@ class Invoker {
   }
 }
 
-let t = TokenIter.new("abc")
+let t = TokenIter("abc")
 let res = Invoker.run(t)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("derived witness type env execution");
@@ -250,7 +250,7 @@ class Discharger {
   }
 }
 
-let m = MyIter.new()
+let m = MyIter()
 let res = Discharger.run(m)
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("nested conformance env execution");
@@ -301,8 +301,8 @@ class Discharger {
   }
 }
 
-const c1 = CounterIter.new()
-const c2 = CounterIter.new()
+const c1 = CounterIter()
+const c2 = CounterIter()
 let r1 = Discharger.run(c1)
 let r2 = Discharger.run(c2)
 let r3 = Discharger.run(c1)
@@ -361,7 +361,7 @@ class Discharger {
   }
 }
 
-let c = CounterIter.new("gc_preserved")
+let c = CounterIter("gc_preserved")
 let res = Discharger.run(c)
 "#;
     let (mut vm, module) = vm_support::run_inline(source).expect("gc execution");
@@ -413,7 +413,7 @@ class Probe {
   }
 }
 
-let res = Probe.check(Iter.new())
+let res = Probe.check(Iter())
 "#;
     let (vm, module) = vm_support::run_inline(source).expect("vm execution without solver");
     assert_eq!(named(&vm, module, "res").expect("res").as_bool(), Some(true));
@@ -444,7 +444,7 @@ class Probe {
   }
 }
 
-let res = Probe.sameTraversal(OneIter.new())
+let res = Probe.sameTraversal(OneIter())
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").as_bool(), Some(true));
@@ -463,7 +463,7 @@ class OneIter {
 }
 
 impl Iterator for OneIter { type Item = Int }
-let res = OneIter.new().next
+let res = OneIter().next
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "Some(1)");
@@ -485,14 +485,14 @@ impl Iterator for OneIter { type Item = Int }
 class Source {
 
   init Self() {}
-  iterator -> OneIter { OneIter.new() }
+  iterator -> OneIter { OneIter() }
 }
 impl Iterable for Source {
   type Item = Int
   type Iterator = OneIter
 }
 
-let res = Source.new().iterator.next
+let res = Source().iterator.next
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "None");
@@ -511,7 +511,7 @@ class OneIter {
 }
 impl Iterator for OneIter { type Item = Int }
 
-let res = OneIter.new().iterator.next
+let res = OneIter().iterator.next
 "#,
     );
     assert_eq!(named(&vm, module, "res").expect("res").to_string(&vm), "Some(7)");

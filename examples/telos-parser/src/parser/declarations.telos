@@ -62,7 +62,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let body = List<DeclId>.new()
+        let body = List<DeclId>()
         skipSeparators()
 
         while current.kind != RightBrace
@@ -91,7 +91,7 @@ impl Parser {
 
         expect(LeftParen)
 
-        let fields = List<DataField>.new()
+        let fields = List<DataField>()
 
         if current.kind != RightParen {
             while true {
@@ -136,7 +136,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let variants = List<EnumVariantDecl>.new()
+        let variants = List<EnumVariantDecl>()
         skipSeparators()
 
         while current.kind != RightBrace
@@ -173,7 +173,7 @@ impl Parser {
     ) -> EnumVariantDecl {
         advance
 
-        let payload = List<TypeExprId>.new()
+        let payload = List<TypeExprId>()
 
         if current.kind != RightParen {
             while true {
@@ -202,7 +202,7 @@ impl Parser {
     ) -> EnumVariantDecl {
         advance
 
-        let fields = List<DataField>.new()
+        let fields = List<DataField>()
         skipSeparators()
 
         while current.kind != RightBrace
@@ -247,7 +247,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let body = List<DeclId>.new()
+        let body = List<DeclId>()
         skipSeparators()
 
         while current.kind != RightBrace
@@ -284,7 +284,7 @@ impl Parser {
 
         expect(LeftBrace)
 
-        let body = List<DeclId>.new()
+        let body = List<DeclId>()
         skipSeparators()
 
         while current.kind != RightBrace
@@ -365,7 +365,7 @@ impl Parser {
     }
 
     parseGenericParameters -> List<GenericParameter> {
-        let parameters = List<GenericParameter>.new()
+        let parameters = List<GenericParameter>()
 
         if current.kind != Less {
             return parameters
@@ -400,7 +400,7 @@ impl Parser {
     }
 
     parseMethodParameters -> List<MethodParameter> {
-        let parameters = List<MethodParameter>.new()
+        let parameters = List<MethodParameter>()
 
         expect(LeftParen)
 
@@ -431,7 +431,7 @@ impl Parser {
     }
 
     parseWhereClause -> List<ConstraintSyntax> {
-        let constraints = List<ConstraintSyntax>.new()
+        let constraints = List<ConstraintSyntax>()
 
         if not atKeyword(Where) {
             return constraints

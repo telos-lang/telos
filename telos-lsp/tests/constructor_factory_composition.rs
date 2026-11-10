@@ -15,7 +15,7 @@ class CellNum {
   }
 
   /*@factory_decl*/Self.of(_ raw: Int) -> CellNum {
-    CellNum./*@legacy_new_call*/new(raw)
+    /*@primary_constructor_call*/CellNum(raw)
   }
 
   value() -> Int {
@@ -49,7 +49,7 @@ class Probe {
     //
     // This is the central semantic fact:
     //
-    //     CellNum.new(raw)       -> CellNum   (legacy construction call)
+    //     CellNum(raw)            -> CellNum   (primary class call)
     //     CellNum.of(raw) signature -> CellNum
     //     CellNum.of(42)         -> CellNum
     //
@@ -71,7 +71,7 @@ class Probe {
             "textDocument/definition",
             json!({
                 "textDocument": { "uri": uri },
-                "position": source.position("legacy_new_call"),
+                "position": source.position("primary_constructor_call"),
             }),
         )
         .await;
@@ -80,7 +80,7 @@ class Probe {
         &constructor_def,
         &uri,
         source.position("initializer_decl"),
-        "CellNum.new inside CellNum.of must resolve to the constructor",
+        "CellNum(raw) inside CellNum.of must resolve to the initializer",
     );
 
     //

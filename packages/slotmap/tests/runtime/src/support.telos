@@ -1,14 +1,14 @@
 class Test {
   Self.expect(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
-      throw Error.new("test failure: \(message)")
+      throw Error("test failure: \(message)")
     }
     ()
   }
 
   Self.expectEqual<T>(_ actual: T, _ expected: T) -> Unit {
     if actual != expected {
-      throw Error.new("test failure: expected \(expected), got \(actual)")
+      throw Error("test failure: expected \(expected), got \(actual)")
     }
     ()
   }

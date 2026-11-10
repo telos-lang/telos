@@ -13,8 +13,8 @@ impl<P, T> Parameter<P, T> where P |= Product {
   type Model = P
   type Value = T
   type ModelShape = <P as Product>::Shape
-  Self.new(_ name: String, focus: Lens<P, T>, codec: Codec<T>) -> Parameter<P, T> {
-    if name == "" { ArgumentError.new("Parameter name must be nonempty").raise() }
+  Self(name: String, focus: Lens<P, T>, codec: Codec<T>) -> Parameter<P, T> {
+    if name == "" { ArgumentError("Parameter name must be nonempty").raise() }
     Parameter<P, T>(name, focus, codec)
   }
   column -> Column = Column(self.name, self.codec.encoding)

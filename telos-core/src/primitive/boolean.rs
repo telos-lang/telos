@@ -310,7 +310,7 @@ mod tests {
         let sink = BufferedOutput::new();
         let handle = sink.handle();
         let mut vm = VM::new_native_with_output(Box::new(sink));
-        let receiver = Value::obj(vm.universe.classes.bool_class);
+        let receiver = Value::obj(vm.universe.object.classes.bool_class);
 
         assert_eq!(bool_class_new(&mut vm, &receiver, &[Value::int(1)]).expect("bool coercion succeeds"), TRUE);
         assert!(handle.bytes().is_empty());
@@ -319,7 +319,7 @@ mod tests {
     #[test]
     fn bool_zero_argument_constructor_returns_catchable_error() {
         let mut vm = VM::new_native();
-        let receiver = Value::obj(vm.universe.classes.bool_class);
+        let receiver = Value::obj(vm.universe.object.classes.bool_class);
 
         let error = bool_class_new(&mut vm, &receiver, &[]).expect_err("Bool.call(_) primitive must fail cleanly");
         assert!(matches!(error, crate::error::PhError::Runtime(RuntimeError::AbstractClass { class: "Bool" })));

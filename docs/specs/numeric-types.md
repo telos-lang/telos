@@ -31,11 +31,11 @@ combinations; zero divisors, non-finite operands, and non-finite quotients are
 errors. Integer `%` uses floor-division remainder semantics; Float remainder
 retains its Float contract.
 
-There is no general implicit conversion between numeric types. `Float.new(Int)`
+There is no general implicit conversion between numeric types. `Float(Int)`
 is an explicit widening request that follows binary64 rounding and may lose
-precision. `Int.new(Float)` rejects Float arguments, including integral values;
+precision. `Int(Float)` rejects Float arguments, including integral values;
 Float-to-Int narrowing is performed by an explicitly named rounding operation.
-`Int.new` accepts decimal integer text; `Float.new` accepts decimal Float text
+`Int(String)` accepts decimal integer text; `Float(String)` accepts decimal Float text
 and the exact special spellings `NaN`, `Infinity`, and `-Infinity`. Neither
 constructor accepts surrounding whitespace or radix prefixes. Exact integer
 operations do not silently pass through binary64.
@@ -66,7 +66,7 @@ Float and exact `Rational` conversion are described below.
 `Int` values. It is not a subtype of `Number`, and it does not implicitly
 convert to or from `Int` or `Float`.
 
-The data representation is private. `Rational.new(numerator, denominator)`
+The data representation is private. `Rational(numerator, denominator)`
 rejects a zero denominator with the same `#divideByZero` runtime failure as
 integer exact division, moves any sign to the numerator, and divides both
 components by their greatest common divisor. Zero has the canonical form

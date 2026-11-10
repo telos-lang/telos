@@ -164,7 +164,7 @@ impl Parser {
 
             return arena.addType(
                 TypeExpr::Tuple {
-                    elements: List<TupleTypeElement>.new(),
+                    elements: List<TupleTypeElement>(),
                     span: Span(open.span.start, close.span.end)
                 }
             )
@@ -183,7 +183,7 @@ impl Parser {
             }
         }
 
-        let elements = List<TupleTypeElement>.new()
+        let elements = List<TupleTypeElement>()
         elements.push(first)
 
         while advanceIf(Comma).isSome {
@@ -232,7 +232,7 @@ impl Parser {
 
     parseCallableType -> TypeExprId {
         let start = expect(Pipe).span.start
-        let parameters = List<TypeExprId>.new()
+        let parameters = List<TypeExprId>()
 
         if current.kind != Pipe {
             while true {
@@ -260,7 +260,7 @@ impl Parser {
     }
 
     parseTypeArguments -> List<TypeArgument> {
-        let arguments = List<TypeArgument>.new()
+        let arguments = List<TypeArgument>()
         expect(Less)
 
         if current.kind != Greater {

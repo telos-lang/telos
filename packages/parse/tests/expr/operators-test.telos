@@ -27,7 +27,7 @@ data Token {
   RightParen
 }
 
-let suite = Suite.new("operators")
+let suite = Suite("operators")
 suite.case("operators") || {
   let integerOperand = ListSource<Token>.select("integer") |token| {
     let picked: Option<String> = match token {
@@ -100,7 +100,7 @@ suite.case("operators") || {
 
   let tokenize = |text: String| {
     let mut index = 0
-    let tokens = List<Token>.new()
+    let tokens = List<Token>()
     while index < text.size {
       let byte = text.bytes.at(index).unwrapOr(-1)
       if byte >= 48 and byte <= 57 {
@@ -143,14 +143,14 @@ suite.case("operators") || {
         tokens.append(Token::RightParen)
         index = index + 1
       } else {
-        throw Error.new("tokenizer: unexpected byte \(byte)")
+        throw Error("tokenizer: unexpected byte \(byte)")
       }
     }
     tokens
   }
 
   let evaluate = |text: String| {
-    Testing.Test.show(Parse.runAll(expression, ListSource<Token>.new(tokenize.call(text))))
+    Testing.Test.show(Parse.runAll(expression, ListSource<Token>(tokenize.call(text))))
   }
 
   Testing.Test.expectEqual(evaluate.call("1"), "ok:1")

@@ -294,20 +294,20 @@ fn comma_form(name: &str, labels: &[Option<String>]) -> String {
 }
 
 /// Scans `primitives.rs` as text for `primitive!`/`primitive_static!` macro
-/// calls and the `let <var> = vm.universe.classes.<name>_class;` bindings
+/// calls and the `let <var> = vm.universe.object.classes.<name>_class;` bindings
 /// that name their receiver class, without a `regex` dependency — the macro
 /// call shape is uniform enough for a small hand-written scanner.
 fn harvest_primitives_rs(path: &PathBuf, classes: &mut BTreeMap<String, Vec<SelectorEntry>>) {
     let source = fs::read_to_string(path).unwrap_or_else(|e| panic!("failed to read {}: {e}", path.display()));
 
-    // Pass 1: `let object_cls = vm.universe.classes.object_class;` -> var -> "Object"
+    // Pass 1: `let object_cls = vm.universe.object.classes.object_class;` -> var -> "Object"
     let mut var_to_class: BTreeMap<String, String> = BTreeMap::new();
     for line in source.lines() {
         let line = line.trim();
         let Some(rest) = line.strip_prefix("let ") else { continue };
         let Some((var, rhs)) = rest.split_once('=') else { continue };
         let rhs = rhs.trim().trim_end_matches(';').trim();
-        let Some(class_field) = rhs.strip_prefix("vm.universe.classes.") else {
+        let Some(class_field) = rhs.strip_prefix("vm.universe.object.classes.") else {
             continue;
         };
         let Some(snake_name) = class_field.strip_suffix("_class") else { continue };

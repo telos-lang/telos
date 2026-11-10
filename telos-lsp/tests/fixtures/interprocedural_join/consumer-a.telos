@@ -5,5 +5,5 @@ class Cat {
   catOnly() -> Unit { }
 }
 
-let result = Provider.Service.new().consume(Cat.new())
+let result = Provider.Service().consume(Cat())
 result./*@result*/toString()

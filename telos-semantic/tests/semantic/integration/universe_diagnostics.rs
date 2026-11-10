@@ -109,37 +109,37 @@ fn universe_equality_constrained_constructors_accept_specialized_owners() {
         r#"
 data ProbeArrow<A, B> private(_ run: (A) -> B)
 impl<A, B> ProbeArrow<A, B> {
-  Self.new(_ run: (A) -> B) -> ProbeArrow<A, B> { ProbeArrow<A, B>(run) }
+  Self(run: (A) -> B) -> ProbeArrow<A, B> { ProbeArrow<A, B>(run) }
 
   Self.identity() -> ProbeArrow<A, B> where A == B {
-    ProbeArrow<A, A>.new(|value| { value })
+    ProbeArrow<A, A>(run: |value| { value })
   }
 }
 
 data ProbeReader<R, T> private(_ read: (R) -> T)
 impl<R, T> ProbeReader<R, T> {
-  Self.new(_ read: (R) -> T) -> ProbeReader<R, T> { ProbeReader<R, T>(read) }
+  Self(read: (R) -> T) -> ProbeReader<R, T> { ProbeReader<R, T>(read) }
 
   Self.ask() -> ProbeReader<R, T> where T == R {
-    ProbeReader<R, R>.new(|environment| { environment })
+    ProbeReader<R, R>(read: |environment| { environment })
   }
 }
 
 data ProbeStateStep<S, T>(state: S, value: T)
 data ProbeState<S, T> private(_ run: (S) -> ProbeStateStep<S, T>)
 impl<S, T> ProbeState<S, T> {
-  Self.new(_ run: (S) -> ProbeStateStep<S, T>) -> ProbeState<S, T> {
+  Self(run: (S) -> ProbeStateStep<S, T>) -> ProbeState<S, T> {
     ProbeState<S, T>(run)
   }
 
   Self.get() -> ProbeState<S, T> where T == S {
-    ProbeState<S, S>.new(|state| {
+    ProbeState<S, S>(run: |state| {
       ProbeStateStep<S, S>(state: state, value: state)
     })
   }
 
   Self.put(_ replacement: S) -> ProbeState<S, T> where T == Unit {
-    ProbeState<S, Unit>.new(|_| {
+    ProbeState<S, Unit>(run: |_| {
       ProbeStateStep<S, Unit>(state: replacement, value: ())
     })
   }

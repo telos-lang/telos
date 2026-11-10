@@ -2,7 +2,7 @@
 
 `List<T>` is a mutable, dynamically resizable sequence. Its generic argument
 describes the source-level element type; it does not imply a numeric conversion
-or a separate collection identity for each runtime allocation. `List.new()`
+or a separate collection identity for each runtime allocation. `List<T>()`
 creates a fresh empty list. `List.withCapacity(n)` creates an empty list after
 reserving capacity and requires a nonnegative `n`.
 

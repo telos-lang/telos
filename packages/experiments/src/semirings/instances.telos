@@ -1,4 +1,4 @@
-from universe.numbers import Rational, Zero, One
+from universe.scalar.numbers import Rational, Zero, One
 from .laws import Semiring
 
 data Reachability(_ value: Bool)
@@ -12,34 +12,34 @@ impl Semiring for Reachability {
 /// Arbitrary-precision nonnegative path multiplicity.
 data Count private(_ value: Int)
 impl Count {
-  Self.new(_ value: Int) -> Count {
-    if value < 0 { ArgumentError.new("Count must be nonnegative").raise() }
+  Self(value: Int) -> Count {
+    if value < 0 { ArgumentError("Count must be nonnegative").raise() }
     Count(value)
   }
   value -> Int = self.value
 }
 impl Semiring for Count {
-  Self.zero -> Count = Count(0)
-  Self.one -> Count = Count(1)
-  alternative(_ other: Count) -> Count = Count(self.value + other.value)
-  sequential(_ other: Count) -> Count = Count(self.value * other.value)
+  Self.zero -> Count = Count(value: 0)
+  Self.one -> Count = Count(value: 1)
+  alternative(_ other: Count) -> Count = Count(value: self.value + other.value)
+  sequential(_ other: Count) -> Count = Count(value: self.value * other.value)
 }
 
 /// Exact nonnegative weight. Values may exceed one: weights form a semiring,
 /// while normalized probabilities do not form a closed additive semiring.
 data Weight private(_ value: Rational)
 impl Weight {
-  Self.new(_ value: Rational) -> Weight {
-    if value < Rational.zero { ArgumentError.new("Weight must be nonnegative").raise() }
+  Self(value: Rational) -> Weight {
+    if value < Rational.zero { ArgumentError("Weight must be nonnegative").raise() }
     Weight(value)
   }
   value -> Rational = self.value
 }
 impl Semiring for Weight {
-  Self.zero -> Weight = Weight(Rational.zero)
-  Self.one -> Weight = Weight(Rational.one)
-  alternative(_ other: Weight) -> Weight = Weight(self.value + other.value)
-  sequential(_ other: Weight) -> Weight = Weight(self.value * other.value)
+  Self.zero -> Weight = Weight(value: Rational.zero)
+  Self.one -> Weight = Weight(value: Rational.one)
+  alternative(_ other: Weight) -> Weight = Weight(value: self.value + other.value)
+  sequential(_ other: Weight) -> Weight = Weight(value: self.value * other.value)
 }
 
 /// Min-plus with exact integer costs and an explicit positive infinity.

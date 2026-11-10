@@ -20,10 +20,10 @@ class Text {
   const Self.byte(_ source: String, _ at: Int, _ expected: Int) -> ParseStep<Int> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
-      throw ArgumentError.new("Text.byte: offset must be within the source byte bounds")
+      throw ArgumentError("Text.byte: offset must be within the source byte bounds")
     }
     if expected < 0 or expected > 255 {
-      throw ArgumentError.new("Text.byte: expected byte must be in 0..255")
+      throw ArgumentError("Text.byte: expected byte must be in 0..255")
     }
     if at == sourceLength {
       return ParseStep<Int>::Failure(
@@ -51,7 +51,7 @@ class Text {
     let sourceLength = source.byteCount
     let literalLength = literal.byteCount
     if at < 0 or at > sourceLength {
-      throw ArgumentError.new("Text.literal: offset must be within the source byte bounds")
+      throw ArgumentError("Text.literal: offset must be within the source byte bounds")
     }
     let mut index = 0
     while index < literalLength {
@@ -78,7 +78,7 @@ class Text {
   const Self.takeWhile(_ source: String, _ at: Int, _ set: ByteSet) -> ParseStep<TextSpan> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
-      throw ArgumentError.new("Text.takeWhile: offset must be within the source byte bounds")
+      throw ArgumentError("Text.takeWhile: offset must be within the source byte bounds")
     }
     let mut end = at
     while end < sourceLength {
@@ -124,10 +124,10 @@ class Text {
   const Self.fixedDecimal(_ source: String, _ at: Int, _ digits: Int) -> ParseStep<Int> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
-      throw ArgumentError.new("Text.fixedDecimal: offset must be within the source byte bounds")
+      throw ArgumentError("Text.fixedDecimal: offset must be within the source byte bounds")
     }
     if digits < 0 {
-      throw ArgumentError.new("Text.fixedDecimal: digit count must be non-negative")
+      throw ArgumentError("Text.fixedDecimal: digit count must be non-negative")
     }
     let mut value = 0
     let mut count = 0
@@ -159,10 +159,10 @@ class Text {
   ) -> ParseStep<Int> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
-      throw ArgumentError.new("Text.decimal: offset must be within the source byte bounds")
+      throw ArgumentError("Text.decimal: offset must be within the source byte bounds")
     }
     if minDigits < 0 or maxDigits < minDigits {
-      throw ArgumentError.new("Text.decimal: digit bounds must satisfy 0 <= minDigits <= maxDigits")
+      throw ArgumentError("Text.decimal: digit bounds must satisfy 0 <= minDigits <= maxDigits")
     }
     let mut value = 0
     let mut count = 0
@@ -199,10 +199,10 @@ class Text {
   ) -> ParseStep<Int> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
-      throw ArgumentError.new("Text.hexadecimal: offset must be within the source byte bounds")
+      throw ArgumentError("Text.hexadecimal: offset must be within the source byte bounds")
     }
     if minDigits < 0 or maxDigits < minDigits {
-      throw ArgumentError.new("Text.hexadecimal: digit bounds must satisfy 0 <= minDigits <= maxDigits")
+      throw ArgumentError("Text.hexadecimal: digit bounds must satisfy 0 <= minDigits <= maxDigits")
     }
     let mut value = 0
     let mut count = 0
@@ -242,7 +242,7 @@ class Text {
   const Self.end(_ source: String, _ at: Int) -> ParseStep<ParseUnit> {
     let sourceLength = source.byteCount
     if at < 0 or at > sourceLength {
-      throw ArgumentError.new("Text.end: offset must be within the source byte bounds")
+      throw ArgumentError("Text.end: offset must be within the source byte bounds")
     }
     if at == sourceLength {
       return ParseStep<ParseUnit>::Success(ParseUnit::Done, at)

@@ -45,7 +45,7 @@ class Counter {
   }
 }
 
-let mut c = Counter.new()
+let mut c = Counter()
 while let Option::Some(val) = c.next {
   System.print("count: \(val)")
 }
@@ -65,13 +65,13 @@ class PairGen {
   }
 }
 
-let mut pg = PairGen.new()
+let mut pg = PairGen()
 while let Option::Some((idx, mult)) = pg.next {
   System.print("pair: \(idx), \(mult)")
 }
 
 // 5. while let with explicit type annotation
-let mut c2 = Counter.new()
+let mut c2 = Counter()
 while let Option::Some(v): Option<Int> = c2.next {
   System.print("annotated: \(v)")
 }

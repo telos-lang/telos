@@ -13,7 +13,7 @@ impl VM {
     /// rows kept outside the fixed `CoreClasses` kernel catalog.
     pub fn resolve_builtin_class_name(&self, name: &str) -> Option<ClassId> {
         telos_native_meta::UniverseKey::from_name(name)
-            .map(|key| self.universe.classes.resolve(key))
+            .map(|key| self.universe.object.classes.resolve(key))
             .or_else(|| self.universe.typing_classes.get(name))
     }
 
@@ -56,10 +56,10 @@ impl VM {
     /// requested `superclass`.
     pub fn create_class(&mut self, module: ObjRef, name: &str, superclass: Option<ClassId>) -> ClassId {
         let module_id = self.heap.module(module).id.clone();
-        let metaclass_class = self.universe.classes.metaclass_class;
+        let metaclass_class = self.universe.object.classes.metaclass_class;
         let metaclass_superclass = match superclass {
             Some(sc) => self.heap.class(sc).class,
-            None => self.universe.classes.class_class,
+            None => self.universe.object.classes.class_class,
         };
 
         let metaclass_name = name.to_owned() + ".class";
@@ -284,7 +284,7 @@ impl VM {
     pub fn raise_numeric_error(&mut self, err: RuntimeError) -> crate::error::PhError {
         let rendered = err.to_string();
         let kind_val = self.error_kind_symbol(&err);
-        let error_cls = self.universe.classes.error_class;
+        let error_cls = self.universe.object.classes.error_class;
         let field_count = self.heap.class(error_cls).field_count;
         let mut inst = crate::heap::InstanceObject::new(error_cls, field_count);
         inst.slots[0] = self.alloc_string_value(rendered.clone());
@@ -483,8 +483,8 @@ mod artifact_preallocation_tests {
     fn artifact_class_preallocation_is_exact_superclass_checked_and_one_shot() {
         let mut vm = VM::new_kernel();
         let module = vm.create_module("artifact_preallocation_test", "artifact://preallocation-test");
-        let object = vm.universe.classes.object_class;
-        let wrong_superclass = vm.universe.classes.class_class;
+        let object = vm.universe.object.classes.object_class;
+        let wrong_superclass = vm.universe.object.classes.class_class;
 
         let class = vm
             .preallocate_artifact_class(module, "Fixture", Some(object))

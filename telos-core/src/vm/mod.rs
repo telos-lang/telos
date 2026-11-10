@@ -356,7 +356,7 @@ pub struct VM {
     /// to newly spawned fibers (traceback implementation spec §6). The root
     /// fiber's `seq` is hardcoded to `1` in
     /// [`crate::heap::FiberObject::root`], so this counter starts at `2` — the
-    /// first `Fiber.new`/`System.schedule` spawn gets the next id, and every
+    /// first `Fiber(...)`/`System.schedule` spawn gets the next id, and every
     /// rendered surface (traceback fiber chains, the fiber-switch log, the JSON
     /// trace stream) uses `seq` rather than the recyclable `ObjRef` handle.
     pub(crate) next_fiber_seq: u32,
@@ -476,7 +476,7 @@ pub struct VM {
     pub strict_resources: bool,
     /// Phase-1 reactor managing timers, worker pool, and external completions.
     pub reactor: crate::reactor::Reactor,
-    /// Maximum octets in a single source-requested `Bytes.new` allocation.
+    /// Maximum octets in a single source-requested `Bytes(...)` allocation.
     /// Separate from numeric budgets; embedders may lower or raise this limit.
     pub max_byte_buffer_len: usize,
     /// Numeric budget/resource policy.
@@ -1011,7 +1011,7 @@ impl VM {
                 self.send_dynamic(Value::obj(target), settle_value_sym, &[val])
             }
             crate::reactor::WorkerOutcome::Error(msg) => {
-                let class = self.universe.classes.error_class;
+                let class = self.universe.object.classes.error_class;
                 let field_count = self.heap.class(class).field_count;
                 let mut inst = crate::heap::InstanceObject::new(class, field_count);
                 inst.slots[0] = self.alloc_string_value(msg.clone());

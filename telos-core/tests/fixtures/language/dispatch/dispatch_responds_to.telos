@@ -7,6 +7,6 @@
 
 class Widget { render -> String = "drawn"
 }
-let w = Widget.new()
-System.print(w.respondsTo(Symbol.new("render")))
-System.print(w.respondsTo(Symbol.new("nonexistent")))
+let w = Widget()
+System.print(w.respondsTo(Symbol("render")))
+System.print(w.respondsTo(Symbol("nonexistent")))

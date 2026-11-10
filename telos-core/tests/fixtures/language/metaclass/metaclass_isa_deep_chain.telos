@@ -11,6 +11,6 @@ class B is A {
 }
 class C is B {
 }
-let c = C.new()
+let c = C()
 System.print(A.hasInstance(c))
 System.print(String.hasInstance(c))

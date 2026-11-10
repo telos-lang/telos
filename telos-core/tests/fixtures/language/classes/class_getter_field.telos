@@ -11,4 +11,4 @@ class Box {
     return _v
   }
 }
-System.print(Box.new(42).value)
+System.print(Box(42).value)

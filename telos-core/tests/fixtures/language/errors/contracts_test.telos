@@ -26,7 +26,7 @@ class Counter {
   }
 }
 
-let c = Counter.new(10)
+let c = Counter(10)
 System.print(c.val)
 
 c.increment(5)

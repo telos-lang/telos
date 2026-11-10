@@ -334,7 +334,7 @@ class Cart {
   total(_ item) { self.callCallback(|it| { it.missingSelector }, item) }
   callCallback(_ callback, _ item) { callback.call(item) }
 }
-let cart = Cart.new()
+let cart = Cart()
 let result = cart.total(1)
 ";
         let closure = vm.compile_closure(module, source).expect("compiles");

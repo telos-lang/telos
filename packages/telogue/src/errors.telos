@@ -24,19 +24,19 @@ class LogicResourceError is LogicError {}
 
 impl LogicError {
   /// Creates an error for an operation requiring an instantiated value.
-  Self.instantiation(_ message: String) -> LogicError = LogicInstantiationError.new(message)
+  Self.instantiation(_ message: String) -> LogicError = LogicInstantiationError(message)
 
   /// Creates an error for an operand of the wrong runtime kind.
-  Self.typeError(_ message: String) -> LogicError = LogicTypeError.new(message)
+  Self.typeError(_ message: String) -> LogicError = LogicTypeError(message)
 
   /// Creates an error for a value outside the operation's valid domain.
-  Self.domain(_ message: String) -> LogicError = LogicDomainError.new(message)
+  Self.domain(_ message: String) -> LogicError = LogicDomainError(message)
 
   /// Creates an error for a numeric operation that cannot be evaluated.
-  Self.arithmetic(_ message: String) -> LogicError = LogicArithmeticError.new(message)
+  Self.arithmetic(_ message: String) -> LogicError = LogicArithmeticError(message)
 
   /// Creates an error for an exhausted search resource budget.
-  Self.resource(_ message: String) -> LogicError = LogicResourceError.new(message)
+  Self.resource(_ message: String) -> LogicError = LogicResourceError(message)
 }
 
 export (

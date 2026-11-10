@@ -14,8 +14,8 @@ class Tree {
     if (depth > 0) {
       let mut item2 = item + item
       depth = depth - 1
-      _left = Tree.new(item2 - 1, depth)
-      _right = Tree.new(item2, depth)
+      _left = Tree(item2 - 1, depth)
+      _right = Tree(item2, depth)
     }
   }
 
@@ -33,9 +33,9 @@ let mut maxDepth = 12
 let mut stretchDepth = maxDepth + 1
 
 System.print("stretch tree of depth \(stretchDepth) check: " +
-    "\(Tree.new(0, stretchDepth).check)")
+    "\(Tree(0, stretchDepth).check)")
 
-let mut longLivedTree = Tree.new(0, maxDepth)
+let mut longLivedTree = Tree(0, maxDepth)
 
 let mut iterations = 1
 let mut d = 0
@@ -49,7 +49,7 @@ while (depth < stretchDepth) {
   let mut check = 0
   let mut i = 1
   while (i <= iterations) {
-    check = check + Tree.new(i, depth).check + Tree.new(0 - i, depth).check
+    check = check + Tree(i, depth).check + Tree(0 - i, depth).check
     i = i + 1
   }
 

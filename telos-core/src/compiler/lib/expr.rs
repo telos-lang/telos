@@ -330,7 +330,7 @@ impl<'vm> Compiler<'vm> {
             return false;
         };
         let owner = self.vm.heap.module(binding.module);
-        owner.builtin && owner.get_by_slot(binding.slot as usize) == Some(Value::obj(self.vm.universe.classes.pack_class))
+        owner.builtin && owner.get_by_slot(binding.slot as usize) == Some(Value::obj(self.vm.universe.object.classes.pack_class))
     }
 
     fn emit_declaration_class_reference(&mut self, declaration: &telos_modules::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
@@ -2609,7 +2609,7 @@ impl<'vm> Compiler<'vm> {
     }
 
     /// Emits an exact ADT construction for a canonical variant alias such as
-    /// `Ok.new(value)` or `Err(value)`. The alias table is populated from the
+    /// `Ok(value)` or `Err(value)`. The alias table is populated from the
     /// canonical Universe enum identities during bootstrap; no owner is
     /// inferred from the source spelling here.
     fn compile_canonical_variant_constructor(&mut self, name: &str, args: &[PackItem], range: SourceRange) -> Result<bool, CompilerError> {

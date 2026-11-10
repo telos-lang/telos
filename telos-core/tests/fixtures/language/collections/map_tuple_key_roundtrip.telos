@@ -5,7 +5,7 @@
 // distinguishes the "immutable" bar from "not a List": round-trips a Tuple
 // key through put/at/includes/remove.
 
-let m = Map.new()
+let m = Map()
 let k1 = (1, 2)
 m.at(k1, put: "pair")
 System.print(m.size)

@@ -397,7 +397,7 @@ pub fn object_does_not_understand(vm: &mut VM, receiver: &Value, args: &[Value])
     // Reify the surface MessageNotUnderstood: slot 0 = message string, slot 1
     // = the reified Message (`args[0]`, floor-census §2.14). Built directly in
     // Rust — the `Message` precedent (`VM::new_message`), no `.telos` construct.
-    let mnu_class = vm.universe.classes.message_not_understood_class;
+    let mnu_class = vm.universe.object.classes.message_not_understood_class;
     let field_count = vm.heap.class(mnu_class).field_count; // == 2 (Phase E)
     let mut inst = InstanceObject::new(mnu_class, field_count);
     inst.slots[0] = vm.alloc_string_value(rendered.clone());

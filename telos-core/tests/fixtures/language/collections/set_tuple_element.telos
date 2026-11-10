@@ -7,7 +7,7 @@
 let t1 = (1, 2)
 let t2 = (1, 2)
 let t3 = (3, 4)
-let s = Set.new().add(t1).add(t2).add(t3)
+let s = Set().add(t1).add(t2).add(t3)
 System.print(s.size)
 System.print(s.includes(t1))
 System.print(s.includes(t3))

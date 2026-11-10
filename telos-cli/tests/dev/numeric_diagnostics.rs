@@ -68,7 +68,7 @@ fn numeric_errors_have_surface_kind_message_and_source_frame() {
             "numericLimit",
             "Numeric limit exceeded: Left shift exceeds configured bit limit",
         ),
-        ("number_new", "Number.new()\n", "abstractClass", "cannot instantiate abstract class Number"),
+        ("number_new", "Number()\n", "abstractClass", "cannot instantiate abstract class Number"),
     ] {
         assert_json_numeric_error(label, source, kind, message);
     }

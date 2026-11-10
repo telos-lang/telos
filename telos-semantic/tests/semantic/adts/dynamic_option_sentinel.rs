@@ -40,7 +40,7 @@ fn explicitly_owned_none_sentinel_can_initialize_an_untyped_mutable_field() {
 class Probe {
   mut _slot
 
-  init Self.new() {
+  init Self() {
     _slot = Option<Dynamic>::None
   }
 
@@ -99,7 +99,7 @@ fn explicit_dynamic_local_capture_accepts_a_subscription_after_closure_creation(
     let fixture = Fixture::new(
         r#"
 class MockSubscription {
-  init Self.new() {}
+  init Self() {}
 
   detach() -> Unit { () }
 }
@@ -108,7 +108,7 @@ class Probe {
   Self.store() -> Unit {
     let mut slot: Dynamic = Option<Dynamic>::None
     let cleanup = || { slot.detach() }
-    let replacement: MockSubscription = MockSubscription.new()
+    let replacement: MockSubscription = MockSubscription()
     slot = replacement
     cleanup()
     ()

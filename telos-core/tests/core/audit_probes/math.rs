@@ -856,7 +856,7 @@ let logAddNaN = math.logAddExp(0.0 / 0.0, 1.0 / 0.0)
 let logOneMinus = math.log1mexp(-0.6931471805599453)
 let meanOption = math.meanOption([1.0e308, -1.0e308].iterator)
 let mean = meanOption.match(some: |value| { value }, none: || { -1.0 })
-let empty = List<Float>.new()
+let empty = List<Float>()
 let emptyMeanIsNone = math.meanOption(empty.iterator).isNone
 "#;
     let (_temp, program) = compile_package(source);
@@ -885,11 +885,11 @@ let emptyMeanIsNone = math.meanOption(empty.iterator).isNone
 #[test]
 fn rational_negative_inverse_uses_the_normalized_constructor() {
     let source = r#"
-from universe.numbers import Rational
+from universe.scalar.numbers import Rational
 
-let value = Rational.new(-2, 3)
+let value = Rational(-2, 3)
 let reciprocal = value.inverse
-let expected = Rational.new(-3, 2)
+let expected = Rational(-3, 2)
 let exact = reciprocal === expected
 let productIsOne = (value * reciprocal) === Rational.fromInt(1)
 "#;
@@ -969,7 +969,7 @@ class Probe {
   { 1.0 }
 }
 
-let values = List<Float>.new()
+let values = List<Float>()
 values.append(1.0)
 let typed = Probe.accept(values)
 let iterator = Probe.accept(values.iterator)
@@ -990,7 +990,7 @@ fn public_statistics_family_applies_its_recipe_after_live_member_selection() {
     let source = r#"
 import numerics.statistics as stats
 
-let values = List<Float>.new()
+let values = List<Float>()
 values.append(1.0)
 values.append(3.0)
 let mean = stats.mean(values.iterator)
@@ -1060,6 +1060,7 @@ import numerics.statistics as stats
 import numerics.probability as probability
 import numerics.probability.bayes as bayes
 import numerics.probability.monte_carlo as monte
+from numerics.probability import Bernoulli
 from universe.random import Xoshiro256PlusPlus
 
 let gammaLog = special.Gamma.log(5.0)
@@ -1070,30 +1071,30 @@ let streamExhausted = stream.next.isNone
 let exactMean = stats.meanExact([1, 2, 3].iterator)
 let exactMeanFloat = exactMean.toFloat
 
-let normal = probability.Normal.new(mean: 0.0, stddev: 1.0)
+let normal = probability.Normal(mean: 0.0, stddev: 1.0)
 let normalMedian = normal.quantile(0.5)
-let gamma = probability.Gamma.new(shape: 1.0, rate: 1.0)
+let gamma = probability.Gamma(shape: 1.0, rate: 1.0)
 let gammaLogDensity = gamma.logPdf(1.0)
 let gammaCdf = gamma.cdf(0.5)
 let gammaMedian = gamma.quantile(0.5)
-let beta = probability.Beta.new(alpha: 2.0, beta: 3.0)
+let beta = probability.Beta(alpha: 2.0, beta: 3.0)
 let betaLogDensity = beta.logPdf(0.5)
 let betaCdf = beta.cdf(0.5)
 let betaMedian = beta.quantile(0.5)
 let betaMedianCdf = beta.cdf(betaMedian)
-let binomial = probability.Binomial.new(trials: 4, probability: 0.5)
+let binomial = probability.Binomial(trials: 4, probability: 0.5)
 let binomialCdf = binomial.cdf(1)
-let poisson = probability.Poisson.new(rate: 2.0)
+let poisson = probability.Poisson(rate: 2.0)
 let poissonCdf = poisson.cdf(1)
 
-let bernoulli = probability.Bernoulli.new(0.25)
+let bernoulli = Bernoulli(probability: 0.25)
 let bernoulliMean = bernoulli.mean
 let bernoulliVariance = bernoulli.variance
 let bernoulliSupport = probability.bernoulliSupport(bernoulli)
 let supportHasFalse = bernoulliSupport.contains(false)
 let supportHasTrue = bernoulliSupport.contains(true)
 
-let prior = probability.Beta.new(alpha: 1.0, beta: 1.0)
+let prior = probability.Beta(alpha: 1.0, beta: 1.0)
 let counts = bayes.BernoulliCounts.fromBools([true, true, false].iterator)
 let posterior = bayes.betaBernoulli(prior: prior, counts: counts)
 let posteriorAlpha = posterior.alpha
@@ -1156,7 +1157,7 @@ let sharedStatisticError = numerics.UndefinedStatisticError === stats.UndefinedS
 fn statistics_mean_preserves_empty_input_error() {
     let source = r#"
 import numerics.statistics as stats
-let empty = List<Float>.new()
+let empty = List<Float>()
 stats.mean(empty.iterator)
 "#;
     let (_temp, program) = compile_numerics_package(source);

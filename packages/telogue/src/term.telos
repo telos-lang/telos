@@ -94,7 +94,7 @@ impl LogicList {
   /// Reads the first element, raising IndexError on the empty list.
   head -> Dynamic {
     match self {
-      LogicList::Nil => { IndexError.new("empty logic list has no head").raise() }
+      LogicList::Nil => { IndexError("empty logic list has no head").raise() }
       LogicList::Cons(head, _) => head
     }
   }
@@ -102,7 +102,7 @@ impl LogicList {
   /// Reads the remaining list or open/improper tail, raising on the empty list.
   tail -> Dynamic {
     match self {
-      LogicList::Nil => { IndexError.new("empty logic list has no tail").raise() }
+      LogicList::Nil => { IndexError("empty logic list has no tail").raise() }
       LogicList::Cons(_, tail) => tail
     }
   }

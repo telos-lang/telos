@@ -255,7 +255,7 @@ class Functor<F: Type -> Type> {
         _ value: F<A>,
         _ f: (A) -> B
     ) -> F<B> {
-        throw Error.new("Functor.map is a contract stub")
+        throw Error("Functor.map is a contract stub")
     }
 }
 ```

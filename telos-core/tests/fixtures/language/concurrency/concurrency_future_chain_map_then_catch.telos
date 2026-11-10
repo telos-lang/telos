@@ -16,7 +16,7 @@ let chained = Future.value(2)
 System.runScheduled()
 System.print(chained.value)
 
-let rejectedChain = Future.error(Error.new())
+let rejectedChain = Future.error(Error())
     .map |v| { v + 1 }
     .map |v| { v * 2 }
     .catch |e| { -1 }

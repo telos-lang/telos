@@ -255,7 +255,7 @@ mod tests {
         let sink = BufferedOutput::new();
         let handle = sink.handle();
         let mut vm = VM::new_native_with_output(Box::new(sink));
-        let receiver = Value::obj(vm.universe.classes.system_class);
+        let receiver = Value::obj(vm.universe.object.classes.system_class);
         let raw = vm.alloc_string_value("raw".to_owned());
 
         system_raw_write(&mut vm, &receiver, &[raw]).expect("raw write succeeds");
@@ -267,7 +267,7 @@ mod tests {
     #[test]
     fn output_sink_failure_returns_io_error() {
         let mut vm = VM::new_native_with_output(Box::new(FailingOutput));
-        let receiver = Value::obj(vm.universe.classes.system_class);
+        let receiver = Value::obj(vm.universe.object.classes.system_class);
 
         let error = system_class_print(&mut vm, &receiver, &[Value::int(1)]).expect_err("output failure must be returned");
         assert!(matches!(error, PhError::Io(_)));

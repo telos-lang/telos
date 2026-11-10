@@ -16,7 +16,7 @@ class Box {
     return _block
   }
 }
-let box = Box.new()
+let box = Box()
 box.store(|| { 6 * 7 })
 let retrieved = box.fetch()
 System.print(retrieved.call())

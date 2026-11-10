@@ -79,7 +79,7 @@ impl HasQuantile for Bernoulli {
 
   quantile(_ probability: Float) -> Bool {
     if not probability.isFinite or probability < 0.0 or probability > 1.0 {
-      ArgumentError.new("Bernoulli quantile probability must be finite and in [0, 1]").raise()
+      ArgumentError("Bernoulli quantile probability must be finite and in [0, 1]").raise()
     }
     if self.probability == 0.0 { return false }
     if self.probability == 1.0 { return true }
@@ -90,7 +90,7 @@ impl HasQuantile for Bernoulli {
 
   upperQuantile(_ upperProbability: Float) -> Bool {
     if not upperProbability.isFinite or upperProbability < 0.0 or upperProbability > 1.0 {
-      ArgumentError.new("Bernoulli upper quantile probability must be finite and in [0, 1]").raise()
+      ArgumentError("Bernoulli upper quantile probability must be finite and in [0, 1]").raise()
     }
     if self.probability == 0.0 { return false }
     if self.probability == 1.0 { return true }

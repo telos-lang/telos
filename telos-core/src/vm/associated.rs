@@ -21,14 +21,14 @@ impl VM {
         let binding = telos_native_meta::UNIVERSE_BINDINGS
             .iter()
             .find(|binding| telos_semantic::core_surface::universe_declaration(binding.key) == *decl)?;
-        Some(self.universe.classes.resolve(binding.key))
+        Some(self.universe.object.classes.resolve(binding.key))
     }
 
     /// Returns whether `decl` names the hidden Option::None class whose source
     /// binding is the immediate absence value. Runtime export/read projection
     /// must preserve that value instead of replacing it with the class handle.
     pub(crate) fn is_canonical_none_singleton_binding(&self, decl: &DeclarationId) -> bool {
-        self.resolve_universe_declaration_class(decl) == Some(self.universe.classes.none_class)
+        self.resolve_universe_declaration_class(decl) == Some(self.universe.object.classes.none_class)
     }
 
     /// Resolves a DeclarationId to its runtime ClassId.

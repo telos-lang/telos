@@ -6,27 +6,27 @@ algorithm choices. Capabilities are in file 14; backend prerequisites are in 13.
 ## 17.1 Representation and construction
 
 Use transparent immutable data descriptors for scalar-parameter distributions,
-with private primary constructors and public validated associated factories.
+with private primary constructors and public validated class-call factories.
 For example the recommended Normal shape is:
 
 ```telos
 // Proposed library declaration in current data/impl syntax.
-data Normal private(mean: Float, stddev: Float)
+data Normal private(_ mean: Float, _ stddev: Float)
 
 impl Normal {
-  @class
-  new(mean: Float, stddev: Float) -> Normal {
+  Self(mean: Float, stddev: Float) -> Normal {
     if not mean.isFinite or not stddev.isFinite or stddev <= 0.0 {
-      throw ArgumentError.new("Normal requires finite mean and positive finite stddev")
+      throw ArgumentError("Normal requires finite mean and positive finite stddev")
     }
-    Normal(mean: mean, stddev: stddev)
+    Normal(mean, stddev)
   }
 }
 ```
 
-This is a factory named new, not a replacement for the data primary constructor.
-Direct `Normal(mean: ..., stddev: ...)` outside the owner is deliberately
-inaccessible. E24 and its constructor-access follow-up ground this distinction.
+The labeled class-call selector distinguishes the validated public factory from
+the private positional data constructor. Direct positional construction outside
+the owner is deliberately inaccessible. E24 and its constructor-access
+follow-up ground this distinction.
 Factories for finite literals raise ordinary errors on invalid parameters.
 Parsing/untrusted configuration may use a named `tryNew` returning
 Result<Descriptor,ArgumentError>; it shares validation, not a second invariant.
@@ -42,19 +42,19 @@ their equality/hash must remain stable while the categorical model is used.
 ## 17.2 V1 family matrix
 
 Nine families form the smallest useful set covering the requested workflows and
-two conjugate models. `new` names below are proposed associated factories.
+two conjugate models. The call shapes below are proposed associated factories.
 
 | Family / canonical construction | Valid parameters | Sample / mass or density observation | Ordered operations / moments |
 |---|---|---|---|
-| Bernoulli.new(probability: p) | finite p in [0,1] | Bool / Bool | Tails use false<true; quantile Bool; mean=p and variance=p(1-p) of numeric indicator |
-| Binomial.new(trials: n, probability: p) | Int 0<=n<=2^53-1, p in [0,1] | Int / Int | CDF/SF cut Int; quantile Int; mean=np, variance=np(1-p) |
+| Bernoulli(probability: p) | finite p in [0,1] | Bool / Bool | Tails use false<true; quantile Bool; mean=p and variance=p(1-p) of numeric indicator |
+| Binomial(trials: n, probability: p) | Int 0<=n<=2^53-1, p in [0,1] | Int / Int | CDF/SF cut Int; quantile Int; mean=np, variance=np(1-p) |
 | Categorical.fromWeights(labels: xs, weights: ws), plus fromProbabilities/fromLogWeights | Nonempty equal-sized tables; unique stable labels; valid weights | T / T | No CDF, quantile, mean, or variance for arbitrary labels |
-| Poisson.new(rate: lambda) | finite lambda>=0, backend range checked | Int / Int | CDF/SF cut Int; quantile Int; mean=variance=lambda |
-| Uniform.new(lower: a, upper: b) | finite a<b | Float / Float | Tails and quantile Float; mean=(a+b)/2, variance=(b-a)^2/12 via scaled paths |
-| Normal.new(mean: mu, stddev: sigma) | finite mu, finite sigma>0 | Float / Float | Tails and quantile Float; mean=mu, variance=sigma² |
-| Exponential.new(rate: r) | finite r>0 | Float / Float | Tails and quantile Float; mean=1/r, variance=1/r² |
-| Gamma.new(shape: a, rate: b) | finite a,b>0 | Float / Float | Tails and quantile Float; mean=a/b, variance=a/b² |
-| Beta.new(alpha: a, beta: b) | finite a,b>0 | Float / Float | Tails and quantile Float; mean=a/(a+b), variance=ab/((a+b)²(a+b+1)) via scaled ratios |
+| Poisson(rate: lambda) | finite lambda>=0, backend range checked | Int / Int | CDF/SF cut Int; quantile Int; mean=variance=lambda |
+| Uniform(lower: a, upper: b) | finite a<b | Float / Float | Tails and quantile Float; mean=(a+b)/2, variance=(b-a)^2/12 via scaled paths |
+| Normal(mean: mu, stddev: sigma) | finite mu, finite sigma>0 | Float / Float | Tails and quantile Float; mean=mu, variance=sigma² |
+| Exponential(rate: r) | finite r>0 | Float / Float | Tails and quantile Float; mean=1/r, variance=1/r² |
+| Gamma(shape: a, rate: b) | finite a,b>0 | Float / Float | Tails and quantile Float; mean=a/b, variance=a/b² |
+| Beta(alpha: a, beta: b) | finite a,b>0 | Float / Float | Tails and quantile Float; mean=a/(a+b), variance=ab/((a+b)²(a+b+1)) via scaled ratios |
 
 Variance means the model's population variance. It is distinct from a sample
 variance estimator. No HasMoments conformance is inferred from these getters.
@@ -90,7 +90,7 @@ future real-valued count-cut convenience must explicitly floor its cut.
 
 Multinomial is a joint count vector with k components c_i>=0 and sum c_i=n.
 It is neither k independent binomial counts nor a collection of categorical
-labels. Proposed construction is `Multinomial.new(trials:, probabilities:)`,
+labels. Proposed construction is `Multinomial(trials:, probabilities:)`,
 with stable category order owned by an immutable table, sample List<Int>,
 mass on a validated count vector. Wrong length/negative count is invalid input;
 nonnegative counts with wrong total describe an impossible event (mass zero).

@@ -12,9 +12,9 @@ class Base {
   Self.count -> Int = _count
 }
 
-let mut b1 = Base.new()
+let mut b1 = Base()
 System.print("b1 = \(b1)")
 System.print("Base.count = \(Base.count)")
-let mut b2 = Base.new()
+let mut b2 = Base()
 System.print("b2 = \(b2)")
 System.print("Base.count = \(Base.count)")

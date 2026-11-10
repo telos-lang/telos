@@ -2,7 +2,7 @@
 // spec: CONC002.C4.P1
 // status: PASS
 
-let f = Future.new()
+let f = Future()
 let mut detachedRuns = 0
 let mut activeRuns = 0
 

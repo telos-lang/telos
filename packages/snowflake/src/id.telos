@@ -28,7 +28,7 @@ impl SnowflakeId {
 
   /// Fixed-width unsigned big-endian encoding; distinct from Go's decimal Bytes().
   toBytes() -> Bytes {
-    let out = Bytes.new(8)
+    let out = Bytes(8)
     let mut i = 0
     while i < 8 {
       out.set(i, (self.raw >> ((7 - i) * 8)) & 255)

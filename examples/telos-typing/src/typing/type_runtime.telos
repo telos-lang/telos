@@ -5,7 +5,7 @@ class TypeRuntime {
   @native
   Self.apply(origin: TypeConstructor, arguments: const List<Type>) -> AppliedType {
     const signature = origin.genericSignature.orElse || {
-      throw TypeApplicationError.new(
+      throw TypeApplicationError(
         "\(origin) is not a generic type constructor"
       )
     }
@@ -13,7 +13,7 @@ class TypeRuntime {
     signature.validate(arguments: arguments)
     const environment = signature.environmentFor(arguments: arguments)
 
-    return AppliedType.new(
+    return AppliedType(
       origin: origin,
       arguments: arguments,
       environment: environment

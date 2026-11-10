@@ -10,7 +10,7 @@ use std::sync::Arc;
 fn bound_owner_survives_only_while_associated_family_is_rooted() {
     let mut vm = VM::new();
     vm.force_gc();
-    let owner_class = vm.universe.classes.object_class;
+    let owner_class = vm.universe.object.classes.object_class;
     let owner = vm.heap.alloc(Object::Instance(InstanceObject::new(owner_class, 0)));
     let descriptor = Arc::new(ExecutableFamilyDescriptor { entries: Box::new([]) });
     let family = vm.heap.alloc_associated_family(descriptor, Some(Value::obj(owner)));

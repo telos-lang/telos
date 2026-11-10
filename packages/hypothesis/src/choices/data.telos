@@ -13,7 +13,7 @@ class DrawData<P>
   mut _provider: P
   mut _buffer: Buffers.ChoiceBuffer
 
-  init Self.new(provider: P, buffer: Buffers.ChoiceBuffer) {
+  init Self(provider: P, buffer: Buffers.ChoiceBuffer) {
     _provider = provider
     _buffer = buffer
   }
@@ -41,7 +41,7 @@ class DrawData<P>
     match self.draw(request: ChoiceRequest::Integer(min, max, shrinkTowards)) {
       Choice::Integer(value, _, _, _) => value
       _ => {
-        throw Error.new("integer request returned a non-integer choice")
+        throw Error("integer request returned a non-integer choice")
       }
     }
   }
@@ -51,7 +51,7 @@ class DrawData<P>
     match self.draw(request: ChoiceRequest::Boolean(shrinkTowards)) {
       Choice::Boolean(value, _) => value
       _ => {
-        throw Error.new("boolean request returned a non-boolean choice")
+        throw Error("boolean request returned a non-boolean choice")
       }
     }
   }
@@ -61,7 +61,7 @@ class DrawData<P>
     match self.draw(request: ChoiceRequest::Index(size, shrinkTowards)) {
       Choice::Index(value, _, _) => value
       _ => {
-        throw Error.new("index request returned a non-index choice")
+        throw Error("index request returned a non-index choice")
       }
     }
   }
@@ -73,7 +73,7 @@ class DrawData<P>
     ) {
       Choice::Bytes(value, _, _, _) => value
       _ => {
-        throw Error.new("byte request returned a non-byte choice")
+        throw Error("byte request returned a non-byte choice")
       }
     }
   }

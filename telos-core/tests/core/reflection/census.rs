@@ -77,7 +77,7 @@ fn canonical_bootstrap_relations_have_one_row_per_class() {
 fn runtime_bootstrap_matches_canonical_relations() {
     let vm = VM::new();
     for relation in telos_native_meta::UNIVERSE_CLASS_RELATIONS {
-        let class = vm.universe.classes.resolve(relation.class);
+        let class = vm.universe.object.classes.resolve(relation.class);
         let actual = vm.heap.class(class).superclass.map(|superclass| vm.heap.class(superclass).name.clone());
         let expected = relation.superclass.map(|superclass| superclass.name().to_string());
         assert_eq!(actual, expected, "runtime relation drift for {}", relation.class.name());

@@ -12,8 +12,8 @@ class Pt {
     return _x == other.x
   }
 }
-let a = Pt.new(1)
-let b = Pt.new(1)
-let c = Pt.new(2)
+let a = Pt(1)
+let b = Pt(1)
+let c = Pt(2)
 System.print(a == b)
 System.print(a == c)

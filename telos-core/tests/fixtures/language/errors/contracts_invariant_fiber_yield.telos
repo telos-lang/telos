@@ -22,11 +22,11 @@ class Guard {
   }
 }
 
-let x = Guard.new(1)
+let x = Guard(1)
 
-let fiberA = Fiber.new || {
+let fiberA = Fiber(|| {
   x.bump(true)
-}
+})
 
 System.print("yield: " + fiberA.call().toString)
 System.print("resumed: " + fiberA.call().toString)

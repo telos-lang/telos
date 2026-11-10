@@ -4,5 +4,5 @@ class Foo {
   init Self(_ value) { _value = value }
   value -> Int = _value
 }
-System.print(Foo.new().value)
-System.print(Foo.new(9).value)
+System.print(Foo().value)
+System.print(Foo(9).value)

@@ -89,10 +89,10 @@ fn as_bool(value: Value) -> bool {
 }
 
 /// Builds a `List` from element values through the *surface* protocol
-/// (`List.new()` + `.append(_)`), so the harness exercises the same path user
+/// (`List()` + `.append(_)`), so the harness exercises the same path user
 /// code does.
 fn build_list(vm: &mut VM, elems: &[Value]) -> Value {
-    let list_class = Value::obj(vm.universe.classes.list_class);
+    let list_class = Value::obj(vm.universe.object.classes.list_class);
     let list = send0(vm, list_class, "new()");
     for elem in elems {
         send1(vm, list, "append(_)", *elem);
@@ -243,9 +243,9 @@ fn list_satisfies_sequence_contract() {
 }
 
 /// Builds a `Set` from element values through the surface protocol
-/// (`Set.new()` + `.add(_)`).
+/// (`Set()` + `.add(_)`).
 fn build_set(vm: &mut VM, elems: &[Value]) -> Value {
-    let set_class = Value::obj(vm.universe.classes.set_class);
+    let set_class = Value::obj(vm.universe.object.classes.set_class);
     let set = send0(vm, set_class, "new()");
     for elem in elems {
         send1(vm, set, "add(_)", *elem);
@@ -278,7 +278,7 @@ fn set_satisfies_sequence_contract() {
 #[test]
 fn map_key_overwrite_and_remove_idempotence() {
     let mut vm = VM::new();
-    let map_class = Value::obj(vm.universe.classes.map_class);
+    let map_class = Value::obj(vm.universe.object.classes.map_class);
     let map = send0(&mut vm, map_class, "new()");
     let sym_put = vm.get_or_intern("at(_,put)");
 
@@ -316,7 +316,7 @@ fn map_key_overwrite_and_remove_idempotence() {
 #[test]
 fn set_add_and_remove_idempotence() {
     let mut vm = VM::new();
-    let set_class = Value::obj(vm.universe.classes.set_class);
+    let set_class = Value::obj(vm.universe.object.classes.set_class);
     let set = send0(&mut vm, set_class, "new()");
 
     send1(&mut vm, set, "add(_)", Value::int(7));
@@ -351,22 +351,22 @@ class Pt {
   ==(_ other: Pt) -> Bool = _x == other.x and _y == other.y
 }
 
-let first = Pt.new(1, 32)
-let second = Pt.new(2, 1)
-let duplicate = Pt.new(1, 32)
-let map = Map<Dynamic, Dynamic>.new()
+let first = Pt(1, 32)
+let second = Pt(2, 1)
+let duplicate = Pt(1, 32)
+let map = Map<Dynamic, Dynamic>()
 map.at(first, put: "first")
 map.at(second, put: "second")
 map.at(duplicate, put: "overwritten")
 let mapCollisions = map.size == 2 and map[first] == "overwritten" and map[second] == "second"
 
-let set = Set<Dynamic>.new()
+let set = Set<Dynamic>()
 set.add(first)
 set.add(second)
 set.add(duplicate)
 let setCollisions = set.size == 2 and set.at(0) == first and set.at(1) == second
 
-let mut guardedMap = Map<Dynamic, Dynamic>.new()
+let mut guardedMap = Map<Dynamic, Dynamic>()
 class BadMapKey {
   mut _triggered
 
@@ -380,31 +380,31 @@ class BadMapKey {
     return true
   }
 }
-let mapKeyA = BadMapKey.new()
-let mapKeyB = BadMapKey.new()
+let mapKeyA = BadMapKey()
+let mapKeyB = BadMapKey()
 guardedMap.at(mapKeyA, put: 1)
 let mapReentry = || { guardedMap.at(mapKeyB, put: 2) }.on(Error) |e| { e.message }
 let mapReentryRejected = mapReentry == "cannot mutate this Map inside 'hash'/'==' of its own key (concurrent mutation)"
 
-let mut hashFailureMap = Map<Dynamic, Dynamic>.new()
+let mut hashFailureMap = Map<Dynamic, Dynamic>()
 class ExplodingHashKey {
-  hash -> Int { throw Error.new("hash failed") }
+  hash -> Int { throw Error("hash failed") }
 }
-let hashFailure = || { hashFailureMap.at(ExplodingHashKey.new(), put: 1) }.on(Error) |e| { e.message }
+let hashFailure = || { hashFailureMap.at(ExplodingHashKey(), put: 1) }.on(Error) |e| { e.message }
 hashFailureMap.at(#safe, put: 2)
 let hashFailureRecovered = hashFailure == "hash failed" and hashFailureMap.size == 1 and hashFailureMap[#safe] == 2
 
-let mut equalityFailureMap = Map<Dynamic, Dynamic>.new()
+let mut equalityFailureMap = Map<Dynamic, Dynamic>()
 class ExplodingEqualityKey {
   hash -> Int = 0
-  ==(_ other: ExplodingEqualityKey) -> Bool { throw Error.new("equality failed") }
+  ==(_ other: ExplodingEqualityKey) -> Bool { throw Error("equality failed") }
 }
-equalityFailureMap.at(ExplodingEqualityKey.new(), put: 1)
-let equalityFailure = || { equalityFailureMap.at(ExplodingEqualityKey.new(), put: 2) }.on(Error) |e| { e.message }
+equalityFailureMap.at(ExplodingEqualityKey(), put: 1)
+let equalityFailure = || { equalityFailureMap.at(ExplodingEqualityKey(), put: 2) }.on(Error) |e| { e.message }
 equalityFailureMap.at(#safe, put: 3)
 let equalityFailureRecovered = equalityFailure == "equality failed" and equalityFailureMap.size == 2 and equalityFailureMap[#safe] == 3
 
-let mut guardedSet = Set<Dynamic>.new()
+let mut guardedSet = Set<Dynamic>()
 class BadSetKey {
   mut _triggered
 
@@ -418,8 +418,8 @@ class BadSetKey {
     return true
   }
 }
-let setKeyA = BadSetKey.new()
-let setKeyB = BadSetKey.new()
+let setKeyA = BadSetKey()
+let setKeyB = BadSetKey()
 guardedSet.add(setKeyA)
 let setReentry = || { guardedSet.add(setKeyB) }.on(Error) |e| { e.message }
 let setReentryRejected = setReentry == "cannot mutate this Set inside 'hash'/'==' of its own key (concurrent mutation)"
@@ -447,20 +447,20 @@ class CollisionPoint {
   hash -> Int = _x * 31 + _y
   ==(_ other: CollisionPoint) -> Bool = _x == other.x and _y == other.y
 }
-let first = CollisionPoint.new(1, 32)
-let second = CollisionPoint.new(2, 1)
-let duplicate = CollisionPoint.new(1, 32)
-let bag = MutableBag<CollisionPoint>.new()
+let first = CollisionPoint(1, 32)
+let second = CollisionPoint(2, 1)
+let duplicate = CollisionPoint(1, 32)
+let bag = MutableBag<CollisionPoint>()
 bag.add(first)
 bag.add(second)
 bag.add(duplicate)
 let bagCollision = bag.distinctCount == 2 and bag.count(first) == 2 and bag.count(second) == 1
-let dict = IndexedDict<CollisionPoint, String>.new()
+let dict = IndexedDict<CollisionPoint, String>()
 dict.insert("first", for: first)
 dict.insert("second", for: second)
 dict.insert("overwritten", for: duplicate)
 let dictCollision = dict.size == 2 and dict[first] == "overwritten" and dict[second] == "second"
-let mut errorDict = IndexedDict<Int, String>.new()
+let mut errorDict = IndexedDict<Int, String>()
 errorDict.insert((key: 1, value: "one"), at: 0)
 let duplicateInsert = errorDict.insert((key: 1, value: "duplicate"), at: 0)
 let duplicateErrorPreserved = duplicateInsert.isErr and duplicateInsert.match(
@@ -472,22 +472,22 @@ let indexErrorPreserved = invalidInsert.isErr and invalidInsert.match(
   ok: |value| { false },
   err: |error| { error is IndexError }
 )
-let ordered = OrderedSet<CollisionPoint>.new()
+let ordered = OrderedSet<CollisionPoint>()
 ordered.add(first)
 ordered.add(second)
 ordered.add(duplicate)
-let fallbackPoint = CollisionPoint.new(0, 0)
+let fallbackPoint = CollisionPoint(0, 0)
 let orderedCollision = ordered.size == 2 and ordered.at(0).unwrapOr(fallbackPoint) == first and ordered.at(1).unwrapOr(fallbackPoint) == second
 
-let mutableMap = Map<Collection, Int>.new()
+let mutableMap = Map<Collection, Int>()
 let bagKeyError = || { mutableMap.at(bag, put: 1) }.on(Error) |e| { e.message }
 let dictKeyError = || { mutableMap.at(dict, put: 1) }.on(Error) |e| { e.message }
 let orderedKeyError = || { mutableMap.at(ordered, put: 1) }.on(Error) |e| { e.message }
 let mapRejectionPolicy = bagKeyError == "Map key must be immutable: mutable collections and Slice views are not admitted as keys (collection-protocol.md law 4)" and dictKeyError == "Map key must be immutable: mutable collections and Slice views are not admitted as keys (collection-protocol.md law 4)" and orderedKeyError == "Map key must be immutable: mutable collections and Slice views are not admitted as keys (collection-protocol.md law 4)"
 
-let rejectBag = MutableBag<Collection>.new()
-let rejectDict = IndexedDict<Collection, String>.new()
-let rejectOrdered = OrderedSet<Collection>.new()
+let rejectBag = MutableBag<Collection>()
+let rejectDict = IndexedDict<Collection, String>()
+let rejectOrdered = OrderedSet<Collection>()
 let bagAdmitError = || { rejectBag.add(mutableMap) }.on(Error) |e| { e.message }
 let dictAdmitError = || { rejectDict.insert("val", for: mutableMap) }.on(Error) |e| { e.message }
 let orderedAdmitError = || { rejectOrdered.add(mutableMap) }.on(Error) |e| { e.message }
@@ -501,33 +501,33 @@ class ReentrantHashKey {
   init Self(_ owner, _ mode) { _owner = owner; _mode = mode }
   hash -> Int {
     if _mode == 1 { _mode = 0; _owner.clear }
-    if _mode == 2 { throw Error.new("hash failed") }
+    if _mode == 2 { throw Error("hash failed") }
     0
   }
 }
-let mut guardedBag = MutableBag<ReentrantHashKey>.new()
-guardedBag.add(ReentrantHashKey.new(guardedBag, 0))
-let bagError = || { guardedBag.add(ReentrantHashKey.new(guardedBag, 1)) }.on(Error) |e| { e.message }
+let mut guardedBag = MutableBag<ReentrantHashKey>()
+guardedBag.add(ReentrantHashKey(guardedBag, 0))
+let bagError = || { guardedBag.add(ReentrantHashKey(guardedBag, 1)) }.on(Error) |e| { e.message }
 let bagRejected = bagError == "cannot mutate this MutableBag inside 'hash'/'==' of its own key (concurrent mutation)" and guardedBag.size == 1
-let bagHashError = || { guardedBag.add(ReentrantHashKey.new(guardedBag, 2)) }.on(Error) |e| { e.message }
+let bagHashError = || { guardedBag.add(ReentrantHashKey(guardedBag, 2)) }.on(Error) |e| { e.message }
 let bagErrorRecovered = bagHashError == "hash failed" and guardedBag.size == 1
-guardedBag.add(ReentrantHashKey.new(guardedBag, 0))
+guardedBag.add(ReentrantHashKey(guardedBag, 0))
 let bagUnlocked = guardedBag.size == 2
-let mut guardedDict = IndexedDict<ReentrantHashKey, String>.new()
-guardedDict.insert("seed", for: ReentrantHashKey.new(guardedDict, 0))
-let dictError = || { guardedDict.insert("blocked", for: ReentrantHashKey.new(guardedDict, 1)) }.on(Error) |e| { e.message }
+let mut guardedDict = IndexedDict<ReentrantHashKey, String>()
+guardedDict.insert("seed", for: ReentrantHashKey(guardedDict, 0))
+let dictError = || { guardedDict.insert("blocked", for: ReentrantHashKey(guardedDict, 1)) }.on(Error) |e| { e.message }
 let dictRejected = dictError == "cannot mutate this IndexedDict inside 'hash'/'==' of its own key (concurrent mutation)" and guardedDict.size == 1
-let dictHashError = || { guardedDict.insert("failed", for: ReentrantHashKey.new(guardedDict, 2)) }.on(Error) |e| { e.message }
+let dictHashError = || { guardedDict.insert("failed", for: ReentrantHashKey(guardedDict, 2)) }.on(Error) |e| { e.message }
 let dictErrorRecovered = dictHashError == "hash failed" and guardedDict.size == 1
-guardedDict.insert("recovered", for: ReentrantHashKey.new(guardedDict, 0))
+guardedDict.insert("recovered", for: ReentrantHashKey(guardedDict, 0))
 let dictUnlocked = guardedDict.size == 2
-let mut guardedOrdered = OrderedSet<ReentrantHashKey>.new()
-guardedOrdered.add(ReentrantHashKey.new(guardedOrdered, 0))
-let orderedError = || { guardedOrdered.add(ReentrantHashKey.new(guardedOrdered, 1)) }.on(Error) |e| { e.message }
+let mut guardedOrdered = OrderedSet<ReentrantHashKey>()
+guardedOrdered.add(ReentrantHashKey(guardedOrdered, 0))
+let orderedError = || { guardedOrdered.add(ReentrantHashKey(guardedOrdered, 1)) }.on(Error) |e| { e.message }
 let orderedRejected = orderedError == "cannot mutate this OrderedSet inside 'hash'/'==' of its own key (concurrent mutation)" and guardedOrdered.size == 1
-let orderedHashError = || { guardedOrdered.add(ReentrantHashKey.new(guardedOrdered, 2)) }.on(Error) |e| { e.message }
+let orderedHashError = || { guardedOrdered.add(ReentrantHashKey(guardedOrdered, 2)) }.on(Error) |e| { e.message }
 let orderedErrorRecovered = orderedHashError == "hash failed" and guardedOrdered.size == 1
-guardedOrdered.add(ReentrantHashKey.new(guardedOrdered, 0))
+guardedOrdered.add(ReentrantHashKey(guardedOrdered, 0))
 let orderedUnlocked = guardedOrdered.size == 2
 
 class SnapshotMutationKey {
@@ -538,20 +538,20 @@ class SnapshotMutationKey {
   hash -> Int = 0
   ==(_ other: SnapshotMutationKey) -> Bool { _left.clear; _right.clear; true }
 }
-let mut bagLeft = MutableBag<SnapshotMutationKey>.new()
-let mut bagRight = MutableBag<SnapshotMutationKey>.new()
-bagLeft.add(SnapshotMutationKey.new(bagLeft, bagRight))
-bagRight.add(SnapshotMutationKey.new(bagLeft, bagRight))
+let mut bagLeft = MutableBag<SnapshotMutationKey>()
+let mut bagRight = MutableBag<SnapshotMutationKey>()
+bagLeft.add(SnapshotMutationKey(bagLeft, bagRight))
+bagRight.add(SnapshotMutationKey(bagLeft, bagRight))
 let bagSnapshot = bagLeft == bagRight and bagLeft.size == 0 and bagRight.size == 0
-let mut dictLeft = IndexedDict<SnapshotMutationKey, String>.new()
-let mut dictRight = IndexedDict<SnapshotMutationKey, String>.new()
-dictLeft.insert("same", for: SnapshotMutationKey.new(dictLeft, dictRight))
-dictRight.insert("same", for: SnapshotMutationKey.new(dictLeft, dictRight))
+let mut dictLeft = IndexedDict<SnapshotMutationKey, String>()
+let mut dictRight = IndexedDict<SnapshotMutationKey, String>()
+dictLeft.insert("same", for: SnapshotMutationKey(dictLeft, dictRight))
+dictRight.insert("same", for: SnapshotMutationKey(dictLeft, dictRight))
 let dictSnapshot = dictLeft == dictRight and dictLeft.size == 0 and dictRight.size == 0
-let mut orderedLeft = OrderedSet<SnapshotMutationKey>.new()
-let mut orderedRight = OrderedSet<SnapshotMutationKey>.new()
-orderedLeft.add(SnapshotMutationKey.new(orderedLeft, orderedRight))
-orderedRight.add(SnapshotMutationKey.new(orderedLeft, orderedRight))
+let mut orderedLeft = OrderedSet<SnapshotMutationKey>()
+let mut orderedRight = OrderedSet<SnapshotMutationKey>()
+orderedLeft.add(SnapshotMutationKey(orderedLeft, orderedRight))
+orderedRight.add(SnapshotMutationKey(orderedLeft, orderedRight))
 let orderedSnapshot = orderedLeft == orderedRight and orderedLeft.size == 0 and orderedRight.size == 0
 
 class GcCollectionKey {
@@ -562,16 +562,16 @@ class GcCollectionKey {
   hash -> Int = 0
   ==(_ other: GcCollectionKey) -> Bool = _label == other.label
 }
-let mut gcBag = MutableBag<GcCollectionKey>.new()
-gcBag.add(GcCollectionKey.new("bag"))
-let mut gcDict = IndexedDict<GcCollectionKey, String>.new()
-gcDict.insert("dict-value", for: GcCollectionKey.new("dict-key"))
-let mut gcOrdered = OrderedSet<GcCollectionKey>.new()
-gcOrdered.add(GcCollectionKey.new("ordered"))
+let mut gcBag = MutableBag<GcCollectionKey>()
+gcBag.add(GcCollectionKey("bag"))
+let mut gcDict = IndexedDict<GcCollectionKey, String>()
+gcDict.insert("dict-value", for: GcCollectionKey("dict-key"))
+let mut gcOrdered = OrderedSet<GcCollectionKey>()
+gcOrdered.add(GcCollectionKey("ordered"))
 System.gc
-let bagGc = gcBag.iterator.next.unwrapOr(GcCollectionKey.new("missing")).label == "bag"
-let dictGc = gcDict.keyAt(0).unwrapOr(GcCollectionKey.new("missing")).label == "dict-key" and gcDict.valueAt(0).unwrapOr("missing") == "dict-value"
-let orderedGc = gcOrdered.at(0).unwrapOr(GcCollectionKey.new("missing")).label == "ordered"
+let bagGc = gcBag.iterator.next.unwrapOr(GcCollectionKey("missing")).label == "bag"
+let dictGc = gcDict.keyAt(0).unwrapOr(GcCollectionKey("missing")).label == "dict-key" and gcDict.valueAt(0).unwrapOr("missing") == "dict-value"
+let orderedGc = gcOrdered.at(0).unwrapOr(GcCollectionKey("missing")).label == "ordered"
 let passed = bagCollision and dictCollision and duplicateErrorPreserved and indexErrorPreserved and orderedCollision and mutableKeyPolicy and bagRejected and bagErrorRecovered and bagUnlocked and dictRejected and dictErrorRecovered and dictUnlocked and orderedRejected and orderedErrorRecovered and orderedUnlocked and bagSnapshot and dictSnapshot and orderedSnapshot and bagGc and dictGc and orderedGc
 "#;
     let (vm, module) = super::vm_support::run_inline(source).expect("P6 mutable-family source compiles and runs");
@@ -614,22 +614,22 @@ let passed = bagCollision and dictCollision and duplicateErrorPreserved and inde
 #[test]
 fn p6_mutable_key_admission_matrix() {
     let source = r#"
-let list = List<Int>.new()
+let list = List<Int>()
 let array = <Int>[1, 2, 3]
-let buffer = Buffer<Int>.new(4)
+let buffer = Buffer<Int>(4)
 let slice = array.slice(0..2)
-let map = Map<String, Int>.new()
-let set = Set<Int>.new()
-let bag = MutableBag<Int>.new()
-let dict = IndexedDict<String, Int>.new()
-let ordered = OrderedSet<Int>.new()
-let bytes = Bytes.new(0)
+let map = Map<String, Int>()
+let set = Set<Int>()
+let bag = MutableBag<Int>()
+let dict = IndexedDict<String, Int>()
+let ordered = OrderedSet<Int>()
+let bytes = Bytes(0)
 let vector = <Int, 3>[1, 2, 3]
 
 let candidates: Array<Collection> = <Collection>[list, array, buffer, slice, map, set, bag, dict, ordered, bytes]
 
 // 1. Map admission
-let mut testMap = Map<Collection, Int>.new()
+let mut testMap = Map<Collection, Int>()
 let mut mapRejections = 0
 let mut i = 0
 while i < candidates.size {
@@ -643,7 +643,7 @@ testMap.at(vector, put: 1)
 let mapAdmitsVector = testMap.size == 1
 
 // 2. Set admission
-let mut testSet = Set<Collection>.new()
+let mut testSet = Set<Collection>()
 let mut setRejections = 0
 i = 0
 while i < candidates.size {
@@ -657,7 +657,7 @@ testSet.add(vector)
 let setAdmitsVector = testSet.size == 1
 
 // 3. MutableBag admission
-let mut testBag = MutableBag<Collection>.new()
+let mut testBag = MutableBag<Collection>()
 let mut bagRejections = 0
 i = 0
 while i < candidates.size {
@@ -671,7 +671,7 @@ testBag.add(vector)
 let bagAdmitsVector = testBag.size == 1
 
 // 4. IndexedDict admission
-let mut testDict = IndexedDict<Collection, Int>.new()
+let mut testDict = IndexedDict<Collection, Int>()
 let mut dictRejections = 0
 i = 0
 while i < candidates.size {
@@ -685,7 +685,7 @@ testDict.insert(1, for: vector)
 let dictAdmitsVector = testDict.size == 1
 
 // 5. OrderedSet admission
-let mut testOrdered = OrderedSet<Collection>.new()
+let mut testOrdered = OrderedSet<Collection>()
 let mut orderedRejections = 0
 i = 0
 while i < candidates.size {
@@ -813,7 +813,7 @@ fn tuple_value_hash_and_immutability() {
 #[test]
 fn tuple_is_a_valid_map_key() {
     let mut vm = VM::new();
-    let map_class = Value::obj(vm.universe.classes.map_class);
+    let map_class = Value::obj(vm.universe.object.classes.map_class);
     let map = send0(&mut vm, map_class, "new()");
     let key1 = build_tuple(&mut vm, &[Value::int(1), Value::int(2)]);
     let sym_put = vm.get_or_intern("at(_,put)");
@@ -892,15 +892,15 @@ fn canonical_range_result_lowering_keeps_variant_identity() {
 fn mutable_collection_key_is_rejected() {
     let mut vm = VM::new();
 
-    let map_class = Value::obj(vm.universe.classes.map_class);
+    let map_class = Value::obj(vm.universe.object.classes.map_class);
     let map = send0(&mut vm, map_class, "new()");
-    let list_class = Value::obj(vm.universe.classes.list_class);
+    let list_class = Value::obj(vm.universe.object.classes.list_class);
     let mutable_key = send0(&mut vm, list_class, "new()");
     let sym_put = vm.get_or_intern("at(_,put)");
     let result = vm.send_dynamic(map, sym_put, &[mutable_key, Value::int(1)]);
     assert!(result.is_err(), "Map#at(_,put) with a mutable List key must raise, not silently admit it");
 
-    let set_class = Value::obj(vm.universe.classes.set_class);
+    let set_class = Value::obj(vm.universe.object.classes.set_class);
     let set = send0(&mut vm, set_class, "new()");
     let mutable_key2 = send0(&mut vm, list_class, "new()");
     let sym_add = vm.get_or_intern("add(_)");

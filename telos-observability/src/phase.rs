@@ -62,7 +62,7 @@ pub enum PerfPhase {
     CanonicalSourceIndex,
     #[serde(rename = "canonical_universe.native_verification")]
     CanonicalNativeVerification,
-    #[serde(rename = "canonical_universe.interface_loading")]
+    #[serde(rename = "canonical_universe.scalar.interface_loading")]
     CanonicalInterfaceLoading,
     #[serde(rename = "canonical_universe.import_resolution")]
     CanonicalImportResolution,

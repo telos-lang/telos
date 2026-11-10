@@ -11,7 +11,7 @@ class Widget {
     render -> String = "drawn"
 }
 
-let w = Widget.new()
+let w = Widget()
 
 System.print(Widget.hasInstance(w))
 System.print(Object.hasInstance(w))

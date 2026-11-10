@@ -11,7 +11,7 @@ class Widget {
 }
 
 try {
-  Widget.new().label
+  Widget().label
 } on MessageNotUnderstood e {
   System.print(e.message)
 }

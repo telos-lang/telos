@@ -9,7 +9,7 @@ class Minstd {
   }
 }
 
-let rng = Minstd.new(42)
+let rng = Minstd(42)
 let mut sum = 0
 let mut index = 0
 while index < 1000000 {

@@ -716,11 +716,11 @@ let result = total
 #[test]
 fn iterable_to_map_preserves_all_distinct_entries() {
     let source = r#"
-let entries = List<Dynamic>.new()
-entries.append(Entry.new("a", 11))
-entries.append(Entry.new("b", 22))
-entries.append(Entry.new("c", 33))
-entries.append(Entry.new("d", 44))
+let entries = List<Dynamic>()
+entries.append(Entry("a", 11))
+entries.append(Entry("b", 22))
+entries.append(Entry("c", 33))
+entries.append(Entry("d", 44))
 let map = entries.toMap.unwrap
 let result = map.size == 4 and map["a"] == 11 and map["b"] == 22 and map["c"] == 33 and map["d"] == 44
 "#;
@@ -735,8 +735,8 @@ let result = map.size == 4 and map["a"] == 11 and map["b"] == 22 and map["c"] ==
 #[test]
 fn applied_set_and_map_constructors_execute_as_ordinary_class_object_sends() {
     let source = r#"
-let values = Set<Int>.new()
-let mapping = Map<Int, String>.new()
+let values = Set<Int>()
+let mapping = Map<Int, String>()
 let result = values.size == 0 and mapping.size == 0
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("applied Set and Map construction compiles");
@@ -754,7 +754,7 @@ class Box<T> {
 
   init Self() {}
 }
-let value = Box<Int>.new()
+let value = Box<Int>()
 let result = Box.hasInstance(value)
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("applied Box construction compiles");
@@ -768,7 +768,7 @@ let result = Box.hasInstance(value)
 #[test]
 fn canonical_set_iterator_is_fresh_sticky_and_ordered() {
     let source = r#"
-let values: Set<Int> = Set<Int>.new()
+let values: Set<Int> = Set<Int>()
 values.add(3).add(1).add(2)
 let it = values.iterator
 let directFirst = it.next.isSome
@@ -850,7 +850,7 @@ for value in (1..4) { sum = sum + value }
 #[test]
 fn canonical_map_iterator_and_views_yield_labeled_entries() {
     let source = r#"
-let values: Map<String, Int> = Map.new()
+let values: Map<String, Int> = Map<String, Int>()
 values.at("a", put: 10).at("b", put: 20)
 let entries = values.iterator
 let directFirst = entries.next.isSome
@@ -914,7 +914,7 @@ let result = exclusiveSum == 6 and inclusiveSum == 6 and directFirst and directS
 #[test]
 fn canonical_set_iterator_direct_path_is_fresh_sticky_and_ordered() {
     let source = r#"
-let values = Set<Int>.new()
+let values = Set<Int>()
 values.add(3).add(1).add(2)
 let it = values.iterator
 let directFirst = it.next.isSome
@@ -937,7 +937,7 @@ let result = directFirst and directSecond and directThird and done.isNone and do
 #[test]
 fn canonical_map_iterator_direct_path_exposes_entries_and_views() {
     let source = r#"
-let values: Map<String, Int> = Map.new()
+let values: Map<String, Int> = Map<String, Int>()
 values.at("a", put: 10).at("b", put: 20)
 let entries = values.iterator
 let directFirst = entries.next.isSome

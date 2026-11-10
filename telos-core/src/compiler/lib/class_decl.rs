@@ -58,7 +58,7 @@ mod bodyless_member_tests {
 /// (`@requires`/`@ensures`/`@invariant`), the field-derive (`@data`,
 /// U-ANNOT-LAYOUT), or the closed-hierarchy bookkeeping (`@sealed`)
 /// — that carry no matching `Attribute`-subclass runtime instance and
-/// therefore emit no `Name.new(args)`/`__attach` codegen (M-ATTR-ROOT,
+/// therefore emit no `Name(args)`/`__attach` codegen (M-ATTR-ROOT,
 /// `attribute-classes.md` §"What the compiler lowers"). `@On` is *not* in
 /// this set: it names an ordinary `Attribute` subclass instance (retained via
 /// `__attach` like any other) even though its own expansion is also a
@@ -675,7 +675,7 @@ impl<'vm> Compiler<'vm> {
                     })
                     .unwrap_or_default()
             } else {
-                let object_class = self.vm.universe.classes.object_class;
+                let object_class = self.vm.universe.object.classes.object_class;
                 let object = self.vm.heap.class(object_class);
                 (object.immutable_instance_slots.clone(), object.immutable_static_slots.clone())
             };
@@ -796,7 +796,7 @@ impl<'vm> Compiler<'vm> {
                 counts
             } else {
                 // Implicit `Object` root.
-                let object_class = self.vm.universe.classes.object_class;
+                let object_class = self.vm.universe.object.classes.object_class;
                 let meta = self.vm.heap.class(object_class).class;
                 (self.vm.heap.class(object_class).field_count, self.vm.heap.class(meta).field_count)
             };
@@ -816,7 +816,7 @@ impl<'vm> Compiler<'vm> {
                     }
                 }
             } else if is_universe_module || name_sym != self.vm.interner.intern("Object") {
-                let object_class = self.vm.universe.classes.object_class;
+                let object_class = self.vm.universe.object.classes.object_class;
                 let class_obj = self.vm.heap.class(object_class);
                 for (k, v) in &class_obj.field_slots {
                     field_slots.insert(*k, *v);
@@ -915,7 +915,7 @@ impl<'vm> Compiler<'vm> {
                 let sc_sym = self.vm.interner.intern(sc_ref.leaf_name());
                 self.emit_global_reference(sc_sym, sc_ref.range)?;
             } else {
-                let object_class = self.vm.universe.classes.object_class;
+                let object_class = self.vm.universe.object.classes.object_class;
                 let superclass_idx = self.add_constant(Value::obj(object_class), range)?;
                 self.emit(Bytecode::Constant(superclass_idx), range);
             }

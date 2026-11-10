@@ -456,14 +456,14 @@ fn calc_with_tests(root: &Path, cases: &str) -> PathBuf {
         root,
         "calc/tests/main.telos",
         &format!(
-            "from testkit.suite import Suite\nfrom testkit.harness import Harness\nfrom calc.math import Math\n\nlet suite = Suite.new(\"math\")\n{cases}\nlet harness = Harness.new()\nharness.register(suite)\nharness.run\n"
+            "from testkit.suite import Suite\nfrom testkit.harness import Harness\nfrom calc.math import Math\n\nlet suite = Suite(\"math\")\n{cases}\nlet harness = Harness()\nharness.register(suite)\nharness.run\n"
         ),
     );
     root.join("calc/Archon.toml")
 }
 
 const PASSING_CASES: &str =
-    "suite.case(\"doubles\") || {\n  if Math.double(2) != 4 {\n    throw Error.new(\"expected 4\")\n  }\n}\nsuite.skip(\"later\", reason: \"not yet\")\n";
+    "suite.case(\"doubles\") || {\n  if Math.double(2) != 4 {\n    throw Error(\"expected 4\")\n  }\n}\nsuite.skip(\"later\", reason: \"not yet\")\n";
 
 fn archon_test(manifest: &Path, toolchain: &Path, extra: &[&str]) -> u8 {
     let mut args = vec!["test", "--manifest-path", path(manifest), "--toolchain", path(toolchain)];
@@ -497,13 +497,13 @@ fn a_failing_case_a_crash_and_a_binary_that_reports_nothing_all_fail_the_run() {
 
     let failing = calc_with_tests(
         &scratch.path().join("failing"),
-        "suite.case(\"wrong\") || {\n  if Math.double(2) != 5 {\n    throw Error.new(\"expected 5\")\n  }\n}\n",
+        "suite.case(\"wrong\") || {\n  if Math.double(2) != 5 {\n    throw Error(\"expected 5\")\n  }\n}\n",
     );
     assert_eq!(archon_test(&failing, &toolchain, &[]), 1, "a raising case fails the run");
 
     let crashing = calc_with_tests(
         &scratch.path().join("crashing"),
-        "suite.case(\"fine\") || { }\nthrow Error.new(\"escaped registration\")\n",
+        "suite.case(\"fine\") || { }\nthrow Error(\"escaped registration\")\n",
     );
     assert_eq!(archon_test(&crashing, &toolchain, &[]), 1, "an error outside any case fails the run");
 
@@ -526,7 +526,7 @@ fn a_filter_outside_a_failing_case_does_not_decide_the_outcome() {
     let toolchain = toolchain(scratch.path());
     let manifest = calc_with_tests(
         scratch.path(),
-        "suite.case(\"good\") || { }\nsuite.case(\"bad\") || {\n  throw Error.new(\"nope\")\n}\n",
+        "suite.case(\"good\") || { }\nsuite.case(\"bad\") || {\n  throw Error(\"nope\")\n}\n",
     );
     assert_eq!(archon_test(&manifest, &toolchain, &[]), 1);
     assert_eq!(archon_test(&manifest, &toolchain, &["::good"]), 0, "only selected cases decide the outcome");

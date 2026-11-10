@@ -6,7 +6,7 @@ class ScriptedWriter {
   init Self(_ counts) {
     _counts = counts
     _index = 0
-    _out = Bytes.new(5)
+    _out = Bytes(5)
     _written = 0
   }
 
@@ -39,7 +39,7 @@ class FailingWriter {
   mut _failed
   mut _recovered
   init Self() {
-    _out = Bytes.new(3)
+    _out = Bytes(3)
     _written = 0
     _failed = false
     _recovered = false
@@ -54,7 +54,7 @@ class FailingWriter {
     }
     if (not _recovered) {
       _recovered = true
-      throw Error.new("write failed")
+      throw Error("write failed")
     }
     src.copyInto(_out, _written)
     _written = _written + src.size
@@ -75,7 +75,7 @@ class FlushCountingWriter {
   mut _written
   mut _flushes
   init Self() {
-    _out = Bytes.new(32)
+    _out = Bytes(32)
     _written = 0
     _flushes = 0
   }
@@ -100,7 +100,7 @@ class PendingWriter {
   mut _pending
   mut _size
   init Self() {
-    _pending = Future.new()
+    _pending = Future()
     _size = 0
   }
 
@@ -118,7 +118,7 @@ class SnapshotWriter {
   mut _source
   mut _out
   init Self() {
-    _pending = Future.new()
+    _pending = Future()
     _source = None
     _out = None
   }
@@ -135,17 +135,17 @@ class SnapshotWriter {
     _pending.settleValue(_source.unwrapOr(None).size)
   }
 
-  toBytes -> Bytes = _out.unwrapOr(Bytes.new(0))
+  toBytes -> Bytes = _out.unwrapOr(Bytes(0))
   close -> Result<Unit, Error> = Result::Ok(None)
 }
 
-let shortSink = ScriptedWriter.new([2, 1, 2])
-let shortBuffered = BufferedWriter.new(shortSink)
+let shortSink = ScriptedWriter([2, 1, 2])
+let shortBuffered = BufferedWriter(shortSink)
 shortBuffered.write(Bytes.fromString("ABCDE"))
 shortBuffered.flush.await
 System.print(shortSink.toBytes.utf8)
 
-let zeroBuffered = BufferedWriter.new(ZeroWriter.new())
+let zeroBuffered = BufferedWriter(ZeroWriter())
 zeroBuffered.write(Bytes.fromString("zero"))
 try {
   zeroBuffered.flush.await
@@ -154,8 +154,8 @@ try {
 }
 System.print(zeroBuffered.pending.toString)
 
-let failingSink = FailingWriter.new()
-let failingBuffered = BufferedWriter.new(failingSink)
+let failingSink = FailingWriter()
+let failingBuffered = BufferedWriter(failingSink)
 failingBuffered.write(Bytes.fromString("abc"))
 try {
   failingBuffered.flush.await
@@ -168,16 +168,16 @@ failingBuffered.flush.await
 System.print(failingSink.toBytes.utf8)
 System.print(failingBuffered.pending.toString)
 
-let layeredSink = FlushCountingWriter.new()
-let innerBuffered = BufferedWriter.new(layeredSink)
-let outerBuffered = BufferedWriter.new(innerBuffered)
+let layeredSink = FlushCountingWriter()
+let innerBuffered = BufferedWriter(layeredSink)
+let outerBuffered = BufferedWriter(innerBuffered)
 innerBuffered.write(Bytes.fromString("layered"))
 outerBuffered.flush.await
 System.print(layeredSink.toBytes.utf8)
 System.print(layeredSink.flushes.toString)
 
-let pendingSink = PendingWriter.new()
-let pendingBuffered = BufferedWriter.new(pendingSink)
+let pendingSink = PendingWriter()
+let pendingBuffered = BufferedWriter(pendingSink)
 pendingBuffered.write(Bytes.fromString("pending"))
 let unresolved = pendingBuffered.flush
 try {
@@ -188,9 +188,9 @@ try {
 pendingSink.release
 unresolved.await
 
-let snapshotSink = SnapshotWriter.new()
-let snapshotBuffered = BufferedWriter.new(snapshotSink)
-let original = Bytes.new(8192)
+let snapshotSink = SnapshotWriter()
+let snapshotBuffered = BufferedWriter(snapshotSink)
+let original = Bytes(8192)
 original.set(0, 65)
 let snapshotWrite = snapshotBuffered.write(original)
 original.set(0, 90)

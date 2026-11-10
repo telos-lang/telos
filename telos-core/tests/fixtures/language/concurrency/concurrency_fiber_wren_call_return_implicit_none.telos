@@ -6,8 +6,8 @@
 // its first `call()`, delivering the last statement's value — `Unit`, since
 // `System.print` answers `Unit` — as the call's result.
 
-let fiber = Fiber.new || {
+let fiber = Fiber(|| {
   System.print("fiber")
-}
+})
 
 System.print(fiber.call())

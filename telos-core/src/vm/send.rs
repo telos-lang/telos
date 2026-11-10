@@ -1523,7 +1523,7 @@ impl VM {
             .map_err(|error| crate::product::runtime_error(self, "Message args", error))
             .expect("message arguments contain no duplicate labels");
 
-        let message_class = self.universe.classes.message_class;
+        let message_class = self.universe.object.classes.message_class;
         let mut instance = crate::heap::InstanceObject::new(message_class, 4);
         instance.slots[0] = Value::symbol(selector);
         instance.slots[1] = name_val;
@@ -2062,7 +2062,7 @@ mod tests {
     #[test]
     fn captured_setter_rejects_an_ordinary_positional_rhs_lane() {
         let mut vm = VM::new();
-        let owner = vm.universe.classes.object_class;
+        let owner = vm.universe.object.classes.object_class;
         let selector = vm.get_or_intern("value=(_)");
         let signature = Signature::new(selector, SignatureKind::Setter, 1);
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_shape_primitive(
@@ -2089,7 +2089,7 @@ mod tests {
     #[test]
     fn family_set_tuple_forwards_labeled_indices_and_rhs_as_distinct_lanes() {
         let mut vm = VM::new();
-        let owner = vm.universe.classes.object_class;
+        let owner = vm.universe.object.classes.object_class;
         let receiver_id = vm.heap.alloc(Object::Instance(InstanceObject::new(owner, 1)));
         let receiver = Value::obj(receiver_id);
         let selector = vm.get_or_intern("[_,debug]=(_)");
@@ -2136,7 +2136,7 @@ mod tests {
     #[test]
     fn bound_method_family_matches_labeled_setter_without_counting_rhs_as_index() {
         let mut vm = VM::new();
-        let owner = vm.universe.classes.object_class;
+        let owner = vm.universe.object.classes.object_class;
         let receiver_id = vm.heap.alloc(Object::Instance(InstanceObject::new(owner, 1)));
         let receiver = Value::obj(receiver_id);
         let selector = vm.get_or_intern("[_,debug]=(_)");
@@ -2177,7 +2177,7 @@ mod tests {
     fn invoke_method_object_rejects_inaccessible_method_without_stack_mutation() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "invoke_method_object_access_check");
-        vm.interpret_source(module, "class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault.new()\n")
+        vm.interpret_source(module, "class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault()\n")
             .expect("class and instance should compile and run");
 
         let vault_symbol = vm.interner.intern("vault");
@@ -2199,7 +2199,7 @@ mod tests {
     fn compiler_internal_authority_does_not_escape_generated_dispatch() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "compiler_internal_authority");
-        vm.interpret_source(module, "class Vault {}\nlet vault = Vault.new()\n")
+        vm.interpret_source(module, "class Vault {}\nlet vault = Vault()\n")
             .expect("class compilation should use and release its internal authority");
 
         let vault_symbol = vm.interner.intern("vault");
@@ -2218,7 +2218,7 @@ mod tests {
     fn module_export_distinguishes_getter_from_zero_argument_method() {
         let mut vm = VM::new();
         let module = vm.create_module("main", "module_export_selector_kind");
-        vm.interpret_source(module, "class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable.new()\n")
+        vm.interpret_source(module, "class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable()\n")
             .expect("callable export fixture should compile and run");
 
         let exported_sym = vm.interner.intern("exported");

@@ -5,12 +5,12 @@ from nanoid.errors import InvalidAlphabetError, InvalidIdLengthError
 from .support.test import Test
 from testkit import Suite
 
-let suite = Suite.new("nanoid")
+let suite = Suite("nanoid")
 suite.case("error-handling") || {
   // Empty alphabet
   let mut caught = false
   try {
-    Alphabet.new("")
+    Alphabet("")
   } on InvalidAlphabetError error {
     caught = true
   }
@@ -19,7 +19,7 @@ suite.case("error-handling") || {
   // Single-character alphabet (size < 2)
   caught = false
   try {
-    Alphabet.new("a")
+    Alphabet("a")
   } on InvalidAlphabetError error {
     caught = true
   }
@@ -28,7 +28,7 @@ suite.case("error-handling") || {
   // Duplicate character
   caught = false
   try {
-    Alphabet.new("abca")
+    Alphabet("abca")
   } on InvalidAlphabetError error {
     caught = true
   }
@@ -37,7 +37,7 @@ suite.case("error-handling") || {
   // Non-printable character (newline = 10 < 33)
   caught = false
   try {
-    Alphabet.new("ab\nc")
+    Alphabet("ab\nc")
   } on InvalidAlphabetError error {
     caught = true
   }
@@ -55,7 +55,7 @@ suite.case("error-handling") || {
   // Generator construction with negative size
   caught = false
   try {
-    NanoIdGenerator.new(Alphabet.urlSafe, -5)
+    NanoIdGenerator(Alphabet.urlSafe, -5)
   } on InvalidIdLengthError error {
     caught = true
   }

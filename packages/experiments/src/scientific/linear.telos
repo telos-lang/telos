@@ -1,4 +1,4 @@
-from universe.numbers import Addable, Multipliable, Zero, One
+from universe.scalar.numbers import Addable, Multipliable, Zero, One
 from ..buffer import Sized
 from .vector import Vector, Point
 

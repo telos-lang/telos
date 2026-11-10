@@ -2,7 +2,7 @@
 
 Every Telos block in this file is a **proposed library API in current syntax**.
 The new packages/members do not exist. Imports, `let`/`let mut`, loops,
-closures, class methods, trait bounds, associated projections, and `.new`
+closures, class methods, trait bounds, associated projections, and `type-call syntax`
 versus primary data construction follow evidence E02, E07–E19, E24–E26.
 The blocks were reviewed against those precedents; they were not compiled.
 No trailing DSL blocks, Rust syntax, optional/default parameter mechanism,
@@ -64,7 +64,7 @@ let r = stats.correlation(xs, with: [2.4, 8.0, 7.6, 14.2])
 
 let integers = [1, 2, 3, 4]
 let exactSum: Int = stats.sumInts(integers)
-let approximateMean: Float = stats.mean(integers.iter.map |x| { Float.new(x) })
+let approximateMean: Float = stats.mean(integers.iter.map |x| { Float(x) })
 ```
 
 The last line states the user's rounding choice. No `mean([Int]) -> Float`
@@ -76,11 +76,11 @@ overload silently changes exactness. Named covariance/correlation wrappers use
 ```telos
 from numerics.statistics import RunningMoments
 
-let left = RunningMoments.new()
+let left = RunningMoments()
 for x in [1000000000001.0, 1000000000002.0] {
   left.push(x)
 }
-let right = RunningMoments.new()
+let right = RunningMoments()
 right.push(1000000000003.0)
 
 left.merge(right.snapshot)
@@ -88,7 +88,7 @@ let summary = left.snapshot
 let n: Int = summary.count
 let sampleVariance = summary.sampleVariance.match(
   some: |value| { value },
-  none: || { throw ArgumentError.new("sample variance requires two values") }
+  none: || { throw ArgumentError("sample variance requires two values") }
 )
 ```
 
@@ -100,12 +100,12 @@ observations. Empty summary.mean is None; it does not poison later pushes.
 Mutable state contracts (non-executable notation):
 
 ```text
-RunningMoments.new() -> RunningMoments
+RunningMoments() -> RunningMoments
 push(Float) -> Unit; merge(MomentSummary) -> Unit; snapshot -> MomentSummary
 MomentSummary: count Int; mean Option<Float>; minimum/maximum Option<Float>
 populationVariance/sampleVariance Option<Float>; merged(MomentSummary) -> MomentSummary
 
-RunningCovariance.new() -> RunningCovariance
+RunningCovariance() -> RunningCovariance
 push(Float, with: Float) -> Unit; merge(CovarianceSummary) -> Unit
 snapshot -> CovarianceSummary
 ```
@@ -115,7 +115,7 @@ snapshot -> CovarianceSummary
 ```telos
 from numerics.probability import Normal, Binomial, Beta, Gamma, Exponential, Uniform
 
-let normal = Normal.new(mean: 0.0, stddev: 1.0)
+let normal = Normal(mean: 0.0, stddev: 1.0)
 let density: Float = normal.pdf(1.0)
 let logDensity: Float = normal.logPdf(1.0)
 let below: Float = normal.cdf(1.96)
@@ -124,17 +124,17 @@ let tinyTail: Float = normal.survival(10.0)
 let logTinyTail: Float = normal.logSurvival(40.0)
 let upper: Float = normal.upperQuantile(0.000000000001)
 
-let binomial = Binomial.new(trials: 20, probability: 0.3)
+let binomial = Binomial(trials: 20, probability: 0.3)
 let exactlyFive = binomial.pmf(5)
 let atLeastFive = binomial.survival(4)
 
-let large = Binomial.new(trials: 1000000, probability: 0.3)
+let large = Binomial(trials: 1000000, probability: 0.3)
 let logAtLeast320000 = large.logSurvival(319999)
 
-let beta = Beta.new(alpha: 2.0, beta: 2.0)
-let gamma = Gamma.new(shape: 3.0, rate: 2.0)
-let exponential = Exponential.new(rate: 2.0)
-let uniform = Uniform.new(lower: -1.0, upper: 1.0)
+let beta = Beta(alpha: 2.0, beta: 2.0)
+let gamma = Gamma(shape: 3.0, rate: 2.0)
+let exponential = Exponential(rate: 2.0)
+let uniform = Uniform(lower: -1.0, upper: 1.0)
 ```
 
 All constructors are checked factories. Normal(0,1) is not a current/proposed
@@ -159,8 +159,8 @@ class Sampling {
       -> List<<D as Sampleable>::Sample>
       where D |= Sampleable, R |= RandomBits
   {
-    if n < 0 { throw ArgumentError.new("sample count must be nonnegative") }
-    let result = List<<D as Sampleable>::Sample>.new()
+    if n < 0 { throw ArgumentError("sample count must be nonnegative") }
+    let result = List<<D as Sampleable>::Sample>()
     let mut remaining = n
     while remaining > 0 {
       result.append(d.sample(using: rng))
@@ -188,8 +188,8 @@ from universe.random import Pcg32
 from numerics.probability import Normal, Categorical, sampleMany, samples
 import numerics.statistics as stats
 
-let rng = Pcg32.new(seed: 42, stream: 7)
-let normal = Normal.new(mean: 0.0, stddev: 1.0)
+let rng = Pcg32(seed: 42, stream: 7)
+let normal = Normal(mean: 0.0, stddev: 1.0)
 let one: Float = normal.sample(using: rng)
 let batch: List<Float> = sampleMany(normal, count: 1000, using: rng)
 let stream = samples(normal, using: rng).take(1000)
@@ -218,23 +218,23 @@ from numerics.probability.bayes import BernoulliCounts, BinomialObservation, Poi
 
 let observations = [true, true, false, true, true, true, false, true, true, true]
 let counts = BernoulliCounts.fromBools(observations)
-let prior = Beta.new(alpha: 2.0, beta: 2.0)
+let prior = Beta(alpha: 2.0, beta: 2.0)
 let posterior: Beta = bayes.betaBernoulli(prior: prior, counts: counts)
 let predictive: Bernoulli = bayes.bernoulliPredictive(posterior: posterior)
 let estimate: Float = posterior.mean
 let interval = bayes.equalTailedInterval(posterior, mass: 0.95)
 let evidence = bayes.logBernoulliSequenceEvidence(prior: prior, counts: counts)
 
-let grouped = BinomialObservation.new(trials: 10, successes: 8)
+let grouped = BinomialObservation(trials: 10, successes: 8)
 let groupedPosterior = bayes.betaBinomial(prior: prior, observation: grouped)
 let groupedEvidence = bayes.logBinomialEvidence(prior: prior, observation: grouped)
 
 let logL = probability.iidLogMassLikelihood(
-  Bernoulli.new(probability: 0.7), observations: observations
+  Bernoulli(probability: 0.7), observations: observations
 )
 
 let poissonCounts = PoissonCounts.fromCounts([2, 0, 3])
-let ratePrior = Gamma.new(shape: 2.0, rate: 1.0)
+let ratePrior = Gamma(shape: 2.0, rate: 1.0)
 let ratePosterior: Gamma = bayes.gammaPoisson(prior: ratePrior, counts: poissonCounts)
 ```
 
@@ -261,8 +261,8 @@ import numerics.probability.monte_carlo as mc
 from universe.random import Pcg32
 from numerics.probability import Normal
 
-let rng = Pcg32.new(seed: 42, stream: 11)
-let normal = Normal.new(mean: 0.0, stddev: 1.0)
+let rng = Pcg32(seed: 42, stream: 11)
+let normal = Normal(mean: 0.0, stddev: 1.0)
 let result = mc.expectation(
   normal, count: 100000, using: rng,
   evaluate: |x| { x * x }
@@ -283,9 +283,9 @@ from numerics.probability import Uniform
 from numerics.statistics import RunningMoments
 import universe.math as math
 
-let rng = Pcg32.new(seed: 42, stream: 12)
-let unit = Uniform.new(lower: 0.0, upper: 1.0)
-let moments = RunningMoments.new()
+let rng = Pcg32(seed: 42, stream: 12)
+let unit = Uniform(lower: 0.0, upper: 1.0)
+let moments = RunningMoments()
 let mut remaining = 100000
 while remaining > 0 {
   let x = unit.sample(using: rng)
@@ -296,13 +296,13 @@ while remaining > 0 {
 }
 let summary = moments.snapshot
 let mean = summary.mean.match(
-  some: |x| { x }, none: || { throw ArgumentError.new("no simulated observations") }
+  some: |x| { x }, none: || { throw ArgumentError("no simulated observations") }
 )
 let variance = summary.sampleVariance.match(
-  some: |x| { x }, none: || { throw ArgumentError.new("insufficient simulated observations") }
+  some: |x| { x }, none: || { throw ArgumentError("insufficient simulated observations") }
 )
 let piEstimate = 4.0 * mean
-let standardError = 4.0 * math.sqrt(variance / Float.new(summary.count))
+let standardError = 4.0 * math.sqrt(variance / Float(summary.count))
 ```
 
 The error branches are unreachable for this known count and keep the example's
@@ -318,10 +318,10 @@ import universe.math as math
 
 let classPriorA = 0.6
 let classPriorB = 0.4
-let featureA = Bernoulli.new(probability: 0.8)
-let featureB = Bernoulli.new(probability: 0.2)
-let magnitudeA = Normal.new(mean: 1.0, stddev: 0.5)
-let magnitudeB = Normal.new(mean: 2.0, stddev: 1.0)
+let featureA = Bernoulli(probability: 0.8)
+let featureB = Bernoulli(probability: 0.2)
+let magnitudeA = Normal(mean: 1.0, stddev: 0.5)
+let magnitudeB = Normal(mean: 2.0, stddev: 1.0)
 
 let scoreA = math.ln(classPriorA) + featureA.logPmf(true) + magnitudeA.logPdf(1.2)
 let scoreB = math.ln(classPriorB) + featureB.logPmf(true) + magnitudeB.logPdf(1.2)

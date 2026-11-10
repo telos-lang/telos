@@ -1,4 +1,4 @@
-let mut order = List.new()
+let mut order = List()
 let getLeft = || {
   order.append("L")
   2

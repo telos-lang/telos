@@ -78,7 +78,7 @@ fn native_imaginary_literals_and_basis_products_are_runtime_values() {
         .stack_size(8 * 1024 * 1024)
         .spawn(|| {
             let (vm, module) = run(r#"
-from universe.numbers import Complex, Quaternion, i, j
+from universe.scalar.numbers import Complex, Quaternion, i, j
 let typedComplex: Complex<Float> = i
 let typedQuaternion: Quaternion<Float> = j
 let complex = 2i
@@ -125,7 +125,7 @@ let description = Widget.describe()
 fn contextual_realization_preserves_side_effect_order() {
     on_algebraic_stack("algebraic-realization-order", || {
         let (vm, module) = run(r#"
-from universe.numbers import Complex, Quaternion, i, j
+from universe.scalar.numbers import Complex, Quaternion, i, j
 class Probe {
 mut Self._counter = 0
   Self.coefficient() -> Int {
@@ -158,7 +158,7 @@ let firstThenSecond = y === Quaternion(0, 2, 3, 0)
 fn scalar_basis_operand_orders_have_the_same_exact_value() {
     on_algebraic_stack("algebraic-realization-operand-order", || {
         let source = r#"
-from universe.numbers import Complex, i
+from universe.scalar.numbers import Complex, i
 let coefficientFirst = 3i
 let basisFirst = i * 3
 let same = coefficientFirst === basisFirst
@@ -188,7 +188,7 @@ let same = coefficientFirst === basisFirst
 fn generic_assumed_receiver_projects_realization_prerequisite_slots() {
     on_algebraic_stack("algebraic-realization-generic-projection", || {
         let source = r#"
-from universe.numbers import Complex, i, Zero, One
+from universe.scalar.numbers import Complex, i, Zero, One
 class ImaginaryFactory {
 
   Self.makeImaginary<T>(_ seed: T) -> Complex<T> where T |= Zero, T |= One { i }
@@ -356,7 +356,7 @@ fn generic_assumed_receiver_realizes_exact_complex_types_from_source_bootstrap()
 }
 
 const GENERIC_ASSUMED_RECEIVER_SOURCE: &str = r#"
-from universe.numbers import Complex, i, Zero, One
+from universe.scalar.numbers import Complex, i, Zero, One
 class ImaginaryFactory {
 
   Self.makeImaginary<T>(_ seed: T) -> Complex<T> where T |= Zero, T |= One { i }
@@ -371,7 +371,7 @@ let floatExact = floatImag === Complex(0.0, 1.0)
 fn open_world_real_embedding_keeps_exact_user_target_type() {
     on_algebraic_stack("algebraic-realization-open-world", || {
         let (vm, module) = run(r#"
-from universe.numbers import RealEmbeddable, Zero
+from universe.scalar.numbers import RealEmbeddable, Zero
 data Plane<T>(_ x: T, _ y: T)
 impl<T> RealEmbeddable for Plane<T> where T |= Zero {
   type Scalar = T
@@ -390,7 +390,7 @@ let exact = point === expected
 fn contextual_realization_survives_collection_pressure() {
     on_algebraic_stack("algebraic-realization-gc", || {
         let source = r#"
-from universe.numbers import Complex, i
+from universe.scalar.numbers import Complex, i
 class Probe {
 mut Self._counter = 0
   Self.coefficient() -> Int {
@@ -418,8 +418,8 @@ let counterValue = Probe.counter
 #[test]
 fn basis_values_preserve_nominal_axis_identity_through_aliases() {
     let (mut vm, module) = run(r#"
-from universe.numbers import Basis, I, J, K, i as imaginary, j, k
-import universe.numbers as numbers
+from universe.scalar.numbers import Basis, I, J, K, i as imaginary, j, k
+import universe.scalar.numbers as numbers
 class Identity {
 
   Self.of<T>(_ value: T) -> T { value }
@@ -446,7 +446,7 @@ let retainedAxis = Identity.of(unit) === unit
 #[test]
 fn quaternion_constructor_arithmetic_is_exact_and_order_sensitive() {
     let (mut vm, module) = run(r#"
-from universe.numbers import Quaternion
+from universe.scalar.numbers import Quaternion
 let a = Quaternion(1, 2, 3, 4)
 let b = Quaternion(5, 6, 7, 8)
 let hamilton = (a*b) === Quaternion(-60, 12, 30, 24)
@@ -482,7 +482,7 @@ let exact = huge.real === 2*(10**100)
 fn quaternion_unavailable_capabilities_do_not_create_dispatch_evidence() {
     let (_temp, program) = compile(
         r#"
-from universe.numbers import Quaternion
+from universe.scalar.numbers import Quaternion
 let result = Quaternion(true, false, true, false) + Quaternion(false, true, false, true)
 "#,
     );
@@ -498,7 +498,7 @@ let result = Quaternion(true, false, true, false) + Quaternion(false, true, fals
 #[test]
 fn quaternion_complex_part_preserves_exact_applied_identity() {
     let (mut vm, module) = run(r#"
-from universe.numbers import Quaternion, Complex
+from universe.scalar.numbers import Quaternion, Complex
 let projected = Quaternion(1, 2, 3, 4).complexPart
 let expectedProjection = Complex(1, 2)
 let projection = projected === expectedProjection

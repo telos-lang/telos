@@ -7,5 +7,5 @@ class Probe {
     return (next < self.size).ifTrue(|| { next }, ifFalse: || { None })
   }
 }
-let p = Probe.new(size: 5)
+let p = Probe(size: 5)
 System.print(p.iterate(None))

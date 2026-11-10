@@ -7,5 +7,5 @@ class Point {
 }
 let mut C = Point
 let mut ps = [Point]
-System.print(C.new(4, 5).x)
-System.print(ps[0].new(6, 7).y)
+System.print(C(4, 5).x)
+System.print(ps[0](6, 7).y)

@@ -14,7 +14,7 @@ import parse_tests.clients.dsl_test as DslTest
 import parse_tests.clients.toml_test as TomlTest
 import parse_tests.clients.mini_toml_test as MiniTomlTest
 
-let harness = Harness.new()
+let harness = Harness()
 harness.register(BasicTest.suite)
 harness.register(ChoiceTest.suite)
 harness.register(ErrorsTest.suite)

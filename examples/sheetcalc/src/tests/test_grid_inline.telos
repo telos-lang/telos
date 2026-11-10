@@ -3,7 +3,7 @@ class TestGrid {
   mut _minCol: Int
   init Self() {
     System.print("[TestGrid construct] running")
-    _cells = Map.new()
+    _cells = Map()
     _minCol = -1
   }
 
@@ -20,7 +20,7 @@ class TestGrid {
 class Main {
   Self.main -> Unit {
     System.print("Test inline Grid")
-    let g = TestGrid.new()
+    let g = TestGrid()
     System.print("Grid created, minCol = " + g.minCol.toString)
     System.print("About to call set()")
     let r = "key"

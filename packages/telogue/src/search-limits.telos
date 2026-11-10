@@ -16,14 +16,6 @@ impl SearchLimits {
   /// Disables step, depth, and solution budgets.
   Self.unbounded -> Self = SearchLimits(maxSteps: 0, maxDepth: 0, maxSolutions: 0)
 
-  /// Sets the three budgets; zero disables an individual limit.
-  Self.new(maxSteps: Int, maxDepth: Int, maxSolutions: Int) -> Self {
-    SearchLimits(
-      maxSteps: maxSteps,
-      maxDepth: maxDepth,
-      maxSolutions: maxSolutions
-    )
-  }
   /// Checks a scheduler-owned step count and depth without changing either.
   internal check(steps: Int, depth: Int) -> Result<Unit, LogicError> {
     if maxSteps > 0 and steps > maxSteps {

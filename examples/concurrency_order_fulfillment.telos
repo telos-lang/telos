@@ -22,7 +22,7 @@ from universe.concurrency.fiber import Future
 class Assert {
   Self.equal(_ actual: Dynamic, _ expected: Dynamic, _ message: String) -> Unit {
     if not (actual == expected) {
-      return Error.new(
+      return Error(
         "ASSERTION FAILED: \(message); expected=\(expected), actual=\(actual)"
       ).raise()
     }
@@ -31,14 +31,14 @@ class Assert {
 
   Self.truth(_ condition: Bool, _ message: String) -> Unit {
     if not condition {
-      return Error.new("ASSERTION FAILED: \(message)").raise()
+      return Error("ASSERTION FAILED: \(message)").raise()
     }
     ()
   }
 
   Self.falsehood(_ condition: Bool, _ message: String) -> Unit {
     if condition {
-      return Error.new("ASSERTION FAILED: \(message)").raise()
+      return Error("ASSERTION FAILED: \(message)").raise()
     }
     ()
   }
@@ -122,12 +122,12 @@ class Authorization {
 
 class InventoryService {
   Self.reserve(_ order: Order) -> Future<Reservation> {
-    let future = Future.new()
+    let future = Future()
 
     System.schedule {
       System.print("[inventory] reserving \(order.units) x \(order.sku)")
       future.settleValue(
-        Reservation.new(order.id, order.sku, order.units)
+        Reservation(order.id, order.sku, order.units)
       )
     }
 
@@ -137,12 +137,12 @@ class InventoryService {
 
 class ShippingService {
   Self.quote(_ order: Order) -> Future<ShippingQuote> {
-    let future = Future.new()
+    let future = Future()
 
     System.schedule {
       System.print("[shipping] quoting order \(order.id)")
       future.settleValue(
-        ShippingQuote.new("FalconExpress", 875)
+        ShippingQuote("FalconExpress", 875)
       )
     }
 
@@ -152,14 +152,14 @@ class ShippingService {
 
 class PaymentGateway {
   Self.authorize(_ order: Order, _ amountCents: Int) -> Future<Authorization> {
-    let future = Future.new()
+    let future = Future()
 
     System.schedule {
       System.print(
         "[payment] authorizing \(amountCents) cents for \(order.id)"
       )
       future.settleValue(
-        Authorization.new(order.id, "AUTH-7F3A", amountCents)
+        Authorization(order.id, "AUTH-7F3A", amountCents)
       )
     }
 
@@ -174,7 +174,7 @@ class PaymentGateway {
 System.print("== scheduler / root-await ==")
 
 let mut scheduledRan = false
-let scheduledProbe = Future.new()
+let scheduledProbe = Future()
 
 System.schedule {
   scheduledRan = true
@@ -205,7 +205,7 @@ Assert.truth(
 
 System.print("== fulfillment workflow ==")
 
-let order = Order.new(
+let order = Order(
   "ORD-1042",
   "TELOS-BOOK",
   2,
@@ -287,7 +287,7 @@ Assert.equal(
 
 System.print("== warehouse fiber handshake ==")
 
-let station = Fiber.new {
+let station = Fiber(|| {
   let pickAck = Fiber.yield(
     "PICK \(order.units) x \(order.sku)"
   )
@@ -309,7 +309,7 @@ let station = Fiber.new {
   )
 
   "READY:\(order.id)"
-}
+})
 
 Assert.equal(
   station.call(),
@@ -354,11 +354,11 @@ Assert.truth(
 
 System.print("== fiber failure containment ==")
 
-let labelWorker = Fiber.new {
-  Error.new(
+let labelWorker = Fiber(|| {
+  Error(
     "carrier API refused label for \(order.id)"
   ).raise()
-}
+})
 
 let labelError = labelWorker.try()
 
@@ -389,19 +389,19 @@ Assert.equal(
 
 System.print("== nested call/try failure boundary ==")
 
-let carrierSession = Fiber.new {
-  Error.new("carrier connection dropped").raise()
-}
+let carrierSession = Fiber(|| {
+  Error("carrier connection dropped").raise()
+})
 
-let dispatchWorker = Fiber.new {
+let dispatchWorker = Fiber(|| {
   carrierSession.call()
 
   // Current semantics should never execute this after the child fails through
   // a call-mode boundary.
-  Error.new(
+  Error(
     "dispatch worker continued after linked child failure"
   ).raise()
-}
+})
 
 let dispatchError = dispatchWorker.try()
 
@@ -442,7 +442,7 @@ Assert.truth(
 
 System.print("== Future.async suspension probe ==")
 
-let databaseReply = Future.new()
+let databaseReply = Future()
 
 let receiptFuture = Future.async {
   let receiptNumber = databaseReply.await

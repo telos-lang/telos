@@ -544,7 +544,7 @@ fn protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side() {
     std::fs::write(src_dir.join(".telos"), "expose .adapter\nexpose .main\nexpose .protocol\n").unwrap();
     std::fs::write(
         src_dir.join("protocol.telos"),
-        "from .adapter import Adapter\ntrait Builds { build() -> Int { let adapter = Adapter.new(); 23 } }\nexport Builds\n",
+        "from .adapter import Adapter\ntrait Builds { build() -> Int { let adapter = Adapter(); 23 } }\nexport Builds\n",
     )
     .unwrap();
     std::fs::write(
@@ -552,7 +552,7 @@ fn protocol_default_to_adapter_cycle_is_only_semantic_on_adapter_side() {
         "from .protocol import Builds\nclass Adapter {}\nimpl Builds for Adapter {}\nexport Adapter\n",
     )
     .unwrap();
-    std::fs::write(src_dir.join("main.telos"), "from .adapter import Adapter\nlet result = Adapter.new().build()\n").unwrap();
+    std::fs::write(src_dir.join("main.telos"), "from .adapter import Adapter\nlet result = Adapter().build()\n").unwrap();
 
     let analyzed = ProgramAnalyzer::analyze_entry_selection_with_session(
         EntrySelection::Project(root.to_path_buf()),
@@ -683,7 +683,7 @@ fn protocol_default_adapter_runtime_cycle_is_rejected() {
     std::fs::write(src_dir.join(".telos"), "expose .adapter\nexpose .main\nexpose .protocol\n").unwrap();
     std::fs::write(
         src_dir.join("protocol.telos"),
-        "from .adapter import Adapter\ntrait Builds { build() -> Int { let adapter = Adapter.new(); 23 } }\nexport Builds\n",
+        "from .adapter import Adapter\ntrait Builds { build() -> Int { let adapter = Adapter(); 23 } }\nexport Builds\n",
     )
     .unwrap();
     std::fs::write(
@@ -691,7 +691,7 @@ fn protocol_default_adapter_runtime_cycle_is_rejected() {
         "from .protocol import Builds\nclass Adapter {}\nimpl Builds for Adapter {}\nlet protocol = Builds\nexport Adapter\n",
     )
     .unwrap();
-    std::fs::write(src_dir.join("main.telos"), "from .adapter import Adapter\nlet result = Adapter.new().build()\n").unwrap();
+    std::fs::write(src_dir.join("main.telos"), "from .adapter import Adapter\nlet result = Adapter().build()\n").unwrap();
 
     let result = ProgramAnalyzer::analyze_entry_selection_with_session(
         EntrySelection::Project(root.to_path_buf()),
@@ -757,12 +757,12 @@ fn mat_01_export_slots_populated() {
     let option_sym = vm.interner.intern("Option");
     assert_eq!(
         vm.heap.module(option_module).get(option_sym),
-        Some(Value::obj(vm.universe.classes.option_class)),
+        Some(Value::obj(vm.universe.object.classes.option_class)),
         "source reopen preserves the native Option class identity"
     );
     let is_none_sym = vm.interner.intern("isNone");
     assert!(
-        vm.heap.class(vm.universe.classes.option_class).methods.contains_key(&is_none_sym),
+        vm.heap.class(vm.universe.object.classes.option_class).methods.contains_key(&is_none_sym),
         "source Option reopen installs its behavior on the canonical class"
     );
     assert!(vm.heap.module(option_module).metadata.is_some(), "canonical module metadata is installed");
@@ -814,7 +814,7 @@ fn mat_01_export_slots_populated() {
     std::fs::write(source_dir.join(".telos"), "expose .main\n").expect("write package source");
     std::fs::write(
         source_dir.join("main.telos"),
-        "from universe.errors.unsupported import unsupported\nfrom universe.collections.list import List\nlet observed = unsupported\nlet values = List<Int>.new()\nvalues.append(19)\nvalues.append(23)\nlet result = values.at(0) + values.at(1)\nexport observed, result\n",
+        "from universe.errors.unsupported import unsupported\nfrom universe.collections.list import List\nlet observed = unsupported\nlet values = List<Int>()\nvalues.append(19)\nvalues.append(23)\nlet result = values.at(0) + values.at(1)\nexport observed, result\n",
     )
     .expect("write Universe-importing user module");
     let user_program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(temp.path().to_path_buf()))
@@ -1091,7 +1091,7 @@ class Guarded {
   check(_ value: Int) -> Int = value
 }
 
-let guarded = Guarded.new()
+let guarded = Guarded()
 guarded.check(0)
 "#,
     )

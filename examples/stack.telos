@@ -14,7 +14,7 @@ class Stack {
   init Self(items) { _items = items }
 
   // Static named constructor — the idiomatic factory pattern.
-  Self.empty -> Stack = Stack.new(items: List.new())
+  Self.empty -> Stack = Stack(items: List())
 
   // Braced getters over private instance vars (`_items`).
   size -> Int = _items.size
@@ -32,7 +32,7 @@ class Stack {
     if (_items.isEmpty) {
       return None
     }
-    Some.new(_items.at(_items.size - 1))
+    Some(_items.at(_items.size - 1))
   }
 
   // Higher-order method: fold with a caller-supplied 2-arity block.
@@ -42,10 +42,10 @@ class Stack {
 
   // Operator overloading: `+` concatenates two stacks.
   +(_ other: Stack) -> Stack {
-    let mut out = List.new()
+    let mut out = List()
     _items.each |x| { out.append(x) }
     other.eachItem |x| { out.append(x) }
-    return Stack.new(items: out)
+    return Stack(items: out)
   }
 
   eachItem(_ f: (Dynamic) -> Unit) -> Unit = _items.each(f)

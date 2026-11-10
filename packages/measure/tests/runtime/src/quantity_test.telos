@@ -5,7 +5,7 @@ from measure.standard.si.mechanics import mps, kmph, mps2, N, kPa, J, Nm, Mechan
 from testkit import Suite
 from .support import Test
 
-let suite = Suite.new("quantity")
+let suite = Suite("quantity")
 
 suite.case("mixed unit add") || {
   let mixed = km(5) + m(300)

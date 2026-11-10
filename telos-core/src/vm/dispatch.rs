@@ -1057,7 +1057,7 @@ impl VM {
                         self.heap.fiber_mut(parked_leaf).status = crate::heap::FiberStatus::Running;
                         crate::primitive::fiber::load_live_from(self, parked_leaf);
                         let msg = "await: the future is still pending and the scheduler is empty; nothing can settle it".to_string();
-                        let class = self.universe.classes.error_class;
+                        let class = self.universe.object.classes.error_class;
                         let field_count = self.heap.class(class).field_count;
                         let mut inst = crate::heap::InstanceObject::new(class, field_count);
                         inst.slots[0] = self.alloc_string_value(msg.clone());
@@ -1162,7 +1162,7 @@ impl VM {
                                 self.heap.fiber_mut(parked_leaf).status = crate::heap::FiberStatus::Running;
                                 crate::primitive::fiber::load_live_from(self, parked_leaf);
                                 let msg = "await: the future is still pending and the scheduler is empty; nothing can settle it".to_string();
-                                let class = self.universe.classes.error_class;
+                                let class = self.universe.object.classes.error_class;
                                 let field_count = self.heap.class(class).field_count;
                                 let mut inst = crate::heap::InstanceObject::new(class, field_count);
                                 inst.slots[0] = self.alloc_string_value(msg.clone());
@@ -1379,7 +1379,7 @@ impl VM {
         if let PhError::Runtime(RuntimeError::Raise { error, .. }) = e {
             return *error;
         }
-        let error_class = self.universe.classes.error_class;
+        let error_class = self.universe.object.classes.error_class;
         let field_count = self.heap.class(error_class).field_count;
         let mut inst = crate::heap::InstanceObject::new(error_class, field_count);
         inst.slots[0] = self.alloc_string_value(e.to_string());
@@ -3573,7 +3573,7 @@ impl VM {
                 Bytecode::Loop(offset) => self.apply_jump_offset(offset),
                 Bytecode::GuardBool(offset) => {
                     let top = *self.stack.last().ok_or(RuntimeError::Internal("Stack underflow for GuardBool".to_string()))?;
-                    let takes_fast_path = top.as_bool().is_some() && self.universe.bool_sacred_pristine;
+                    let takes_fast_path = top.as_bool().is_some() && self.universe.scalar.bool_sacred_pristine;
                     if !takes_fast_path {
                         self.apply_jump_offset(offset);
                     }
@@ -4361,7 +4361,7 @@ mod tests {
         let closure = vm
             .compile_closure_as(module, "let marker = 0\n", UnitKind::File)
             .expect("test closure should compile");
-        let target = vm.universe.classes.object_class;
+        let target = vm.universe.object.classes.object_class;
         let base = vm.get_or_intern("sum");
         let first_selector = vm.get_or_intern("sum(*)");
         let first_signature = crate::method::Signature::new_with_arity(
@@ -4536,7 +4536,7 @@ mod tests {
         let module = vm.create_module("main", "completion_observer_failure");
         let action = vm.compile_closure_as(module, "42\n", UnitKind::File).expect("action closure should compile");
         let observer = vm
-            .compile_closure_as(module, "Error.new(\"observer boom\").raise()\n", UnitKind::File)
+            .compile_closure_as(module, "Error(\"observer boom\").raise()\n", UnitKind::File)
             .expect("observer closure should compile");
         let root = vm.compile_closure_as(module, "1\n", UnitKind::File).expect("root closure should compile");
         let action_fiber = vm.heap.alloc(Object::Fiber(Box::new(FiberObject::new_entry(action))));

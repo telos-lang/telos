@@ -6,10 +6,10 @@
 // `first`/`last` are the spec-anchored endpoint selectors (Wren's
 // `from`/`to`); pinned across negative bounds and a single-element range.
 
-System.print(Range.new(-5, 3, true).first)
-System.print(Range.new(-5, 3, true).last)
-System.print(Range.new(-5, -2, true).first)
-System.print(Range.new(-5, -2, true).last)
-System.print(Range.new(3, 3, true).first)
-System.print(Range.new(3, 3, true).last)
-System.print(Range.new(-5, 3, false).last)
+System.print(Range(-5, 3, true).first)
+System.print(Range(-5, 3, true).last)
+System.print(Range(-5, -2, true).first)
+System.print(Range(-5, -2, true).last)
+System.print(Range(3, 3, true).first)
+System.print(Range(3, 3, true).last)
+System.print(Range(-5, 3, false).last)

@@ -9,5 +9,5 @@ class Proxy {
     return "caught " + msg.name
   }
 }
-let p = Proxy.new()
+let p = Proxy()
 System.print(p.typo)

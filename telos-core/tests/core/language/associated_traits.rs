@@ -43,7 +43,7 @@ class Counter {
 impl Counter { mut count via _count }
 impl CounterTrait for Counter {}
 
-const counter = Counter.new(3)
+const counter = Counter(3)
 let before = counter.count
 counter.count = 8
 let after = counter.count
@@ -70,7 +70,7 @@ impl Counter {
   count=(_ value: Int) { _count = value + 1 }
 }
 
-let counter = Counter.new(2)
+let counter = Counter(2)
 counter.count = 6
 let result = counter.count
 "#;
@@ -91,9 +91,9 @@ class Caller {
   stringTag(_ value: Value<String>) -> String { value.tag }
   intTag(_ value: Value<Int>) -> String { value.tag }
 }
-let caller = Caller.new()
-let stringValue: Value<String> = Value.new()
-let intValue: Value<Int> = Value.new()
+let caller = Caller()
+let stringValue: Value<String> = Value()
+let intValue: Value<Int> = Value()
 let stringResult = caller.stringTag(stringValue)
 let intResult = caller.intTag(intValue)
 "#;
@@ -118,9 +118,9 @@ class Caller {
   stringEcho(_ value: CellBox<String>) -> String { value.echo("text") }
   intEcho(_ value: CellBox<Int>) -> Int { value.echo(42) }
 }
-let caller = Caller.new()
-let stringBox: CellBox<String> = CellBox.new()
-let intBox: CellBox<Int> = CellBox.new()
+let caller = Caller()
+let stringBox: CellBox<String> = CellBox()
+let intBox: CellBox<Int> = CellBox()
 let stringResult = caller.stringEcho(stringBox)
 let intResult = caller.intEcho(intBox)
 "#;
@@ -157,9 +157,9 @@ class Caller {
   stringTransform(_ value: TransformBox<String>) -> String { value.transform("text") }
   intTransform(_ value: TransformBox<Int>) -> Int { value.transform(42) }
 }
-let caller = Caller.new()
-let stringBox: TransformBox<String> = TransformBox.new()
-let intBox: TransformBox<Int> = TransformBox.new()
+let caller = Caller()
+let stringBox: TransformBox<String> = TransformBox()
+let intBox: TransformBox<Int> = TransformBox()
 let stringResult = caller.stringTransform(stringBox)
 let intResult = caller.intTransform(intBox)
 "#;
@@ -222,7 +222,7 @@ class Caller {
     f(42)
   }
 }
-let result = Caller.new().run(Identity.new())
+let result = Caller().run(Identity())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("associated callable reference compiles");
     let mut vm = vm_support::universe_vm();
@@ -252,7 +252,7 @@ impl<K, V> EntrySource for PairSource<K, V> {
   type Item = (key: K, value: V)
   first -> Self::Item { (key: self.key, value: self.value) }
 }
-let source: PairSource<Int, String> = PairSource.new(7, "text")
+let source: PairSource<Int, String> = PairSource(7, "text")
 let entry = source.first
 let key = entry[#key]
 let value = entry[#value]
@@ -313,9 +313,9 @@ impl<T> C5Iterable for C5ListIterator<T> {
 impl<T> C5Iterable for C5List<T> {
   type Item = T
   type Iterator = C5ListIterator<T>
-  iterator -> Self::Iterator { C5ListIterator.new(self.values) }
+  iterator -> Self::Iterator { C5ListIterator(self.values) }
 }
-let source: C5List<Int> = C5List.new([1, 2, 3])
+let source: C5List<Int> = C5List([1, 2, 3])
 let first = source.iterator
 let firstOne = first.next
 let firstTwo = first.next
@@ -362,12 +362,12 @@ class C5FailingIterator {
       _calls = 1
       Some(1)
     } else {
-      throw Error.new("boom")
+      throw Error("boom")
     }
   }
 }
 impl C5Iterator for C5FailingIterator { type Item = Int }
-let iterator = C5FailingIterator.new()
+let iterator = C5FailingIterator()
 let first = iterator.next
 let second = iterator.next
 "#;
@@ -423,9 +423,9 @@ class Caller {
   stringEcho(_ value: Box<String>) -> String { value.echo("text") }
   intEcho(_ value: Box<Int>) -> Int { value.echo(42) }
 }
-let caller = Caller.new()
-let stringBox: Box<String> = Box.new()
-let intBox: Box<Int> = Box.new()
+let caller = Caller()
+let stringBox: Box<String> = Box()
+let intBox: Box<Int> = Box()
 let stringResult = caller.stringEcho(stringBox)
 let intResult = caller.intEcho(intBox)
 export stringResult, intResult
@@ -455,7 +455,7 @@ class Caller {
     f(42)
   }
 }
-let result = Caller.new().run(Identity.new())
+let result = Caller().run(Identity())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("generic trait bound reference compiles");
     let mut vm = vm_support::universe_vm();
@@ -473,7 +473,7 @@ class Item {}
 impl Pretty for Item {}
 impl Debuggable for Item {}
 class Caller { run(_ item: Item) -> String { item.render } }
-let result = Caller.new().run(Item.new())
+let result = Caller().run(Item())
 "#;
     let error = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect_err("competing defaults must fail closed");
     let ProgramCompileError::Semantic(diagnostics) = error else {
@@ -497,7 +497,7 @@ class Item { render -> String { "item" } }
 impl Pretty for Item {}
 impl Debuggable for Item {}
 class Caller { run(_ item: Item) -> String { item.render } }
-let result = Caller.new().run(Item.new())
+let result = Caller().run(Item())
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("convergent traits compile");
     let mut vm = vm_support::universe_vm();
@@ -550,16 +550,16 @@ class Caller {
   stringPack(_ value: DenseBox<String>) -> String { value.pack("packed")[0] }
   intTransform(_ value: DenseBox<Int>) -> Int { value.transform(21) }
 }
-let caller = Caller.new()
-let stringBox: DenseBox<String> = DenseBox.new()
-let intBox: DenseBox<Int> = DenseBox.new()
+let caller = Caller()
+let stringBox: DenseBox<String> = DenseBox()
+let intBox: DenseBox<Int> = DenseBox()
 let stringResult = caller.stringPack(stringBox)
 let intResult = caller.intTransform(intBox)
 let bound = &stringBox.transform(_)
 System.gc
 let boundResult = bound("bound")
 let payloadResult = Payload<Int>::Ok(3).transform(4)
-let entry = PairSource.new(7, "text").first
+let entry = PairSource(7, "text").first
 let entryResult = entry[#key].toString + ":" + entry[#value]
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("dense C5 program compiles");
@@ -651,7 +651,7 @@ class Caller {
   }
 }
 
-let result = Caller.new().run(Derived.new(), Person(name: "person"), Value.new(), Value.new(), Payload("payload"), Payload(3), Box.new(), Doubler.new(), Counter.new(0))
+let result = Caller().run(Derived(), Person(name: "person"), Value(), Value(), Payload("payload"), Payload(3), Box(), Doubler(), Counter(0))
 "#;
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("dense C4 stress program compiles");
     let lowering = &program.modules[&program.entry].lowering;

@@ -30,7 +30,7 @@ System.print("res3 size: " + res3.size.toString + ", " + res3.at(0).toString + "
 
 // Test 5: first observed rejection rejects output
 let okFut = Future.async(|| { 100 })
-let errFut = Future.async(|| { throw Error.new("failure in all") })
+let errFut = Future.async(|| { throw Error("failure in all") })
 let okFut2 = Future.async(|| { 200 })
 let allRejected = Future.all([okFut, errFut, okFut2])
 try {

@@ -11,8 +11,8 @@ class Point {
   mut _x
   init Self(_ x) { _x = x }
 }
-let a = Point.new(1)
-let b = Point.new(1)
+let a = Point(1)
+let b = Point(1)
 let c = a
 System.print(a == b)
 System.print(a == c)

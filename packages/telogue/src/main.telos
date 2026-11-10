@@ -25,7 +25,7 @@ let family = KnowledgeBase.of(
 
 // ?- grandparent(alice, Who).
 let who = Variable<Symbol>.named(#Who)
-let answers = LogicEngine.new(family).solve(Query.of(grandparent(#alice, who))).unwrap
+let answers = LogicEngine(family).solve(Query.of(grandparent(#alice, who))).unwrap
 let mut index = 0
 
 while index < answers.size {

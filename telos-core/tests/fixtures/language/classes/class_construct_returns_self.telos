@@ -9,4 +9,4 @@ class Box {
   init Self(v) { _v = v }
   v -> String = _v
 }
-System.print(Box.new(v: "packed").v)
+System.print(Box(v: "packed").v)

@@ -12,13 +12,13 @@ class Documents {
   Self.parse(_ input: String) -> TomlDocument {
     match Toml.parse(input) {
       RunResult::Ok(parsed) => { parsed }
-      RunResult::Err(error) => { throw Error.new("Unexpected document failure: " + error.describe) }
+      RunResult::Err(error) => { throw Error("Unexpected document failure: " + error.describe) }
     }
   }
 
   Self.rejects(_ input: String, _ message: String) -> Unit {
     match Toml.parse(input) {
-      RunResult::Ok(parsed) => { throw Error.new("Expected failure: " + message) }
+      RunResult::Ok(parsed) => { throw Error("Expected failure: " + message) }
       RunResult::Err(error) => {}
     }
   }
@@ -38,7 +38,7 @@ class Documents {
   }
 }
 
-let suite = Suite.new("toml-documents")
+let suite = Suite("toml-documents")
 suite.case("sample-document") || {
   let sample = "# config\ntitle = \"demo\"\n\n[server]\nport = 8_080 # inline comment\nhosts = [\n  'a',\n  \"b\",\n]\n[[peers.list]]\nmeta = { id = -1, ok = true }\n"
   let parsed = Documents.parse(sample)

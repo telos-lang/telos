@@ -20,7 +20,7 @@ class Shrinker<T, S>
   _pass: IntegerShrinkPass
   _specification: PropertySpec<T, S>
 
-  init Self.new(specification: PropertySpec<T, S>, pass: IntegerShrinkPass) {
+  init Self(specification: PropertySpec<T, S>, pass: IntegerShrinkPass) {
     _specification = specification
     _pass = pass
   }
@@ -35,7 +35,7 @@ class Shrinker<T, S>
     initialDiscards: Int
   ) -> PropertyResult<T>
   {
-    let evaluator = Evaluator<T, S>.new()
+    let evaluator = Evaluator<T, S>()
     let mut currentValue = initialValue
     let mut currentFailure = initialFailure
     let mut currentExample = initialExample
@@ -58,9 +58,9 @@ class Shrinker<T, S>
         if ExampleComplexity.of(example: proposal).lessThan(
           other: currentComplexity
         ) {
-          let drawData = DrawData<ReplayChoiceProvider>.new(
-            provider: ReplayChoiceProvider.new(example: proposal),
-            buffer: ChoiceBuffer.new()
+          let drawData = DrawData<ReplayChoiceProvider>(
+            provider: ReplayChoiceProvider(example: proposal),
+            buffer: ChoiceBuffer()
           )
 
           match evaluator.evaluate(
@@ -106,9 +106,9 @@ class Shrinker<T, S>
     }
 
     // Replaying twice distinguishes a stable minimized failure from a flaky one.
-    let verifyDataA = DrawData<ReplayChoiceProvider>.new(
-      provider: ReplayChoiceProvider.new(example: currentExample),
-      buffer: ChoiceBuffer.new()
+    let verifyDataA = DrawData<ReplayChoiceProvider>(
+      provider: ReplayChoiceProvider(example: currentExample),
+      buffer: ChoiceBuffer()
     )
     let verifyA = evaluator.evaluate(
       specification: _specification,
@@ -117,9 +117,9 @@ class Shrinker<T, S>
       phase: Phase::Verify
     )
 
-    let verifyDataB = DrawData<ReplayChoiceProvider>.new(
-      provider: ReplayChoiceProvider.new(example: currentExample),
-      buffer: ChoiceBuffer.new()
+    let verifyDataB = DrawData<ReplayChoiceProvider>(
+      provider: ReplayChoiceProvider(example: currentExample),
+      buffer: ChoiceBuffer()
     )
     let verifyB = evaluator.evaluate(
       specification: _specification,
@@ -185,7 +185,7 @@ class Shrinker<T, S>
 
   /// Builds one-choice-at-a-time candidate tapes for the configured pass.
   candidates(example: Example) -> List<Example> {
-    let mut output = List.new()
+    let mut output = List()
     let mut index = 0
 
     while index < example.size {

@@ -21,8 +21,8 @@ class LogicEngine {
   _search: SearchSession
 
   /// Creates an engine that observes the supplied database handle.
-  init Self.new(_ knowledgeBase: KnowledgeBase) {
-    _search = SearchSession.new(knowledgeBase)
+  init Self(_ knowledgeBase: KnowledgeBase) {
+    _search = SearchSession(knowledgeBase)
   }
 
   /// Delegates scoped goals to the session owning counters and cut barriers.

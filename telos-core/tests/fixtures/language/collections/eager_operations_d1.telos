@@ -144,7 +144,7 @@ let mut red_none = [None].reduce(using: |a, b| { a })
 System.print(red_none.unwrapOr(None))
 
 // 22.6 Map migration
-let mut m = Map.new()
+let mut m = Map()
 m.at("k1", put: "v1")
 m.at("k2", put: "v2")
 
@@ -169,7 +169,7 @@ System.print(list_123.last.unwrapOr(None))
 System.print(t.first.unwrapOr(None))
 System.print(t.last.unwrapOr(None))
 
-let mut b = Bytes.new(2)
+let mut b = Bytes(2)
 b[0] = 65
 b[1] = 66
 System.print(b.first.unwrapOr(None))

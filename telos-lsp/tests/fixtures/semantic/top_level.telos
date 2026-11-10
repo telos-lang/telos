@@ -2,6 +2,6 @@ class Person {
   greet() -> Unit {}
 }
 
-let person = Person.new()
+let person = Person()
 
 /*@top*/person.greet()

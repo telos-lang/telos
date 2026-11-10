@@ -403,7 +403,7 @@ type Product<A: Type, B: Type>: Type {
   if Conforms<A, ProductLaw<B>> {
     return (<A as ProductLaw<B>>::Output)
   }
-  throw Error.new("MissingProductLaw")
+  throw Error("MissingProductLaw")
 }
 
 export ProductLaw, Product

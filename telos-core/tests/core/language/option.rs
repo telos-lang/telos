@@ -16,7 +16,7 @@ fn send0(vm: &mut VM, receiver: Value, selector: &str) -> Value {
 #[test]
 fn constructors_return_same_immediate_representation() {
     let mut vm = VM::new();
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
 
     let call_selector = vm.get_or_intern("call(_)");
     let via_call = vm.send_dynamic(some_class, call_selector, &[Value::int(42)]).expect("Some.call");
@@ -30,7 +30,7 @@ fn constructors_return_same_immediate_representation() {
 #[test]
 fn immediate_option_reflection_and_dispatch_are_ordinary() {
     let mut vm = VM::new();
-    let classes = vm.universe.classes;
+    let classes = vm.universe.object.classes;
     let some = some_call(&mut vm, &Value::obj(classes.some_class), &[Value::int(7)]).expect("Some.call");
     let some_none = some_call(&mut vm, &Value::obj(classes.some_class), &[Value::none()]).expect("Some(None)");
 
@@ -61,12 +61,12 @@ fn canonical_option_none_is_immediate_and_registered_as_singleton_variant() {
     assert_eq!(descriptor.payload_arity, 0);
     assert_eq!(descriptor.singleton, Some(Value::none()));
     assert_eq!(vm.runtime_variant_of(Value::none()), Some(runtime_none));
-    assert_eq!(vm.heap.class(vm.universe.classes.some_class).field_count, 0);
-    assert_eq!(vm.heap.class(vm.universe.classes.none_class).field_count, 0);
+    assert_eq!(vm.heap.class(vm.universe.object.classes.some_class).field_count, 0);
+    assert_eq!(vm.heap.class(vm.universe.object.classes.none_class).field_count, 0);
 
     // `none_class` is the hidden runtime behavior class for the
     // Option::None exact case. It is not a separate semantic declaration.
-    assert_eq!(Value::none().class(&vm), vm.universe.classes.none_class);
+    assert_eq!(Value::none().class(&vm), vm.universe.object.classes.none_class);
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn option_none_has_variant_identity_without_independent_class_identity() {
     let enum_descriptor = vm.adt_registry.enum_descriptor(enum_id).expect("canonical Option enum descriptor");
 
     assert_eq!(enum_descriptor.representation, RuntimeAdtRepresentation::NativeOption);
-    assert_eq!(enum_descriptor.root_class, vm.universe.classes.option_class);
+    assert_eq!(enum_descriptor.root_class, vm.universe.object.classes.option_class);
     assert_eq!(enum_descriptor.variants.len(), 2);
 
     let runtime_some = vm
@@ -100,7 +100,7 @@ fn option_none_has_variant_identity_without_independent_class_identity() {
     assert_eq!(some_descriptor.enum_id, enum_id);
     assert_eq!(some_descriptor.shape, RuntimeVariantShape::Constructor);
     assert_eq!(some_descriptor.payload_arity, 1);
-    assert_eq!(some_descriptor.behavior_class, vm.universe.classes.some_class);
+    assert_eq!(some_descriptor.behavior_class, vm.universe.object.classes.some_class);
 
     let none_descriptor = vm.adt_registry.variant_descriptor(runtime_none).expect("canonical Option::None descriptor");
     assert_eq!(none_descriptor.semantic_id, none);
@@ -108,20 +108,20 @@ fn option_none_has_variant_identity_without_independent_class_identity() {
     assert_eq!(none_descriptor.enum_id, enum_id);
     assert_eq!(none_descriptor.shape, RuntimeVariantShape::Singleton);
     assert_eq!(none_descriptor.payload_arity, 0);
-    assert_eq!(none_descriptor.behavior_class, vm.universe.classes.none_class);
+    assert_eq!(none_descriptor.behavior_class, vm.universe.object.classes.none_class);
     assert_eq!(none_descriptor.singleton, Some(Value::none()));
     assert_eq!(vm.runtime_variant_of(Value::none()), Some(runtime_none));
 
-    assert_eq!(vm.case_behavior_class(Value::none()), Some(vm.universe.classes.none_class));
-    assert_eq!(Value::none().class(&vm), vm.universe.classes.none_class);
-    assert_ne!(vm.universe.classes.none_class, enum_descriptor.root_class);
+    assert_eq!(vm.case_behavior_class(Value::none()), Some(vm.universe.object.classes.none_class));
+    assert_eq!(Value::none().class(&vm), vm.universe.object.classes.none_class);
+    assert_ne!(vm.universe.object.classes.none_class, enum_descriptor.root_class);
 }
 
 #[test]
 fn wrapping_never_allocates_and_deep_nesting_supported() {
     let mut vm = VM::new();
     let before = vm.heap.live_count();
-    let some_class = Value::obj(vm.universe.classes.some_class);
+    let some_class = Value::obj(vm.universe.object.classes.some_class);
     let mut value = Value::int(1);
 
     for expected_depth in 1..=100 {
@@ -135,7 +135,7 @@ fn wrapping_never_allocates_and_deep_nesting_supported() {
 #[test]
 fn some_new_has_no_constructor_alias() {
     let mut vm = VM::new();
-    let some_receiver = Value::obj(vm.universe.classes.some_class);
+    let some_receiver = Value::obj(vm.universe.object.classes.some_class);
     let new_selector = vm.get_or_intern("new(_)");
     assert!(vm.send_dynamic(some_receiver, new_selector, &[Value::bool(true)]).is_err());
     assert_eq!(some_call(&mut vm, &some_receiver, &[Value::bool(true)]).expect("Some.call").option_depth(), 1);

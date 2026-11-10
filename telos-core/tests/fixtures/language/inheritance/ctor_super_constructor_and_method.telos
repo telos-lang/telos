@@ -1,7 +1,7 @@
 // area: inheritance
 // spec: ADR-0063 §5 (constructor desugar and super-initializer rewrite)
 // status: PASS
-// A constructor's matching `super.new` targets the hidden initializer, while
+// A constructor's matching `super(...)` targets the hidden initializer, while
 // an unrelated `super.mark` remains an ordinary instance-side super-send.
 class Base {
   mut _base
@@ -13,10 +13,10 @@ class Base {
 }
 class Derived is Base {
   init Self(_ value) {
-    super.new(value)
+    super(value)
     super.mark(value)
   }
 }
-let mut d = Derived.new(5)
+let mut d = Derived(5)
 System.print(d.base)
 System.print(d.marked)
