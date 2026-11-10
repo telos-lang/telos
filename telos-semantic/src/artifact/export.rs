@@ -5045,7 +5045,7 @@ pub fn export_semantic_world_scoped(
     for (_, sig) in snapshot
         .callable_signatures
         .iter()
-        .filter(|(id, _)| scope.owns_callable(id) && !super::projection::is_module_behavior_callable(id))
+        .filter(|(id, _)| scope.owns_callable(id))
     {
         callable_signatures.push(export_callable_signature(sig, types)?);
     }
@@ -8381,7 +8381,7 @@ mod package_owned_identity_tests {
     }
 
     #[test]
-    fn module_function_signatures_stay_out_of_package_exports() {
+    fn module_function_signatures_are_included_in_package_exports() {
         let project = ResolvedProjectId::from_raw(722);
         let module = ModuleId::resolved(
             project,
@@ -8446,12 +8446,8 @@ mod package_owned_identity_tests {
             snapshot.callable_signatures.iter().any(|(callable, _)| is_holder(callable)),
             "fixture must publish a module-function signature"
         );
-        let expected_rows = snapshot
-            .callable_signatures
-            .iter()
-            .filter(|(callable, _)| callable.module() == &module && !is_holder(callable))
-            .count();
-        assert!(expected_rows >= 1, "fixture must keep the class method signature exportable");
+        let expected_rows = snapshot.callable_signatures.iter().filter(|(callable, _)| callable.module() == &module).count();
+        assert!(expected_rows >= 2, "fixture must keep module and class method signatures exportable");
 
         let project_universe = ProjectUniverse::new();
         let package_identity = StableProjectRef::Package {
@@ -8485,7 +8481,7 @@ mod package_owned_identity_tests {
 
         assert_eq!(semantic_world.callable_signatures.len(), expected_rows);
         let emitted = format!("{semantic_world:?}");
-        assert!(!emitted.contains("module-behavior"), "module-function holder rows must not enter package exports");
+        assert!(emitted.contains("module-behavior"), "module-function signature rows must enter package exports");
     }
 }
 

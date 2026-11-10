@@ -5,6 +5,7 @@ use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, Execut
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::metadata::MetadataSectionV1;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
 use telos_compiler_artifact::presentation::PresentationSectionV1;
 use telos_compiler_artifact::query::QueryImageV4;
 use telos_compiler_artifact::section::SectionKind;
@@ -52,7 +53,9 @@ impl<'a> ArtifactLoader<'a> {
                     .ok_or_else(|| "ModuleWorld section not present in artifact".to_string())?;
                 let available = usize::try_from(self.limits.max_decoded_section_bytes).map_err(|_| "allocation overflow".to_string())?;
                 let mut budget = AllocationBudget::new(available);
-                ModuleWorldV5::decode_any_with_allocation_budget(bytes, &self.limits, &mut budget).map_err(|e| e.to_string())
+                ModuleWorldV7::decode_any_with_allocation_budget(bytes, &self.limits, &mut budget)
+                    .map(|world| world.module_world)
+                    .map_err(|e| e.to_string())
             })
             .as_ref()
             .map_err(|s| s.as_str())

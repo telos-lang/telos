@@ -16,13 +16,13 @@ use telos_ast::ast::{
 };
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_common::range::SourceRange;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorPattern};
+use telos_common::selector::{Selector, SelectorKind, SelectorPattern};
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::module_world::*;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
-use telos_compiler_artifact::module_world_v6::{FunctionExportV1, ModuleWorldV6};
-use telos_compiler_artifact::module_world_v7::{BindingAccessV1, MODULE_WORLD_SCHEMA_V7, ModuleRouteV1, ModuleWorldV7, RoutePatternV1, RouteTargetV1};
+use telos_compiler_artifact::module_world_v6::ModuleWorldV6;
+use telos_compiler_artifact::module_world_v7::{BindingAccessV1, ModuleRouteV1, ModuleWorldV7, RoutePatternV1, RouteTargetV1};
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
 use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
@@ -820,22 +820,6 @@ pub fn project_package_module_world_v7(
     };
     projected.validate(limits)?;
     Ok(projected)
-}
-
-/// Legacy wrapper for schema 6 projection during consumer migration.
-pub fn project_package_module_world_v6(
-    world: &CanonicalExternalModuleWorld,
-    executable: &ExecutableLinkedProgram,
-    external: &dyn crate::ExternalModuleAuthority,
-    stable_module_ref: &dyn Fn(&ModuleId) -> StableModuleRef,
-    availability: &AvailabilityContract,
-    limits: &ValidationLimits,
-) -> Result<ModuleWorldV6, ArtifactError> {
-    let v7 = project_package_module_world_v7(world, executable, external, stable_module_ref, availability, limits)?;
-    Ok(ModuleWorldV6 {
-        module_world: v7.module_world,
-        function_exports: Vec::new(),
-    })
 }
 
 fn project_module_routes(world: &CanonicalExternalModuleWorld) -> Result<(Vec<ModuleRouteV1>, Vec<RoutePatternV1>), ArtifactError> {

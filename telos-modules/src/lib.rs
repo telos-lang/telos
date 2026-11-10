@@ -41,7 +41,7 @@ pub use compiler_artifact::{
     load_module_world, load_module_world_v4_with_allocation_budget, load_module_world_v6, load_module_world_v6_with_prefix_authority,
     load_module_world_v6_with_project_catalog_and_allocation_budget, load_module_world_with_allocation_budget, load_module_world_with_prefix_authority,
     load_module_world_with_project_catalog_and_allocation_budget, project_executable_module_world, project_executable_module_world_v4, project_module_world,
-    project_package_module_world_v5, project_package_module_world_v6, stage_artifact_project_authorities,
+    project_package_module_world_v5, project_package_module_world_v7, stage_artifact_project_authorities,
 };
 pub use declaration::{DeclarationBlueprint, DeclarationId, DeclarationKind, DeclarationRealizationError, DeclarationShell, DeclarationShellTable, ShellState};
 pub use diagnostic::{ModuleDiagnostic, ModuleDiagnosticCode, ModuleDiagnosticKind};

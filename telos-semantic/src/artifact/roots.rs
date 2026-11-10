@@ -1332,7 +1332,7 @@ pub fn register_semantic_world_roots_scoped(
         }
     }
     for (id, sig) in snapshot.callable_signatures.iter() {
-        if !scope.owns_callable(id) || super::projection::is_module_behavior_callable(id) {
+        if !scope.owns_callable(id) {
             continue;
         }
         if &sig.callable != id {

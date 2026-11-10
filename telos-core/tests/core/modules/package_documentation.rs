@@ -5,7 +5,7 @@ use telos_compiler_artifact::container::{TeloscContainerBuilder, TeloscContainer
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_compiler_artifact::header::TeloscCapabilities;
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
 use telos_compiler_artifact::presentation::{DocumentationRetentionV1, PortableApiEntityRefV1, PortableDocDirectiveV1, PortableDocumentationOwnerV1};
 use telos_compiler_artifact::section::SectionKind;
 use telos_core::modules::canonical_artifact::{
@@ -159,7 +159,8 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     // Admission is checked against the artifact's module world, including
     // external projects, even when the package source is no longer present.
     let view = TeloscContainerView::parse(&all, &limits).unwrap();
-    let mut world = ModuleWorldV5::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
+    let mut module_world = ModuleWorldV7::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
+    let world = &mut module_world.module_world;
     let dependency = StableProjectRef::Package {
         package: "documentation-dependency".into(),
         version: "1.0.0".into(),
@@ -207,7 +208,7 @@ fn retained_documentation_loads_source_free_and_never_affects_other_sections() {
     world.external_projects.push(dependency);
     world.external_projects.sort_unstable();
     world.refresh_portable_topology_fingerprint().unwrap();
-    let admitted = rebuild(&world.encode().unwrap());
+    let admitted = rebuild(&module_world.encode().unwrap());
     load_artifact_presentation(&admitted, ArtifactPresentationPolicy::Documentation, &limits).expect("admitted dependency target");
 
     let summary_of = |section: &telos_compiler_artifact::presentation::PresentationSectionV1, pick: &dyn Fn(&PortableDocumentationOwnerV1) -> bool| {

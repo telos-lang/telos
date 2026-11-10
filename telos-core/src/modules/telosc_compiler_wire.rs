@@ -11,7 +11,7 @@ use telos_compiler_artifact::header::TeloscHeaderV2;
 use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::metadata::MetadataSectionV1;
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
-use telos_compiler_artifact::module_world_v6::ModuleWorldV6;
+use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
 use telos_compiler_artifact::query::QueryImageV4;
 use telos_compiler_artifact::semantic::world::SemanticWorldV4;
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
@@ -152,7 +152,7 @@ impl ComposedArtifactSemanticBase {
 /// before the result can serve as immutable compiler/query authority.
 pub(crate) struct StagedTeloscCompilerWire {
     header: TeloscHeaderV2,
-    pub module_world: ModuleWorldV6,
+    pub module_world: ModuleWorldV7,
     pub semantic_world: SemanticWorldV4,
     pub query_image: QueryImageV4,
 }
@@ -460,7 +460,7 @@ impl StagedTeloscCompilerWire {
             .header()
             .clone_with_allocation_budget(&mut decode_budget)
             .map_err(ArtifactError::Allocation)?;
-        let module_world = ModuleWorldV6::decode_any_with_allocation_budget(sections.module_world, limits, &mut decode_budget)?;
+        let module_world = ModuleWorldV7::decode_any_with_allocation_budget(sections.module_world, limits, &mut decode_budget)?;
         let semantic_world = SemanticWorldV4::decode_with_allocation_budget(sections.semantic_world, limits, &mut decode_budget)?;
         module_world
             .module_world
@@ -753,7 +753,7 @@ impl StagedTeloscCompilerWire {
         )?;
         let modules = match prefix {
             Some(prefix) => {
-                telos_modules::compiler_artifact::load_module_world_v6_with_prefix_authority(
+                telos_modules::compiler_artifact::load_module_world_v7_with_prefix_authority(
                     &self.module_world,
                     limits,
                     &mut module_budget,
@@ -761,7 +761,7 @@ impl StagedTeloscCompilerWire {
                     prefix,
                 )?
             }
-            None => telos_modules::compiler_artifact::load_module_world_v6_with_project_catalog_and_allocation_budget(
+            None => telos_modules::compiler_artifact::load_module_world_v7_with_project_catalog_and_allocation_budget(
                 &self.module_world,
                 limits,
                 &mut module_budget,

@@ -6,7 +6,7 @@ checkpoint: LANG014.C1
 kind: checkpoint-record
 status: IN_PROGRESS
 completion: PARTIAL
-verification: UNVERIFIED
+verification: FOCUSED_TESTED
 ---
 
 # LANG014.C1 — Module function language closure
@@ -24,7 +24,7 @@ public route authority; the compiler and VM consume those published products.
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
 | [Module functions implementation plan v3](module-functions-implementation-plan-v3-patch-grade.md) (`LANG014.C1.P1`) | End-to-end module function closure | SUPERSEDED | PARTIAL | UNVERIFIED | Superseded as the active execution plan by P2 after route-aware interfaces landed and the implementation boundary moved downstream. |
-| [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | BASELINE_BLOCKED | P0 recorded the hidden receiver and exact-selector rules in TDR-0107. P1 migrated consumers to selector routes. The P2 source classifier now supplies both semantic and interface route collection, with exact collisions rejected. Its focused interface and semantic tests pass; later execution and Universe certification remain open. |
+| [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | FOCUSED_TESTED | P0-P10 and most P11-P13 surfaces are implemented. Final review found that schema 7 does not persist canonical linked targets for imported/re-exported exact routes, and P13 lacks workspace-level invalidation proof. These are active completion blockers, not baseline failures. |
 
 ## Established invariants
 
@@ -45,6 +45,20 @@ public route authority; the compiler and VM consume those published products.
 - Missing body products remain incomplete. Bodyless module functions stay
   incomplete until their required native or intrinsic runtime products are
   represented.
+- Compiled module functions execute with a hidden canonical `ModuleObject`
+  receiver. `ModuleObject::behavior_class` owns authored and projection methods,
+  and the module object traces that holder.
+- Static exact calls use `ResolvedInvocationSpec` and
+  `Bytecode::InvokeResolvedAssociated`; dynamic sends use ordinary holder
+  dispatch. Static constants remain lazy until their first actual read.
+- Package artifacts write and decode `ModuleWorldV7`; older schemas remain
+  readable through the V7 lifting path. Local and canonical binding/function
+  routes materialize, but imported-local, re-export, and module routes still
+  need an accepted canonical linked-target persistence/materialization design.
+  The canonical Universe wire remains on its separate schema path.
+- `PublicExport` query keys contain canonical exact selector encodings. A
+  body-only edit preserves the route product, while selector and export edits
+  change it.
 - Preserve unrelated worktree changes unless the user explicitly authorizes
   committing and pushing them; such edits should remain separate from the
   LANG014 implementation commit.
@@ -62,6 +76,17 @@ public route authority; the compiler and VM consume those published products.
   `telos-semantic/src/session.rs`, `telos-semantic/src/checker/body.rs`.
 - Detached compiler lane: `telos-core/src/modules/semantic_lowering.rs`,
   `telos-core/src/compiler/lib/impl_decl.rs`, `telos-core/src/vm/mod.rs`.
+- Runtime holder and projections: `telos-core/src/heap/module.rs`,
+  `telos-core/src/method/object.rs`, `telos-core/src/vm/api.rs`, and
+  `telos-core/src/modules/materialize.rs`.
+- Package schema 7 writer and reader: `telos-core/src/modules/package_artifact.rs`,
+  `telos-core/src/modules/telosc_compiler_wire.rs`,
+  `telos-core/src/modules/package_documentation.rs`, and
+  `telos-modules/src/compiler_artifact.rs`.
+- Semantic artifact publication: `telos-semantic/src/artifact/roots.rs` and
+  `telos-semantic/src/artifact/export.rs`.
+- LSP selective import completion: `telos-lsp/src/import_completion.rs`, through
+  `SemanticQueryFacade::public_routes`.
 - Active implementation contract: [P2 plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md).
 
 ## Verification ledger
@@ -110,12 +135,41 @@ public route authority; the compiler and VM consume those published products.
   passes (1 test), verifying `LoweringSiteKind::ResolvedInvoke`,
   `ResolvedInvocationSpec`, `Chunk::resolved_call_environments`, and compiler
   emission of `Bytecode::InvokeResolvedAssociated`.
-- P5 & P6 hidden module receiver ABI, `module` expression lowering, and exact
+- P5-P9 and P13 hidden module receiver ABI, `module` expression lowering, exact
   module function execution: `RUSTFLAGS='' cargo test -j 2 -p telos-core --lib
-  finalized_runtime_read_tests:: -- --nocapture` passes (4 tests, including
+  finalized_runtime_read_tests:: -- --nocapture` passes (6 tests, including
   `module_functions_execute_with_hidden_receiver_and_module_expression`,
   `generic_and_cross_module_functions_execute_through_resolved_invocation_lane`,
-  and `self_inside_module_function_or_nested_block_is_rejected_by_compiler`).
+  holder/projection dispatch, static-constant laziness and GC survival, and
+  `self_inside_module_function_or_nested_block_is_rejected_by_compiler`).
+- P10 implementation-kind completeness: `RUSTFLAGS='' cargo test -j 2 -p
+  telos-semantic --lib module_function_completeness_is_implementation_kind_aware
+  -- --nocapture` passes (1 test). The fixture covers bodyful and recovered
+  bodyless Telos functions, registered and unregistered native functions,
+  declaration-only intrinsic functions, and fail-closed foreign functions.
+- P11-P13 compile and tooling closure: `RUSTFLAGS='' cargo check -j 2 -p
+  telos-ast -p telos-modules -p telos-semantic -p telos-core -p telos-lsp --lib
+  --tests` passes. The package writer and compiler reader compile against
+  `ModuleWorldV7`; LSP completion consumes selector-aware public routes.
+- P12 LSP focused tests: `RUSTFLAGS='' cargo test -j 2 -p telos-lsp --lib
+  import_completion::tests -- --nocapture` passes (4 tests).
+- P12 CLI inspector compatibility: `telos-cli::inspect::ArtifactLoader` now
+  decodes schemas 2-7 through `ModuleWorldV7` and exposes the inner V5 world to
+  existing inspection consumers. `RUSTFLAGS='' cargo check -j 2 -p telos-cli
+  --lib --tests` passes.
+- P13 exact-route incrementality: `RUSTFLAGS='' cargo test -j 2 -p
+  telos-semantic --lib
+  public_route_product_ignores_body_edits_but_tracks_selector_and_export_edits
+  -- --nocapture` passes (1 test).
+- P14 semantic surface: `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib
+  module_functions::tests -- --nocapture` passes (7 tests).
+- The production dead-code grep for `try_module_export_send`,
+  `module_value_exports`, `resolve_module_export_symbol`, and
+  `project_package_module_world_v6` returns no matches in `telos-modules/src`,
+  `telos-semantic/src`, `telos-core/src`, or `telos-lsp/src`.
+- `git diff --check` passes. `cargo fmt --all -- --check` remains blocked by
+  pre-existing formatting drift outside the LANG014 work unit, including
+  `archon`.
 
 The two core failures do not isolate a detached-method defect. The canonical
 test advances past the earlier missing `Iterate` header and fails at the final
@@ -137,6 +191,19 @@ an executable product.
 
 ## Deferred and baseline issues
 
+- Active blocker `LANG014-P11-LINKED-ROUTES`: schema 7 persists unlinked
+  `ImportedLocal`, `ReExport`, and `Module` recipes, but not their canonical
+  linked targets. `load_module_world_v7` skips those recipes and then rejects
+  the incomplete linked route map. Resolving this changes the package artifact
+  contract or the source-free materialization authority and requires
+  architectural consultation before further editing.
+- Active blocker `LANG014-P13-INVALIDATION`: the focused `PublicExport` query
+  regression proves product fingerprints only. `contribution_delta` does not
+  consume `module_function_signature_fingerprints` or
+  `module_function_body_fingerprints`, and no workspace-level consumer test
+  proves selector/export/alias invalidation. This nonlocal incremental semantic
+  issue requires consultation before a corrective patch.
+
 - Canonical Universe publication remains blocked by the bodyless intrinsic
   `unsupported` declaration. The normative module-functions specification
   admits intrinsic functions only when an owning specification defines their
@@ -150,9 +217,17 @@ an executable product.
   error for the `trait` parameter in `packages/universe/src/type/descriptor.telos`.
   That parameter is unchanged from the branch base, so the tests fail before
   module-function analysis.
-- The starting HEAD was `c7fd44641`; the worktree already contained source and
-  documentation edits. They are preserved; no files were staged, reset, or
-  committed during this work.
+- `packages/universe/src/message.telos` currently declares both `native class
+  Message` and `intrinsic data Message`; canonical source indexing rejects that
+  duplicate/noncanonical runtime-data surface before package source-denied
+  certification can run.
+- `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib artifact::export:: --
+  --nocapture` runs 25 tests: 16 pass and 9 fail on existing parser, canonical
+  generic-kind, and constraint-order fixtures. The updated module-function
+  package-export test reaches the same canonical generic-kind failure as the
+  neighboring package-owned identity tests, before its export assertions.
+- The completion anchor is `bfe7c2e3e1`. Existing concurrent work was preserved;
+  no reset, clean, stash, broad format, or unrelated repair was performed.
 
 ## Consultation and amendment ledger
 
@@ -162,20 +237,13 @@ semantics is recorded above.
 
 ## Active plan and next action
 
-- Active: `LANG014.C1.P2`.
-- Latest completed work: P2 unified source contribution classification across
-  semantic behavior collection and interface route extraction. P3 completed
-  semantic exact-route consumption across unqualified/qualified Methods,
-  Getters, Setters, Subscripts, selective capabilities, and module aliases, fixed
-  established module-receiver call premises (`module_call_premise`), and retired
-  `CheckingContext::module_value_exports` and `resolve_module_export_symbol`.
-  P4 published `resolved_invocations` and `Chunk::resolved_call_environments`
-  and wired compiler emission of `Bytecode::InvokeResolvedAssociated`. P5 & P6
-  implemented `ActivationReceiverMode::HiddenModule`, `Expr::CurrentModule`
-  (`module`) lowering, and runtime execution of same-module, cross-module, and
-  generic module functions through `VM::bind_behavioral_associated_target` and
-  `Bytecode::InvokeResolvedAssociated`.
-- Next: implement P7 (synthetic per-module runtime holder `ModuleObject::behavior_class`
-  and `VM::create_runtime_class_pair`), then proceed through P8–P14 in plan
-  order. Keep Universe bootstrap certification deferred because `unsupported()`
-  has no executable product.
+- Active: `LANG014.C1.P2`, at P11/P13 architectural consultation gates.
+- Decide how schema 7 represents canonical linked targets for imported-local,
+  re-exported, and module routes without creating a second source of route
+  truth. Amend the plan and wire schema if required, then add source-denied
+  alias/re-export tests.
+- Decide the workspace invalidation roots for exact module-function route edits,
+  then add provider/consumer session tests for body-only, selector, export,
+  alias, and previously-absent route changes.
+- Do not add executable semantics for `unsupported()` or migrate the canonical
+  Universe wire while resolving these gates.

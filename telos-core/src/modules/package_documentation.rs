@@ -9,7 +9,7 @@ use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::error::{ArtifactError, ValidationError};
 use telos_compiler_artifact::header::TeloscCapabilities as HeaderCapabilities;
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
 use telos_compiler_artifact::presentation::PresentationSectionV1;
 use telos_compiler_artifact::section::SectionKind;
 use telos_modules::{ProjectUniverse, ResolvedProjectId};
@@ -54,7 +54,7 @@ pub fn load_artifact_presentation(
     let mut budget = AllocationBudget::new(usize::try_from(limits.max_total_allocation_bytes).unwrap_or(usize::MAX));
     let section = PresentationSectionV1::decode_with_allocation_budget(payload, limits, &mut budget)?;
     let module_payload = container.require_section(SectionKind::ModuleWorld).map_err(ArtifactError::from)?;
-    let world = ModuleWorldV5::decode_any_with_allocation_budget(module_payload, limits, &mut budget)?;
+    let world = ModuleWorldV7::decode_any_with_allocation_budget(module_payload, limits, &mut budget)?.module_world;
     section.validate_project_admission(|project| {
         world.modules.iter().any(|module| &module.identity.project == project) || world.external_projects.contains(project)
     })?;

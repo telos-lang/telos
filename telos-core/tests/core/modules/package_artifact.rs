@@ -1,6 +1,6 @@
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
-use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::module_world_v7::{MODULE_WORLD_SCHEMA_V7, ModuleWorldV7};
 use telos_compiler_artifact::section::SectionKind;
 use telos_core::modules::{BuiltPackageTelosc, PackageCompilerImage, build_package_telosc};
 use telos_type_meta::identity::StableProjectRef;
@@ -39,8 +39,16 @@ pub(super) fn build_and_verify_slotmap_package(
     ));
     assert!(container.header().package_identity.matches_project(&built.identity));
 
+    let module_entry = container
+        .directory()
+        .iter()
+        .find(|entry| entry.kind == SectionKind::ModuleWorld)
+        .expect("module-world directory entry");
+    assert_eq!(module_entry.schema_version, MODULE_WORLD_SCHEMA_V7);
     let module_bytes = container.get_section(SectionKind::ModuleWorld).expect("module-world section");
-    let module_world = ModuleWorldV5::decode(module_bytes, limits).expect("decode package module world");
+    let module_world = ModuleWorldV7::decode(module_bytes, limits)
+        .expect("decode package module world")
+        .module_world;
     assert_eq!(module_world.modules.len(), 4);
     assert_eq!(
         module_world.modules.iter().map(|row| row.identity.project.clone()).collect::<BTreeSet<_>>(),

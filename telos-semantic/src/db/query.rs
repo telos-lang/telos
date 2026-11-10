@@ -4920,7 +4920,9 @@ mod exact_module_fact_tests {
     use crate::db::key::QueryKey;
     use crate::db::product::{LinkedNameFact, PublicExportFact};
     use telos_modules::error::ModuleResolutionError;
-    use telos_modules::interface::{LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget};
+    use telos_modules::interface::{
+        InterfaceBuilder, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, UnlinkedModuleRouteTarget,
+    };
     use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout, SymbolId};
     use telos_modules::metadata::ModuleMetadata;
     use telos_modules::project::ProjectUniverse;
@@ -4982,6 +4984,32 @@ mod exact_module_fact_tests {
             },
             range: SourceRange::default(),
         }
+    }
+
+    fn linked_function_program(module: ModuleId, source: &str) -> LinkedProgram {
+        let parsed = telos_ast::parse(source, 0);
+        assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+        let interface =
+            InterfaceBuilder::build(module.clone(), ModuleKind::Module, &parsed.program).expect("function interface builds");
+        let routes = interface
+            .routes
+            .iter()
+            .map(|(_, route)| {
+                let target = match &route.target {
+                    UnlinkedModuleRouteTarget::LocalFunction { selector } => LinkedModuleRouteTarget::Function {
+                        module: module.clone(),
+                        selector: selector.clone(),
+                    },
+                    target => panic!("expected a local function route, got {target:?}"),
+                };
+                LinkedModuleRoute {
+                    public_selector: route.public_selector.clone(),
+                    target,
+                    range: route.range,
+                }
+            })
+            .collect::<Vec<_>>();
+        linked_program(module, routes)
     }
 
     fn resolved_import(site: telos_modules::identity::ImportSiteId, target: ModuleId) -> Arc<telos_modules::resolver::ImportResolutionProduct> {
@@ -5070,6 +5098,60 @@ mod exact_module_fact_tests {
         assert!(matches!(method_product.fact, PublicExportFact::Present(_)));
         assert_eq!(method_product.selector, method);
         assert!(matches!(getter_product.fact, PublicExportFact::Absent));
+    }
+
+    #[test]
+    fn public_route_product_ignores_body_edits_but_tracks_selector_and_export_edits() {
+        let provider = module("provider");
+        let selector = telos_common::selector::Selector::method("f", []).unwrap();
+        let renamed_selector = telos_common::selector::Selector::method("g", []).unwrap();
+        let first = linked_function_program(provider.clone(), "export fn f() -> Int { 1 }\n");
+        let body_edit = linked_function_program(provider.clone(), "export fn f() -> Int { 2 }\n");
+        let selector_edit = linked_function_program(provider.clone(), "export fn g() -> Int { 2 }\n");
+        let export_edit = linked_function_program(provider.clone(), "fn f() -> Int { 2 }\n");
+        let mut db = SemanticDb::new();
+
+        let first_product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &first) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("first route query was not ready: {outcome:?}"),
+        };
+        let key = QueryKey::PublicExport(provider.clone(), selector.encode());
+        let first_fingerprint = db.ready_product_fingerprint(&key).expect("first route fingerprint");
+
+        db.begin_revision();
+        let body_product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &body_edit) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("body-edit route query was not ready: {outcome:?}"),
+        };
+        assert_eq!(first_product.as_ref(), body_product.as_ref());
+        assert_eq!(
+            first_fingerprint,
+            db.ready_product_fingerprint(&key).expect("body-edit route fingerprint")
+        );
+
+        db.begin_revision();
+        let removed_by_selector = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &selector_edit) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("selector-edit old route query was not ready: {outcome:?}"),
+        };
+        let renamed = match query_public_module_route(&mut db, provider.clone(), renamed_selector, &selector_edit) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("selector-edit new route query was not ready: {outcome:?}"),
+        };
+        assert!(matches!(removed_by_selector.fact, PublicExportFact::Absent));
+        assert!(matches!(renamed.fact, PublicExportFact::Present(_)));
+        assert_ne!(
+            first_fingerprint,
+            db.ready_product_fingerprint(&key).expect("selector-edit route fingerprint")
+        );
+
+        db.begin_revision();
+        let removed_by_export = match query_public_module_route(&mut db, provider, selector, &export_edit) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("export-edit route query was not ready: {outcome:?}"),
+        };
+        assert!(matches!(removed_by_export.fact, PublicExportFact::Absent));
+        assert_ne!(first_product.as_ref(), removed_by_export.as_ref());
     }
 
     #[test]

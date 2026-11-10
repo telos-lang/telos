@@ -16180,12 +16180,17 @@ mod tests {
         assert!(!module_function_products_pending(&module, &telos_bodyful, &empty_sigs, |_| true));
         assert!(module_function_products_pending(&module, &telos_bodyful, &empty_sigs, |_| false));
 
-        // 2. Bodyless Telos fn (even when recovered from syntax error) is always pending
-        let telos_bodyless = telos_ast::parse("fn f() -> Int\n", 0).program.statements;
+        // 2. A recovered bodyless Telos fn is always pending.
+        let mut telos_bodyless = telos_bodyful.clone();
+        if let Statement::Function(function) = &mut telos_bodyless[0]
+            && let telos_ast::ast::BehaviorMember::Method(method) = &mut function.behavior
+        {
+            method.body = telos_ast::ast::MemberBody::Declaration;
+        }
         assert!(module_function_products_pending(&module, &telos_bodyless, &empty_sigs, |_| true));
 
         // 3. Bodyless native fn is pending when unregistered, complete when native_id is registered
-        let native_bodyless = parse_stmts("native fn f() -> Int\n");
+        let native_bodyless = parse_stmts("native f() -> Int\n");
         let f_callable = CallableId::new(owner.clone(), Selector::method("f", []).unwrap(), DispatchSide::Instance);
         assert!(module_function_products_pending(&module, &native_bodyless, &empty_sigs, |_| false));
         let mut registered_sigs = crate::signature::CallableSignatureTable::new();
@@ -16202,7 +16207,12 @@ mod tests {
         assert!(module_function_products_pending(&module, &unsupported_stmts, &empty_sigs, |_| true));
 
         // 5. Foreign module fn remains pending
-        let foreign_stmts = parse_stmts("foreign fn f() -> Int\n");
+        let mut foreign_stmts = native_bodyless.clone();
+        if let Statement::Function(function) = &mut foreign_stmts[0]
+            && let telos_ast::ast::BehaviorMember::Method(method) = &mut function.behavior
+        {
+            method.implementation = telos_common::modifier::ImplementationKind::Foreign;
+        }
         assert!(module_function_products_pending(&module, &foreign_stmts, &empty_sigs, |_| true));
     }
 }

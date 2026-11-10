@@ -19,6 +19,7 @@ use telos_compiler_artifact::executable::semantic::{
 };
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::module_world_v5::{ModuleRefV1, ModuleWorldV5, TargetV2};
+use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
 use telos_compiler_artifact::section::SectionKind;
 use telos_core::modules::canonical_artifact::{
     LoadedUniverseArtifact, build_full_universe_telosc, load_universe_telosc, load_universe_telosc_from_bytes, write_full_universe_telosc,
@@ -214,12 +215,13 @@ pub(super) fn module_named(authority: &ArtifactAuthority, last: &str) -> StableM
 pub(super) fn authority_of(bytes: &[u8], limits: &ValidationLimits) -> ArtifactAuthority {
     let container = TeloscContainerView::parse(bytes, limits).expect("parse package artifact");
     let mut budget = AllocationBudget::new(128 * 1024 * 1024);
-    let world = ModuleWorldV5::decode_any_with_allocation_budget(
+    let world = ModuleWorldV7::decode_any_with_allocation_budget(
         container.require_section(SectionKind::ModuleWorld).expect("package module-world section"),
         limits,
         &mut budget,
     )
-    .expect("decode package module world");
+    .expect("decode package module world")
+    .module_world;
     let executable = ExecutableImageV1::decode(
         container.require_section(SectionKind::Executable).expect("package executable section"),
         limits,

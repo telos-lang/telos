@@ -8,7 +8,8 @@ use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, Execut
 use telos_compiler_artifact::executable::module::PortableLinkedReadV1;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::module_world::{SemanticEdgeKindV1, SemanticNodeV1, SpanV1};
-use telos_compiler_artifact::module_world_v5::{ExternalModuleIndex, ModuleRefV1, ModuleWorldV5, SemanticEdgeV2, SemanticNodeV2, SemanticRowV2};
+use telos_compiler_artifact::module_world_v5::{ExternalModuleIndex, ModuleRefV1, SemanticEdgeV2, SemanticNodeV2, SemanticRowV2};
+use telos_compiler_artifact::module_world_v7::ModuleWorldV7;
 use telos_compiler_artifact::section::SectionKind;
 use telos_core::modules::canonical_artifact::{build_full_universe_telosc, load_universe_telosc, write_full_universe_telosc};
 use telos_core::modules::canonical_universe::canonical_universe_program;
@@ -369,7 +370,8 @@ fn fresh_process_package_acceptance_runner() {
             *corrupted.last_mut().unwrap() ^= 1;
             reject(&corrupted, &[], "digest");
             let view = TeloscContainerView::parse(&bytes, &limits).unwrap();
-            let mut world = ModuleWorldV5::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
+            let mut module_world = ModuleWorldV7::decode(view.require_section(SectionKind::ModuleWorld).unwrap(), &limits).unwrap();
+            let world = &mut module_world.module_world;
             // Add a referenced unknown upstream module without invalidating
             // existing semantic runtime-requirement dependencies.
             let mut external = world.external_modules.last().expect("SlotMap uses Universe modules").clone();
@@ -395,7 +397,7 @@ fn fresh_process_package_acceptance_runner() {
             }
             world.refresh_portable_topology_fingerprint().unwrap();
             reject(
-                &replace_section(&bytes, SectionKind::ModuleWorld, world.encode().unwrap()),
+                &replace_section(&bytes, SectionKind::ModuleWorld, module_world.encode().unwrap()),
                 &[],
                 "absent from admitted prefix",
             );
