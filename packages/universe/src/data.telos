@@ -1,8 +1,9 @@
-//! Root of product and sum data types (B2-TOWER-04).
+//! Root of product and sum data types
 
 from universe.value import Value
 
-native primitive class Data is Value {}
-native primitive class SumData is Data {}
+/// Product data type
+export native primitive class Data is Value {}
 
-export Data, SumData
+/// Sum data type
+export native primitive class SumData is Data {}
