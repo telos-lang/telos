@@ -1,3 +1,5 @@
+from .iter import Iter
+
 class IndexedIter<I> {
   mut _upstream: I
   mut _ordinal: Int

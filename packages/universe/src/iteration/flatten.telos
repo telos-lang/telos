@@ -1,3 +1,6 @@
+from .iter import Iter
+from .iterate import Iterate
+
 class FlattenIter<I> {
   mut _upstream: I
   mut _currentInner

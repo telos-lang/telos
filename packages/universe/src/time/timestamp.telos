@@ -41,7 +41,7 @@ class SystemWallClock is WallClock {
 }
 
 /// Default system wall-clock instance.
-let mut wallClock = SystemWallClock.instance
+let wallClock = SystemWallClock.instance
 
 /// Absolute Unix/POSIX time represented as signed nanoseconds from the epoch (1970-01-01T00:00:00Z).
 data Timestamp private(_ unixNanoseconds: Int)

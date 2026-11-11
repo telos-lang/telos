@@ -31,7 +31,7 @@ impl Backoff {
     = Backoff::None
 
   /// A constant delay between retries
-  const Self.fixed(_ delay: Duration) -> Backoff {
+  Self.fixed(_ delay: Duration) -> Backoff {
     if delay < Duration.milliseconds(0) {
       throw ArgumentError(
         "Backoff.fixed: delay must be non-negative"
@@ -42,7 +42,7 @@ impl Backoff {
   }
 
   /// Exponential delay capped at `maximum`
-  const Self.exponential(
+  Self.exponential(
     _ initial: Duration,
     _ maximum: Duration,
   ) -> Backoff {
@@ -62,7 +62,7 @@ impl Backoff {
   }
 
   /// Delay before zero-based retry `retry`.
-  const delayFor(_ retry: Int) -> Duration {
+  delayFor(_ retry: Int) -> Duration {
     if retry < 0 {
       throw ArgumentError(
         "Backoff.delayFor: retry index must be non-negative"
@@ -73,11 +73,18 @@ impl Backoff {
       Backoff::None =>
         Duration.milliseconds(0)
 
-      Backoff::Fixed(delay) =>
-        delay
+      Backoff::Fixed(fixedDelay) =>
+        fixedDelay
 
-      Backoff::Exponential(initial, maximum) =>
-        exponentialDelay(initial, maximum, retry)
+      Backoff::Exponential(initial, maximum) => {
+        let mut current = initial
+        let mut step = 0
+        while step < retry and current < maximum {
+          current = current * 2
+          step = step + 1
+        }
+        if current < maximum { current } else { maximum }
+      }
     }
   }
 
@@ -85,7 +92,7 @@ impl Backoff {
   ///
   /// @param attempt Zero-indexed attempt number.
   waitBefore(_ attempt: Int) -> Unit {
-    const delay = delayFor(attempt)
+    let delay = delayFor(attempt)
     if delay == 0 {
       return ()
     }

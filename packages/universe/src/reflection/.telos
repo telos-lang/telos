@@ -21,7 +21,6 @@ expose .module_identity
 expose .package_identity
 expose .project_identity
 expose .uri
-expose .implementation
 expose .typing
 expose .structural
 

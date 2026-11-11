@@ -529,7 +529,14 @@ class RangeMap<K, V> is Value {
 
   /// Snapshot array of normalized entries in sorted order.
   entries -> Array<(interval: Interval<K>, value: V)> {
-    let result: Array<(interval: Interval<K>, value: V)> = [*self]
+    let items = List<(interval: Interval<K>, value: V)>()
+    let cursor = self.iter
+    let mut step = cursor.next
+    while step.isSome {
+      items.append(step.unwrap)
+      step = cursor.next
+    }
+    let result: Array<(interval: Interval<K>, value: V)> = [*items]
     result
   }
 

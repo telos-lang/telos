@@ -1,3 +1,4 @@
+from .iter import Iter
 from universe.diagnostic.iteration import ZipLengthMismatchError
 
 class StrictZipIter<I, J> {

@@ -50,7 +50,7 @@ from universe.time.calendar.partial import (
 )
 
 /// Default system monotonic clock instance.
-let mut clock = SystemClock.instance
+let clock = SystemClock.instance
 
 export (
   Clock,

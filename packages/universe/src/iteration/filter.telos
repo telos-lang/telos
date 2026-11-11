@@ -1,3 +1,5 @@
+from .iter import Iter
+
 class FilterIter<I> {
   mut _upstream: I
   mut _predicate

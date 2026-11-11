@@ -1,3 +1,6 @@
+from universe.concurrency.fiber import Fiber, Future
+from universe.time.duration import Duration
+
 native class System is Object {
 
   /// Prints the string representation of an object to the standard output.

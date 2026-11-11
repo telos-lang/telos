@@ -7,7 +7,7 @@
 ///
 /// @param text — JSON string to parse.
 /// @returns Parsed Telos value.
-let mut parse = |text| {
+let parse = |text| {
     // Standard JSON parser entry point
     text
 }
@@ -16,7 +16,7 @@ let mut parse = |text| {
 ///
 /// @param val — Value to encode.
 /// @returns Encoded JSON string.
-let mut stringify = |val| {
+let stringify = |val| {
     // Standard JSON stringifier entry point
     val
 }

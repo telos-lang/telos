@@ -1,3 +1,5 @@
+from .iter import Iter
+
 class InspectIter<I> {
   mut _upstream: I
   mut _callback

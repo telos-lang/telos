@@ -198,8 +198,10 @@ native class Bytes is Object {
   /// Copies the bytes into a list of integers.
   toList -> List<Int> {
     let out: List<Int> = []
-    for b in self {
-      out.append(b)
+    let mut i = 0
+    while i < self.size {
+      out.append(self.at(i))
+      i = i + 1
     }
     return out
   }
