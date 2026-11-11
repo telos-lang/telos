@@ -61,6 +61,8 @@ mod iteration;
 mod range_last_option;
 #[path = "maps.rs"]
 mod maps;
+#[path = "native_decline.rs"]
+mod native_decline;
 #[path = "numeric_values.rs"]
 mod numeric_values;
 #[path = "option.rs"]

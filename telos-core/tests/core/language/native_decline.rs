@@ -1,0 +1,280 @@
+//! LANG014 P3 WP5: native operator refusal travels on the private control
+//! channel, never as an observable sentinel value.
+
+use super::vm_support;
+use telos_core::interpret::Interpreter;
+use telos_core::value::Value;
+
+fn eval_source(src: &str, var_name: &str) -> Result<(telos_core::vm::VM, Value), String> {
+    let (vm, module) = vm_support::run_inline(src).map_err(|e| e.to_string())?;
+    let sym = vm.interner.find(var_name).ok_or_else(|| format!("variable `{var_name}` not interned"))?;
+    let value = vm.heap.module(module).get(sym).ok_or_else(|| format!("variable `{var_name}` not found"))?;
+    Ok((vm, value))
+}
+
+fn eval_project_source(src: &str, var_name: &str) -> Result<(telos_core::vm::VM, Value), String> {
+    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let root = scratch.path();
+    std::fs::create_dir_all(root.join("src")).map_err(|e| e.to_string())?;
+    std::fs::write(root.join("Archon.toml"),
+        "[package]\nname = \"decline_probe\"\nnamespace = \"decline_probe\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"decline_probe\"\nentry = \"decline_probe.main\"\n"
+    ).map_err(|e| e.to_string())?;
+    std::fs::write(root.join("src/.telos"), "expose .main\n").map_err(|e| e.to_string())?;
+    std::fs::write(root.join("src/main.telos"), src).map_err(|e| e.to_string())?;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).map_err(|e| e.to_string())?;
+    let mut vm = telos_core::vm::VM::new();
+    vm.run_compiled(&program).map_err(|e| e.to_string())?;
+    let entry = program.initialization_order.last().ok_or("entry module absent")?;
+    let module = vm.module_registry.get(entry).ok_or("entry module not registered")?.object;
+    let symbol = vm.interner.find(var_name).ok_or_else(|| format!("variable `{var_name}` not interned"))?;
+    let value = vm.heap.module(module).get(symbol).ok_or_else(|| format!("variable `{var_name}` not found"))?;
+    Ok((vm, value))
+}
+
+/// A native direct candidate (`Int.+(_)`) refuses a foreign operand and the
+/// reflected source candidate answers.
+#[test]
+fn native_direct_candidate_declines_to_reflected_source_candidate() {
+    let (_interp, value) = eval_source(
+        r#"
+class Meters {
+  mut _amount: Int
+  init Self(_ amount: Int) { _amount = amount }
+
+  +(from other: Dynamic) -> Int {
+    return other * 100 + _amount
+  }
+}
+let result = 2 + Meters(7)
+"#,
+        "result",
+    )
+    .expect("reflected source candidate must answer after native decline");
+    assert_eq!(value.as_int(), Some(207));
+}
+
+/// A native refusal outside a bilateral probe is an ordinary
+/// `Unsupported::Member` raise, not a returned value.
+#[test]
+fn native_explicit_send_refusal_raises_unsupported_member() {
+    let error = eval_source(
+        r#"
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let text = Opaque.pass("text")
+let result = 1.+(text)
+"#,
+        "result",
+    )
+    .err()
+    .expect("explicit native refusal must raise");
+    assert!(error.contains("does not support"), "unexpected error: {error}");
+}
+
+/// Bitwise native refusal through bilateral lowering with no reflected
+/// candidate exhausts the operator instead of leaking a private value.
+#[test]
+fn native_refusal_without_reflected_candidate_exhausts_operator() {
+    let error = eval_source(
+        r#"
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let text = Opaque.pass("text")
+let result = 5 & text
+"#,
+        "result",
+    )
+    .err()
+    .expect("bilateral exhaustion must raise");
+    assert!(error.contains("&"), "unexpected error: {error}");
+}
+
+/// No `Unsupported.instance` sentinel exists to observe or root.
+#[test]
+fn no_unsupported_sentinel_is_exported_or_rooted() {
+    let interp = Interpreter::new();
+    assert!(interp.vm.universe_global(&["diagnostic", "unsupported"], "unsupported").is_none());
+}
+
+fn assert_unsupported_member(vm: &telos_core::vm::VM, value: Value, expected_selector: &str) {
+    let variant = vm.runtime_variant_of(value).expect("expected a structured sum error");
+    let descriptor = vm.adt_registry.variant_descriptor(variant).expect("registered error variant");
+    assert_eq!(descriptor.semantic_id.owner.name.as_ref(), "Unsupported");
+    assert_eq!(descriptor.semantic_id.family().unwrap().base_name.as_ref(), "Member");
+    let selector = vm.case_payload_at(value, 1).expect("member selector payload");
+    let telos_core::heap::Object::Selector(selector) = vm.heap.get(selector.as_obj().unwrap()) else {
+        panic!("expected a selector payload")
+    };
+    assert_eq!(selector.selector.to_string(), expected_selector);
+}
+
+#[test]
+fn ordinary_helper_cannot_decline_its_callers_candidate() {
+    let (vm, result) = eval_project_source(
+        r#"
+from universe.unsupported import Unsupported
+class Left {
+  +(_ other: Right) -> Int { self.validate(); 1 }
+  validate() -> Unit { unsupported() }
+}
+class Right { +(from other: Left) -> Int { 42 } }
+let result = || { Left() + Right() }.on(Unsupported) |e| { e }
+"#,
+        "result",
+    ).expect("helper's Unsupported must be catchable");
+    assert_unsupported_member(&vm, result, "validate()");
+}
+
+#[test]
+fn nested_lexical_closure_declines_its_member_candidate() {
+    let (_, result) = eval_source(
+        r#"
+class Left {
+  +(_ other: Right) -> Int {
+    let refuse = || { unsupported() }
+    refuse()
+    1
+  }
+}
+class Right { +(from other: Left) -> Int { 42 } }
+let result = Left() + Right()
+"#,
+        "result",
+    ).expect("nested lexical closure should decline to the reflected candidate");
+    assert_eq!(result.as_int(), Some(42));
+}
+
+#[test]
+fn escaped_closure_does_not_decline_a_later_candidate() {
+    let (vm, result) = eval_project_source(
+        r#"
+from universe.unsupported import Unsupported
+class Left { +(_ other: Right) -> Dynamic { || { unsupported() } } }
+class Right { +(from other: Left) -> Dynamic { 42 } }
+class Later {
+  _saved: Dynamic
+  init Self(_ saved: Dynamic) { _saved = saved }
+  +(_ other: LaterRight) -> Int { _saved(); 1 }
+}
+class LaterRight { +(from other: Later) -> Int { 42 } }
+let saved = Left() + Right()
+let result = || { Later(saved) + LaterRight() }.on(Unsupported) |e| { e }
+"#,
+        "result",
+    ).expect("escaped closure should raise Unsupported in a later probe");
+    assert_unsupported_member(&vm, result, "+(_)");
+}
+
+#[test]
+fn cross_fiber_closure_cannot_decline_its_live_parent_candidate() {
+    let (vm, result) = eval_project_source(
+        r#"
+from universe.unsupported import Unsupported
+class Left {
+  +(_ other: Right) -> Dynamic {
+    let child = Fiber(|| { || { unsupported() }.on(Unsupported) |e| { e } })
+    child.call()
+  }
+}
+class Right { +(from other: Left) -> Int { 42 } }
+let result = Left() + Right()
+"#,
+        "result",
+    ).expect("foreign fiber should catch an ordinary Unsupported");
+    assert_unsupported_member(&vm, result, "+(_)");
+}
+
+#[test]
+fn cleanup_error_supersedes_decline_without_fallback() {
+    let (_, result) = eval_source(
+        r#"
+class CleanupError is Error { init Self(_ msg) { super(msg) } }
+class Left {
+  +(_ other: Right) -> Int {
+    || { unsupported() }.ensure || { throw CleanupError("cleanup") }
+    1
+  }
+}
+class Right { +(from other: Left) -> Int { 42 } }
+let result = || { Left() + Right() }.on(CleanupError) |_| { 71 }
+"#,
+        "result",
+    ).expect("cleanup error should be catchable");
+    assert_eq!(result.as_int(), Some(71));
+}
+
+#[test]
+fn ordinary_candidate_error_propagates_without_fallback() {
+    let (_, result) = eval_source(
+        r#"
+class CandidateError is Error { init Self(_ msg) { super(msg) } }
+class Left { +(_ other: Right) -> Int { throw CandidateError("candidate") } }
+class Right { +(from other: Left) -> Int { 42 } }
+let result = || { Left() + Right() }.on(CandidateError) |_| { 71 }
+"#,
+        "result",
+    ).expect("candidate error should be catchable");
+    assert_eq!(result.as_int(), Some(71));
+}
+
+#[test]
+fn unimplemented_candidate_raises_structured_error_without_fallback() {
+    let (vm, result) = eval_project_source(
+        r#"
+from universe.diagnostic.unimplemented import Unimplemented
+class Left { +(_ other: Right) -> Int { unimplemented() } }
+class Right { +(from other: Left) -> Int { 42 } }
+let result = || { Left() + Right() }.on(Unimplemented) |e| { e }
+"#,
+        "result",
+    ).expect("Unimplemented should be catchable");
+    let telos_core::heap::Object::Data(data) = vm.heap.get(result.as_obj().expect("structured Unimplemented")) else {
+        panic!("expected a structured data error")
+    };
+    let descriptor = vm.data_registry.descriptor(data.descriptor).unwrap();
+    assert_eq!(descriptor.semantic_owner.name.as_ref(), "Unimplemented");
+    let selector = vm.get_data_component(result, 1).expect("selector payload");
+    let telos_core::heap::Object::Selector(selector) = vm.heap.get(selector.as_obj().unwrap()) else {
+        panic!("expected a selector payload")
+    };
+    assert_eq!(selector.selector.to_string(), "+(_)");
+}
+
+#[test]
+fn unreachable_candidate_is_fatal_and_terminal_without_cleanup_or_siblings() {
+    use std::sync::Arc;
+    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+
+    let source = r#"
+class Watch {
+  mut _events: Int
+  init Self() { _events = 0 }
+  mark(_ digit: Int) -> Unit { _events = _events * 10 + digit }
+}
+class Left {
+  _watch: Watch
+  init Self(_ watch: Watch) { _watch = watch }
+  mark(_ digit: Int) -> Unit { _watch.mark(digit) }
+  +(_ other: Right) -> Int {
+    || { unreachable() }.ensure || { self.mark(2) }
+    1
+  }
+}
+class Right { +(from other: Left) -> Int { other.mark(4); 42 } }
+let watch = Watch()
+System.schedule(|| { watch.mark(1) })
+|| { Left(watch) + Right() }.on(Error) |_| { watch.mark(3); 71 }
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile fatal probe");
+    let entry_id = program.initialization_order.last().unwrap().clone();
+    let mut interp = Interpreter::new();
+    let error = interp.vm.run_compiled(&program).expect_err("unreachable must escape guest error handlers");
+    assert!(error.is_fatal(), "expected a fatal VM fault: {error}");
+    assert!(interp.vm.fatal_fault().is_some(), "the VM must remain terminal");
+    assert!(interp.vm.drive().is_err(), "a terminal VM must reject another drive");
+    assert!(interp.vm.initialize_program(&program).expect_err("terminal VM must reject initialization").is_fatal());
+    let module = interp.vm.module_registry.get(&entry_id).expect("entry module").object;
+    let watch = interp.vm.heap.module(module).get(interp.vm.interner.find("watch").unwrap()).unwrap();
+    let events = interp.vm.heap.instance(watch.as_obj().unwrap()).slots[0];
+    assert_eq!(events.as_int(), Some(0), "cleanup, fallback, handler and sibling must not run");
+}
