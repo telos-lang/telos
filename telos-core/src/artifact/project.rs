@@ -144,6 +144,7 @@ pub fn project_callable_prototype(
         }),
     };
     let projected = PortablePrototypeV1 {
+        needs_intrinsic_context: false,
         max_slots: wire_u32(*max_slots, "maximum frame slots", &owner)?,
         arity: wire_u32(*arity, "arity", &owner)?,
         owner,

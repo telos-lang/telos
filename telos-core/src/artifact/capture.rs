@@ -687,6 +687,7 @@ impl ExecutableImageCapture {
             }
             ExecutableCaptureError::MissingInitializer { module: stable_module.clone() }
         })?;
+        let needs_intrinsic_context = closure.needs_intrinsic_context;
         let callable = closure.callable;
         let prototype_id =
             PrototypeId(u32::try_from(self.image.prototypes.len()).map_err(|_| ExecutableCaptureError::Codec("prototype index exceeds u32".into()))?);
@@ -695,6 +696,7 @@ impl ExecutableImageCapture {
         );
         self.image.semantic_pools.push(empty_semantic_pool());
         self.image.prototypes.push(PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: owner.clone(),
             code: Vec::new(),
             constants: Vec::new(),
@@ -727,8 +729,9 @@ impl ExecutableImageCapture {
             })?;
         self.image.semantic_pools[semantics.0 as usize] = semantic_pool;
         let relocations = crate::artifact::project::PrototypeRelocations { constants, source, semantics };
-        let projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
+        let mut projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
             .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
+        projected.needs_intrinsic_context = needs_intrinsic_context;
         self.image.prototypes[prototype_id.0 as usize] = projected;
         Ok(prototype_id)
     }
@@ -1199,11 +1202,10 @@ impl ExecutableImageCapture {
         self.image.primordial_roles.sort_by(|left, right| left.role.cmp(&right.role));
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
-        self.image.compatibility = if self.image.requires_executable_schema_v3() {
-            ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
-        } else {
-            ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
-        }
+        // Every executable image this VM emits carries the private probe control
+        // and bottom-intrinsic semantics, so capture always publishes schema 4.
+        self.image.compatibility =
+            ExecutableCompatibilityV1::current_v4(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
         self.release_roots(vm);
         Ok(self.image.clone())

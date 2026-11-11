@@ -7,7 +7,24 @@ use crate::bytecode::{Bytecode, FamilySpecKind, PackAccess, PackSendKind};
 use crate::chunk::{ExecutableConditionalInvocation, ExecutableSemanticPool};
 use crate::compiler::lib::CompilerError;
 use telos_common::range::SourceRange;
-use telos_compiler_artifact::executable::instruction::{PortableAccessV1, PortableFamilyKindV1, PortableInstructionV1, PortableSendKindV1};
+use telos_compiler_artifact::executable::instruction::{PortableAccessV1, PortableBottomIntrinsicV1, PortableFamilyKindV1, PortableInstructionV1, PortableSendKindV1};
+use telos_semantic::bottom_intrinsic::BottomIntrinsic;
+
+fn portable_intrinsic(value: BottomIntrinsic) -> PortableBottomIntrinsicV1 {
+    match value {
+        BottomIntrinsic::Unimplemented => PortableBottomIntrinsicV1::Unimplemented,
+        BottomIntrinsic::Unsupported => PortableBottomIntrinsicV1::Unsupported,
+        BottomIntrinsic::Unreachable => PortableBottomIntrinsicV1::Unreachable,
+    }
+}
+
+fn runtime_intrinsic(value: PortableBottomIntrinsicV1) -> BottomIntrinsic {
+    match value {
+        PortableBottomIntrinsicV1::Unimplemented => BottomIntrinsic::Unimplemented,
+        PortableBottomIntrinsicV1::Unsupported => BottomIntrinsic::Unsupported,
+        PortableBottomIntrinsicV1::Unreachable => BottomIntrinsic::Unreachable,
+    }
+}
 
 impl From<FamilySpecKind> for PortableFamilyKindV1 {
     fn from(value: FamilySpecKind) -> Self {
@@ -90,6 +107,9 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
             Bytecode::InvokeTraitRequirement { slot, arity } => PortableInstructionV1::InvokeTraitRequirement { slot, arity },
             Bytecode::PackExistential(spec) => PortableInstructionV1::PackExistential { spec },
             Bytecode::InvokeExistentialRequirement { spec, arity } => PortableInstructionV1::InvokeExistentialRequirement { spec, arity },
+            Bytecode::BottomIntrinsic(kind) => PortableInstructionV1::BottomIntrinsic { kind: portable_intrinsic(kind) },
+            Bytecode::ArmBilateralCandidate { arity, decline_offset } => PortableInstructionV1::ArmBilateralCandidate { arity, decline_offset },
+            Bytecode::DisarmBilateralCandidate => PortableInstructionV1::DisarmBilateralCandidate {},
             Bytecode::MakeTraitBoundMethod(operand0) => PortableInstructionV1::MakeTraitBoundMethod { operand0 },
             Bytecode::SuperSend(operand0, operand1) => PortableInstructionV1::SuperSend { operand0, operand1 },
             Bytecode::Class(operand0) => PortableInstructionV1::Class { operand0 },
@@ -270,6 +290,9 @@ impl Bytecode {
             PortableInstructionV1::InvokeTraitRequirement { slot, arity } => Self::InvokeTraitRequirement { slot, arity },
             PortableInstructionV1::PackExistential { spec } => Self::PackExistential(spec),
             PortableInstructionV1::InvokeExistentialRequirement { spec, arity } => Self::InvokeExistentialRequirement { spec, arity },
+            PortableInstructionV1::BottomIntrinsic { kind } => Self::BottomIntrinsic(runtime_intrinsic(kind)),
+            PortableInstructionV1::ArmBilateralCandidate { arity, decline_offset } => Self::ArmBilateralCandidate { arity, decline_offset },
+            PortableInstructionV1::DisarmBilateralCandidate {} => Self::DisarmBilateralCandidate,
             PortableInstructionV1::MakeTraitBoundMethod { operand0 } => Self::MakeTraitBoundMethod(operand0),
             PortableInstructionV1::SuperSend { operand0, operand1 } => Self::SuperSend(operand0, operand1),
             PortableInstructionV1::Class { operand0 } => Self::Class(operand0),

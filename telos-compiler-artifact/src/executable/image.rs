@@ -10,8 +10,8 @@ use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableDeta
 use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, PrototypeOwnerV1};
 use super::semantic::*;
 use super::{
-    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
-    PORTABLE_BYTECODE_ABI_V3, VM_OPERAND_FRAME_ABI_V1,
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
+    PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
@@ -85,6 +85,27 @@ impl ExecutableImageV1 {
             })
     }
 
+    /// Reports whether any instruction belongs to portable bytecode ABI 4.
+    pub fn requires_executable_schema_v4(&self) -> bool {
+        self.prototypes.iter().any(|prototype| prototype.needs_intrinsic_context)
+            || self.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| {
+            matches!(
+                instruction,
+                PortableInstructionV1::BottomIntrinsic { .. }
+                    | PortableInstructionV1::ArmBilateralCandidate { .. }
+                    | PortableInstructionV1::DisarmBilateralCandidate { .. }
+            )
+        })
+    }
+
+    /// Reports whether the retired `JumpIfUnsupported` instruction is present.
+    pub fn contains_retired_unsupported_jump(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::JumpIfUnsupported { .. }))
+    }
+
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate_structure(&ExecutableImageLimitsV1::default())?;
         self.validate_native_abi_digest()?;
@@ -114,7 +135,7 @@ impl ExecutableImageV1 {
         modules.write(&mut out)?;
         put_count(prototypes.len(), &mut out, "prototype count")?;
         for prototype in prototypes {
-            let row = prototype.encode()?;
+            let row = prototype.encode_for_schema(compatibility.executable_schema)?;
             put_count(row.len(), &mut out, "prototype byte length")?;
             out.write_bytes(&row);
         }
@@ -169,6 +190,7 @@ impl ExecutableImageV1 {
         let compatible_abi = match self.compatibility.executable_schema {
             EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V2,
             EXECUTABLE_SCHEMA_V3 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V3,
+            EXECUTABLE_SCHEMA_V4 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             _ => false,
         };
         if !compatible_abi
@@ -188,6 +210,12 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V3 && self.requires_executable_schema_v3() {
             return Err(invalid("existential executable forms require schema 3 and portable bytecode ABI 3"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V4 && self.requires_executable_schema_v4() {
+            return Err(invalid("bottom-intrinsic and bilateral-probe instructions require schema 4 and portable bytecode ABI 4"));
+        }
+        if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V4 && self.contains_retired_unsupported_jump() {
+            return Err(invalid("JumpIfUnsupported is not valid in portable bytecode ABI 4"));
         }
         check_count(self.modules.len(), caps.max_modules, "executable modules")?;
         check_count(self.prototypes.len(), caps.max_prototypes, "executable prototypes")?;
@@ -666,7 +694,7 @@ fn decode_inner(
         semantic_world_schema: None,
     };
     let schema = input.reader.read_u32()?;
-    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3) {
+    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3 | EXECUTABLE_SCHEMA_V4) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
     let compatibility = ExecutableCompatibilityV1::read(&mut input)?;
@@ -692,7 +720,7 @@ fn decode_inner(
         let row_bytes = input.reader.read_slice(row_len)?;
         let mut row_caps = caps.prototypes;
         row_caps.max_code = row_caps.max_code.min(caps.max_total_instructions.saturating_sub(instruction_count));
-        let row = PortablePrototypeV1::decode(row_bytes, common, &row_caps, input.allocations)?;
+        let row = PortablePrototypeV1::decode_for_schema(row_bytes, common, &row_caps, input.allocations, schema)?;
         instruction_count = instruction_count
             .checked_add(row.code.len())
             .ok_or_else(|| invalid("total executable instruction count overflow"))?;

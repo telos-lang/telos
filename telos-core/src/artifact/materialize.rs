@@ -472,6 +472,9 @@ impl<'a> ExecutableMaterializer<'a> {
         lexical_class: Option<crate::heap::ClassId>,
         super_anchor: Option<crate::heap::ClassId>,
     ) -> PhResult<crate::heap::ObjRef> {
+        let needs_intrinsic_context = self.image.prototypes.get(prototype.0 as usize)
+            .ok_or_else(|| internal(format!("artifact prototype {} is absent", prototype.0)))?
+            .needs_intrinsic_context;
         let callable = self.materialize_callable(prototype, module)?;
         Ok(self.vm.heap.alloc(Object::Closure(Box::new(ClosureObject {
             callable,
@@ -480,7 +483,7 @@ impl<'a> ExecutableMaterializer<'a> {
             lexical_class,
             super_anchor,
             foreign_receiver_guard: None,
-            needs_intrinsic_context: false,
+            needs_intrinsic_context,
             intrinsic_context: None,
         }))))
     }

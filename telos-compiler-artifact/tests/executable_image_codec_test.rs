@@ -95,6 +95,7 @@ fn image() -> ExecutableImageV1 {
             eager: true,
         }],
         prototypes: vec![PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::ModuleInitializer { module: module.clone() },
             code: vec![PortableInstructionV1::Return {}],
             constants: Vec::<ConstantId>::new(),
@@ -691,4 +692,86 @@ fn portable_instruction_decoder_rejects_unknown_and_truncated_records() {
 
     let mut truncated = BinaryReader::new(&[1, 0, 0]);
     assert!(matches!(PortableInstructionV1::read_from(&mut truncated), Err(CodecError::UnexpectedEof)));
+}
+
+fn schema_four_image(code: Vec<PortableInstructionV1>) -> ExecutableImageV1 {
+    let mut image = image();
+    image.prototypes[0].code = code;
+    image.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; image.prototypes[0].code.len()];
+    image.compatibility = ExecutableCompatibilityV1::current_v4(CompilationProfileV1::Debug, &[], &[]).expect("schema 4 compatibility header is valid");
+    image
+}
+
+#[test]
+fn schema_four_round_trips_bottom_intrinsics_and_probe_control() {
+    use telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1;
+    let image = schema_four_image(vec![
+        PortableInstructionV1::ArmBilateralCandidate { arity: 1, decline_offset: 2 },
+        PortableInstructionV1::Return {},
+        PortableInstructionV1::DisarmBilateralCandidate {},
+        PortableInstructionV1::BottomIntrinsic {
+            kind: PortableBottomIntrinsicV1::Unreachable,
+        },
+    ]);
+    image.validate_structure(&ExecutableImageLimitsV1::default()).expect("schema 4 accepts probe control and intrinsics");
+    let bytes = image.encode().expect("schema 4 encodes");
+    let mut budget = AllocationBudget::new(64 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).expect("schema 4 decodes");
+    assert_eq!(decoded.prototypes[0].code, image.prototypes[0].code);
+    assert_eq!(decoded.compatibility.executable_schema, telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V4);
+}
+
+#[test]
+fn schema_four_instructions_are_rejected_under_older_schemas() {
+    use telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1;
+    let mut image = schema_four_image(vec![PortableInstructionV1::BottomIntrinsic {
+        kind: PortableBottomIntrinsicV1::Unsupported,
+    }]);
+    image.compatibility = ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err(), "schema 3 cannot carry bottom intrinsics");
+    image.compatibility = ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err(), "schema 2 cannot carry bottom intrinsics");
+}
+
+#[test]
+fn schema_four_rejects_retired_unsupported_jump_and_mismatched_abi() {
+    let image = schema_four_image(vec![
+        PortableInstructionV1::JumpIfUnsupported { operand0: 1 },
+        PortableInstructionV1::Return {},
+    ]);
+    let error = image.validate_structure(&ExecutableImageLimitsV1::default()).unwrap_err();
+    assert!(error.to_string().contains("JumpIfUnsupported"), "{error}");
+
+    let mut mismatched = schema_four_image(vec![PortableInstructionV1::Return {}]);
+    mismatched.compatibility.portable_bytecode_abi = telos_compiler_artifact::executable::PORTABLE_BYTECODE_ABI_V3;
+    assert!(mismatched.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+}
+
+#[test]
+fn bottom_intrinsic_decoder_rejects_invalid_kind_tag() {
+    use telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1;
+    let mut writer = telos_compiler_artifact::BinaryWriter::new();
+    PortableInstructionV1::BottomIntrinsic {
+        kind: PortableBottomIntrinsicV1::Unreachable,
+    }
+    .write_to(&mut writer);
+    let mut bytes = writer.into_vec();
+    *bytes.last_mut().expect("operand byte") = 9;
+    let mut reader = BinaryReader::new(&bytes);
+    assert!(matches!(PortableInstructionV1::read_from(&mut reader), Err(CodecError::InvalidTag { .. })));
+}
+
+#[test]
+fn intrinsic_context_metadata_round_trips_and_rejects_invalid_wire_tag() {
+    let mut prototype = image().prototypes.remove(0);
+    prototype.owner = PrototypeOwnerV1::Nested { parent: PrototypeId(0), ordinal: 0 };
+    prototype.needs_intrinsic_context = true;
+    let bytes = prototype.encode().unwrap();
+    let mut budget = AllocationBudget::new(1024 * 1024);
+    let decoded = PortablePrototypeV1::decode(&bytes, &ValidationLimits::default(), &ExecutablePrototypeLimitsV1::default(), &mut budget).unwrap();
+    assert!(decoded.needs_intrinsic_context);
+    let mut malformed = bytes;
+    *malformed.last_mut().unwrap() = 2;
+    let mut budget = AllocationBudget::new(1024 * 1024);
+    assert!(PortablePrototypeV1::decode(&malformed, &ValidationLimits::default(), &ExecutablePrototypeLimitsV1::default(), &mut budget).is_err());
 }

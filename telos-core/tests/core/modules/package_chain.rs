@@ -389,3 +389,60 @@ fn diamond_of_package_artifacts_runs_from_artifacts_in_any_dependency_order() {
         loaded.install_into(&mut vm).expect("dependencies and top initialize from artifacts");
     }
 }
+
+/// Bilateral operator lowering and source `unsupported()` declines travel as
+/// private probe control in schema 4 executables: the reflected orientation
+/// answers identically when the package runs from its artifact alone.
+#[test]
+fn bilateral_decline_and_reflected_orientation_survive_source_free_package_loading() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+    let source = r#"class Meters {
+  mut _amount: Int
+  init Self(_ amount: Int) { _amount = amount }
+  +(from other: Int) -> Int { return other * 100 + _amount }
+}
+
+class Left {
+  mut _trace: Int
+  init Self() { _trace = 0 }
+  mark(_ digit: Int) -> Unit { _trace = _trace * 10 + digit }
+  trace -> Int { _trace }
+  +(_ other: Right) -> Int {
+    let refuse = || { self.mark(1); unsupported() }
+    refuse()
+    1
+  }
+}
+class Right {
+  +(from other: Left) -> Int { other.mark(2); 42 }
+}
+
+let left = Left()
+let first = 2 + Meters(7)
+let second = left + Right()
+if first != 207 { unreachable() }
+if second != 42 { unreachable() }
+if left.trace != 12 { unreachable() }
+"#;
+    let package = package(&root, "bilateral", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+    let source_program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(source.into()))
+        .expect("compile the source program");
+    let mut source_vm = universe.new_vm().expect("fresh source VM");
+    let source_output = BufferedOutput::new();
+    let source_captured = source_output.handle();
+    source_vm.set_output(Box::new(source_output));
+    source_vm.run_compiled(&source_program).expect("execute source program");
+    assert!(source_captured.bytes().is_empty());
+    let artifact = build_full_package_telosc(&package, &universe, &[], &limits).expect("build package with bilateral operators");
+    std::fs::remove_dir_all(package.join("src")).expect("remove source before loading");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load schema 4 package without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute bilateral package without source");
+    assert_eq!(captured.bytes(), source_captured.bytes(), "source and source-free V4 must preserve results and effects");
+}

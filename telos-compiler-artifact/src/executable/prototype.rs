@@ -64,6 +64,8 @@ pub struct ParameterShapeV1 {
 }
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortablePrototypeV1 {
+    /// Nested template must inherit its enclosing lexical member context.
+    pub needs_intrinsic_context: bool,
     pub owner: PrototypeOwnerV1,
     pub code: Vec<PortableInstructionV1>,
     pub constants: Vec<ConstantId>,
@@ -214,6 +216,13 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V4)
+    }
+
+    pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
+        if schema < super::EXECUTABLE_SCHEMA_V4 && self.needs_intrinsic_context {
+            return Err(invalid("intrinsic context metadata requires executable schema 4"));
+        }
         let caps = ExecutablePrototypeLimitsV1::default();
         validate_shape(self, &caps)?;
         validate_owner_string_limits(&self.owner, caps.max_string_bytes)?;
@@ -280,14 +289,21 @@ impl PortablePrototypeV1 {
             out.write_u64(span.start);
             out.write_u64(span.end);
         }
+        if schema >= super::EXECUTABLE_SCHEMA_V4 {
+            out.write_u8(u8::from(self.needs_intrinsic_context));
+        }
         Ok(out.into_vec())
     }
 
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V4)
+    }
+
+    pub(crate) fn decode_for_schema(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget, schema: u32) -> Result<Self, ArtifactError> {
         let mut transaction = budget.clone();
-        let result = decode_inner(bytes, common, caps, &mut transaction)?;
+        let result = decode_inner(bytes, common, caps, &mut transaction, schema)?;
         *budget = transaction;
         Ok(result)
     }
@@ -301,6 +317,7 @@ fn decode_inner(
     common: &ValidationLimits,
     caps: &ExecutablePrototypeLimitsV1,
     budget: &mut AllocationBudget,
+    schema: u32,
 ) -> Result<PortablePrototypeV1, ArtifactError> {
     let mut decode_limits = *common;
     decode_limits.max_string_bytes = decode_limits.max_string_bytes.min(caps.max_string_bytes);
@@ -391,10 +408,20 @@ fn decode_inner(
             end: input.reader.read_u64()?,
         });
     }
+    let needs_intrinsic_context = if schema >= super::EXECUTABLE_SCHEMA_V4 {
+        match input.reader.read_u8()? {
+            0 => false,
+            1 => true,
+            _ => return Err(CodecError::CorruptedData("invalid intrinsic context metadata".into()).into()),
+        }
+    } else {
+        false
+    };
     if input.reader.has_remaining() {
         return Err(CodecError::CorruptedData("trailing prototype bytes".into()).into());
     }
     let row = PortablePrototypeV1 {
+        needs_intrinsic_context,
         owner,
         code,
         constants,

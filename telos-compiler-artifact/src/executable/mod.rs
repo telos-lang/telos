@@ -18,12 +18,17 @@ pub const EXECUTABLE_SCHEMA_V1: u32 = 1;
 pub const EXECUTABLE_SCHEMA_V2: u32 = 2;
 /// Executable image schema that adds portable existential recipes and instructions.
 pub const EXECUTABLE_SCHEMA_V3: u32 = 3;
+/// Executable image schema that adds private bilateral-probe control and bottom intrinsics.
+pub const EXECUTABLE_SCHEMA_V4: u32 = 4;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
 pub const PORTABLE_BYTECODE_ABI_V2: u32 = 2;
 /// Portable instruction set including existential pack and dispatch operations.
 pub const PORTABLE_BYTECODE_ABI_V3: u32 = 3;
+/// Portable instruction set including bottom intrinsics and bilateral probe arm/disarm.
+/// `JumpIfUnsupported` is not valid in this instruction set.
+pub const PORTABLE_BYTECODE_ABI_V4: u32 = 4;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

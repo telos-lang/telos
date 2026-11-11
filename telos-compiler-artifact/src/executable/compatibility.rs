@@ -2,7 +2,7 @@
 
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
 use crate::executable::{
-    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3,
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4,
     VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire, record, tagged};
@@ -67,6 +67,23 @@ impl ExecutableCompatibilityV1 {
             primordial_roles,
             EXECUTABLE_SCHEMA_V3,
             PORTABLE_BYTECODE_ABI_V3,
+        )
+    }
+
+    /// Builds the schema 4 compatibility header. Only schema 4 images are
+    /// executable: they carry the private bilateral-probe control forms and
+    /// bottom intrinsics, and never `JumpIfUnsupported`.
+    pub fn current_v4(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V4,
+            PORTABLE_BYTECODE_ABI_V4,
         )
     }
 

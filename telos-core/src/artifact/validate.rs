@@ -51,6 +51,14 @@ pub(crate) enum ExecutableValidationError {
     UnsupportedProfile(CompilationProfileV1),
     #[error("package executable authority violation: {0}")]
     PackageAuthority(String),
+    #[error("executable image schema {0} is not executable; schema 4 is required")]
+    UnsupportedExecutableSchema(u32),
+    #[error("prototype {prototype} instruction {instruction} has malformed bilateral probe control: {detail}")]
+    MalformedProbeControl {
+        prototype: usize,
+        instruction: usize,
+        detail: &'static str,
+    },
     #[error("loaded P7 authority contains duplicate stable module identity {0:?}")]
     DuplicateP7Module(StableModuleRef),
     #[error("executable is missing P7 module {0:?}")]
@@ -448,6 +456,65 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
+/// Executable images must be schema 4: older schemas decode for inspection only.
+/// Their `JumpIfUnsupported` and singleton-constant decline protocol is never
+/// reinterpreted as private probe control.
+fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
+    if image.compatibility.executable_schema != telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V4 {
+        return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
+    }
+    Ok(())
+}
+
+/// Checks the structure of bilateral probe regions: every arm is followed by
+/// exactly one fallthrough invocation and its disarm, no branch enters the
+/// region after the arm, and no disarm appears without its arm.
+fn validate_bilateral_probe_shape(prototype_index: usize, prototype: &PortablePrototypeV1) -> Result<(), ExecutableValidationError> {
+    use PortableInstructionV1 as I;
+    let code = &prototype.code;
+    let malformed = |instruction: usize, detail: &'static str| ExecutableValidationError::MalformedProbeControl {
+        prototype: prototype_index,
+        instruction,
+        detail,
+    };
+    let mut targets = BTreeSet::new();
+    for (index, instruction) in code.iter().enumerate() {
+        if let Some(offset) = relative_jump_offset(instruction)
+            && let Some(target) = branch_target(index, offset)
+        {
+            targets.insert(target);
+        }
+    }
+    let mut armed_disarms = BTreeSet::new();
+    for (index, instruction) in code.iter().enumerate() {
+        if matches!(instruction, I::ArmBilateralCandidate { .. }) {
+            let invoke = index + 1;
+            let disarm = index + 2;
+            let Some(body) = code.get(invoke) else {
+                return Err(malformed(index, "arm has no invocation"));
+            };
+            if body.control_flow_kind() != ControlFlowKindV1::Fallthrough
+                || matches!(body, I::ArmBilateralCandidate { .. } | I::DisarmBilateralCandidate {})
+            {
+                return Err(malformed(index, "arm must be followed by one fallthrough invocation"));
+            }
+            if !matches!(code.get(disarm), Some(I::DisarmBilateralCandidate {})) {
+                return Err(malformed(index, "armed invocation has no matching disarm"));
+            }
+            if targets.contains(&invoke) || targets.contains(&disarm) {
+                return Err(malformed(index, "branch enters an armed probe region"));
+            }
+            armed_disarms.insert(disarm);
+        }
+    }
+    for (index, instruction) in code.iter().enumerate() {
+        if matches!(instruction, I::DisarmBilateralCandidate {}) && !armed_disarms.contains(&index) {
+            return Err(malformed(index, "disarm has no matching arm"));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_package_executable_image(
     image: Arc<ExecutableImageV1>,
     scope: &BTreeSet<StableModuleRef>,
@@ -456,6 +523,7 @@ pub(crate) fn validate_package_executable_image(
     limits: &ExecutableImageLimitsV1,
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
     image.validate_structure(limits)?;
+    require_executable_schema(&image)?;
     image.validate_upstream_over(prefixes)?;
     image.validate_conformance_owners_over(admitted_conformance)?;
     image.validate_native_abi_digest()?;
@@ -513,6 +581,7 @@ pub(crate) fn validate_executable_image(
     // The artifact layer owns fixed wire compatibility and bounded structural
     // accounting; core adds host policy and loaded runtime/P7 authority checks.
     image.validate_structure(limits)?;
+    require_executable_schema(&image)?;
     image.validate_native_abi_digest()?;
     if image.compatibility.compilation_profile != CompilationProfileV1::Debug {
         return Err(ExecutableValidationError::UnsupportedProfile(image.compatibility.compilation_profile.clone()));
@@ -1238,6 +1307,7 @@ fn validate_prototypes(image: &ExecutableImageV1, context: &ExecutableValidation
 
         validate_prototype_operands(image, context, prototype_index, prototype)?;
         validate_prototype_control_flow(image, context, prototype_index, prototype)?;
+        validate_bilateral_probe_shape(prototype_index, prototype)?;
         validate_prototype_stack(image, prototype_index, prototype, activation_roles[prototype_index])?;
     }
     Ok(())
@@ -1445,7 +1515,7 @@ fn validate_instruction_operand(
                 return Err(invalid("component ordinal is not unsigned".to_owned()));
             }
         }
-        OperandDomainV1::Access | OperandDomainV1::FamilyKind | OperandDomainV1::SendKind => {
+        OperandDomainV1::Access | OperandDomainV1::BottomIntrinsic | OperandDomainV1::FamilyKind | OperandDomainV1::SendKind => {
             if !matches!(value, PortableOperandValueV1::Tag(_)) {
                 return Err(invalid("operand is not a validated portable tag".to_owned()));
             }
@@ -1626,6 +1696,32 @@ fn classify_prototype_activation_roles(image: &ExecutableImageV1) -> Result<Vec<
         roles[target].non_block = true;
     }
 
+    for (index, prototype) in image.prototypes.iter().enumerate() {
+        if roles[index].block_template && !prototype.needs_intrinsic_context {
+            if prototype.code.iter().any(|op| matches!(op,
+                PortableInstructionV1::BottomIntrinsic {
+                    kind: telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1::Unsupported
+                        | telos_compiler_artifact::executable::instruction::PortableBottomIntrinsicV1::Unimplemented,
+                }
+            )) {
+                return Err(ExecutableValidationError::InvalidPrototypeLayout {
+                    prototype: index,
+                    detail: "block bottom intrinsic lacks lexical context metadata".to_owned(),
+                });
+            }
+            for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+                let PortableInstructionV1::Closure { operand0 } = instruction else { continue };
+                let constant = prototype.constants[usize::from(*operand0)];
+                let child = activation_closure_target(image, constant.0, "block activation graph", instruction_index)?;
+                if image.prototypes[child].needs_intrinsic_context {
+                    return Err(ExecutableValidationError::InvalidPrototypeLayout {
+                        prototype: index,
+                        detail: "nested intrinsic context requirement must propagate through enclosing blocks".to_owned(),
+                    });
+                }
+            }
+        }
+    }
     Ok(roles)
 }
 
@@ -1886,6 +1982,9 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 0))
         }
+        // Never falls through: it declines to the owning probe, raises, or
+        // terminates the VM. It consumes and produces no stack values.
+        I::BottomIntrinsic { .. } => Ok(linear(0, 0)),
         I::RaiseNonIterableStarOperand {} => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 0))
@@ -1909,6 +2008,20 @@ fn instruction_stack_transfer(
                 fallthrough: StackDelta { pop: arguments, push: 1 },
             })
         }
+        I::ArmBilateralCandidate { arity, .. } => {
+            let operands = usize::from(arity).checked_add(1).ok_or(ExecutableValidationError::StackDepthOverflow {
+                prototype,
+                instruction: instruction_index,
+            })?;
+            require_stack_values(state, prototype, instruction_index, operands)?;
+            // Fallthrough keeps the operands for the invocation; a decline
+            // resumes at the target with them removed.
+            Ok(StackTransfer::Conditional {
+                taken: StackDelta { pop: operands, push: 0 },
+                fallthrough: StackDelta { pop: 0, push: 0 },
+            })
+        }
+        I::DisarmBilateralCandidate {} => Ok(linear(0, 0)),
         I::JumpIfUnsupported { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(StackTransfer::Conditional {
@@ -3849,6 +3962,7 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         OperandDomainV1::VariantTarget => pool.variant_targets.len(),
         OperandDomainV1::Access
         | OperandDomainV1::Arity
+        | OperandDomainV1::BottomIntrinsic
         | OperandDomainV1::Component
         | OperandDomainV1::Constant
         | OperandDomainV1::Count
@@ -3874,6 +3988,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::AnonymousProduct => "anonymous-product reference",
         OperandDomainV1::Arity => "arity operand",
         OperandDomainV1::AssociatedTarget => "associated-target reference",
+        OperandDomainV1::BottomIntrinsic => "bottom-intrinsic operand",
         OperandDomainV1::CallEnvironment => "call-environment reference",
         OperandDomainV1::ClosureTemplateConstant => "closure-template constant",
         OperandDomainV1::Component => "component ordinal",
@@ -4593,6 +4708,38 @@ fn hex_digest(bytes: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn intrinsic_context_chain_stops_at_a_method_boundary() {
+        use telos_compiler_artifact::executable::instruction::{PortableBottomIntrinsicV1, PortableInstructionV1 as I};
+        let (mut image, _) = field_method_fixture(&["Example"], false, 0, 1);
+        image.prototypes[2].code = vec![I::BottomIntrinsic { kind: PortableBottomIntrinsicV1::Unsupported }];
+        image.prototypes[2].needs_intrinsic_context = true;
+        assert!(!image.prototypes[1].needs_intrinsic_context);
+        classify_prototype_activation_roles(&image).expect("a member invocation mints context for its nested block");
+        image.prototypes[2].needs_intrinsic_context = false;
+        assert!(classify_prototype_activation_roles(&image).is_err(), "the block itself must capture the context");
+
+        let mut inner = image.prototypes[2].clone();
+        inner.owner = PrototypeOwnerV1::Nested { parent: telos_compiler_artifact::executable::prototype::PrototypeId(2), ordinal: 0 };
+        inner.needs_intrinsic_context = true;
+        image.prototypes.push(inner);
+        let child_template = image.constants.iter().find(|constant| matches!(constant,
+            ConstantRecipeV1::ClosureTemplate { prototype, .. } if prototype.0 == 2
+        )).unwrap().clone();
+        let ConstantRecipeV1::ClosureTemplate { prototype, .. } = &child_template else { unreachable!() };
+        assert_eq!(prototype.0, 2);
+        let mut inner_template = child_template;
+        let ConstantRecipeV1::ClosureTemplate { prototype, .. } = &mut inner_template else { unreachable!() };
+        prototype.0 = 3;
+        let constant = telos_compiler_artifact::executable::prototype::ConstantId(image.constants.len() as u32);
+        image.constants.push(inner_template);
+        image.prototypes[2].constants = vec![constant];
+        image.prototypes[2].code = vec![I::Closure { operand0: 0 }];
+        assert!(classify_prototype_activation_roles(&image).is_err(), "an enclosing block must propagate context to its child");
+        image.prototypes[2].needs_intrinsic_context = true;
+        classify_prototype_activation_roles(&image).expect("a fully marked nested chain is valid");
+    }
+
     fn field_method_fixture(
         class_names: &[&str],
         is_static: bool,
@@ -4674,6 +4821,7 @@ mod tests {
         root_code.push(I::Return {});
 
         let body = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::Nested {
                 parent: PrototypeId(0),
                 ordinal: 17,
@@ -4701,6 +4849,7 @@ mod tests {
             spans: vec![],
         };
         let root = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::ModuleInitializer { module: module.clone() },
             code: root_code,
             constants: root_constants,
@@ -4719,6 +4868,7 @@ mod tests {
             spans: vec![],
         };
         let child = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::Nested {
                 parent: PrototypeId(1),
                 ordinal: 0,
@@ -5238,6 +5388,7 @@ mod tests {
             },
         ] {
             let mut prototype = PortablePrototypeV1 {
+                needs_intrinsic_context: false,
                 owner: PrototypeOwnerV1::Nested {
                     parent: PrototypeId(0),
                     ordinal: 0,
@@ -5284,6 +5435,7 @@ mod tests {
         let context = ExecutableValidationContext::default();
 
         let oob_pack_proto = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::Nested {
                 parent: PrototypeId(0),
                 ordinal: 0,
@@ -5308,6 +5460,7 @@ mod tests {
         assert!(matches!(err, ExecutableValidationError::InvalidInstruction { .. }), "{err:?}");
 
         let oob_invoke_proto = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::Nested {
                 parent: PrototypeId(0),
                 ordinal: 0,
@@ -5332,6 +5485,7 @@ mod tests {
         assert!(matches!(err, ExecutableValidationError::InvalidInstruction { .. }), "{err:?}");
 
         let underflow_pack_proto = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::Nested {
                 parent: PrototypeId(0),
                 ordinal: 0,
@@ -5356,6 +5510,7 @@ mod tests {
         assert!(matches!(err, ExecutableValidationError::StackUnderflow { .. }), "{err:?}");
 
         let underflow_invoke_proto = PortablePrototypeV1 {
+            needs_intrinsic_context: false,
             owner: PrototypeOwnerV1::Nested {
                 parent: PrototypeId(0),
                 ordinal: 0,
@@ -5668,4 +5823,76 @@ mod tests {
             }
         )));
     }
+
+    fn probe_prototype(code: Vec<telos_compiler_artifact::executable::instruction::PortableInstructionV1>) -> PortablePrototypeV1 {
+        use telos_compiler_artifact::executable::prototype::{ParameterShapeV1, SemanticPoolId, SourceMapId};
+        PortablePrototypeV1 {
+            needs_intrinsic_context: false,
+            owner: PrototypeOwnerV1::ModuleInitializer { module: test_module() },
+            spans: vec![telos_compiler_artifact::module_world::SpanV1 { start: 0, end: 0 }; code.len()],
+            code,
+            constants: Vec::new(),
+            max_slots: 4,
+            arity: 0,
+            upvalues: Vec::new(),
+            parameters: ParameterShapeV1 {
+                fixed_positionals: 0,
+                fixed_labels: Vec::new(),
+                rest: None,
+            },
+            name: "probe".into(),
+            local_names: Vec::new(),
+            source: SourceMapId(0),
+            semantics: SemanticPoolId(0),
+        }
+    }
+
+    #[test]
+    fn bilateral_probe_shape_accepts_arm_invoke_disarm_and_rejects_malformed_regions() {
+        use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
+        let invoke = || I::Pop {};
+        let arm = |offset: i32| I::ArmBilateralCandidate { arity: 1, decline_offset: offset };
+
+        let well_formed = probe_prototype(vec![arm(3), invoke(), I::DisarmBilateralCandidate {}, I::Return {}]);
+        validate_bilateral_probe_shape(0, &well_formed).expect("arm, invocation and disarm form a probe region");
+
+        let no_disarm = probe_prototype(vec![arm(3), invoke(), I::Return {}, I::Return {}]);
+        assert!(matches!(
+            validate_bilateral_probe_shape(0, &no_disarm),
+            Err(ExecutableValidationError::MalformedProbeControl { .. })
+        ));
+
+        let orphan_disarm = probe_prototype(vec![I::DisarmBilateralCandidate {}, I::Return {}]);
+        assert!(matches!(
+            validate_bilateral_probe_shape(0, &orphan_disarm),
+            Err(ExecutableValidationError::MalformedProbeControl { .. })
+        ));
+
+        let nested_arm = probe_prototype(vec![arm(4), arm(3), I::DisarmBilateralCandidate {}, I::Return {}, I::Return {}]);
+        assert!(matches!(
+            validate_bilateral_probe_shape(0, &nested_arm),
+            Err(ExecutableValidationError::MalformedProbeControl { .. })
+        ));
+
+        // A branch into the armed invocation enters the region without arming.
+        let entry = probe_prototype(vec![I::Jump { operand0: 1 }, arm(3), invoke(), I::DisarmBilateralCandidate {}, I::Return {}]);
+        assert!(matches!(
+            validate_bilateral_probe_shape(0, &entry),
+            Err(ExecutableValidationError::MalformedProbeControl { .. })
+        ));
+    }
+
+    #[test]
+    fn executable_images_below_schema_four_are_not_executable() {
+        use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
+        let (mut image, _) = field_method_fixture(&["Box"], false, 0, 1);
+        image.compatibility = ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        assert!(matches!(
+            require_executable_schema(&image),
+            Err(ExecutableValidationError::UnsupportedExecutableSchema(3))
+        ));
+        image.compatibility = ExecutableCompatibilityV1::current_v4(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        require_executable_schema(&image).expect("schema 4 is executable");
+    }
+
 }

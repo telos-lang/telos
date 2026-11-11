@@ -13,6 +13,7 @@ pub enum OperandDomainV1 {
     AnonymousProduct,
     Arity,
     AssociatedTarget,
+    BottomIntrinsic,
     CallEnvironment,
     ClosureTemplateConstant,
     Component,
@@ -130,6 +131,7 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::VariantTarget => Some(RelocationRequirementV1::SemanticPoolEntry),
         Domain::Access
         | Domain::Arity
+        | Domain::BottomIntrinsic
         | Domain::Count
         | Domain::FamilyKind
         | Domain::Field
@@ -176,7 +178,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         Domain::Count => ValidatorRequirementV1::CountAndStackShape,
         Domain::RelativeJump => ValidatorRequirementV1::ControlFlowTarget,
         Domain::Flag => ValidatorRequirementV1::CanonicalFlag,
-        Domain::Access | Domain::FamilyKind | Domain::SendKind => ValidatorRequirementV1::OperandTag,
+        Domain::Access | Domain::BottomIntrinsic | Domain::FamilyKind | Domain::SendKind => ValidatorRequirementV1::OperandTag,
     }
 }
 
@@ -282,6 +284,7 @@ macro_rules! tagged_operand {
 tagged_operand!(PortableFamilyKindV1 { Exact = 0, Pattern = 1 });
 tagged_operand!(PortableSendKindV1 { Method = 0, SubscriptGet = 1, SubscriptSet = 2 });
 tagged_operand!(PortableAccessV1 { Ordinary = 0, CompilerInternal = 1 });
+tagged_operand!(PortableBottomIntrinsicV1 { Unimplemented = 0, Unsupported = 1, Unreachable = 2 });
 
 #[cfg(test)]
 trait TestOperand: Copy {
@@ -305,6 +308,7 @@ test_operand_samples!(
     PortableFamilyKindV1 => PortableFamilyKindV1::Pattern,
     PortableSendKindV1 => PortableSendKindV1::SubscriptSet,
     PortableAccessV1 => PortableAccessV1::CompilerInternal,
+    PortableBottomIntrinsicV1 => PortableBottomIntrinsicV1::Unsupported,
 );
 
 macro_rules! instructions {
@@ -507,6 +511,9 @@ instructions! {
     130 => LoadStaticConstant => Fallthrough { operand0: u16 => SymbolConstant },
     131 => TypeTestAnyOf => Fallthrough { strict: bool => Flag, negated: bool => Flag },
     132 => PackExistential => Fallthrough { spec: u16 => ExistentialPack },
+    135 => ArmBilateralCandidate => ConditionalBranch { arity: u8 => Arity, decline_offset: i32 => RelativeJump },
+    136 => DisarmBilateralCandidate => Fallthrough {  },
+    134 => BottomIntrinsic => ExceptionalTermination { kind: PortableBottomIntrinsicV1 => BottomIntrinsic },
     133 => InvokeExistentialRequirement => Fallthrough { spec: u16 => ExistentialRequirementInvocation, arity: u8 => Arity },
 }
 
@@ -534,7 +541,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 133);
+        assert_eq!(variants.len(), 136);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();
@@ -567,8 +574,8 @@ mod tests {
                 18 => ControlFlowKindV1::FunctionExit,
                 19 => ControlFlowKindV1::NonLocalExit,
                 24 | 27 => ControlFlowKindV1::UnconditionalBranch,
-                25 | 26 | 28 | 29 | 74 | 75 => ControlFlowKindV1::ConditionalBranch,
-                78 | 79 | 92 => ControlFlowKindV1::ExceptionalTermination,
+                25 | 26 | 28 | 29 | 74 | 75 | 135 => ControlFlowKindV1::ConditionalBranch,
+                78 | 79 | 92 | 134 => ControlFlowKindV1::ExceptionalTermination,
                 _ => ControlFlowKindV1::Fallthrough,
             };
             assert_eq!(row.control_flow, expected, "opcode {}", row.name);
