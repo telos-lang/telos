@@ -765,7 +765,7 @@ pub fn record<'a>(fields: impl IntoIterator<Item = (&'a str, Ty<'a>)>) -> Ty<'a>
     Ty::ClosedRecord(fields.into_iter().collect())
 }
 
-pub fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), PhError> {
+pub fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     let mut vm = VM::new();
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).map_err(PhError::from)?;
     vm.run_compiled(&program)?;

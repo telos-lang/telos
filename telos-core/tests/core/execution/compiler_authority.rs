@@ -5,14 +5,14 @@
 //! depth, not ambient authority that remains after the operation finishes.
 
 use telos_core::bytecode::Bytecode;
-use telos_core::error::PhResult;
+use telos_core::error::VmDriveResult;
 use telos_core::heap::Object;
 use telos_core::method::MethodKind;
 use telos_core::method::{MemberVisibility, MethodObject, SignatureKind};
 use telos_core::value::Value;
 use telos_core::vm::VM;
 
-fn internal_probe_primitive(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+fn internal_probe_primitive(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     Ok(Value::unit())
 }
 
@@ -63,7 +63,7 @@ fn generated_constructor_marks_only_allocator_as_compiler_internal() {
         let selector = vm.heap.method(method_ref).selector();
         let body = match &vm.heap.method(method_ref).kind {
             MethodKind::Closure(body) => *body,
-            MethodKind::Primitive(_) | MethodKind::ModuleProjection(_) => continue,
+            MethodKind::Primitive(_) | MethodKind::ModuleProjection(_) | MethodKind::RouteHead => continue,
         };
         match vm.resolve_symbol(selector) {
             "new()" => factory_code = Some(vm.heap.closure(body).callable.chunk.code.clone()),

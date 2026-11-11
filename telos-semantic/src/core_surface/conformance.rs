@@ -66,7 +66,11 @@ fn source_nominal(provider: &UniverseSourceProvider, key: UniverseKey) -> Result
                 return Ok(Some(SourceNominal {
                     kind,
                     arity: data_def.generic_parameters.len(),
-                    superclass: None,
+                    // `data` declarations inherit their representation root
+                    // implicitly. Keep this aligned with the canonical
+                    // runtime class relation even though the source syntax
+                    // has no explicit `is Data`/`is SumData` clause.
+                    superclass: Some(if data_def.is_sum() { "SumData" } else { "Data" }.to_owned()),
                     native: data_def.implementation == ImplementationKind::Native,
                 }));
             }
@@ -113,7 +117,9 @@ fn validate_source_declaration_conformance(
         };
 
         let expected_kind = match binding.key {
-            UniverseKey::Option | UniverseKey::Result | UniverseKey::Ordering | UniverseKey::Bool => SourceNominalKind::Enum,
+            UniverseKey::Option | UniverseKey::Result | UniverseKey::Ordering | UniverseKey::Bool | UniverseKey::ExportKind => {
+                SourceNominalKind::Enum
+            }
             _ => SourceNominalKind::Class,
         };
         if source.kind != expected_kind {
@@ -125,18 +131,16 @@ fn validate_source_declaration_conformance(
         if binding.kind == UniverseBindingKind::Class && !source.native {
             failures.push(format!("{:?}: canonical source declaration is not marked native", binding.key));
         }
-        if source.kind == SourceNominalKind::Class {
-            let expected_superclass = UNIVERSE_CLASS_RELATIONS
-                .iter()
-                .find(|relation| relation.class == binding.key)
-                .and_then(|relation| relation.superclass)
-                .map(|superclass| superclass.name().to_owned());
-            if source.superclass != expected_superclass {
-                failures.push(format!(
-                    "{:?}: source superclass {:?} disagrees with canonical runtime relation {:?}",
-                    binding.key, source.superclass, expected_superclass
-                ));
-            }
+        let expected_superclass = UNIVERSE_CLASS_RELATIONS
+            .iter()
+            .find(|relation| relation.class == binding.key)
+            .and_then(|relation| relation.superclass)
+            .map(|superclass| superclass.name().to_owned());
+        if source.superclass != expected_superclass {
+            failures.push(format!(
+                "{:?}: source superclass {:?} disagrees with canonical runtime relation {:?}",
+                binding.key, source.superclass, expected_superclass
+            ));
         }
 
         let Some(info) = declarations.get(&declaration) else {

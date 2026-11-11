@@ -407,6 +407,47 @@ pub(crate) fn callable_id_for_member(owner: &DeclarationId, member: &ClassMember
     callable_id_for_syntax(&CallableOwnerId::Declaration(owner.clone()), syntax, declared_side)
 }
 
+/// Source-callable identity of `member` within its declaration's member list.
+///
+/// Repeated callable declarations of one `(owner, side, selector)` entry are
+/// typed route candidates (TD-FORM-SOURCE-FIRST): the first keeps the primary
+/// local id and each later one receives the next source ordinal. `member` must
+/// be an element of `members` (pointer identity); a detached copy falls back to
+/// the primary id.
+pub(crate) fn callable_id_for_member_in(owner: &DeclarationId, members: &[ClassMember], member: &ClassMember) -> Option<CallableId> {
+    let base = callable_id_for_member(owner, member)?;
+    if matches!(member, ClassMember::Initializer(_)) {
+        return Some(base);
+    }
+    let Some(index) = members.iter().position(|candidate| std::ptr::eq(candidate, member)) else {
+        return Some(base);
+    };
+    let ordinal = members[..index]
+        .iter()
+        .filter(|candidate| !matches!(candidate, ClassMember::Initializer(_)))
+        .filter(|candidate| callable_id_for_member(owner, candidate).is_some_and(|id| id == base))
+        .count();
+    Some(base.with_local(crate::identity::CallableLocalId(u32::try_from(ordinal).unwrap_or(u32::MAX))))
+}
+
+/// Source-callable identities of every member, in member order.
+pub(crate) fn callable_ids_for_members(owner: &DeclarationId, members: &[ClassMember]) -> Vec<Option<CallableId>> {
+    let mut seen = std::collections::HashMap::<CallableId, u32>::new();
+    members
+        .iter()
+        .map(|member| {
+            let base = callable_id_for_member(owner, member)?;
+            if matches!(member, ClassMember::Initializer(_)) {
+                return Some(base);
+            }
+            let ordinal = seen.entry(base.clone()).or_insert(0);
+            let id = base.with_local(crate::identity::CallableLocalId(*ordinal));
+            *ordinal += 1;
+            Some(id)
+        })
+        .collect()
+}
+
 pub(crate) fn callable_type_annotations(member: &ClassMember) -> Vec<&telos_ast::ast::TypeAnnotation> {
     let syntax = match member {
         ClassMember::Method(method) => CallableSyntaxRef::Method(method),
@@ -1260,8 +1301,18 @@ fn signature_for_callable_syntax(
 /// [`TypeFormationSite::module`], which carries no `Self` term: a module
 /// function has no receiver for `Self` to denote. Bodies are not checked here.
 pub(crate) fn semantic_signature_for_module_function(ctx: &mut CheckingContext<'_>, function: &FunctionDef) -> Option<CallableSemanticSignature> {
+    let callable = callable_id_for_function(ctx.current_module.clone(), function)?;
+    semantic_signature_for_module_function_as(ctx, function, callable)
+}
+
+/// Builds the canonical module-function signature keyed by an exact
+/// source-callable identity (typed route arms of one entry stay distinct).
+pub(crate) fn semantic_signature_for_module_function_as(
+    ctx: &mut CheckingContext<'_>,
+    function: &FunctionDef,
+    callable: CallableId,
+) -> Option<CallableSemanticSignature> {
     let module = ctx.current_module.clone();
-    let callable = callable_id_for_function(module.clone(), function)?;
     let holder = callable.declaration_owner().clone();
     let parent_resolver = ctx.resolver.clone();
     let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
@@ -1431,6 +1482,37 @@ pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner
     semantic_signature_for_syntax(ctx, &CallableOwnerId::Declaration(owner.clone()), syntax, declared_side)
 }
 
+/// Builds the canonical signature of `member` keyed by its exact
+/// source-callable identity within `members` (typed route arms keep distinct
+/// signature, parameter, and body identities).
+pub(crate) fn semantic_signature_for_member_in(
+    ctx: &mut CheckingContext<'_>,
+    owner: &DeclarationId,
+    members: &[ClassMember],
+    member: &ClassMember,
+) -> Option<CallableSemanticSignature> {
+    let callable = callable_id_for_member_in(owner, members, member)?;
+    if callable.local.is_primary() {
+        return semantic_signature_for_member(ctx, owner, member);
+    }
+    let declared_side = super::declaration::member_side(member);
+    let syntax = match member {
+        ClassMember::Method(m) => CallableSyntaxRef::Method(m),
+        ClassMember::Setter(s) => CallableSyntaxRef::Setter(s),
+        ClassMember::Index(i) => CallableSyntaxRef::Index(i),
+        ClassMember::Getter(g) => CallableSyntaxRef::Getter(g),
+        _ => return semantic_signature_for_member(ctx, owner, member),
+    };
+    let declaration_type_parameters = declaration_type_level_bindings_for_side(ctx, owner, declared_side);
+    let parent_resolver = ctx.resolver.clone();
+    let declaration_resolver = crate::types::annotation::ScopedTypeResolver {
+        parent: &parent_resolver,
+        type_parameters: declaration_type_parameters,
+    };
+    let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), owner.clone(), declared_side));
+    signature_for_callable_syntax(ctx, callable, owner, &declaration_resolver, &formation_site, syntax)
+}
+
 pub(crate) fn project_semantic_signature(signature: &CallableSemanticSignature) -> CallableSignature {
     let parameters = signature
         .parameters
@@ -1557,5 +1639,6 @@ pub(crate) fn project_semantic_signature_with_allocation_budget(
         return_type,
         generics,
         kind,
+        route: None,
     })
 }

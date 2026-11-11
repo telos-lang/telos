@@ -204,6 +204,9 @@ pub fn render_telosc_artifact_error(
         TeloscArtifactError::ProgramExecution(error) => {
             render_generic_error("compiler.program_execution.failed", "compiler", &error.to_string(), context, config, format)
         }
+        TeloscArtifactError::DriveExecution(error) => {
+            render_generic_error("compiler.program_execution.failed", "compiler", &error.to_string(), context, config, format)
+        }
         TeloscArtifactError::ExecutableCapture(error) => {
             render_generic_error("compiler.executable.capture_failed", "compiler", &error.to_string(), context, config, format)
         }

@@ -4638,6 +4638,174 @@ fn mentions_associated_projection(store: &crate::types::store::TypeStore, ty: Ty
     }
 }
 
+/// Applies a send whose surface row is a certified multi-arm typed route.
+///
+/// Arguments are analyzed exactly once. The route layer then decides, from
+/// argument types only (never the expected result), whether one arm is
+/// selected for every admitted runtime state. A static arm is checked exactly
+/// like an ordinary call to that arm; otherwise the send is a residual runtime
+/// selection whose result is the union of least-covering arm results.
+fn apply_route_call(
+    ctx: &mut CheckingContext<'_>,
+    target: &CallableApplicationTarget,
+    route: &std::sync::Arc<crate::routes::DeclaredRouteSet>,
+    premise: &CallPremise,
+    arguments: &[ApplicationArgument<'_>],
+    expected: &ExpectedType,
+    call_range: SourceRange,
+) -> CallCheckResult {
+    use crate::routes::{RouteApplication, RouteApplicationError, RouteArgument, RouteRelationEnv};
+
+    let mut entry_target = target.clone();
+    entry_target.signature.route = None;
+    let parameters = route.arms[0].signature.parameters.clone();
+    let Ok(plan) = bind_static_arguments(arguments, &parameters) else {
+        // Shape failures are diagnosed against the entry projection: every arm
+        // shares the selector-fixed shape.
+        return apply_resolved_callable_unnormalized(ctx, &entry_target, premise, arguments, expected, call_range);
+    };
+
+    let mut typed_arguments = Vec::with_capacity(arguments.len());
+    for (index, argument) in arguments.iter().copied().enumerate() {
+        let slot = plan.bindings.iter().find(|binding| binding.argument_index == index).map(|binding| binding.parameter_index);
+        // A shared slot type is a sound contextual expectation; a
+        // discriminating slot synthesizes so the route can select.
+        let common = slot.and_then(|slot| {
+            let first = route.arms[0].signature.parameters.get(slot)?.ty.ty()?;
+            route
+                .arms
+                .iter()
+                .all(|arm| arm.signature.parameters.get(slot).and_then(|parameter| parameter.ty.ty()) == Some(first))
+                .then_some(first)
+        });
+        let argument_expected = common
+            .map(|ty| ExpectedType::proper_from(ty, ExpectationOrigin::CallableSignature))
+            .unwrap_or_default();
+        typed_arguments.push(analyze_application_argument(ctx, argument, &argument_expected));
+    }
+    let pre_analyzed = arguments
+        .iter()
+        .enumerate()
+        .map(|(index, argument)| ApplicationArgument::PreAnalyzed {
+            label: argument.label(),
+            typed: &typed_arguments[index],
+            range: argument.range(),
+        })
+        .collect::<Vec<_>>();
+
+    let mut route_arguments = vec![RouteArgument::Ignored; parameters.len()];
+    let mut incomplete = false;
+    for binding in &plan.bindings {
+        let typed = &typed_arguments[binding.argument_index];
+        route_arguments[binding.parameter_index] = match &typed.knowledge {
+            TypeKnowledge::Known(evidence) => RouteArgument::Static(evidence.ty()),
+            TypeKnowledge::Dynamic(_) => RouteArgument::Dynamic,
+            TypeKnowledge::Unknown(_) => {
+                incomplete = true;
+                RouteArgument::Ignored
+            }
+        };
+    }
+    if incomplete || typed_arguments.iter().any(|typed| !typed.status.is_ready() && !matches!(typed.status, AnalysisStatus::DynamicBoundary(_))) {
+        // An unresolved argument already carries its own cause; do not add
+        // route diagnostics on top of it.
+        return analyze_unresolved_application(ctx, premise, &pre_analyzed, UnresolvedApplicationReason::PremiseUnknown);
+    }
+
+    let application = {
+        let mut env = RouteRelationEnv {
+            store: ctx.store,
+            hierarchy: &ctx.hierarchy,
+        };
+        crate::routes::apply_route(&mut env, route, &route_arguments)
+    };
+    match application {
+        Ok(RouteApplication::Static { arm }) => {
+            let arm = &route.arms[arm];
+            let mut arm_target = entry_target;
+            arm_target.callable = Some(arm.source_callable.clone());
+            arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(arm.source_callable.clone()));
+            arm_target.signature = arm.signature.clone();
+            apply_resolved_callable_unnormalized(ctx, &arm_target, premise, &pre_analyzed, expected, call_range)
+        }
+        Ok(RouteApplication::Residual { candidates, results, .. }) => {
+            // Residual contract: each slot admits the union of candidate slot
+            // types (coverage is already proven), and the caller sees the union
+            // of least-covering results (TD-RESULT).
+            let mut residual = route.arms[candidates[0]].signature.clone();
+            for (slot, parameter) in residual.parameters.iter_mut().enumerate() {
+                if parameter.rest != RestMode::None {
+                    continue;
+                }
+                let types = candidates
+                    .iter()
+                    .filter_map(|&arm| route.arms[arm].signature.parameters.get(slot).and_then(|parameter| parameter.ty.ty()))
+                    .collect::<Vec<_>>();
+                let ty = ctx.store.union(&types);
+                *parameter = CallableParameter {
+                    ty: TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature),
+                    contract: crate::dispatch::CallableParameterContract::Fixed(TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature)),
+                    ..parameter.clone()
+                };
+            }
+            let result_types = results.iter().filter_map(|&arm| route.arms[arm].result.ty()).collect::<Vec<_>>();
+            residual.return_type = if result_types.len() == results.len() && !result_types.is_empty() {
+                TypeKnowledge::assumed(ctx.store.union(&result_types), EvidenceOrigin::CallableSignature)
+            } else {
+                TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence)
+            };
+            let mut residual_target = entry_target;
+            let entry = route.entry.primary_callable();
+            residual_target.callable = Some(entry.clone());
+            residual_target.target = Some(crate::identity::InvocationTargetId::Behavioral(entry));
+            residual_target.signature = residual;
+            apply_resolved_callable_unnormalized(ctx, &residual_target, premise, &pre_analyzed, expected, call_range)
+        }
+        Err(error) => {
+            let selector = route.entry.selector.encode();
+            let describe = |store: &TypeStore, types: &[TypeId]| types.iter().map(|&ty| store.format_type(ty)).collect::<Vec<_>>().join(", ");
+            let arguments_text = describe(
+                ctx.store,
+                &route_arguments
+                    .iter()
+                    .filter_map(|argument| match argument {
+                        RouteArgument::Static(ty) => Some(*ty),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            let (code, message) = match error {
+                RouteApplicationError::NoArm => (
+                    DiagnosticCode::RouteNoApplicableArm,
+                    format!("no typed arm of `{selector}` accepts arguments ({arguments_text})"),
+                ),
+                RouteApplicationError::Uncovered { atom } => (
+                    DiagnosticCode::RouteUncovered,
+                    format!(
+                        "typed arms of `{selector}` do not cover argument state ({}) of ({arguments_text})",
+                        describe(ctx.store, &atom)
+                    ),
+                ),
+                RouteApplicationError::AtomLimit => (
+                    DiagnosticCode::RouteUncovered,
+                    format!("coverage of `{selector}` for arguments ({arguments_text}) exceeds the route coverage budget"),
+                ),
+                RouteApplicationError::Undecided => (
+                    DiagnosticCode::RouteUncovered,
+                    format!("typed arm selection of `{selector}` for arguments ({arguments_text}) could not be decided"),
+                ),
+            };
+            let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, call_range));
+            let mut result = analyze_unresolved_application(ctx, premise, &pre_analyzed, UnresolvedApplicationReason::DispatchMissing);
+            if let Some(cause) = cause {
+                result.status = AnalysisStatus::Invalid(cause);
+                result.causal_invalidity = result.causal_invalidity.join(CausalInvalidity::One(cause));
+            }
+            result
+        }
+    }
+}
+
 fn apply_resolved_callable_unnormalized(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
@@ -4646,6 +4814,18 @@ fn apply_resolved_callable_unnormalized(
     expected: &ExpectedType,
     call_range: SourceRange,
 ) -> CallCheckResult {
+    if let Some(route) = target.signature.route.clone()
+        && !target.access_denied
+    {
+        return apply_route_call(ctx, target, &route, premise, arguments, expected, call_range);
+    }
+    if let Some(callable) = target.callable.as_ref()
+        && callable.local.is_primary()
+        && matches!(target.authority, CallTargetAuthority::ExactDispatch)
+        && let Some(route) = ctx.module_route_for(callable)
+    {
+        return apply_route_call(ctx, target, &route, premise, arguments, expected, call_range);
+    }
     if target.access_denied {
         let mut result = analyze_unresolved_application(ctx, premise, arguments, UnresolvedApplicationReason::DispatchInaccessible);
         let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(

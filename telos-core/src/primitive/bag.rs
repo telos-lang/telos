@@ -37,7 +37,7 @@ pub fn bag_raw_distinct_count(vm: &mut VM, receiver: &Value, _args: &[Value]) ->
 }
 
 #[telos_native_macros::primitive(Bag, "rawCount(_)", visibility = internal)]
-pub fn bag_raw_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bag_raw_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_bag(vm, receiver)?;
     let root = vm.heap.bag(id).root();
     match persistent_hash::lookup(vm, root, args[0])? {
@@ -47,7 +47,7 @@ pub fn bag_raw_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<
 }
 
 #[telos_native_macros::primitive(Bag, "rawAdding(_,_)", visibility = internal)]
-pub fn bag_raw_adding(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bag_raw_adding(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let bag_id = expect_bag(vm, receiver)?;
     let key = args[0];
     if is_mutable_collection_key(vm, &key) {
@@ -83,7 +83,7 @@ pub fn bag_raw_adding(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult
 }
 
 #[telos_native_macros::primitive(Bag, "rawRemoving(_,_)", visibility = internal)]
-pub fn bag_raw_removing(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bag_raw_removing(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let bag_id = expect_bag(vm, receiver)?;
     let key = args[0];
     if is_mutable_collection_key(vm, &key) {

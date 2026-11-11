@@ -189,12 +189,8 @@ impl Value {
                 Object::Project(_) => vm.universe.classes.project_class,
                 Object::ProjectManifest(_) => vm.universe.classes.project_manifest_class,
                 Object::PackageInfo(_) => vm.universe.classes.package_info_class,
-                Object::PackageAuthor(_) => vm.universe.classes.package_author_class,
-                Object::PackageRequirement(_) => vm.universe.classes.package_requirement_class,
                 Object::ResolvedProjectDependency(_) => vm.universe.classes.resolved_project_dependency_class,
-                Object::ModuleDependency(_) => vm.universe.classes.module_dependency_class,
                 Object::ExportTable(_) => vm.universe.classes.export_table_class,
-                Object::Export(_) => vm.universe.classes.export_class,
                 Object::ChildModuleTable(_) => vm.universe.classes.child_module_table_class,
                 Object::ModuleIdentity(_) => vm.universe.classes.module_identity_class,
                 Object::PackageIdentity(_) => vm.universe.classes.package_identity_class,
@@ -284,12 +280,8 @@ impl Value {
                 | Object::Project(_)
                 | Object::ProjectManifest(_)
                 | Object::PackageInfo(_)
-                | Object::PackageAuthor(_)
-                | Object::PackageRequirement(_)
                 | Object::ResolvedProjectDependency(_)
-                | Object::ModuleDependency(_)
                 | Object::ExportTable(_)
-                | Object::Export(_)
                 | Object::ChildModuleTable(_)
                 | Object::ModuleIdentity(_)
                 | Object::PackageIdentity(_)

@@ -24,7 +24,7 @@
 //! [`Heap`]: telos_core::heap::Heap
 //! [`Heap::class`]: telos_core::heap::Heap::class
 
-use telos_core::error::{PhError, RuntimeError};
+use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::heap::ClassId;
 use telos_core::heap::lookup_method_in_hierarchy;
 use telos_core::interner::Symbol;
@@ -150,7 +150,8 @@ fn surface_nil_is_unreachable_from_user_code() {
     // reporting. `nil` is an undefined identifier, so the program errors.
     let result = vm
         .compile_closure(module, "System.print(nil)\n")
-        .and_then(|closure| vm.run_in_module(module, closure));
+        .map_err(|error| format!("{error:?}"))
+        .and_then(|closure| vm.run_in_module(module, closure).map_err(|error| format!("{error:?}")));
     assert!(result.is_err(), "surface `nil` must not resolve to any value — it is an undefined identifier");
 }
 
@@ -196,9 +197,9 @@ fn expression_result_absence_surfaces_to_none() {
     assert!(!print_res.is_nil(), "System.print leaked the raw sentinel");
     assert!(print_res.is_unit(), "System.print should yield Unit");
 
-    // `Object.superclass` — the root class has no superclass.
-    let object = Value::obj(vm.universe.classes.object_class);
-    is_none(class_superclass(&mut vm, &object, &[]).expect("superclass"), "Object.superclass");
+    // `Any.superclass` — the ratified root (class-tower.md) has no superclass.
+    let any = Value::obj(vm.universe.classes.any_class);
+    is_none(class_superclass(&mut vm, &any, &[]).expect("superclass"), "Any.superclass");
 
     let module = vm.create_module("blk", "expression_result_absence_surfaces_to_none");
     vm.interpret_source(module, "let blk = || { }\n").expect("define an empty block global");
@@ -274,7 +275,7 @@ fn native_rest_primitives_share_the_method_dictionary_and_rest_index() {
     let mut vm = VM::new_native();
     let c = vm.universe.classes;
     let rows = [
-        (c.object_class, "perform(_,***)", "perform"),
+        (c.any_class, "perform(_,***)", "perform"),
         (c.method_class, "invokeOn(_,***)", "invokeOn"),
         (c.function_class, "call(***)", "call"),
     ];
@@ -353,13 +354,13 @@ fn metaclass_superclass_parallels_instance_superclass() {
     // (X.superclass) class.
     let vm = VM::new();
     let number_class = vm.universe.classes.number_class;
-    let object_class = vm.universe.classes.object_class;
+    let value_class = vm.universe.classes.value_class;
 
     let number_meta = vm.heap.class(number_class).class;
-    let object_meta = vm.heap.class(object_class).class;
+    let value_meta = vm.heap.class(value_class).class;
     let number_meta_super = vm.heap.class(number_meta).superclass.expect("Number.class should have a superclass");
 
-    assert_eq!(number_meta_super, object_meta, "Number.class.superclass should be Object.class");
+    assert_eq!(number_meta_super, value_meta, "Number.class.superclass should be Value.class (Number is a kernel Value)");
 }
 
 #[test]
@@ -644,36 +645,28 @@ fn walking_metaclass_superclass_chain_terminates() {
 
 #[test]
 fn subclass_field_offset_stability() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "subclass_field_offset_stability");
-
-    // 1. Compile and define Base
-    let base_code = "
+    // Base and Subclass share one resolved-world compile so both constructor
+    // products exist; `Subclass is Base` is declared directly (U-CLASSCLOSE:
+    // classes are closed, and `Bytecode::Class`'s own `create_class` call
+    // wires the field layout).
+    let source = "
         class Base {
+            mut _name
+            mut _other
             init Self() {
                 _name = \"Base\"
                 _other = 42
             }
         }
-    ";
-    vm.interpret_source(module, base_code).expect("Base definition should succeed");
-
-    // 2. Compile and run Subclass, declaring `extends Base` directly rather
-    // than pre-registering a class object via `create_class` (U-CLASSCLOSE:
-    // classes are closed, so there is no "reopen keeps the Rust stub's
-    // established superclass" path outside the core module — see decision
-    // 0065 ruling 4 — and `create_class` itself already wires field layout
-    // from `vm.field_layouts` once it exists, so no manual copy is needed
-    // either; `Bytecode::Class`'s own `create_class` call does it).
-    let sub_code = "
         class Subclass is Base {
+            mut _name
             init Self() {
+                super()
                 _name = \"Subclass\"
             }
         }
     ";
-    let closure = vm.compile_closure(module, sub_code).expect("Subclass compilation should succeed");
-    vm.run_in_module(module, closure).expect("Subclass execution should succeed");
+    let (mut vm, module) = crate::vm_support::run_inline(source).expect("Base and Subclass should compile and run");
 
     let name_sym = vm.get_or_intern("_name");
     let other_sym = vm.get_or_intern("_other");
@@ -925,13 +918,13 @@ fn floor_census_matches_installed_bindings() {
         (c.number_class, false, "-"),        // unary minus (negation)
         (c.number_class, false, "hash"),     // NEW (ADR-0023)
         (c.number_class, false, "toString"), // NEW_VALUE_TOSTRING (U-CORE-4)
-        (c.number_class, true, "new()"),
-        (c.number_class, true, "new(_)"),
+        (c.number_class, true, "call()"),
+        (c.number_class, true, "call(_)"),
         // §2.5 String
         (c.string_class, false, "+(_)"),
         (c.string_class, false, "hash"), // NEW (ADR-0023)
-        (c.string_class, true, "new()"),
-        (c.string_class, true, "new(_)"),
+        (c.string_class, true, "call()"),
+        (c.string_class, true, "call(_)"),
         // U-STRING raw byte accessors (ADR-0049 amendment)
         (c.string_class, false, "rawByteCount"),  // NEW (ADR-0049)
         (c.string_class, false, "rawByteAt(_)"),  // NEW (ADR-0049)
@@ -940,6 +933,12 @@ fn floor_census_matches_installed_bindings() {
         // observers and case/char helpers installed on String.
         (c.string_class, true, "rawJoin(_)"),
         (c.string_class, false, "rawEquals(_)"),
+        (c.string_class, false, "==(_)"),
+        (c.string_class, false, "byte(at)"),
+        (c.string_class, false, "byteCount"),
+        (c.string_class, false, "byteSlice(_,_)"),
+        (c.string_class, false, "size"),
+        (c.string_class, false, "toString"),
         (c.string_class, false, "rawFindSlice(_,_,_)"),
         (c.string_class, false, "rawRFindSlice(_,_,_)"),
         (c.string_class, false, "decodeCharAt(_)"),
@@ -947,8 +946,8 @@ fn floor_census_matches_installed_bindings() {
         (c.string_class, false, "lowercase()"),
         (c.string_class, false, "uppercase()"),
         // §2.6 Bool
-        (c.bool_class, true, "new()"),
-        (c.bool_class, true, "new(_)"),
+        (c.bool_class, true, "call()"),
+        (c.bool_class, true, "call(_)"),
         (c.bool_class, false, "and(_)"),
         (c.bool_class, false, "or(_)"),
         (c.bool_class, false, "not"),
@@ -961,7 +960,7 @@ fn floor_census_matches_installed_bindings() {
         (c.symbol_class, false, "hash"), // NEW (ADR-0023)
         (c.symbol_class, false, "isSelector"),
         (c.symbol_class, false, "isSelectorPattern"),
-        (c.symbol_class, true, "new(_)"),
+        (c.symbol_class, true, "call(_)"),
         // §2.7.1 Selector
         (c.selector_class, true, "call(_)"),
         (c.selector_class, true, "from(_)"),
@@ -981,10 +980,9 @@ fn floor_census_matches_installed_bindings() {
         (c.selector_pattern_class, false, "hash"),
         // §2.8 Absence
         (c.some_class, true, "call(_)"),
-        (c.some_class, true, "new(_)"),
         (c.option_class, false, "match(some,none)"),
         // §2.9 Method
-        (c.method_class, true, "new(_)"),
+        (c.method_class, true, "call(_)"),
         (c.method_class, false, "arity"),
         (c.method_class, false, "name"),
         (c.method_class, false, "invokeOn(_,***)"),    // callable rest gateway
@@ -1025,7 +1023,7 @@ fn floor_census_matches_installed_bindings() {
         (c.closure_class, false, "ensure(_)"),
         // §2.11 System
         (c.system_class, true, "print(_)"),
-        (c.system_class, true, "new()"),
+        (c.system_class, true, "call()"),
         // Native ready-queue scheduler seam (U-SCHED) — NEW_SCHED
         (c.system_class, true, "schedule(_)"),
         (c.system_class, true, "gc"),
@@ -1035,7 +1033,7 @@ fn floor_census_matches_installed_bindings() {
         // `SystemClock` class (primitive/time.rs); it has no primordial slot, so
         // this audit cannot see it. It is audited in native/contracts.rs.
         // §2.12 Module (U15, ADR-0045) — NEW_IMPORTS
-        (c.module_class, true, "new()"),
+        (c.module_class, true, "call()"),
         (c.module_class, false, "doesNotUnderstand(_)"),
         (c.module_class, false, "name"),
         (c.module_class, false, "namespace"),
@@ -1058,7 +1056,7 @@ fn floor_census_matches_installed_bindings() {
         (c.module_class, false, "__path__"),
         (c.module_class, false, "toString"),
         // §2.13 List
-        (c.list_class, true, "new()"),
+        (c.list_class, true, "call()"),
         (c.list_class, false, "rawLength"),
         (c.list_class, false, "rawAt(_)"),
         (c.list_class, false, "rawSet(_,_)"),
@@ -1075,7 +1073,7 @@ fn floor_census_matches_installed_bindings() {
         // Census amendment without an ADR record (owner to ratify).
         (c.array_class, false, "rawSlice(_,_)"),
         // §2.x Bytes (PDR-0011 ruling 3 + PDR-0013 ruling 4, U-BYTES)
-        (c.bytes_class, true, "new(_)"),
+        (c.bytes_class, true, "call(_)"),
         (c.bytes_class, true, "rawFromString(_)"),
         (c.bytes_class, false, "rawSize"),
         (c.bytes_class, false, "rawAt(_)"),
@@ -1095,7 +1093,7 @@ fn floor_census_matches_installed_bindings() {
         (c.error_class, false, "message"),
         (c.error_class, false, "raise()"),
         // Map/Set (U-COLLTYPES Phase 1, ADR-0039) — NEW_MAP_SET
-        (c.map_class, true, "new()"),
+        (c.map_class, true, "call()"),
         (c.map_class, false, "rawSize"),
         (c.map_class, false, "rawGet(_)"),
         (c.map_class, false, "rawPut(_,_)"),
@@ -1103,14 +1101,14 @@ fn floor_census_matches_installed_bindings() {
         (c.map_class, false, "rawRemove(_)"),
         (c.map_class, false, "rawKeyAt(_)"),
         (c.map_class, false, "rawValueAt(_)"),
-        (c.set_class, true, "new()"),
+        (c.set_class, true, "call()"),
         (c.set_class, false, "rawSize"),
         (c.set_class, false, "rawAdd(_)"),
         (c.set_class, false, "rawHas(_)"),
         (c.set_class, false, "rawRemove(_)"),
         (c.set_class, false, "rawAt(_)"),
         // COLL006.C1.P6, TDR-0092 — exactly the approved native inventory.
-        (c.mutable_bag_class, true, "new()"),
+        (c.mutable_bag_class, true, "call()"),
         (c.mutable_bag_class, false, "rawSize"),
         (c.mutable_bag_class, false, "rawDistinctCount"),
         (c.mutable_bag_class, false, "rawCount(_)"),
@@ -1119,7 +1117,7 @@ fn floor_census_matches_installed_bindings() {
         (c.mutable_bag_class, false, "rawAt(_)"),
         (c.mutable_bag_class, false, "rawCountAt(_)"),
         (c.mutable_bag_class, false, "rawClear"),
-        (c.indexed_dict_class, true, "new()"),
+        (c.indexed_dict_class, true, "call()"),
         (c.indexed_dict_class, false, "rawSize"),
         (c.indexed_dict_class, false, "rawPut(_,_)"),
         (c.indexed_dict_class, false, "rawKeyAt(_)"),
@@ -1129,7 +1127,7 @@ fn floor_census_matches_installed_bindings() {
         (c.indexed_dict_class, false, "rawRemoveAt(_)"),
         (c.indexed_dict_class, false, "rawIndexOfKey(_)"),
         (c.indexed_dict_class, false, "rawClear"),
-        (c.ordered_set_class, true, "new()"),
+        (c.ordered_set_class, true, "call()"),
         (c.ordered_set_class, false, "rawSize"),
         (c.ordered_set_class, false, "rawAdd(_)"),
         (c.ordered_set_class, false, "rawAt(_)"),
@@ -1167,7 +1165,7 @@ fn floor_census_matches_installed_bindings() {
         // Fiber (ADR-0030) — NEW_FIBER. Installed since the fiber work landed;
         // audited only from 2026-07-15 (DEFERRED CB-5). `universe/primitives.rs`
         // L362-374, `primitive/fiber.rs`.
-        (c.fiber_class, true, "new(_)"),
+        (c.fiber_class, true, "call(_)"),
         (c.fiber_class, false, "call()"),
         (c.fiber_class, false, "call(_)"),
         (c.fiber_class, false, "try()"),
@@ -1263,10 +1261,10 @@ fn floor_census_matches_installed_bindings() {
 
     assert_eq!(
         expected.len(),
-        282,
-        "the explicit partial audit must enumerate 282 bindings after the P6 additions and the unratified amendment"
+        284,
+        "the explicit partial audit must enumerate 284 bindings after the P6 additions, the unratified amendment and the String byte surface"
     );
-    assert_eq!(live.len(), 282, "the audited live bindings must total 282");
+    assert_eq!(live.len(), 284, "the audited live bindings must total 284");
 }
 
 #[test]
@@ -1323,10 +1321,10 @@ fn isa_is_reflexive_and_superclass_closed() {
     // R-INV-1.2 — `C.hasInstance(x)` holds for `x.class` and for `Object`;
     // `C.hasInstance(x)` iff `C` is on `x.class`'s superclass chain. Exercised on an immediate, a class
     // receiver, and a user instance.
-    let mut vm = VM::new();
+    let (mut vm, module) = crate::vm_support::run_inline("class IsaFoo {}\n").expect("class decl should run");
     let number = Value::obj(vm.universe.classes.number_class);
     let string = Value::obj(vm.universe.classes.string_class);
-    let object = Value::obj(vm.universe.classes.object_class);
+    let object = Value::obj(vm.universe.classes.any_class);
     let class = Value::obj(vm.universe.classes.class_class);
     let option = Value::obj(vm.universe.classes.option_class);
     let none = Value::none();
@@ -1336,28 +1334,29 @@ fn isa_is_reflexive_and_superclass_closed() {
     assert_eq!(
         send1(&mut vm, object, "hasInstance(_)", Value::int(3)).as_bool(),
         Some(true),
-        "Object.hasInstance(3) — reflexive-to-root"
+        "Any.hasInstance(3) — reflexive-to-root (`Any` is the ratified root)"
     );
     assert_eq!(send1(&mut vm, string, "hasInstance(_)", Value::int(3)).as_bool(), Some(false), "!String.hasInstance(3)");
+    // `Int` is a kernel `Value`, so it is not an `Object` (`Object ⊓ Value = Never`).
+    let real_object = Value::obj(vm.universe.classes.object_class);
+    assert_eq!(send1(&mut vm, real_object, "hasInstance(_)", Value::int(3)).as_bool(), Some(false), "!Object.hasInstance(3)");
 
     // None's Option equality walks the class chain, so the walk must
     // terminate with identity comparison rather than dispatching `!=` again.
     assert_eq!(send1(&mut vm, option, "hasInstance(_)", none).as_bool(), Some(true), "Option.hasInstance(None)");
-    assert_eq!(send1(&mut vm, object, "hasInstance(_)", none).as_bool(), Some(true), "Object.hasInstance(None)");
+    assert_eq!(send1(&mut vm, object, "hasInstance(_)", none).as_bool(), Some(true), "Any.hasInstance(None)");
 
     // Class receiver `Number` (walks the metaclass chain, Smalltalk isKindOf:).
     assert_eq!(send1(&mut vm, class, "hasInstance(_)", number).as_bool(), Some(true), "Class.hasInstance(Number)");
-    assert_eq!(send1(&mut vm, object, "hasInstance(_)", number).as_bool(), Some(true), "Object.hasInstance(Number)");
+    assert_eq!(send1(&mut vm, object, "hasInstance(_)", number).as_bool(), Some(true), "Any.hasInstance(Number)");
 
     // User instance.
-    let module = vm.create_module("main", "isa_user_instance");
-    vm.interpret_source(module, "class IsaFoo {}\n").expect("class decl should run");
     let foo_sym = vm.get_or_intern("IsaFoo");
     let foo_cls = *vm.classes.get(&ClassKey { module, name: foo_sym }).expect("IsaFoo registered");
     let foo_val = Value::obj(foo_cls);
-    let instance = send0(&mut vm, foo_val, "new()");
+    let instance = send0(&mut vm, foo_val, "call()");
     assert_eq!(send1(&mut vm, foo_val, "hasInstance(_)", instance).as_bool(), Some(true), "IsaFoo.hasInstance(aFoo)");
-    assert_eq!(send1(&mut vm, object, "hasInstance(_)", instance).as_bool(), Some(true), "Object.hasInstance(aFoo)");
+    assert_eq!(send1(&mut vm, object, "hasInstance(_)", instance).as_bool(), Some(true), "Any.hasInstance(aFoo)");
     assert_eq!(send1(&mut vm, number, "hasInstance(_)", instance).as_bool(), Some(false), "!Number.hasInstance(aFoo)");
 }
 
@@ -1519,7 +1518,7 @@ fn callable_tower_and_reflection_protocol() {
     // (the boot half rides `Universe::verify_invariants`); a reified `Method`
     // and its bound counterpart both expose `arity`/`name` through the
     // reflection primitives' receiver-shape handling.
-    let mut vm = VM::new();
+    let vm = VM::new();
     let closure_class = vm.universe.classes.closure_class;
     let function_class = vm.universe.classes.function_class;
     assert_eq!(
@@ -1528,9 +1527,7 @@ fn callable_tower_and_reflection_protocol() {
         "Closure.superclass should be Function"
     );
 
-    let module = vm.create_module("main", "callable_tower_and_reflection_protocol");
-    vm.interpret_source(
-        module,
+    let (mut vm, module) = crate::vm_support::run_inline(
         "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
     )
     .expect("class + instance should compile and run");
@@ -1566,10 +1563,7 @@ fn callable_tower_and_reflection_protocol() {
 
 #[test]
 fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "invoke_on_preserves_dead_frame_fencing_for_escaping_blocks");
-    vm.interpret_source(module, "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n")
-        .expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet maker = Maker()\n").expect("class + instance should compile and run");
 
     let maker_sym = vm.interner.intern("maker");
     let maker = vm.heap.module(module).get(maker_sym).expect("`maker` global should exist");
@@ -1582,24 +1576,21 @@ fn invoke_on_preserves_dead_frame_fencing_for_escaping_blocks() {
     let call_sym = vm.get_or_intern("call()");
     let result = vm.send_dynamic(escaped, call_sym, &[]);
     assert!(
-        matches!(result, Err(PhError::Runtime(RuntimeError::DeadFrameError))),
+        matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::DeadFrameError)))),
         "calling the escaped block after its home invokeOn activation is gone should raise DeadFrameError, got {result:?}"
     );
 }
 
 #[test]
 fn cross_fiber_non_local_return_raises_dead_frame_error() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "cross_fiber_non_local_return_raises_dead_frame_error");
-    vm.interpret_source(
-        module,
+    let (mut vm, module) = crate::vm_support::run_inline(
         "class Maker {\n  make() -> () -> Int { return || { return 1 } }\n}\nlet escaped = Maker().make()\n",
     )
     .expect("class + escaping block should compile and run");
 
     let result = vm.interpret_source(module, "let f = Fiber(escaped)\nf.call()\n");
     match result {
-        Err(PhError::Runtime(RuntimeError::Raise { error, .. })) => {
+        Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::Raise { error, .. }))) => {
             let msg_sym = vm.get_or_intern("message");
             let msg = vm.send_dynamic(error, msg_sym, &[]).unwrap().to_string(&vm);
             assert!(msg.contains("DeadFrameError"), "expected message to contain DeadFrameError, got {msg}");
@@ -1610,13 +1601,7 @@ fn cross_fiber_non_local_return_raises_dead_frame_error() {
 
 #[test]
 fn invoke_on_and_bind_call_are_equivalent() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "invoke_on_and_bind_call_are_equivalent");
-    vm.interpret_source(
-        module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
-    )
-    .expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n").expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
@@ -1637,13 +1622,7 @@ fn invoke_on_and_bind_call_are_equivalent() {
 
 #[test]
 fn invoke_on_and_bind_call_reject_arity_mismatch() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "invoke_on_and_bind_call_reject_arity_mismatch");
-    vm.interpret_source(
-        module,
-        "class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n",
-    )
-    .expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Greeter {\n  greet(_ name: Dynamic) -> Dynamic { return \"Hello, \" + name }\n}\nlet g = Greeter()\n").expect("class + instance should compile and run");
     let g_sym = vm.interner.intern("g");
     let g = vm.heap.module(module).get(g_sym).expect("`g` global should exist");
 
@@ -1653,24 +1632,21 @@ fn invoke_on_and_bind_call_reject_arity_mismatch() {
     let method_id = method_value.as_obj().expect("methodFor should return Method");
     let result = vm.invoke_method_object(method_id, g, &[]);
     assert!(
-        matches!(result, Err(PhError::Runtime(RuntimeError::Arity { .. }))),
+        matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::Arity { .. })))),
         "invokeOn with the wrong argument count should raise RuntimeError::Arity, got {result:?}"
     );
 
     let bound = method_bind(&mut vm, &method_value, &[g]).expect("bind should succeed");
     let bound_result = block_call(&mut vm, &bound, &[]);
     assert!(
-        matches!(bound_result, Err(PhError::Runtime(RuntimeError::Arity { .. }))),
+        matches!(bound_result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::Arity { .. })))),
         "bound.call with the wrong argument count should raise RuntimeError::Arity, got {bound_result:?}"
     );
 }
 
 #[test]
 fn bind_allows_foreign_receiver_for_representation_independent_method() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "bind_allows_foreign_receiver_for_representation_independent_method");
-    vm.interpret_source(module, "class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n")
-        .expect("class + instance should run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Greeter { greet(_ name: Dynamic) -> Dynamic { name } }\nlet g = Greeter()\n").expect("class + instance should run");
     let g = vm.heap.module(module).get(vm.interner.intern("g")).expect("`g` global should exist");
     let selector = vm.get_or_intern("greet(_)");
     let method = object_method_for(&mut vm, &g, &[Value::symbol(selector)]).expect("methodFor should return Greeter#greet(_)");
@@ -1710,10 +1686,7 @@ fn value_tostring_message_agrees_with_print_path() {
 
 #[test]
 fn value_object_default_tostring_is_angle_bracket_class_name() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "value_object_default_tostring_is_angle_bracket_class_name");
-    vm.interpret_source(module, "class Foo {}\nlet f = Foo()\n")
-        .expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Foo {}\nlet f = Foo()\n").expect("class + instance should compile and run");
     let f_sym = vm.interner.intern("f");
     let f = vm.heap.module(module).get(f_sym).expect("`f` global should exist");
 
@@ -1787,9 +1760,14 @@ fn genuine_miss_raises_surface_message_not_understood() {
     let mut vm = VM::new();
     let bogus = vm.get_or_intern("frobnicate");
     let err = vm.send_dynamic(Value::int(3), bogus, &[]).unwrap_err();
+    // The fatal plane wraps native-produced errors in `NativeOrigin`; peel it.
+    let err = match err {
+        VmDriveError::Guest(inner) => VmDriveError::Guest(inner.into_underlying().0),
+        other => other,
+    };
 
     let raised = match err {
-        PhError::Runtime(RuntimeError::Raise { error, .. }) => error,
+        VmDriveError::Guest(PhError::Runtime(RuntimeError::Raise { error, .. })) => error,
         other => panic!("expected RuntimeError::Raise, got {other:?}"),
     };
 
@@ -1857,8 +1835,13 @@ fn error_raise_unwinds_through_the_shared_raise_payload() {
 
     let raise_sym = vm.get_or_intern("raise()");
     let err = vm.send_dynamic(error_instance, raise_sym, &[]).unwrap_err();
+    // The fatal plane wraps native-produced errors in `NativeOrigin`; peel it.
+    let err = match err {
+        VmDriveError::Guest(inner) => VmDriveError::Guest(inner.into_underlying().0),
+        other => other,
+    };
     match err {
-        PhError::Runtime(RuntimeError::Raise { error, rendered, .. }) => {
+        VmDriveError::Guest(PhError::Runtime(RuntimeError::Raise { error, rendered, .. })) => {
             assert!(
                 error.as_obj().is_some() && error.as_obj() == error_instance.as_obj(),
                 "raise() should carry `self` as the raised error"
@@ -1874,9 +1857,9 @@ fn error_constructors_leave_optional_metadata_absent_until_written() {
     let mut vm = VM::new();
     let error_class = Value::obj(vm.universe.classes.error_class);
 
-    let blank_error = send0(&mut vm, error_class, "new()");
+    let blank_error = send0(&mut vm, error_class, "call()");
     let message = vm.alloc_string_value("with message".to_string());
-    let message_error = send1(&mut vm, error_class, "new(_)", message);
+    let message_error = send1(&mut vm, error_class, "call(_)", message);
 
     assert_eq!(
         send0(&mut vm, blank_error, "message"),
@@ -1924,13 +1907,7 @@ fn error_constructors_leave_optional_metadata_absent_until_written() {
 
 #[test]
 fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "overriding_does_not_understand_still_intercepts_before_the_default_raise");
-    vm.interpret_source(
-        module,
-        "class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n",
-    )
-    .expect("class + instance should compile and run");
+    let (mut vm, module) = crate::vm_support::run_inline("class Proxy {\n  doesNotUnderstand(_ msg: Dynamic) -> String { return \"intercepted: \" + msg.name }\n}\nlet p = Proxy()\n").expect("class + instance should compile and run");
     let p_sym = vm.interner.intern("p");
     let p = vm.heap.module(module).get(p_sym).expect("`p` global should exist");
 
@@ -1945,11 +1922,7 @@ fn overriding_does_not_understand_still_intercepts_before_the_default_raise() {
 
 #[test]
 fn on_catch_restore_survives_a_deep_throw_and_the_vm_stays_healthy() {
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "on_catch_restore_survives_a_deep_throw_and_the_vm_stays_healthy");
-    vm.interpret_source(
-        module,
-        r#"
+    let (mut vm, module) = crate::vm_support::run_inline(r#"
 class DeepErr is Error {
 
   init Self(msg) { super(msg) }
@@ -1968,9 +1941,7 @@ let r = || { M().deep(30) }.on(Error) |e| {
   y
 }
 let after = 1 + 2
-"#,
-    )
-    .expect("a deep throw caught by `on` should run to completion");
+"#).expect("a deep throw caught by `on` should run to completion");
 
     let r_sym = vm.interner.intern("r");
     let r_value = vm.heap.module(module).get(r_sym).expect("`r` global should exist");
@@ -1994,23 +1965,17 @@ fn on_isa_match_walks_the_superclass_chain() {
     // and its subclasses"): `on(BaseErr)` must catch a thrown `SubErr`
     // instance by walking `SubErr`'s superclass chain up to `BaseErr` (mirrors
     // `core.telos`'s `Object#isA`), not just an exact class-identity check.
-    let mut vm = VM::new();
-    let module = vm.create_module("main", "on_isa_match_walks_the_superclass_chain");
-    vm.interpret_source(
-        module,
-        r#"
+    let (mut vm, module) = crate::vm_support::run_inline(r#"
 class BaseErr is Error {
 
-  init Self(msg) { super(msg) }
+  init Self(_ msg) { super(msg) }
 }
 class SubErr is BaseErr {
 
   init Self(msg) { super(msg) }
 }
 let r = || { throw SubErr("leaf") }.on(BaseErr) |e| { "caught:" + e.message }
-"#,
-    )
-    .expect("on(Super) should catch a thrown Sub instance");
+"#).expect("on(Super) should catch a thrown Sub instance");
 
     let r_sym = vm.interner.intern("r");
     let r_value = vm.heap.module(module).get(r_sym).expect("`r` global should exist");
@@ -2061,7 +2026,7 @@ let handler = |_| { "handled" }
     let unmatched = vm.send_dynamic(body, on, &[Value::obj(other_class), handler])
         .expect_err("the unrelated class must not match, despite the override");
     match unmatched {
-        PhError::Runtime(RuntimeError::Raise { error: raised, .. }) => assert_eq!(raised.as_obj(), error.as_obj()),
+        VmDriveError::Guest(PhError::Runtime(RuntimeError::Raise { error: raised, .. })) => assert_eq!(raised.as_obj(), error.as_obj()),
         other => panic!("expected the original raised error, got {other:?}"),
     }
     let matched = vm.send_dynamic(body, on, &[Value::obj(oops_class), handler])
@@ -2124,7 +2089,9 @@ fn presentation_metaclass_edges_equal_the_runtime_metaclass_chain() {
     let metaclass_decl = universe_declaration(UniverseKey::Metaclass);
     let base_decl = DeclarationId::new(module_id.clone(), "Base".into());
     let derived_decl = DeclarationId::new(module_id.clone(), "Derived".into());
-    assert_eq!(vm.heap.class(meta(object)).superclass, Some(class), "Object class must inherit Class");
+    let any = vm.universe.classes.any_class;
+    assert_eq!(vm.heap.class(meta(any)).superclass, Some(class), "Any class must inherit Class");
+    assert_eq!(vm.heap.class(meta(object)).superclass, Some(meta(any)), "Object class must inherit Any class");
 
     let runtime: BTreeSet<(PortableApiEntityRefV1, PortableApiEntityRefV1)> = [(base, base_decl.clone()), (derived, derived_decl.clone())]
         .into_iter()

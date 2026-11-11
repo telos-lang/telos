@@ -40,6 +40,22 @@ pub enum TypeLevelBinding {
     RecordRow(TypeParameterId),
 }
 
+/// Exact module-route lookup result.
+///
+/// `Unavailable` means no current linked interface or internal behavior
+/// surface can answer the lookup. `AvailableAbsent` is a conclusive negative
+/// fact for the exact selector. `AvailablePresent` carries the route owned by
+/// that authority.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ModuleRouteResolution<T> {
+    /// The module's route authority is not available in this semantic view.
+    Unavailable,
+    /// The current authority is available and has no exact matching route.
+    AvailableAbsent,
+    /// The current authority contains the exact route.
+    AvailablePresent(T),
+}
+
 /// Collects the trait declarations whose surfaces a formation consulted, so the
 /// owning checker context can record them as query dependencies. A rejected
 /// `any Tr` forms no type, which is why the read is recorded here rather than
@@ -304,8 +320,17 @@ pub trait TypeResolver {
         &self,
         _module: &ModuleId,
         _selector: &telos_common::selector::Selector,
-    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
-        None
+    ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
+        ModuleRouteResolution::Unavailable
+    }
+
+    /// Resolve an exact route on the module's internal behavior surface.
+    fn resolve_internal_module_route(
+        &self,
+        _module: &ModuleId,
+        _selector: &telos_common::selector::Selector,
+    ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+        ModuleRouteResolution::Unavailable
     }
 
     /// Resolve an imported binding identity for this root name in the current module context.
@@ -419,8 +444,16 @@ impl TypeResolver for ProjectedRecordKeyResolver<'_> {
         &self,
         module: &ModuleId,
         selector: &telos_common::selector::Selector,
-    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+    ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
         self.parent.resolve_module_route(module, selector)
+    }
+
+    fn resolve_internal_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+        self.parent.resolve_internal_module_route(module, selector)
     }
 
     fn resolve_associated_type_requirement(&self, trait_declaration: &DeclarationId, name: &str) -> Option<AssociatedTypeRequirementId> {
@@ -523,8 +556,16 @@ impl<'a> TypeResolver for ScopedTypeResolver<'a> {
         &self,
         module: &ModuleId,
         selector: &telos_common::selector::Selector,
-    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+    ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
         self.parent.resolve_module_route(module, selector)
+    }
+
+    fn resolve_internal_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+        self.parent.resolve_internal_module_route(module, selector)
     }
 
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {

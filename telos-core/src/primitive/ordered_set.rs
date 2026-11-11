@@ -16,7 +16,7 @@ fn mutation_error(error: MapMutationError) -> RuntimeError {
     }
 }
 
-fn locate(vm: &mut VM, id: ObjRef, value: Value) -> PhResult<(i64, Option<usize>)> {
+fn locate(vm: &mut VM, id: ObjRef, value: Value) -> crate::error::VmDriveResult<(i64, Option<usize>)> {
     ordered_hash::locate_key(vm, id, value, KeyedCollectionKind::OrderedSet)
 }
 
@@ -37,7 +37,7 @@ pub fn ordered_set_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> P
 }
 
 #[telos_native_macros::primitive(OrderedSet, "rawAdd(_)" , visibility = internal)]
-pub fn ordered_set_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn ordered_set_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_ordered_set(vm, receiver)?;
     let value = args[0];
     if is_mutable_collection_key(vm, &value) {
@@ -58,7 +58,7 @@ pub fn ordered_set_raw_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
 }
 
 #[telos_native_macros::primitive(OrderedSet, "rawIndexOf(_)" , visibility = internal)]
-pub fn ordered_set_raw_index_of(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn ordered_set_raw_index_of(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_ordered_set(vm, receiver)?;
     let (_, slot) = locate(vm, id, args[0])?;
     match slot {
@@ -71,7 +71,7 @@ pub fn ordered_set_raw_index_of(vm: &mut VM, receiver: &Value, args: &[Value]) -
 }
 
 #[telos_native_macros::primitive(OrderedSet, "rawInsertAt(_,_)" , visibility = internal)]
-pub fn ordered_set_raw_insert_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn ordered_set_raw_insert_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_ordered_set(vm, receiver)?;
     let value = args[0];
     let Some(index) = slot_index(vm, &args[1])? else {
@@ -92,7 +92,7 @@ pub fn ordered_set_raw_insert_at(vm: &mut VM, receiver: &Value, args: &[Value]) 
 }
 
 #[telos_native_macros::primitive(OrderedSet, "rawReplaceAt(_,_)" , visibility = internal)]
-pub fn ordered_set_raw_replace_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn ordered_set_raw_replace_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_ordered_set(vm, receiver)?;
     let value = args[0];
     let Some(index) = slot_index(vm, &args[1])? else {

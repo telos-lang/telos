@@ -149,7 +149,11 @@ impl ReplSession {
             // `run_cell` reports the runtime error itself, while the frames that make
             // up the traceback still exist (PDR-0008 §2). Reporting again here would
             // print it twice.
-            Err(_) => CellOutcome::Failed,
+            Err(telos_core::error::VmDriveError::Guest(_)) => CellOutcome::Failed,
+            Err(telos_core::error::VmDriveError::Fatal(fault)) => {
+                eprintln!("{fault}");
+                CellOutcome::Failed
+            }
         }
     }
 

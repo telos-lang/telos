@@ -26,7 +26,7 @@ fn check_count_policy(vm: &mut VM, count: &BigInt) -> PhResult<()> {
     Ok(())
 }
 
-fn locate(vm: &mut VM, id: ObjRef, value: Value) -> PhResult<(i64, Option<usize>)> {
+fn locate(vm: &mut VM, id: ObjRef, value: Value) -> crate::error::VmDriveResult<(i64, Option<usize>)> {
     ordered_hash::locate_key(vm, id, value, KeyedCollectionKind::MutableBag)
 }
 
@@ -51,7 +51,7 @@ pub fn mutable_bag_raw_distinct_count(vm: &mut VM, receiver: &Value, _args: &[Va
 }
 
 #[telos_native_macros::primitive(MutableBag, "rawCount(_)" , visibility = internal)]
-pub fn mutable_bag_raw_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn mutable_bag_raw_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_mutable_bag(vm, receiver)?;
     let (_, slot) = locate(vm, id, args[0])?;
     let count = slot.and_then(|slot| vm.heap.mutable_bag(id).count_at(slot)).unwrap_or_else(BigInt::zero);
@@ -59,7 +59,7 @@ pub fn mutable_bag_raw_count(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
 }
 
 #[telos_native_macros::primitive(MutableBag, "rawAdd(_,_)" , visibility = internal)]
-pub fn mutable_bag_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn mutable_bag_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_mutable_bag(vm, receiver)?;
     let key = args[0];
     let amount = expect_int_big(&args[1], vm)?;
@@ -87,7 +87,7 @@ pub fn mutable_bag_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
 }
 
 #[telos_native_macros::primitive(MutableBag, "rawRemove(_,_)" , visibility = internal)]
-pub fn mutable_bag_raw_remove(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn mutable_bag_raw_remove(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_mutable_bag(vm, receiver)?;
     let amount = expect_int_big(&args[1], vm)?;
     if amount.is_negative() {

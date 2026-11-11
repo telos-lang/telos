@@ -116,6 +116,22 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                         push(receiver);
                     }
                 },
+                MethodKind::RouteHead => {}
+            }
+            match method.route.as_deref() {
+                Some(crate::method::MethodRoute::Head { arms }) => {
+                    for arm in arms.iter().flatten() {
+                        push(*arm);
+                    }
+                }
+                Some(crate::method::MethodRoute::Arm(arm)) => {
+                    for (_, classes) in &arm.slots {
+                        for class in classes.iter() {
+                            push(*class);
+                        }
+                    }
+                }
+                None => {}
             }
             if let Some(holder) = method.holder {
                 push(holder);
@@ -429,31 +445,19 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             trace_value(info.requirements, push);
             push(info.identity);
         }
-        Object::PackageAuthor(author) => {
-            if let Some(url) = author.url {
-                push(url);
-            }
-        }
-        Object::PackageRequirement(_) => {}
         Object::ResolvedProjectDependency(dep) => {
             if let Some(req) = dep.requirement {
-                push(req);
+                trace_value(req, push);
             }
             push(dep.package_info);
             push(dep.root_package);
         }
-        Object::ModuleDependency(dep) => {
-            push(dep.module);
-        }
         Object::ExportTable(table) => {
             push(table.module);
             trace_value(table.names_tuple, push);
-            for desc in table.descriptors.values() {
-                push(*desc);
+            for descriptor in table.descriptors.values() {
+                trace_value(*descriptor, push);
             }
-        }
-        Object::Export(export) => {
-            push(export.module);
         }
         Object::ChildModuleTable(table) => {
             push(table.package);

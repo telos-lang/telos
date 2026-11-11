@@ -94,8 +94,8 @@ pub use range::RangeObject;
 pub use record::RecordObject;
 pub use record_literal_builder::RecordLiteralBuilderObject;
 pub use reflection::{
-    ChildModuleTableObject, ExportObject, ExportTableObject, ModuleDependencyObject, ModuleIdentityObject, PackageAuthorObject, PackageIdentityObject,
-    PackageInfoObject, PackageRequirementObject, ProjectIdentityObject, ProjectManifestObject, ProjectObject, ResolvedProjectDependencyObject, UriObject,
+    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, PackageInfoObject, ProjectIdentityObject,
+    ProjectManifestObject, ProjectObject, ResolvedProjectDependencyObject, UriObject,
 };
 pub use selector::SelectorObject;
 pub use selector_pattern::SelectorPatternObject;
@@ -573,12 +573,8 @@ impl Heap {
             Some(Object::Project(_)) => "Project",
             Some(Object::ProjectManifest(_)) => "ProjectManifest",
             Some(Object::PackageInfo(_)) => "PackageInfo",
-            Some(Object::PackageAuthor(_)) => "PackageAuthor",
-            Some(Object::PackageRequirement(_)) => "PackageRequirement",
             Some(Object::ResolvedProjectDependency(_)) => "ResolvedProjectDependency",
-            Some(Object::ModuleDependency(_)) => "ModuleDependency",
             Some(Object::ExportTable(_)) => "ExportTable",
-            Some(Object::Export(_)) => "Export",
             Some(Object::ChildModuleTable(_)) => "ChildModuleTable",
             Some(Object::ModuleIdentity(_)) => "ModuleIdentity",
             Some(Object::PackageIdentity(_)) => "PackageIdentity",

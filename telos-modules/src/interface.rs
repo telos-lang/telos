@@ -70,13 +70,26 @@ impl ModuleSourceContributionCollection {
         &self.contributions
     }
 
-    /// Non-conflicting exact selector contributions.
+    /// Non-conflicting exact selector contributions, one per behavior entry.
+    ///
+    /// Repeated function declarations of one exact selector are typed route
+    /// candidates of a single entry (TD-FORM-SOURCE-FIRST); only the first is
+    /// reported here. [`Self::callable_candidates`] exposes every candidate.
     pub fn routes(&self) -> impl Iterator<Item = &ModuleSourceContribution> {
-        self.contributions.iter().filter(|contribution| {
+        let mut seen = BTreeSet::new();
+        self.contributions.iter().filter(move |contribution| {
             contribution
                 .selector
                 .as_ref()
-                .is_some_and(|selector| !self.ambiguous_selectors.contains(selector))
+                .is_some_and(|selector| !self.ambiguous_selectors.contains(selector) && seen.insert(selector.clone()))
+        })
+    }
+
+    /// Every function contribution to the behavior entry of `selector`, in
+    /// source order. Source order fixes only the source-callable ordinal.
+    pub fn callable_candidates<'a>(&'a self, selector: &'a Selector) -> impl Iterator<Item = &'a ModuleSourceContribution> + 'a {
+        self.contributions.iter().filter(move |contribution| {
+            contribution.kind == ModuleSourceContributionKind::Function && contribution.selector.as_ref() == Some(selector)
         })
     }
 
@@ -167,20 +180,26 @@ pub fn module_source_contributions(program: &Program) -> ModuleSourceContributio
         }
     }
 
-    let mut first_by_selector = BTreeMap::<Selector, SourceRange>::new();
+    // Callable/callable repetition is a typed route candidate group; every
+    // other exact-selector repetition is a hard namespace collision.
+    let mut first_by_selector = BTreeMap::<Selector, (SourceRange, bool)>::new();
     let mut ambiguous_selectors = BTreeSet::new();
     let mut collisions = Vec::new();
     for contribution in &contributions {
         let Some(selector) = &contribution.selector else { continue };
-        if let Some(first_name_range) = first_by_selector.get(selector) {
+        let is_function = contribution.kind == ModuleSourceContributionKind::Function;
+        if let Some(&(first_name_range, first_is_function)) = first_by_selector.get(selector) {
+            if first_is_function && is_function {
+                continue;
+            }
             ambiguous_selectors.insert(selector.clone());
             collisions.push(ModuleSourceContributionCollision {
                 selector: selector.clone(),
-                first_name_range: *first_name_range,
+                first_name_range,
                 name_range: contribution.name_range,
             });
         } else {
-            first_by_selector.insert(selector.clone(), contribution.name_range);
+            first_by_selector.insert(selector.clone(), (contribution.name_range, is_function));
         }
     }
 

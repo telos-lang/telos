@@ -75,7 +75,7 @@ pub(crate) fn native_error_new(vm: &mut VM, receiver: &Value, args: &[Value]) ->
 /// uncaught, it renders and exits exactly like the retired native
 /// `MessageNotUnderstood` did.
 #[telos_native_macros::primitive(Error, "raise()")]
-pub fn error_raise(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+pub fn error_raise(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let message_sym = vm.get_or_intern("message");
     let rendered = vm.send_dynamic(*receiver, message_sym, &[])?.to_string(vm);
     Err(RuntimeError::Raise {

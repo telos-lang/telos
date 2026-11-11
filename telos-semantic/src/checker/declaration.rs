@@ -20,7 +20,7 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
     let class_receiver = ctx.store.class_object_type(owner.clone());
 
     for member in &class_def.members {
-        let Some(callable) = super::declaration_signature::callable_id_for_member(&owner, member) else {
+        let Some(callable) = super::declaration_signature::callable_id_for_member_in(&owner, &class_def.members, member) else {
             continue;
         };
         let Some(candidate_semantic) = signatures.get(&callable) else {
@@ -194,7 +194,7 @@ pub(crate) fn validate_class_overrides(ctx: &mut CheckingContext<'_>, class_def:
 pub(crate) fn validate_class_const_receivers(ctx: &mut CheckingContext<'_>, class_def: &ClassDef, signatures: &crate::signature::CallableSignatureTable) {
     let owner = DeclarationId::new(ctx.current_module.clone(), class_def.name.clone().into());
     for member in &class_def.members {
-        let Some(callable) = super::declaration_signature::callable_id_for_member(&owner, member) else {
+        let Some(callable) = super::declaration_signature::callable_id_for_member_in(&owner, &class_def.members, member) else {
             continue;
         };
         let Some(signature) = signatures.get(&callable) else {
@@ -469,6 +469,7 @@ pub fn build_declared_class_surface(
     let decl_id = DeclarationId::new(ctx.current_module.clone(), class_def.name.clone().into());
     let mut surface = DeclarationSurface::new(Some(decl_id.clone()));
     let mut signatures = HashMap::new();
+    let mut callable_visibility = HashMap::new();
 
     for member in &class_def.members {
         let visibility = member_visibility(member);
@@ -540,7 +541,7 @@ pub fn build_declared_class_surface(
                 let has_collision = generated.iter().any(|signature| {
                     surface.get_callable(signature.side, &signature.selector).is_some()
                         || class_def.members.iter().any(|member| {
-                            super::declaration_signature::callable_id_for_member(&decl_id, member)
+                            super::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member)
                                 .is_some_and(|callable| callable == signature.callable)
                         })
                 });
@@ -573,7 +574,7 @@ pub fn build_declared_class_surface(
                 signatures.insert(signature.callable.clone(), signature);
             }
             ClassMember::Method(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => {
-                let Some(callable) = super::declaration_signature::callable_id_for_member(&decl_id, member) else {
+                let Some(callable) = super::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
                     continue;
                 };
                 let signature = ctx.resolve_callable_signature(&callable).cloned().or_else(|| {
@@ -590,17 +591,24 @@ pub fn build_declared_class_surface(
                         ));
                         return None;
                     }
-                    super::declaration_signature::semantic_signature_for_member(ctx, &decl_id, member)
+                    super::declaration_signature::semantic_signature_for_member_in(ctx, &decl_id, &class_def.members, member)
                 });
                 let Some(signature) = signature else { continue };
                 let side = signature.side;
-                let projection = super::declaration_signature::project_semantic_signature(&signature);
-                surface.add_callable_with_visibility(side, projection, visibility);
+                if signature.callable.local.is_primary() {
+                    let projection = super::declaration_signature::project_semantic_signature(&signature);
+                    surface.add_callable_with_visibility(side, projection, visibility);
+                }
+                callable_visibility.insert(signature.callable.clone(), visibility);
                 signatures.insert(signature.callable.clone(), signature);
             }
             ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {}
         }
     }
+
+    // Repeated callable declarations of one entry are typed route candidates:
+    // certify them and replace the primary row with the route-aware row.
+    super::route_formation::publish_declared_route_rows(ctx, &mut surface, &signatures, &callable_visibility);
 
     // A delegation is source shorthand for one or two ordinary accessors.
     // Expand it after explicit members have been published so duplicate
@@ -776,19 +784,19 @@ pub fn check_class_bodies(ctx: &mut CheckingContext<'_>, class_def: &ClassDef, s
                 check_field_initializer(ctx, &scoped_resolver, f);
             }
             ClassMember::Method(m) => {
-                let callable = super::declaration_signature::callable_id_for_member(&decl_id, member);
+                let callable = super::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member);
                 if let Some(signature) = callable.as_ref().and_then(|id| signatures.get(id)) {
                     check_callable_body(ctx, &m.params, signature, m.body.statements().unwrap_or(&[]));
                 }
             }
             ClassMember::Getter(g) => {
-                let callable = super::declaration_signature::callable_id_for_member(&decl_id, member);
+                let callable = super::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member);
                 if let Some(signature) = callable.as_ref().and_then(|id| signatures.get(id)) {
                     check_callable_body(ctx, &[], signature, g.body.statements().unwrap_or(&[]));
                 }
             }
             ClassMember::Setter(s) => {
-                let callable = super::declaration_signature::callable_id_for_member(&decl_id, member);
+                let callable = super::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member);
                 if let Some(signature) = callable.as_ref().and_then(|id| signatures.get(id)) {
                     check_callable_body(ctx, std::slice::from_ref(&s.param), signature, s.body.statements().unwrap_or(&[]));
                 }
@@ -798,7 +806,7 @@ pub fn check_class_bodies(ctx: &mut CheckingContext<'_>, class_def: &ClassDef, s
                 if let telos_ast::ast::IndexAccessor::Set { value } = &i.accessor {
                     params.push((**value).clone());
                 }
-                let callable = super::declaration_signature::callable_id_for_member(&decl_id, member);
+                let callable = super::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member);
                 if let Some(signature) = callable.as_ref().and_then(|id| signatures.get(id)) {
                     check_callable_body(ctx, &params, signature, i.body.statements().unwrap_or(&[]));
                 }

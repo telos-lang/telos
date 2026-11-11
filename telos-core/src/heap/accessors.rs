@@ -880,31 +880,10 @@ impl Heap {
         }
     }
 
-    pub fn package_author(&self, id: ObjRef) -> &crate::heap::reflection::PackageAuthorObject {
-        match self.get(id) {
-            Object::PackageAuthor(a) => a,
-            _ => panic!("ObjRef {id:?} is not a PackageAuthorObject"),
-        }
-    }
-
-    pub fn package_requirement(&self, id: ObjRef) -> &crate::heap::reflection::PackageRequirementObject {
-        match self.get(id) {
-            Object::PackageRequirement(r) => r,
-            _ => panic!("ObjRef {id:?} is not a PackageRequirementObject"),
-        }
-    }
-
     pub fn resolved_project_dependency(&self, id: ObjRef) -> &crate::heap::reflection::ResolvedProjectDependencyObject {
         match self.get(id) {
             Object::ResolvedProjectDependency(d) => d,
             _ => panic!("ObjRef {id:?} is not a ResolvedProjectDependencyObject"),
-        }
-    }
-
-    pub fn module_dependency(&self, id: ObjRef) -> &crate::heap::reflection::ModuleDependencyObject {
-        match self.get(id) {
-            Object::ModuleDependency(d) => d,
-            _ => panic!("ObjRef {id:?} is not a ModuleDependencyObject"),
         }
     }
 
@@ -919,13 +898,6 @@ impl Heap {
         match self.get_mut(id) {
             Object::ExportTable(t) => t,
             _ => panic!("ObjRef {id:?} is not an ExportTableObject"),
-        }
-    }
-
-    pub fn export(&self, id: ObjRef) -> &crate::heap::reflection::ExportObject {
-        match self.get(id) {
-            Object::Export(e) => e,
-            _ => panic!("ObjRef {id:?} is not an ExportObject"),
         }
     }
 

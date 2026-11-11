@@ -108,6 +108,20 @@ impl VM {
                                 callable.selector, module_id
                             ))
                         })?;
+                    // A typed route arm is entered through its entry head, so
+                    // residual calls re-select the least admitting arm; a
+                    // statically selected arm is re-selected identically.
+                    let method = if matches!(self.heap.method(method).route.as_deref(), Some(crate::method::MethodRoute::Arm(_))) {
+                        let selector = self.heap.method(method).signature.selector;
+                        self.heap
+                            .module(module_object)
+                            .behavior_class
+                            .and_then(|holder| self.heap.class(holder).get_method(selector))
+                            .filter(|head| matches!(self.heap.method(*head).route.as_deref(), Some(crate::method::MethodRoute::Head { .. })))
+                            .unwrap_or(method)
+                    } else {
+                        method
+                    };
                     return Ok(ResolvedBehavioralAssociatedTarget {
                         receiver: Value::obj(module_object),
                         method,

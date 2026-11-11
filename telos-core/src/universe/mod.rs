@@ -361,7 +361,7 @@ impl TypingClasses {
 // `ic_*` tests in `chunk.rs`, U-CLASSCLOSE §1.5/§11.2).
 #[cfg(test)]
 mod tests {
-    use crate::error::PhResult;
+    use crate::error::VmDriveResult;
     use crate::heap::Object;
     use crate::method::{MethodKind, MethodObject, SignatureKind};
     use crate::value::Value;
@@ -414,7 +414,7 @@ mod tests {
 
         let number_class = vm.universe.classes.number_class;
         let selector = vm.get_or_intern("toString");
-        fn returns_n(vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
+        fn returns_n(vm: &mut VM, _recv: &Value, _args: &[Value]) -> VmDriveResult<Value> {
             Ok(vm.alloc_string_value("N".to_string()))
         }
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
@@ -449,7 +449,7 @@ mod tests {
         let mut vm = VM::new();
         let bool_class = vm.universe.classes.bool_class;
         let and_selector = vm.get_or_intern("and(_)");
-        fn returns_false(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
+        fn returns_false(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> VmDriveResult<Value> {
             Ok(Value::bool(false))
         }
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
@@ -490,7 +490,7 @@ let noneCheck = (n < 2).ifTrue(|| { (n < 4).ifTrue(|| { \"inner\" }) }).isNone
         let mut vm = VM::new();
         let bool_class = vm.universe.classes.bool_class;
         let and_selector = vm.get_or_intern("and(_)");
-        fn returns_false(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
+        fn returns_false(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> VmDriveResult<Value> {
             Ok(Value::bool(false))
         }
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
@@ -528,7 +528,7 @@ let d = true.ifTrue || { }.isSome
         let mut vm = VM::new();
         let closure_class = vm.universe.classes.closure_class;
         let while_true_selector = vm.get_or_intern("whileTrue(_)");
-        fn returns_sentinel(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> PhResult<Value> {
+        fn returns_sentinel(_vm: &mut VM, _recv: &Value, _args: &[Value]) -> VmDriveResult<Value> {
             Ok(Value::int(-999))
         }
         let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single_positional(
@@ -578,7 +578,7 @@ let baselineNone = None.isNone
 
         let option_class = vm.universe.classes.option_class;
         let match_selector = vm.get_or_intern("match(some,none)");
-        fn always_takes_none_arm(vm: &mut VM, _recv: &Value, args: &[Value]) -> PhResult<Value> {
+        fn always_takes_none_arm(vm: &mut VM, _recv: &Value, args: &[Value]) -> VmDriveResult<Value> {
             crate::primitive::block::block_call(vm, &args[1], &[])
         }
         let signature = crate::method::Signature::new(match_selector, SignatureKind::Method(2), 0);

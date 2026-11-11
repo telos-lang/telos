@@ -1,6 +1,6 @@
 //! Runtime representation of native primitive descriptors and entries.
 
-use crate::error::PhResult;
+use crate::error::VmDriveResult;
 use crate::heap::ClassId;
 use crate::method::{ArgumentView, CallOutcome, RestLayout, RestMode, Signature, SignatureKind};
 use crate::value::Value;
@@ -9,10 +9,10 @@ use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
 use telos_native_meta::{NativeSourceSpec, NativeVisibility, PrimitiveAbi, PrimitiveSurfaceSpec};
 
 /// Function pointer type for ordinary value-oriented primitives.
-pub type PrimitiveValueFn = fn(&mut VM, &Value, &[Value]) -> PhResult<Value>;
+pub type PrimitiveValueFn = fn(&mut VM, &Value, &[Value]) -> VmDriveResult<Value>;
 
 /// Function pointer type for shape-aware gateway primitives.
-pub type PrimitiveShapeFn = fn(&mut VM, Value, ArgumentView) -> PhResult<CallOutcome>;
+pub type PrimitiveShapeFn = fn(&mut VM, Value, ArgumentView) -> VmDriveResult<CallOutcome>;
 
 /// Callable entry variant matching the primitive ABI.
 #[derive(Clone, Copy, Debug)]

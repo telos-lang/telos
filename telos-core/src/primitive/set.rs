@@ -64,7 +64,7 @@ pub fn set_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<
 /// # Errors
 ///
 /// Propagates any [`crate::error::RuntimeError`] raised by the `hash`/`==` sends.
-fn locate(vm: &mut VM, id: ObjRef, key: Value) -> PhResult<(i64, Option<usize>)> {
+fn locate(vm: &mut VM, id: ObjRef, key: Value) -> crate::error::VmDriveResult<(i64, Option<usize>)> {
     ordered_hash::locate_key(vm, id, key, KeyedCollectionKind::Set)
 }
 
@@ -80,7 +80,7 @@ fn locate(vm: &mut VM, id: ObjRef, key: Value) -> PhResult<(i64, Option<usize>)>
 /// returns a raised catchable `Error` if `key` is a mutable collection;
 /// propagates a `hash`/`==` send failure.
 #[telos_native_macros::primitive(Set, "rawAdd(_)", visibility = internal)]
-pub fn set_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn set_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_set(vm, receiver)?;
     let key = args[0];
     if is_mutable_collection_key(vm, &key) {
@@ -100,7 +100,7 @@ pub fn set_raw_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 
 /// Inserts one literal element through the same key-admission and re-entrant
 /// hash/equality path as ordinary Set addition. Duplicate values are idempotent.
-pub(crate) fn set_literal_add(vm: &mut VM, id: ObjRef, key: Value) -> PhResult<()> {
+pub(crate) fn set_literal_add(vm: &mut VM, id: ObjRef, key: Value) -> crate::error::VmDriveResult<()> {
     if is_mutable_collection_key(vm, &key) {
         return Err(mutable_key_error(vm, "Set").into());
     }
@@ -121,7 +121,7 @@ pub(crate) fn set_literal_add(vm: &mut VM, id: ObjRef, key: Value) -> PhResult<(
 /// Returns [`crate::error::RuntimeError::Type`] if the receiver is not a `Set`, or
 /// propagates a `hash`/`==` send failure.
 #[telos_native_macros::primitive(Set, "rawHas(_)", visibility = internal)]
-pub fn set_raw_has(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn set_raw_has(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_set(vm, receiver)?;
     let (_, slot) = locate(vm, id, args[0])?;
     Ok(Value::bool(slot.is_some()))
@@ -135,7 +135,7 @@ pub fn set_raw_has(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 /// Returns [`crate::error::RuntimeError::Type`] if the receiver is not a `Set`, or
 /// propagates a `hash`/`==` send failure.
 #[telos_native_macros::primitive(Set, "rawRemove(_)", visibility = internal)]
-pub fn set_raw_remove(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn set_raw_remove(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_set(vm, receiver)?;
     let (_, slot) = locate(vm, id, args[0])?;
     if let Some(s) = slot {

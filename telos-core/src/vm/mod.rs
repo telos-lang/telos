@@ -1038,7 +1038,7 @@ impl VM {
     }
 
     /// Constructs a fresh pending `Future<T>` instance through its primary `call()` factory.
-    pub fn create_pending_future(&mut self) -> PhResult<Value> {
+    pub fn create_pending_future(&mut self) -> crate::error::VmDriveResult<Value> {
         let class_val = self
             .resolve_future_class()
             .ok_or_else(|| RuntimeError::Internal("Future class is not defined in prelude bindings".to_string()))?;
@@ -1047,7 +1047,7 @@ impl VM {
     }
 
     /// Materializes a plain-data worker outcome and settles the given `Future` target.
-    pub fn settle_future(&mut self, target: ObjRef, outcome: &crate::reactor::WorkerOutcome) -> PhResult<Value> {
+    pub fn settle_future(&mut self, target: ObjRef, outcome: &crate::reactor::WorkerOutcome) -> crate::error::VmDriveResult<Value> {
         match outcome {
             crate::reactor::WorkerOutcome::Success(res) => {
                 let val = match res {
@@ -1076,7 +1076,7 @@ impl VM {
     }
 
     /// Drains due reactor completions and settles their target futures on the VM thread.
-    pub fn drain_and_deliver_reactor_completions(&mut self) -> PhResult<usize> {
+    pub fn drain_and_deliver_reactor_completions(&mut self) -> crate::error::VmDriveResult<usize> {
         let events = self.reactor.drain_completions(64);
         let count = events.len();
         for event in events {
@@ -1087,7 +1087,7 @@ impl VM {
 
     /// Blocks in reactor idle wait until the next timer deadline or worker completion,
     /// then drains and delivers any completions.
-    pub fn reactor_idle_wait(&mut self) -> PhResult<()> {
+    pub fn reactor_idle_wait(&mut self) -> crate::error::VmDriveResult<()> {
         self.reactor.idle_wait();
         self.drain_and_deliver_reactor_completions()?;
         Ok(())

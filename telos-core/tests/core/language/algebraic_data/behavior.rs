@@ -6,7 +6,7 @@ use telos_core::vm::VM;
 use telos_modules::DeclarationId;
 use std::sync::Arc;
 
-fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), PhError> {
+fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     let mut vm = VM::new();
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).map_err(PhError::from)?;
     vm.run_compiled(&program)?;

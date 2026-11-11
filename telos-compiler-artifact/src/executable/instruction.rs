@@ -513,6 +513,8 @@ instructions! {
     132 => PackExistential => Fallthrough { spec: u16 => ExistentialPack },
     135 => ArmBilateralCandidate => ConditionalBranch { arity: u8 => Arity, decline_offset: i32 => RelativeJump },
     136 => DisarmBilateralCandidate => Fallthrough {  },
+    137 => RouteArm => Fallthrough { rank: u16 => Count, arm_count: u16 => Count, slots: u16 => Count },
+    138 => RouteArmSlot => Fallthrough { slot: u16 => Count, count: u16 => Count },
     134 => BottomIntrinsic => ExceptionalTermination { kind: PortableBottomIntrinsicV1 => BottomIntrinsic },
     133 => InvokeExistentialRequirement => Fallthrough { spec: u16 => ExistentialRequirementInvocation, arity: u8 => Arity },
 }

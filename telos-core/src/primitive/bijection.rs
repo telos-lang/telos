@@ -47,7 +47,7 @@ pub fn bijection_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
 }
 
 #[telos_native_macros::primitive(Bijection, "rawGet(_)", visibility = internal)]
-pub fn bijection_raw_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bijection_raw_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_bijection(vm, receiver)?;
     let root = vm.heap.bijection(id).forward_root();
     match persistent_hash::lookup(vm, root, args[0])? {
@@ -57,7 +57,7 @@ pub fn bijection_raw_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
 }
 
 #[telos_native_macros::primitive(Bijection, "rawAssociate(_,_)", visibility = internal)]
-pub fn bijection_raw_associate(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bijection_raw_associate(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_bijection(vm, receiver)?;
     let key = args[0];
     let val = args[1];
@@ -102,7 +102,7 @@ pub fn bijection_raw_associate(vm: &mut VM, receiver: &Value, args: &[Value]) ->
 }
 
 #[telos_native_macros::primitive(Bijection, "rawRemoveKey(_)", visibility = internal)]
-pub fn bijection_raw_remove_key(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bijection_raw_remove_key(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_bijection(vm, receiver)?;
     let key = args[0];
     if is_mutable_collection_key(vm, &key) {

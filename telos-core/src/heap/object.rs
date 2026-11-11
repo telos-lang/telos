@@ -31,8 +31,8 @@ use std::sync::Arc;
 
 use super::ArgumentPackBuilderObject;
 use super::reflection::{
-    ChildModuleTableObject, ExportObject, ExportTableObject, ModuleDependencyObject, ModuleIdentityObject, PackageAuthorObject, PackageIdentityObject,
-    PackageInfoObject, PackageRequirementObject, ProjectIdentityObject, ProjectManifestObject, ProjectObject, ResolvedProjectDependencyObject, UriObject,
+    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, PackageInfoObject, ProjectIdentityObject,
+    ProjectManifestObject, ProjectObject, ResolvedProjectDependencyObject, UriObject,
 };
 use super::{ClassId, FiberObject, ObjRef, RecordLiteralBuilderObject};
 
@@ -196,18 +196,10 @@ pub enum Object {
     ProjectManifest(Box<ProjectManifestObject>),
     /// Durable package information ([`PackageInfoObject`]).
     PackageInfo(Box<PackageInfoObject>),
-    /// Package author descriptor ([`PackageAuthorObject`]).
-    PackageAuthor(Box<PackageAuthorObject>),
-    /// Durable package requirement ([`PackageRequirementObject`]).
-    PackageRequirement(Box<PackageRequirementObject>),
     /// Resolved project dependency ([`ResolvedProjectDependencyObject`]).
     ResolvedProjectDependency(Box<ResolvedProjectDependencyObject>),
-    /// Module runtime dependency ([`ModuleDependencyObject`]).
-    ModuleDependency(Box<ModuleDependencyObject>),
     /// Reflective public export table ([`ExportTableObject`]).
     ExportTable(Box<ExportTableObject>),
-    /// Individual reflected export ([`ExportObject`]).
-    Export(Box<ExportObject>),
     /// Exposed child module table ([`ChildModuleTableObject`]).
     ChildModuleTable(Box<ChildModuleTableObject>),
     /// Opaque module identity ([`ModuleIdentityObject`]).

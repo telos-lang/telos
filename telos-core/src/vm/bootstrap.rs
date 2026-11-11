@@ -1,4 +1,4 @@
-use crate::error::PhResult;
+use crate::error::{PhResult, VmDriveResult};
 use crate::heap::Object;
 use crate::universe::Universe;
 use crate::value::Value;
@@ -311,7 +311,7 @@ impl VM {
                 // `install_primitives` so a reopen can call the primitives it wraps
                 // (e.g. `List.at(_:)` calling `at_(_:)`).
                 trace_semantic_bootstrap!("source module execution start");
-                vm.run_universe_modules(canonical, capture).map_err(crate::error::VmBootstrapError::Runtime)?;
+                vm.run_universe_modules(canonical, capture).map_err(crate::error::VmBootstrapError::Execution)?;
                 trace_semantic_bootstrap!("source module execution complete");
                 crate::native::install::install_source_owned_primitives(&mut vm, canonical.source_index()).map_err(crate::error::VmBootstrapError::Runtime)?;
                 trace_semantic_bootstrap!("source primitives complete");
@@ -614,7 +614,7 @@ impl VM {
         &mut self,
         canonical: &crate::modules::CanonicalUniverseProgram,
         mut capture: Option<&mut crate::artifact::capture::ExecutableImageCapture>,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         crate::perf_counter!(telos_observability::PerfCounter::BootstrapModules, canonical.bootstrap_order().len());
         self.universe_bootstrap_measurement = crate::vm::UniverseBootstrapMeasurement {
             discovered_units: canonical.source_index().units.len(),
@@ -1180,7 +1180,7 @@ impl VM {
             let method = crate::method::MethodObject::new_positional_primitive(
                 selector,
                 crate::method::SignatureKind::Method(1),
-                crate::primitive::error::native_error_new,
+                |vm, receiver, args| crate::primitive::error::native_error_new(vm, receiver, args).map_err(Into::into),
                 class,
             );
             let method = self.heap.alloc(crate::heap::Object::Method(Box::new(method)));
@@ -1203,7 +1203,11 @@ impl VM {
     fn finalize_all_primordial_base_names(&mut self) {
         let c = self.universe.classes;
         let rows = [
+            c.any_class,
             c.object_class,
+            c.value_class,
+            c.data_class,
+            c.sum_data_class,
             c.behavior_class,
             c.class_class,
             c.metaclass_class,

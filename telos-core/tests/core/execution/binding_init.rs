@@ -1,5 +1,5 @@
 use telos_core::bytecode::Bytecode;
-use telos_core::error::{PhError, RuntimeError};
+use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::value::Value;
 use telos_core::vm::VM;
@@ -39,7 +39,10 @@ fn uninitialized_binding_cannot_wrap_some() {
     assert!(v.wrap_some().is_err(), "uninitialized binding must never be wrapped in Some");
 }
 
-fn assert_uninitialized_binding(err: PhError, expected_name: &str) {
+fn assert_uninitialized_binding(err: VmDriveError, expected_name: &str) {
+    let VmDriveError::Guest(err) = err else {
+        panic!("expected catchable guest error, got {err:?}");
+    };
     match err {
         PhError::Runtime(RuntimeError::UninitializedBinding { name }) => {
             assert_eq!(name, expected_name);

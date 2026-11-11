@@ -38,7 +38,7 @@ pub fn method_name(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 /// enter the exact reified method directly, without selector redispatch or a
 /// packed `List` intermediary.
 #[telos_native_macros::primitive(Method, "invokeOn(_,***)", abi = shape)]
-pub fn method_invoke_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn method_invoke_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     let method_id = expect_method(vm, &receiver)?;
     let target = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "invokeOn",

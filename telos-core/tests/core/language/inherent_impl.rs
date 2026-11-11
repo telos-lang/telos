@@ -2,7 +2,7 @@
 
 use super::vm_support;
 use telos_core::compiler::lib::{CompilerError, UnitKind};
-use telos_core::error::PhError;
+use telos_core::error::{PhError, VmDriveError};
 use telos_core::heap::Object;
 use telos_core::value::Value;
 use telos_core::vm::VM;
@@ -35,7 +35,7 @@ let class_result = User.origin()
 
 #[test]
 fn impl_installation_is_independent_of_source_order() {
-    fn run(source: &str) -> Result<String, PhError> {
+    fn run(source: &str) -> Result<String, VmDriveError> {
         let (vm, module) = vm_support::run_inline(source)?;
         Ok(named(&vm, module, "result").to_string(&vm))
     }

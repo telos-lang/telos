@@ -160,11 +160,11 @@ impl ModuleSemanticStructureShard {
 
         for statement in &source.program.statements {
             let Statement::Function(function) = statement else { continue };
-            let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
+            let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else { continue };
             if !module_function_collection
                 .table
                 .by_selector(&callable.selector)
-                .is_some_and(|declaration| declaration.callable() == Some(&callable))
+                .is_some_and(|declaration| declaration.callable().is_some_and(|entry| entry.same_entry(&callable)))
             {
                 continue;
             }
@@ -305,7 +305,7 @@ fn collect_class_member_fingerprints(
     callable_bodies: &mut BTreeMap<CallableId, u64>,
 ) {
     for member in members {
-        if let Some(callable) = crate::checker::declaration_signature::callable_id_for_member(owner, member) {
+        if let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(owner, members, member) {
             callable_signatures.insert(callable.clone(), member_signature_fingerprint(source, member.range()));
             if class_member_body_range(member).is_some() {
                 callable_bodies.insert(callable, hash_range(source, member.range()));
@@ -360,10 +360,10 @@ fn module_function_signature_fingerprints_for_source(
     let mut fingerprints = BTreeMap::new();
     for statement in &source.program.statements {
         let Statement::Function(function) = statement else { continue };
-        let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
+        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else { continue };
         if module_functions
             .by_selector(&callable.selector)
-            .is_some_and(|route| route.callable() == Some(&callable))
+            .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
         {
             fingerprints.insert(callable, module_function_signature_fingerprint(source, function));
         }
@@ -387,10 +387,10 @@ fn module_function_body_fingerprints_for_source(source: &ParsedModuleUnit, modul
         if function.behavior.body().is_declaration() {
             continue;
         }
-        let Some(callable) = callable_id_for_function(source.id.clone(), function) else { continue };
+        let Some(callable) = crate::module_functions::callable_id_for_function_in(source.id.clone(), &source.program.statements, function) else { continue };
         if module_functions
             .by_selector(&callable.selector)
-            .is_some_and(|route| route.callable() == Some(&callable))
+            .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
         {
             fingerprints.insert(callable, hash_range(source, function.behavior.range()));
         }

@@ -217,7 +217,7 @@ pub fn to_stable_callable_with_context(callable: &CallableId, context: &StableId
     StableCallableRef {
         owner: stabilize_callable_owner(&callable.owner, |module| to_stable_module_with_context(module, context)),
         side: to_stable_dispatch_side(callable.side),
-        selector: callable.selector.encode().into_boxed_str(),
+        selector: crate::identity::encode_source_callable_selector(&callable.selector, callable.local).into_boxed_str(),
     }
 }
 
@@ -257,7 +257,7 @@ pub fn to_stable_callable(callable: &CallableId) -> StableCallableRef {
     StableCallableRef {
         owner: stabilize_callable_owner(&callable.owner, to_stable_module),
         side: to_stable_dispatch_side(callable.side),
-        selector: callable.selector.encode().into_boxed_str(),
+        selector: crate::identity::encode_source_callable_selector(&callable.selector, callable.local).into_boxed_str(),
     }
 }
 
@@ -492,11 +492,7 @@ mod tests {
         let projected: Vec<_> = owners
             .into_iter()
             .map(|owner| {
-                let callable = CallableId {
-                    owner,
-                    side: DispatchSide::Instance,
-                    selector: Selector::getter("foo").unwrap(),
-                };
+                let callable = CallableId::new(owner, Selector::getter("foo").unwrap(), DispatchSide::Instance);
                 let stable = to_stable_callable(&callable);
                 assert_eq!(stable, to_stable_callable_with_context(&callable, &context));
                 assert_eq!(stable.selector.as_ref(), callable.selector.encode());

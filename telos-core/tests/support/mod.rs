@@ -10,7 +10,7 @@ use telos_ast::error::SyntaxError;
 use telos_common::source_layout::is_telos_source_file_name;
 use telos_core::compiler::attributes::CompileMode;
 use telos_core::compiler::lib::CompilerError;
-use telos_core::error::{IoError, PhError, RuntimeError, VmBootstrapError};
+use telos_core::error::{IoError, PhError, RuntimeError, VmBootstrapError, VmDriveError};
 #[cfg(feature = "test-timings")]
 use telos_core::instrumentation::FixtureTiming;
 use telos_core::modules::compile::{ProgramCompileError, ProgramSemanticDiagnostics};
@@ -115,7 +115,7 @@ enum CorpusOutcome {
     BytecodeCompileFailure(CompilerError),
     BootstrapFailure(VmBootstrapError),
     IoFailure(IoError),
-    RuntimeFailure(PhError),
+    RuntimeFailure(VmDriveError),
 }
 
 /// Failure phase expected by a negative corpus lane.
@@ -263,11 +263,11 @@ fn run_corpus_case(path: &Path, compilation_session: &mut ProgramCompilationSess
     let execution_started = Instant::now();
     let outcome = match vm.run_compiled(&program) {
         Ok(()) => CorpusOutcome::Success,
-        Err(PhError::Compile(error)) => CorpusOutcome::BytecodeCompileFailure(error),
-        Err(PhError::Parse(error)) => CorpusOutcome::BytecodeParseFailure(error),
-        Err(PhError::ProgramCompile(error)) => CorpusOutcome::ProgramCompileFailure(*error),
-        Err(PhError::Io(error)) => CorpusOutcome::IoFailure(error),
-        Err(error) => CorpusOutcome::RuntimeFailure(error),
+        Err(VmDriveError::Guest(PhError::Compile(error))) => CorpusOutcome::BytecodeCompileFailure(error),
+        Err(VmDriveError::Guest(PhError::Parse(error))) => CorpusOutcome::BytecodeParseFailure(error),
+        Err(VmDriveError::Guest(PhError::ProgramCompile(error))) => CorpusOutcome::ProgramCompileFailure(*error),
+        Err(VmDriveError::Guest(PhError::Io(error))) => CorpusOutcome::IoFailure(error),
+        Err(error @ VmDriveError::Guest(_)) | Err(error @ VmDriveError::Fatal(_)) => CorpusOutcome::RuntimeFailure(error),
     };
     #[cfg(feature = "test-timings")]
     {
@@ -597,7 +597,7 @@ mod tests {
 
     #[test]
     fn expected_failure_phase_matches_structured_outcomes() {
-        let runtime = CorpusOutcome::RuntimeFailure(PhError::Runtime(RuntimeError::AbstractClass { class: "Bool" }));
+        let runtime = CorpusOutcome::RuntimeFailure(VmDriveError::Guest(PhError::Runtime(RuntimeError::AbstractClass { class: "Bool" })));
         let semantic = CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Semantic(ProgramSemanticDiagnostics::default()));
         let parse = CorpusOutcome::ProgramCompileFailure(ProgramCompileError::Parse(SyntaxError {
             kind: telos_ast::error::SyntaxErrorKind::InvalidToken,

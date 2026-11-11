@@ -1,6 +1,6 @@
 //! DAG Module Initializer with fail-fast startup and sticky failure propagation.
 
-use crate::error::{ModuleInitializationError, PhError, PhResult, RuntimeError};
+use crate::error::{ModuleInitializationError, PhError, RuntimeError, VmDriveError, VmDriveResult};
 use crate::modules::compile::CompiledProgram;
 use crate::modules::registry::{ModuleFailure, ModuleFailureRef, ModuleState};
 use crate::vm::VM;
@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 impl VM {
     /// Initializes all modules in `program` following its deterministic topological dependency-first order.
-    pub fn initialize_program(&mut self, program: &CompiledProgram) -> PhResult<()> {
+    pub fn initialize_program(&mut self, program: &CompiledProgram) -> VmDriveResult<()> {
         self.reject_if_terminal()?;
         self.validate_program_compile_mode(program)?;
         for module_id in &program.initialization_order {
@@ -20,7 +20,7 @@ impl VM {
     }
 
     /// Initializes one module, ensuring all its declared runtime dependencies are Initialized first.
-    pub fn initialize_single_module(&mut self, program: &CompiledProgram, id: &ModuleId) -> PhResult<()> {
+    pub fn initialize_single_module(&mut self, program: &CompiledProgram, id: &ModuleId) -> VmDriveResult<()> {
         self.reject_if_terminal()?;
         self.validate_program_compile_mode(program)?;
         let record = self
@@ -33,7 +33,7 @@ impl VM {
             ModuleState::Initializing => {
                 return Err(PhError::Runtime(RuntimeError::Internal(format!(
                     "InternalModuleOrderViolation: cyclic or re-entrant initialization of module {id}"
-                ))));
+                ))).into());
             }
             ModuleState::Failed => {
                 let failure = record.failure.clone().unwrap_or_else(|| {
@@ -41,7 +41,7 @@ impl VM {
                         cause: Arc::new(PhError::Runtime(RuntimeError::Internal(format!("module {id} failed")))),
                     })
                 });
-                return Err(self.build_initialization_error(id, failure));
+                return Err(self.build_initialization_error(id, failure).into());
             }
             ModuleState::Prepared => {}
         }
@@ -69,12 +69,12 @@ impl VM {
                         let rec = self.module_registry.get_mut(id).unwrap();
                         rec.state = ModuleState::Failed;
                         rec.failure = Some(Arc::clone(&failure));
-                        return Err(self.build_initialization_error(id, failure));
+                        return Err(self.build_initialization_error(id, failure).into());
                     }
                     Some(ModuleState::Initializing) | Some(ModuleState::Prepared) => {
                         return Err(PhError::Runtime(RuntimeError::Internal(format!(
                             "InternalModuleOrderViolation: dependency {dep_id} is not initialized before dependent module {id}"
-                        ))));
+                        ))).into());
                     }
                 }
             }
@@ -88,16 +88,22 @@ impl VM {
 
         if let Some(closure) = closure {
             if let Err(err) = self.run_in_module(obj, closure) {
-                let err = self.fatal_authority(err);
-                self.report_runtime_error(&err);
-                let failure = Arc::new(ModuleFailure::Initializer { cause: Arc::new(err.clone()) });
-                let rec = self.module_registry.get_mut(id).unwrap();
-                rec.state = ModuleState::Failed;
-                rec.failure = Some(Arc::clone(&failure));
-                if err.is_fatal() {
-                    return Err(err);
+                match err {
+                    VmDriveError::Fatal(fault) => {
+                        // The terminal VM retains the fatal authority; no guest
+                        // module failure may wrap or replace it.
+                        self.module_registry.get_mut(id).unwrap().state = ModuleState::Failed;
+                        return Err(VmDriveError::Fatal(fault));
+                    }
+                    VmDriveError::Guest(err) => {
+                        self.report_runtime_error(&err);
+                        let failure = Arc::new(ModuleFailure::Initializer { cause: Arc::new(err) });
+                        let rec = self.module_registry.get_mut(id).unwrap();
+                        rec.state = ModuleState::Failed;
+                        rec.failure = Some(Arc::clone(&failure));
+                        return Err(self.build_initialization_error(id, failure).into());
+                    }
                 }
-                return Err(self.build_initialization_error(id, failure));
             }
         }
 

@@ -16,7 +16,7 @@ use crate::identity::{
 };
 use crate::signature::FieldSignatureTable;
 use crate::surface::DeclarationSurface;
-use crate::types::annotation::{TypeFormResolution, TypeFormationSite, TypeLevelBinding, TypeResolver};
+use crate::types::annotation::{ModuleRouteResolution, TypeFormResolution, TypeFormationSite, TypeLevelBinding, TypeResolver};
 use crate::types::denotation::{SemanticDenotation, ValueSemanticFact};
 use crate::types::evidence::{ContractAssumptionEligibility, EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::TypeId;
@@ -468,14 +468,28 @@ impl TypeResolver for TrackingTypeResolver<'_> {
         &self,
         module: &ModuleId,
         selector: &telos_common::selector::Selector,
-    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+    ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
         let route = self.inner.resolve_module_route(module, selector);
         if is_query_owned_module(module) {
-            if route.is_some() {
-                record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(module.clone(), selector.encode()));
-            } else {
-                record_query_dependency(&self.dependencies, SemanticDependency::LinkedInterface(module.clone()));
-            }
+            // Exact public route products represent both presence and absence.
+            // A missing selector must stay selector-scoped so adding some other
+            // route in the same interface does not invalidate this consumer.
+            record_query_dependency(&self.dependencies, SemanticDependency::PublicExport(module.clone(), selector.encode()));
+        }
+        route
+    }
+
+    fn resolve_internal_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+        let route = self.inner.resolve_internal_module_route(module, selector);
+        if is_query_owned_module(module) {
+            record_query_dependency(
+                &self.dependencies,
+                SemanticDependency::ModuleBehaviorRoute(module.clone(), selector.clone()),
+            );
         }
         route
     }
@@ -617,8 +631,16 @@ impl TypeResolver for StaticCaseTrackingResolver<'_> {
         &self,
         module: &ModuleId,
         selector: &telos_common::selector::Selector,
-    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+    ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
         self.inner.resolve_module_route(module, selector)
+    }
+
+    fn resolve_internal_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+        self.inner.resolve_internal_module_route(module, selector)
     }
 
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {
@@ -968,6 +990,9 @@ pub struct CheckingContext<'a> {
     /// values must be rejected before the closure is published.
     closure_capture_frames: Vec<(usize, Vec<LocalType>)>,
     pub diagnostics: Vec<SemanticDiagnostic>,
+    /// Certified module-function route sets resolved by this context, keyed by
+    /// dispatch entry (`None` caches a one-arm or rejected entry).
+    pub(crate) module_routes: HashMap<crate::identity::DispatchEntryId, Option<std::sync::Arc<crate::routes::DeclaredRouteSet>>>,
     pub analysis_incidents: BTreeMap<AnalysisIncidentId, InternalSemanticIncident>,
     pub terminal_status: Option<AnalysisStatus>,
     inference_contexts: BTreeMap<crate::checker::inference::InferenceContextId, Rc<RefCell<crate::checker::inference::InferenceCoordinator>>>,
@@ -1150,6 +1175,7 @@ impl<'a> CheckingContext<'a> {
             closure_capture_frames: Vec::new(),
 
             diagnostics: Vec::new(),
+            module_routes: HashMap::new(),
             analysis_incidents: BTreeMap::new(),
             terminal_status: None,
             inference_contexts: BTreeMap::new(),
@@ -1285,6 +1311,7 @@ impl<'a> CheckingContext<'a> {
             local_binding_types: BTreeMap::new(),
             closure_capture_frames: Vec::new(),
             diagnostics: Vec::new(),
+            module_routes: HashMap::new(),
             analysis_incidents: BTreeMap::new(),
             terminal_status: None,
             inference_contexts: BTreeMap::new(),
@@ -1401,6 +1428,7 @@ impl<'a> CheckingContext<'a> {
             closure_capture_frames: self.closure_capture_frames.clone(),
 
             diagnostics: Vec::new(),
+            module_routes: HashMap::new(),
 
             analysis_incidents: self.analysis_incidents.clone(),
             terminal_status: self.terminal_status.clone(),
@@ -1565,7 +1593,10 @@ impl<'a> CheckingContext<'a> {
         self.record_semantic_dependency(SemanticDependency::LinkedName(self.current_module.clone(), module_alias.to_owned()));
         let module = self.resolver.resolve_module_alias(&self.current_module, module_alias)?;
         let selector = telos_common::selector::Selector::getter(public_name).ok()?;
-        let route = self.resolver.resolve_module_route(&module, &selector)?;
+        let route = match self.resolver.resolve_module_route(&module, &selector) {
+            ModuleRouteResolution::AvailablePresent(route) => route,
+            ModuleRouteResolution::Unavailable | ModuleRouteResolution::AvailableAbsent => return None,
+        };
         let symbol = match &route.target {
             telos_modules::interface::LinkedModuleRouteTarget::Binding { symbol, .. } => symbol.clone(),
             _ => return None,
@@ -1591,8 +1622,16 @@ impl<'a> CheckingContext<'a> {
         &self,
         module: &ModuleId,
         selector: &telos_common::selector::Selector,
-    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
+    ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
         self.resolver.resolve_module_route(module, selector)
+    }
+
+    pub(crate) fn resolve_internal_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+        self.resolver.resolve_internal_module_route(module, selector)
     }
 
     pub(crate) fn module_binding_fact(&self, module: &ModuleId, symbol: &telos_modules::linker::SymbolId) -> Option<&crate::module_bindings::ModuleBindingFact> {
@@ -5054,6 +5093,46 @@ impl<'a> CheckingContext<'a> {
 
     /// Resolves a canonical source callable signature while
     /// recording the signature query as a dependency of the current owner.
+    /// Certified typed route of the module-function entry containing
+    /// `callable`, when that entry has several typed arms.
+    ///
+    /// Formation diagnostics are reported once by module signature
+    /// publication; call sites only consume the certified product.
+    pub(crate) fn module_route_for(&mut self, callable: &CallableId) -> Option<std::sync::Arc<crate::routes::DeclaredRouteSet>> {
+        if !callable.is_module_function() {
+            return None;
+        }
+        let entry = callable.entry();
+        if let Some(cached) = self.module_routes.get(&entry) {
+            return cached.clone();
+        }
+        let mut arms = Vec::new();
+        for local in 0u32.. {
+            let probe = callable.with_local(crate::identity::CallableLocalId(local));
+            let Some(signature) = self.resolve_callable_signature(&probe) else {
+                // TD-QUERY-NEGATIVE: the entry's arm set ends here. Depending
+                // on the absent next arm invalidates this caller when an arm
+                // is added; removed arms invalidate through the found rows.
+                if is_query_owned_module(probe.module()) {
+                    self.record_semantic_dependency(SemanticDependency::CallableSignature(probe));
+                }
+                break;
+            };
+            arms.push(signature.clone());
+        }
+        let route = if arms.len() < 2 {
+            None
+        } else {
+            let mark = self.diagnostics.len();
+            let references = arms.iter().collect::<Vec<_>>();
+            let route = crate::checker::route_formation::certify_route_group(self, entry.clone(), &references);
+            self.diagnostics.truncate(mark);
+            route
+        };
+        self.module_routes.insert(entry, route.clone());
+        route
+    }
+
     pub(crate) fn resolve_callable_signature(&self, callable: &CallableId) -> Option<&crate::signature::CallableSemanticSignature> {
         let signature = self.callable_signatures.and_then(|table| table.get(callable)).or_else(|| {
             self.conformance_semantics
@@ -5786,7 +5865,7 @@ mod tests {
     use crate::dispatch::{CallableSignature, ResolvedDispatchResult};
     use crate::identity::{CallableId, DeclarationId, DispatchSide, ModuleId};
     use crate::types::SimpleTypeResolver;
-    use crate::types::annotation::TypeResolver;
+    use crate::types::annotation::{ModuleRouteResolution, TypeResolver};
     use crate::types::id::TypeId;
     use crate::types::relation::MapTypeHierarchy;
     use crate::types::store::TypeStore;
@@ -5990,6 +6069,7 @@ mod tests {
     struct MockRouteTypeResolver {
         imported: std::collections::BTreeMap<(ModuleId, String, telos_common::selector::Selector), telos_modules::linker::SymbolicImportBinding>,
         routes: std::collections::BTreeMap<(ModuleId, telos_common::selector::Selector), telos_modules::interface::LinkedModuleRoute>,
+        internal_surfaces: std::collections::BTreeMap<ModuleId, std::sync::Arc<crate::module_functions::ModuleBehaviorSurface>>,
         aliases: std::collections::BTreeMap<(ModuleId, String), ModuleId>,
     }
 
@@ -6012,8 +6092,24 @@ mod tests {
             &self,
             module: &ModuleId,
             selector: &telos_common::selector::Selector,
-        ) -> Option<telos_modules::interface::LinkedModuleRoute> {
-            self.routes.get(&(module.clone(), selector.clone())).cloned()
+        ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
+            self.routes
+                .get(&(module.clone(), selector.clone()))
+                .cloned()
+                .map_or(ModuleRouteResolution::AvailableAbsent, ModuleRouteResolution::AvailablePresent)
+        }
+        fn resolve_internal_module_route(
+            &self,
+            module: &ModuleId,
+            selector: &telos_common::selector::Selector,
+        ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+            let Some(surface) = self.internal_surfaces.get(module) else {
+                return ModuleRouteResolution::Unavailable;
+            };
+            surface
+                .by_selector(selector)
+                .cloned()
+                .map_or(ModuleRouteResolution::AvailableAbsent, ModuleRouteResolution::AvailablePresent)
         }
     }
 
@@ -6065,12 +6161,12 @@ mod tests {
         assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode())));
 
         let resolved_route = tracking.resolve_module_route(&provider, &selector);
-        assert_eq!(resolved_route, Some(route));
+        assert_eq!(resolved_route, ModuleRouteResolution::AvailablePresent(route));
         assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider.clone(), selector.encode())));
     }
 
     #[test]
-    fn tracking_resolver_records_missing_route_dependency_on_linked_interface() {
+    fn tracking_resolver_records_exact_missing_public_route_dependency() {
         let mut alloc = telos_modules::identity::SyntheticProjectIdAllocator;
         let provider = ModuleId::synthetic(
             alloc.allocate(),
@@ -6084,8 +6180,10 @@ mod tests {
         let tracking = TrackingTypeResolver::new(&mock, dependencies.clone());
 
         let resolved_route = tracking.resolve_module_route(&provider, &selector);
-        assert!(resolved_route.is_none());
-        assert!(dependencies.borrow().contains(&crate::checker::analysis::SemanticDependency::LinkedInterface(provider)));
+        assert!(matches!(resolved_route, ModuleRouteResolution::AvailableAbsent));
+        assert!(dependencies
+            .borrow()
+            .contains(&crate::checker::analysis::SemanticDependency::PublicExport(provider, selector.encode())));
     }
 
     #[test]
@@ -6244,6 +6342,38 @@ mod tests {
             ))
         );
         assert!(!dependencies.contains(&crate::checker::analysis::SemanticDependency::ModuleBehaviorCatalog(current_module)));
+    }
+
+    #[test]
+    fn present_internal_surface_route_does_not_require_callable_signature() {
+        let current_module = ModuleId::universe_root();
+        let source = telos_ast::parse("fn present(_ value: Int) -> Int { value }\n", 0);
+        assert!(source.errors.is_empty(), "parser errors: {:?}", source.errors);
+        let surface = std::sync::Arc::new(crate::module_functions::ModuleBehaviorSurface::collect(current_module.clone(), &source.program).table);
+        let selector = telos_common::selector::Selector::method("present", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let callable = surface.by_selector(&selector).and_then(|route| route.callable()).cloned().expect("internal callable route");
+        let mut resolver = MockRouteTypeResolver::default();
+        resolver.internal_surfaces.insert(current_module.clone(), surface);
+
+        let mut store = TypeStore::new();
+        let declarations = crate::declarations::DeclarationTypeTable::new();
+        let hierarchy = MapTypeHierarchy::new();
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, current_module.clone());
+        ctx.receiver_context = crate::checker::context::ReceiverContext::Module {
+            module: current_module.clone(),
+        };
+        assert!(ctx.resolve_callable_signature(&callable).is_none(), "the fixture deliberately has no callable signature table");
+
+        let parsed = telos_ast::parse("module.present(1)\n", 0);
+        assert!(parsed.errors.is_empty(), "parser errors: {:?}", parsed.errors);
+        let telos_ast::ast::Statement::Expr { expr, .. } = &parsed.program.statements[0] else { panic!() };
+        let _ = crate::checker::expression::analyze_expression(&mut ctx, expr, &crate::checker::expected::ExpectedType::None);
+
+        assert!(
+            ctx.diagnostics.iter().all(|diagnostic| diagnostic.code != DiagnosticCode::ModuleExportMissing),
+            "an available internal route with no callable signature is not a missing route: {:?}",
+            ctx.diagnostics
+        );
     }
 
     #[test]

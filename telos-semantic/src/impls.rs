@@ -7146,6 +7146,24 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             None
         };
 
+        // Exact-signature catalog rows own their checked signature and dispatch
+        // descriptor outright, so a bodyless `native` source member whose
+        // owner, side and selector match one is that row's source anchor.
+        let exact_catalog_row_owns = native_anchor_record.is_none()
+            && !syntax.has_body()
+            && syntax.implementation() == telos_common::modifier::ImplementationKind::Native
+            && callable_id_for_syntax(&target_owner, syntax, side).is_some_and(|source_callable| {
+                telos_native_surface::NATIVE_SURFACES.iter().any(|record| {
+                    record.surface.signature_mode == telos_native_meta::NativeSignatureMode::Exact
+                        && universe_declaration(record.owner()) == *target_owner.declaration()
+                        && match record.side() {
+                            telos_native_meta::NativeDispatch::Instance => side == DispatchSide::Instance,
+                            telos_native_meta::NativeDispatch::Class => side == DispatchSide::Class,
+                        }
+                        && telos_common::selector::Selector::try_decode_exact(record.selector()).is_ok_and(|selector| selector == source_callable.selector)
+                })
+            });
+
         let _is_class_side = syntax.dispatch_side() == DispatchSide::Class;
         if is_exact_case {
             if side == DispatchSide::Class {
@@ -7173,7 +7191,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 false
             } else {
                 let native_catalog_owns = syntax.implementation() == telos_common::modifier::ImplementationKind::Native
-                    && ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some()
+                    && (ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns)
                     && native_anchor_record.is_none();
                 match enum_root_bodyless_member_policy(syntax.implementation(), native_anchor_record.is_some(), native_catalog_owns) {
                     EnumRootBodylessMemberPolicy::Requirement => {
@@ -7204,7 +7222,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
         } else if !is_exact_case {
             if !syntax.has_body() {
                 if syntax.implementation() == telos_common::modifier::ImplementationKind::Native
-                    && ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some()
+                    && (ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns)
                     && native_anchor_record.is_none()
                 {
                     // The canonical native surface catalog owns the checked

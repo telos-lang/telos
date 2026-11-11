@@ -1,3 +1,4 @@
+use crate::error::VmDriveResult;
 use crate::bytecode::{Bytecode, PackAccess, PackSendKind};
 use crate::callable::Callable;
 use crate::error::{PhError, PhResult, RuntimeError};
@@ -116,7 +117,7 @@ impl VM {
     /// Executes the conditional call edge carried by one `InvokeConditional`
     /// instruction. Kept as a single private seam so direct bytecode dispatch
     /// can be tested independently from the interpreter's surrounding loop.
-    fn invoke_conditional_at(&mut self, callable: &Callable, ip: usize, invocation: ConditionalInvocation) -> PhResult<()> {
+    fn invoke_conditional_at(&mut self, callable: &Callable, ip: usize, invocation: ConditionalInvocation) -> VmDriveResult<()> {
         let ConditionalInvocation {
             arity,
             selector,
@@ -355,7 +356,7 @@ impl VM {
         Ok(self.interner.intern(&encode_selector(&base, &slots, signature)))
     }
 
-    fn invoke_dynamic_selector(&mut self, receiver_idx: usize, selector: Symbol, arity: usize, source_range: SourceRange) -> PhResult<()> {
+    fn invoke_dynamic_selector(&mut self, receiver_idx: usize, selector: Symbol, arity: usize, source_range: SourceRange) -> VmDriveResult<()> {
         let layout = self.invocation_layout_for_selector(selector, arity)?;
         self.dispatch_selector_window_as(receiver_idx, selector, layout, source_range, self.current_caller_authority())
             .map(|_| ())
@@ -396,7 +397,7 @@ impl VM {
         labels: &[Symbol],
         source_range: SourceRange,
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         self.call_rest_method_as_with_environments(
             receiver,
             method,
@@ -422,7 +423,7 @@ impl VM {
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         let layout = self.heap.method(method).signature.rest.clone().expect("rest lookup only returns rest methods");
         let total = self.stack.len() - receiver_idx - 1;
         let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + total].to_vec();
@@ -498,7 +499,7 @@ impl VM {
         labels: &[Symbol],
         selector: Symbol,
         source_range: SourceRange,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         let caller_authority = self.current_caller_authority();
         self.activate_rest_method_as(
             receiver,
@@ -524,7 +525,7 @@ impl VM {
         source_range: SourceRange,
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         let caller_authority = self.current_caller_authority();
         self.activate_rest_method_as_with_environment(
             receiver,
@@ -551,7 +552,7 @@ impl VM {
         selector: Symbol,
         source_range: SourceRange,
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         self.activate_rest_method_as_with_environment(
             receiver,
             method,
@@ -579,7 +580,7 @@ impl VM {
         caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         let total = self.stack.len() - receiver_idx - 1;
         let signature = self.heap.method(method).signature.clone();
         crate::method::InvocationLayout::validate_signature_shape(&signature, positional_count, labels, false)?;
@@ -657,6 +658,10 @@ impl VM {
     /// before either mutation so a duplicate rest family cannot leave the
     /// two indexes out of sync.
     fn install_method_binding(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
+        if let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(method).route.as_deref() {
+            let (rank, arm_count) = (usize::from(arm.rank), usize::from(arm.arm_count));
+            return self.install_route_arm(target_class, selector, method, rank, arm_count);
+        }
         let rest_base = self.validate_method_installation(target_class, selector, method)?;
         self.heap.class_mut(target_class).add_method(selector, method);
         if let Some(base) = rest_base {
@@ -664,6 +669,80 @@ impl VM {
         }
         self.world_version += 1;
         Ok(())
+    }
+
+    /// Merges one typed route arm into its entry's single route head.
+    ///
+    /// One selector keeps exactly one dictionary row (TD-WORLD-ENTRY-ONE): the
+    /// first arm installs a fresh head and later arms fill their canonical
+    /// rank. A head of a different shape (a redefinition) is replaced.
+    pub(crate) fn install_route_arm(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef, rank: usize, arm_count: usize) -> PhResult<()> {
+        if rank >= arm_count {
+            return Err(RuntimeError::Internal("typed route arm rank exceeds its arm count".into()).into());
+        }
+        let existing = self.heap.class(target_class).get_method(selector).filter(|existing| {
+            matches!(
+                self.heap.method(*existing).route.as_deref(),
+                Some(crate::method::MethodRoute::Head { arms }) if arms.len() == arm_count
+            )
+        });
+        let head = match existing {
+            Some(head) => head,
+            None => {
+                let (signature, visibility, holder, access_owner, origin) = {
+                    let arm = self.heap.method(method);
+                    (arm.signature.clone(), arm.visibility, arm.holder, arm.access_owner, arm.origin)
+                };
+                let mut head = crate::method::MethodObject::new(signature, crate::method::MethodKind::RouteHead, holder);
+                head.visibility = visibility;
+                head.access_owner = access_owner;
+                head.origin = origin;
+                head.route = Some(Box::new(crate::method::MethodRoute::Head { arms: vec![None; arm_count] }));
+                let head = self.heap.alloc(Object::Method(Box::new(head)));
+                self.heap.class_mut(target_class).add_method(selector, head);
+                head
+            }
+        };
+        if let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method_mut(head).route.as_deref_mut() {
+            arms[rank] = Some(method);
+        }
+        self.world_version += 1;
+        Ok(())
+    }
+
+    /// Selects the least admitting arm of a route head for the arguments on
+    /// the stack (`arity` values above the receiver).
+    ///
+    /// Arms are in canonical order, a linear extension of specificity, and
+    /// coherence guarantees a unique least admitting arm; the first admitting
+    /// arm is therefore the semantic selection (reference-selector equation).
+    pub(crate) fn select_route_arm(&self, head: ObjRef, arity: usize) -> Result<ObjRef, RuntimeError> {
+        let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref() else {
+            return Err(RuntimeError::Internal("route head has no arm table".into()));
+        };
+        let base = self.stack.len().checked_sub(arity).ok_or_else(|| RuntimeError::Internal("route selection stack underflow".into()))?;
+        for arm in arms {
+            let arm = arm.ok_or_else(|| RuntimeError::Internal("typed route arm is not installed".into()))?;
+            let Some(crate::method::MethodRoute::Arm(runtime)) = self.heap.method(arm).route.as_deref() else {
+                return Err(RuntimeError::Internal("typed route arm lost its predicate table".into()));
+            };
+            if !runtime.is_complete() {
+                return Err(RuntimeError::Internal("typed route arm predicates are not initialized yet".into()));
+            }
+            let admitted = runtime.slots.iter().all(|(slot, classes)| {
+                classes.is_empty()
+                    || self.stack.get(base + usize::from(*slot)).is_some_and(|value| {
+                        classes
+                            .iter()
+                            .any(|class| crate::typing::membership::value_in_class_ancestry(self, *value, *class))
+                    })
+            });
+            if admitted {
+                return Ok(arm);
+            }
+        }
+        let selector = self.resolve_symbol(self.heap.method(head).signature.selector).to_owned();
+        Err(RuntimeError::Message(format!("no typed arm of `{selector}` admits the runtime arguments")))
     }
 
     /// Builds a [`CallFrame`] stamped with a fresh, monotonically-increasing
@@ -901,7 +980,7 @@ impl VM {
     ///
     /// Returns any [`RuntimeError`] raised during execution (undefined variable,
     /// method-not-found, unsupported operator, and so on).
-    pub fn run(&mut self) -> PhResult<Value> {
+    pub fn run(&mut self) -> VmDriveResult<Value> {
         self.run_until(0)
     }
 
@@ -939,7 +1018,7 @@ impl VM {
     ///
     /// Returns any [`RuntimeError`] raised during execution (undefined variable,
     /// method-not-found, unsupported operator, and so on).
-    pub(crate) fn run_until(&mut self, base_frames: usize) -> PhResult<Value> {
+    pub(crate) fn run_until(&mut self, base_frames: usize) -> VmDriveResult<Value> {
         // A terminal VM never executes guest code again, at any drive depth.
         self.reject_if_terminal()?;
         // The fiber-floor capture (ADR-0030 §6, D7/DEC-FIB-A) only applies at
@@ -1076,10 +1155,14 @@ impl VM {
                     self.report_unhandled_scheduler_failures()?;
                     return Ok(self.heap.fiber(self.root_fiber).result);
                 }
-                Err(mut e) => {
+                Err(crate::error::VmDriveError::Fatal(fault)) => {
                     self.pending_candidate_probe = None;
-                    // Fatal faults bypass handlers, cleanups and fiber capture.
-                    if e.is_fatal() || self.fatal_fault().is_some() {
+                    return Err(crate::error::VmDriveError::Fatal(fault));
+                }
+                Err(crate::error::VmDriveError::Guest(mut e)) => {
+                    self.pending_candidate_probe = None;
+                    // A terminal VM always preserves its original fatal authority.
+                    if self.fatal_fault().is_some() {
                         return Err(self.fatal_authority(e));
                     }
                     if !self.control_stack.is_empty() {
@@ -1165,7 +1248,7 @@ impl VM {
                                 }
                             }
                             if self.heap.fiber(failed).is_root {
-                                return Err(e);
+                                return Err(e.into());
                             }
                             if let Some(parked_leaf) = self.find_root_blocking_parked_leaf() {
                                 self.heap.fiber_mut(parked_leaf).park_generation += 1;
@@ -1525,7 +1608,7 @@ impl VM {
         Ok((environment, method, type_environment))
     }
 
-    fn invoke_trait_selected(&mut self, callable: &Callable, selection_index: u16, arity: u8) -> PhResult<()> {
+    fn invoke_trait_selected(&mut self, callable: &Callable, selection_index: u16, arity: u8) -> VmDriveResult<()> {
         let spec = callable.chunk.executable_semantics.trait_invocation(selection_index).clone();
         let receiver_idx = self
             .stack
@@ -1562,7 +1645,7 @@ impl VM {
         crate::heap::lookup_method_in_hierarchy(&self.heap, receiver_class, self.heap.method(witness).signature.selector).unwrap_or(witness)
     }
 
-    fn invoke_trait_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> PhResult<()> {
+    fn invoke_trait_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> VmDriveResult<()> {
         let spec = callable.chunk.executable_semantics.trait_requirement_invocation(spec_index).clone();
         let conformance_environment = self
             .frames
@@ -1628,7 +1711,7 @@ impl VM {
         arity: u8,
         selector_idx: u16,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         let arity = arity as usize;
         let receiver_idx = self.stack.len() - 1 - arity;
         let receiver = self.unwrap_existential(self.stack[receiver_idx]);
@@ -2137,7 +2220,7 @@ impl VM {
         Ok(())
     }
 
-    fn invoke_existential_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> PhResult<()> {
+    fn invoke_existential_requirement(&mut self, callable: &Callable, spec_index: u16, arity: u8) -> VmDriveResult<()> {
         let spec = callable.chunk.executable_semantics.existential_requirement_invocation(spec_index).clone();
         let receiver_idx = self
             .stack
@@ -2236,7 +2319,7 @@ impl VM {
     /// The capability covers method authorization only. It is removed before
     /// any callee frame executes, so generated helpers cannot confer ambient
     /// internal authority to ordinary user code.
-    fn invoke_compiler_internal_at(&mut self, callable: &Callable, cache_ip: usize, arity: u8, selector_idx: u16) -> PhResult<()> {
+    fn invoke_compiler_internal_at(&mut self, callable: &Callable, cache_ip: usize, arity: u8, selector_idx: u16) -> VmDriveResult<()> {
         self.compiler_internal_dispatch_depth += 1;
         let result = self.invoke_at(callable, cache_ip, arity, selector_idx, None);
         self.compiler_internal_dispatch_depth -= 1;
@@ -2253,7 +2336,7 @@ impl VM {
     ///
     /// Returns any [`RuntimeError`] raised during execution (undefined variable,
     /// method-not-found, unsupported operator, and so on).
-    fn run_until_inner(&mut self, base_frames: usize) -> PhResult<Value> {
+    fn run_until_inner(&mut self, base_frames: usize) -> VmDriveResult<Value> {
         // The hoisted callable of the frame we are executing (F14 S1a, U-HOTPATH
         // Change 1, resolution (a)). Refreshed by a one-compare guard below rather
         // than re-derived from `self.heap` every instruction.
@@ -2891,7 +2974,7 @@ impl VM {
                                 method.access_owner = Some(class_id);
                                 match method.kind {
                                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) => None,
+                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) | crate::method::MethodKind::RouteHead => None,
                                 }
                             };
                             if let Some(closure) = closure {
@@ -2906,7 +2989,7 @@ impl VM {
                                 method.access_owner = Some(class_id);
                                 match method.kind {
                                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) => None,
+                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) | crate::method::MethodKind::RouteHead => None,
                                 }
                             };
                             if let Some(closure) = closure {
@@ -3796,7 +3879,7 @@ impl VM {
                                 continue;
                             }
                             ControlStepOutcome::Propagate(Transfer::Raise(e)) => {
-                                return Err(e);
+                                return Err(e.into());
                             }
                             ControlStepOutcome::Propagate(Transfer::NonLocalReturn { target, value }) => {
                                 self.execute_non_local_return(target, value)?;
@@ -3876,7 +3959,7 @@ impl VM {
                                 continue;
                             }
                             ControlStepOutcome::Propagate(Transfer::Raise(e)) => {
-                                return Err(e);
+                                return Err(e.into());
                             }
                             ControlStepOutcome::Propagate(Transfer::OperatorDecline { .. }) => {
                                 return Err(RuntimeError::Internal("operator decline escaped its probe".into()).into());
@@ -4600,6 +4683,44 @@ impl VM {
                         .to_vec();
                     let vector = self.heap.alloc_vector(elements);
                     self.stack.push(Value::obj(vector));
+                }
+                Bytecode::RouteArm { rank, arm_count, slots } => {
+                    let method = self
+                        .stack
+                        .last()
+                        .and_then(|value| value.as_obj())
+                        .filter(|id| matches!(self.heap.get(*id), Object::Method(_)))
+                        .ok_or_else(|| RuntimeError::Internal("typed route arm operand is not a method".into()))?;
+                    self.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+                        rank,
+                        arm_count,
+                        expected_slots: slots,
+                        slots: Vec::with_capacity(usize::from(slots)),
+                    })));
+                }
+                Bytecode::RouteArmSlot { slot, count } => {
+                    let mut classes = Vec::with_capacity(usize::from(count));
+                    for _ in 0..count {
+                        let class = self
+                            .pop()?
+                            .as_obj()
+                            .filter(|id| self.heap.as_class(*id).is_some())
+                            .ok_or_else(|| RuntimeError::Internal("typed route predicate operand is not a class".into()))?;
+                        classes.push(class);
+                    }
+                    classes.reverse();
+                    let method = self
+                        .pop()?
+                        .as_obj()
+                        .filter(|id| matches!(self.heap.get(*id), Object::Method(_)))
+                        .ok_or_else(|| RuntimeError::Internal("typed route predicate target is not a method".into()))?;
+                    match self.heap.method_mut(method).route.as_deref_mut() {
+                        Some(crate::method::MethodRoute::Arm(arm)) => {
+                            arm.slots.retain(|(existing, _)| *existing != slot);
+                            arm.slots.push((slot, classes.into_boxed_slice()));
+                        }
+                        _ => return Err(RuntimeError::Internal("typed route predicate target is not a route arm".into()).into()),
+                    }
                 }
                 Bytecode::TypeTestClasses { count, negated } => {
                     let mut classes = Vec::with_capacity(count as usize);

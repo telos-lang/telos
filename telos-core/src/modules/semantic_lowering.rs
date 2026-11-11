@@ -845,6 +845,26 @@ pub struct ModuleLoweringSemantics {
     pub unreachable_statements: BTreeSet<SourceRange>,
     pub detached_methods: BTreeMap<CallableId, DetachedMethodSpec>,
     pub resolved_invocations: BTreeMap<LoweringSite, ResolvedInvocationSpec>,
+    /// Certified typed route arms declared by this module, keyed by the exact
+    /// source callable that realizes each arm.
+    pub route_arms: BTreeMap<CallableId, RouteArmLoweringSpec>,
+}
+
+/// Executable projection of one certified typed route arm.
+///
+/// The compiler attaches it to the arm's method object; the runtime assembles
+/// one route head per selector entry whose arms are ordered by `rank`, the
+/// canonical specificity-respecting arm order. Selection evaluates `slots`
+/// in order and never re-derives route semantics.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteArmLoweringSpec {
+    /// Canonical rank of the arm within its route entry.
+    pub rank: u16,
+    /// Number of arms in the entry.
+    pub arm_count: u16,
+    /// Discriminating slots with the runtime classes admitted by this arm.
+    /// An empty class list admits every value.
+    pub slots: Box<[(u16, Box<[DeclarationId]>)]>,
 }
 
 /// Certified lowering of one `is` / `is not` expression
@@ -973,6 +993,7 @@ impl ModuleLoweringSemantics {
             unreachable_statements: BTreeSet::new(),
             detached_methods: BTreeMap::new(),
             resolved_invocations: BTreeMap::new(),
+            route_arms: BTreeMap::new(),
         }
     }
 }
@@ -1673,9 +1694,9 @@ pub(crate) fn project_module_lowering_with_source(
     if let Some(program) = source_program {
         for statement in &program.statements {
             if let telos_ast::ast::Statement::Function(function) = statement {
-                if let Some(callable) = telos_semantic::module_functions::callable_id_for_function(module.clone(), function) {
+                if let Some(callable) = telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function) {
                     if let Some(table) = snapshot.module_function_tables.get(module) {
-                        if table.by_selector(&callable.selector).is_some_and(|decl| decl.callable() == Some(&callable)) {
+                        if table.by_selector(&callable.selector).is_some_and(|decl| decl.callable().is_some_and(|entry| entry.same_entry(&callable))) {
                             detached_methods.insert(
                                 callable.clone(),
                                 DetachedMethodSpec {
@@ -2224,7 +2245,61 @@ pub(crate) fn project_module_lowering_with_source(
         unreachable_statements,
         detached_methods,
         resolved_invocations,
+        route_arms: project_route_arms(snapshot, module),
     })
+}
+
+/// Projects every certified declared route arm owned by `module`.
+fn project_route_arms(snapshot: &telos_semantic::snapshot::SemanticSnapshot, module: &ModuleId) -> BTreeMap<CallableId, RouteArmLoweringSpec> {
+    let mut arms = BTreeMap::new();
+    for (declaration, surface) in snapshot.surfaces.iter() {
+        if &declaration.module != module {
+            continue;
+        }
+        for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
+            for signature in surface.surface(side).callable_signatures.values() {
+                let Some(route) = signature.route.as_ref() else { continue };
+                if route.entry.module() != module {
+                    continue;
+                }
+                project_route_set(route, &mut arms);
+            }
+        }
+    }
+    for (entry, route) in snapshot.module_routes.iter() {
+        if entry.module() == module {
+            project_route_set(route, &mut arms);
+        }
+    }
+    arms
+}
+
+/// Projects every arm of one certified route set into its lowering spec.
+fn project_route_set(route: &telos_semantic::routes::DeclaredRouteSet, arms: &mut BTreeMap<CallableId, RouteArmLoweringSpec>) {
+    use telos_semantic::routes::RouteSlotPredicate;
+    let arm_count = u16::try_from(route.arms.len()).unwrap_or(u16::MAX);
+    for (rank, arm) in route.arms.iter().enumerate() {
+        let slots = route
+            .discriminating_slots
+            .iter()
+            .map(|&slot| {
+                let classes = match arm.predicates.get(usize::from(slot)) {
+                    Some(RouteSlotPredicate::NominalAncestry { classes }) => classes.clone(),
+                    Some(RouteSlotPredicate::Always) | None => Box::default(),
+                };
+                (slot, classes)
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        arms.insert(
+            arm.source_callable.clone(),
+            RouteArmLoweringSpec {
+                rank: u16::try_from(rank).unwrap_or(u16::MAX),
+                arm_count,
+                slots,
+            },
+        );
+    }
 }
 
 /// Projects a certified type-test product into its executable operation.

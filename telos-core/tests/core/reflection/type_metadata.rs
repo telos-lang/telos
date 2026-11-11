@@ -9,7 +9,7 @@ fn reified_nominal_types_preserve_canonical_identity() {
     let mut vm = VM::new();
 
     // 1. Compile inline module defining class Box
-    let inline_src = "class Box {\n  init() {}\n}\n";
+    let inline_src = "class Box {}\n";
     let compiled = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(inline_src))).unwrap();
 
     assert!(compiled.semantic_metadata.is_some());
@@ -25,7 +25,7 @@ fn reified_nominal_types_preserve_canonical_identity() {
                 namespace: "universe".into(),
                 version: "0.1.0".into(),
             },
-            path: Box::new(["number".into()]),
+            path: Box::new(["int".into()]),
         },
         path: Box::new(["Int".into()]),
     };

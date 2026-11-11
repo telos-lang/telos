@@ -1,14 +1,14 @@
 //! Native boundary admission and activation-depth audit probes.
 
 use telos_core::{
-    error::{PhError, PhResult, RuntimeError},
+    error::{PhError, VmDriveError, VmDriveResult, RuntimeError},
     heap::Object,
     method::{MethodObject, SignatureKind},
     value::Value,
     vm::{MAX_NATIVE_ACTIVATION_DEPTH, VM},
 };
 
-fn recurse_native(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+fn recurse_native(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     let depth = args[0].as_int().expect("recursion depth is an integer");
     let selector = vm.get_or_intern("auditNativeRecurse(_)");
     vm.send_dynamic(*receiver, selector, &[Value::int(depth + 1)])
@@ -21,7 +21,7 @@ fn public_native_arity_failure_is_controlled() {
 
     let result = vm.send_dynamic(Value::int(1), selector, &[]);
 
-    assert!(matches!(result, Err(PhError::Runtime(RuntimeError::Arity { .. }))));
+    assert!(matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::Arity { .. })))));
 
     let valid_selector = vm.get_or_intern("+(_)");
     assert_eq!(
@@ -47,6 +47,7 @@ fn native_only_recursion_is_bounded_separately() {
     let result = vm.send_dynamic(Value::int(1), selector, &[Value::int(0)]);
 
     let err = result.expect_err("native recursion must be bounded");
+    let VmDriveError::Guest(err) = err else { panic!("expected guest error, got {err:?}") };
     let (underlying, origin) = err.into_underlying();
     assert!(origin.is_some());
     assert!(matches!(

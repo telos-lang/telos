@@ -141,7 +141,7 @@ macro_rules! primitive {
     ($vm:expr, $class:expr, $base:expr, $sig_kind: expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
         let symbol = $vm.get_or_intern(&sig_str);
-        let method = MethodObject::new_positional_primitive(symbol, $sig_kind, $func, $class);
+        let method = MethodObject::new_positional_primitive(symbol, $sig_kind, |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         $vm.heap.class_mut($class).add_method(symbol, method_id);
         $vm.world_version += 1;
@@ -155,7 +155,7 @@ macro_rules! primitive_shape {
     ($vm:expr, $class:expr, $base:expr, $sig_kind:expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
         let symbol = $vm.get_or_intern(&sig_str);
-        let method = MethodObject::new_shape_primitive(symbol, crate::method::Signature::positional(symbol, $sig_kind), $func, $class);
+        let method = MethodObject::new_shape_primitive(symbol, crate::method::Signature::positional(symbol, $sig_kind), |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         $vm.heap.class_mut($class).add_method(symbol, method_id);
         $vm.world_version += 1;
@@ -167,7 +167,7 @@ macro_rules! primitive_rest {
     ($vm:expr, $class:expr, $base:expr, $selector:expr, $sig_kind:expr, $arity:expr, $layout:expr, $func:expr) => {
         let symbol = $vm.get_or_intern($selector);
         let signature = crate::method::Signature::new_with_arity(symbol, $sig_kind, $arity, Some($layout));
-        let method = MethodObject::new_shape_primitive(symbol, signature, $func, $class);
+        let method = MethodObject::new_shape_primitive(symbol, signature, |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         $vm.heap.class_mut($class).add_method(symbol, method_id);
         let base_symbol = $vm.get_or_intern($base);
@@ -184,7 +184,7 @@ macro_rules! primitive_internal {
     ($vm:expr, $class:expr, $base:expr, $sig_kind: expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
         let symbol = $vm.get_or_intern(&sig_str);
-        let mut method = MethodObject::new_positional_primitive(symbol, $sig_kind, $func, $class);
+        let mut method = MethodObject::new_positional_primitive(symbol, $sig_kind, |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         method.visibility = crate::method::MemberVisibility::Internal;
         method.access_owner = Some($class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
@@ -201,7 +201,7 @@ macro_rules! primitive_static {
     ($vm:expr, $class:expr, $base:expr, $sig_kind: expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
         let symbol = $vm.get_or_intern(&sig_str);
-        let method = MethodObject::new_positional_primitive(symbol, $sig_kind, $func, $class);
+        let method = MethodObject::new_positional_primitive(symbol, $sig_kind, |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         let meta = $vm.heap.class($class).class;
         $vm.heap.class_mut(meta).add_method(symbol, method_id);
@@ -214,7 +214,7 @@ macro_rules! primitive_static_internal {
     ($vm:expr, $class:expr, $base:expr, $sig_kind: expr, $func:expr) => {
         let sig_str = crate::method::make_signature($base, $sig_kind);
         let symbol = $vm.get_or_intern(&sig_str);
-        let mut method = MethodObject::new_positional_primitive(symbol, $sig_kind, $func, $class);
+        let mut method = MethodObject::new_positional_primitive(symbol, $sig_kind, |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         method.visibility = crate::method::MemberVisibility::Internal;
         method.access_owner = Some($class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
@@ -538,7 +538,7 @@ pub(crate) fn expect_range(vm: &VM, value: &Value) -> PhResult<ObjRef> {
 ///
 /// Returns [`RuntimeError::Type`] if `hash` does not answer a `Number`, or
 /// propagates any [`RuntimeError`] the `hash` send itself raises.
-pub(crate) fn send_hash(vm: &mut VM, value: Value) -> PhResult<i64> {
+pub(crate) fn send_hash(vm: &mut VM, value: Value) -> crate::error::VmDriveResult<i64> {
     let sym = vm.get_or_intern("hash");
     let res = vm.send_dynamic(value, sym, &[])?;
     if let Some(n) = res.as_int() {
@@ -557,7 +557,7 @@ pub(crate) fn send_hash(vm: &mut VM, value: Value) -> PhResult<i64> {
 ///
 /// Returns [`RuntimeError::Type`] if `==` does not answer a `Bool`, or
 /// propagates any [`RuntimeError`] the `==` send itself raises.
-pub(crate) fn send_eq(vm: &mut VM, a: Value, b: Value) -> PhResult<bool> {
+pub(crate) fn send_eq(vm: &mut VM, a: Value, b: Value) -> crate::error::VmDriveResult<bool> {
     let sym = vm.get_or_intern("==(_)");
     let res = vm.send_dynamic(a, sym, &[b])?;
     if let Some(result) = res.as_bool() {

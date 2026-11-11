@@ -29,5 +29,8 @@ fn slotmap_package_entry_compiles_and_executes() {
 fn slotmap_runtime_test_project_checks_sparse_and_dense_invariants() {
     let output = run_project(slotmap_root().join("tests/runtime"));
 
-    assert_eq!(output, b"ok: slotmap-basic\nok: dense-slotmap-basic\nslotmap runtime tests complete\n");
+    assert_eq!(
+        output,
+        b"##archon-test\tpass\tslotmap\tbasic\t\n##archon-test\tpass\tslotmap\toverlay-publishing-identity\t\n##archon-test\tpass\tdense-slotmap\tbasic\t\n"
+    );
 }

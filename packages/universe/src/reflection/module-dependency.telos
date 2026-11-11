@@ -4,17 +4,19 @@
 //! modules in the loaded dependency graph.
 
 from ..module import Module
+from .dependency_phase import DependencyPhase
+from .dependency_reason import DependencyReason
 
 /// Reflected module dependency edge.
-native class ModuleDependency is Object {
+native data ModuleDependency(
   /// The dependent target module.
-  native module -> Module
+  module: Module,
 
   /// The compilation or loading phase requiring this dependency.
-  native phase -> Symbol
+  phase: DependencyPhase,
 
-  /// Human-readable explanation or import context for this dependency.
-  native reason -> String
-}
+  /// The runtime-linked value read requiring this dependency.
+  reason: DependencyReason
+)
 
 export ModuleDependency

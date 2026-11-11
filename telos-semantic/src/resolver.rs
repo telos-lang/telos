@@ -2,7 +2,7 @@
 
 use crate::identity::{DeclarationId, ModuleId};
 use crate::prelude::PreludeTypeMap;
-use crate::types::annotation::TypeResolver;
+use crate::types::annotation::{ModuleRouteResolution, TypeResolver};
 use telos_modules::linker::{LinkedProgram, LinkedReadSpec, SemanticLinkedProgram, SymbolicImportTarget};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
@@ -22,6 +22,7 @@ pub struct LinkedTypeResolver {
     semantic_linked: Option<Arc<SemanticLinkedProgram>>,
     canonical_linked: Option<Arc<LinkedProgram>>,
     external_modules: Option<Arc<dyn telos_modules::ExternalModuleAuthority>>,
+    module_behaviors: Option<Arc<BTreeMap<ModuleId, Arc<crate::module_functions::ModuleBehaviorSurface>>>>,
     known_declarations: HashSet<DeclarationId>,
     prelude_types: Arc<PreludeTypeMap>,
     retained_alias_forms: Arc<BTreeMap<DeclarationId, crate::types::id::TypeId>>,
@@ -54,6 +55,7 @@ impl LinkedTypeResolver {
             semantic_linked: None,
             canonical_linked: None,
             external_modules: None,
+            module_behaviors: None,
             known_declarations,
             prelude_types,
             retained_alias_forms: Arc::new(BTreeMap::new()),
@@ -83,6 +85,7 @@ impl LinkedTypeResolver {
             semantic_linked: None,
             canonical_linked: None,
             external_modules: None,
+            module_behaviors: None,
             known_declarations,
             prelude_types: PreludeTypeMap::shared_canonical_universe(),
             retained_alias_forms,
@@ -115,6 +118,7 @@ impl LinkedTypeResolver {
             semantic_linked: Some(semantic_linked),
             canonical_linked: None,
             external_modules: None,
+            module_behaviors: None,
             known_declarations,
             prelude_types,
             retained_alias_forms: Arc::new(BTreeMap::new()),
@@ -144,6 +148,15 @@ impl LinkedTypeResolver {
     /// consulted only when the module is not locally owned.
     pub fn with_external_modules(mut self, external: Arc<dyn telos_modules::ExternalModuleAuthority>) -> Self {
         self.external_modules = Some(external);
+        self
+    }
+
+    /// Attaches the current source-backed internal module behavior surfaces.
+    pub fn with_module_behaviors(
+        mut self,
+        module_behaviors: Arc<BTreeMap<ModuleId, Arc<crate::module_functions::ModuleBehaviorSurface>>>,
+    ) -> Self {
+        self.module_behaviors = Some(module_behaviors);
         self
     }
 
@@ -348,13 +361,33 @@ impl TypeResolver for LinkedTypeResolver {
         &self,
         module: &ModuleId,
         selector: &telos_common::selector::Selector,
-    ) -> Option<telos_modules::interface::LinkedModuleRoute> {
-        self.semantic_linked
+    ) -> ModuleRouteResolution<telos_modules::interface::LinkedModuleRoute> {
+        let interface = self
+            .semantic_linked
             .as_ref()
-            .and_then(|semantic| semantic.modules.get(module))
-            .and_then(|target| target.interface.route(selector))
-            .or_else(|| self.linked_module(module).and_then(|target| target.interface.route(selector)))
+            .and_then(|semantic| semantic.modules.get(module).map(|target| &target.interface))
+            .or_else(|| self.linked_module(module).map(|target| &target.interface));
+        let Some(interface) = interface else {
+            return ModuleRouteResolution::Unavailable;
+        };
+        interface
+            .route(selector)
             .cloned()
+            .map_or(ModuleRouteResolution::AvailableAbsent, ModuleRouteResolution::AvailablePresent)
+    }
+
+    fn resolve_internal_module_route(
+        &self,
+        module: &ModuleId,
+        selector: &telos_common::selector::Selector,
+    ) -> ModuleRouteResolution<crate::module_functions::ModuleBehaviorRoute> {
+        let Some(surface) = self.module_behaviors.as_ref().and_then(|surfaces| surfaces.get(module)) else {
+            return ModuleRouteResolution::Unavailable;
+        };
+        surface
+            .by_selector(selector)
+            .cloned()
+            .map_or(ModuleRouteResolution::AvailableAbsent, ModuleRouteResolution::AvailablePresent)
     }
 
     fn resolve_import_binding_id(&self, current_module: &ModuleId, name: &str) -> Option<telos_modules::identity::SourceImportBindingId> {

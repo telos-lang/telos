@@ -1,7 +1,7 @@
 use indexmap::IndexMap;
 use telos_common::selector::{SelectorKindPattern, SelectorPattern};
 use telos_core::bytecode::{Bytecode, FamilySpecKind};
-use telos_core::error::{PhError, RuntimeError};
+use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::heap::{BoundMethodFamilyObject, InstanceObject, MethodFamilyObject, Object};
 use telos_core::method::{ArgumentView, CallOutcome, MethodObject, Signature, SignatureKind};
 use telos_core::modules::ModuleFailure;
@@ -23,7 +23,7 @@ fn compile_inline(source: &str) -> Result<(VM, CompiledProgram, telos_core::heap
     Ok((vm, program, closure))
 }
 
-fn lane_probe(vm: &mut VM, receiver: Value, args: ArgumentView) -> telos_core::error::PhResult<CallOutcome> {
+fn lane_probe(vm: &mut VM, receiver: Value, args: ArgumentView) -> telos_core::error::VmDriveResult<CallOutcome> {
     let key = args.positional(vm, 0).ok_or_else(|| RuntimeError::Internal("missing positional lane".into()))?;
     let debug = args.labeled_value(vm, 0).ok_or_else(|| RuntimeError::Internal("missing labeled lane".into()))?;
     let value = args.setter_value(vm).ok_or_else(|| RuntimeError::Internal("missing setter lane".into()))?;
@@ -83,7 +83,7 @@ fn family_pattern_mismatch_returns_typed_error_before_dispatch() {
     let (mut vm, program, _closure) = compile_inline(source).expect("family mismatch fixture compiles");
 
     let error = vm.run_compiled(&program).expect_err("mismatched family call must fail");
-    let PhError::ModuleInitialization(initialization) = error else {
+    let VmDriveError::Guest(PhError::ModuleInitialization(initialization)) = error else {
         panic!("expected module initialization envelope, got {error:?}");
     };
     let ModuleFailure::Initializer { cause } = initialization.failure.as_ref() else {
@@ -122,7 +122,7 @@ fn immediately_called_exact_method_ref_keeps_family_shape() {
 
 #[test]
 fn behavior_pattern_extraction_snapshots_effective_exact_methods() {
-    fn replacement(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> telos_core::error::PhResult<Value> {
+    fn replacement(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> telos_core::error::VmDriveResult<Value> {
         Ok(Value::int(9))
     }
 
@@ -219,7 +219,7 @@ fn captured_method_rejects_foreign_field_layout_before_slot_access() {
     let bound = method_bind(&mut vm, &method, &[target]).expect("foreign receiver should bind");
     let result = block_call(&mut vm, &bound, &[]);
     assert!(
-        matches!(&result, Err(PhError::Runtime(RuntimeError::IncompatibleMethodLayout { selector, .. })) if selector == "read"),
+        matches!(&result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::IncompatibleMethodLayout { selector, .. }))) if selector == "read"),
         "foreign field access should fail with layout error, got {result:?}"
     );
 }
@@ -240,7 +240,7 @@ fn captured_method_nested_native_block_preserves_foreign_layout_guard() {
     let method = object_method_for(&mut vm, &source, &[Value::symbol(read_selector)]).expect("method should exist");
     let bound = method_bind(&mut vm, &method, &[target]).expect("foreign receiver should bind");
     let result = block_call(&mut vm, &bound, &[]);
-    assert!(matches!(result, Err(PhError::Runtime(RuntimeError::IncompatibleMethodLayout { selector, .. })) if selector == "read"));
+    assert!(matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::IncompatibleMethodLayout { selector, .. }))) if selector == "read"));
 }
 
 #[test]
@@ -269,7 +269,7 @@ fn captured_method_allows_subclass_layout_and_lexical_super() {
 
 #[test]
 fn captured_primitive_method_accepts_foreign_receiver() {
-    fn constant(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> telos_core::error::PhResult<Value> {
+    fn constant(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> telos_core::error::VmDriveResult<Value> {
         Ok(Value::int(17))
     }
 
@@ -455,7 +455,7 @@ fn shape_aware_subscript_setter_reads_structural_and_rhs_lanes() {
 
 #[test]
 fn method_family_and_bound_receiver_are_gc_edges() {
-    fn constant(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> telos_core::error::PhResult<Value> {
+    fn constant(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> telos_core::error::VmDriveResult<Value> {
         Ok(Value::int(1))
     }
 

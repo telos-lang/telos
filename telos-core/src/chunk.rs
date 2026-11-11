@@ -837,7 +837,7 @@ mod tests {
         let ip = warmed_invoke_index(chunk, val_sym);
         let old_entry = chunk.caches[ip].get().unwrap();
 
-        fn returns_two(_vm: &mut crate::vm::VM, _recv: &Value, _args: &[Value]) -> crate::error::PhResult<Value> {
+        fn returns_two(_vm: &mut crate::vm::VM, _recv: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
             Ok(Value::int(2))
         }
         let new_method = vm
@@ -894,7 +894,7 @@ mod tests {
         let ip = warmed_invoke_index(chunk, get_sym);
         let old_entry = chunk.caches[ip].get().unwrap();
 
-        fn returns_two(_vm: &mut crate::vm::VM, _recv: &Value, _args: &[Value]) -> crate::error::PhResult<Value> {
+        fn returns_two(_vm: &mut crate::vm::VM, _recv: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
             Ok(Value::int(2))
         }
         let new_method = vm

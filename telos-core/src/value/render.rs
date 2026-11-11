@@ -164,7 +164,7 @@ impl Value {
 
     /// Renders this value for display (`System.print`) by sending it a
     /// `toString` message, unconditionally.
-    pub fn to_display_string(&self, vm: &mut VM) -> PhResult<String> {
+    pub fn to_display_string(&self, vm: &mut VM) -> crate::error::VmDriveResult<String> {
         if self.is_existential() {
             let unwrapped = vm.unwrap_existential(*self);
             return unwrapped.to_display_string(vm);
@@ -283,12 +283,8 @@ impl Value {
                 Object::Project(proj) => format!("<Project {}>", proj.name),
                 Object::ProjectManifest(m) => format!("<ProjectManifest {}>", m.name),
                 Object::PackageInfo(info) => format!("<PackageInfo {}>", info.name),
-                Object::PackageAuthor(a) => format!("<PackageAuthor {}>", a.name),
-                Object::PackageRequirement(r) => format!("<PackageRequirement {}>", r.package),
                 Object::ResolvedProjectDependency(d) => format!("<ResolvedProjectDependency {}>", vm.interner.lookup(d.alias)),
-                Object::ModuleDependency(_) => "<ModuleDependency>".to_string(),
                 Object::ExportTable(_) => "<ExportTable>".to_string(),
-                Object::Export(e) => format!("<Export {}>", vm.interner.lookup(e.name)),
                 Object::ChildModuleTable(_) => "<ChildModuleTable>".to_string(),
                 Object::ModuleIdentity(id) => format!("<ModuleIdentity {}>", id.id_str),
                 Object::PackageIdentity(id) => format!("<PackageIdentity {}>", id.identity_str),

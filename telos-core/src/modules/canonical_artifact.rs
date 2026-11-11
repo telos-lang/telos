@@ -218,6 +218,8 @@ pub enum TeloscArtifactError {
     VmBootstrap(#[from] VmBootstrapError),
     #[error("package compilation or materialization error: {0}")]
     ProgramExecution(#[from] PhError),
+    #[error("package execution failed: {0}")]
+    DriveExecution(#[from] crate::error::VmDriveError),
     /// Compiler failure with the source view available at executable capture.
     #[error(transparent)]
     ProgramCompilation(Box<ProgramCompilationFailure>),

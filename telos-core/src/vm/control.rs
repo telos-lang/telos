@@ -5,6 +5,7 @@
 //! activations ([`ControlActivation`]) rather than holding Rust call stack frames
 //! across arbitrary guest code execution.
 
+use crate::error::VmDriveResult;
 use crate::error::{PhError, PhResult, RuntimeError};
 use crate::frame::FrameToken;
 use crate::heap::{InstanceObject, ObjRef, Object};
@@ -414,7 +415,7 @@ impl VM {
     /// Executes `unsupported()`: declines the owning bilateral probe when this
     /// invocation owns one, otherwise raises `Unsupported::Member` for the
     /// lexical member. Returns the transfer outcome when a probe consumed it.
-    pub(crate) fn execute_unsupported_intrinsic(&mut self, closure: ObjRef, stack_offset: usize) -> PhResult<ControlStepOutcome> {
+    pub(crate) fn execute_unsupported_intrinsic(&mut self, closure: ObjRef, stack_offset: usize) -> VmDriveResult<ControlStepOutcome> {
         let context = self.intrinsic_member_context(closure, stack_offset);
         match self.route_operator_decline(&context) {
             DeclineRoute::Probe(target) => self.step_control_transfer(Transfer::OperatorDecline { target }),
@@ -442,7 +443,7 @@ impl VM {
     }
 
     /// Helper to activate a callable receiver with positional arguments on top of the stack.
-    pub(crate) fn enter_callable_activation(&mut self, callable: Value, args: &[Value], source_range: SourceRange) -> PhResult<CallOutcome> {
+    pub(crate) fn enter_callable_activation(&mut self, callable: Value, args: &[Value], source_range: SourceRange) -> VmDriveResult<CallOutcome> {
         let receiver_idx = self.stack.len();
         self.stack.push(callable);
         self.stack.extend_from_slice(args);
@@ -452,7 +453,7 @@ impl VM {
     }
 
     /// Drives the control reducer when a callback returns, raises, or non-locally returns.
-    pub(crate) fn step_control_transfer(&mut self, mut transfer: Transfer) -> PhResult<ControlStepOutcome> {
+    pub(crate) fn step_control_transfer(&mut self, mut transfer: Transfer) -> VmDriveResult<ControlStepOutcome> {
         // Any raise abandons an armed-but-unconsumed candidate probe, so a
         // later unrelated frame push can never inherit it.
         if matches!(transfer, Transfer::Raise(_)) {
@@ -462,7 +463,7 @@ impl VM {
         // `ensure` cleanup, or probe may observe it. Pending controls are dropped
         // unrun.
         if let Transfer::Raise(error) = &transfer
-            && (error.is_fatal() || self.fatal_fault().is_some())
+            && self.fatal_fault().is_some()
         {
             let fatal = self.fatal_authority(error.clone());
             self.control_stack.clear();
@@ -1038,8 +1039,8 @@ mod tests {
     fn fatal_bypasses_on_handler_and_drops_controls_unrun() {
         let (mut vm, _) = vm_with_frames(2);
         push_control(&mut vm, ControlPhase::OnBody { class: Value::nil(), handler: Value::nil() });
-        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        let error = vm.step_control_transfer(Transfer::Raise(fatal)).expect_err("fatal must propagate as an error");
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let error = vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into())).expect_err("fatal must propagate as an error");
         assert!(error.is_fatal());
         assert!(vm.control_stack.is_empty(), "no handler phase may remain to observe the fault");
         assert_eq!(vm.frames.len(), 2, "no handler or cleanup frame was entered");
@@ -1049,8 +1050,8 @@ mod tests {
     fn fatal_does_not_run_ensure_cleanup() {
         let (mut vm, _) = vm_with_frames(1);
         push_control(&mut vm, ControlPhase::EnsureBody { cleanup: Value::nil() });
-        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        let error = vm.step_control_transfer(Transfer::Raise(fatal)).expect_err("fatal propagates");
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let error = vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into())).expect_err("fatal propagates");
         assert!(error.is_fatal());
         assert_eq!(vm.frames.len(), 1, "cleanup block was not activated");
         assert!(vm.control_stack.is_empty());
@@ -1060,8 +1061,8 @@ mod tests {
     fn fatal_does_not_resume_at_bilateral_candidate_decline() {
         let (mut vm, tokens) = vm_with_frames(2);
         probe(&mut vm, tokens[1], 77, 1);
-        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        vm.step_control_transfer(Transfer::Raise(fatal)).expect_err("fatal propagates");
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("terminal".into()).into())).expect_err("fatal propagates");
         assert_eq!(vm.frames.len(), 2, "no reflected fallback: the candidate frame is not unwound");
         assert_eq!(vm.frames[0].ip, 0);
     }
@@ -1093,14 +1094,14 @@ mod tests {
         let (mut vm, _) = vm_with_frames(3);
         let range = SourceRange::default();
         let first = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, Some(range));
-        let PhError::Fatal(fault) = first else { panic!("expected fatal") };
+        let crate::error::VmDriveError::Fatal(fault) = first else { panic!("expected fatal") };
         assert_eq!(fault.source, Some(range));
         assert!(fault.member.is_some(), "executing member recorded from VM metadata");
         assert_eq!(fault.trace.len(), 3);
         assert!(fault.trace.len() <= crate::error::FatalVmFault::MAX_TRACE);
         let second = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        let PhError::Fatal(again) = second else { panic!("expected fatal") };
-        assert_eq!(*again, *fault, "the first fault is authoritative");
+        let crate::error::VmDriveError::Fatal(again) = second else { panic!("expected fatal") };
+        assert_eq!(again, fault, "the first fault is authoritative");
     }
 
     #[test]
@@ -1109,7 +1110,7 @@ mod tests {
         assert!(matches!(crate::error::VmDriveError::classify(guest), crate::error::VmDriveError::Guest(_)));
         let mut vm = VM::new_kernel();
         let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
-        assert!(matches!(crate::error::VmDriveError::classify(fatal), crate::error::VmDriveError::Fatal(_)));
+        assert!(matches!(fatal, crate::error::VmDriveError::Fatal(_)));
     }
 
     fn closure_with_code(vm: &mut VM, module: ObjRef, name: &str, code: Vec<crate::bytecode::Bytecode>) -> ObjRef {

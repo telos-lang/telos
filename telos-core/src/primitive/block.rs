@@ -9,6 +9,7 @@
 //! explicitly synchronous native combinators such as `on` and `ensure`
 //! (functions.md §1-2).
 
+use crate::error::VmDriveResult;
 use crate::error::{PhResult, RuntimeError};
 use crate::frame::{CallContext, FrameToken};
 use crate::heap::Object;
@@ -139,7 +140,7 @@ pub fn closure_name(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<V
 /// concrete `call` rest method, so this activation only unwraps the sealed
 /// callable representation and reuses the current stack window.
 #[telos_native_macros::primitive(Function, "call(***)", abi = shape)]
-pub fn block_call_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn block_call_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     vm.activate_function(receiver, args, telos_common::range::SourceRange::default())
 }
 
@@ -148,7 +149,7 @@ pub fn block_call_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhR
 /// as ordinary invocation. Unit represents an empty pack; Tuple is the only
 /// heap-backed complete-pack representation.
 #[telos_native_macros::primitive(Function, "callWith(_)", abi = shape)]
-pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     let packed = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "callWith",
         expected: 1,
@@ -206,7 +207,7 @@ pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -
 /// Returns [`RuntimeError::Type`] if `receiver` is not callable,
 /// [`RuntimeError::Arity`] on an argument-count mismatch, or any
 /// [`RuntimeError`] raised while running the block body.
-pub fn block_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn block_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     if let Some(id) = receiver.as_obj() {
         if let Object::BoundMethod(bound) = vm.heap.get(id) {
             let (method_id, target) = (bound.method, bound.receiver);
@@ -299,7 +300,7 @@ pub fn block_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 /// or any error raised calling the condition/body blocks.
 /// Runtime method-send implementation for explicit `.whileTrue(...)` calls.
 #[telos_native_macros::primitive(Closure, "whileTrue(_)", abi = shape)]
-pub fn block_while_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn block_while_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     let body = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "whileTrue",
         expected: 1,
@@ -327,7 +328,7 @@ pub fn block_while_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) 
     vm.activate_function(receiver, view, source_range)
 }
 
-pub fn block_while_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn block_while_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);
@@ -350,7 +351,7 @@ pub fn block_while_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
 /// desugar to (error-handling.md §2, [ADR-0008](../../../docs/adr/accepted/0008-layered-exceptions-and-result.md),
 /// [ADR-0038](../../../docs/adr/accepted/0038-amend-floor-admit-block-on-ensure.md)).
 #[telos_native_macros::primitive(Closure, "on(_,_)", abi = shape)]
-pub fn block_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn block_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     let class_arg = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "on",
         expected: 2,
@@ -391,7 +392,7 @@ pub fn block_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhRes
     vm.activate_function(receiver, view, source_range)
 }
 
-pub fn block_on(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn block_on(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);
@@ -414,7 +415,7 @@ pub fn block_on(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value
 /// `ensure` desugars to (error-handling.md §4, ADR-0008 §4.1,
 /// [ADR-0038](../../../docs/adr/accepted/0038-amend-floor-admit-block-on-ensure.md)).
 #[telos_native_macros::primitive(Closure, "ensure(_)", abi = shape)]
-pub fn block_ensure_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn block_ensure_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     let cleanup = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "ensure",
         expected: 1,
@@ -442,7 +443,7 @@ pub fn block_ensure_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> P
     vm.activate_function(receiver, view, source_range)
 }
 
-pub fn block_ensure(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn block_ensure(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);

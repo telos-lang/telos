@@ -141,6 +141,12 @@ pub struct CallableSignature {
     pub return_type: TypeKnowledge,
     pub generics: Option<crate::types::parameter::GenericSignature>,
     pub kind: CallableSemanticKind,
+    /// Certified typed route when this surface row has several typed arms.
+    ///
+    /// `None` for ordinary one-arm behavior. When present, `parameters` and
+    /// `return_type` are the sound entry-level projection (per-slot unions);
+    /// route-aware consumers must apply the route instead of the projection.
+    pub route: Option<std::sync::Arc<crate::routes::DeclaredRouteSet>>,
 }
 
 impl CallableSignature {
@@ -177,6 +183,7 @@ impl CallableSignature {
                 .map(|generics| generics.clone_with_allocation_budget(allocations))
                 .transpose()?,
             kind: self.kind,
+            route: self.route.clone(),
         })
     }
 
@@ -187,6 +194,7 @@ impl CallableSignature {
             return_type,
             generics: None,
             kind: CallableSemanticKind::Ordinary,
+            route: None,
         }
     }
 

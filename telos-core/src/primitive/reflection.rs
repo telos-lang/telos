@@ -101,7 +101,7 @@ pub fn module_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> Ph
                         version: m.version.clone(),
                     },
                 };
-                let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc);
+                let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
                 return Ok(Value::obj(info_obj).wrap_some()?);
             }
         }
@@ -121,7 +121,7 @@ pub fn module_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> Ph
         return Ok(Value::none());
     };
 
-    let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc);
+    let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
     Ok(Value::obj(info_obj).wrap_some()?)
 }
 
@@ -131,7 +131,7 @@ pub fn module_exports(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResul
         expected: "Module",
         found: receiver.type_name(),
     })?;
-    let table = ReflectionCache::get_or_create_export_table(vm, id);
+    let table = ReflectionCache::get_or_create_export_table(vm, id)?;
     Ok(Value::obj(table))
 }
 
@@ -146,7 +146,7 @@ pub fn module_export_by_name(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
         expected: "Module",
         found: receiver.type_name(),
     })?;
-    let table_ref = ReflectionCache::get_or_create_export_table(vm, id);
+    let table_ref = ReflectionCache::get_or_create_export_table(vm, id)?;
     let table_val = Value::obj(table_ref);
     export_table_get(vm, &table_val, args)
 }
@@ -233,24 +233,20 @@ pub fn module_dependencies(vm: &mut VM, receiver: &Value, _args: &[Value]) -> Ph
         found: receiver.type_name(),
     })?;
     let reads = vm.heap.module(id).linked_reads.clone();
-    let phase_sym = vm.interner.intern("#runtime");
-    let reason_sym = vm.interner.intern("#selectiveValueImport");
-
     let mut dep_values: Vec<Value> = Vec::new();
     for read in reads {
-        let dep_mod_ref = match read {
-            crate::modules::RuntimeLinkedRead::Binding(b) => b.module,
-            crate::modules::RuntimeLinkedRead::StaticConstant(reference) => reference.module,
-            crate::modules::RuntimeLinkedRead::Module(obj) => obj,
+        let (dep_mod_ref, reason_name) = match read {
+            crate::modules::RuntimeLinkedRead::Binding(binding) => (binding.module, "BindingRead"),
+            crate::modules::RuntimeLinkedRead::StaticConstant(reference) => (reference.module, "StaticConstantRead"),
+            crate::modules::RuntimeLinkedRead::Module(module) => (module, "ModuleRead"),
         };
-        let dep_obj = vm
-            .heap
-            .alloc(Object::ModuleDependency(Box::new(crate::heap::reflection::ModuleDependencyObject {
-                module: dep_mod_ref,
-                phase_sym,
-                reason_sym,
-            })));
-        dep_values.push(Value::obj(dep_obj));
+        let phase = ReflectionCache::construct_universe_variant(vm, telos_native_meta::UniverseKey::DependencyPhase, "Runtime")?;
+        let reason = ReflectionCache::construct_universe_variant(vm, telos_native_meta::UniverseKey::DependencyReason, reason_name)?;
+        let dependency = vm.construct_registered_data_named(
+            &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::ModuleDependency),
+            [("module", Value::obj(dep_mod_ref)), ("phase", phase), ("reason", reason)],
+        )?;
+        dep_values.push(dependency);
     }
     crate::product::finish_tuple(vm, dep_values, Vec::new()).map_err(|error| crate::product::runtime_error(vm, "Module dependencies", error).into())
 }
@@ -399,7 +395,7 @@ pub fn package_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> P
                     version: m.version.clone(),
                 },
             };
-            let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc);
+            let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
             return Ok(Value::obj(info_obj));
         }
     }
@@ -416,7 +412,7 @@ pub fn package_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> P
         }
     };
 
-    let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc);
+    let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
     Ok(Value::obj(info_obj))
 }
 
@@ -978,8 +974,8 @@ pub fn export_table_descriptor(vm: &mut VM, receiver: &Value, args: &[Value]) ->
         }
     };
     let desc_opt = vm.heap.export_table(id).descriptors.get(&name_sym).copied();
-    if let Some(desc_ref) = desc_opt {
-        Ok(Value::obj(desc_ref).wrap_some()?)
+    if let Some(descriptor) = desc_opt {
+        Ok(descriptor.wrap_some()?)
     } else {
         Ok(Value::none())
     }
@@ -1028,79 +1024,37 @@ pub fn export_table_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
     }
 }
 
-#[telos_native_macros::primitive(Export, "name")]
-pub fn export_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Export",
-        found: receiver.type_name(),
-    })?;
-    let name = vm.heap.export(id).name;
-    Ok(Value::symbol(name))
-}
-
-#[telos_native_macros::primitive(Export, "kind")]
-pub fn export_kind(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Export",
-        found: receiver.type_name(),
-    })?;
-    let kind = vm.heap.export(id).kind_sym;
-    Ok(Value::symbol(kind))
-}
-
-#[telos_native_macros::primitive(Export, "module")]
-pub fn export_module(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Export",
-        found: receiver.type_name(),
-    })?;
-    let module = vm.heap.export(id).module;
-    Ok(Value::obj(module))
-}
-
 #[telos_native_macros::primitive(Export, "value")]
 pub fn export_value(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Export",
-        found: receiver.type_name(),
-    })?;
-    let (module_ref, name) = {
-        let export = vm.heap.export(id);
-        (export.module, export.name)
-    };
+    let (module_ref, name, kind) = ReflectionCache::export_lookup_key(vm, *receiver)?;
 
     let export_ref_opt = vm.heap.module(module_ref).exports.get(&name).cloned();
-    match export_ref_opt {
-        Some(RuntimeExportRef::Binding(b)) => {
+    let Some(export_ref) = export_ref_opt else {
+        return Err(RuntimeError::Internal(format!("Export '{}' not found in module exports", vm.interner.lookup(name))).into());
+    };
+    let expected_kind = match export_ref {
+        RuntimeExportRef::Binding(_) | RuntimeExportRef::StaticConstant(_) => "Binding",
+        RuntimeExportRef::Module(_) => "Module",
+    };
+    let expected_variant = ReflectionCache::universe_variant_id(vm, telos_native_meta::UniverseKey::ExportKind, expected_kind)?;
+    if !vm.value_is_variant(kind, expected_variant) {
+        return Err(
+            RuntimeError::Internal(format!(
+                "Export descriptor '{}' classification no longer matches its module entry",
+                vm.interner.lookup(name)
+            ))
+            .into(),
+        );
+    }
+
+    match export_ref {
+        RuntimeExportRef::Binding(b) => {
             let val = vm.heap.module(b.module).globals.get(b.slot as usize).copied().unwrap_or(Value::nil());
             Ok(val)
         }
-        Some(RuntimeExportRef::StaticConstant(reference)) => vm.resolve_static_constant(reference),
-        Some(RuntimeExportRef::Module(mod_obj)) => Ok(Value::obj(mod_obj)),
-        None => Err(RuntimeError::Internal(format!("Export '{}' not found in module exports", vm.interner.lookup(name))).into()),
+        RuntimeExportRef::StaticConstant(reference) => vm.resolve_static_constant(reference),
+        RuntimeExportRef::Module(mod_obj) => Ok(Value::obj(mod_obj)),
     }
-}
-
-#[telos_native_macros::primitive(Export, "isModule")]
-pub fn export_is_module(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Export",
-        found: receiver.type_name(),
-    })?;
-    let module_sym = vm.interner.intern("#module");
-    let is_mod = vm.heap.export(id).kind_sym == module_sym;
-    Ok(Value::bool(is_mod))
-}
-
-#[telos_native_macros::primitive(Export, "isBinding")]
-pub fn export_is_binding(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Export",
-        found: receiver.type_name(),
-    })?;
-    let binding_sym = vm.interner.intern("#binding");
-    let is_b = vm.heap.export(id).kind_sym == binding_sym;
-    Ok(Value::bool(is_b))
 }
 
 // ==========================================
@@ -1268,84 +1222,6 @@ pub fn project_identity_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]
     Ok(vm.alloc_string_value(id_str))
 }
 
-#[telos_native_macros::primitive(PackageAuthor, "name")]
-pub fn package_author_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageAuthor",
-        found: receiver.type_name(),
-    })?;
-    let name = vm.heap.package_author(id).name.clone();
-    Ok(vm.alloc_string_value(name))
-}
-
-#[telos_native_macros::primitive(PackageAuthor, "email")]
-pub fn package_author_email(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageAuthor",
-        found: receiver.type_name(),
-    })?;
-    let email_opt = vm.heap.package_author(id).email.clone();
-    if let Some(email) = email_opt {
-        let s = vm.alloc_string_value(email);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageAuthor, "url")]
-pub fn package_author_url(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageAuthor",
-        found: receiver.type_name(),
-    })?;
-    if let Some(url) = vm.heap.package_author(id).url {
-        Ok(Value::obj(url).wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageRequirement, "alias")]
-pub fn package_requirement_alias(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageRequirement",
-        found: receiver.type_name(),
-    })?;
-    let alias = vm.heap.package_requirement(id).alias;
-    Ok(Value::symbol(alias))
-}
-
-#[telos_native_macros::primitive(PackageRequirement, "package")]
-pub fn package_requirement_package(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageRequirement",
-        found: receiver.type_name(),
-    })?;
-    let pkg = vm.heap.package_requirement(id).package.clone();
-    Ok(vm.alloc_string_value(pkg))
-}
-
-#[telos_native_macros::primitive(PackageRequirement, "versionRequirement")]
-pub fn package_requirement_version_requirement(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageRequirement",
-        found: receiver.type_name(),
-    })?;
-    let vreq = vm.heap.package_requirement(id).version_requirement.clone();
-    Ok(vm.alloc_string_value(vreq))
-}
-
-#[telos_native_macros::primitive(PackageRequirement, "optional")]
-pub fn package_requirement_optional(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageRequirement",
-        found: receiver.type_name(),
-    })?;
-    let opt = vm.heap.package_requirement(id).optional;
-    Ok(Value::bool(opt))
-}
-
 #[telos_native_macros::primitive(ResolvedProjectDependency, "alias")]
 pub fn resolved_project_dependency_alias(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
@@ -1363,7 +1239,7 @@ pub fn resolved_project_dependency_requirement(vm: &mut VM, receiver: &Value, _a
         found: receiver.type_name(),
     })?;
     if let Some(req) = vm.heap.resolved_project_dependency(id).requirement {
-        Ok(Value::obj(req).wrap_some()?)
+        Ok(req.wrap_some()?)
     } else {
         Ok(Value::none())
     }
@@ -1395,38 +1271,16 @@ pub fn resolved_project_dependency_origin(vm: &mut VM, receiver: &Value, _args: 
         expected: "ResolvedProjectDependency",
         found: receiver.type_name(),
     })?;
-    let origin = vm.heap.resolved_project_dependency(id).origin_sym;
-    Ok(Value::symbol(origin))
-}
-
-#[telos_native_macros::primitive(ModuleDependency, "module")]
-pub fn module_dependency_module(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ModuleDependency",
-        found: receiver.type_name(),
-    })?;
-    let module = vm.heap.module_dependency(id).module;
-    Ok(Value::obj(module))
-}
-
-#[telos_native_macros::primitive(ModuleDependency, "phase")]
-pub fn module_dependency_phase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ModuleDependency",
-        found: receiver.type_name(),
-    })?;
-    let phase = vm.heap.module_dependency(id).phase_sym;
-    Ok(Value::symbol(phase))
-}
-
-#[telos_native_macros::primitive(ModuleDependency, "reason")]
-pub fn module_dependency_reason(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ModuleDependency",
-        found: receiver.type_name(),
-    })?;
-    let reason = vm.heap.module_dependency(id).reason_sym;
-    Ok(Value::symbol(reason))
+    let origin = vm.heap.resolved_project_dependency(id).origin;
+    let variant = match origin {
+        telos_modules::package_info::PackageOrigin::Builtin => "Builtin",
+        telos_modules::package_info::PackageOrigin::Workspace => "Workspace",
+        telos_modules::package_info::PackageOrigin::Path => "Path",
+        telos_modules::package_info::PackageOrigin::Registry => "Registry",
+        telos_modules::package_info::PackageOrigin::Vendored => "Vendored",
+        telos_modules::package_info::PackageOrigin::Embedded => "Embedded",
+    };
+    Ok(ReflectionCache::construct_universe_variant(vm, telos_native_meta::UniverseKey::PackageOrigin, variant)?)
 }
 
 #[cfg(test)]

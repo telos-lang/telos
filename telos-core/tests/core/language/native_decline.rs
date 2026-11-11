@@ -278,3 +278,38 @@ System.schedule(|| { watch.mark(1) })
     let events = interp.vm.heap.instance(watch.as_obj().unwrap()).slots[0];
     assert_eq!(events.as_int(), Some(0), "cleanup, fallback, handler and sibling must not run");
 }
+
+#[test]
+fn fatal_in_reentrant_native_key_callback_reaches_host_unchanged() {
+    use std::sync::Arc;
+    use telos_core::error::VmDriveError;
+    use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+
+    let source = r#"
+class Watch {
+  mut _events: Int
+  init Self() { _events = 0 }
+  mark(_ digit: Int) -> Unit { _events = _events * 10 + digit }
+}
+class Key { hash -> Int { unreachable() } }
+let watch = Watch()
+let map = Map<Dynamic, Dynamic>()
+System.schedule(|| { watch.mark(1) })
+|| { || { map.at(Key(), put: 1) }.ensure || { watch.mark(2) } }.on(Error) |_| { watch.mark(3) }
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("compile nested fatal probe");
+    let entry_id = program.initialization_order.last().unwrap().clone();
+    let mut vm = telos_core::vm::VM::new();
+    let VmDriveError::Fatal(fault) = vm.run_compiled(&program).expect_err("nested native callback must propagate fatal") else {
+        panic!("nested callback returned a guest error")
+    };
+    assert_eq!(fault.kind, telos_core::error::FatalFaultKind::Unreachable);
+    assert_eq!(fault.member.as_deref(), Some("hash"));
+    assert!(fault.trace.iter().any(|entry| entry.callable == "hash"), "fatal trace retains the guest callback");
+    assert!(matches!(vm.drive(), Err(VmDriveError::Fatal(again)) if again == fault), "the terminal VM returns the same fault");
+    assert!(matches!(vm.initialize_program(&program), Err(VmDriveError::Fatal(again)) if again == fault));
+    let module = vm.module_registry.get(&entry_id).expect("entry module").object;
+    let watch = vm.heap.module(module).get(vm.interner.find("watch").unwrap()).unwrap();
+    let events = vm.heap.instance(watch.as_obj().unwrap()).slots[0];
+    assert_eq!(events.as_int(), Some(0), "cleanup, handler and sibling must not run after the fatal");
+}

@@ -464,12 +464,123 @@ impl PartialEq<CallableOwnerId> for DeclarationId {
     }
 }
 
-/// Canonical callable identity across module/class/variant boundaries.
+/// Deterministic disambiguator of one source callable among the source
+/// callables that contribute to one dispatch entry.
+///
+/// The first (or only) contribution uses [`CallableLocalId::PRIMARY`]; this is
+/// the deterministic lift of every legacy one-callable entry. Further typed
+/// route contributions to the same `(owner, side, selector)` entry receive the
+/// next ordinal in source order. The ordinal never participates in route-domain
+/// equality or canonical arm ordering: reordering declarations may change a
+/// callable's local id but never its [`RouteArmId`](crate::routes::RouteArmId).
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct CallableLocalId(pub u32);
+
+impl CallableLocalId {
+    /// Local id of the first contribution to an entry.
+    pub const PRIMARY: Self = Self(0);
+
+    /// Whether this id names the first contribution to its entry.
+    pub fn is_primary(self) -> bool {
+        self == Self::PRIMARY
+    }
+}
+
+/// Dispatch-entry identity: one behavior/surface row keyed by owner, dispatch
+/// side, and exact selector.
+///
+/// This is the identity seen by ordinary selector lookup, surface-row
+/// uniqueness, module behavior routing, selector-level reflection, and runtime
+/// dictionary installation. It deliberately carries no parameter or result
+/// type, and no source-callable disambiguator.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct DispatchEntryId {
+    /// Behavior owner of the entry.
+    pub owner: CallableOwnerId,
+    /// Exact selector of the entry.
+    pub selector: Selector,
+    /// Dispatch side of the entry.
+    pub side: DispatchSide,
+}
+
+impl DispatchEntryId {
+    /// Builds an entry identity.
+    pub fn new(owner: impl Into<CallableOwnerId>, selector: Selector, side: DispatchSide) -> Self {
+        Self {
+            owner: owner.into(),
+            selector,
+            side,
+        }
+    }
+
+    /// Source callable with `local` contributing to this entry.
+    pub fn source_callable(&self, local: CallableLocalId) -> CallableId {
+        CallableId {
+            owner: self.owner.clone(),
+            selector: self.selector.clone(),
+            side: self.side,
+            local,
+        }
+    }
+
+    /// Primary (legacy one-arm) source callable of this entry.
+    pub fn primary_callable(&self) -> CallableId {
+        self.source_callable(CallableLocalId::PRIMARY)
+    }
+
+    /// Module owning the entry.
+    pub fn module(&self) -> &ModuleId {
+        self.owner.module()
+    }
+}
+
+/// Canonical source-callable identity across module/class/variant boundaries.
+///
+/// A source callable is one authored or compiler-authored callable
+/// declaration/body. Several source callables may contribute typed arms to one
+/// [`DispatchEntryId`]; they share `owner`, `selector`, and `side` and differ by
+/// `local`. Legacy one-callable entries always use the primary local id, so
+/// `CallableId::new(owner, selector, side)` is the deterministic one-arm lift.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct CallableId {
     pub owner: CallableOwnerId,
     pub selector: Selector,
     pub side: DispatchSide,
+    /// Disambiguator among source callables contributing to one entry.
+    pub local: CallableLocalId,
+}
+
+/// Alias naming the source-callable role of [`CallableId`] explicitly.
+pub type SourceCallableId = CallableId;
+
+/// Separator between an encoded selector and a non-primary source-callable
+/// disambiguator in portable callable references.
+///
+/// The unit-separator control character never occurs in a canonical selector
+/// encoding, so the primary (legacy one-arm) form is byte-identical to the
+/// pre-route encoding and non-primary source callables remain distinct keys.
+pub const SOURCE_CALLABLE_LOCAL_SEPARATOR: char = '\u{1f}';
+
+/// Encodes a callable's portable selector text including its local id.
+pub fn encode_source_callable_selector(selector: &Selector, local: CallableLocalId) -> String {
+    let mut text = selector.encode();
+    if !local.is_primary() {
+        text.push(SOURCE_CALLABLE_LOCAL_SEPARATOR);
+        text.push_str(&local.0.to_string());
+    }
+    text
+}
+
+/// Splits portable selector text into the selector encoding and local id.
+/// Returns `None` when a disambiguator is present but malformed.
+pub fn split_source_callable_selector(text: &str) -> Option<(&str, CallableLocalId)> {
+    match text.split_once(SOURCE_CALLABLE_LOCAL_SEPARATOR) {
+        None => Some((text, CallableLocalId::PRIMARY)),
+        Some((selector, local)) => {
+            let local = local.parse::<u32>().ok()?;
+            (local != 0).then_some((selector, CallableLocalId(local)))
+        }
+    }
 }
 
 #[cfg(test)]
@@ -500,7 +611,35 @@ impl CallableId {
             owner: owner.into(),
             selector,
             side,
+            local: CallableLocalId::PRIMARY,
         }
+    }
+
+    /// Returns this entry's source callable with a different local id.
+    pub fn with_local(&self, local: CallableLocalId) -> Self {
+        Self {
+            local,
+            ..self.clone()
+        }
+    }
+
+    /// Dispatch entry this source callable contributes to.
+    pub fn entry(&self) -> DispatchEntryId {
+        DispatchEntryId {
+            owner: self.owner.clone(),
+            selector: self.selector.clone(),
+            side: self.side,
+        }
+    }
+
+    /// Primary source callable of this callable's entry.
+    pub fn primary(&self) -> Self {
+        self.with_local(CallableLocalId::PRIMARY)
+    }
+
+    /// Whether this callable and `other` contribute to the same entry.
+    pub fn same_entry(&self, other: &Self) -> bool {
+        self.owner == other.owner && self.side == other.side && self.selector == other.selector
     }
 
     pub fn clone_with_allocation_budget(&self, allocations: &mut AllocationBudget) -> Result<Self, AllocationError> {
@@ -524,6 +663,7 @@ impl CallableId {
                 slots: allocations.boxed_slice(slots)?,
             },
             side: self.side,
+            local: self.local,
         })
     }
 
@@ -532,6 +672,7 @@ impl CallableId {
             owner: CallableOwnerId::Declaration(owner),
             selector,
             side,
+            local: CallableLocalId::PRIMARY,
         }
     }
 
@@ -540,6 +681,7 @@ impl CallableId {
             owner: CallableOwnerId::Variant(owner),
             selector,
             side: DispatchSide::Instance,
+            local: CallableLocalId::PRIMARY,
         }
     }
 
@@ -550,6 +692,7 @@ impl CallableId {
             selector: variant.selector.clone(),
             owner: CallableOwnerId::Variant(variant),
             side: DispatchSide::Class,
+            local: CallableLocalId::PRIMARY,
         }
     }
 

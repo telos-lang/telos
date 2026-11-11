@@ -7,24 +7,36 @@ from .export_kind import ExportKind
 from ..module import Module
 
 /// Individual reflected module export descriptor.
-native class Export is Object {
+native data Export(
   /// The symbol name of this exported binding.
-  native name -> Symbol
+  name: Symbol,
 
   /// The export classification ([`ExportKind`]).
-  native kind -> ExportKind
+  kind: ExportKind,
 
   /// The module defining or exposing this export.
-  native module -> Module
+  module: Module
+)
 
+impl Export {
   /// The resolved runtime value associated with this export.
   native value -> Dynamic
 
   /// Indicates whether this export represents an exposed submodule.
-  native isModule -> Bool
+  isModule -> Bool {
+    match kind {
+      ExportKind::Module => true
+      ExportKind::Binding => false
+    }
+  }
 
   /// Indicates whether this export represents a regular value or type binding.
-  native isBinding -> Bool
+  isBinding -> Bool {
+    match kind {
+      ExportKind::Binding => true
+      ExportKind::Module => false
+    }
+  }
 }
 
 export Export

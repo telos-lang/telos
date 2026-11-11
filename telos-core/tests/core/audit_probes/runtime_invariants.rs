@@ -2,7 +2,7 @@
 
 use telos_core::{
     chunk::Chunk,
-    error::{PhError, RuntimeError},
+    error::{PhError, VmDriveError, RuntimeError},
     heap::{ClassObject, Object},
     method::{MethodObject, SignatureKind},
     value::Value,
@@ -10,7 +10,7 @@ use telos_core::{
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-fn recurse(vm: &mut VM, receiver: &Value, args: &[Value]) -> telos_core::error::PhResult<Value> {
+fn recurse(vm: &mut VM, receiver: &Value, args: &[Value]) -> telos_core::error::VmDriveResult<Value> {
     let n = args[0].as_int().unwrap();
     if n == 0 {
         return Ok(Value::int(40));
@@ -66,6 +66,7 @@ fn native_recursion_depth() {
     vm.heap.class_mut(class).add_method(selector, method);
     let result = vm.send_dynamic(Value::int(1), selector, &[Value::int(40)]);
     let err = result.expect_err("native recursion must be bounded");
+    let VmDriveError::Guest(err) = err else { panic!("expected guest error, got {err:?}") };
     let (underlying, origin) = err.into_underlying();
     assert!(origin.is_some());
     assert!(matches!(
@@ -82,5 +83,5 @@ fn native_arity_mismatch_is_controlled() {
     let mut vm = VM::new_native();
     let selector = vm.get_or_intern("+(_)");
     let result = catch_unwind(AssertUnwindSafe(|| vm.send_dynamic(Value::int(1), selector, &[])));
-    assert!(matches!(result, Ok(Err(PhError::Runtime(RuntimeError::Arity { .. })))));
+    assert!(matches!(result, Ok(Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::Arity { .. }))))));
 }

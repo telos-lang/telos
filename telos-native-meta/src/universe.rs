@@ -106,6 +106,9 @@ pub enum UniverseKey {
     ExportTable,
     Export,
     ExportKind,
+    PackageOrigin,
+    DependencyPhase,
+    DependencyReason,
     ChildModuleTable,
     ModuleIdentity,
     PackageIdentity,
@@ -370,11 +373,11 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::PackageAuthor,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::PackageRequirement,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::ResolvedProjectDependency,
@@ -382,7 +385,7 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::ModuleDependency,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::ExportTable,
@@ -390,11 +393,11 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Export,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Data),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::ExportKind,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::SumData),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::ChildModuleTable,
@@ -486,6 +489,9 @@ impl UniverseKey {
             Self::ExportTable => &["reflection", "export_table"],
             Self::Export => &["reflection", "export"],
             Self::ExportKind => &["reflection", "export_kind"],
+            Self::PackageOrigin => &["reflection", "package_origin"],
+            Self::DependencyPhase => &["reflection", "dependency_phase"],
+            Self::DependencyReason => &["reflection", "dependency_reason"],
             Self::ChildModuleTable => &["reflection", "child_module_table"],
             Self::ModuleIdentity => &["reflection", "module_identity"],
             Self::PackageIdentity => &["reflection", "package_identity"],
@@ -572,6 +578,9 @@ impl UniverseKey {
             Self::ExportTable => "ExportTable",
             Self::Export => "Export",
             Self::ExportKind => "ExportKind",
+            Self::PackageOrigin => "PackageOrigin",
+            Self::DependencyPhase => "DependencyPhase",
+            Self::DependencyReason => "DependencyReason",
             Self::ChildModuleTable => "ChildModuleTable",
             Self::ModuleIdentity => "ModuleIdentity",
             Self::PackageIdentity => "PackageIdentity",
@@ -658,6 +667,9 @@ impl UniverseKey {
             "ExportTable" => Some(Self::ExportTable),
             "Export" => Some(Self::Export),
             "ExportKind" => Some(Self::ExportKind),
+            "PackageOrigin" => Some(Self::PackageOrigin),
+            "DependencyPhase" => Some(Self::DependencyPhase),
+            "DependencyReason" => Some(Self::DependencyReason),
             "ChildModuleTable" => Some(Self::ChildModuleTable),
             "ModuleIdentity" => Some(Self::ModuleIdentity),
             "PackageIdentity" => Some(Self::PackageIdentity),

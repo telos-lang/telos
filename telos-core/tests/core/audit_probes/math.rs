@@ -3,7 +3,7 @@
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{One, Signed, ToPrimitive, Zero};
-use telos_core::error::{PhError, RuntimeError};
+use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::modules::ModuleFailure;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::native::PrimitiveEntry;
@@ -188,19 +188,26 @@ fn as_big_int(vm: &VM, value: Value) -> BigInt {
     }
 }
 
-fn runtime_error(error: &PhError) -> &RuntimeError {
+fn runtime_error(error: &VmDriveError) -> &RuntimeError {
+    match error {
+        VmDriveError::Guest(error) => runtime_guest_error(error),
+        VmDriveError::Fatal(fault) => panic!("expected catchable numeric error, got fatal fault: {fault:?}"),
+    }
+}
+
+fn runtime_guest_error(error: &PhError) -> &RuntimeError {
     match error {
         PhError::Runtime(error) => error,
-        PhError::NativeOrigin { source, .. } => runtime_error(source),
+        PhError::NativeOrigin { source, .. } => runtime_guest_error(source),
         PhError::ModuleInitialization(initialization) => match initialization.failure.as_ref() {
-            ModuleFailure::Initializer { cause } => runtime_error(cause),
+            ModuleFailure::Initializer { cause } => runtime_guest_error(cause),
             other => panic!("unexpected dependency failure: {other:?}"),
         },
         other => panic!("expected runtime error, got {other:?}"),
     }
 }
 
-fn assert_numeric_limit(vm: &mut VM, error: &PhError) {
+fn assert_numeric_limit(vm: &mut VM, error: &VmDriveError) {
     let RuntimeError::Raise { error, .. } = runtime_error(error) else {
         panic!("expected catchable numeric error")
     };

@@ -2,14 +2,14 @@
 
 use telos_core::{
     compiler::lib::UnitKind,
-    error::PhResult,
+    error::VmDriveResult,
     heap::{FiberStatus, Object},
     method::{MethodKind, PrimitiveFn},
     value::Value,
     vm::VM,
 };
 
-fn inspect(vm: &mut VM, _: &Value, _: &[Value]) -> PhResult<Value> {
+fn inspect(vm: &mut VM, _: &Value, _: &[Value]) -> VmDriveResult<Value> {
     let current = telos_core::primitive::fiber::fiber_current(vm, &Value::unit(), &[])?.as_obj().unwrap();
     let active = vm.heap.fiber(current);
     assert_eq!(active.status, FiberStatus::Running);

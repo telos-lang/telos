@@ -3,7 +3,7 @@
 //! This is the top-level entry the CLI and REPL call.
 
 use crate::compiler::lib::{Compiler, CompilerError, UnitKind};
-use crate::error::{PhError, PhResult};
+use crate::error::{PhError, PhResult, VmDriveError, VmDriveResult};
 use crate::frame::{CallContext, CallFrame};
 use crate::heap::ObjRef;
 use crate::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
@@ -54,7 +54,7 @@ impl Interpreter {
     }
 
     /// Compiles and runs an entry selection.
-    pub fn run_entry(&mut self, entry: EntrySelection) -> PhResult<()> {
+    pub fn run_entry(&mut self, entry: EntrySelection) -> VmDriveResult<()> {
         let program = ProgramCompiler::compile_entry_selection_with_mode(entry, self.vm.compile_mode)?;
         self.vm.run_compiled(&program)
     }
@@ -139,7 +139,7 @@ impl VM {
     }
 
     /// Runs a materialized compiled program: compiles only missing initializers and initializes the DAG.
-    pub fn run_compiled(&mut self, program: &CompiledProgram) -> PhResult<()> {
+    pub fn run_compiled(&mut self, program: &CompiledProgram) -> VmDriveResult<()> {
         self.materialize_program(program)?;
 
         // Compile providers before their consumers, as package executable
@@ -174,11 +174,12 @@ impl VM {
         }
 
         self.initialize_program(program)?;
-        self.bind_non_universe_metadata_callables(program)
+        self.bind_non_universe_metadata_callables(program)?;
+        Ok(())
     }
 
     /// Runs a top-level `closure` within `module` on a fresh frame.
-    pub fn run_in_module(&mut self, module: ObjRef, closure: ObjRef) -> PhResult<()> {
+    pub fn run_in_module(&mut self, module: ObjRef, closure: ObjRef) -> VmDriveResult<()> {
         // Close captures while their absolute stack indices still refer to live
         // storage. A raw frame/stack clear would let a later run reuse those
         // indices and corrupt escaped closures.
@@ -196,11 +197,13 @@ impl VM {
     ///
     /// Compile failures are returned to the caller for frontend-owned
     /// presentation. Runtime failures retain the VM's runtime traceback.
-    pub fn interpret_source(&mut self, module: ObjRef, source: &str) -> PhResult<()> {
+    pub fn interpret_source(&mut self, module: ObjRef, source: &str) -> VmDriveResult<()> {
         let closure = self.compile_closure(module, source)?;
 
         if let Err(err) = self.run_in_module(module, closure) {
-            self.report_runtime_error(&err);
+            if let VmDriveError::Guest(error) = &err {
+                self.report_runtime_error(error);
+            }
             return Err(err);
         }
 
@@ -273,5 +276,27 @@ mod finalized_link_tests {
             before,
             "compiler failure must not append a late read"
         );
+    }
+}
+
+#[cfg(test)]
+impl VM {
+    /// Compiles `source` through the resolved-world pipeline on a fresh full
+    /// VM and runs it, returning the VM and the entry module (or the failure).
+    ///
+    /// Unlike [`VM::interpret_source`], this path carries semantic lowering, so
+    /// default `call()` construction products exist for source classes.
+    pub(crate) fn run_inline_for_test(source: &str) -> (VM, VmDriveResult<ObjRef>) {
+        let mut vm = VM::new();
+        let program = match ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))) {
+            Ok(program) => program,
+            Err(error) => return (vm, Err(PhError::from(error).into())),
+        };
+        if let Err(error) = vm.run_compiled(&program) {
+            return (vm, Err(error));
+        }
+        let entry = program.initialization_order.last().expect("entry module");
+        let module = vm.module_registry.get(entry).expect("entry module registered").object;
+        (vm, Ok(module))
     }
 }

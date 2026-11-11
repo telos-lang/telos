@@ -917,6 +917,30 @@ fn contribution_delta(
     delta
 }
 
+fn module_route_key_from_dependency(dependency: &crate::checker::analysis::SemanticDependency) -> Option<QueryKey> {
+    use crate::checker::analysis::SemanticDependency as D;
+    Some(match dependency {
+        D::PublicExport(module, selector) => QueryKey::PublicExport(module.clone(), selector.clone()),
+        D::ModuleBehaviorCatalog(module) => QueryKey::ModuleBehaviorCatalog(module.clone()),
+        D::ModuleBehaviorRoute(module, selector) => QueryKey::ModuleBehaviorRoute(module.clone(), selector.clone()),
+        _ => return None,
+    })
+}
+
+fn module_route_dependency_from_key(key: &QueryKey) -> Option<crate::checker::analysis::SemanticDependency> {
+    use crate::checker::analysis::SemanticDependency as D;
+    Some(match key {
+        QueryKey::PublicExport(module, selector) => D::PublicExport(module.clone(), selector.clone()),
+        QueryKey::ModuleBehaviorCatalog(module) => D::ModuleBehaviorCatalog(module.clone()),
+        QueryKey::ModuleBehaviorRoute(module, selector) => D::ModuleBehaviorRoute(module.clone(), selector.clone()),
+        _ => return None,
+    })
+}
+
+fn is_module_initializer_callable(callable: &CallableId) -> bool {
+    callable.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<main>")
+}
+
 /// Compiler-owned stateful semantic workspace session.
 ///
 /// Owns the canonical `SemanticDb`, interner `TypeStore`, dependency index,
@@ -949,6 +973,8 @@ pub struct SemanticWorkspaceSession {
     base_hierarchy: MapTypeHierarchy,
     base_dispatch: SurfaceDispatchResolver,
     base_callable_signatures: CallableSignatureTable,
+    /// Certified multi-arm module-function routes by defining module.
+    module_routes: BTreeMap<ModuleId, BTreeMap<crate::identity::DispatchEntryId, Arc<crate::routes::DeclaredRouteSet>>>,
     base_data_semantics: DataSemanticTable,
     base_data_products: Vec<Arc<crate::db::product::DataDeclarationProduct>>,
     base_enum_semantics: EnumSemanticTable,
@@ -1272,6 +1298,7 @@ impl SemanticWorkspaceSession {
             base_hierarchy: (*snapshot.hierarchy).clone(),
             base_dispatch: (*snapshot.dispatch).clone(),
             base_callable_signatures: (*snapshot.callable_signatures).clone(),
+            module_routes: BTreeMap::new(),
             base_data_semantics: (*snapshot.data_semantics).clone(),
             // The image query table supplies immutable declaration products
             // directly; local session state must not duplicate those roots.
@@ -1339,6 +1366,7 @@ impl SemanticWorkspaceSession {
             base_hierarchy: (*seed.hierarchy).clone(),
             base_dispatch: (*seed.dispatch).clone(),
             base_callable_signatures: (*seed.callable_signatures).clone(),
+            module_routes: BTreeMap::new(),
             base_data_semantics: (*seed.data_semantics).clone(),
             base_data_products: Vec::new(),
             base_enum_semantics: (*seed.enum_semantics).clone(),
@@ -1414,6 +1442,7 @@ impl SemanticWorkspaceSession {
             base_hierarchy: baseline.base_hierarchy.clone(),
             base_dispatch: baseline.base_dispatch.clone(),
             base_callable_signatures: baseline.base_callable_signatures.clone(),
+            module_routes: BTreeMap::new(),
             base_data_semantics: baseline.base_data_semantics.clone(),
             base_data_products: baseline.base_data_products.clone(),
             base_enum_semantics: baseline.base_enum_semantics.clone(),
@@ -1864,9 +1893,9 @@ impl SemanticWorkspaceSession {
         }
         let contribution_delta = contribution_delta(&semantic_structure_shards, previous_structure_shards);
         self.semantic_structure_shards = semantic_structure_shards;
-        let module_behaviors = self.semantic_structure_shards.iter()
+        let module_behaviors = Arc::new(self.semantic_structure_shards.iter()
             .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
-            .collect::<BTreeMap<_, _>>();
+            .collect::<BTreeMap<_, _>>());
         let mut exact_route_roots = BTreeSet::new();
         if let Some(previous) = previous_snapshot.as_ref() {
             let mut provenance_roots = BTreeSet::new();
@@ -1889,10 +1918,6 @@ impl SemanticWorkspaceSession {
                     let new_target = new.and_then(|interface| interface.routes.get(&selector)).map(|route| &route.target);
                     if old_target != new_target {
                         exact_route_roots.insert(QueryKey::PublicExport(module.clone(), selector.encode()));
-                    } else if old.and_then(|interface| interface.routes.get(&selector))
-                        != new.and_then(|interface| interface.routes.get(&selector))
-                    {
-                        provenance_roots.insert(QueryKey::PublicExport(module.clone(), selector.encode()));
                     }
                 }
             }
@@ -2285,7 +2310,8 @@ impl SemanticWorkspaceSession {
                 ModuleId::universe_root(),
                 self.alias_forms.clone(),
             )
-            .with_semantic_linked(input.semantic_linked.clone()),
+            .with_semantic_linked(input.semantic_linked.clone())
+            .with_module_behaviors(Arc::clone(&module_behaviors)),
             &self.db,
             &self.universe_source_provider,
             self.external_modules.as_ref(),
@@ -2549,6 +2575,18 @@ impl SemanticWorkspaceSession {
                 .collect::<BTreeSet<_>>();
             work.extend(changed_modules.iter().filter(|module| current_modules.contains(*module)).cloned());
             work.extend(linked_interface_changed.iter().filter(|module| current_modules.contains(*module)).cloned());
+            if let Some(previous) = previous_snapshot.as_ref() {
+                for (callable, analysis) in previous.callable_analyses.iter() {
+                    if !is_module_initializer_callable(callable)
+                        || !analysis.semantic_dependencies.iter().filter_map(module_route_key_from_dependency).any(|key| exact_route_roots.contains(&key))
+                    {
+                        continue;
+                    }
+                    if current_modules.contains(callable.module()) {
+                        work.insert(callable.module().clone());
+                    }
+                }
+            }
             work
         };
         if let Some(requested) = requested_deep_modules {
@@ -3122,6 +3160,7 @@ impl SemanticWorkspaceSession {
                 self.alias_forms.clone(),
             )
             .with_semantic_linked(input.semantic_linked.clone())
+            .with_module_behaviors(Arc::clone(&module_behaviors))
             .with_trait_associated_types(Arc::new(trait_associated_types.clone())),
             &self.db,
             &self.universe_source_provider,
@@ -5484,17 +5523,18 @@ impl SemanticWorkspaceSession {
                 continue;
             }
             let mut context = crate::checker::CheckingContext::new(Arc::make_mut(&mut self.store), &hierarchy, &resolver, &declarations, module_id.clone());
+            let mut published_module_functions = Vec::<crate::signature::CallableSemanticSignature>::new();
             for statement in &shard.source.program.statements {
                 let Statement::Function(function) = statement else {
                     continue;
                 };
-                let Some(callable) = crate::module_functions::callable_id_for_function(module_id.clone(), function) else {
+                let Some(callable) = crate::module_functions::callable_id_for_function_in(module_id.clone(), &shard.source.program.statements, function) else {
                     continue;
                 };
-                if !shard.module_functions.by_selector(&callable.selector).is_some_and(|declaration| declaration.callable() == Some(&callable)) {
+                if !shard.module_functions.by_selector(&callable.selector).is_some_and(|declaration| declaration.callable().is_some_and(|entry| entry.same_entry(&callable))) {
                     continue;
                 }
-                if let Some(mut signature) = crate::checker::declaration_signature::semantic_signature_for_module_function(&mut context, function) {
+                if let Some(mut signature) = crate::checker::declaration_signature::semantic_signature_for_module_function_as(&mut context, function, callable.clone()) {
                     if let Some(base_sig) = self.base_callable_signatures.get(&callable) {
                         signature.native_id = base_sig.native_id;
                         signature.effects = base_sig.effects;
@@ -5502,9 +5542,14 @@ impl SemanticWorkspaceSession {
                         signature.flow = base_sig.flow;
                         signature.lifecycle = base_sig.lifecycle;
                     }
+                    published_module_functions.push(signature.clone());
                     callable_signatures.insert(signature);
                 }
             }
+            // Typed route formation for repeated module functions reports its
+            // diagnostics once per module, here.
+            let routes = crate::checker::route_formation::report_module_function_routes(&mut context, &published_module_functions);
+            self.module_routes.insert(module_id.clone(), routes);
             if diagnostic_work_modules.contains(module_id) {
                 diags_by_module.entry(module_id.clone()).or_default().extend(context.diagnostics.drain(..));
             }
@@ -5725,7 +5770,7 @@ impl SemanticWorkspaceSession {
                 // Publish declaration-owned callable signatures first. Dispatch
                 // surfaces are compatibility projections of these facts.
                 for member in &class_def.members {
-                    let Some(callable_id) = crate::checker::declaration_signature::callable_id_for_member(&decl_id, member) else {
+                    let Some(callable_id) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
                         continue;
                     };
                     // A previous snapshot does not prove that this callable already
@@ -5902,7 +5947,7 @@ impl SemanticWorkspaceSession {
                 // cannot make incremental callers observe a different
                 // evidence level from a cold session.
                 for member in &class_def.members {
-                    let Some(callable) = crate::checker::declaration_signature::callable_id_for_member(&decl_id, member) else {
+                    let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
                         continue;
                     };
                     let Some(signature) = callable_signatures.get(&callable) else {
@@ -8200,7 +8245,7 @@ impl SemanticWorkspaceSession {
                     }
                     let previous_computation_revision = self.db.query_state(&query_key).and_then(|state| state.revision());
                     let formal_inputs = FormalQueryInputs {
-                        module_behaviors: Some(&module_behaviors),
+                        module_behaviors: Some(module_behaviors.as_ref()),
                         static_values: &self.static_values,
                         imported_static_constants: imported_static_constants.as_deref(),
                         sources: &retained_sources,
@@ -8308,7 +8353,7 @@ impl SemanticWorkspaceSession {
                         // checking its bodies so callers see the same formal
                         // evidence that a cold pass will publish.
                         for member in &class_def.members {
-                            let Some(callable) = crate::checker::declaration_signature::callable_id_for_member(&decl_id, member) else {
+                            let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member) else {
                                 continue;
                             };
                             let Some(signature) = callable_signatures.get(&callable) else {
@@ -8324,7 +8369,7 @@ impl SemanticWorkspaceSession {
                             }
                             let callable_body_id = match member {
                                 ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&decl_id, initializer),
-                                _ => crate::checker::declaration_signature::callable_id_for_member(&decl_id, member),
+                                _ => crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member),
                             };
                             let body_content = match member {
                                 ClassMember::Method(method) => body_content(&method.body),
@@ -8340,7 +8385,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
-                                    module_behaviors: Some(&module_behaviors),
+                                    module_behaviors: Some(module_behaviors.as_ref()),
                                     static_values: &self.static_values,
                                     imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
@@ -8526,7 +8571,7 @@ impl SemanticWorkspaceSession {
                                 };
                                 let query_key = QueryKey::CallableBody(callable.clone());
                                 let formal_inputs = FormalQueryInputs {
-                                    module_behaviors: Some(&module_behaviors),
+                                    module_behaviors: Some(module_behaviors.as_ref()),
                                     static_values: &self.static_values,
                                     imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
@@ -8761,7 +8806,7 @@ impl SemanticWorkspaceSession {
                                 let query_key = QueryKey::CallableBody(callable_id.clone());
 
                                 let formal_inputs = FormalQueryInputs {
-                                    module_behaviors: Some(&module_behaviors),
+                                    module_behaviors: Some(module_behaviors.as_ref()),
                                     static_values: &self.static_values,
                                     imported_static_constants: imported_static_constants.as_deref(),
                                     sources: &retained_sources,
@@ -8896,7 +8941,7 @@ impl SemanticWorkspaceSession {
             let callable_signature_snapshot = callable_signatures.clone();
             let is_constructor = callable_signatures.get_for_body(&callable).is_some_and(|signature| signature.is_constructor());
             let formal_inputs = FormalQueryInputs {
-                module_behaviors: Some(&module_behaviors),
+                module_behaviors: Some(module_behaviors.as_ref()),
                 static_values: &self.static_values,
                 imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
@@ -9003,7 +9048,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let reanalysis_formal_inputs = FormalQueryInputs {
-                module_behaviors: Some(&module_behaviors),
+                module_behaviors: Some(module_behaviors.as_ref()),
                 static_values: &self.static_values,
                 imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
@@ -9166,7 +9211,7 @@ impl SemanticWorkspaceSession {
                 callable_signatures: Some(&reanalysis_signature_snapshot),
             };
             let formal_inputs = FormalQueryInputs {
-                module_behaviors: Some(&module_behaviors),
+                module_behaviors: Some(module_behaviors.as_ref()),
                 static_values: &self.static_values,
                 imported_static_constants: imported_static_constants.as_deref(),
                 sources: &retained_sources,
@@ -9416,7 +9461,7 @@ impl SemanticWorkspaceSession {
             callable_signatures: Some(&module_body_signature_snapshot),
         };
         let module_body_inputs = FormalQueryInputs {
-            module_behaviors: Some(&module_behaviors),
+            module_behaviors: Some(module_behaviors.as_ref()),
             static_values: &self.static_values,
             imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
@@ -9449,14 +9494,14 @@ impl SemanticWorkspaceSession {
                 let Statement::Function(function) = statement else {
                     continue;
                 };
-                let Some(callable) = crate::module_functions::callable_id_for_function(module.clone(), function) else {
+                let Some(callable) = crate::module_functions::callable_id_for_function_in(module.clone(), &shard.source.program.statements, function) else {
                     continue;
                 };
                 if function.behavior.body().is_executable()
                     && shard
                         .module_functions
                         .by_selector(&callable.selector)
-                        .is_some_and(|route| route.callable() == Some(&callable))
+                        .is_some_and(|route| route.callable().is_some_and(|entry| entry.same_entry(&callable)))
                 {
                     module_body_callables.insert(callable);
                 }
@@ -9973,7 +10018,7 @@ impl SemanticWorkspaceSession {
 
         let static_body_value_seed = Arc::clone(&self.static_values);
         let static_body_formal_inputs = FormalQueryInputs {
-            module_behaviors: Some(&module_behaviors),
+            module_behaviors: Some(module_behaviors.as_ref()),
             static_values: &static_body_value_seed,
             imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
@@ -10054,7 +10099,7 @@ impl SemanticWorkspaceSession {
                     &mut self.db,
                     checked,
                     &FormalQueryInputs {
-                        module_behaviors: Some(&module_behaviors),
+                        module_behaviors: Some(module_behaviors.as_ref()),
                         static_values: &self.static_values,
                         imported_static_constants: imported_static_constants.as_deref(),
                         ..static_body_formal_inputs
@@ -10579,7 +10624,7 @@ impl SemanticWorkspaceSession {
                         product,
                         &self.static_values,
                         &FormalQueryInputs {
-                            module_behaviors: Some(&module_behaviors),
+                            module_behaviors: Some(module_behaviors.as_ref()),
                             static_values: &self.static_values,
                             imported_static_constants: imported_static_constants.as_deref(),
                             ..static_body_formal_inputs
@@ -10843,7 +10888,7 @@ impl SemanticWorkspaceSession {
                         product,
                         &self.static_values,
                         &FormalQueryInputs {
-                            module_behaviors: Some(&module_behaviors),
+                            module_behaviors: Some(module_behaviors.as_ref()),
                             static_values: &self.static_values,
                             imported_static_constants: imported_static_constants.as_deref(),
                             ..static_body_formal_inputs
@@ -10959,7 +11004,7 @@ impl SemanticWorkspaceSession {
         }
 
         let attribute_formal_inputs = FormalQueryInputs {
-            module_behaviors: Some(&module_behaviors),
+            module_behaviors: Some(module_behaviors.as_ref()),
             static_values: &self.static_values,
             imported_static_constants: imported_static_constants.as_deref(),
             sources: &retained_sources,
@@ -11052,6 +11097,86 @@ impl SemanticWorkspaceSession {
             }
         }
 
+        // Module initializer analyses are published in the snapshot but are
+        // not CallableBody query nodes. Replay their exact route dependencies
+        // through the canonical route products so a retained initializer sees
+        // the current route authority before publication.
+        for (callable, analysis) in &callable_analyses {
+            if !current_modules.contains(callable.module()) || !is_module_initializer_callable(callable) {
+                continue;
+            }
+            for dependency in analysis.semantic_dependencies.iter() {
+                if module_route_key_from_dependency(dependency).is_none() {
+                    continue;
+                }
+                match crate::db::query::ensure_formal_semantic_dependency_current(
+                    &mut self.db,
+                    dependency,
+                    &attribute_formal_inputs,
+                    Arc::make_mut(&mut self.store),
+                ) {
+                    QueryOutcome::Ready(()) => {}
+                    QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                    QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                    QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                    QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+                }
+            }
+        }
+
+        let active_route_dependencies = callable_analyses
+            .iter()
+            .filter(|(callable, _)| current_modules.contains(callable.module()))
+            .map(|(_, analysis)| analysis)
+            .flat_map(|analysis| analysis.semantic_dependencies.iter())
+            .filter_map(module_route_key_from_dependency)
+            .collect::<BTreeSet<_>>();
+        let mut route_pruning_candidates = exact_route_roots.clone();
+        if let Some(previous) = previous_snapshot.as_ref() {
+            for (callable, analysis) in previous.callable_analyses.iter() {
+                if semantic_work_modules.contains(callable.module()) {
+                    route_pruning_candidates.extend(analysis.semantic_dependencies.iter().filter_map(module_route_key_from_dependency));
+                }
+            }
+        }
+        for key in route_pruning_candidates {
+            if !matches!(&key, QueryKey::PublicExport(_, _) | QueryKey::ModuleBehaviorRoute(_, _))
+                || active_route_dependencies.contains(&key)
+                || self.db.index().dependents_of(&key).is_some_and(|dependents| !dependents.is_empty())
+            {
+                continue;
+            }
+            let Some(dependency) = module_route_dependency_from_key(&key) else { continue };
+            match crate::db::query::ensure_formal_semantic_dependency_current(
+                &mut self.db,
+                &dependency,
+                &attribute_formal_inputs,
+                Arc::make_mut(&mut self.store),
+            ) {
+                QueryOutcome::Ready(()) => {}
+                QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
+                QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
+                QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
+                QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
+            }
+            let absent = match &key {
+                QueryKey::PublicExport(_, _) => self
+                    .db
+                    .product(&key)
+                    .and_then(|product| product.as_public_export())
+                    .is_some_and(|product| matches!(&product.fact, crate::db::product::PublicExportFact::Absent)),
+                QueryKey::ModuleBehaviorRoute(_, _) => self
+                    .db
+                    .product(&key)
+                    .and_then(|product| product.as_module_behavior_route())
+                    .is_some_and(|product| matches!(&product.fact, crate::db::product::ModuleBehaviorRouteFact::Absent)),
+                _ => false,
+            };
+            if absent {
+                self.db.retire_query(&key);
+            }
+        }
+
         let mut semantic_diagnostic_contributions = BTreeMap::new();
         for (module_id, diagnostics) in &diagnostics_map {
             let mut semantic_diagnostics = diagnostics.clone();
@@ -11130,6 +11255,12 @@ impl SemanticWorkspaceSession {
             .map(|(module, shard)| (module.clone(), shard.module_functions.clone()))
             .collect();
         snapshot_obj = snapshot_obj.with_module_function_tables(Arc::new(module_function_tables));
+        let module_routes = self
+            .module_routes
+            .values()
+            .flat_map(|routes| routes.iter().map(|(entry, route)| (entry.clone(), Arc::clone(route))))
+            .collect();
+        snapshot_obj = snapshot_obj.with_module_routes(Arc::new(module_routes));
         snapshot_obj.advisory = Arc::new(advisory);
         snapshot_obj.module_products = module_products;
         if !input.blocked_modules.is_empty() {
@@ -12958,7 +13089,7 @@ fn build_source_associated_surfaces(
                 let mut behavior_bases = class_def
                     .members
                     .iter()
-                    .filter_map(|member| crate::checker::declaration_signature::callable_id_for_member(owner, member))
+                    .filter_map(|member| crate::checker::declaration_signature::callable_id_for_member_in(owner, &class_def.members, member))
                     .map(|callable| callable.selector.base)
                     .collect::<HashSet<_>>();
                 let (impl_static_shells, impl_behavior_bases) = impl_shells.get(owner).cloned().unwrap_or_default();
@@ -14321,7 +14452,7 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
                     }
                     Statement::Function(function) => {
                         if let (Some(callable), Some(body)) = (
-                            crate::module_functions::callable_id_for_function(module.clone(), function),
+                            crate::module_functions::callable_id_for_function_in(module.clone(), &source.program.statements, function),
                             body_content(function.behavior.body()),
                         ) {
                             member_bodies.insert(callable, body);
@@ -14788,7 +14919,7 @@ fn module_function_products_pending(
         let Statement::Function(function) = statement else {
             return false;
         };
-        let Some(callable) = crate::module_functions::callable_id_for_function(module.clone(), function) else {
+        let Some(callable) = crate::module_functions::callable_id_for_function_in(module.clone(), statements, function) else {
             return false;
         };
         match function.behavior.implementation() {
@@ -14846,7 +14977,7 @@ fn source_body_for_callable<'a>(
             let Statement::Function(function) = statement else {
                 continue;
             };
-            let Some(selected) = crate::module_functions::callable_id_for_function(unit.id.clone(), function) else {
+            let Some(selected) = crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, function) else {
                 continue;
             };
             if &selected != callable {
@@ -15679,7 +15810,7 @@ fn refresh_inferred_callable_results(inputs: InferredCallableRefreshInputs<'_>) 
                 for member in &class_def.members {
                     let callable = match member {
                         ClassMember::Initializer(initializer) => crate::checker::declaration_signature::initializer_body_id(&decl_id, initializer),
-                        _ => crate::checker::declaration_signature::callable_id_for_member(&decl_id, member),
+                        _ => crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member),
                     };
                     let body = match member {
                         ClassMember::Method(method) => body_content(&method.body),

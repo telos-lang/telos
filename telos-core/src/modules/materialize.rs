@@ -871,7 +871,7 @@ impl VM {
                         if let Some(root_record) = self.module_registry.get(&root_pkg_id) {
                             let root_pkg_ref = root_record.object;
                             let namespace_sym = self.interner.intern(resolved_proj.namespace.as_str());
-                            let manifest_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_project_manifest(self, manifest);
+                            let manifest_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_project_manifest(self, manifest)?;
                             let identity_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_project_identity(self, &resolved_proj.name);
                             let dev_entry = manifest.entry.as_ref().map(|entry| {
                                 let entry_mod_id = telos_modules::ModuleId::resolved(
@@ -889,35 +889,38 @@ impl VM {
 
                             let mut dep_values: Vec<crate::value::Value> = Vec::new();
                             for (comp, (orig_alias, spec)) in &manifest.dependencies {
-                                let req_desc = match spec {
-                                    telos_modules::manifest::DependencySpec::Registry { package, requirement } => {
+                                let (req_desc, origin) = match spec {
+                                    telos_modules::manifest::DependencySpec::Registry { package, requirement } => (
                                         telos_modules::package_info::PackageRequirementDescriptor {
                                             alias: comp.as_str().to_string().into_boxed_str(),
                                             package: package.as_str().to_owned(),
                                             version_requirement: requirement.to_string(),
                                             optional: false,
-                                        }
-                                    }
-                                    telos_modules::manifest::DependencySpec::Path { .. } => telos_modules::package_info::PackageRequirementDescriptor {
-                                        alias: comp.as_str().to_string().into_boxed_str(),
-                                        package: orig_alias.clone(),
-                                        version_requirement: "*".to_string(),
-                                        optional: false,
-                                    },
+                                        },
+                                        telos_modules::package_info::PackageOrigin::Registry,
+                                    ),
+                                    telos_modules::manifest::DependencySpec::Path { .. } => (
+                                        telos_modules::package_info::PackageRequirementDescriptor {
+                                            alias: comp.as_str().to_string().into_boxed_str(),
+                                            package: orig_alias.clone(),
+                                            version_requirement: "*".to_string(),
+                                            optional: false,
+                                        },
+                                        telos_modules::package_info::PackageOrigin::Path,
+                                    ),
                                 };
-                                let req_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_requirement(self, &req_desc);
+                                let req_value = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_requirement(self, &req_desc)?;
                                 let pkg_info_desc = telos_modules::package_info::PackageInfoDescriptor::standalone(comp.as_str());
-                                let pkg_info_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_info(self, &pkg_info_desc);
+                                let pkg_info_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_info(self, &pkg_info_desc)?;
                                 let dep_alias = self.interner.intern(comp.as_str());
-                                let origin_sym = self.interner.intern("#workspace");
 
                                 let dep_obj = self.heap.alloc(crate::heap::Object::ResolvedProjectDependency(Box::new(
                                     crate::heap::reflection::ResolvedProjectDependencyObject {
                                         alias: dep_alias,
-                                        requirement: Some(req_ref),
+                                        requirement: Some(req_value),
                                         package_info: pkg_info_ref,
                                         root_package: root_pkg_ref,
-                                        origin_sym,
+                                        origin,
                                     },
                                 )));
                                 dep_values.push(crate::value::Value::obj(dep_obj));

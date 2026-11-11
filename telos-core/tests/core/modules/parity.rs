@@ -352,7 +352,11 @@ fn exported_static_constants_keep_canonical_identity_across_reexports_and_gc() {
     assert!(!dependency_values.is_empty(), "reflection reports runtime dependencies");
     let mut found_source_dependency = false;
     for dependency in dependency_values {
-        let dependency_module = vm.heap.module_dependency(dependency.as_obj().unwrap()).module;
+        let dependency_module = vm
+            .get_data_component(dependency, 0)
+            .expect("ModuleDependency.module data component")
+            .as_obj()
+            .expect("ModuleDependency.module is a module object");
         found_source_dependency |= dependency_module == source_obj;
     }
     assert!(found_source_dependency, "Module.dependencies reports the canonical source owner");

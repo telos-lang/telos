@@ -479,11 +479,14 @@ pub(crate) fn import_stable_callable_with_allocation_budget(
             CallableOwnerId::Conformance(import_stable_impl_with_allocation_budget(implementation, allocations)?)
         }
     };
-    let selector = import_stable_selector_with_allocation_budget(&stable.selector, allocations)?;
+    let (selector_text, local) =
+        crate::identity::split_source_callable_selector(&stable.selector).ok_or_else(|| referential("callable source disambiguator is malformed"))?;
+    let selector = import_stable_selector_with_allocation_budget(selector_text, allocations)?;
     Ok(CallableId {
         owner,
         selector,
         side: from_stable_dispatch_side(stable.side),
+        local,
     })
 }
 
@@ -8256,6 +8259,8 @@ fn validate_and_import_semantic_world_inner_scoped(
         module_static_bindings: snap_module_static_bindings,
         semantic_structure_shards: snap_semantic_structure_shards,
         module_function_tables: snap_module_function_tables,
+        // Source-free module routes are recertified by the consuming session.
+        module_routes: Arc::new(BTreeMap::new()),
         import_phase_products: snap_import_phase_products,
         generated_runtime_requirements: snap_generated_runtime_requirements,
         // Imported rows are not promoted to Complete until every canonical

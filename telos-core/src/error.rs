@@ -10,6 +10,9 @@ use thiserror::Error;
 
 pub type PhResult<T> = Result<T, PhError>;
 
+/// Outcome of a VM operation that can execute guest code.
+pub type VmDriveResult<T> = Result<T, VmDriveError>;
+
 /// Failure while constructing a fully bootstrapped VM.
 ///
 /// The infallible constructors retain their historical panic-on-invalid-core
@@ -22,6 +25,9 @@ pub enum VmBootstrapError {
 
     #[error("canonical Universe runtime bootstrap failed: {0}")]
     Runtime(PhError),
+
+    #[error("canonical Universe guest execution failed: {0}")]
+    Execution(VmDriveError),
 
     #[error("canonical Universe invariant failed: {0}")]
     Invariant(String),
@@ -48,15 +54,6 @@ pub enum PhError {
     /// probe, into an ordinary `Unsupported::Member` raise.
     #[error("native operator candidate declined its operands")]
     NativeDecline,
-
-    /// An unrecoverable VM fault (for example `unreachable()`).
-    ///
-    /// A fatal fault is never converted to a Telos value and no guest handler,
-    /// `ensure` cleanup, fiber capture or scheduler step observes it. It
-    /// propagates unchanged through every drive boundary to the host, where
-    /// [`VmDriveError::classify`] separates it from ordinary guest failures.
-    #[error("{0}")]
-    Fatal(Box<FatalVmFault>),
 
     #[error(transparent)]
     Io(#[from] IoError),
@@ -149,14 +146,52 @@ pub enum VmDriveError {
 }
 
 impl VmDriveError {
-    /// Separates a drive failure into the guest and fatal planes.
+    /// Whether this outcome is a fatal VM fault.
+    pub fn is_fatal(&self) -> bool {
+        matches!(self, Self::Fatal(_))
+    }
+
+    pub(crate) fn is_native_decline(&self) -> bool {
+        matches!(self, Self::Guest(error) if error.is_native_decline())
+    }
+
+    /// Lifts an ordinary guest failure into the drive error plane.
     pub fn classify(error: PhError) -> Self {
-        match error {
-            PhError::Fatal(fault) => Self::Fatal(*fault),
-            other => Self::Guest(other),
-        }
+        Self::Guest(error)
     }
 }
+
+impl From<PhError> for VmDriveError {
+    fn from(error: PhError) -> Self {
+        Self::classify(error)
+    }
+}
+
+impl From<ProgramCompileError> for VmDriveError {
+    fn from(error: ProgramCompileError) -> Self {
+        Self::Guest(error.into())
+    }
+}
+
+impl From<CompilerError> for VmDriveError {
+    fn from(error: CompilerError) -> Self {
+        Self::Guest(error.into())
+    }
+}
+
+impl From<&'static str> for VmDriveError {
+    fn from(error: &'static str) -> Self {
+        Self::Guest(error.into())
+    }
+}
+
+impl From<RuntimeError> for VmDriveError {
+    fn from(error: RuntimeError) -> Self {
+        Self::Guest(PhError::Runtime(error))
+    }
+}
+
+impl std::error::Error for VmDriveError {}
 
 impl Display for VmDriveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -168,15 +203,6 @@ impl Display for VmDriveError {
 }
 
 impl PhError {
-    /// Returns whether this is a fatal VM fault.
-    pub fn is_fatal(&self) -> bool {
-        match self {
-            Self::Fatal(_) => true,
-            Self::NativeOrigin { source, .. } => source.is_fatal(),
-            _ => false,
-        }
-    }
-
     /// Returns whether this is an unnormalized native operator decline.
     pub fn is_native_decline(&self) -> bool {
         matches!(self, Self::NativeDecline)

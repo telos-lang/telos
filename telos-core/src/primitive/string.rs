@@ -305,7 +305,7 @@ pub fn string_uppercase(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     types = "(Object) -> Bool",
     effects = pure
 )]
-pub fn string_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn string_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let other = args[0];
     let is_string = other.as_obj().is_some_and(|id| vm.heap.as_string(id).is_some());
     if !is_string && is_substring_instance(vm, other) {
@@ -334,9 +334,9 @@ fn is_substring_instance(vm: &VM, value: Value) -> bool {
 #[telos_native_macros::primitive(
     String,
     "rawEquals(_)",
-    params = [Object],
+    params = [Any],
     returns = Bool,
-    types = "(Object) -> Bool",
+    types = "(Any) -> Bool",
     effects = pure,
     visibility = internal
 )]

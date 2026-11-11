@@ -389,17 +389,12 @@ mod tests {
         assert!(declaration.unwrap_err().to_string().contains("FixtureOnly"));
 
         session.compile_fixture(&path, "const fixture_binding: Int = 1\n").unwrap();
-        let binding = session.compile_fixture(&path, "fixture_binding\n").unwrap();
-        let current = session.semantic_session.last_snapshot().unwrap();
-        let current_structure = &current.source_index.module(&binding.entry).unwrap().structure;
-        assert!(
-            current_structure.bindings.values().all(|binding| binding.name.as_ref() != "fixture_binding"),
-            "an unresolved dynamic read must not be rebound to a declaration from the preceding fixture"
-        );
-        assert!(
-            binding.modules[&binding.entry].source_text.as_deref().unwrap().contains("fixture_binding"),
-            "the fixture must actually reference the prior binding name"
-        );
+        // The binding exists only in the replaced fixture: an unresolved read in
+        // the next replacement must fail name resolution rather than rebind to
+        // the declaration left behind by the preceding fixture.
+        let binding = session.compile_fixture(&path, "fixture_binding\n");
+        let message = binding.expect_err("a replaced fixture must not keep the prior binding").to_string();
+        assert!(message.contains("fixture_binding"), "the unresolved name must be reported, got {message}");
     }
 
     #[test]

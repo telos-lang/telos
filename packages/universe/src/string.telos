@@ -55,7 +55,7 @@ native primitive class String is Value {
   internal const native primitive rawByteCount -> Int
   internal const native primitive rawByteAt(_ index: Int) -> Option<Int>
   internal const native rawSlice(_ start: Int, _ end: Int) -> String
-  internal native rawEquals(_ other: Object) -> Bool
+  internal native rawEquals(_ other: Any) -> Bool
   internal native rawFindSlice(_ needle: String, _ start: Int, _ end: Int) -> Option<Int>
   internal native rawRFindSlice(_ needle: String, _ start: Int, _ end: Int) -> Option<Int>
   native isCharBoundary(_ byteOffset: Int) -> Bool

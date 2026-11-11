@@ -1,0 +1,967 @@
+//! Typed dispatch route model: route arms, declared route sets, coherence
+//! certification, and caller-side route application.
+//!
+//! A selector is one behavior row ([`DispatchEntryId`]). Several typed source
+//! callables ([`SourceCallableId`]) may contribute to that row. Route formation
+//! turns their completed semantic signatures into canonical [`RouteArm`]s keyed
+//! by [`RouteArmId`] (entry plus alpha-normalized parameter domain; the result
+//! type is excluded), checks the formation and coherence laws, and publishes
+//! one [`DeclaredRouteSet`] per multi-arm entry.
+//!
+//! Semantics are type semantics, never source order:
+//!
+//! - arm identity is `(entry, binder, complete parameter pack)`;
+//! - arms are stored in a canonical order that is a linear extension of
+//!   pointwise specificity (more specific first), tie-broken by the canonical
+//!   domain spelling — never by source position;
+//! - every pair of overlapping, unordered arms must have an explicit meet arm,
+//!   so every admitted runtime argument state has a unique least admitting arm;
+//! - more-specific arms return subtypes of less-specific arms;
+//! - every discriminating slot must be runtime testable through the canonical
+//!   reified type-test evidence ([`RouteSlotPredicate`]).
+//!
+//! Because canonical order is a linear extension of specificity and coherence
+//! guarantees a unique least admitting arm, the first admitting arm in
+//! canonical order *is* the least admitting arm. The runtime route head and the
+//! reference selector therefore agree by construction.
+//!
+//! A one-arm entry is ordinary behavior: it never produces a route set.
+
+use std::sync::Arc;
+
+use telos_ast::ast::RestMode;
+use telos_common::range::SourceRange;
+
+use crate::dispatch::{CallableParameter, CallableSignature};
+pub use crate::identity::{CallableLocalId, DispatchEntryId, SourceCallableId};
+use crate::identity::{CallableId, DeclarationId};
+use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
+use crate::types::id::TypeId;
+use crate::types::outcome::{CancellationToken, QueryBudget, RelationOutcome};
+use crate::types::relation::{self, TypeHierarchy};
+use crate::types::store::{TypeData, TypeStore};
+
+/// Upper bound on argument atoms examined by one coverage proof. Exceeding it
+/// fails predictably instead of exploding (TD-COVER-LIMIT).
+pub const ROUTE_COVERAGE_ATOM_LIMIT: usize = 1024;
+
+/// Upper bound on arms admitted into one declared route set (TD-REL-BUDGET).
+pub const ROUTE_ARM_LIMIT: usize = 256;
+
+/// Alpha-normalized route generic binder.
+///
+/// Every arm of one multi-arm entry shares one binder shape. Non-generic arms
+/// use [`RouteBinder::EMPTY`].
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RouteBinder {
+    /// Number of method generic parameters bound by the route.
+    pub arity: u32,
+}
+
+impl RouteBinder {
+    /// Canonical empty binder of a non-generic arm.
+    pub const EMPTY: Self = Self { arity: 0 };
+}
+
+/// One canonical slot of a complete route parameter pack.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RouteSlot {
+    /// External label fixed by the selector, if any.
+    pub label: Option<Box<str>>,
+    /// Rest shape of the slot; rest slots never discriminate arms.
+    pub rest: RestMode,
+    /// Canonical declared slot type.
+    pub ty: TypeId,
+}
+
+/// Route-domain identity: alpha-normalized binder plus complete parameter pack.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RouteDomainId {
+    /// Alpha-normalized route binder.
+    pub binder: RouteBinder,
+    /// Canonical complete parameter pack in selector slot order.
+    pub parameters: Box<[RouteSlot]>,
+}
+
+/// Semantic route-arm identity: entry plus canonical domain. The result type
+/// is deliberately excluded.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct RouteArmId {
+    /// Dispatch entry the arm belongs to.
+    pub entry: DispatchEntryId,
+    /// Canonical arm domain.
+    pub domain: RouteDomainId,
+}
+
+/// Certified runtime membership test for one discriminating route slot.
+///
+/// Predicates reuse the canonical reified type-test authority: an argument is
+/// admitted iff its runtime class inherits from one of `classes`.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum RouteSlotPredicate {
+    /// The slot admits every value the static send contract can deliver.
+    Always,
+    /// Runtime class ancestry against these canonical class declarations.
+    NominalAncestry {
+        /// Runtime classes whose instances are exactly the slot inhabitants.
+        classes: Box<[DeclarationId]>,
+    },
+}
+
+/// Non-identifying provenance of one route arm.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteArmProvenance {
+    /// Range of the authored declaration, when source-backed.
+    pub declaration_range: Option<SourceRange>,
+}
+
+/// One admitted typed callable contract inside a dispatch entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteArm {
+    /// Semantic arm identity.
+    pub id: RouteArmId,
+    /// Source callable realizing the arm.
+    pub source_callable: SourceCallableId,
+    /// Caller-facing signature projection of the arm.
+    pub signature: CallableSignature,
+    /// Declared result contract; not part of arm identity.
+    pub result: TypeKnowledge,
+    /// Runtime predicates, one per selector slot, in slot order.
+    pub predicates: Box<[RouteSlotPredicate]>,
+    /// Non-identifying provenance for diagnostics.
+    pub provenance: RouteArmProvenance,
+}
+
+/// Canonical set of arms directly contributed to one dispatch entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DeclaredRouteSet {
+    /// Entry the set belongs to.
+    pub entry: DispatchEntryId,
+    /// Shared alpha-normalized binder.
+    pub binder: RouteBinder,
+    /// Arms in canonical order: a linear extension of pointwise specificity
+    /// (more specific first), tie-broken by canonical domain spelling.
+    pub arms: Box<[Arc<RouteArm>]>,
+    /// Slots whose types differ between arms; only these are tested at runtime.
+    pub discriminating_slots: Box<[u16]>,
+}
+
+impl DeclaredRouteSet {
+    /// Canonical rank of the arm realized by `callable`.
+    pub fn rank_of(&self, callable: &CallableId) -> Option<usize> {
+        self.arms.iter().position(|arm| &arm.source_callable == callable)
+    }
+
+    /// Arm realized by `callable`.
+    pub fn arm_for(&self, callable: &CallableId) -> Option<&Arc<RouteArm>> {
+        self.arms.iter().find(|arm| &arm.source_callable == callable)
+    }
+}
+
+/// One completed source-callable contribution offered to route formation.
+#[derive(Clone, Debug)]
+pub struct RouteCandidate {
+    /// Source callable identity.
+    pub callable: SourceCallableId,
+    /// Caller-facing signature projection.
+    pub signature: CallableSignature,
+    /// Whether the declaration is `final`.
+    pub is_final: bool,
+    /// Whether the declaration is compiler-owned intrinsic behavior.
+    pub is_intrinsic: bool,
+    /// Whether the result type was written explicitly (or is native-declared).
+    pub declared_result: bool,
+    /// Declaration range used for diagnostics.
+    pub range: Option<SourceRange>,
+}
+
+/// Formation or coherence violation of one route entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RouteFormationError {
+    /// Zero-slot selectors cannot be multi-arm.
+    ZeroSlot,
+    /// The member kind cannot be multi-arm.
+    IneligibleKind,
+    /// Arms disagree on method generic arity, or generic multi-arm routes.
+    GenericBinder,
+    /// Rest slots differ between arms.
+    RestMismatch,
+    /// `final` is not uniform across the entry.
+    FinalityMismatch,
+    /// Intrinsic selectors are singular.
+    Intrinsic,
+    /// An arm lacks a declared result contract.
+    MissingResult,
+    /// A slot has no completed semantic type.
+    IncompleteSlot,
+    /// Two declarations have the same canonical domain.
+    Duplicate {
+        /// Index of the earlier duplicate candidate.
+        first: usize,
+        /// Index of the later duplicate candidate.
+        second: usize,
+    },
+    /// A discriminating slot type has no sound runtime test.
+    Untestable {
+        /// Offending candidate.
+        arm: usize,
+        /// Offending slot.
+        slot: usize,
+    },
+    /// Two arms overlap without order and without an explicit meet arm.
+    MissingMeet {
+        /// First arm.
+        left: usize,
+        /// Second arm.
+        right: usize,
+    },
+    /// A more specific arm's result is not a subtype of a less specific arm's.
+    NonMonotoneResult {
+        /// More specific arm.
+        specific: usize,
+        /// Less specific arm.
+        general: usize,
+    },
+    /// A relation query could not be decided within budget.
+    Undecided {
+        /// First arm.
+        left: usize,
+        /// Second arm.
+        right: usize,
+    },
+    /// Too many arms.
+    TooManyArms,
+}
+
+/// Relation of two route domains under pointwise parameter-pack subtyping.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DomainOrder {
+    /// Equivalent packs.
+    Equivalent,
+    /// Left is strictly more specific.
+    LeftMoreSpecific,
+    /// Right is strictly more specific.
+    RightMoreSpecific,
+    /// Some slot is provably disjoint; no runtime state admits both.
+    Disjoint,
+    /// Overlap without order (or overlap not refuted).
+    Unordered,
+}
+
+/// Static environment needed by route relations.
+pub struct RouteRelationEnv<'a> {
+    /// Canonical type store.
+    pub store: &'a mut TypeStore,
+    /// Class/trait hierarchy authority.
+    pub hierarchy: &'a dyn TypeHierarchy,
+}
+
+/// Outcome of a bounded subtype query used by route relations.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SubOutcome {
+    /// Subtype proven.
+    Proven,
+    /// Subtype refuted.
+    Refuted,
+    /// Not decidable within budget.
+    Undecided,
+}
+
+impl RouteRelationEnv<'_> {
+    /// Bounded subtype query.
+    pub fn subtype(&mut self, sub: TypeId, sup: TypeId) -> SubOutcome {
+        if sub == sup {
+            return SubOutcome::Proven;
+        }
+        let mut budget = QueryBudget::default();
+        let cancellation = CancellationToken::new();
+        match relation::check_subtype_bounded(self.store, self.hierarchy, sub, sup, &mut budget, &cancellation) {
+            RelationOutcome::Proven { .. } => SubOutcome::Proven,
+            RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) => SubOutcome::Refuted,
+            RelationOutcome::Blocked(_) | RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_) => {
+                SubOutcome::Undecided
+            }
+        }
+    }
+
+    /// Conservative disjointness: `true` only with proof.
+    pub fn disjoint(&self, left: TypeId, right: TypeId) -> bool {
+        crate::checker::type_test::prove_disjoint(self.store, self.hierarchy, left, right)
+    }
+
+    /// Pointwise order of two equal-shape domains.
+    pub fn domain_order(&mut self, left: &RouteDomainId, right: &RouteDomainId) -> Result<DomainOrder, ()> {
+        let mut left_le = true;
+        let mut right_le = true;
+        for (l, r) in left.parameters.iter().zip(right.parameters.iter()) {
+            if l.rest != RestMode::None {
+                continue;
+            }
+            if self.disjoint(l.ty, r.ty) {
+                return Ok(DomainOrder::Disjoint);
+            }
+            if left_le {
+                match self.subtype(l.ty, r.ty) {
+                    SubOutcome::Proven => {}
+                    SubOutcome::Refuted => left_le = false,
+                    SubOutcome::Undecided => return Err(()),
+                }
+            }
+            if right_le {
+                match self.subtype(r.ty, l.ty) {
+                    SubOutcome::Proven => {}
+                    SubOutcome::Refuted => right_le = false,
+                    SubOutcome::Undecided => return Err(()),
+                }
+            }
+        }
+        Ok(match (left_le, right_le) {
+            (true, true) => DomainOrder::Equivalent,
+            (true, false) => DomainOrder::LeftMoreSpecific,
+            (false, true) => DomainOrder::RightMoreSpecific,
+            (false, false) => DomainOrder::Unordered,
+        })
+    }
+
+    /// Runtime-testable predicate for a slot type, reusing type-test evidence.
+    pub fn slot_predicate(&mut self, ty: TypeId) -> Option<RouteSlotPredicate> {
+        let any = self.any_type();
+        if any.is_some_and(|any| any == ty) {
+            return Some(RouteSlotPredicate::Always);
+        }
+        let members = match self.store.get(ty) {
+            TypeData::Union(members) => members.to_vec(),
+            _ => vec![ty],
+        };
+        let mut classes = Vec::<DeclarationId>::new();
+        for member in members {
+            let declaration = match self.store.get(member).clone() {
+                TypeData::Never => continue,
+                TypeData::Nominal { declaration } => declaration,
+                _ => return None,
+            };
+            if !crate::checker::type_test::is_runtime_class(self.hierarchy, &declaration) {
+                return None;
+            }
+            if !classes.contains(&declaration) {
+                classes.push(declaration);
+            }
+        }
+        Some(RouteSlotPredicate::NominalAncestry {
+            classes: classes.into_boxed_slice(),
+        })
+    }
+
+    fn any_type(&mut self) -> Option<TypeId> {
+        let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
+        Some(self.store.nominal(any))
+    }
+
+    /// Splits a static argument type into canonical coverage atoms.
+    fn atoms(&self, ty: TypeId) -> Vec<TypeId> {
+        match self.store.get(ty) {
+            TypeData::Union(members) => members.to_vec(),
+            TypeData::Never => Vec::new(),
+            _ => vec![ty],
+        }
+    }
+}
+
+fn candidate_domain(candidate: &RouteCandidate) -> Result<RouteDomainId, RouteFormationError> {
+    let mut parameters = Vec::with_capacity(candidate.signature.parameters.len());
+    for parameter in &candidate.signature.parameters {
+        let ty = parameter.ty.ty().ok_or(RouteFormationError::IncompleteSlot)?;
+        parameters.push(RouteSlot {
+            label: parameter.external_label.as_deref().map(Box::from),
+            rest: parameter.rest,
+            ty,
+        });
+    }
+    let arity = candidate
+        .signature
+        .generics
+        .as_ref()
+        .map_or(0, |generics| u32::try_from(generics.parameters.len()).unwrap_or(u32::MAX));
+    Ok(RouteDomainId {
+        binder: RouteBinder { arity },
+        parameters: parameters.into_boxed_slice(),
+    })
+}
+
+/// Whether a selector's member kind may be multi-arm.
+pub fn selector_is_route_eligible(selector: &telos_common::selector::Selector) -> bool {
+    use telos_common::selector::SelectorKind;
+    if selector.slots.is_empty() {
+        return false;
+    }
+    if matches!(selector.encode().as_str(), "===(_)" | "is(_)" | "doesNotUnderstand(_)") {
+        return false;
+    }
+    matches!(selector.kind, SelectorKind::Method | SelectorKind::Setter | SelectorKind::SubscriptGet | SelectorKind::SubscriptSet)
+}
+
+/// Forms and certifies the declared route set of one multi-arm entry.
+///
+/// `candidates` must all contribute to `entry` and number at least two.
+/// Returns the canonical set, or every violation found with candidate indices.
+pub fn form_declared_route_set(
+    env: &mut RouteRelationEnv<'_>,
+    entry: DispatchEntryId,
+    candidates: &[RouteCandidate],
+) -> Result<DeclaredRouteSet, Vec<RouteFormationError>> {
+    debug_assert!(candidates.len() >= 2);
+    let mut errors = Vec::new();
+    if candidates.len() > ROUTE_ARM_LIMIT {
+        return Err(vec![RouteFormationError::TooManyArms]);
+    }
+    if entry.selector.slots.is_empty() {
+        return Err(vec![RouteFormationError::ZeroSlot]);
+    }
+    if !selector_is_route_eligible(&entry.selector) {
+        return Err(vec![RouteFormationError::IneligibleKind]);
+    }
+    if candidates.iter().any(|candidate| candidate.is_intrinsic) {
+        errors.push(RouteFormationError::Intrinsic);
+    }
+    if candidates.iter().any(|candidate| candidate.is_final) != candidates.iter().all(|candidate| candidate.is_final) {
+        errors.push(RouteFormationError::FinalityMismatch);
+    }
+    if candidates.iter().any(|candidate| !candidate.declared_result || candidate.signature.return_type.ty().is_none()) {
+        errors.push(RouteFormationError::MissingResult);
+    }
+
+    let mut domains = Vec::with_capacity(candidates.len());
+    for candidate in candidates {
+        match candidate_domain(candidate) {
+            Ok(domain) => domains.push(domain),
+            Err(error) => {
+                errors.push(error);
+                return Err(errors);
+            }
+        }
+    }
+    // TD-BINDER-UNIFORM. Generic multi-arm binders need alpha-normalized bound
+    // comparison and family-wide inference; until that lands the route layer
+    // admits only the canonical empty binder rather than guessing.
+    if domains.iter().any(|domain| domain.binder != RouteBinder::EMPTY) {
+        errors.push(RouteFormationError::GenericBinder);
+        return Err(errors);
+    }
+    // Shape: identical slot labels/rest layout follow from the exact selector;
+    // rest slot types must be equal across arms (TD-DOMAIN-REST).
+    let shape = &domains[0];
+    for domain in &domains[1..] {
+        if domain.parameters.len() != shape.parameters.len() {
+            errors.push(RouteFormationError::RestMismatch);
+            return Err(errors);
+        }
+        for (left, right) in shape.parameters.iter().zip(domain.parameters.iter()) {
+            if left.rest != right.rest || left.label != right.label || (left.rest != RestMode::None && left.ty != right.ty) {
+                errors.push(RouteFormationError::RestMismatch);
+                return Err(errors);
+            }
+        }
+    }
+
+    // Pairwise relations (TD-SCALE-PAIR: bounded by ROUTE_ARM_LIMIT²).
+    let count = candidates.len();
+    let mut order = vec![vec![DomainOrder::Unordered; count]; count];
+    for left in 0..count {
+        for right in (left + 1)..count {
+            let relation = match env.domain_order(&domains[left], &domains[right]) {
+                Ok(relation) => relation,
+                Err(()) => {
+                    errors.push(RouteFormationError::Undecided { left, right });
+                    continue;
+                }
+            };
+            if relation == DomainOrder::Equivalent || domains[left] == domains[right] {
+                errors.push(RouteFormationError::Duplicate { first: left, second: right });
+            }
+            order[left][right] = relation;
+            order[right][left] = match relation {
+                DomainOrder::LeftMoreSpecific => DomainOrder::RightMoreSpecific,
+                DomainOrder::RightMoreSpecific => DomainOrder::LeftMoreSpecific,
+                other => other,
+            };
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    // Coherence (TD-MEET-PAIR): unordered overlapping arms need an explicit
+    // meet arm M with M <= both and M covering their pointwise meet. Single
+    // inheritance makes a nominal slot meet the more specific slot; slots that
+    // are themselves unordered have no computable meet (TD-MEET-UNKNOWN).
+    for left in 0..count {
+        for right in (left + 1)..count {
+            if order[left][right] != DomainOrder::Unordered {
+                continue;
+            }
+            let mut meet = Vec::with_capacity(domains[left].parameters.len());
+            let mut computable = true;
+            for (l, r) in domains[left].parameters.iter().zip(domains[right].parameters.iter()) {
+                if l.rest != RestMode::None {
+                    meet.push(l.ty);
+                    continue;
+                }
+                match (env.subtype(l.ty, r.ty), env.subtype(r.ty, l.ty)) {
+                    (SubOutcome::Proven, _) => meet.push(l.ty),
+                    (_, SubOutcome::Proven) => meet.push(r.ty),
+                    _ => {
+                        computable = false;
+                        break;
+                    }
+                }
+            }
+            let has_meet = computable
+                && (0..count).any(|candidate| {
+                    candidate != left
+                        && candidate != right
+                        && domains[candidate]
+                            .parameters
+                            .iter()
+                            .zip(meet.iter())
+                            .all(|(slot, &meet_ty)| slot.rest != RestMode::None || env.subtype(meet_ty, slot.ty) == SubOutcome::Proven)
+                        && matches!(order[candidate][left], DomainOrder::LeftMoreSpecific)
+                        && matches!(order[candidate][right], DomainOrder::LeftMoreSpecific)
+                });
+            if !has_meet {
+                errors.push(RouteFormationError::MissingMeet { left, right });
+            }
+        }
+    }
+
+    // Result monotonicity (TD-MONOTONE).
+    for specific in 0..count {
+        for general in 0..count {
+            if order[specific][general] != DomainOrder::LeftMoreSpecific {
+                continue;
+            }
+            let (Some(specific_result), Some(general_result)) =
+                (candidates[specific].signature.return_type.ty(), candidates[general].signature.return_type.ty())
+            else {
+                continue;
+            };
+            match env.subtype(specific_result, general_result) {
+                SubOutcome::Proven => {}
+                SubOutcome::Refuted => errors.push(RouteFormationError::NonMonotoneResult { specific, general }),
+                SubOutcome::Undecided => errors.push(RouteFormationError::Undecided { left: specific, right: general }),
+            }
+        }
+    }
+
+    // Discriminating slots and runtime testability (TD-TESTABLE-REJECT).
+    let slot_count = shape.parameters.len();
+    let discriminating = (0..slot_count)
+        .filter(|&slot| shape.parameters[slot].rest == RestMode::None && domains.iter().any(|domain| domain.parameters[slot].ty != shape.parameters[slot].ty))
+        .collect::<Vec<_>>();
+    let mut predicates = vec![Vec::with_capacity(slot_count); count];
+    for (arm, domain) in domains.iter().enumerate() {
+        for slot in 0..slot_count {
+            let predicate = if discriminating.contains(&slot) {
+                match env.slot_predicate(domain.parameters[slot].ty) {
+                    Some(predicate) => predicate,
+                    None => {
+                        errors.push(RouteFormationError::Untestable { arm, slot });
+                        RouteSlotPredicate::Always
+                    }
+                }
+            } else {
+                RouteSlotPredicate::Always
+            };
+            predicates[arm].push(predicate);
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+
+    // Canonical order: repeatedly take the minimal remaining arms (no other
+    // remaining arm is strictly more specific), tie-broken by canonical domain
+    // spelling. This is a linear extension of specificity.
+    let spelling = domains
+        .iter()
+        .map(|domain| {
+            domain
+                .parameters
+                .iter()
+                .map(|slot| env.store.format_type(slot.ty))
+                .collect::<Vec<_>>()
+                .join(",")
+        })
+        .collect::<Vec<_>>();
+    let mut remaining = (0..count).collect::<Vec<_>>();
+    let mut canonical = Vec::with_capacity(count);
+    while !remaining.is_empty() {
+        let mut minimal = remaining
+            .iter()
+            .copied()
+            .filter(|&arm| !remaining.iter().any(|&other| other != arm && order[other][arm] == DomainOrder::LeftMoreSpecific))
+            .collect::<Vec<_>>();
+        minimal.sort_by(|&left, &right| spelling[left].cmp(&spelling[right]));
+        let next = minimal[0];
+        canonical.push(next);
+        remaining.retain(|&arm| arm != next);
+    }
+
+    let mut predicates = predicates.into_iter().map(Some).collect::<Vec<_>>();
+    let mut domains = domains.into_iter().map(Some).collect::<Vec<_>>();
+    let arms = canonical
+        .into_iter()
+        .map(|index| {
+            let candidate = &candidates[index];
+            Arc::new(RouteArm {
+                id: RouteArmId {
+                    entry: entry.clone(),
+                    domain: domains[index].take().expect("each domain is consumed once"),
+                },
+                source_callable: candidate.callable.clone(),
+                signature: candidate.signature.clone(),
+                result: candidate.signature.return_type.clone(),
+                predicates: predicates[index].take().expect("each predicate row is consumed once").into_boxed_slice(),
+                provenance: RouteArmProvenance {
+                    declaration_range: candidate.range,
+                },
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(DeclaredRouteSet {
+        entry,
+        binder: RouteBinder::EMPTY,
+        arms: arms.into_boxed_slice(),
+        discriminating_slots: discriminating
+            .into_iter()
+            .map(|slot| u16::try_from(slot).unwrap_or(u16::MAX))
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    })
+}
+
+/// Entry-row projection of a route set used by route-unaware consumers.
+///
+/// Parameters are the per-slot unions of arm parameter types and the result is
+/// the union of arm results. This is a sound over-approximation of the route
+/// intersection type; it never silently selects one arm (TD-SURFACE-LEGACY).
+pub fn route_entry_signature(store: &mut TypeStore, route: &Arc<DeclaredRouteSet>) -> CallableSignature {
+    let first = &route.arms[0].signature;
+    let parameters = (0..first.parameters.len())
+        .map(|slot| {
+            let template = &first.parameters[slot];
+            let types = route
+                .arms
+                .iter()
+                .filter_map(|arm| arm.signature.parameters.get(slot).and_then(|parameter| parameter.ty.ty()))
+                .collect::<Vec<_>>();
+            let ty = store.union(&types);
+            let mut parameter = CallableParameter::new(template.local_name.clone(), TypeKnowledge::assumed(ty, EvidenceOrigin::CallableSignature))
+                .with_rest(template.rest);
+            if template.rest != RestMode::None {
+                parameter = parameter.with_contract(template.contract.clone());
+            }
+            parameter.external_label = template.external_label.clone();
+            parameter
+        })
+        .collect::<Vec<_>>();
+    let results = route.arms.iter().filter_map(|arm| arm.result.ty()).collect::<Vec<_>>();
+    let return_type = if results.len() == route.arms.len() {
+        TypeKnowledge::assumed(store.union(&results), EvidenceOrigin::CallableSignature)
+    } else {
+        TypeKnowledge::Unknown(UnknownReason::NoTypeEvidence)
+    };
+    let mut signature = CallableSignature::new(first.selector.clone(), parameters, return_type).with_kind(first.kind);
+    signature.route = Some(Arc::clone(route));
+    signature
+}
+
+/// Static argument fact for one bound route slot.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RouteArgument {
+    /// Statically known argument type.
+    Static(TypeId),
+    /// Dynamic argument lane: an open runtime region.
+    Dynamic,
+    /// Not a discriminating input (rest lane, unbound).
+    Ignored,
+}
+
+/// Semantic route application product for one send site.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RouteApplication {
+    /// One arm is selected for every admitted runtime state.
+    Static {
+        /// Canonical rank of the selected arm.
+        arm: usize,
+    },
+    /// Runtime selection among the listed canonical arm ranks.
+    Residual {
+        /// Candidate arms that some admitted runtime state may select.
+        candidates: Box<[usize]>,
+        /// Ranks of arms that are the least covering arm of some static atom,
+        /// plus every candidate reachable through a dynamic lane.
+        results: Box<[usize]>,
+        /// Whether a dynamic argument lane makes the region open.
+        dynamic: bool,
+    },
+}
+
+/// Why a route application was rejected.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RouteApplicationError {
+    /// No arm admits any argument state.
+    NoArm,
+    /// Some static argument atom has no covering arm.
+    Uncovered {
+        /// Formatted uncovered atom tuple.
+        atom: Box<[TypeId]>,
+    },
+    /// Coverage exceeded [`ROUTE_COVERAGE_ATOM_LIMIT`].
+    AtomLimit,
+    /// A relation query could not be decided.
+    Undecided,
+}
+
+/// Applies a certified route to caller argument facts (TD-APP-PRODUCT).
+///
+/// `arguments` is in selector slot order. Expected result type never
+/// participates (TD-RESULT-NEVER-SELECT).
+pub fn apply_route(env: &mut RouteRelationEnv<'_>, route: &DeclaredRouteSet, arguments: &[RouteArgument]) -> Result<RouteApplication, RouteApplicationError> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Fit {
+        Covers,
+        Overlaps,
+        Disjoint,
+    }
+    let arm_count = route.arms.len();
+    let mut fits = vec![Fit::Covers; arm_count];
+    let mut dynamic = false;
+    for (arm_index, arm) in route.arms.iter().enumerate() {
+        for (slot, argument) in arguments.iter().enumerate() {
+            let Some(parameter) = arm.id.domain.parameters.get(slot) else { continue };
+            if parameter.rest != RestMode::None {
+                continue;
+            }
+            match *argument {
+                RouteArgument::Ignored => {}
+                RouteArgument::Dynamic => {
+                    dynamic = true;
+                    if fits[arm_index] == Fit::Covers {
+                        fits[arm_index] = Fit::Overlaps;
+                    }
+                }
+                RouteArgument::Static(ty) => {
+                    if env.disjoint(ty, parameter.ty) {
+                        fits[arm_index] = Fit::Disjoint;
+                        break;
+                    }
+                    match env.subtype(ty, parameter.ty) {
+                        SubOutcome::Proven => {}
+                        SubOutcome::Refuted => {
+                            if fits[arm_index] == Fit::Covers {
+                                fits[arm_index] = Fit::Overlaps;
+                            }
+                        }
+                        SubOutcome::Undecided => return Err(RouteApplicationError::Undecided),
+                    }
+                }
+            }
+        }
+    }
+    let candidates = (0..arm_count).filter(|&arm| fits[arm] != Fit::Disjoint).collect::<Vec<_>>();
+    if candidates.is_empty() {
+        return Err(RouteApplicationError::NoArm);
+    }
+    // Canonical order is a linear extension of specificity, so the first
+    // covering candidate is the least covering arm. It is statically selected
+    // iff every other candidate is strictly less specific than it.
+    if let Some(&least) = candidates.iter().find(|&&arm| fits[arm] == Fit::Covers) {
+        let mut uniform = true;
+        for &other in &candidates {
+            if other == least {
+                continue;
+            }
+            match env.domain_order(&route.arms[least].id.domain, &route.arms[other].id.domain) {
+                Ok(DomainOrder::LeftMoreSpecific) => {}
+                Ok(_) => {
+                    uniform = false;
+                    break;
+                }
+                Err(()) => return Err(RouteApplicationError::Undecided),
+            }
+        }
+        if uniform {
+            return Ok(RouteApplication::Static { arm: least });
+        }
+    }
+
+    // Coverage over static atoms (TD-COVER): every atom tuple needs a covering
+    // arm; its least covering arm contributes the caller-visible result.
+    let mut slot_atoms = Vec::with_capacity(arguments.len());
+    let mut total = 1usize;
+    for argument in arguments {
+        let atoms = match *argument {
+            RouteArgument::Static(ty) => env.atoms(ty),
+            RouteArgument::Dynamic | RouteArgument::Ignored => Vec::new(),
+        };
+        if !atoms.is_empty() {
+            total = total.saturating_mul(atoms.len());
+        }
+        slot_atoms.push(atoms);
+    }
+    if total > ROUTE_COVERAGE_ATOM_LIMIT {
+        return Err(RouteApplicationError::AtomLimit);
+    }
+    let mut results = Vec::<usize>::new();
+    let mut cursor = vec![0usize; arguments.len()];
+    loop {
+        let atom = slot_atoms
+            .iter()
+            .zip(cursor.iter())
+            .map(|(atoms, &index)| atoms.get(index).copied())
+            .collect::<Vec<_>>();
+        let mut covering = None;
+        'arms: for &arm in &candidates {
+            for (slot, atom_ty) in atom.iter().enumerate() {
+                let Some(atom_ty) = atom_ty else { continue };
+                let Some(parameter) = route.arms[arm].id.domain.parameters.get(slot) else { continue };
+                if parameter.rest != RestMode::None {
+                    continue;
+                }
+                match env.subtype(*atom_ty, parameter.ty) {
+                    SubOutcome::Proven => {}
+                    SubOutcome::Refuted => continue 'arms,
+                    SubOutcome::Undecided => return Err(RouteApplicationError::Undecided),
+                }
+            }
+            covering = Some(arm);
+            break;
+        }
+        match covering {
+            Some(arm) if !dynamic => {
+                if !results.contains(&arm) {
+                    results.push(arm);
+                }
+            }
+            Some(_) => {}
+            None if dynamic => {}
+            None => {
+                return Err(RouteApplicationError::Uncovered {
+                    atom: atom.into_iter().flatten().collect::<Vec<_>>().into_boxed_slice(),
+                });
+            }
+        }
+        // Advance the mixed-radix cursor over non-empty atom lists.
+        let mut slot = 0;
+        loop {
+            if slot == cursor.len() {
+                let results = if dynamic { candidates.clone() } else { results };
+                let mut results = results;
+                results.sort_unstable();
+                return Ok(RouteApplication::Residual {
+                    candidates: candidates.into_boxed_slice(),
+                    results: results.into_boxed_slice(),
+                    dynamic,
+                });
+            }
+            if slot_atoms[slot].is_empty() {
+                slot += 1;
+                continue;
+            }
+            cursor[slot] += 1;
+            if cursor[slot] < slot_atoms[slot].len() {
+                break;
+            }
+            cursor[slot] = 0;
+            slot += 1;
+        }
+    }
+}
+
+/// Human-readable spelling of a route formation error for diagnostics.
+pub fn describe_formation_error(store: &TypeStore, entry: &DispatchEntryId, candidates: &[RouteCandidate], error: &RouteFormationError) -> String {
+    let selector = entry.selector.encode();
+    let domain = |index: usize| -> String {
+        candidates
+            .get(index)
+            .map(|candidate| {
+                candidate
+                    .signature
+                    .parameters
+                    .iter()
+                    .map(|parameter| parameter.ty.ty().map_or_else(|| "?".to_owned(), |ty| store.format_type(ty)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default()
+    };
+    match error {
+        RouteFormationError::ZeroSlot => format!("selector `{selector}` has no argument slots and cannot have several typed arms"),
+        RouteFormationError::IneligibleKind => format!("member kind of `{selector}` cannot have several typed arms"),
+        RouteFormationError::GenericBinder => format!("typed arms of `{selector}` must share one non-generic binder"),
+        RouteFormationError::RestMismatch => format!("typed arms of `{selector}` must have identical rest and label layout"),
+        RouteFormationError::FinalityMismatch => format!("`final` must apply to every typed arm of `{selector}` or to none"),
+        RouteFormationError::Intrinsic => format!("intrinsic selector `{selector}` cannot have several typed arms"),
+        RouteFormationError::MissingResult => format!("every typed arm of `{selector}` requires a declared result type"),
+        RouteFormationError::IncompleteSlot => format!("a typed arm of `{selector}` has a parameter without a completed type"),
+        RouteFormationError::Duplicate { first, second } => format!(
+            "duplicate typed arm `{selector}` with domain ({}); first declared as ({})",
+            domain(*second),
+            domain(*first)
+        ),
+        RouteFormationError::Untestable { arm, slot } => format!(
+            "typed arm `{selector}` ({}) discriminates on slot {} whose type has no sound runtime test",
+            domain(*arm),
+            slot + 1
+        ),
+        RouteFormationError::MissingMeet { left, right } => format!(
+            "typed arms `{selector}` ({}) and ({}) overlap without order; declare an explicit arm for their meet",
+            domain(*left),
+            domain(*right)
+        ),
+        RouteFormationError::NonMonotoneResult { specific, general } => format!(
+            "typed arm `{selector}` ({}) is more specific than ({}) but its result is not a subtype of that arm's result",
+            domain(*specific),
+            domain(*general)
+        ),
+        RouteFormationError::Undecided { left, right } => format!(
+            "typed arms `{selector}` ({}) and ({}) could not be related within the relation budget",
+            domain(*left),
+            domain(*right)
+        ),
+        RouteFormationError::TooManyArms => format!("selector `{selector}` exceeds {ROUTE_ARM_LIMIT} typed arms"),
+    }
+}
+
+impl RouteFormationError {
+    /// Diagnostic code reporting this violation.
+    pub fn diagnostic_code(&self) -> crate::diagnostic::DiagnosticCode {
+        use crate::diagnostic::DiagnosticCode;
+        match self {
+            Self::Duplicate { .. } => DiagnosticCode::RouteDuplicateArm,
+            Self::MissingMeet { .. } | Self::Undecided { .. } => DiagnosticCode::RouteIncoherent,
+            Self::NonMonotoneResult { .. } => DiagnosticCode::RouteNonMonotoneResult,
+            Self::Untestable { .. } => DiagnosticCode::RouteUntestable,
+            Self::ZeroSlot
+            | Self::IneligibleKind
+            | Self::GenericBinder
+            | Self::RestMismatch
+            | Self::FinalityMismatch
+            | Self::Intrinsic
+            | Self::MissingResult
+            | Self::IncompleteSlot
+            | Self::TooManyArms => DiagnosticCode::RouteMalformed,
+        }
+    }
+
+    /// Candidate whose declaration best locates this violation.
+    pub fn primary_candidate(&self) -> usize {
+        match self {
+            Self::Duplicate { second, .. } => *second,
+            Self::Untestable { arm, .. } => *arm,
+            Self::MissingMeet { right, .. } | Self::Undecided { right, .. } => *right,
+            Self::NonMonotoneResult { specific, .. } => *specific,
+            _ => 1,
+        }
+    }
+}

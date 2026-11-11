@@ -95,7 +95,7 @@ pub(crate) fn bootstrap_vm_with_output(
     project_universe_static_constants(&mut vm, artifact).map_err(VmBootstrapError::Runtime)?;
     vm.materialize_universe_artifact_linkage(&artifact.formal_image)
         .map_err(VmBootstrapError::Runtime)?;
-    ExecutableMaterializer::new(&mut vm, executable).install().map_err(VmBootstrapError::Runtime)?;
+    ExecutableMaterializer::new(&mut vm, executable).install().map_err(VmBootstrapError::Execution)?;
     for (id, linked) in artifact.formal_image.linked().modules.iter() {
         vm.materialize_module_function_routes_for_module(id, &linked.interface)
             .map_err(VmBootstrapError::Runtime)?;
@@ -146,7 +146,7 @@ fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::can
 ///
 /// Initializers are attached to every package module and the eager schedule
 /// runs in captured dependency order, exactly as for Universe.
-pub(crate) fn install_package_executable(vm: &mut VM, executable: &ValidatedExecutableImage) -> PhResult<()> {
+pub(crate) fn install_package_executable(vm: &mut VM, executable: &ValidatedExecutableImage) -> crate::error::VmDriveResult<()> {
     ExecutableMaterializer::new(vm, executable).install()
 }
 
@@ -168,7 +168,7 @@ impl<'a> ExecutableMaterializer<'a> {
         }
     }
 
-    fn install(mut self) -> PhResult<()> {
+    fn install(mut self) -> crate::error::VmDriveResult<()> {
         self.install_class_authority()?;
 
         // Every captured module owns a validated initializer, including modules
@@ -183,7 +183,7 @@ impl<'a> ExecutableMaterializer<'a> {
                 .ok_or_else(|| internal(format!("artifact module {module_id} is not materialized")))?
                 .object;
             if self.vm.heap.module(module).closure.is_some() {
-                return Err(internal(format!("artifact module {module_id} already has an initializer closure")));
+                return Err(internal(format!("artifact module {module_id} already has an initializer closure")).into());
             }
             let closure = self.materialize_closure(entry.initializer, module, None, None)?;
             self.vm.heap.module_mut(module).closure = Some(closure);
@@ -260,7 +260,7 @@ impl<'a> ExecutableMaterializer<'a> {
                 return Err(internal(format!(
                     "artifact eager module {module_id} left preallocated class {} unconsumed",
                     self.vm.resolve_symbol(key.name)
-                )));
+                )).into());
             }
         }
         Ok(())

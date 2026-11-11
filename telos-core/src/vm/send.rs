@@ -1,3 +1,4 @@
+use crate::error::VmDriveResult;
 use crate::error::{PhResult, RuntimeError};
 use crate::heap::{ClassId, ObjRef, Object, is_strict_subclass, lookup_method_with_definer};
 use crate::interner::Symbol;
@@ -292,7 +293,7 @@ impl VM {
         arity: usize,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
         let kind = self.heap.method(method).kind;
         match kind {
@@ -338,9 +339,12 @@ impl VM {
                 self.native_method_contexts.pop();
                 let activation_depth = self.native_activation_depth;
                 self.native_activation_depth -= 1;
-                let result = result.map_err(|error| {
-                    let error = self.normalize_native_decline(error, receiver, selector_sym, activation_depth);
-                    self.with_native_error_origin(error, native_context.diagnostic)
+                let result = result.map_err(|error| match error {
+                    crate::error::VmDriveError::Guest(error) => {
+                        let error = self.normalize_native_decline(error, receiver, selector_sym, activation_depth);
+                        crate::error::VmDriveError::Guest(self.with_native_error_origin(error, native_context.diagnostic))
+                    }
+                    fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
                 });
                 result.map(|result| {
                     if self.switch_pending {
@@ -355,6 +359,7 @@ impl VM {
             }
             MethodKind::Primitive(PrimitiveFn::Shape(_)) => Err(RuntimeError::Internal("shape-aware primitive reached legacy activation".into()).into()),
             MethodKind::ModuleProjection(_) => Err(RuntimeError::Internal("module projection reached legacy activation".into()).into()),
+            MethodKind::RouteHead => Err(RuntimeError::Internal("typed route head reached legacy activation".into()).into()),
             MethodKind::Closure(closure_id) => {
                 let context = callee.to_context(&self.heap);
                 let receiver_idx = self.stack.len() - arity - 1;
@@ -379,7 +384,7 @@ impl VM {
         selector: Symbol,
         layout: Option<InvocationLayout>,
         source_range: SourceRange,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         let caller_authority = self.current_caller_authority();
         self.call_method_with_selector_as(callee, method, arity, selector, layout, source_range, caller_authority)
     }
@@ -396,7 +401,7 @@ impl VM {
         layout: Option<InvocationLayout>,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         self.call_method_with_selector_as_and_environment(
             callee,
             method,
@@ -420,7 +425,7 @@ impl VM {
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         self.call_method_with_selector_as_and_environments(
             callee,
             method,
@@ -446,7 +451,13 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
+        let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
+            self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
+            self.select_route_arm(method, arity)?
+        } else {
+            method
+        };
         if matches!(self.heap.method(method).kind, MethodKind::Primitive(PrimitiveFn::Legacy(_))) {
             return self.call_method_legacy(callee, method, arity, source_range, caller_authority);
         }
@@ -507,9 +518,12 @@ impl VM {
                 self.native_method_contexts.pop();
                 let activation_depth = self.native_activation_depth;
                 self.native_activation_depth -= 1;
-                let result = result.map_err(|error| {
-                    let error = self.normalize_native_decline(error, receiver, selector_sym, activation_depth);
-                    self.with_native_error_origin(error, native_context.diagnostic)
+                let result = result.map_err(|error| match error {
+                    crate::error::VmDriveError::Guest(error) => {
+                        let error = self.normalize_native_decline(error, receiver, selector_sym, activation_depth);
+                        crate::error::VmDriveError::Guest(self.with_native_error_origin(error, native_context.diagnostic))
+                    }
+                    fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
                 });
                 match result? {
                     CallOutcome::EnteredFrame => Ok(()),
@@ -532,6 +546,7 @@ impl VM {
                 }
             }
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
+            MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {
@@ -647,7 +662,7 @@ impl VM {
 
     fn with_native_error_origin(&self, error: crate::error::PhError, identity: crate::error::NativeFrameIdentity) -> crate::error::PhError {
         match error {
-            error @ (crate::error::PhError::NativeDecline | crate::error::PhError::Fatal(_)) => error,
+            error @ crate::error::PhError::NativeDecline => error,
             error @ crate::error::PhError::Runtime(RuntimeError::SelectorPatternMismatch(_)) => error,
             error @ crate::error::PhError::Runtime(RuntimeError::DepthExceeded { .. }) if !self.frames.is_empty() => error,
             error => error.with_native_origin(identity),
@@ -655,7 +670,7 @@ impl VM {
     }
 
     /// Compatibility entry point for ordinary exact sends.
-    pub(super) fn call_method(&mut self, callee: &Value, method: ObjRef, arity: usize, source_range: SourceRange) -> PhResult<()> {
+    pub(super) fn call_method(&mut self, callee: &Value, method: ObjRef, arity: usize, source_range: SourceRange) -> VmDriveResult<()> {
         let selector = self.heap.method(method).signature.selector;
         self.call_method_with_selector(callee, method, arity, selector, None, source_range)
     }
@@ -672,7 +687,7 @@ impl VM {
         layout: Option<InvocationLayout>,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         self.dispatch_selected_method_as_with_environments(
             callee,
             method,
@@ -698,7 +713,7 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         let before = self.frames.len();
         self.call_method_with_selector_as_and_environments(
             callee,
@@ -728,7 +743,7 @@ impl VM {
         layout: InvocationLayout,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let receiver = self.stack[receiver_idx];
         let before = self.frames.len();
@@ -782,7 +797,7 @@ impl VM {
         layout: InvocationLayout,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let receiver = self.stack[receiver_idx];
         let (_, _, kind) = decode_selector(self.resolve_symbol(selector));
@@ -830,7 +845,7 @@ impl VM {
     /// Activates the concrete representation behind the sealed Function
     /// hierarchy. The current stack window is reused in place; no message or
     /// argument vector is created for ordinary calls.
-    pub(crate) fn activate_function(&mut self, receiver: Value, view: ArgumentView, source_range: SourceRange) -> PhResult<CallOutcome> {
+    pub(crate) fn activate_function(&mut self, receiver: Value, view: ArgumentView, source_range: SourceRange) -> VmDriveResult<CallOutcome> {
         let Some(id) = receiver.as_obj() else {
             return Err(RuntimeError::Type {
                 expected: "Function",
@@ -877,7 +892,7 @@ impl VM {
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
         view: ArgumentView,
         source_range: SourceRange,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         let shape = self.heap.closure(closure_id).callable.parameter_shape.clone();
         if shape.fixed_labels.is_empty() && view.labeled_count() != 0 {
             return Err(RuntimeError::Arity {
@@ -1024,7 +1039,7 @@ impl VM {
         method: ObjRef,
         view: ArgumentView,
         source_range: SourceRange,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         self.activate_captured_method_as_with_environment(
             receiver,
             method,
@@ -1043,7 +1058,7 @@ impl VM {
         source_range: SourceRange,
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         view.layout().validate_window(view.receiver_index(), self.stack.len())?;
         self.authorize_method_access_as(method, view.caller_authority().0, view.caller_authority().1)?;
         let method_selector = self.heap.method(method).signature.selector;
@@ -1098,7 +1113,7 @@ impl VM {
         Ok(outcome)
     }
 
-    fn activate_bound_method(&mut self, bound: crate::heap::BoundMethodObject, view: ArgumentView, source_range: SourceRange) -> PhResult<CallOutcome> {
+    fn activate_bound_method(&mut self, bound: crate::heap::BoundMethodObject, view: ArgumentView, source_range: SourceRange) -> VmDriveResult<CallOutcome> {
         self.activate_captured_method_as_with_environment(
             bound.receiver,
             bound.method,
@@ -1121,7 +1136,7 @@ impl VM {
         view: ArgumentView,
         source_range: SourceRange,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         let outcome = self.select_conditional_method(receiver, entry.selector, entry.declaring_class, entry.fallback_method);
         self.stack[receiver_idx] = receiver;
         if let Some(recipe) = call_environment {
@@ -1290,7 +1305,7 @@ impl VM {
         bound: crate::heap::BoundMethodFamilyObject,
         view: ArgumentView,
         source_range: SourceRange,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         let family = self.heap.method_family(bound.family).clone();
         for (selector, layout) in self.selectors_for_bound_method_family(family.pattern, view.clone())? {
             let method = family.exact_methods.get(&selector).copied().or_else(|| {
@@ -1318,7 +1333,7 @@ impl VM {
         view: ArgumentView,
         invocation: FamilyInvocationKind,
         source_range: SourceRange,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         self.activate_family_with_kind_and_recipe(view, invocation, source_range, None)
     }
 
@@ -1331,7 +1346,7 @@ impl VM {
         invocation: FamilyInvocationKind,
         source_range: SourceRange,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         view.layout().validate_window(view.receiver_index(), self.stack.len())?;
         let expects_setter = matches!(invocation, FamilyInvocationKind::Setter | FamilyInvocationKind::SubscriptSet);
         if view.has_setter_value() != expects_setter {
@@ -1533,7 +1548,7 @@ impl VM {
         view: ArgumentView,
         source_range: SourceRange,
         recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         self.validate_specialized_call(recipe, method)?;
         let type_environment = self.materialize_call_environment(recipe)?;
         let conformance_environment = self.materialize_conformance_environment(recipe)?;
@@ -1545,7 +1560,7 @@ impl VM {
         view: ArgumentView,
         invocation: FamilyInvocationKind,
         source_range: SourceRange,
-    ) -> PhResult<CallOutcome> {
+    ) -> VmDriveResult<CallOutcome> {
         let receiver_idx = view.receiver_index();
         let family_id = self.stack[receiver_idx].as_obj().ok_or(RuntimeError::NotAnAssociatedFamily)?;
         let descriptor = match self.heap.get(family_id) {
@@ -1660,7 +1675,7 @@ impl VM {
     }
 
     /// Forwards a missed send to the receiver's `doesNotUnderstand(_)`
-    pub(super) fn forward_does_not_understand(&mut self, receiver_idx: usize, selector: Symbol, source_range: SourceRange) -> PhResult<()> {
+    pub(super) fn forward_does_not_understand(&mut self, receiver_idx: usize, selector: Symbol, source_range: SourceRange) -> VmDriveResult<()> {
         let caller_authority = self.current_caller_authority();
         self.forward_does_not_understand_as(receiver_idx, selector, source_range, caller_authority)
     }
@@ -1672,7 +1687,7 @@ impl VM {
         selector: Symbol,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
-    ) -> PhResult<()> {
+    ) -> VmDriveResult<()> {
         let receiver = self.stack[receiver_idx];
         if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
             let class = receiver.class(self);
@@ -1693,7 +1708,7 @@ impl VM {
 
     /// Sends `selector` to `receiver` with `args`, runs the resolved method to
     /// completion, and returns its result value (messages-and-selectors.md §5).
-    pub fn send_dynamic(&mut self, receiver: Value, selector: Symbol, args: &[Value]) -> PhResult<Value> {
+    pub fn send_dynamic(&mut self, receiver: Value, selector: Symbol, args: &[Value]) -> VmDriveResult<Value> {
         let layout = self.invocation_layout_for_selector(selector, args.len())?;
 
         let receiver_idx = self.stack.len();
@@ -1711,7 +1726,7 @@ impl VM {
 
     /// Runs exact method `method_id` against `receiver` with `args` for
     /// synchronous host/native callers.
-    pub fn invoke_method_object(&mut self, method_id: ObjRef, receiver: Value, args: &[Value]) -> PhResult<Value> {
+    pub fn invoke_method_object(&mut self, method_id: ObjRef, receiver: Value, args: &[Value]) -> VmDriveResult<Value> {
         self.invoke_method_object_with_conformance_environment(method_id, receiver, args, crate::typing::RuntimeConformanceEnvironmentId::EMPTY)
     }
 
@@ -1721,7 +1736,7 @@ impl VM {
         receiver: Value,
         args: &[Value],
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
-    ) -> PhResult<Value> {
+    ) -> VmDriveResult<Value> {
         let positional = {
             let sig = &self.heap.method(method_id).signature;
             sig.positional_arity as usize
@@ -1764,7 +1779,7 @@ impl VM {
 
 #[cfg(test)]
 mod tests {
-    use crate::error::{PhError, RuntimeError};
+    use crate::error::{PhError, RuntimeError, VmDriveError};
     use crate::frame::CallContext;
     use crate::heap::{
         BoundMethodFamilyObject, ClassObject, ConditionalFamilyDispatchEntry, FamilyObject, FamilySpec, InstanceObject, MethodFamilyObject, Object,
@@ -1775,11 +1790,11 @@ mod tests {
     use crate::vm::VM;
     use std::sync::Arc;
 
-    fn setter_probe(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> crate::error::PhResult<CallOutcome> {
+    fn setter_probe(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
         Ok(CallOutcome::Returned(Value::unit()))
     }
 
-    fn labeled_setter_probe(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::PhResult<CallOutcome> {
+    fn labeled_setter_probe(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
         let key = args.positional(vm, 0).ok_or_else(|| RuntimeError::Internal("missing positional lane".into()))?;
         let debug = args.labeled_value(vm, 0).ok_or_else(|| RuntimeError::Internal("missing labeled lane".into()))?;
         let value = args.setter_value(vm).ok_or_else(|| RuntimeError::Internal("missing setter lane".into()))?;
@@ -1827,7 +1842,7 @@ mod tests {
                 view,
                 telos_common::range::SourceRange::default(),
             );
-            assert!(matches!(result, Err(PhError::Runtime(RuntimeError::Arity { .. }))));
+            assert!(matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::Arity { .. })))));
             assert_eq!(vm.stack, before_stack, "invalid labels must not rewrite the caller stack");
             assert_eq!(vm.frames.len(), before_frames, "invalid labels must not enter the thunk");
         }
@@ -2120,10 +2135,8 @@ mod tests {
 
     #[test]
     fn invoke_method_object_rejects_inaccessible_method_without_stack_mutation() {
-        let mut vm = VM::new();
-        let module = vm.create_module("main", "invoke_method_object_access_check");
-        vm.interpret_source(module, "class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault()\n")
-            .expect("class and instance should compile and run");
+        let (mut vm, module) = VM::run_inline_for_test("class Vault {\n  private secret -> Int = 42\n}\nlet vault = Vault()\n");
+        let module = module.expect("class and instance should compile and run");
 
         let vault_symbol = vm.interner.intern("vault");
         let vault = vm.heap.module(module).get(vault_symbol).expect("`vault` global should exist");
@@ -2134,7 +2147,7 @@ mod tests {
         let result = vm.invoke_method_object(method, vault, &[]);
 
         assert!(
-            matches!(result, Err(PhError::Runtime(RuntimeError::NotAllowed(ref message))) if message.contains("member.private_access")),
+            matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::NotAllowed(ref message)))) if message.contains("member.private_access")),
             "expected private access error, got {result:?}"
         );
         assert_eq!(vm.stack, before, "rejected invokeOn must not mutate the value stack");
@@ -2142,10 +2155,8 @@ mod tests {
 
     #[test]
     fn compiler_internal_authority_does_not_escape_generated_dispatch() {
-        let mut vm = VM::new();
-        let module = vm.create_module("main", "compiler_internal_authority");
-        vm.interpret_source(module, "class Vault {}\nlet vault = Vault()\n")
-            .expect("class compilation should use and release its internal authority");
+        let (mut vm, module) = VM::run_inline_for_test("class Vault {}\nlet vault = Vault()\n");
+        let module = module.expect("class compilation should use and release its internal authority");
 
         let vault_symbol = vm.interner.intern("vault");
         let vault = vm.heap.module(module).get(vault_symbol).expect("`vault` global should exist");
@@ -2154,17 +2165,15 @@ mod tests {
 
         let result = vm.invoke_method_object(guard, vault, &[]);
         assert!(
-            matches!(result, Err(PhError::Runtime(RuntimeError::NotAllowed(ref message))) if message.contains("internal.selector_access")),
+            matches!(result, Err(VmDriveError::Guest(PhError::Runtime(RuntimeError::NotAllowed(ref message)))) if message.contains("internal.selector_access")),
             "generated authority must not outlive its dispatch, got {result:?}"
         );
     }
 
     #[test]
     fn module_export_distinguishes_getter_from_zero_argument_method() {
-        let mut vm = VM::new();
-        let module = vm.create_module("main", "module_export_selector_kind");
-        vm.interpret_source(module, "class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable()\n")
-            .expect("callable export fixture should compile and run");
+        let (mut vm, module) = VM::run_inline_for_test("class Callable {\n  call() -> Int = 42\n}\nlet exported = Callable()\n");
+        let module = module.expect("callable export fixture should compile and run");
 
         let exported_sym = vm.interner.intern("exported");
         let exported = vm.heap.module(module).get(exported_sym).expect("fixture should define exported");

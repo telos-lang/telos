@@ -5,8 +5,8 @@
 
 from .package_requirement import PackageRequirement
 from .package_info import PackageInfo
+from .package_origin import PackageOrigin
 from ..package import Package
-from .uri import Uri
 
 /// Concrete resolved dependency in a project.
 native class ResolvedProjectDependency is Object {
@@ -22,8 +22,8 @@ native class ResolvedProjectDependency is Object {
   /// Root package namespace object for the resolved artifact.
   native rootPackage -> Package
 
-  /// Physical origin URI where the package artifact was retrieved.
-  native origin -> Uri
+  /// Provenance of the resolved package artifact.
+  native origin -> PackageOrigin
 }
 
 export ResolvedProjectDependency

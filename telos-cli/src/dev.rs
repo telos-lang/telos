@@ -315,6 +315,13 @@ fn run(args: &RunArgs, config: &RenderConfig, detail: DiagnosticDetail) -> Resul
         .and_then(|module| module.source.as_ref())
         .map(|source| source.display_path.display().to_string());
     let source_text = source_module.and_then(|module| module.source_text.as_deref());
+    let error = match error {
+        telos_core::error::VmDriveError::Guest(error) => error,
+        telos_core::error::VmDriveError::Fatal(fault) => {
+            eprintln!("{fault}");
+            return Ok(EXIT_RUNTIME);
+        }
+    };
     Ok(match error {
         telos_core::error::PhError::Compile(error) => {
             let source = source_text.map(|text| telos_core::diagnostics::compiler::DiagnosticSource {

@@ -52,7 +52,7 @@ fn print_inline_timing(
     );
 }
 
-pub(crate) fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), PhError> {
+pub(crate) fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     #[cfg(feature = "test-timings")]
     let vm_started = Instant::now();
     let mut vm = universe_vm();
@@ -71,7 +71,7 @@ pub(crate) fn run_inline(source: &str) -> Result<(VM, telos_core::heap::ObjRef),
         Err(error) => {
             #[cfg(feature = "test-timings")]
             print_inline_timing(source.len(), vm_new, bootstrap, inline_compile, None);
-            return Err(PhError::from(error));
+            return Err(PhError::from(error).into());
         }
     };
 

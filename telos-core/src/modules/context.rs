@@ -73,7 +73,7 @@ impl ModuleExecutionContext {
     }
 
     /// Resolves, compiles, and links imports for a new program unit in this context.
-    pub fn process_cell_dependencies(&mut self, vm: &mut VM, session_obj: ObjRef, program: &Program) -> PhResult<()> {
+    pub fn process_cell_dependencies(&mut self, vm: &mut VM, session_obj: ObjRef, program: &Program) -> crate::error::VmDriveResult<()> {
         if program.preamble.dependencies.is_empty() {
             return Ok(());
         }
@@ -231,7 +231,7 @@ impl ModuleExecutionContext {
     }
 
     /// Ensures a resolved module is compiled, registered, and materialized in the VM.
-    fn ensure_module_materialized(&self, vm: &mut VM, id: &ModuleId) -> PhResult<()> {
+    fn ensure_module_materialized(&self, vm: &mut VM, id: &ModuleId) -> crate::error::VmDriveResult<()> {
         if vm.module_registry.get(id).is_some() {
             return Ok(());
         }
@@ -336,8 +336,12 @@ impl ModuleExecutionContext {
                             .compile_closure_as_with_bindings(obj_ref, &source_text, crate::compiler::lib::UnitKind::File, None)
                             .map_err(|e| RuntimeError::Internal(format!("failed to compile builtin module {id}: {e}")))?;
                         vm.heap.module_mut(obj_ref).closure = Some(closure);
-                        vm.run_in_module(obj_ref, closure)
-                            .map_err(|e| RuntimeError::Internal(format!("failed to initialize builtin module {id}: {e}")))?;
+                        vm.run_in_module(obj_ref, closure).map_err(|error| match error {
+                            crate::error::VmDriveError::Guest(error) => crate::error::VmDriveError::Guest(
+                                RuntimeError::Internal(format!("failed to initialize builtin module {id}: {error}")).into(),
+                            ),
+                            fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
+                        })?;
                         if let Some(rec) = vm.module_registry.get_mut(id) {
                             rec.state = crate::modules::registry::ModuleState::Initialized;
                         }

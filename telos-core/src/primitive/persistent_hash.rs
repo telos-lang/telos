@@ -75,7 +75,7 @@ pub enum RemoveTerminal {
 /// Look up `key` in the persistent trie rooted at `root`.
 ///
 /// Executes user `hash` and `==` callbacks safely without holding live heap borrows.
-pub fn lookup(vm: &mut VM, root: Option<ObjRef>, key: Value) -> PhResult<Option<Value>> {
+pub fn lookup(vm: &mut VM, root: Option<ObjRef>, key: Value) -> crate::error::VmDriveResult<Option<Value>> {
     let Some(root_ref) = root else {
         return Ok(None);
     };
@@ -84,7 +84,7 @@ pub fn lookup(vm: &mut VM, root: Option<ObjRef>, key: Value) -> PhResult<Option<
     vm.push_temp_root(Value::obj(root_ref));
     vm.push_temp_root(key);
 
-    let res = (|| -> PhResult<Option<Value>> {
+    let res = (|| -> crate::error::VmDriveResult<Option<Value>> {
         let hash = hash_key(vm, key)?;
         let mut curr = root_ref;
         let mut shift = 0;
@@ -143,7 +143,7 @@ pub fn lookup(vm: &mut VM, root: Option<ObjRef>, key: Value) -> PhResult<Option<
 /// Prepares an insertion plan (Phase A: Inspect / Preflight).
 ///
 /// Invokes user hash/equality callbacks as necessary. Protects all live handles with VM temp roots.
-pub fn prepare_insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Value) -> PhResult<InsertPlan> {
+pub fn prepare_insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Value) -> crate::error::VmDriveResult<InsertPlan> {
     let depth = vm.temp_root_depth();
     if let Some(r) = root {
         vm.push_temp_root(Value::obj(r));
@@ -151,7 +151,7 @@ pub fn prepare_insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Va
     vm.push_temp_root(key);
     vm.push_temp_root(payload);
 
-    let res = (|| -> PhResult<InsertPlan> {
+    let res = (|| -> crate::error::VmDriveResult<InsertPlan> {
         let hash = hash_key(vm, key)?;
 
         let Some(root_ref) = root else {
@@ -379,13 +379,13 @@ pub fn commit_insert(heap: &mut Heap, plan: InsertPlan) -> (ObjRef, Option<Value
 }
 
 /// Convenience entry point: prepares and commits an insertion in one step.
-pub fn insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Value) -> PhResult<(ObjRef, Option<Value>)> {
+pub fn insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Value) -> crate::error::VmDriveResult<(ObjRef, Option<Value>)> {
     let plan = prepare_insert(vm, root, key, payload)?;
     Ok(commit_insert(&mut vm.heap, plan))
 }
 
 /// Prepares a removal plan (Phase A: Inspect / Preflight).
-pub fn prepare_remove(vm: &mut VM, root: Option<ObjRef>, key: Value) -> PhResult<RemovePlan> {
+pub fn prepare_remove(vm: &mut VM, root: Option<ObjRef>, key: Value) -> crate::error::VmDriveResult<RemovePlan> {
     let Some(root_ref) = root else {
         return Ok(RemovePlan {
             root: None,
@@ -401,7 +401,7 @@ pub fn prepare_remove(vm: &mut VM, root: Option<ObjRef>, key: Value) -> PhResult
     vm.push_temp_root(Value::obj(root_ref));
     vm.push_temp_root(key);
 
-    let res = (|| -> PhResult<RemovePlan> {
+    let res = (|| -> crate::error::VmDriveResult<RemovePlan> {
         let hash = hash_key(vm, key)?;
         let mut curr = root_ref;
         let mut shift = 0;
@@ -589,7 +589,7 @@ pub fn commit_replace_payload(heap: &mut Heap, plan: RemovePlan, new_payload: Va
 }
 
 /// Convenience entry point: prepares and commits removal in one step.
-pub fn remove(vm: &mut VM, root: Option<ObjRef>, key: Value) -> PhResult<(Option<ObjRef>, Option<Value>)> {
+pub fn remove(vm: &mut VM, root: Option<ObjRef>, key: Value) -> crate::error::VmDriveResult<(Option<ObjRef>, Option<Value>)> {
     let plan = prepare_remove(vm, root, key)?;
     Ok(commit_remove(&mut vm.heap, plan))
 }

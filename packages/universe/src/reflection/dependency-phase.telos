@@ -1,0 +1,8 @@
+//! Dependency phases used by module reflection.
+
+/// The phase during which a dependency is required.
+native data DependencyPhase {
+  Runtime
+}
+
+export DependencyPhase

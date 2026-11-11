@@ -1,6 +1,8 @@
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+use telos_core::modules::reflection_cache::ReflectionCache;
 use telos_core::value::Value;
 use telos_core::vm::VM;
+use telos_modules::package_info::{PackageAuthorDescriptor, PackageRequirementDescriptor};
 use std::path::PathBuf;
 
 fn fixture_path(name: &str) -> PathBuf {
@@ -90,4 +92,60 @@ fn test_package_reflection_contract() {
     let info_identity_sym = vm.interner.intern("identity");
     let info_identity_val = vm.send_dynamic(pkg_info_val, info_identity_sym, &[]).expect("info.identity succeeds");
     assert!(info_identity_val.is_obj());
+
+    // Immutable reflection leaves are source-defined data values. Observe
+    // every public component through ordinary sends instead of heap payloads.
+    let author = ReflectionCache::get_or_create_package_author(
+        &mut vm,
+        &PackageAuthorDescriptor {
+            name: "Ada Lovelace".to_owned(),
+            email: Some("ada@example.test".to_owned()),
+            url: Some("https://example.test/ada".to_owned()),
+        },
+    )
+    .expect("PackageAuthor data value constructs");
+    let author_name_selector = vm.interner.intern("name");
+    let author_email_selector = vm.interner.intern("email");
+    let author_url_selector = vm.interner.intern("url");
+    let to_string_selector = vm.interner.intern("toString");
+    let name = vm.send_dynamic(author, author_name_selector, &[]).expect("author.name send succeeds");
+    assert_eq!(vm.heap.string(name.as_obj().expect("name is String")).as_str(), "Ada Lovelace");
+    let email = vm.send_dynamic(author, author_email_selector, &[]).expect("author.email send succeeds");
+    let email = email.unwrap_some().expect("email is Some");
+    assert_eq!(vm.heap.string(email.as_obj().expect("email is String")).as_str(), "ada@example.test");
+    let url = vm.send_dynamic(author, author_url_selector, &[]).expect("author.url send succeeds");
+    let url = url.unwrap_some().expect("url is Some");
+    let url = vm.send_dynamic(url, to_string_selector, &[]).expect("Uri.toString send succeeds");
+    assert_eq!(vm.heap.string(url.as_obj().expect("URL string")).as_str(), "https://example.test/ada");
+
+    let requirement = ReflectionCache::get_or_create_package_requirement(
+        &mut vm,
+        &PackageRequirementDescriptor {
+            alias: "core".into(),
+            package: "acme-core".to_owned(),
+            version_requirement: "^2.4".to_owned(),
+            optional: true,
+        },
+    )
+    .expect("PackageRequirement data value constructs");
+    let requirement_alias_selector = vm.interner.intern("alias");
+    let requirement_package_selector = vm.interner.intern("package");
+    let requirement_version_selector = vm.interner.intern("versionRequirement");
+    let requirement_optional_selector = vm.interner.intern("optional");
+    let alias = vm
+        .send_dynamic(requirement, requirement_alias_selector, &[])
+        .expect("requirement.alias send succeeds");
+    assert_eq!(alias.as_symbol(), Ok(vm.interner.intern("core")));
+    let package = vm
+        .send_dynamic(requirement, requirement_package_selector, &[])
+        .expect("requirement.package send succeeds");
+    assert_eq!(vm.heap.string(package.as_obj().expect("package is String")).as_str(), "acme-core");
+    let version = vm
+        .send_dynamic(requirement, requirement_version_selector, &[])
+        .expect("requirement.versionRequirement send succeeds");
+    assert_eq!(vm.heap.string(version.as_obj().expect("version is String")).as_str(), "^2.4");
+    let optional = vm
+        .send_dynamic(requirement, requirement_optional_selector, &[])
+        .expect("requirement.optional send succeeds");
+    assert_eq!(optional.as_bool(), Some(true));
 }

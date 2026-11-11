@@ -1,3 +1,14 @@
+from .map import MappedIter, MapWhileIter
+from .filter import FilterIter, FilterMapIter
+from .flatmap import FlatMapIter
+from .flatten import FlattenIter
+from .chain import ChainIter
+from .skip import SkipIter, SkipWhileIter
+from .take import TakeIter, TakeWhileIter
+from .inspect import InspectIter
+from .zip import StrictZipIter
+from .iterate import Iterate
+
 /// Iter protocol defining sequential item production.
 trait Iter {
   type Item

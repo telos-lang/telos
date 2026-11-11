@@ -6,15 +6,15 @@
 from .uri import Uri
 
 /// Author metadata declared in a package manifest.
-native class PackageAuthor is Object {
+native data PackageAuthor(
   /// Author name.
-  native name -> String
+  name: String,
 
   /// Author contact email address, if provided.
-  native email -> Option<String>
+  email: Option<String>,
 
   /// Author homepage or profile URI, if provided.
-  native url -> Option<Uri>
-}
+  url: Option<Uri>
+)
 
 export PackageAuthor

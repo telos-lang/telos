@@ -550,26 +550,51 @@ fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenSt
         telos_native_meta::NativeSignatureMode::AbiErased => quote!(::telos_native_meta::NativeSignatureMode::AbiErased),
     };
 
+    let drive_wrapper_ident = format_ident!("__telos_drive_{}", fn_name);
     let abi_check = match abi {
         telos_native_meta::PrimitiveAbi::Value => {
             quote! {
-                const _: crate::native::PrimitiveValueFn = #fn_name;
+                const _: crate::native::PrimitiveValueFn = #drive_wrapper_ident;
             }
         }
         telos_native_meta::PrimitiveAbi::Shape => {
             quote! {
-                const _: crate::native::PrimitiveShapeFn = #fn_name;
+                const _: crate::native::PrimitiveShapeFn = #drive_wrapper_ident;
             }
         }
     };
 
     let entry_tokens = match abi {
         telos_native_meta::PrimitiveAbi::Value => {
-            quote!(crate::native::PrimitiveEntry::Value(#fn_name))
+            quote!(crate::native::PrimitiveEntry::Value(#drive_wrapper_ident))
         }
         telos_native_meta::PrimitiveAbi::Shape => {
-            quote!(crate::native::PrimitiveEntry::Shape(#fn_name))
+            quote!(crate::native::PrimitiveEntry::Shape(#drive_wrapper_ident))
         }
+    };
+
+    // Lift guest-only primitives while preserving an already separated drive error.
+    let drive_wrapper = match abi {
+        telos_native_meta::PrimitiveAbi::Value => quote! {
+            #[allow(dead_code)]
+            fn #drive_wrapper_ident(
+                vm: &mut crate::vm::VM,
+                receiver: &crate::value::Value,
+                args: &[crate::value::Value],
+            ) -> crate::error::VmDriveResult<crate::value::Value> {
+                #fn_name(vm, receiver, args).map_err(Into::into)
+            }
+        },
+        telos_native_meta::PrimitiveAbi::Shape => quote! {
+            #[allow(dead_code)]
+            fn #drive_wrapper_ident(
+                vm: &mut crate::vm::VM,
+                receiver: crate::value::Value,
+                args: crate::method::ArgumentView,
+            ) -> crate::error::VmDriveResult<crate::method::CallOutcome> {
+                #fn_name(vm, receiver, args).map_err(Into::into)
+            }
+        },
     };
 
     let fn_name_upper = fn_name_str.to_ascii_uppercase();
@@ -592,6 +617,7 @@ fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenSt
     let expanded = quote! {
         #item_fn
 
+        #drive_wrapper
         #abi_check
 
         #[allow(non_upper_case_globals)]

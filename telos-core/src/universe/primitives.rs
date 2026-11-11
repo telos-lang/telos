@@ -320,7 +320,7 @@ impl Universe {
             let method = MethodObject::new_shape_primitive(
                 symbol,
                 crate::method::Signature::new(symbol, SignatureKind::Method(2), 1),
-                bool_if_true_if_false_shape,
+                |vm, receiver, args| bool_if_true_if_false_shape(vm, receiver, args).map_err(Into::into),
                 bool_cls,
             );
             let method_id = vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
@@ -379,7 +379,7 @@ impl Universe {
             let method = MethodObject::new_shape_primitive(
                 symbol,
                 crate::method::Signature::new(symbol, SignatureKind::Method(2), 0),
-                option_match_shape,
+                |vm, receiver, args| option_match_shape(vm, receiver, args).map_err(Into::into),
                 option_cls,
             );
             let method_id = vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
@@ -574,23 +574,6 @@ impl Universe {
         primitive!(vm, package_info_cls, "identity", SignatureKind::Getter, package_info_identity);
         primitive!(vm, package_info_cls, "toString", SignatureKind::Getter, package_info_to_string);
 
-        let package_author_cls = vm.universe.classes.package_author_class;
-        primitive!(vm, package_author_cls, "name", SignatureKind::Getter, package_author_name);
-        primitive!(vm, package_author_cls, "email", SignatureKind::Getter, package_author_email);
-        primitive!(vm, package_author_cls, "url", SignatureKind::Getter, package_author_url);
-
-        let package_requirement_cls = vm.universe.classes.package_requirement_class;
-        primitive!(vm, package_requirement_cls, "alias", SignatureKind::Getter, package_requirement_alias);
-        primitive!(vm, package_requirement_cls, "package", SignatureKind::Getter, package_requirement_package);
-        primitive!(
-            vm,
-            package_requirement_cls,
-            "versionRequirement",
-            SignatureKind::Getter,
-            package_requirement_version_requirement
-        );
-        primitive!(vm, package_requirement_cls, "optional", SignatureKind::Getter, package_requirement_optional);
-
         let resolved_project_dependency_cls = vm.universe.classes.resolved_project_dependency_class;
         primitive!(
             vm,
@@ -628,11 +611,6 @@ impl Universe {
             resolved_project_dependency_origin
         );
 
-        let module_dependency_cls = vm.universe.classes.module_dependency_class;
-        primitive!(vm, module_dependency_cls, "module", SignatureKind::Getter, module_dependency_module);
-        primitive!(vm, module_dependency_cls, "phase", SignatureKind::Getter, module_dependency_phase);
-        primitive!(vm, module_dependency_cls, "reason", SignatureKind::Getter, module_dependency_reason);
-
         let export_table_cls = vm.universe.classes.export_table_class;
         primitive!(vm, export_table_cls, "names", SignatureKind::Getter, export_table_names);
         primitive!(vm, export_table_cls, "keys", SignatureKind::Getter, export_table_names);
@@ -642,12 +620,7 @@ impl Universe {
         primitive!(vm, export_table_cls, "get", SignatureKind::Method(1), export_table_get);
 
         let export_cls = vm.universe.classes.export_class;
-        primitive!(vm, export_cls, "name", SignatureKind::Getter, export_name);
-        primitive!(vm, export_cls, "kind", SignatureKind::Getter, export_kind);
-        primitive!(vm, export_cls, "module", SignatureKind::Getter, export_module);
         primitive!(vm, export_cls, "value", SignatureKind::Getter, export_value);
-        primitive!(vm, export_cls, "isModule", SignatureKind::Getter, export_is_module);
-        primitive!(vm, export_cls, "isBinding", SignatureKind::Getter, export_is_binding);
 
         let child_module_table_cls = vm.universe.classes.child_module_table_class;
         primitive!(vm, child_module_table_cls, "names", SignatureKind::Getter, child_module_table_names);

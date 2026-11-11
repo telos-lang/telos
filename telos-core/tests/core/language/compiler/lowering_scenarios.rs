@@ -428,7 +428,9 @@ let child = ChildDefaults()
         let initializer_ref = class_object.methods[&initializer_symbol];
         let initializer_closure = match &vm.heap.method(initializer_ref).kind {
             telos_core::method::MethodKind::Closure(closure) => *closure,
-            telos_core::method::MethodKind::Primitive(_) | telos_core::method::MethodKind::ModuleProjection(_) => {
+            telos_core::method::MethodKind::Primitive(_)
+            | telos_core::method::MethodKind::ModuleProjection(_)
+            | telos_core::method::MethodKind::RouteHead => {
                 panic!("initializer is bytecode for {class_name}")
             }
         };

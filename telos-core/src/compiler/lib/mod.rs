@@ -78,6 +78,18 @@ pub(super) fn member_body_statements(body: telos_ast::ast::MemberBody) -> Option
     }
 }
 
+/// Certified predicates of one typed route arm, emitted as `RouteArmSlot`
+/// instructions once their classes exist at runtime.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingRoutePredicates {
+    /// Constant index (in the unit's top-level chunk) of the arm method.
+    pub(crate) method_constant: u16,
+    /// Discriminating slots with their admitted class declarations.
+    pub(crate) slots: Box<[(u16, Box<[DeclarationId]>)]>,
+    /// Declaration range used for emitted instructions.
+    pub(crate) range: SourceRange,
+}
+
 pub(crate) struct Compiler<'vm> {
     pub(crate) vm: &'vm mut VM,
     module: ObjRef,
@@ -215,6 +227,11 @@ pub(crate) struct Compiler<'vm> {
     pub(crate) inherent_impl_specs_by_variant: BTreeMap<VariantId, Vec<crate::modules::semantic_lowering::InherentImplLoweringSpec>>,
     pub(crate) inherent_impl_defs: BTreeMap<ImplId, telos_ast::ast::ImplDef>,
     pub(crate) conditional_method_objects: std::collections::HashMap<CallableId, ObjRef>,
+    /// Typed route arm predicates awaiting emission until every same-unit
+    /// class they name has been defined.
+    pub(crate) pending_route_predicates: Vec<PendingRoutePredicates>,
+    /// Same-unit runtime class declarations and whether each is defined yet.
+    pub(crate) unit_route_classes: std::collections::HashMap<String, bool>,
     /// Optimization mode governing representation-aware product scalar replacement (PDR-0035 / LANG005.C1.P2).
     pub(crate) product_optimization_mode: product_opt::ProductOptimizationMode,
     /// Whether the expression currently being compiled is the receiver of a class-side invocation.
@@ -271,6 +288,8 @@ impl<'vm> Compiler<'vm> {
             inherent_impl_specs_by_variant: BTreeMap::new(),
             inherent_impl_defs: BTreeMap::new(),
             conditional_method_objects: std::collections::HashMap::new(),
+            pending_route_predicates: Vec::new(),
+            unit_route_classes: std::collections::HashMap::new(),
             product_optimization_mode,
             is_class_side_receiver: false,
             static_const_scopes: vec![std::collections::HashSet::new()],
@@ -742,6 +761,11 @@ impl<'vm> Compiler<'vm> {
         let len = program.statements.len();
         let mut last_is_return = false;
         let mut leaves_value = false;
+        for statement in &program.statements {
+            if let Some(name) = runtime_class_statement_name(statement) {
+                self.unit_route_classes.insert(name.to_owned(), false);
+            }
+        }
         for (i, statement) in program.statements.into_iter().enumerate() {
             let is_last = i == len - 1;
             // Check if last statement is a return
@@ -751,8 +775,17 @@ impl<'vm> Compiler<'vm> {
                 }
                 leaves_value = matches!(statement, Statement::Expr { .. });
             }
+            let defined = runtime_class_statement_name(&statement).map(str::to_owned);
+            if is_last && last_is_return {
+                self.flush_route_predicates(true)?;
+            }
             self.compile_statement_with_pop_control(statement, !is_last)?;
+            if let Some(name) = defined {
+                self.unit_route_classes.insert(name, true);
+            }
+            self.flush_route_predicates(false)?;
         }
+        self.flush_route_predicates(true)?;
 
         if !last_is_return {
             if !leaves_value {
@@ -791,6 +824,38 @@ impl<'vm> Compiler<'vm> {
         module_obj.merge_global_bindings(&self.global_bindings);
 
         Ok(closure)
+    }
+
+    /// Emits pending typed route arm predicates whose same-unit classes are
+    /// all defined (`force` emits every remaining entry).
+    ///
+    /// Stack effect of each emission is balanced: push the arm method and its
+    /// predicate classes, then `RouteArmSlot` consumes them.
+    pub(crate) fn flush_route_predicates(&mut self, force: bool) -> Result<(), CompilerError> {
+        if self.pending_route_predicates.is_empty() {
+            return Ok(());
+        }
+        let current_module = self.vm.heap.module(self.module).id.clone();
+        let pending = std::mem::take(&mut self.pending_route_predicates);
+        for entry in pending {
+            let ready = force
+                || entry.slots.iter().flat_map(|(_, classes)| classes.iter()).all(|class| {
+                    class.module != current_module || self.unit_route_classes.get(class.name.as_ref()).copied().unwrap_or(true)
+                });
+            if !ready {
+                self.pending_route_predicates.push(entry);
+                continue;
+            }
+            for (slot, classes) in entry.slots.iter() {
+                self.emit(Bytecode::Constant(entry.method_constant), entry.range);
+                for class in classes.iter() {
+                    self.emit_route_predicate_class(class, entry.range)?;
+                }
+                let count = u16::try_from(classes.len()).map_err(|_| CompilerError::Message("typed route predicate has too many classes".into()))?;
+                self.emit(Bytecode::RouteArmSlot { slot: *slot, count }, entry.range);
+            }
+        }
+        Ok(())
     }
 
     /// Stages accepted inherent impl definitions before ordinary statement
@@ -1435,4 +1500,13 @@ mod tests {
     //     let result = run_test("return 123.class + true.class;").unwrap();
     //     println!("{:?}", result);
     // }
+}
+
+/// Name of the runtime class a top-level statement defines, if any.
+fn runtime_class_statement_name(statement: &Statement) -> Option<&str> {
+    match statement {
+        Statement::Class(class) => Some(class.name.as_str()),
+        Statement::Data(data) => Some(data.name.as_str()),
+        _ => None,
+    }
 }

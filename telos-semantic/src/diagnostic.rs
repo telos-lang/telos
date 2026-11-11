@@ -155,6 +155,20 @@ pub enum DiagnosticCode {
     DeclarationPatternRefutable,
     /// Two module functions declare the same exact selector.
     DeclarationDuplicateSelector,
+    /// Two typed route arms have the same canonical parameter domain.
+    RouteDuplicateArm,
+    /// A typed route set violates a formation law (kind, binder, rest, finality, result).
+    RouteMalformed,
+    /// Two typed route arms overlap without order and without an explicit meet arm.
+    RouteIncoherent,
+    /// A more specific typed route arm does not return a subtype of a less specific arm.
+    RouteNonMonotoneResult,
+    /// A discriminating typed route slot has no sound runtime test.
+    RouteUntestable,
+    /// No typed route arm admits the call's argument types.
+    RouteNoApplicableArm,
+    /// Some static argument state is not covered by any typed route arm.
+    RouteUncovered,
     /// A module function family conflicts with another binding in its module.
     DeclarationDuplicateName,
     DataDuplicateComponent,
@@ -289,6 +303,13 @@ impl DiagnosticCode {
             Self::TypeDynamicBoundary => "type.dynamic_boundary",
             Self::TypeOnlyRuntimeValue => "type.type_only_runtime_value",
             Self::DeclarationDuplicateSelector => "declaration.duplicate-selector",
+            Self::RouteDuplicateArm => "route.duplicate-arm",
+            Self::RouteMalformed => "route.malformed",
+            Self::RouteIncoherent => "route.incoherent",
+            Self::RouteNonMonotoneResult => "route.non-monotone-result",
+            Self::RouteUntestable => "route.untestable",
+            Self::RouteNoApplicableArm => "route.no-applicable-arm",
+            Self::RouteUncovered => "route.uncovered",
             Self::DeclarationDuplicateName => "declaration.duplicate-name",
             Self::EnumVariantDuplicate => "enum.variant.duplicate",
             Self::EnumVariantResultWrongOwner => "enum.variant.result_wrong_owner",
@@ -470,6 +491,13 @@ impl DiagnosticCode {
             "type.dynamic_boundary" => Self::TypeDynamicBoundary,
             "type.type_only_runtime_value" => Self::TypeOnlyRuntimeValue,
             "declaration.duplicate-selector" => Self::DeclarationDuplicateSelector,
+            "route.duplicate-arm" => Self::RouteDuplicateArm,
+            "route.malformed" => Self::RouteMalformed,
+            "route.incoherent" => Self::RouteIncoherent,
+            "route.non-monotone-result" => Self::RouteNonMonotoneResult,
+            "route.untestable" => Self::RouteUntestable,
+            "route.no-applicable-arm" => Self::RouteNoApplicableArm,
+            "route.uncovered" => Self::RouteUncovered,
             "declaration.duplicate-name" => Self::DeclarationDuplicateName,
             "enum.variant.duplicate" => Self::EnumVariantDuplicate,
             "enum.variant.result_wrong_owner" => Self::EnumVariantResultWrongOwner,

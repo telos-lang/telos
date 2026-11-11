@@ -5,9 +5,9 @@ native class System is Object {
 
   /// Prints the string representation of an object to the standard output.
   ///
-  /// @param value Object to print.
+  /// @param value Value to print.
 
-  native Self.print(_ value: Object) -> Unit
+  native Self.print(_ value: Any) -> Unit
 
   /// Prevents direct instantiation of `System`.
 
@@ -65,13 +65,13 @@ native class System is Object {
   /// @param obj Object to write.
   /// @returns The input object.
 
-  Self.write(_ obj: Object) -> Object {
+  Self.write(_ obj: Any) -> Any {
     writeObject(obj)
     obj
   }
 
 
-  private Self.writeObject(_ obj: Object) -> Object {
+  private Self.writeObject(_ obj: Any) -> Any {
     let s = obj.toString
     if String.hasInstance(s) {
       rawWrite(s)

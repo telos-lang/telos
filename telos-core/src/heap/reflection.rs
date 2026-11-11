@@ -49,39 +49,14 @@ pub struct PackageInfoObject {
     pub identity: ObjRef,
 }
 
-/// Structured package author metadata (`PackageAuthor`).
-#[derive(Debug, Clone)]
-pub struct PackageAuthorObject {
-    pub name: String,
-    pub email: Option<String>,
-    pub url: Option<ObjRef>,
-}
-
-/// Durable unresolved package requirement (`PackageRequirement`).
-#[derive(Debug, Clone)]
-pub struct PackageRequirementObject {
-    pub alias: Symbol,
-    pub package: String,
-    pub version_requirement: String,
-    pub optional: bool,
-}
-
 /// Resolved dependency inside an active development project (`ResolvedProjectDependency`).
 #[derive(Debug, Clone)]
 pub struct ResolvedProjectDependencyObject {
     pub alias: Symbol,
-    pub requirement: Option<ObjRef>,
+    pub requirement: Option<crate::value::Value>,
     pub package_info: ObjRef,
     pub root_package: ObjRef,
-    pub origin_sym: Symbol,
-}
-
-/// Module runtime dependency reference (`ModuleDependency`).
-#[derive(Debug, Clone)]
-pub struct ModuleDependencyObject {
-    pub module: ObjRef,
-    pub phase_sym: Symbol,
-    pub reason_sym: Symbol,
+    pub origin: telos_modules::package_info::PackageOrigin,
 }
 
 /// Reflective view of a module's public export surface (`ExportTable`).
@@ -90,15 +65,7 @@ pub struct ExportTableObject {
     pub module: ObjRef,
     pub names: Vec<Symbol>,
     pub names_tuple: crate::value::Value,
-    pub descriptors: HashMap<Symbol, ObjRef>,
-}
-
-/// Reflected individual export binding or module re-export (`Export`).
-#[derive(Debug, Clone)]
-pub struct ExportObject {
-    pub module: ObjRef,
-    pub name: Symbol,
-    pub kind_sym: Symbol,
+    pub descriptors: HashMap<Symbol, crate::value::Value>,
 }
 
 /// Exposed child module table for a Package (`ChildModuleTable`).

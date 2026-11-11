@@ -3159,7 +3159,14 @@ fn callable_in_with_allocation_budget(
             StableDispatchSide::Instance => crate::identity::DispatchSide::Instance,
             StableDispatchSide::Class => crate::identity::DispatchSide::Class,
         },
-        selector: crate::artifact::import::import_stable_selector_with_allocation_budget(&value.selector, allocations)?,
+        selector: {
+            let (selector, _) = crate::identity::split_source_callable_selector(&value.selector)
+                .ok_or_else(|| invalid("callable source disambiguator is malformed"))?;
+            crate::artifact::import::import_stable_selector_with_allocation_budget(selector, allocations)?
+        },
+        local: crate::identity::split_source_callable_selector(&value.selector)
+            .map(|(_, local)| local)
+            .ok_or_else(|| invalid("callable source disambiguator is malformed"))?,
     })
 }
 fn owner_in_with_allocation_budget(

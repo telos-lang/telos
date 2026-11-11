@@ -94,6 +94,8 @@ impl ExecutableImageV1 {
                 PortableInstructionV1::BottomIntrinsic { .. }
                     | PortableInstructionV1::ArmBilateralCandidate { .. }
                     | PortableInstructionV1::DisarmBilateralCandidate { .. }
+                    | PortableInstructionV1::RouteArm { .. }
+                    | PortableInstructionV1::RouteArmSlot { .. }
             )
         })
     }

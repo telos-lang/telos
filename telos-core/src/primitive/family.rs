@@ -67,28 +67,28 @@ pub fn family_is_exact(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
 }
 
 #[telos_native_macros::primitive(Family, "get()", abi = shape)]
-pub fn family_get(vm: &mut VM, _receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn family_get(vm: &mut VM, _receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     vm.activate_family_with_kind(args, crate::vm::FamilyInvocationKind::Getter, telos_common::range::SourceRange::default())
 }
 
 #[telos_native_macros::primitive(Family, "set(_)" , abi = shape)]
-pub fn family_set(vm: &mut VM, _receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn family_set(vm: &mut VM, _receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     let args = args.reclassify_unary_method_as_setter()?;
     vm.activate_family_with_kind(args, crate::vm::FamilyInvocationKind::Setter, telos_common::range::SourceRange::default())
 }
 
 #[telos_native_macros::primitive(Family, "value", abi = shape)]
-pub fn family_value(vm: &mut VM, _receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn family_value(vm: &mut VM, _receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     vm.activate_family_with_kind(args, crate::vm::FamilyInvocationKind::Getter, telos_common::range::SourceRange::default())
 }
 
 #[telos_native_macros::primitive(Family, "value=(_)", abi = shape)]
-pub fn family_value_set(vm: &mut VM, _receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn family_value_set(vm: &mut VM, _receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     vm.activate_family_with_kind(args, crate::vm::FamilyInvocationKind::Setter, telos_common::range::SourceRange::default())
 }
 
 #[telos_native_macros::primitive(Family, "get(_)", abi = shape)]
-pub fn family_get_shape(vm: &mut VM, _receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn family_get_shape(vm: &mut VM, _receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     let shape = args.positional(vm, 0).ok_or(RuntimeError::Arity {
         signature: "get(_)",
         expected: 1,
@@ -114,7 +114,7 @@ pub fn family_get_shape(vm: &mut VM, _receiver: Value, args: ArgumentView) -> Ph
 }
 
 #[telos_native_macros::primitive(Family, "set(_,_)", abi = shape)]
-pub fn family_set_shape(vm: &mut VM, _receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn family_set_shape(vm: &mut VM, _receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     let shape = args.positional(vm, 0).ok_or(RuntimeError::Arity {
         signature: "set(_,_)",
         expected: 2,

@@ -50,7 +50,7 @@ suite.case("basic") || {
 
   // clear must invalidate existing handles without allowing resurrection.
   let preClear = map.insert("Zeno")
-  map.clear
+  map.clear()
   Test.expect(map.isEmpty, "clear empties the map")
   Test.expectEqual(map.get(preClear), Option<String>::None)
 

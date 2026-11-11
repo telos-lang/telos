@@ -417,6 +417,7 @@ impl<'vm> Compiler<'vm> {
         let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
         let storage_fields = storage_fields_for_class(&class_def, stored_property_products.as_deref().unwrap_or_default())?;
 
+        let mut route_arm_by_member: std::collections::HashMap<usize, crate::modules::semantic_lowering::RouteArmLoweringSpec> = std::collections::HashMap::new();
         // Pass -1: duplicate-member scan (U-CTOR §3.2).
         // - Duplicate field declarations -> `class.duplicate_field`
         // - Same-side canonical selector collisions -> `class.duplicate_selector`
@@ -432,6 +433,27 @@ impl<'vm> Compiler<'vm> {
             }
             let mut seen: std::collections::HashMap<MemberKey, (String, SourceRange)> = std::collections::HashMap::new();
             let mut rest_families: std::collections::HashMap<(bool, String), SourceRange> = std::collections::HashMap::new();
+            // Certified typed route arms of this class, keyed by (class side,
+            // encoded selector, source-callable ordinal). Repeated selectors
+            // are legal exactly when semantic analysis certified them as arms.
+            let class_declaration = telos_modules::DeclarationId::new(self.vm.heap.module(self.module).id.clone(), class_def.name.clone().into());
+            let route_specs = self
+                .lowering()
+                .map(|lowering| {
+                    lowering
+                        .route_arms
+                        .iter()
+                        .filter(|(callable, _)| callable.try_declaration_owner() == Some(&class_declaration))
+                        .map(|(callable, spec)| {
+                            (
+                                (callable.side == telos_semantic::identity::DispatchSide::Class, callable.selector.encode(), callable.local.0),
+                                spec.clone(),
+                            )
+                        })
+                        .collect::<std::collections::HashMap<_, _>>()
+                })
+                .unwrap_or_default();
+            let mut route_ordinals: std::collections::HashMap<(bool, String), u32> = std::collections::HashMap::new();
             for (member_index, member) in class_def.members.iter().enumerate() {
                 let (key, display, member_name_range) = match member {
                     ClassMember::Field(f) => (MemberKey::Field(f.name.clone()), f.name.clone(), f.range),
@@ -483,6 +505,26 @@ impl<'vm> Compiler<'vm> {
                     ClassMember::Delegation(_) => continue,
                     ClassMember::TypeMember(_) => continue,
                 };
+                let route_side = match member {
+                    ClassMember::Method(m) if !initializer_by_member.contains_key(&member_index) => Some(m.side == telos_ast::ast::MemberSideSyntax::Class),
+                    ClassMember::Getter(g) => Some(g.side == telos_ast::ast::MemberSideSyntax::Class),
+                    ClassMember::Setter(s) => Some(s.side == telos_ast::ast::MemberSideSyntax::Class),
+                    ClassMember::Index(i) => Some(i.side == telos_ast::ast::MemberSideSyntax::Class),
+                    _ => None,
+                };
+                let mut certified_arm = false;
+                if let (Some(route_side), MemberKey::Selector(_, selector)) = (route_side, &key) {
+                    let ordinal = route_ordinals.entry((route_side, selector.clone())).or_insert(0);
+                    if let Some(spec) = route_specs.get(&(route_side, selector.clone(), *ordinal)) {
+                        route_arm_by_member.insert(member_index, spec.clone());
+                        certified_arm = true;
+                    }
+                    *ordinal += 1;
+                }
+                if certified_arm {
+                    seen.entry(key).or_insert((display, member_name_range));
+                    continue;
+                }
                 if let MemberKey::Selector(_, selector) = &key
                     && matches!(selector.as_str(), "===(_)" | "===")
                     && (class_def.name != "Any" || !self.compiling_privileged_universe())
@@ -987,6 +1029,7 @@ impl<'vm> Compiler<'vm> {
 
                     let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
                     self.emit(Bytecode::Constant(method_obj_idx), range);
+                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                     self.emit(Bytecode::Method(selector_idx, method_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
@@ -1084,6 +1127,7 @@ impl<'vm> Compiler<'vm> {
 
                     let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
                     self.emit(Bytecode::Constant(method_obj_idx), range);
+                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                     self.emit(Bytecode::Method(selector_idx, setter_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
@@ -1256,6 +1300,7 @@ impl<'vm> Compiler<'vm> {
 
                     let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
                     self.emit(Bytecode::Constant(method_obj_idx), range);
+                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                     self.emit(Bytecode::Method(selector_idx, false), range);
@@ -1349,6 +1394,32 @@ impl<'vm> Compiler<'vm> {
     ///
     /// Propagates any error compiling a retained attribute's constructor
     /// arguments.
+    /// Marks the method constant on top of the stack as a certified typed
+    /// route arm and schedules its predicate attachment.
+    fn emit_route_arm_marker(
+        &mut self,
+        spec: Option<&crate::modules::semantic_lowering::RouteArmLoweringSpec>,
+        method_constant: u16,
+        range: SourceRange,
+    ) -> Result<(), CompilerError> {
+        let Some(spec) = spec else { return Ok(()) };
+        let slots = u16::try_from(spec.slots.len()).map_err(|_| CompilerError::Message("typed route arm has too many discriminating slots".into()))?;
+        self.emit(
+            Bytecode::RouteArm {
+                rank: spec.rank,
+                arm_count: spec.arm_count,
+                slots,
+            },
+            range,
+        );
+        self.pending_route_predicates.push(super::PendingRoutePredicates {
+            method_constant,
+            slots: spec.slots.clone(),
+            range,
+        });
+        Ok(())
+    }
+
     pub(crate) fn emit_member_attribute_attaches(&mut self, attrs: &[Attribute], method_obj_idx: u16, range: SourceRange) -> Result<(), CompilerError> {
         let mut any = false;
         for attr in attrs {

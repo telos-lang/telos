@@ -1,4 +1,5 @@
 from .iter import Iter
+from .indexed import IndexedIter
 from universe.text.builder import StringBuilder
 from universe.diagnostic.argument import ArgumentError
 

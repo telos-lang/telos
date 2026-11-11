@@ -15,7 +15,7 @@ native class Range is Value {
   internal native rawUpperInclusive -> Bool
   /// Constructs a range from optional lower and upper bounds.
 
-  Self.call(_ lower: Option<Number>, _ upper: Option<Number>, _ upperInclusive: Bool) -> Range {
+  Self.call(_ lower: Dynamic, _ upper: Dynamic, _ upperInclusive: Bool) -> Range {
     if lower == Option<Number>::None {
       if upper == Option<Number>::None {
         return ..

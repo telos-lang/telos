@@ -2022,6 +2022,21 @@ fn instruction_stack_transfer(
             })
         }
         I::DisarmBilateralCandidate {} => Ok(linear(0, 0)),
+        I::RouteArm { rank, arm_count, .. } => {
+            if rank >= arm_count {
+                return Err(ExecutableValidationError::StackDepthOverflow {
+                    prototype,
+                    instruction: instruction_index,
+                });
+            }
+            require_stack_values(state, prototype, instruction_index, 1)?;
+            Ok(linear(0, 0))
+        }
+        I::RouteArmSlot { count, .. } => {
+            let operands = usize::from(count) + 1;
+            require_stack_values(state, prototype, instruction_index, operands)?;
+            Ok(linear(operands, 0))
+        }
         I::JumpIfUnsupported { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(StackTransfer::Conditional {

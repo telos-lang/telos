@@ -140,6 +140,8 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "BottomIntrinsic",
     "ArmBilateralCandidate",
     "DisarmBilateralCandidate",
+    "RouteArm",
+    "RouteArmSlot",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -285,6 +287,23 @@ pub enum Bytecode {
     /// Clears an armed bilateral probe that the following invocation did not
     /// consume, because it completed without entering a source frame.
     DisarmBilateralCandidate,
+
+    /// Marks the method object on top of the stack as one certified typed
+    /// route arm (`typed-dispatch-lowering-and-planning.md`).
+    ///
+    /// Stack effect: none (peeks the method). `rank` is the arm's canonical
+    /// specificity-respecting position among `arm_count` arms of its entry;
+    /// `slots` discriminating-slot predicates follow via
+    /// [`Bytecode::RouteArmSlot`]. A subsequent `Method` installation merges
+    /// the arm into the entry's single route head.
+    RouteArm { rank: u16, arm_count: u16, slots: u16 },
+
+    /// Attaches one certified runtime predicate to a typed route arm.
+    ///
+    /// Stack effect: `[method, class_1 .. class_count]` becomes empty. The arm
+    /// admits an argument in selector slot `slot` iff its runtime class is, or
+    /// inherits from, any listed class; `count == 0` admits every value.
+    RouteArmSlot { slot: u16, count: u16 },
 
     /// Captures a semantically selected trait method and its receiver.
     MakeTraitBoundMethod(u16),
@@ -884,7 +903,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 136;
+    pub const VARIANTS: usize = 138;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1031,6 +1050,8 @@ impl Bytecode {
             Bytecode::BottomIntrinsic(..) => 133,
             Bytecode::ArmBilateralCandidate { .. } => 134,
             Bytecode::DisarmBilateralCandidate => 135,
+            Bytecode::RouteArm { .. } => 136,
+            Bytecode::RouteArmSlot { .. } => 137,
         }
     }
 

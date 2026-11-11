@@ -73,7 +73,7 @@ pub fn map_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<
 /// Propagates any [`crate::error::RuntimeError`] raised by the `hash`/`==` sends
 /// (e.g. a key whose `hash` tries to `Fiber.yield` under this native frame,
 /// which correctly raises `CannotYieldAcrossNativeFrame` — ADR-0030 §4).
-pub(crate) fn locate_key(vm: &mut VM, id: ObjRef, key: Value) -> PhResult<(i64, Option<usize>)> {
+pub(crate) fn locate_key(vm: &mut VM, id: ObjRef, key: Value) -> crate::error::VmDriveResult<(i64, Option<usize>)> {
     ordered_hash::locate_key(vm, id, key, KeyedCollectionKind::Map)
 }
 
@@ -85,7 +85,7 @@ pub(crate) fn locate_key(vm: &mut VM, id: ObjRef, key: Value) -> PhResult<(i64, 
 /// Returns [`crate::error::RuntimeError::Type`] if the receiver is not a `Map`, or
 /// propagates a `hash`/`==` send failure (see the module-private `locate`).
 #[telos_native_macros::primitive(Map, "rawGet(_)", visibility = internal)]
-pub fn map_raw_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn map_raw_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_map(vm, receiver)?;
     let (_, slot) = locate_key(vm, id, args[0])?;
     match slot {
@@ -109,7 +109,7 @@ pub fn map_raw_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 /// returns a raised catchable `Error` ([`crate::error::RuntimeError::Raise`]) if
 /// `key` is a mutable collection; propagates a `hash`/`==` send failure.
 #[telos_native_macros::primitive(Map, "rawPut(_,_)" , visibility = internal)]
-pub fn map_raw_put(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn map_raw_put(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_map(vm, receiver)?;
     let key = args[0];
     let value = args[1];
@@ -137,7 +137,7 @@ pub fn map_raw_put(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 }
 
 /// Inserts a B.3 literal association. Existing equal keys fail immediately.
-pub(crate) fn map_literal_insert_unique(vm: &mut VM, id: ObjRef, key: Value, value: Value) -> PhResult<()> {
+pub(crate) fn map_literal_insert_unique(vm: &mut VM, id: ObjRef, key: Value, value: Value) -> crate::error::VmDriveResult<()> {
     if is_mutable_collection_key(vm, &key) {
         return Err(mutable_key_error(vm, "Map").into());
     }
@@ -188,7 +188,7 @@ fn duplicate_key_error(vm: &mut VM) -> RuntimeError {
 /// Returns [`crate::error::RuntimeError::Type`] if the receiver is not a `Map`, or
 /// propagates a `hash`/`==` send failure.
 #[telos_native_macros::primitive(Map, "rawHas(_)", visibility = internal)]
-pub fn map_raw_has(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn map_raw_has(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_map(vm, receiver)?;
     let (_, slot) = locate_key(vm, id, args[0])?;
     Ok(Value::bool(slot.is_some()))
@@ -202,7 +202,7 @@ pub fn map_raw_has(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 /// Returns [`RuntimeError::Type`] if the receiver is not a `Map`, or
 /// propagates a `hash`/`==` send failure.
 #[telos_native_macros::primitive(Map, "rawRemove(_)", visibility = internal)]
-pub fn map_raw_remove(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn map_raw_remove(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_map(vm, receiver)?;
     let (_, slot) = locate_key(vm, id, args[0])?;
     if let Some(s) = slot {

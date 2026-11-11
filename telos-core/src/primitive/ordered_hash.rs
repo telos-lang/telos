@@ -67,7 +67,7 @@ impl KeyedCollectionKind {
 /// Sends a key callback while the target collection rejects re-entrant
 /// structural mutation. The collection borrow ends before `send` executes,
 /// and the lock is released before propagating either success or failure.
-fn with_reentrant_send<T>(vm: &mut VM, id: ObjRef, kind: KeyedCollectionKind, send: impl FnOnce(&mut VM) -> PhResult<T>) -> PhResult<T> {
+fn with_reentrant_send<T>(vm: &mut VM, id: ObjRef, kind: KeyedCollectionKind, send: impl FnOnce(&mut VM) -> crate::error::VmDriveResult<T>) -> crate::error::VmDriveResult<T> {
     kind.enter_reentrant_send(vm, id);
     let result = send(vm);
     kind.exit_reentrant_send(vm, id);
@@ -79,14 +79,14 @@ pub(crate) fn is_numeric_key(vm: &VM, value: Value) -> bool {
 }
 
 /// Computes the canonical Telos hash code for a key.
-pub(crate) fn hash_key(vm: &mut VM, value: Value) -> PhResult<i64> {
+pub(crate) fn hash_key(vm: &mut VM, value: Value) -> crate::error::VmDriveResult<i64> {
     send_hash(vm, value)
 }
 
 /// Compares two keys for equality under the canonical key relation:
 /// numeric values compare via SameValueZero, while non-numeric values compare via Telos `==`.
 #[allow(dead_code)]
-pub(crate) fn keys_equal(vm: &mut VM, candidate: Value, query: Value) -> PhResult<bool> {
+pub(crate) fn keys_equal(vm: &mut VM, candidate: Value, query: Value) -> crate::error::VmDriveResult<bool> {
     if is_numeric_key(vm, candidate) || is_numeric_key(vm, query) {
         Ok(crate::value::same_value_zero(candidate, query, &vm.heap))
     } else {
@@ -100,7 +100,7 @@ pub(crate) fn keys_equal(vm: &mut VM, candidate: Value, query: Value) -> PhResul
 /// copied out before any callback, so no heap borrow crosses a re-entrant VM
 /// call. Hash collisions are disambiguated with Telos `==`; numeric values
 /// retain the runtime's SameValueZero fast path.
-pub(super) fn locate_key(vm: &mut VM, id: ObjRef, key: Value, kind: KeyedCollectionKind) -> PhResult<(i64, Option<usize>)> {
+pub(super) fn locate_key(vm: &mut VM, id: ObjRef, key: Value, kind: KeyedCollectionKind) -> crate::error::VmDriveResult<(i64, Option<usize>)> {
     let bucket = with_reentrant_send(vm, id, kind, |vm| hash_key(vm, key))?;
     let candidates = kind.candidate_slots(vm, id, bucket);
     let numeric_key = is_numeric_key(vm, key);

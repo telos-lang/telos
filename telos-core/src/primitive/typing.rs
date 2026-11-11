@@ -2872,7 +2872,7 @@ fn typing_context_validate(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhR
     alloc_dynamic_boundary(vm, "unsupported_container_validation")
 }
 
-fn typing_context_construct(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+fn typing_context_construct(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let context = context_ref(receiver, vm)?;
     ensure_capability(vm, context, TypingCapability::InvokeReflectively)?;
     let form_val = args.first().ok_or(RuntimeError::Arity {
@@ -2942,7 +2942,7 @@ fn typing_context_construct(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
     });
 
     let result = vm.send_dynamic(Value::obj(class_id), call_selector, &ctor_args)?;
-    alloc_variant(vm, "TypingKnown", Some(result))
+    Ok(alloc_variant(vm, "TypingKnown", Some(result))?)
 }
 
 fn typing_context_proofs_of(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {

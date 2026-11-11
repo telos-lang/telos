@@ -11,8 +11,11 @@ expose .project_manifest
 expose .package_info
 expose .package_author
 expose .package_requirement
+expose .package_origin
 expose .resolved_project_dependency
 expose .module_dependency
+expose .dependency_phase
+expose .dependency_reason
 expose .export_table
 expose .export
 expose .export_kind
@@ -28,8 +31,11 @@ export ProjectManifest from .project_manifest
 export PackageInfo from .package_info
 export PackageAuthor from .package_author
 export PackageRequirement from .package_requirement
+export PackageOrigin from .package_origin
 export ResolvedProjectDependency from .resolved_project_dependency
 export ModuleDependency from .module_dependency
+export DependencyPhase from .dependency_phase
+export DependencyReason from .dependency_reason
 export ExportTable from .export_table
 export Export from .export
 export ExportKind from .export_kind

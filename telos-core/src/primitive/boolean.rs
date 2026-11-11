@@ -1,5 +1,6 @@
 //! Native primitives on `Bool`.
 
+use crate::error::VmDriveResult;
 use crate::error::{PhResult, RuntimeError};
 use crate::method::{ArgumentView, CallOutcome, InvocationLayout};
 use crate::primitive::block::block_call;
@@ -83,7 +84,7 @@ fn expect_bool(value: &Value) -> PhResult<bool> {
     intrinsic = BoolAnd,
     abi = shape
 )]
-pub fn bool_and_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn bool_and_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     if !expect_bool(&receiver)? {
         return Ok(CallOutcome::Returned(FALSE));
     }
@@ -100,7 +101,7 @@ pub fn bool_and_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhRes
     vm.activate_function(block, view, SourceRange::default())
 }
 
-pub fn bool_and(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bool_and(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     if !expect_bool(receiver)? {
         return Ok(FALSE);
     }
@@ -118,7 +119,7 @@ pub fn bool_and(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value
     intrinsic = BoolOr,
     abi = shape
 )]
-pub fn bool_or_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn bool_or_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     if expect_bool(&receiver)? {
         return Ok(CallOutcome::Returned(TRUE));
     }
@@ -135,7 +136,7 @@ pub fn bool_or_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResu
     vm.activate_function(block, view, SourceRange::default())
 }
 
-pub fn bool_or(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bool_or(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     if expect_bool(receiver)? {
         return Ok(TRUE);
     }
@@ -166,7 +167,7 @@ pub fn bool_not(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Val
     types = "(Object) -> Option",
     abi = shape
 )]
-pub fn bool_if_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn bool_if_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     if !expect_bool(&receiver)? {
         return Ok(CallOutcome::Returned(vm.none_value()));
     }
@@ -200,7 +201,7 @@ pub fn bool_if_true_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> P
     vm.activate_function(block, view, source_range)
 }
 
-pub fn bool_if_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bool_if_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     if expect_bool(receiver)? {
         let result = block_call(vm, &args[0], &[])?;
         Ok(wrap_some(vm, result)?)
@@ -218,7 +219,7 @@ pub fn bool_if_true(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<V
     types = "(Object) -> Option",
     abi = shape
 )]
-pub fn bool_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn bool_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     if expect_bool(&receiver)? {
         return Ok(CallOutcome::Returned(vm.none_value()));
     }
@@ -252,7 +253,7 @@ pub fn bool_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> 
     vm.activate_function(block, view, source_range)
 }
 
-pub fn bool_if_false(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bool_if_false(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     if expect_bool(receiver)? {
         Ok(vm.none_value())
     } else {
@@ -270,7 +271,7 @@ pub fn bool_if_false(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<
     types = "(Object, ifFalse: Object) -> Object",
     abi = shape
 )]
-pub fn bool_if_true_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn bool_if_true_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     let branch = if expect_bool(&receiver)? {
         args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
             signature: "ifTrue:ifFalse:",
@@ -295,7 +296,7 @@ pub fn bool_if_true_if_false_shape(vm: &mut VM, receiver: Value, args: ArgumentV
     vm.activate_function(branch, view, SourceRange::default())
 }
 
-pub fn bool_if_true_if_false(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn bool_if_true_if_false(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     let branch = if expect_bool(receiver)? { &args[0] } else { &args[1] };
     block_call(vm, branch, &[])
 }

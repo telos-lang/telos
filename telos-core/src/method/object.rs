@@ -1,4 +1,4 @@
-use crate::error::{PhResult, RuntimeError};
+use crate::error::{RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, ObjRef};
 use crate::interner::Symbol;
 use crate::value::Value;
@@ -25,7 +25,7 @@ pub enum CallOutcome {
 }
 
 /// The old native ABI, retained only as a mechanical migration adapter.
-pub type LegacyPrimitiveFn = fn(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value>;
+pub type LegacyPrimitiveFn = fn(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> VmDriveResult<Value>;
 
 /// The physical argument lanes for one selector-shaped invocation.
 ///
@@ -420,7 +420,7 @@ impl ArgumentView {
 #[derive(Clone, Copy)]
 pub enum PrimitiveFn {
     /// Shape-aware primitive ABI.
-    Shape(fn(&mut VM, Value, ArgumentView) -> PhResult<CallOutcome>),
+    Shape(fn(&mut VM, Value, ArgumentView) -> VmDriveResult<CallOutcome>),
     /// Temporary adapter for existing fixed-arity primitives.
     Legacy(LegacyPrimitiveFn),
 }
@@ -458,6 +458,44 @@ pub enum MethodKind {
     Primitive(PrimitiveFn),
     /// Generated runtime module-route projection.
     ModuleProjection(ModuleProjection),
+    /// Runtime route head of a multi-arm typed selector entry. Its arms and
+    /// their certified predicates live in [`MethodObject::route`]; invocation
+    /// selects the least admitting arm and activates that arm's exact method,
+    /// never recovering an implementation by selector.
+    RouteHead,
+}
+
+/// Certified runtime predicate payload of one typed route arm.
+#[derive(Debug, Clone, Default)]
+pub struct RouteArmRuntime {
+    /// Canonical rank of the arm among its entry's arms.
+    pub rank: u16,
+    /// Number of arms in the entry.
+    pub arm_count: u16,
+    /// Number of discriminating-slot predicates the arm will receive.
+    pub expected_slots: u16,
+    /// Discriminating slots with admitted runtime classes (empty admits all).
+    pub slots: Vec<(u16, Box<[ClassId]>)>,
+}
+
+impl RouteArmRuntime {
+    /// Whether every discriminating-slot predicate has been attached.
+    pub fn is_complete(&self) -> bool {
+        self.slots.len() == usize::from(self.expected_slots)
+    }
+}
+
+/// Executable typed-route state carried by a method object.
+#[derive(Debug, Clone)]
+pub enum MethodRoute {
+    /// This method is one exact typed route arm.
+    Arm(RouteArmRuntime),
+    /// This method is the single route head of a selector entry; `arms` holds
+    /// each arm's exact method in canonical rank order.
+    Head {
+        /// Arm methods indexed by canonical rank.
+        arms: Vec<Option<ObjRef>>,
+    },
 }
 
 /// A callable method: its implementation, signature, and holder class.
@@ -500,6 +538,8 @@ pub struct MethodObject {
     /// `@AttrName(...)` attaches have all run — further `__attach` calls are
     /// rejected (`attr.frozen`).
     pub attributes_frozen: bool,
+    /// Typed route role of this method, when it is a route arm or head.
+    pub route: Option<Box<MethodRoute>>,
 }
 
 impl MethodObject {
@@ -515,6 +555,7 @@ impl MethodObject {
             contracts: None,
             attributes: Vec::new(),
             attributes_frozen: false,
+            route: None,
         }
     }
 
@@ -544,7 +585,7 @@ impl MethodObject {
     pub fn new_shape_primitive(
         selector: Symbol,
         signature: Signature,
-        primitive: fn(&mut VM, Value, ArgumentView) -> PhResult<CallOutcome>,
+        primitive: fn(&mut VM, Value, ArgumentView) -> VmDriveResult<CallOutcome>,
         holder: ClassId,
     ) -> Self {
         debug_assert_eq!(selector, signature.selector);

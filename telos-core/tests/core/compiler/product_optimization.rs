@@ -12,7 +12,7 @@ use telos_modules::DeclarationId;
 use telos_semantic::identity::BindingId;
 use std::sync::Arc;
 
-fn run_inline_with_mode(source: &str, mode: ProductOptimizationMode) -> Result<(VM, telos_core::heap::ObjRef), PhError> {
+fn run_inline_with_mode(source: &str, mode: ProductOptimizationMode) -> Result<(VM, telos_core::heap::ObjRef), telos_core::error::VmDriveError> {
     let mut vm = VM::new();
     vm.product_optimization_mode = mode;
     let src: Arc<str> = source.into();

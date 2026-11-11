@@ -388,6 +388,11 @@ impl<'vm> Compiler<'vm> {
         owner.builtin && owner.get_by_slot(binding.slot as usize) == Some(Value::obj(self.vm.universe.classes.pack_class))
     }
 
+    /// Emits the runtime class of a certified typed route predicate.
+    pub(crate) fn emit_route_predicate_class(&mut self, declaration: &telos_modules::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
+        self.emit_declaration_class_reference(declaration, range)
+    }
+
     fn emit_declaration_class_reference(&mut self, declaration: &telos_modules::DeclarationId, range: SourceRange) -> Result<(), CompilerError> {
         let current_module = self.vm.heap.module(self.module).id.clone();
         if declaration.module == current_module {

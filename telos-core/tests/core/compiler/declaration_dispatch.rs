@@ -4,7 +4,7 @@
 //! - Compiler & VM dispatch for method declarations and calls
 
 use telos_core::compiler::lib::UnitKind;
-use telos_core::error::PhResult;
+use telos_core::error::VmDriveResult;
 use telos_core::heap::Object;
 use telos_core::interpret::Interpreter;
 use telos_core::method::{MethodKind, RestLayout, RestMode};
@@ -16,7 +16,7 @@ use telos_modules::{DeclarationId, ModuleComponent, ModuleId, ModulePath};
 use telos_semantic::declarations::IntrinsicRuntimeOwner;
 use std::sync::Arc;
 
-fn native_stub(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+fn native_stub(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     Ok(Value::unit())
 }
 

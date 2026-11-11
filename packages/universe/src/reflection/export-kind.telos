@@ -4,6 +4,9 @@
 //! or a re-exported child module.
 
 /// Classification of a module export as a binding or a submodule.
-native class ExportKind is Object {}
+native data ExportKind {
+  Binding
+  Module
+}
 
 export ExportKind

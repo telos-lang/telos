@@ -12,7 +12,7 @@ use telos_modules::linker::ModuleLinker;
 use telos_modules::project::ProjectUniverse;
 use telos_modules::source::ModuleKind;
 use telos_semantic::db::QueryKey;
-use telos_semantic::identity::{CallableId, DispatchSide, module_behavior_declaration};
+use telos_semantic::identity::{CallableId, DeclarationId, DispatchSide, module_behavior_declaration};
 use telos_semantic::session::SemanticWorkspaceSession;
 use telos_semantic::snapshot::SemanticSnapshot;
 use telos_semantic::source::ParsedModuleUnit;
@@ -43,6 +43,14 @@ fn body_key(callable: &CallableId) -> QueryKey {
     QueryKey::CallableBody(callable.clone())
 }
 
+fn module_main_callable(module: &ModuleId) -> CallableId {
+    CallableId::new(
+        DeclarationId::new(module.clone(), "<main>".into()),
+        Selector::getter("<main>").expect("module initializer selector"),
+        DispatchSide::Instance,
+    )
+}
+
 fn assert_has_dependency(session: &SemanticWorkspaceSession, callable: &CallableId, dependency: &QueryKey) {
     let body = body_key(callable);
     let dependencies = session.db().index().dependencies_of(&body).expect("callable body dependencies");
@@ -58,6 +66,41 @@ fn assert_lacks_dependency(session: &SemanticWorkspaceSession, callable: &Callab
     assert!(
         dependencies.iter().all(|edge| &edge.dependency != dependency),
         "{body:?} must not depend on {dependency:?}, got {dependencies:?}"
+    );
+}
+
+fn assert_query_current(session: &SemanticWorkspaceSession, key: &QueryKey) {
+    assert_eq!(
+        session.db().query_state(key).and_then(|state| state.validated_revision()),
+        Some(session.db().revision()),
+        "{key:?} must be validated in the current semantic revision"
+    );
+}
+
+fn assert_query_recomputed(session: &SemanticWorkspaceSession, key: &QueryKey) {
+    assert!(
+        session.db().revision_recomputed_keys().any(|recomputed| recomputed == key),
+        "{key:?} must be recomputed in the current semantic revision"
+    );
+}
+
+fn assert_query_not_recomputed(session: &SemanticWorkspaceSession, key: &QueryKey) {
+    assert!(
+        !session.db().revision_recomputed_keys().any(|recomputed| recomputed == key),
+        "{key:?} must be reused in the current semantic revision"
+    );
+}
+
+fn assert_missing_module_route(snapshot: &SemanticSnapshot, module: &ModuleId, selector: &Selector) {
+    let encoded_selector = selector.encode();
+    assert!(
+        snapshot.diagnostics.get(module).is_some_and(|diagnostics| {
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.code == telos_semantic::diagnostic::DiagnosticCode::ModuleExportMissing
+                    && diagnostic.message.contains(&encoded_selector)
+            })
+        }),
+        "module {module} must report the missing exact route {encoded_selector:?}"
     );
 }
 
@@ -207,6 +250,7 @@ fn internal_missing(_ x: Int) -> Int { missing(x) }
                     r#"
 import .provider
 fn run() -> Int { provider.missing(1) }
+provider.missing(2)
 "#,
                 ),
                 (
@@ -214,6 +258,7 @@ fn run() -> Int { provider.missing(1) }
                     r#"
 import .provider
 fn run() -> Int { provider.other_missing(1) }
+provider.other_missing(2)
 "#,
                 ),
             ],
@@ -221,6 +266,8 @@ fn run() -> Int { provider.other_missing(1) }
         ))
         .expect("rev1 update should succeed");
     assert!(rev1.snapshot.has_errors(), "rev1 must fail on missing exports");
+    assert_missing_module_route(&rev1.snapshot, &ext_missing, &missing_sel);
+    assert_missing_module_route(&rev1.snapshot, &ext_other_missing, &other_missing_sel);
 
     let missing_deps = session
         .db()
@@ -245,6 +292,27 @@ fn run() -> Int { provider.other_missing(1) }
     assert_lacks_dependency(&session, &internal_missing, &QueryKey::LinkedInterface(provider.clone()));
     assert_lacks_dependency(&session, &internal_missing, &QueryKey::PublicExport(provider.clone(), missing_sel.encode()));
     let internal_missing_v1 = callable_analysis(&rev1.snapshot, &internal_missing);
+    let missing_main = module_main_callable(&ext_missing);
+    let other_missing_main = module_main_callable(&ext_other_missing);
+    let missing_main_v1 = callable_analysis(&rev1.snapshot, &missing_main);
+    let other_missing_main_v1 = callable_analysis(&rev1.snapshot, &other_missing_main);
+    assert!(missing_main_v1.semantic_dependencies.iter().any(|dependency| {
+        matches!(
+            dependency,
+            telos_semantic::checker::analysis::SemanticDependency::PublicExport(module, selector)
+                if module == &provider && selector == &missing_sel.encode()
+        )
+    }));
+    assert!(missing_main_v1.semantic_dependencies.iter().all(|dependency| {
+        !matches!(dependency, telos_semantic::checker::analysis::SemanticDependency::LinkedInterface(module) if module == &provider)
+    }));
+    assert!(other_missing_main_v1.semantic_dependencies.iter().any(|dependency| {
+        matches!(
+            dependency,
+            telos_semantic::checker::analysis::SemanticDependency::PublicExport(module, selector)
+                if module == &provider && selector == &other_missing_sel.encode()
+        )
+    }));
 
     let other_missing_v1 = rev1
         .snapshot
@@ -271,6 +339,7 @@ fn internal_missing(_ x: Int) -> Int { missing(x) }
                     r#"
 import .provider
 fn run() -> Int { provider.missing(1) }
+provider.missing(2)
 "#,
                 ),
                 (
@@ -278,12 +347,17 @@ fn run() -> Int { provider.missing(1) }
                     r#"
 import .provider
 fn run() -> Int { provider.other_missing(1) }
+provider.other_missing(2)
 "#,
                 ),
             ],
             2,
         ))
         .expect("rev2 update should succeed");
+    assert!(
+        rev2.recomputed.contains(&body_key(&ext_missing_run)),
+        "adding the exact public route must recheck its external caller"
+    );
 
     let ext_missing_diags = rev2.snapshot.diagnostics.get(&ext_missing).map(|d| d.as_ref()).unwrap_or(&[]);
     assert!(
@@ -317,6 +391,48 @@ fn run() -> Int { provider.other_missing(1) }
     assert!(
         Arc::ptr_eq(&other_missing_v1, &other_missing_v2),
         "ext_other_missing must be reused (not recomputed) when an unrelated export `missing(_)` is added"
+    );
+    let missing_main_v2 = callable_analysis(&rev2.snapshot, &missing_main);
+    let other_missing_main_v2 = callable_analysis(&rev2.snapshot, &other_missing_main);
+    assert!(
+        !Arc::ptr_eq(&missing_main_v1, &missing_main_v2),
+        "the synthetic module initializer must be rechecked when its exact absent export becomes present"
+    );
+    assert!(
+        Arc::ptr_eq(&other_missing_main_v1, &other_missing_main_v2),
+        "the initializer with an unrelated absent route must remain reusable"
+    );
+    assert_matches_cold(
+        &rev2.snapshot,
+        linked_workspace_input(
+            vec![
+                (
+                    "provider",
+                    r#"
+export fn helper(_ x: Int) -> Int { x }
+export fn missing(_ x: Int) -> Int { x + 1 }
+fn internal_missing(_ x: Int) -> Int { missing(x) }
+"#,
+                ),
+                (
+                    "ext_missing",
+                    r#"
+import .provider
+fn run() -> Int { provider.missing(1) }
+provider.missing(2)
+"#,
+                ),
+                (
+                    "ext_other_missing",
+                    r#"
+import .provider
+fn run() -> Int { provider.other_missing(1) }
+provider.other_missing(2)
+"#,
+                ),
+            ],
+            2,
+        ),
     );
 }
 
@@ -400,7 +516,7 @@ fn f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes()
         "body-only edit must recompute the changed module function body"
     );
     assert!(
-        !rev2.recomputed.contains(&parse_signature),
+        !session.db().revision_recomputed_keys().any(|key| key == &parse_signature),
         "body-only edit must not recompute the module function signature"
     );
     assert!(
@@ -416,7 +532,7 @@ fn f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes()
         "unrelated selector consumer must remain reusable"
     );
     assert!(
-        !rev2.recomputed.contains(&parse_route),
+        !session.db().revision_recomputed_keys().any(|key| key == &parse_route),
         "body-only edit must not recompute the unchanged public route product"
     );
     assert!(Arc::ptr_eq(
@@ -468,7 +584,7 @@ fn f2_body_and_signature_edits_use_callable_products_and_preserve_exact_routes()
     let final_input = v3.clone();
     let rev3 = session.update(v3).expect("revision 3 semantic update");
     assert!(
-        rev3.recomputed.contains(&parse_signature),
+        session.db().revision_recomputed_keys().any(|key| key == &parse_signature),
         "signature edit must recompute the exact callable signature"
     );
     assert!(
@@ -572,6 +688,7 @@ fn f3_public_export_deltas_are_selector_exact_and_keep_internal_routes() {
         rev2.snapshot.callable_analyses.get(&stable).expect("stable body after export removal")
     ));
     assert!(rev2.snapshot.has_errors(), "the external caller must observe the removed export");
+    assert_missing_module_route(&rev2.snapshot, &client, &decode_selector);
     assert!(matches!(
         session
             .db()
@@ -636,6 +753,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
     let new_selector = method_selector("decode");
     let parse = fn_callable(&provider, old_selector.clone());
     let decode = fn_callable(&provider, new_selector.clone());
+    let internal_parse = function_callable(&provider, "internal_parse");
     let read = function_callable(&client, "read");
     let parse_signature = QueryKey::CallableSignature(parse.clone());
     let decode_signature = QueryKey::CallableSignature(decode.clone());
@@ -645,7 +763,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         vec![
             (
                 "rename_provider",
-                "export fn parse(_ value: Int) -> Int { value }\nfn internal_parse(_ value: Int) -> Int { parse(value) }\n",
+                "export fn parse(_ value: Int) -> Int { value }\nfn internal_parse(_ value: Int) -> Int { module.parse(value) }\n",
             ),
             (
                 "rename_client",
@@ -666,7 +784,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         vec![
             (
                 "rename_provider",
-                "export fn decode(_ value: Int) -> Int { value }\nfn internal_parse(_ value: Int) -> Int { parse(value) }\n",
+                "export fn decode(_ value: Int) -> Int { value }\nfn internal_parse(_ value: Int) -> Int { module.parse(value) }\n",
             ),
             (
                 "rename_client",
@@ -677,6 +795,8 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
     );
     let rev2 = session.update(v2).expect("revision 2 semantic update");
     assert!(rev2.snapshot.has_errors(), "the unchanged internal call must observe the renamed-away selector");
+    assert_missing_module_route(&rev2.snapshot, &provider, &old_selector);
+    assert!(rev2.recomputed.contains(&body_key(&internal_parse)), "the unchanged internal route consumer must be rechecked");
     assert!(
         rev2.snapshot.diagnostics.get(&client).is_none_or(|items| items.is_empty()),
         "the updated external caller is valid"
@@ -686,7 +806,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         "selector rename invalidates the old callable signature"
     );
     assert!(
-        rev2.recomputed.contains(&decode_signature),
+        session.db().revision_recomputed_keys().any(|key| key == &decode_signature),
         "selector rename publishes the new callable signature"
     );
     assert!(
@@ -714,7 +834,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
 
     let v3 = linked_workspace_input(
         vec![
-            ("rename_provider", "fn internal_decode(_ value: Int) -> Int { decode(value) }\n"),
+            ("rename_provider", "fn internal_decode(_ value: Int) -> Int { module.decode(value) }\n"),
             (
                 "rename_client",
                 "import .rename_provider as api\nfn read(_ value: Int) -> Int { api.decode(value) }\n",
@@ -742,7 +862,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         vec![
             (
                 "rename_provider",
-                "export fn decode(_ value: Int) -> Int { value }\nfn internal_decode(_ value: Int) -> Int { decode(value) }\n",
+                "export fn decode(_ value: Int) -> Int { value }\nfn internal_decode(_ value: Int) -> Int { module.decode(value) }\n",
             ),
             (
                 "rename_client",
@@ -758,7 +878,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         rev4.snapshot.diagnostics
     );
     assert!(
-        rev4.recomputed.contains(&decode_signature),
+        session.db().revision_recomputed_keys().any(|key| key == &decode_signature),
         "function re-addition publishes its callable signature again"
     );
     assert!(rev4.recomputed.contains(&body_key(&read)), "function re-addition rechecks its exact caller");
@@ -768,7 +888,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         vec![
             (
                 "rename_provider",
-                "export fn decode(_ value: Int) -> Int { value }\nexport fn decode(_ value: String) -> String { value }\nfn internal_decode(_ value: Int) -> Int { decode(value) }\n",
+                "export fn decode(_ value: Int) -> Int { value }\nexport fn decode(_ value: String) -> String { value }\nfn internal_decode(_ value: Int) -> Int { module.decode(value) }\n",
             ),
             (
                 "rename_client",
@@ -817,7 +937,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         vec![
             (
                 "rename_provider",
-                "export fn decode(_ value: Int) -> Int { value }\nfn internal_decode(_ value: Int) -> Int { decode(value) }\n",
+                "export fn decode(_ value: Int) -> Int { value }\nfn internal_decode(_ value: Int) -> Int { module.decode(value) }\n",
             ),
             (
                 "rename_client",
@@ -834,7 +954,7 @@ fn f4_selector_rename_removal_collision_and_readdition_retire_exact_callables() 
         rev6.snapshot.diagnostics
     );
     assert!(
-        rev6.recomputed.contains(&decode_signature),
+        session.db().revision_recomputed_keys().any(|key| key == &decode_signature),
         "re-adding a previously colliding route republishes the callable signature"
     );
     assert!(
@@ -888,10 +1008,7 @@ fn f5_alias_retarget_changes_only_the_public_route_consumers() {
     );
     let final_input = v2.clone();
     let rev2 = session.update(v2).expect("revision 2 semantic update");
-    assert!(
-        rev2.recomputed.contains(&api_route),
-        "alias retarget must recompute the exact facade public route"
-    );
+    assert_query_recomputed(&session, &api_route);
     assert!(rev2.recomputed.contains(&body_key(&read)), "alias retarget must recheck its exact consumer");
     assert!(!Arc::ptr_eq(
         &read_v1,
@@ -917,7 +1034,7 @@ fn f6_whole_module_removal_purges_owned_route_products_before_readdition() {
     let client_source = "import .removed_provider as api\nfn read(_ value: Int) -> Int { api.parse(value) }\n";
     let v1 = linked_workspace_input(vec![("removed_provider", provider_source), ("removed_client", client_source)], 1);
     let rev1 = session.update(v1).expect("revision 1 semantic update");
-    assert!(!rev1.snapshot.has_errors(), "initial diagnostics: {:?}", rev1.snapshot.diagnostics);
+    assert!(!rev1.snapshot.has_errors(), "the initial public route is valid");
     assert!(session.db().product(&internal_route).is_some());
     assert!(session.db().product(&public_route).is_some());
 
@@ -925,6 +1042,7 @@ fn f6_whole_module_removal_purges_owned_route_products_before_readdition() {
         .update(linked_workspace_input(vec![("removed_client", client_source)], 2))
         .expect("provider removal update");
     assert!(removed.snapshot.has_errors(), "the remaining client must observe the missing provider");
+    assert!(removed.recomputed.contains(&body_key(&read)), "provider removal must recheck the remaining caller");
     assert!(session.db().product(&internal_route).is_none(), "removed module route is not current");
     assert!(
         session.db().last_known_good_product(&internal_route).is_none(),
@@ -957,4 +1075,192 @@ fn f6_whole_module_removal_purges_owned_route_products_before_readdition() {
     assert!(session.db().product(&internal_route).is_some());
     assert!(session.db().product(&public_route).is_some());
     assert_matches_cold(&readded.snapshot, final_input);
+}
+
+#[test]
+fn f7_range_only_route_changes_refresh_provenance_without_recomputing_consumers() {
+    let provider = module_id("range_provider");
+    let client = module_id("range_client");
+    let selector = method_selector("parse");
+    let internal = function_callable(&provider, "internal");
+    let read = function_callable(&client, "read");
+    let internal_route = QueryKey::ModuleBehaviorRoute(provider.clone(), selector.clone());
+    let public_route = QueryKey::PublicExport(provider.clone(), selector.encode());
+    let mut session = SemanticWorkspaceSession::new();
+
+    let provider_v1 = "fn internal(_ value: Int) -> Int { parse(value) }\nexport fn parse(_ value: Int) -> Int { value }\n";
+    let client_source = "import .range_provider as api\nfn read(_ value: Int) -> Int { api.parse(value) }\n";
+    let rev1 = session
+        .update(linked_workspace_input(vec![("range_provider", provider_v1), ("range_client", client_source)], 1))
+        .expect("revision 1 semantic update");
+    assert!(!rev1.snapshot.has_errors(), "revision 1 diagnostics: {:?}", rev1.snapshot.diagnostics);
+
+    let internal_v1 = callable_analysis(&rev1.snapshot, &internal);
+    let read_v1 = callable_analysis(&rev1.snapshot, &read);
+    let internal_product_fingerprint_v1 = session.db().ready_product_fingerprint(&internal_route).expect("internal route product");
+    let public_product_fingerprint_v1 = session.db().ready_product_fingerprint(&public_route).expect("public route product");
+    let internal_route_ranges_v1 = session
+        .db()
+        .product(&internal_route)
+        .and_then(|product| product.as_module_behavior_route())
+        .map(|product| match &product.fact {
+            telos_semantic::db::product::ModuleBehaviorRouteFact::Present(route) => (route.source_range, route.name_range),
+            telos_semantic::db::product::ModuleBehaviorRouteFact::Absent => panic!("parse route must be present"),
+        })
+        .expect("internal route product");
+    let public_range_v1 = rev1
+        .snapshot
+        .module_products
+        .linked_interface(&provider)
+        .and_then(|interface| interface.route(&selector))
+        .map(|route| route.range)
+        .expect("linked public route range");
+
+    // Inserting a comment between the internal caller and route changes the
+    // current source ranges without changing either route target or body.
+    let provider_v2 = "fn internal(_ value: Int) -> Int { parse(value) }\n// only source locations move\nexport fn parse(_ value: Int) -> Int { value }\n";
+    let final_input = linked_workspace_input(vec![("range_provider", provider_v2), ("range_client", client_source)], 2);
+    let rev2 = session.update(final_input.clone()).expect("revision 2 semantic update");
+    assert!(!rev2.snapshot.has_errors(), "revision 2 diagnostics: {:?}", rev2.snapshot.diagnostics);
+
+    assert_query_recomputed(&session, &internal_route);
+    assert_query_not_recomputed(&session, &public_route);
+    assert!(!rev2.recomputed.contains(&body_key(&internal)), "the unchanged internal consumer must remain reusable");
+    assert!(!rev2.recomputed.contains(&body_key(&read)), "the unchanged external consumer must remain reusable");
+    assert!(Arc::ptr_eq(&internal_v1, &rev2.snapshot.callable_analyses.get(&internal).expect("internal body v2")));
+    assert!(Arc::ptr_eq(&read_v1, &rev2.snapshot.callable_analyses.get(&read).expect("external body v2")));
+
+    let internal_route_ranges_v2 = session
+        .db()
+        .product(&internal_route)
+        .and_then(|product| product.as_module_behavior_route())
+        .map(|product| match &product.fact {
+            telos_semantic::db::product::ModuleBehaviorRouteFact::Present(route) => (route.source_range, route.name_range),
+            telos_semantic::db::product::ModuleBehaviorRouteFact::Absent => panic!("parse route must remain present"),
+        })
+        .expect("refreshed internal route product");
+    assert_ne!(internal_route_ranges_v1, internal_route_ranges_v2, "the exact route product must carry fresh source provenance");
+    assert_eq!(
+        internal_product_fingerprint_v1,
+        session.db().ready_product_fingerprint(&internal_route).expect("internal route product v2"),
+        "source ranges are excluded from internal route semantic identity"
+    );
+    let public_range_v2 = rev2
+        .snapshot
+        .module_products
+        .linked_interface(&provider)
+        .and_then(|interface| interface.route(&selector))
+        .map(|route| route.range)
+        .expect("updated linked public route range");
+    assert_ne!(public_range_v1, public_range_v2, "linked interfaces retain the fresh public source range");
+    assert_eq!(
+        public_product_fingerprint_v1,
+        session.db().ready_product_fingerprint(&public_route).expect("public route product v2"),
+        "public authorization identity excludes source ranges"
+    );
+    assert_query_current(&session, &public_route);
+    assert_matches_cold(&rev2.snapshot, final_input);
+}
+
+#[test]
+fn f8_consumer_churn_retires_unobserved_routes_but_keeps_live_main_negatives() {
+    let provider = module_id("churn_provider");
+    let client = module_id("churn_client");
+    let ephemeral = method_selector("ephemeral");
+    let missing = method_selector("missing");
+    let internal_ephemeral = QueryKey::ModuleBehaviorRoute(provider.clone(), ephemeral.clone());
+    let internal_missing = QueryKey::ModuleBehaviorRoute(provider.clone(), missing.clone());
+    let public_ephemeral = QueryKey::PublicExport(provider.clone(), ephemeral.encode());
+    let public_missing = QueryKey::PublicExport(provider.clone(), missing.encode());
+    let provider_main = module_main_callable(&provider);
+    let client_main = module_main_callable(&client);
+    let mut session = SemanticWorkspaceSession::new();
+
+    let provider_v1 = r#"
+export fn ephemeral(_ value: Int) -> Int { value }
+fn use_ephemeral(_ value: Int) -> Int { ephemeral(value) }
+fn use_missing(_ value: Int) -> Int { missing(value) }
+missing(0)
+"#;
+    let client_v1 = r#"
+import .churn_provider as api
+fn read_ephemeral(_ value: Int) -> Int { api.ephemeral(value) }
+fn read_missing(_ value: Int) -> Int { api.missing(value) }
+api.missing(0)
+"#;
+    let rev1 = session
+        .update(linked_workspace_input(vec![("churn_provider", provider_v1), ("churn_client", client_v1)], 1))
+        .expect("revision 1 semantic update");
+    assert!(session.db().product(&internal_ephemeral).is_some());
+    assert!(session.db().product(&public_ephemeral).is_some());
+    assert!(session.db().product(&internal_missing).is_some());
+    assert!(session.db().product(&public_missing).is_some());
+    assert!(rev1.snapshot.callable_analyses.contains_key(&provider_main));
+    assert!(rev1.snapshot.callable_analyses.contains_key(&client_main));
+
+    // Remove both consumers and their provider route while leaving an exact
+    // negative lookup in each synthetic module initializer.
+    let provider_v2 = "missing(0)\n";
+    let client_v2 = "import .churn_provider as api\napi.missing(0)\n";
+    let rev2 = session
+        .update(linked_workspace_input(vec![("churn_provider", provider_v2), ("churn_client", client_v2)], 2))
+        .expect("revision 2 semantic update");
+    assert!(matches!(
+        session
+            .db()
+            .product(&internal_missing)
+            .and_then(|product| product.as_module_behavior_route())
+            .map(|product| &product.fact),
+        Some(telos_semantic::db::product::ModuleBehaviorRouteFact::Absent)
+    ));
+    assert!(matches!(
+        session
+            .db()
+            .product(&public_missing)
+            .and_then(|product| product.as_public_export())
+            .map(|product| &product.fact),
+        Some(telos_semantic::db::product::PublicExportFact::Absent)
+    ));
+    let provider_main_v2 = callable_analysis(&rev2.snapshot, &provider_main);
+    let client_main_v2 = callable_analysis(&rev2.snapshot, &client_main);
+    assert!(provider_main_v2.semantic_dependencies.contains(
+        &telos_semantic::checker::analysis::SemanticDependency::ModuleBehaviorRoute(provider.clone(), missing.clone())
+    ));
+    assert!(client_main_v2.semantic_dependencies.contains(
+        &telos_semantic::checker::analysis::SemanticDependency::PublicExport(provider.clone(), missing.encode())
+    ));
+    assert_query_current(&session, &internal_missing);
+    assert_query_current(&session, &public_missing);
+    assert!(session
+        .db()
+        .index()
+        .dependents_of(&internal_missing)
+        .is_none_or(|dependents| dependents.is_empty()));
+    assert!(session
+        .db()
+        .index()
+        .dependents_of(&public_missing)
+        .is_none_or(|dependents| dependents.is_empty()));
+    assert!(session.db().product(&internal_ephemeral).is_none(), "unused internal route must be retired");
+    assert!(session.db().last_known_good_product(&internal_ephemeral).is_none());
+    assert!(session.db().product(&public_ephemeral).is_none(), "unused public route must be retired");
+    assert!(session.db().last_known_good_product(&public_ephemeral).is_none());
+    assert_matches_cold(
+        &rev2.snapshot,
+        linked_workspace_input(vec![("churn_provider", provider_v2), ("churn_client", client_v2)], 2),
+    );
+
+    // Once the initializers stop observing their missing selectors, the
+    // formerly live negative route products have no consumer and can leave
+    // the retained query catalogue.
+    let provider_v3 = "";
+    let client_v3 = "import .churn_provider as api\n";
+    let final_input = linked_workspace_input(vec![("churn_provider", provider_v3), ("churn_client", client_v3)], 3);
+    let rev3 = session.update(final_input.clone()).expect("revision 3 semantic update");
+    assert!(session.db().product(&internal_missing).is_none());
+    assert!(session.db().last_known_good_product(&internal_missing).is_none());
+    assert!(session.db().product(&public_missing).is_none());
+    assert!(session.db().last_known_good_product(&public_missing).is_none());
+    assert!(!session.db().query_keys_for_module(&provider).any(|key| key == &internal_missing || key == &public_missing));
+    assert_matches_cold(&rev3.snapshot, final_input);
 }

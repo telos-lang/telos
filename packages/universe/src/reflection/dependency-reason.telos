@@ -1,0 +1,10 @@
+//! Reasons retained on reflected module dependency edges.
+
+/// The kind of runtime-linked value read that requires a dependency.
+native data DependencyReason {
+  BindingRead
+  StaticConstantRead
+  ModuleRead
+}
+
+export DependencyReason

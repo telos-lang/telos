@@ -413,6 +413,9 @@ pub struct SemanticSnapshot {
     /// Canonical module-function selector products keyed by source module.
     /// Callable signatures remain authoritative in `callable_signatures`.
     pub module_function_tables: Arc<BTreeMap<ModuleId, Arc<ModuleFunctionTable>>>,
+    /// Certified typed route sets of multi-arm module-function entries.
+    /// Declaration-owned routes live on their surface rows instead.
+    pub module_routes: Arc<BTreeMap<crate::identity::DispatchEntryId, Arc<crate::routes::DeclaredRouteSet>>>,
     /// Observed and inferred dependency use-phases for each imported source binding.
     pub import_phase_products: Arc<telos_modules::authority::ModuleAuthorityMap<ModuleId, telos_modules::linker::ModuleImportPhaseProduct>>,
     /// Runtime dependency requirements discovered during semantic analysis.
@@ -535,6 +538,7 @@ impl SemanticSnapshot {
             module_static_bindings: Arc::new(crate::parent_map::ParentMap::default()),
             semantic_structure_shards: Arc::new(BTreeMap::new()),
             module_function_tables: Arc::new(BTreeMap::new()),
+            module_routes: Arc::new(BTreeMap::new()),
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
             status: SnapshotStatus::Complete,
@@ -607,6 +611,7 @@ impl SemanticSnapshot {
             module_static_bindings: Arc::new(crate::parent_map::ParentMap::default()),
             semantic_structure_shards: Arc::new(BTreeMap::new()),
             module_function_tables: Arc::new(BTreeMap::new()),
+            module_routes: Arc::new(BTreeMap::new()),
             import_phase_products: Arc::new(telos_modules::authority::ModuleAuthorityMap::new()),
             generated_runtime_requirements: Arc::from([]),
             status: SnapshotStatus::Complete,
@@ -712,6 +717,11 @@ impl SemanticSnapshot {
     }
 
     /// Publishes canonical module-function selector products by source module.
+    pub fn with_module_routes(mut self, routes: Arc<BTreeMap<crate::identity::DispatchEntryId, Arc<crate::routes::DeclaredRouteSet>>>) -> Self {
+        self.module_routes = routes;
+        self
+    }
+
     pub fn with_module_function_tables(mut self, tables: Arc<BTreeMap<ModuleId, Arc<ModuleFunctionTable>>>) -> Self {
         self.module_function_tables = tables;
         self

@@ -1,5 +1,5 @@
 use telos_core::bytecode::Bytecode;
-use telos_core::error::{PhError, RuntimeError};
+use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::modules::RuntimeLinkedRead;
 use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompileError, ProgramCompiler};
 use telos_core::modules::registry::ModuleFailure;
@@ -66,10 +66,17 @@ class Probe {
     ProgramAnalyzer::analyze_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("foreign class type tests should link");
 }
 
-fn raised_class(error: &PhError, vm: &VM) -> Option<telos_core::heap::ClassId> {
+fn raised_class(error: &VmDriveError, vm: &VM) -> Option<telos_core::heap::ClassId> {
+    match error {
+        VmDriveError::Guest(error) => raised_class_from_guest(error, vm),
+        VmDriveError::Fatal(_) => None,
+    }
+}
+
+fn raised_class_from_guest(error: &PhError, vm: &VM) -> Option<telos_core::heap::ClassId> {
     match error {
         PhError::Runtime(RuntimeError::Raise { error, .. }) => Some(error.class(vm)),
-        PhError::NativeOrigin { source, .. } => raised_class(source, vm),
+        PhError::NativeOrigin { source, .. } => raised_class_from_guest(source, vm),
         PhError::ModuleInitialization(initialization) => raised_class_from_failure(initialization.failure.as_ref(), vm),
         _ => None,
     }
@@ -77,7 +84,7 @@ fn raised_class(error: &PhError, vm: &VM) -> Option<telos_core::heap::ClassId> {
 
 fn raised_class_from_failure(failure: &ModuleFailure, vm: &VM) -> Option<telos_core::heap::ClassId> {
     match failure {
-        ModuleFailure::Initializer { cause } => raised_class(cause, vm),
+        ModuleFailure::Initializer { cause } => raised_class_from_guest(cause, vm),
         ModuleFailure::Dependency { cause, .. } => raised_class_from_failure(cause.as_ref(), vm),
     }
 }

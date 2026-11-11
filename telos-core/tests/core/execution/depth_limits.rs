@@ -6,12 +6,12 @@
 //! a stack overflow because there is no defined outcome to catch.
 
 use telos_core::compiler::lib::UnitKind;
-use telos_core::error::{PhError, RuntimeError};
+use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::value::Value;
 use telos_core::vm::{MAX_CALL_DEPTH, MAX_NATIVE_ACTIVATION_DEPTH, VM};
 
 /// Runs `source` as a module and returns the outcome.
-fn run(source: &str) -> Result<(), PhError> {
+fn run(source: &str) -> Result<(), VmDriveError> {
     let mut vm = VM::new();
     let module = vm.create_module("main", "<test>");
     let closure = vm.compile_closure_as(module, source, UnitKind::File)?;
@@ -19,12 +19,12 @@ fn run(source: &str) -> Result<(), PhError> {
 }
 
 /// Asserts the error is a `DepthExceeded` naming `what`, with the ceiling `limit`.
-fn assert_depth_exceeded(err: PhError, what: &str, limit: usize) {
+fn assert_depth_exceeded(err: VmDriveError, what: &str, limit: usize) {
     match err {
-        PhError::Runtime(RuntimeError::DepthExceeded {
+        VmDriveError::Guest(PhError::Runtime(RuntimeError::DepthExceeded {
             what: got_what,
             limit: got_limit,
-        }) => {
+        })) => {
             assert_eq!(got_what, what, "wrong counter tripped");
             assert_eq!(got_limit, limit, "message must name the actual ceiling");
         }

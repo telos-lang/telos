@@ -253,7 +253,7 @@ pub fn list_replace_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
 /// strings render inside a list via their debug form (i.e. `"foo"` inside
 /// `["foo"]` retains its visual identity).
 #[telos_native_macros::primitive(List, "toString")]
-pub fn list_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+pub fn list_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_list(vm, receiver)?;
     // Snapshot the elements to avoid holding a heap borrow across sends.
     let elements = vm.heap.list(id).elements().to_vec();

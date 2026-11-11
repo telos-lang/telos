@@ -66,7 +66,7 @@ pub fn array_raw_slice(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResul
 
 /// Signature: `Array::toString` — renders the array.
 #[telos_native_macros::primitive(Array, "toString")]
-pub fn array_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+pub fn array_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id: ObjRef = expect_array(vm, receiver)?;
     let elements = vm.heap.array(id).elements().to_vec();
     let mut parts: Vec<String> = Vec::with_capacity(elements.len());

@@ -154,6 +154,28 @@ pub fn callable_id_for_function(module: ModuleId, function: &FunctionDef) -> Opt
     Some(CallableId::new(module_behavior_declaration(module), selector, DispatchSide::Instance))
 }
 
+/// Source-callable identity of `function` among the module's statements.
+///
+/// Repeated module functions with one exact selector are typed route
+/// candidates of one module behavior entry: the first keeps the primary local
+/// id and later ones receive the next source ordinal (TD-MODULE-BODY). A
+/// detached copy of `function` (not an element of `statements`) gets the
+/// primary id.
+pub fn callable_id_for_function_in(module: ModuleId, statements: &[telos_ast::ast::Statement], function: &FunctionDef) -> Option<CallableId> {
+    let base = callable_id_for_function(module.clone(), function)?;
+    let mut ordinal = 0u32;
+    for statement in statements {
+        let telos_ast::ast::Statement::Function(candidate) = statement else { continue };
+        if std::ptr::eq(candidate, function) {
+            return Some(base.with_local(crate::identity::CallableLocalId(ordinal)));
+        }
+        if callable_id_for_function(module.clone(), candidate).is_some_and(|id| id == base) {
+            ordinal += 1;
+        }
+    }
+    Some(base)
+}
+
 fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehaviorCollection {
     let mut routes = BTreeMap::<Selector, ModuleBehaviorRoute>::new();
     let mut diagnostics = Vec::new();

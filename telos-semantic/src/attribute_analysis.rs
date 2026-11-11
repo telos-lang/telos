@@ -158,7 +158,7 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
                     None,
                 ),
                 ClassMember::Method(_) | ClassMember::Initializer(_) | ClassMember::Getter(_) | ClassMember::Setter(_) | ClassMember::Index(_) => {
-                    let Some(callable) = crate::checker::declaration_signature::callable_id_for_member(&declaration, member) else {
+                    let Some(callable) = crate::checker::declaration_signature::callable_id_for_member_in(&declaration, &class.members, member) else {
                         continue;
                     };
                     (AttributeOwnerId::Callable(callable.clone()), Some(callable))
@@ -187,13 +187,13 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
             for member in &class.members {
                 let callable = match member {
                     ClassMember::Method(method) if method.side == telos_ast::ast::MemberSideSyntax::Instance && method.body.is_executable() => {
-                        crate::checker::declaration_signature::callable_id_for_member(&declaration, member)
+                        crate::checker::declaration_signature::callable_id_for_member_in(&declaration, &class.members, member)
                     }
                     ClassMember::Getter(getter) if getter.side == telos_ast::ast::MemberSideSyntax::Instance && getter.body.is_executable() => {
-                        crate::checker::declaration_signature::callable_id_for_member(&declaration, member)
+                        crate::checker::declaration_signature::callable_id_for_member_in(&declaration, &class.members, member)
                     }
                     ClassMember::Setter(setter) if setter.side == telos_ast::ast::MemberSideSyntax::Instance && setter.body.is_executable() => {
-                        crate::checker::declaration_signature::callable_id_for_member(&declaration, member)
+                        crate::checker::declaration_signature::callable_id_for_member_in(&declaration, &class.members, member)
                     }
                     _ => None,
                 };

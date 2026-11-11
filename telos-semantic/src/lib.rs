@@ -64,6 +64,7 @@ pub mod prover;
 pub mod reflection;
 pub mod request;
 pub mod resolver;
+pub mod routes;
 pub mod scalar;
 pub mod scope;
 pub mod semantic_shard;

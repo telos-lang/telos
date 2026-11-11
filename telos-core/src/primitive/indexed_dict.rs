@@ -17,7 +17,7 @@ fn mutation_error(error: MapMutationError) -> RuntimeError {
     }
 }
 
-fn locate(vm: &mut VM, id: ObjRef, key: Value) -> PhResult<(i64, Option<usize>)> {
+fn locate(vm: &mut VM, id: ObjRef, key: Value) -> crate::error::VmDriveResult<(i64, Option<usize>)> {
     ordered_hash::locate_key(vm, id, key, KeyedCollectionKind::IndexedDict)
 }
 
@@ -38,7 +38,7 @@ pub fn indexed_dict_raw_size(vm: &mut VM, receiver: &Value, _args: &[Value]) -> 
 }
 
 #[telos_native_macros::primitive(IndexedDict, "rawPut(_,_)" , visibility = internal)]
-pub fn indexed_dict_raw_put(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn indexed_dict_raw_put(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_indexed_dict(vm, receiver)?;
     let key = args[0];
     let value = args[1];
@@ -80,7 +80,7 @@ pub fn indexed_dict_raw_value_at(vm: &mut VM, receiver: &Value, args: &[Value]) 
 }
 
 #[telos_native_macros::primitive(IndexedDict, "rawInsertAt(_,_,_)" , visibility = internal)]
-pub fn indexed_dict_raw_insert_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn indexed_dict_raw_insert_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_indexed_dict(vm, receiver)?;
     let key = args[0];
     let value = args[1];
@@ -131,7 +131,7 @@ pub fn indexed_dict_raw_remove_at(vm: &mut VM, receiver: &Value, args: &[Value])
 }
 
 #[telos_native_macros::primitive(IndexedDict, "rawIndexOfKey(_)" , visibility = internal)]
-pub fn indexed_dict_raw_index_of_key(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn indexed_dict_raw_index_of_key(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let id = expect_indexed_dict(vm, receiver)?;
     let (_, slot) = locate(vm, id, args[0])?;
     match slot {

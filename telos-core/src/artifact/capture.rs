@@ -370,7 +370,7 @@ impl ExecutableImageCapture {
             let closure = match vm.heap.get(method) {
                 Object::Method(method) => match method.kind {
                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) => None,
+                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) | crate::method::MethodKind::RouteHead => None,
                 },
                 _ => None,
             };
@@ -990,6 +990,9 @@ impl ExecutableImageCapture {
             MethodKind::ModuleProjection(_) => {
                 return Err(self.unsupported(module, owner, index, "module projection method"));
             }
+            MethodKind::RouteHead => {
+                return Err(self.unsupported(module, owner, index, "runtime typed route head"));
+            }
         };
         let holder = method
             .holder
@@ -1459,12 +1462,8 @@ fn object_kind(object: &Object) -> &'static str {
         Object::Project(_) => "project",
         Object::ProjectManifest(_) => "project manifest",
         Object::PackageInfo(_) => "package info",
-        Object::PackageAuthor(_) => "package author",
-        Object::PackageRequirement(_) => "package requirement",
         Object::ResolvedProjectDependency(_) => "resolved project dependency",
-        Object::ModuleDependency(_) => "module dependency",
         Object::ExportTable(_) => "export table",
-        Object::Export(_) => "export",
         Object::ChildModuleTable(_) => "child module table",
         Object::ModuleIdentity(_) => "module identity",
         Object::PackageIdentity(_) => "package identity",

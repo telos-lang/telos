@@ -137,10 +137,15 @@ impl<'vm> Compiler<'vm> {
                     };
                     (member, super::state::ActivationReceiverMode::MethodSelf, false)
                 }
-                crate::modules::semantic_lowering::DetachedMethodSource::ModuleFunction { module: _, selector } => {
+                crate::modules::semantic_lowering::DetachedMethodSource::ModuleFunction { module, selector } => {
+                    // Typed route arms share one selector; the source-ordinal
+                    // callable identity picks the arm's own body.
                     let Some((member, is_exported)) = program.statements.iter().find_map(|statement| match statement {
                         telos_ast::ast::Statement::Function(function)
-                            if function.selector().as_ref() == Some(selector) =>
+                            if function.selector().as_ref() == Some(selector)
+                                && telos_semantic::module_functions::callable_id_for_function_in(module.clone(), &program.statements, function)
+                                    .as_ref()
+                                    == Some(&spec.callable) =>
                         {
                             Some((function.behavior.clone(), function.export_range.is_some()))
                         }
@@ -189,6 +194,26 @@ impl<'vm> Compiler<'vm> {
                 };
             } else if force_public {
                 self.vm.heap.method_mut(compiled.method_obj).visibility = crate::method::MemberVisibility::Public;
+            }
+            if let Some(route) = self.lowering().and_then(|lowering| lowering.route_arms.get(&spec.callable).cloned()) {
+                // Module-function arms are installed at compile time, so the
+                // arm state is set here; predicates attach at runtime once
+                // their classes exist.
+                let expected_slots =
+                    u16::try_from(route.slots.len()).map_err(|_| CompilerError::Message("typed route arm has too many discriminating slots".into()))?;
+                self.vm.heap.method_mut(compiled.method_obj).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+                    rank: route.rank,
+                    arm_count: route.arm_count,
+                    expected_slots,
+                    slots: Vec::new(),
+                })));
+                let range = SourceRange::new(0, 0);
+                let method_constant = self.add_constant(crate::value::Value::obj(compiled.method_obj), range)?;
+                self.pending_route_predicates.push(super::PendingRoutePredicates {
+                    method_constant,
+                    slots: route.slots.clone(),
+                    range,
+                });
             }
             self.register_detached_method_metadata(&spec.callable, compiled.method_obj)?;
         }

@@ -367,7 +367,7 @@ fn callable_source_has_computed_record_key(
     if let Some(declaration_owner) = callable.try_declaration_owner()
         && let Some(class_def) = class_definition_for(unit, declaration_owner)
         && class_def.members.iter().any(|member| {
-            crate::checker::declaration_signature::callable_id_for_member(declaration_owner, member).as_ref() == Some(callable)
+            crate::checker::declaration_signature::callable_id_for_member_in(declaration_owner, &class_def.members, member).as_ref() == Some(callable)
                 && crate::checker::declaration_signature::callable_type_annotations(member)
                     .into_iter()
                     .any(crate::checker::declaration_signature::annotation_has_computed_record_key)
@@ -927,7 +927,7 @@ pub fn query_hierarchy_edge(
     // ARTF003 S6: reuse is decided from syntax-derived direct input before
     // superclass resolution runs; prior resolution edges are made current
     // first so validation can compare them.
-    match ensure_cached_semantic_dependencies_current(db, &key, Some(linked), declarations, None, Some(import_products), store) {
+    match ensure_cached_semantic_dependencies_current(db, &key, Some(linked), declarations, None, Some(import_products), store, resolver) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -998,7 +998,7 @@ pub fn query_hierarchy_edge(
 
     let mut recorder = crate::db::DependencyRecorder::new(key.clone());
     for dependency in captured_dependencies {
-        match ensure_semantic_dependency_current(db, &dependency, Some(linked), declarations, None, Some(import_products), store) {
+        match ensure_semantic_dependency_current(db, &dependency, Some(linked), declarations, None, Some(import_products), store, resolver) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2012,12 +2012,12 @@ fn unavailable_computed_signature_owner(
                 let published = field_signatures.and_then(|signatures| signatures.get(&field)).is_some();
                 Some((published, key))
             }
-            _ if crate::checker::declaration_signature::callable_id_for_member(declaration, member).is_some()
+            _ if crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member).is_some()
                 && crate::checker::declaration_signature::callable_type_annotations(member)
                     .into_iter()
                     .any(crate::checker::declaration_signature::annotation_has_computed_record_key) =>
             {
-                let callable = crate::checker::declaration_signature::callable_id_for_member(declaration, member)?;
+                let callable = crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member)?;
                 let published = callable_signatures.and_then(|signatures| signatures.get(&callable)).is_some();
                 Some((published, QueryKey::CallableSignature(callable)))
             }
@@ -2050,7 +2050,7 @@ fn declaration_signature_owner_diagnostics(
                     .map(|field| QueryKey::FieldSignature(field.clone()))
             }),
             _ => callable_signatures.and_then(|signatures| {
-                crate::checker::declaration_signature::callable_id_for_member(declaration, member)
+                crate::checker::declaration_signature::callable_id_for_member_in(declaration, &class_def.members, member)
                     .filter(|callable| signatures.get(callable).is_some())
                     .map(QueryKey::CallableSignature)
             }),
@@ -2086,6 +2086,7 @@ fn ensure_semantic_dependency_current(
     type_aliases: Option<&crate::type_alias::TypeAliasTable>,
     import_products: Option<&BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>>,
     store: Option<&TypeStore>,
+    resolver: &dyn TypeResolver,
 ) -> QueryOutcome<()> {
     match dependency {
         crate::checker::analysis::SemanticDependency::DeclarationShell(declaration) => {
@@ -2158,10 +2159,7 @@ fn ensure_semantic_dependency_current(
             if db.is_dependency_current(&key) {
                 return QueryOutcome::Ready(());
             }
-            let Some(linked) = linked else {
-                return QueryOutcome::Blocked(BlockReason::SuppressedDependency);
-            };
-            match query_public_export(db, mod_id.clone(), selector.clone(), linked) {
+            match query_public_export(db, mod_id.clone(), selector.clone(), resolver) {
                 QueryOutcome::Ready(_) => QueryOutcome::Ready(()),
                 QueryOutcome::Cancelled => QueryOutcome::Cancelled,
                 QueryOutcome::BudgetExceeded(report) => QueryOutcome::BudgetExceeded(report),
@@ -2246,6 +2244,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             Some(inputs.type_aliases),
             Some(inputs.import_products),
             Some(store),
+            inputs.base_resolver,
         )),
         crate::checker::analysis::SemanticDependency::CallableSignature(callable) => {
             if !inputs.sources.contains_key(callable.module()) && callable.module().project == telos_modules::ProjectIdentity::Universe {
@@ -2421,6 +2420,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
             Some(inputs.type_aliases),
             Some(inputs.import_products),
             Some(store),
+            inputs.base_resolver,
         )),
         crate::checker::analysis::SemanticDependency::DataDeclaration(declaration) => {
             let Some(table) = inputs.data_semantics else {
@@ -2806,13 +2806,14 @@ fn ensure_cached_semantic_dependencies_current(
     type_aliases: Option<&crate::type_alias::TypeAliasTable>,
     import_products: Option<&BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>>,
     store: Option<&TypeStore>,
+    resolver: &dyn TypeResolver,
 ) -> QueryOutcome<()> {
     let dependencies = db.index().dependencies_of(key).map(|edges| edges.to_vec()).unwrap_or_default();
     for edge in dependencies {
         let Some(dependency) = semantic_dependency_from_query_key(&edge.dependency) else {
             continue;
         };
-        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products, store) {
+        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products, store, resolver) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2895,7 +2896,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
         QueryOutcome::Failed(failure) => return QueryOutcome::Failed(failure),
     }
 
-    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store)) {
+    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store), resolver) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -2934,7 +2935,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
             // published through this product.
             generated_signatures.extend(signatures.into_values().filter(|signature| {
                 !class_def.members.iter().any(|member| {
-                    crate::checker::declaration_signature::callable_id_for_member(&decl_id, member).is_some_and(|callable| callable == signature.callable)
+                    crate::checker::declaration_signature::callable_id_for_member_in(&decl_id, &class_def.members, member).is_some_and(|callable| callable == signature.callable)
                 })
             }));
         } else {
@@ -2967,7 +2968,7 @@ pub fn query_declaration_surface(db: &mut SemanticDb, query: DeclarationSurfaceQ
     semantic_dependencies.insert(crate::checker::analysis::SemanticDependency::DeclarationShell(decl_id.clone()));
     semantic_dependencies.extend(captured_dependencies);
     for dependency in semantic_dependencies {
-        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products, Some(store)) {
+        match ensure_semantic_dependency_current(db, &dependency, linked, declarations, type_aliases, import_products, Some(store), resolver) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3230,7 +3231,7 @@ pub fn query_callable_signature_with_inputs(
         return query_failure(db, key, format!("CallableSignature prerequisite {linked_key:?} is not current"));
     }
 
-    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store)) {
+    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store), resolver) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3245,7 +3246,7 @@ pub fn query_callable_signature_with_inputs(
         let source_function = if callable.is_module_function() {
             unit.program.statements.iter().find_map(|stmt| {
                 if let telos_ast::ast::Statement::Function(f) = stmt {
-                    if crate::module_functions::callable_id_for_function(unit.id.clone(), f).as_ref() == Some(&callable) {
+                    if crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, f).as_ref() == Some(&callable) {
                         return Some(f);
                     }
                 }
@@ -3265,7 +3266,7 @@ pub fn query_callable_signature_with_inputs(
         } else {
             let source_member = class_definition_for(&unit, callable.declaration_owner()).and_then(|class_def| {
                 class_def.members.iter().find(|member| {
-                    crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member)
+                    crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member)
                         .is_some_and(|candidate| candidate == callable)
                 })
             });
@@ -3298,7 +3299,7 @@ pub fn query_callable_signature_with_inputs(
     } else if callable.is_module_function() {
         let function = unit.program.statements.iter().find_map(|stmt| {
             if let telos_ast::ast::Statement::Function(f) = stmt {
-                if crate::module_functions::callable_id_for_function(unit.id.clone(), f).as_ref() == Some(&callable) {
+                if crate::module_functions::callable_id_for_function_in(unit.id.clone(), &unit.program.statements, f).as_ref() == Some(&callable) {
                     return Some(f);
                 }
             }
@@ -3312,7 +3313,7 @@ pub fn query_callable_signature_with_inputs(
         if let Some(table) = trait_surfaces {
             context.attach_trait_surface_table(table);
         }
-        let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_module_function(&mut context, function) else {
+        let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_module_function_as(&mut context, function, callable.clone()) else {
             return query_failure(db, key, format!("source function cannot publish callable signature {callable:?}"));
         };
         let dependencies = context.semantic_dependencies_snapshot();
@@ -3320,14 +3321,14 @@ pub fn query_callable_signature_with_inputs(
         (Arc::new(signature), dependencies, diagnostics)
     } else if let Some(class_def) = class_definition_for(&unit, callable.declaration_owner()) {
         if let Some(member) = class_def.members.iter().find(|member| {
-            crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).is_some_and(|candidate| candidate == callable)
+            crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).is_some_and(|candidate| candidate == callable)
         }) {
             db.metrics().record_provider_execution(crate::db::QueryKind::CallableSignature);
             let mut context = crate::checker::CheckingContext::new(store, hierarchy, resolver, declarations, callable.module().clone());
             if let Some(table) = trait_surfaces {
                 context.attach_trait_surface_table(table);
             }
-            let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_member(&mut context, callable.declaration_owner(), member)
+            let Some(signature) = crate::checker::declaration_signature::semantic_signature_for_member_in(&mut context, callable.declaration_owner(), &class_def.members, member)
             else {
                 return query_failure(db, key, format!("source member cannot publish callable signature {callable:?}"));
             };
@@ -3348,7 +3349,7 @@ pub fn query_callable_signature_with_inputs(
     }
 
     for dependency in &captured_dependencies {
-        match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store)) {
+        match ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store), resolver) {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
             QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3537,7 +3538,7 @@ pub fn query_field_signature_with_inputs<'a>(
         return query_failure(db, key, format!("FieldSignature prerequisite {linked_key:?} is not current"));
     }
 
-    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store)) {
+    match ensure_cached_semantic_dependencies_current(db, &key, linked, declarations, type_aliases, import_products, Some(store), resolver) {
         QueryOutcome::Ready(()) => {}
         QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
         QueryOutcome::BudgetExceeded(report) => return QueryOutcome::BudgetExceeded(report),
@@ -3702,7 +3703,7 @@ pub fn query_field_signature_with_inputs<'a>(
         let outcome = initializer_inference
             .as_ref()
             .and_then(|inference| ensure_field_initializer_dependency_current(db, dependency, inference))
-            .unwrap_or_else(|| ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store)));
+            .unwrap_or_else(|| ensure_semantic_dependency_current(db, dependency, linked, declarations, type_aliases, import_products, Some(store), resolver));
         match outcome {
             QueryOutcome::Ready(()) => {}
             QueryOutcome::Cancelled => return QueryOutcome::Cancelled,
@@ -3955,7 +3956,7 @@ pub(crate) fn declaration_signature_id_for_body(
         if class_def
             .members
             .iter()
-            .any(|member| crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).as_ref() == Some(callable))
+            .any(|member| crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).as_ref() == Some(callable))
         {
             return Some(callable.clone());
         }
@@ -3965,7 +3966,7 @@ pub(crate) fn declaration_signature_id_for_body(
             if class_def
                 .members
                 .iter()
-                .any(|member| crate::checker::declaration_signature::callable_id_for_member(callable.declaration_owner(), member).as_ref() == Some(&class_side))
+                .any(|member| crate::checker::declaration_signature::callable_id_for_member_in(callable.declaration_owner(), &class_def.members, member).as_ref() == Some(&class_side))
             {
                 return Some(class_side);
             }
@@ -4156,13 +4157,22 @@ pub fn compute_linked_name_fact(
 }
 
 /// Computes the fact for one exact public route.
-pub fn compute_public_export_fact(module: &ModuleId, selector: &telos_common::selector::Selector, linked: &LinkedProgram) -> crate::db::product::PublicExportFact {
-    if let Some(linked_mod) = linked.modules.get(module) {
-        if let Some(route) = linked_mod.interface.route(selector) {
-            return crate::db::product::PublicExportFact::Present(route.target.clone());
+pub fn compute_public_export_fact(
+    module: &ModuleId,
+    selector: &telos_common::selector::Selector,
+    resolver: &dyn TypeResolver,
+) -> crate::types::annotation::ModuleRouteResolution<crate::db::product::PublicExportFact> {
+    match resolver.resolve_module_route(module, selector) {
+        crate::types::annotation::ModuleRouteResolution::Unavailable => crate::types::annotation::ModuleRouteResolution::Unavailable,
+        crate::types::annotation::ModuleRouteResolution::AvailableAbsent => {
+            crate::types::annotation::ModuleRouteResolution::AvailableAbsent
+        }
+        crate::types::annotation::ModuleRouteResolution::AvailablePresent(route) => {
+            crate::types::annotation::ModuleRouteResolution::AvailablePresent(crate::db::product::PublicExportFact::Present(
+                route.target,
+            ))
         }
     }
-    crate::db::product::PublicExportFact::Absent
 }
 
 /// Evaluates or retrieves the cached `LinkedNameProduct` for a module name.
@@ -4290,13 +4300,13 @@ pub fn query_public_export(
     db: &mut SemanticDb,
     module: ModuleId,
     selector: String,
-    linked: &LinkedProgram,
+    resolver: &dyn TypeResolver,
 ) -> QueryOutcome<Arc<crate::db::product::PublicExportProduct>> {
     let selector = match telos_common::selector::Selector::try_decode_exact(&selector) {
         Ok(selector) => selector,
         Err(error) => return query_failure(db, QueryKey::PublicExport(module, selector), error.to_string()),
     };
-    query_public_module_route(db, module, selector, linked)
+    query_public_module_route(db, module, selector, resolver)
 }
 
 /// Evaluates or retrieves the cached product for an exact public module route.
@@ -4304,7 +4314,7 @@ pub fn query_public_module_route(
     db: &mut SemanticDb,
     module: ModuleId,
     selector: telos_common::selector::Selector,
-    linked: &LinkedProgram,
+    resolver: &dyn TypeResolver,
 ) -> QueryOutcome<Arc<crate::db::product::PublicExportProduct>> {
     let query_start = Instant::now();
     let encoded_selector = selector.encode();
@@ -4312,7 +4322,13 @@ pub fn query_public_module_route(
 
     // The session seeds this exact projection from linked-route deltas. It
     // does not depend on unrelated entries in the aggregate interface.
-    let fact = compute_public_export_fact(&module, &selector, linked);
+    let fact = match compute_public_export_fact(&module, &selector, resolver) {
+        crate::types::annotation::ModuleRouteResolution::Unavailable => {
+            return query_blocked(db, key, BlockReason::SuppressedDependency);
+        }
+        crate::types::annotation::ModuleRouteResolution::AvailableAbsent => crate::db::product::PublicExportFact::Absent,
+        crate::types::annotation::ModuleRouteResolution::AvailablePresent(fact) => fact,
+    };
     let product = Arc::new(crate::db::product::PublicExportProduct {
         module: module.clone(),
         selector,
@@ -4894,7 +4910,7 @@ fn query_callable_body_with_requirement(
                 let outcome = if let Some(inputs) = formal_inputs {
                     ensure_formal_semantic_dependency_current(db, sem_dep, inputs, store)
                 } else {
-                    ensure_semantic_dependency_current(db, sem_dep, None, declarations, None, None, Some(store))
+                    ensure_semantic_dependency_current(db, sem_dep, None, declarations, None, None, Some(store), resolver)
                 };
                 match &outcome {
                     QueryOutcome::Ready(()) => {}
@@ -4953,7 +4969,7 @@ mod exact_module_fact_tests {
     use telos_modules::interface::{
         InterfaceBuilder, LinkedModuleInterface, LinkedModuleRoute, LinkedModuleRouteTarget, UnlinkedModuleRouteTarget,
     };
-    use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout, SymbolId};
+    use telos_modules::linker::{LinkedModule, LinkedProgram, ModuleBindingLayout, ModuleLinker, SymbolId};
     use telos_modules::metadata::ModuleMetadata;
     use telos_modules::project::ProjectUniverse;
     use telos_modules::resolver::{ImportPathIdentity, ImportResolutionProduct, ResolutionTopologyDependencies};
@@ -5074,6 +5090,11 @@ mod exact_module_fact_tests {
         linked_program(module, routes)
     }
 
+    /// Wraps a linked test program in the resolver the route queries consume.
+    fn route_resolver(linked: &LinkedProgram) -> crate::resolver::LinkedTypeResolver {
+        crate::resolver::LinkedTypeResolver::new(Arc::new(linked.clone()), std::collections::HashSet::new(), module("provider"))
+    }
+
     fn resolved_import(site: telos_modules::identity::ImportSiteId, target: ModuleId) -> Arc<telos_modules::resolver::ImportResolutionProduct> {
         Arc::new(ImportResolutionProduct::new(
             site,
@@ -5094,7 +5115,7 @@ mod exact_module_fact_tests {
         let second = linked_program(provider.clone(), [binding_export("Foo", module("a2"), "Foo")]);
         let mut db = SemanticDb::new();
 
-        let first_product = match query_public_export(&mut db, provider.clone(), "Foo".into(), &first) {
+        let first_product = match query_public_export(&mut db, provider.clone(), "Foo".into(), &route_resolver(&first)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("first export query was not ready: {outcome:?}"),
         };
@@ -5104,7 +5125,7 @@ mod exact_module_fact_tests {
         assert!(db.index().dependencies_of(&key).is_none_or(|edges| edges.is_empty()));
 
         db.begin_revision();
-        let second_product = match query_public_export(&mut db, provider, "Foo".into(), &second) {
+        let second_product = match query_public_export(&mut db, provider, "Foo".into(), &route_resolver(&second)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("second export query was not ready: {outcome:?}"),
         };
@@ -5128,13 +5149,13 @@ mod exact_module_fact_tests {
         let mut db = SemanticDb::new();
 
         assert!(matches!(
-            query_public_export(&mut db, provider.clone(), "Foo".into(), &first),
+            query_public_export(&mut db, provider.clone(), "Foo".into(), &route_resolver(&first)),
             QueryOutcome::Ready(_)
         ));
         let key = QueryKey::PublicExport(provider.clone(), "Foo".into());
         let first_fingerprint = db.ready_product_fingerprint(&key).expect("first fingerprint");
         db.begin_revision();
-        assert!(matches!(query_public_export(&mut db, provider, "Foo".into(), &second), QueryOutcome::Ready(_)));
+        assert!(matches!(query_public_export(&mut db, provider, "Foo".into(), &route_resolver(&second)), QueryOutcome::Ready(_)));
         let second_fingerprint = db.ready_product_fingerprint(&key).expect("second fingerprint");
 
         assert_eq!(first_fingerprint, second_fingerprint);
@@ -5147,11 +5168,11 @@ mod exact_module_fact_tests {
         let linked = linked_program(provider.clone(), [function_route(&provider, method.clone())]);
         let mut db = SemanticDb::new();
 
-        let method_product = match query_public_module_route(&mut db, provider.clone(), method.clone(), &linked) {
+        let method_product = match query_public_module_route(&mut db, provider.clone(), method.clone(), &route_resolver(&linked)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("method route query was not ready: {outcome:?}"),
         };
-        let getter_product = match query_public_export(&mut db, provider, "sqrt".into(), &linked) {
+        let getter_product = match query_public_export(&mut db, provider, "sqrt".into(), &route_resolver(&linked)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("getter route query was not ready: {outcome:?}"),
         };
@@ -5159,6 +5180,69 @@ mod exact_module_fact_tests {
         assert!(matches!(method_product.fact, PublicExportFact::Present(_)));
         assert_eq!(method_product.selector, method);
         assert!(matches!(getter_product.fact, PublicExportFact::Absent));
+    }
+
+    #[test]
+    fn public_route_query_blocks_when_interface_authority_is_unavailable() {
+        let local = module("local");
+        let unavailable = module("unavailable");
+        let selector = telos_common::selector::Selector::method("run", []).unwrap();
+        let linked = Arc::new(linked_program(local.clone(), []));
+        let resolver = crate::resolver::LinkedTypeResolver::new(linked, std::collections::HashSet::new(), local);
+        let mut db = SemanticDb::new();
+
+        let result = query_public_module_route(&mut db, unavailable.clone(), selector.clone(), &resolver);
+        assert!(matches!(result, QueryOutcome::Blocked(_)));
+        assert!(db.product(&QueryKey::PublicExport(unavailable, selector.encode())).is_none());
+    }
+
+    #[test]
+    fn public_route_query_reads_exact_routes_from_external_authority() {
+        let provider = module("external_provider");
+        let client = module("local_client");
+        let selector = telos_common::selector::Selector::method("external", []).unwrap();
+        let parsed = telos_ast::parse("export fn external() -> Int { 1 }\n", 0);
+        assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+        let interface = InterfaceBuilder::build(provider.clone(), ModuleKind::Module, &parsed.program).expect("provider interface");
+        let interfaces = BTreeMap::from([(provider.clone(), interface.clone())]);
+        let projects = Arc::new(ProjectUniverse::new());
+        let topology = Arc::new(telos_modules::ModuleTopology::from_parts(
+            telos_modules::ResolverGeneration(0),
+            &projects,
+            &interfaces,
+            &BTreeMap::new(),
+        ));
+        let external_linked = Arc::new(
+            ModuleLinker::new(projects, interfaces.clone())
+                .link(provider.clone(), &BTreeMap::new())
+                .expect("external module links"),
+        );
+        let external_interfaces = interfaces
+            .into_iter()
+            .map(|(module, interface)| (module, Arc::new(interface)))
+            .collect::<BTreeMap<_, _>>();
+        let external_world = Arc::new(
+            telos_modules::CanonicalExternalModuleWorld::from_parts(external_linked, external_interfaces, topology)
+                .expect("external module authority"),
+        );
+        let resolver = crate::resolver::LinkedTypeResolver::new(
+            Arc::new(linked_program(client.clone(), [])),
+            std::collections::HashSet::new(),
+            client,
+        )
+        .with_external_modules(external_world);
+        let mut db = SemanticDb::new();
+
+        let product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &resolver) {
+            QueryOutcome::Ready(product) => product,
+            outcome => panic!("external route query was not ready: {outcome:?}"),
+        };
+
+        assert!(matches!(
+            &product.fact,
+            PublicExportFact::Present(LinkedModuleRouteTarget::Function { module, selector: target_selector })
+                if *module == provider && *target_selector == selector
+        ));
     }
 
     #[test]
@@ -5172,7 +5256,7 @@ mod exact_module_fact_tests {
         let export_edit = linked_function_program(provider.clone(), "fn f() -> Int { 2 }\n");
         let mut db = SemanticDb::new();
 
-        let first_product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &first) {
+        let first_product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &route_resolver(&first)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("first route query was not ready: {outcome:?}"),
         };
@@ -5193,7 +5277,7 @@ mod exact_module_fact_tests {
         let first_fingerprint = db.ready_product_fingerprint(&key).expect("first route fingerprint");
 
         db.begin_revision();
-        let body_product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &body_edit) {
+        let body_product = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &route_resolver(&body_edit)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("body-edit route query was not ready: {outcome:?}"),
         };
@@ -5205,11 +5289,11 @@ mod exact_module_fact_tests {
         );
 
         db.begin_revision();
-        let removed_by_selector = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &selector_edit) {
+        let removed_by_selector = match query_public_module_route(&mut db, provider.clone(), selector.clone(), &route_resolver(&selector_edit)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("selector-edit old route query was not ready: {outcome:?}"),
         };
-        let renamed = match query_public_module_route(&mut db, provider.clone(), renamed_selector, &selector_edit) {
+        let renamed = match query_public_module_route(&mut db, provider.clone(), renamed_selector, &route_resolver(&selector_edit)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("selector-edit new route query was not ready: {outcome:?}"),
         };
@@ -5221,7 +5305,7 @@ mod exact_module_fact_tests {
         );
 
         db.begin_revision();
-        let removed_by_export = match query_public_module_route(&mut db, provider, selector, &export_edit) {
+        let removed_by_export = match query_public_module_route(&mut db, provider, selector, &route_resolver(&export_edit)) {
             QueryOutcome::Ready(product) => product,
             outcome => panic!("export-edit route query was not ready: {outcome:?}"),
         };

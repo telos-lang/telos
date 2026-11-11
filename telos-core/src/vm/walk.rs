@@ -327,18 +327,15 @@ mod tests {
     /// version, and exactly the ordering bug (defect a4) IS §2.1 calls out.
     #[test]
     fn walk_orders_oldest_first_with_selector_shaped_names() {
-        let mut vm = VM::new();
-        let module = vm.create_module("main", "walk_orders_oldest_first_with_selector_shaped_names");
         let source = "\
 class Cart {
-  total(_ item) { self.callCallback(|it| { it.missingSelector }, item) }
-  callCallback(_ callback, _ item) { callback.call(item) }
+  total(_ item: Dynamic) -> Dynamic { self.callCallback(|it| { it.missingSelector }, item) }
+  callCallback(_ callback: Dynamic, _ item: Dynamic) -> Dynamic { callback.call(item) }
 }
 let cart = Cart()
 let result = cart.total(1)
 ";
-        let closure = vm.compile_closure(module, source).expect("compiles");
-        let result = vm.run_in_module(module, closure);
+        let (mut vm, result) = VM::run_inline_for_test(source);
         assert!(result.is_err(), "the block's `it.missingSelector` send must raise");
 
         let views: Vec<FrameView> = vm.walk().collect();

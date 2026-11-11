@@ -337,11 +337,11 @@ mod tests {
         }
     }
 
-    fn value_primitive(_: &mut VM, _: &Value, _: &[Value]) -> PhResult<Value> {
+    fn value_primitive(_: &mut VM, _: &Value, _: &[Value]) -> crate::error::VmDriveResult<Value> {
         Ok(Value::nil())
     }
 
-    fn shape_primitive(_: &mut VM, _: Value, _: crate::method::ArgumentView) -> PhResult<CallOutcome> {
+    fn shape_primitive(_: &mut VM, _: Value, _: crate::method::ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
         Ok(CallOutcome::Returned(Value::nil()))
     }
 

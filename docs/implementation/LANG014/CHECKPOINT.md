@@ -24,8 +24,8 @@ public route authority; the compiler and VM consume those published products.
 | Plan | Scope | Status | Completion | Verification | Outcome |
 |---|---|---|---|---|---|
 | [Module functions implementation plan v3](module-functions-implementation-plan-v3-patch-grade.md) (`LANG014.C1.P1`) | End-to-end module function closure | SUPERSEDED | PARTIAL | UNVERIFIED | Superseded as the active execution plan by P2 after route-aware interfaces landed and the implementation boundary moved downstream. |
-| [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | UNVERIFIED | P0-P10 remain historically established. P11 now has V8 linked-target and selector-syntax projections with focused codec and source-denied projection passes; production package-chain materialization remains open. P13 exact products and workspace tests are partial and unverified. |
-| [Bottom intrinsics implementation plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) (`LANG014.C1.P3`) | Reserved bottom calls, structured errors, private decline, fatal fault, and portable execution | IN_PROGRESS | PARTIAL | UNVERIFIED | Semantic recognition/reservation, static-evaluation termination, the structured `Unimplemented` source form, and semantic bilateral planning/projection are implemented in part. Bootstrap fixes include closed pack-kind recognition; generic `Message<A,R>` remains the ratified typed-send data, while the runtime miss object is `RuntimeMessage`. A prior gate passed G1 plus the then-current bilateral tests (17 total) and `cargo check -j 2 --workspace --tests` with warnings. Five newer bilateral cases, the lowering projection, and the WP8 selector migration are unverified. P3 remains partial: compiler/runtime/artifact closure is not established, and Universe artifact refresh is blocked by the unresolved `exponentialDelay` reference documented below. |
+| [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | UNVERIFIED | P0-P10 remain historically established. P11 has V8 linked-target and selector-syntax projections with focused codec and source-denied projection passes; production package-chain materialization remains open. The f1-f8 P13 matrix selected 8; f8 passed, while f1-f7 exposed missing-route diagnostics and assertions that use the body-only `recomputed` list for other product kinds. Route diagnostics and invalidation proofs remain in progress. |
+| [Bottom intrinsics implementation plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) (`LANG014.C1.P3`) | Reserved bottom calls, structured errors, private decline, fatal fault, and portable execution | IN_PROGRESS | PARTIAL | UNVERIFIED | Semantic recognition, static-evaluation termination, structured errors, bilateral planning, V4 execution, and fatal terminalization are implemented in part. WP10 A-H (12 tests) and J (1 test) passed before the ABI migration; I remains unverified. The post-migration core library check passes. Before a first test-adapter pass, test compilation reported 24 lib-test and 69 integration-test errors; the first pass is uncompiled and its remainder was handed to a user-managed external agent. Runtime gates, plan-driven lowering, and G1-G6 remain open. |
 
 ## Established invariants
 
@@ -60,11 +60,13 @@ public route authority; the compiler and VM consume those published products.
 - `PublicExport` query keys contain canonical exact selector encodings. A
   body-only edit preserves the route product, while selector and export edits
   change it.
-- P13 now has exact internal route/catalog query products, an exact public
-  route product keyed by selector, and initial callable scheduling and
-  workspace-revision coverage. These are implementation slices, not an
-  established incremental contract: the workspace matrix has not been compiled
-  or run.
+- P13 now has exact internal route/catalog products, an exact public route
+  product keyed by selector, and f1-f8 workspace-revision tests. The matrix is
+  not yet an established incremental contract: f1-f7 still need owner fixes or
+  corrected product assertions.
+- `Unsupported` is Universe-owned data reachable through `universe.unsupported`;
+  WP10 catches it by its exact data type. This does not change the nominal
+  `Error` class membership rule.
 - Preserve unrelated worktree changes unless the user explicitly authorizes
   committing and pushing them; such edits should remain separate from the
   LANG014 implementation commit.
@@ -85,7 +87,7 @@ public route authority; the compiler and VM consume those published products.
 - Runtime holder and projections: `telos-core/src/heap/module.rs`,
   `telos-core/src/method/object.rs`, `telos-core/src/vm/api.rs`, and
   `telos-core/src/modules/materialize.rs`.
-- Package schema 7 writer and reader: `telos-core/src/modules/package_artifact.rs`,
+- Package schema 8 writer and reader: `telos-core/src/modules/package_artifact.rs`,
   `telos-core/src/modules/telosc_compiler_wire.rs`,
   `telos-core/src/modules/package_documentation.rs`, and
   `telos-modules/src/compiler_artifact.rs`.
@@ -403,23 +405,23 @@ lacks route authority required by the requested operation.
 
 ## Active plan and next action
 
-- Active: `LANG014.C1.P3` (executing on `next` from `1187cc442af727637f00dcf5dbb26f5f9ee129ec`); `LANG014.C1.P2` remains `IN_PROGRESS / PARTIAL / UNVERIFIED`.
-- The current partial snapshot is committed on `next` after
-  `59e9d73dd6631465531fa9ca4a634d60cf8ab345` (the separate collection-literal
-  documentation commit), which follows baseline
-  `63b3bb82ffece361e876fd95e715e17118ad0653`. Use the current branch `HEAD` as
-  the handoff revision. The associated handoff says what remains open.
-- Next, compile and run the f1-f6 P13 workspace matrix; resolve route-span-only
-  invalidation and prove safe, bounded retirement. Then establish artifact
-  dependency closure and cold/incremental equivalence.
-- Run the added production package-chain/source-denied integration tests after
-  the P13 work is stable. Classify the known canonical Universe blockers
-  without weakening assertions.
-- Continue P3 from its specification and plan in an isolated worktree. Its
-  prior semantic/compiler/VM-control scaffolding is unverified and may predate
-  the accepted contract. Do not claim P3, P2 final acceptance, or P14
-  certification until their named gates pass. Keep the canonical Universe wire
-  separate.
+- Active: `LANG014.C1.P2` and `LANG014.C1.P3` remain `IN_PROGRESS / PARTIAL /
+  UNVERIFIED` on `next`. The latest pushed checkpoint is `670be33f2`; several
+  implementation slices remain dirty in the shared worktree.
+- The user-managed external non-ChatGPT agent owns the complex P3/WP10
+  implementation. Internal Luna lanes own the remaining `VmDriveError`
+  test-adapter migration, P13 route availability, and UNIV003 reflection
+  migration.
+- The latest serial `cargo check -j 2 -p telos-core --lib` compiled
+  `telos-semantic`, then stopped on expected missing `ExportObject`/`Object::Export`
+  references in the in-progress R5 data-value rewrite. The earlier 24/69 test
+  compiler counts predate the current adapter pass; no post-pass test compile
+  has run.
+- After R5 reaches a coherent boundary, rerun the core library check, then the
+  focused test compile, Universe bootstrap, P13 f1-f8 matrix, and WP10 case I.
+  Keep G1-G6 and P3 partial until the named gates and adversarial cases pass.
+- UNIV003 is a separate active migration. R2's core check, named-construction
+  tests, schema-drift test, and GC proof passed; R3-R5 remain in progress.
 
 ## Session note: Message key retirement and Universe build blockers
 
@@ -516,3 +518,23 @@ lacks route authority required by the requested operation.
 - Tests: `telos-compiler-artifact` `executable_image_codec_test` 18/18 (4 new: V4 round trip, V3/V2 reject new opcodes, V4 rejects `JumpIfUnsupported` and mismatched ABI, invalid intrinsic tag); core `artifact::validate` 2 new (probe shape; pre-V4 not executable); `modules_package_chain::bilateral_decline_and_reflected_orientation_survive_source_free_package_loading` passes (package built, source deleted, loaded and run in a fresh Universe VM: reflected orientation and source `unsupported()` decline).
 - Not done: source-free comparison of structured-error payloads and fatal behaviour; negative tests for invalid semantic-plan references (no plan pool exists); non-Universe-VM `unreachable()` equivalence.
 - Pre-existing, found: `System.print(_ value: Object)` rejects `Int`, `String` and `Dynamic` arguments (value types are not `Object`), so existing `package_chain` tests that print `Vector`/data fail to compile; the native contract pins `Object` (changing it needs the `#[primitive]` signature and surface regen). `Vector.toArray` still uses `[*self]`.
+
+## Session note: WP10 runtime outcomes and fatal callback contract
+
+- `language::native_decline` selected 12 tests and passed 12/12. The cases cover
+  native decline, helper isolation, nested and escaped closures, cross-fiber
+  execution, cleanup precedence, ordinary candidate errors, `unimplemented()`,
+  and fatal `unreachable()` terminalization. Case I has not passed its exact
+  semantic gate; J's source/V4 package equivalence passed 1/1.
+- `packages/universe/src/.telos` exposes the existing `Unsupported` data module
+  at `universe.unsupported`. Exact typed catches pass; nominal `Error` class
+  membership retains the existing kernel.
+- Module initialization preserves fatal authority and rejects further
+  initialization on a terminal VM.
+- The approved WP7 direction is one native callback ABI returning
+  `VmDriveError`. Reentrant paths propagate fatal outcomes; non-reentrant
+  guest-only implementations may map failures to `VmDriveError::Guest`. A first
+  test-adapter pass is present but has not been compiled; the 24 lib-test and
+  69 integration-test errors were collected before that pass. Internal Luna
+  work now owns the remaining adapter migration. Runtime behavior has not been
+  retested after the ABI sweep; WP7 and WP10 behavior gates remain open.

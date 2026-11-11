@@ -12,12 +12,12 @@ use num_traits::{Signed, ToPrimitive};
 #[telos_native_macros::primitive(
     System,
     "print(_)",
-    params = [Object],
+    params = [Any],
     returns = "()",
-    types = "(Object) -> ()",
+    types = "(Any) -> ()",
     side = class
 )]
-pub fn system_class_print(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn system_class_print(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     for arg in args {
         let text = arg.to_display_string(vm)?;
         vm.write_output(text.as_bytes())?;
@@ -67,7 +67,7 @@ pub fn system_schedule(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResu
 /// Internal implementation for `System.sleep(Duration)`. The Telos wrapper
 /// passes the signed nanosecond payload after validating the public type.
 #[telos_native_macros::primitive(System, "sleepRaw(_)", side = class, visibility = internal)]
-pub fn system_sleep(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn system_sleep(vm: &mut VM, _receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let nanos = expect_int_big(
         args.first().ok_or(RuntimeError::Type {
             expected: "Int",
@@ -96,7 +96,7 @@ pub fn system_sleep(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<
 /// Internal scheduler dequeue. The `Queued` reservation remains owned by the
 /// scheduler until the scheduler resume primitive consumes it.
 #[telos_native_macros::primitive(System, "nextScheduled", side = class, visibility = internal)]
-pub fn system_next_scheduled_internal(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+pub fn system_next_scheduled_internal(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     vm.drain_and_deliver_reactor_completions()?;
     if vm.ready_queue.is_empty() && vm.reactor.has_pending_progress() {
         vm.reactor_idle_wait()?;
@@ -238,7 +238,7 @@ pub fn system_raw_write(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhRes
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::PhError;
+    use crate::error::{PhError, VmDriveError};
     use crate::vm::{BufferedOutput, RuntimeOutput, VM};
     use std::io;
 
@@ -270,6 +270,6 @@ mod tests {
         let receiver = Value::obj(vm.universe.classes.system_class);
 
         let error = system_class_print(&mut vm, &receiver, &[Value::int(1)]).expect_err("output failure must be returned");
-        assert!(matches!(error, PhError::Io(_)));
+        assert!(matches!(error, VmDriveError::Guest(PhError::Io(_))));
     }
 }

@@ -1,3 +1,5 @@
+from universe.type.types import TestOf
+
 /// The top type and root class of the object model (B2-TOWER-01, B2-TYPE-01).
 native primitive class Any {
   /// Returns the class of this object.

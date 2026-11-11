@@ -1,4 +1,4 @@
-use telos_core::error::PhError;
+use telos_core::error::{PhError, VmDriveError};
 use telos_core::modules::compile::{EntrySelection, ProgramCompileError, ProgramCompiler};
 use telos_core::vm::{BufferedOutput, VM};
 use telos_semantic::DiagnosticCode;
@@ -109,7 +109,7 @@ fn test_sticky_failure_propagation() {
     let err = res.unwrap_err();
 
     match err {
-        PhError::ModuleInitialization(init_err) => {
+        VmDriveError::Guest(PhError::ModuleInitialization(init_err)) => {
             let rendered = format!("{init_err}");
             assert!(rendered.contains("ModuleInitializationError:"));
             assert!(rendered.contains("Caused by error in module"));
@@ -122,7 +122,7 @@ fn test_sticky_failure_propagation() {
     assert!(res2.is_err());
     let err2 = res2.unwrap_err();
     match err2 {
-        PhError::ModuleInitialization(init_err) => {
+        VmDriveError::Guest(PhError::ModuleInitialization(init_err)) => {
             let rendered = format!("{init_err}");
             assert!(rendered.contains("ModuleInitializationError:"));
             assert!(rendered.contains("Caused by error in module"));

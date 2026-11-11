@@ -1,4 +1,4 @@
-use crate::error::{PhResult, RuntimeError};
+use crate::error::{PhResult, RuntimeError, VmDriveError, VmDriveResult};
 use crate::heap::ClassObject;
 use crate::heap::ModuleObject;
 use crate::heap::{ClassId, ObjRef, Object};
@@ -98,6 +98,18 @@ impl VM {
         let holder = self.ensure_module_behavior_class(module_ref);
         self.heap.method_mut(method).set_holder(holder);
         let selector = self.heap.method(method).signature.selector;
+        let route_arm = match self.heap.method(method).route.as_deref() {
+            Some(crate::method::MethodRoute::Arm(arm)) => Some((usize::from(arm.rank), usize::from(arm.arm_count))),
+            _ => None,
+        };
+        if let Some((rank, arm_count)) = route_arm
+            && self.install_route_arm(holder, selector, method, rank, arm_count).is_ok()
+        {
+            // A typed route arm fills its rank in the selector's single head
+            // row instead of replacing the row.
+            self.finalize_class_base_names(holder);
+            return;
+        }
         if self.heap.method(method).signature.rest.is_some() {
             let selector_str = self.resolve_symbol(selector).to_owned();
             let (base_name, _, _) = decode_selector(&selector_str);
@@ -457,7 +469,7 @@ impl VM {
 
     /// Runs a compiled cell top-level closure within `module`, returning its value,
     /// and unwinding execution state at the cell boundary (U-REPL §D1, §D10).
-    pub fn run_cell(&mut self, module: ObjRef, closure: ObjRef) -> PhResult<Value> {
+    pub fn run_cell(&mut self, module: ObjRef, closure: ObjRef) -> VmDriveResult<Value> {
         let frame = self.new_call_frame(closure, crate::frame::CallContext::Module { module }, 0, 0, None);
         self.push_frame(frame)?;
 
@@ -469,7 +481,8 @@ impl VM {
         // adjusts the type.
         let res = match self.run() {
             Ok(value) => Ok(value),
-            Err(err) => self.runtime_error(err).map(|()| Value::nil()),
+            Err(VmDriveError::Guest(err)) => self.runtime_error(err).map(|()| Value::nil()).map_err(Into::into),
+            Err(fatal @ VmDriveError::Fatal(_)) => Err(fatal),
         };
 
         self.unwind_cell();

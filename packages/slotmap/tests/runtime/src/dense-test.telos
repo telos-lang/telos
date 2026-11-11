@@ -43,7 +43,7 @@ suite.case("basic") || {
 
   // clear must not resurrect old keys.
   let stale = cause
-  map.clear
+  map.clear()
   Test.expect(map.isEmpty, "dense clear empties the map")
   Test.expectEqual(map.get(stale), Option<String>::None)
 

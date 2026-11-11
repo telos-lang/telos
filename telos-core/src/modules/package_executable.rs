@@ -243,7 +243,7 @@ fn freeze_full_package(
         .collect::<BTreeSet<_>>();
     let (staged, admitted) = {
         let mut vm = universe.new_vm().map_err(TeloscArtifactError::VmBootstrap)?;
-        prefix.install_into(&mut vm).map_err(TeloscArtifactError::ProgramExecution)?;
+        prefix.install_into(&mut vm).map_err(TeloscArtifactError::DriveExecution)?;
         // Publishing scope: package-owned identities export as the exact
         // published package identity; upstream identities stay as published.
         let _identity = ArtifactIdentityScope::enter_with_aliases(
@@ -409,7 +409,7 @@ impl AdmittedPackageSet {
     }
 
     /// Installs and initializes every package in dependency order.
-    fn install_into(&self, vm: &mut VM) -> crate::error::PhResult<()> {
+    fn install_into(&self, vm: &mut VM) -> crate::error::VmDriveResult<()> {
         for package in &self.packages {
             install_package(&self.base, package, vm)?;
         }
@@ -653,7 +653,7 @@ fn admission_order(wires: &[StagedTeloscCompilerWire]) -> Result<Vec<usize>, Tel
 ///
 /// Package module objects are rebuilt from the loaded linked authority;
 /// initializers come only from the portable executable image.
-fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedPackage, vm: &mut VM) -> crate::error::PhResult<()> {
+fn install_package(base: &Arc<ComposedArtifactSemanticBase>, package: &AdmittedPackage, vm: &mut VM) -> crate::error::VmDriveResult<()> {
     let executable = package
         .executable
         .as_ref()
@@ -813,7 +813,7 @@ impl LoadedPackageArtifact {
     /// `vm` must come from [`LoadedUniverseArtifact::new_vm`]: Universe is
     /// already initialized, so every package initializes strictly after its
     /// dependencies.
-    pub fn install_into(&self, vm: &mut VM) -> crate::error::PhResult<()> {
+    pub fn install_into(&self, vm: &mut VM) -> crate::error::VmDriveResult<()> {
         self.set.install_into(vm)
     }
 

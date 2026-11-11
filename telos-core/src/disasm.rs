@@ -62,6 +62,7 @@ fn disassemble_chunk(vm: &mut VM, chunk: &Chunk, indent: usize, visited: &mut Ha
                         MethodKind::Closure(_) => format!("<method {}>", sel),
                         MethodKind::Primitive(_) => format!("<primitive {}>", sel),
                         MethodKind::ModuleProjection(_) => format!("<projection {}>", sel),
+                        MethodKind::RouteHead => format!("<route {}>", sel),
                     }
                 }
                 _ => format!("{:?}", constant),

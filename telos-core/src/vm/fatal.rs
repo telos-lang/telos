@@ -7,7 +7,7 @@
 //! authority, so a native layer that mistakenly rewrites a fatal error into an
 //! ordinary one still cannot let guest execution continue.
 
-use crate::error::{FatalFaultKind, FatalTraceEntry, FatalVmFault, PhError, PhResult, VmDriveError};
+use crate::error::{FatalFaultKind, FatalTraceEntry, FatalVmFault, PhError, VmDriveError, VmDriveResult};
 use crate::value::Value;
 use crate::vm::VM;
 use telos_common::range::SourceRange;
@@ -28,9 +28,9 @@ impl VM {
     /// Creates no Telos object and sends no guest message: the fault is built
     /// from VM metadata only. The first fault wins; a later one returns the
     /// original.
-    pub(crate) fn enter_fatal(&mut self, kind: FatalFaultKind, source: Option<SourceRange>) -> PhError {
+    pub(crate) fn enter_fatal(&mut self, kind: FatalFaultKind, source: Option<SourceRange>) -> VmDriveError {
         if let VmLifecycle::Terminal(fault) = &self.lifecycle {
-            return PhError::Fatal(Box::new(fault.clone()));
+            return VmDriveError::Fatal(fault.clone());
         }
         let member = self.frames.last().map(|frame| {
             let closure = self.heap.closure(frame.closure);
@@ -49,7 +49,7 @@ impl VM {
             .collect();
         let fault = FatalVmFault { kind, source, member, trace };
         self.lifecycle = VmLifecycle::Terminal(fault.clone());
-        PhError::Fatal(Box::new(fault))
+        VmDriveError::Fatal(fault)
     }
 
     /// Returns the terminal fault, if the VM has observed one.
@@ -61,10 +61,10 @@ impl VM {
     }
 
     /// Rejects entry into guest execution once the VM is terminal.
-    pub(crate) fn reject_if_terminal(&self) -> PhResult<()> {
+    pub(crate) fn reject_if_terminal(&self) -> VmDriveResult<()> {
         match &self.lifecycle {
             VmLifecycle::Live => Ok(()),
-            VmLifecycle::Terminal(fault) => Err(PhError::Fatal(Box::new(fault.clone()))),
+            VmLifecycle::Terminal(fault) => Err(VmDriveError::Fatal(fault.clone())),
         }
     }
 
@@ -72,16 +72,16 @@ impl VM {
     ///
     /// Guarantees a fatal fault is never observed as an ordinary guest error,
     /// even if an intermediate native layer rewrote it.
-    pub(crate) fn fatal_authority(&self, error: PhError) -> PhError {
+    pub(crate) fn fatal_authority(&self, error: PhError) -> VmDriveError {
         match &self.lifecycle {
-            VmLifecycle::Live => error,
-            VmLifecycle::Terminal(fault) => PhError::Fatal(Box::new(fault.clone())),
+            VmLifecycle::Live => VmDriveError::Guest(error),
+            VmLifecycle::Terminal(fault) => VmDriveError::Fatal(fault.clone()),
         }
     }
 
     /// Host entry point: drives the VM to completion and separates guest
     /// failures from fatal faults.
     pub fn drive(&mut self) -> Result<Value, VmDriveError> {
-        self.run().map_err(|error| VmDriveError::classify(self.fatal_authority(error)))
+        self.run()
     }
 }

@@ -4,6 +4,7 @@
 //! immediate primitive variants; this module is the Rust bootstrap seam for
 //! construction and the one native eliminator.
 
+use crate::error::VmDriveResult;
 use crate::error::{PhResult, RuntimeError};
 use crate::method::{ArgumentView, CallOutcome, InvocationLayout};
 use crate::value::{OptionCase, Value};
@@ -50,7 +51,7 @@ pub fn some_call(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Va
     signature = abi_erased,
     abi = shape
 )]
-pub fn option_match_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn option_match_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     if args.physical_arity() < 2 {
         return Err(RuntimeError::Arity {
             signature: "match",
@@ -82,11 +83,11 @@ pub fn option_match_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> P
             let view = ArgumentView::from_layout(receiver_idx, layout, args.caller_authority().0, args.caller_authority().1);
             vm.activate_function(none_branch, view, source_range)
         }
-        OptionCase::NotOption => Err(type_error(&receiver)),
+        OptionCase::NotOption => Err(type_error(&receiver).into()),
     }
 }
 
-pub fn option_match(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn option_match(vm: &mut VM, receiver: &Value, args: &[Value]) -> VmDriveResult<Value> {
     let receiver_idx = vm.stack.len();
     vm.stack.push(*receiver);
     vm.stack.extend_from_slice(args);

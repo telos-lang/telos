@@ -76,7 +76,7 @@ pub fn object_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     types = "() -> Int",
     effects = pure
 )]
-pub fn object_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+pub fn object_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if let Some(did) = receiver.as_data_singleton() {
         return Ok(crate::primitive::hash_code(did.0 as u64));
     }
@@ -129,7 +129,7 @@ pub fn object_set_class(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhR
     Err(RuntimeError::InvalidSetClass.into())
 }
 
-fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> PhResult<Option<bool>> {
+fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<Option<bool>> {
     let lhs_singleton = lhs.as_data_singleton();
     let rhs_singleton = rhs.as_data_singleton();
     let lhs_obj = lhs.as_obj();
@@ -207,7 +207,7 @@ fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> PhResult<Option<bool>> {
     types = "(Any) -> Bool",
     effects = pure
 )]
-pub fn object_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn object_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if let Some(eq) = data_eq(vm, *receiver, args[0])? {
         return Ok(Value::bool(eq));
     }
@@ -229,7 +229,7 @@ pub fn object_same(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
     types = "(Any) -> Bool",
     effects = pure
 )]
-pub fn object_matches(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn object_matches(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if let Some(eq) = data_eq(vm, *receiver, args[0])? {
         return Ok(Value::bool(eq));
     }
@@ -277,7 +277,7 @@ pub fn object_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     types = "(Any) -> Bool",
     effects = pure
 )]
-pub fn object_neq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+pub fn object_neq(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if let Some(eq) = data_eq(vm, *receiver, args[0])? {
         return Ok(Value::bool(!eq));
     }
@@ -288,7 +288,7 @@ pub fn object_neq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 /// the complete selector; all remaining values retain their canonical
 /// positional/labeled lanes and enter ordinary dispatch directly.
 #[telos_native_macros::primitive(Any, "perform(_,***)", abi = shape)]
-pub fn object_perform_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> PhResult<CallOutcome> {
+pub fn object_perform_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     let selector_value = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
         signature: "perform",
         expected: 1,
@@ -483,7 +483,7 @@ pub fn message_args(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<
     types = "() -> Bool",
     visibility = internal
 )]
-pub fn object_invariant_enter(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+pub fn object_invariant_enter(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let Some(id) = receiver.as_obj() else {
         return Ok(Value::bool(true));
     };
@@ -500,7 +500,7 @@ pub fn object_invariant_enter(vm: &mut VM, receiver: &Value, _args: &[Value]) ->
     types = "() -> Option",
     visibility = internal
 )]
-pub fn object_invariant_exit(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+pub fn object_invariant_exit(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
     if let Some(id) = receiver.as_obj() {
         vm.checking.remove(&id);
     }

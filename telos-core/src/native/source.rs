@@ -390,6 +390,10 @@ impl NativeSourceIndex {
                     let identity = source_universe_identity(module, &data_def.name);
                     self.index_enum(module, data_def, identity)?;
                 }
+                Statement::Data(data_def) if !data_def.domain_facade && data_def.implementation == ImplementationKind::Native => {
+                    let identity = source_universe_identity(module, &data_def.name);
+                    self.index_native_product_data(module, data_def, identity)?;
+                }
                 Statement::Impl(impl_def) => {
                     let identity = impl_def
                         .target
@@ -401,6 +405,47 @@ impl NativeSourceIndex {
                 _ => {}
             }
         }
+        Ok(())
+    }
+
+    /// Indexes a `native data` product declaration as the canonical source
+    /// presentation of its Universe class. Its fields are source-defined, so
+    /// only the class row is recorded.
+    fn index_native_product_data(
+        &mut self,
+        module: &ModuleId,
+        data_def: &telos_ast::ast::DataDef,
+        source_identity: SourceUniverseIdentity,
+    ) -> Result<(), String> {
+        let universe_key = source_identity.canonical_key();
+        if source_identity.is_known_name() && universe_key.is_none() {
+            return Err(format!("native data {} is declared outside canonical source module", data_def.name));
+        }
+        let superclass = universe_key
+            .and_then(|key| {
+                UNIVERSE_CLASS_RELATIONS
+                    .iter()
+                    .find(|relation| relation.class == key)
+                    .and_then(|relation| relation.superclass)
+                    .map(|superclass| superclass.name().to_owned())
+            })
+            .or_else(|| Some("Data".to_owned()));
+        let row = UniverseClassRow {
+            module: module.clone(),
+            name: data_def.name.clone(),
+            range: data_def.range,
+            universe_key,
+            native: true,
+            superclass,
+            documented: false,
+        };
+        if let Some(key) = universe_key {
+            if self.census.classes.iter().any(|existing| existing.universe_key == Some(key)) {
+                return Err(format!("duplicate universe class presentation for {}", key.name()));
+            }
+            self.presentations.insert(key, row.clone());
+        }
+        self.census.classes.push(row);
         Ok(())
     }
 

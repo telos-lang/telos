@@ -187,7 +187,7 @@ pub(crate) fn source_key(key: PrimitiveKey) -> NativeMemberKey {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::PhResult;
+    use crate::error::VmDriveResult;
     use crate::native::{PrimitiveDescriptor, PrimitiveEntry};
     use crate::value::Value;
     use telos_ast::parser;
@@ -196,7 +196,7 @@ mod tests {
         PrimitiveSurfaceSpec, ReturnFlowSpec, TerminationSpec, TypeExprSpec,
     };
 
-    fn dummy_primitive(_vm: &mut crate::vm::VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    fn dummy_primitive(_vm: &mut crate::vm::VM, _receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
         Ok(Value::none())
     }
 
@@ -265,7 +265,7 @@ mod tests {
 
     #[test]
     fn migration_mode_rejects_source_anchor_without_descriptor() {
-        let parsed = parser::parse("class String {\n  internal native rawByteCount\n}\n", 0);
+        let parsed = parser::parse("class String {\n  internal native rawByteCount -> Int\n}\n", 0);
         assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
         let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(
             ["string"]
