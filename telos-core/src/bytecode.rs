@@ -137,6 +137,9 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "TypeTestAnyOf",
     "PackExistential",
     "InvokeExistentialRequirement",
+    "BottomIntrinsic",
+    "ArmBilateralCandidate",
+    "DisarmBilateralCandidate",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -262,6 +265,26 @@ pub enum Bytecode {
         spec: u16,
         arity: u8,
     },
+
+    /// Executes a reserved bottom intrinsic (`unimplemented()`, `unsupported()`,
+    /// `unreachable()`) in the lexical member context. It never falls through:
+    /// it raises a structured error, declines the owning bilateral probe, or
+    /// terminates the VM.
+    BottomIntrinsic(telos_semantic::bottom_intrinsic::BottomIntrinsic),
+
+    /// Arms a bilateral probe for the invocation that immediately follows.
+    ///
+    /// The stack holds the candidate receiver and `arity` arguments. If the next
+    /// invocation enters a source frame, that exact frame owns a probe whose
+    /// decline resumes `decline_offset` instructions past this one (relative to
+    /// the advanced `ip`) with the operands removed. Used for candidates whose
+    /// invocation needs call-environment or trait evidence and therefore cannot
+    /// use [`Bytecode::TryInvokeExact`].
+    ArmBilateralCandidate { arity: u8, decline_offset: i32 },
+
+    /// Clears an armed bilateral probe that the following invocation did not
+    /// consume, because it completed without entering a source frame.
+    DisarmBilateralCandidate,
 
     /// Captures a semantically selected trait method and its receiver.
     MakeTraitBoundMethod(u16),
@@ -861,7 +884,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 133;
+    pub const VARIANTS: usize = 136;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1005,6 +1028,9 @@ impl Bytecode {
             Bytecode::TypeTestAnyOf { .. } => 130,
             Bytecode::PackExistential(..) => 131,
             Bytecode::InvokeExistentialRequirement { .. } => 132,
+            Bytecode::BottomIntrinsic(..) => 133,
+            Bytecode::ArmBilateralCandidate { .. } => 134,
+            Bytecode::DisarmBilateralCandidate => 135,
         }
     }
 

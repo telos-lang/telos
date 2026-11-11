@@ -492,7 +492,7 @@ let result = Quaternion(true, false, true, false) + Quaternion(false, true, fals
     assert!(lowering.trait_requirement_invocations.is_empty());
     let mut vm = VM::new();
     let error = vm.run_compiled(&program).expect_err("unavailable arithmetic fails through ordinary dispatch");
-    assert!(format!("{error:?}").contains("UnsupportedOperation"), "{error:?}");
+    assert!(format!("{error:?}").contains("unsupported operands"), "{error:?}");
 }
 
 #[test]

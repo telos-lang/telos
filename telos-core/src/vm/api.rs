@@ -393,7 +393,21 @@ impl VM {
             }
             .into());
         }
+        let armed = self.pending_candidate_probe.filter(|pending| pending.frames_before == self.frames.len());
         self.frames.push(frame);
+        if let Some(pending) = armed {
+            self.pending_candidate_probe = None;
+            if let Some(candidate) = self.current_frame_token() {
+                self.push_bilateral_probe(
+                    candidate,
+                    pending.decline_ip,
+                    pending.stack_base,
+                    pending.frames_before,
+                    crate::vm::control::ControlDestination::StackOperand { target_index: pending.stack_base },
+                    pending.source_range,
+                );
+            }
+        }
         Ok(())
     }
 

@@ -146,7 +146,7 @@ fn complex_unsupported_operations_have_no_proven_capability_and_fail_at_runtime(
         let expected = if expression.contains(".compare") {
             "does not understand"
         } else {
-            "UnsupportedOperation"
+            "unsupported operands"
         };
         assert!(
             diagnostic.contains(expected),

@@ -15,6 +15,7 @@ mod bootstrap;
 pub mod control;
 pub mod data;
 mod dispatch;
+pub(crate) mod fatal;
 mod gc;
 mod output;
 mod send;
@@ -183,8 +184,6 @@ pub(crate) struct UnhandledSchedulerFailure {
 /// singleton/class values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SemanticRoots {
-    /// Canonical `Unsupported.instance` value.
-    pub unsupported: Value,
     /// Canonical `Ellipsis.instance` value.
     pub ellipsis: Value,
     /// Runtime class object for `Ordering`.
@@ -267,6 +266,16 @@ pub struct VM {
     /// from `native_reentry_depth`, which protects recursive interpreter entry
     /// and fiber switching.
     pub(crate) native_activation_depth: usize,
+    /// Native activation depth at which a bilateral operator candidate is
+    /// running. Set only by the candidate invocation boundary for the one
+    /// native call it makes; a [`crate::error::PhError::NativeDecline`]
+    /// escaping a native body at exactly this depth is a private probe
+    /// decline, and at any other depth an ordinary `Unsupported::Member`.
+    pub(crate) native_candidate_boundary: Option<usize>,
+    /// Terminal-state authority for fatal faults ([`fatal`]).
+    pub(crate) lifecycle: fatal::VmLifecycle,
+    /// Probe armed by `ArmBilateralCandidate` for the next source frame push.
+    pub(crate) pending_candidate_probe: Option<control::PendingCandidateProbe>,
     /// Nesting depth of a compiler-emitted internal helper send currently
     /// being authorized. This is nonzero for the single dispatch operation
     /// only; called code never inherits it as ambient authority.

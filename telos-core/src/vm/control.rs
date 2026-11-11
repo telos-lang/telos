@@ -167,6 +167,23 @@ impl ControlPhase {
     }
 }
 
+/// A bilateral probe armed for the next source frame push.
+///
+/// Holds no heap handle, so it needs no GC tracing. It is consumed by the
+/// first frame pushed at exactly `frames_before` depth and cleared by
+/// `DisarmBilateralCandidate` and by any raise.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct PendingCandidateProbe {
+    /// Absolute resume point in the attempting frame on decline.
+    pub(crate) decline_ip: usize,
+    /// Stack height restored on decline (the candidate receiver slot).
+    pub(crate) stack_base: usize,
+    /// Frame depth of the attempting frame.
+    pub(crate) frames_before: usize,
+    /// Source span of the candidate invocation.
+    pub(crate) source_range: SourceRange,
+}
+
 /// A VM-owned control activation record.
 #[derive(Debug, Clone)]
 pub struct ControlActivation {
@@ -274,6 +291,20 @@ impl ControlStack {
         self.records.iter().find(|r| r.id == id)
     }
 
+    /// Finds the live bilateral probe owned by exactly `candidate`, searching
+    /// from the innermost control outwards.
+    ///
+    /// Ownership is by candidate invocation identity, never by position: the
+    /// topmost probe is not authority, so a refusal from an outer lexical member
+    /// cannot be captured by an unrelated inner probe, nor the reverse.
+    pub fn find_probe_owned_by(&self, candidate: FrameToken) -> Option<ControlId> {
+        self.records
+            .iter()
+            .rev()
+            .find(|record| record.owner == Some(candidate) && matches!(record.phase, ControlPhase::BilateralProbe { .. }))
+            .map(|record| record.id)
+    }
+
     /// Finds a mutable control activation by its [`ControlId`].
     pub fn find_control_mut(&mut self, id: ControlId) -> Option<&mut ControlActivation> {
         self.records.iter_mut().find(|r| r.id == id)
@@ -317,7 +348,99 @@ pub enum ControlStepOutcome {
     Propagate(Transfer),
 }
 
+/// Where a bottom-intrinsic refusal (`unsupported()`) is delivered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeclineRoute {
+    /// A live probe on the executing fiber is owned by the lexical member's
+    /// exact invocation and consumes the refusal as a private decline.
+    Probe(ControlId),
+    /// No valid probe exists: the refusal is an ordinary `Unsupported::Member`
+    /// raised from the retained lexical receiver and selector. Covers escaped
+    /// closures, foreign-fiber execution, recycled frame slots, and ordinary
+    /// helpers running under a probe they do not own.
+    Ordinary,
+}
+
 impl VM {
+    /// Whether `token` names an activation that is live on the executing fiber.
+    ///
+    /// Generations are minted VM-wide and never reused, so a recycled frame
+    /// slot or a frame of another fiber fails the generation comparison.
+    pub(crate) fn frame_token_is_live(&self, token: FrameToken) -> bool {
+        self.frames.get(token.frame_index).is_some_and(|frame| frame.generation == token.generation)
+    }
+
+    /// Establishes the bilateral probe that owns one candidate invocation.
+    ///
+    /// `candidate` is the candidate member's frame token. `decline_ip` is the
+    /// resume point in the frame that attempted the candidate, and
+    /// `stack_base`/`callback_floor` are the stack and frame depths restored
+    /// when the probe consumes a decline.
+    pub(crate) fn push_bilateral_probe(
+        &mut self,
+        candidate: FrameToken,
+        decline_ip: usize,
+        stack_base: usize,
+        callback_floor: usize,
+        destination: ControlDestination,
+        source_range: SourceRange,
+    ) -> ControlId {
+        let authority = (self.current_access_class(), self.current_access_origin());
+        self.control_stack.push(
+            Some(candidate),
+            stack_base,
+            callback_floor,
+            authority,
+            source_range,
+            destination,
+            ControlPhase::BilateralProbe { decline_ip },
+        )
+    }
+
+    /// Lexical member context for a bottom intrinsic executing in `closure`.
+    ///
+    /// A block carries the context it inherited from its member. A member body
+    /// mints it from its own live frame, so `home` is the exact invocation that
+    /// may own a bilateral probe.
+    pub(crate) fn intrinsic_member_context(&self, closure: ObjRef, stack_offset: usize) -> crate::heap::IntrinsicContext {
+        let object = self.heap.closure(closure);
+        object.intrinsic_context.unwrap_or(crate::heap::IntrinsicContext {
+            receiver: self.stack.get(stack_offset).copied().unwrap_or_else(Value::nil),
+            selector: object.callable.name_sym,
+            home: self.current_frame_token(),
+        })
+    }
+
+    /// Executes `unsupported()`: declines the owning bilateral probe when this
+    /// invocation owns one, otherwise raises `Unsupported::Member` for the
+    /// lexical member. Returns the transfer outcome when a probe consumed it.
+    pub(crate) fn execute_unsupported_intrinsic(&mut self, closure: ObjRef, stack_offset: usize) -> PhResult<ControlStepOutcome> {
+        let context = self.intrinsic_member_context(closure, stack_offset);
+        match self.route_operator_decline(&context) {
+            DeclineRoute::Probe(target) => self.step_control_transfer(Transfer::OperatorDecline { target }),
+            DeclineRoute::Ordinary => Err(self.unsupported_member_error(context.receiver, context.selector)?.into()),
+        }
+    }
+
+    /// Decides where an `unsupported()` executed under `context` is delivered.
+    ///
+    /// Only the probe owned by the context's exact home invocation can consume
+    /// a private decline, and only while that invocation is live on this fiber.
+    /// Every other case is an ordinary refusal; no private control value ever
+    /// leaves the control stack.
+    pub(crate) fn route_operator_decline(&self, context: &crate::heap::IntrinsicContext) -> DeclineRoute {
+        let Some(home) = context.home else {
+            return DeclineRoute::Ordinary;
+        };
+        if !self.frame_token_is_live(home) {
+            return DeclineRoute::Ordinary;
+        }
+        match self.control_stack.find_probe_owned_by(home) {
+            Some(id) => DeclineRoute::Probe(id),
+            None => DeclineRoute::Ordinary,
+        }
+    }
+
     /// Helper to activate a callable receiver with positional arguments on top of the stack.
     pub(crate) fn enter_callable_activation(&mut self, callable: Value, args: &[Value], source_range: SourceRange) -> PhResult<CallOutcome> {
         let receiver_idx = self.stack.len();
@@ -330,6 +453,21 @@ impl VM {
 
     /// Drives the control reducer when a callback returns, raises, or non-locally returns.
     pub(crate) fn step_control_transfer(&mut self, mut transfer: Transfer) -> PhResult<ControlStepOutcome> {
+        // Any raise abandons an armed-but-unconsumed candidate probe, so a
+        // later unrelated frame push can never inherit it.
+        if matches!(transfer, Transfer::Raise(_)) {
+            self.pending_candidate_probe = None;
+        }
+        // A fatal fault is never delivered to the reducer: no `on` handler,
+        // `ensure` cleanup, or probe may observe it. Pending controls are dropped
+        // unrun.
+        if let Transfer::Raise(error) = &transfer
+            && (error.is_fatal() || self.fatal_fault().is_some())
+        {
+            let fatal = self.fatal_authority(error.clone());
+            self.control_stack.clear();
+            return Err(fatal);
+        }
         while let Some(mut control) = self.control_stack.pop() {
             let stack_base = control.stack_base;
             let callback_floor = control.callback_floor;
@@ -666,6 +804,149 @@ mod tests {
         ));
     }
 
+    /// A closure with an empty body; frames over it are never executed.
+    fn test_closure(vm: &mut VM, module: ObjRef) -> ObjRef {
+        let name_sym = vm.interner.intern("probe_test");
+        let callable = std::rc::Rc::new(crate::callable::Callable {
+            chunk: crate::chunk::Chunk::new(),
+            max_slots: 1,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 0,
+            parameter_shape: crate::parameters::ParameterShape::closure(0, false),
+            name_sym,
+            local_names: Vec::new(),
+        });
+        vm.heap.alloc(Object::Closure(Box::new(crate::heap::ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })))
+    }
+
+    /// Builds a VM with `depth` live frames over a dummy heap object, returning
+    /// each frame's token. Routing and reducer tests never execute the frames.
+    fn vm_with_frames(depth: usize) -> (VM, Vec<FrameToken>) {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("probe_test", "probe_test");
+        let dummy = test_closure(&mut vm, module);
+        let mut tokens = Vec::new();
+        for index in 0..depth {
+            let frame = vm.new_call_frame(dummy, crate::frame::CallContext::Module { module }, index * 10, 0, None);
+            tokens.push(frame.token(vm.frames.len()));
+            vm.frames.push(frame);
+        }
+        (vm, tokens)
+    }
+
+    fn probe(vm: &mut VM, owner: FrameToken, decline_ip: usize, frames_floor: usize) -> ControlId {
+        vm.push_bilateral_probe(owner, decline_ip, 0, frames_floor, ControlDestination::StackOperand { target_index: 0 }, SourceRange::default())
+    }
+
+    fn context(vm: &mut VM, home: Option<FrameToken>) -> crate::heap::IntrinsicContext {
+        crate::heap::IntrinsicContext {
+            receiver: Value::nil(),
+            selector: vm.interner.intern("+(_)"),
+            home,
+        }
+    }
+
+    #[test]
+    fn matching_probe_consumes_decline_and_resumes_at_its_decline_ip() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let id = probe(&mut vm, tokens[1], 77, 1);
+        let outcome = vm.step_control_transfer(Transfer::OperatorDecline { target: id }).unwrap();
+        assert!(matches!(outcome, ControlStepOutcome::Continued));
+        assert_eq!(vm.frames.len(), 1, "the candidate frame is unwound");
+        assert_eq!(vm.frames[0].ip, 77, "the attempting frame resumes at the decline destination");
+        assert!(vm.control_stack.is_empty(), "the consumed probe is gone");
+    }
+
+    #[test]
+    fn unrelated_inner_probe_does_not_consume_an_outer_probes_decline() {
+        let (mut vm, tokens) = vm_with_frames(3);
+        let outer = probe(&mut vm, tokens[1], 11, 1);
+        let _inner = probe(&mut vm, tokens[2], 22, 2);
+        let outcome = vm.step_control_transfer(Transfer::OperatorDecline { target: outer }).unwrap();
+        assert!(matches!(outcome, ControlStepOutcome::Continued));
+        assert_eq!(vm.frames[0].ip, 11, "the outer probe's destination wins");
+        assert!(vm.control_stack.is_empty(), "the inner probe is discarded on the way out");
+    }
+
+    #[test]
+    fn decline_without_a_live_target_propagates_to_the_floor() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let _other = probe(&mut vm, tokens[1], 5, 1);
+        let outcome = vm.step_control_transfer(Transfer::OperatorDecline { target: ControlId(9_999) }).unwrap();
+        assert!(matches!(outcome, ControlStepOutcome::Propagate(Transfer::OperatorDecline { target }) if target == ControlId(9_999)));
+    }
+
+    #[test]
+    fn member_and_nested_block_decline_the_owning_probe_even_under_an_inner_probe() {
+        let (mut vm, tokens) = vm_with_frames(3);
+        let outer = probe(&mut vm, tokens[1], 1, 1);
+        let _inner = probe(&mut vm, tokens[2], 2, 2);
+        // A block created in member `tokens[1]` keeps that member as `home`,
+        // wherever it later runs.
+        let block_context = context(&mut vm, Some(tokens[1]));
+        assert_eq!(vm.route_operator_decline(&block_context), DeclineRoute::Probe(outer));
+    }
+
+    #[test]
+    fn ordinary_helper_under_an_active_probe_cannot_decline() {
+        let (mut vm, tokens) = vm_with_frames(3);
+        let _probe = probe(&mut vm, tokens[1], 1, 1);
+        // The helper's own member invocation (`tokens[2]`) owns no probe, even
+        // though a probe is active on the fiber.
+        let helper = context(&mut vm, Some(tokens[2]));
+        assert_eq!(vm.route_operator_decline(&helper), DeclineRoute::Ordinary);
+    }
+
+    #[test]
+    fn escaped_closure_cannot_decline() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let _probe = probe(&mut vm, tokens[1], 1, 1);
+        let escaped = context(&mut vm, Some(tokens[1]));
+        vm.frames.truncate(1);
+        assert_eq!(vm.route_operator_decline(&escaped), DeclineRoute::Ordinary);
+        let untokened = context(&mut vm, None);
+        assert_eq!(vm.route_operator_decline(&untokened), DeclineRoute::Ordinary);
+    }
+
+    #[test]
+    fn reused_frame_slot_cannot_resurrect_decline_authority() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let stale = context(&mut vm, Some(tokens[1]));
+        vm.frames.truncate(1);
+        let dummy = vm.frames[0].closure;
+        let module = vm.heap.closure(dummy).module;
+        let frame = vm.new_call_frame(dummy, crate::frame::CallContext::Module { module }, 0, 0, None);
+        let reused = frame.token(vm.frames.len());
+        vm.frames.push(frame);
+        assert_eq!(reused.frame_index, tokens[1].frame_index, "same slot");
+        assert_ne!(reused.generation, tokens[1].generation, "new activation, new generation");
+        // A probe now owned by the reused slot's new activation must not answer
+        // to the dead activation's context.
+        let _probe = probe(&mut vm, reused, 1, 1);
+        assert_eq!(vm.route_operator_decline(&stale), DeclineRoute::Ordinary);
+    }
+
+    #[test]
+    fn foreign_fiber_frame_token_cannot_decline_a_local_probe() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        let _probe = probe(&mut vm, tokens[1], 1, 1);
+        // A token minted on another fiber has the same index space but a
+        // generation that is not live in this fiber's frames.
+        let foreign = FrameToken::new(tokens[1].frame_index, tokens[1].generation + 1_000);
+        let context = context(&mut vm, Some(foreign));
+        assert_eq!(vm.route_operator_decline(&context), DeclineRoute::Ordinary);
+    }
+
     #[test]
     fn control_stack_lifecycle_and_lookup() {
         let mut cs = ControlStack::new();
@@ -739,5 +1020,204 @@ mod tests {
         cs.trace_roots(&mut |obj| roots.push(obj));
         // Primitives like ints are not heap objects, so no roots pushed
         assert!(roots.is_empty());
+    }
+
+    fn push_control(vm: &mut VM, phase: ControlPhase) {
+        vm.control_stack.push(
+            None,
+            0,
+            0,
+            (None, RuntimeAccessOrigin::none()),
+            SourceRange::default(),
+            ControlDestination::StackOperand { target_index: 0 },
+            phase,
+        );
+    }
+
+    #[test]
+    fn fatal_bypasses_on_handler_and_drops_controls_unrun() {
+        let (mut vm, _) = vm_with_frames(2);
+        push_control(&mut vm, ControlPhase::OnBody { class: Value::nil(), handler: Value::nil() });
+        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let error = vm.step_control_transfer(Transfer::Raise(fatal)).expect_err("fatal must propagate as an error");
+        assert!(error.is_fatal());
+        assert!(vm.control_stack.is_empty(), "no handler phase may remain to observe the fault");
+        assert_eq!(vm.frames.len(), 2, "no handler or cleanup frame was entered");
+    }
+
+    #[test]
+    fn fatal_does_not_run_ensure_cleanup() {
+        let (mut vm, _) = vm_with_frames(1);
+        push_control(&mut vm, ControlPhase::EnsureBody { cleanup: Value::nil() });
+        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let error = vm.step_control_transfer(Transfer::Raise(fatal)).expect_err("fatal propagates");
+        assert!(error.is_fatal());
+        assert_eq!(vm.frames.len(), 1, "cleanup block was not activated");
+        assert!(vm.control_stack.is_empty());
+    }
+
+    #[test]
+    fn fatal_does_not_resume_at_bilateral_candidate_decline() {
+        let (mut vm, tokens) = vm_with_frames(2);
+        probe(&mut vm, tokens[1], 77, 1);
+        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        vm.step_control_transfer(Transfer::Raise(fatal)).expect_err("fatal propagates");
+        assert_eq!(vm.frames.len(), 2, "no reflected fallback: the candidate frame is not unwound");
+        assert_eq!(vm.frames[0].ip, 0);
+    }
+
+    #[test]
+    fn terminal_vm_rejects_every_drive_without_running_guest_code() {
+        let (mut vm, _) = vm_with_frames(1);
+        let ip_before = vm.frames[0].ip;
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        for base in [0usize, 1] {
+            let error = vm.run_until(base).expect_err("terminal VM must refuse to run");
+            assert!(error.is_fatal(), "base {base}");
+        }
+        assert_eq!(vm.frames[0].ip, ip_before, "no bytecode executed");
+        assert!(matches!(vm.drive(), Err(crate::error::VmDriveError::Fatal(_))));
+    }
+
+    #[test]
+    fn terminal_state_overrides_rewritten_errors() {
+        let mut vm = VM::new_kernel();
+        let ordinary: PhError = RuntimeError::Internal("rewritten".into()).into();
+        assert!(!vm.fatal_authority(ordinary.clone()).is_fatal(), "live VM leaves ordinary errors alone");
+        vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        assert!(vm.fatal_authority(ordinary).is_fatal(), "terminal VM never reports a guest error");
+    }
+
+    #[test]
+    fn fatal_fault_records_member_trace_and_first_fault_wins() {
+        let (mut vm, _) = vm_with_frames(3);
+        let range = SourceRange::default();
+        let first = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, Some(range));
+        let PhError::Fatal(fault) = first else { panic!("expected fatal") };
+        assert_eq!(fault.source, Some(range));
+        assert!(fault.member.is_some(), "executing member recorded from VM metadata");
+        assert_eq!(fault.trace.len(), 3);
+        assert!(fault.trace.len() <= crate::error::FatalVmFault::MAX_TRACE);
+        let second = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        let PhError::Fatal(again) = second else { panic!("expected fatal") };
+        assert_eq!(*again, *fault, "the first fault is authoritative");
+    }
+
+    #[test]
+    fn drive_error_classification_separates_planes() {
+        let guest: PhError = RuntimeError::Internal("x".into()).into();
+        assert!(matches!(crate::error::VmDriveError::classify(guest), crate::error::VmDriveError::Guest(_)));
+        let mut vm = VM::new_kernel();
+        let fatal = vm.enter_fatal(crate::error::FatalFaultKind::Unreachable, None);
+        assert!(matches!(crate::error::VmDriveError::classify(fatal), crate::error::VmDriveError::Fatal(_)));
+    }
+
+    fn closure_with_code(vm: &mut VM, module: ObjRef, name: &str, code: Vec<crate::bytecode::Bytecode>) -> ObjRef {
+        let name_sym = vm.interner.intern(name);
+        let mut chunk = crate::chunk::Chunk::new();
+        for op in code {
+            chunk.add_instruction(op, SourceRange::default());
+        }
+        let callable = std::rc::Rc::new(crate::callable::Callable {
+            chunk,
+            max_slots: 1,
+            num_upvalues: 0,
+            upvalues: Vec::new(),
+            arity: 0,
+            parameter_shape: crate::parameters::ParameterShape::closure(0, false),
+            name_sym,
+            local_names: Vec::new(),
+        });
+        vm.heap.alloc(Object::Closure(Box::new(crate::heap::ClosureObject {
+            callable,
+            module,
+            upvalues: Vec::new(),
+            lexical_class: None,
+            super_anchor: None,
+            foreign_receiver_guard: None,
+            needs_intrinsic_context: false,
+            intrinsic_context: None,
+        })))
+    }
+
+    #[test]
+    fn unreachable_intrinsic_is_fatal_and_bypasses_pending_ensure() {
+        use crate::bytecode::Bytecode;
+        use telos_semantic::bottom_intrinsic::BottomIntrinsic;
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("fatal_exec", "fatal_exec");
+        let body = closure_with_code(&mut vm, module, "member", vec![Bytecode::BottomIntrinsic(BottomIntrinsic::Unreachable)]);
+        let outer = test_closure(&mut vm, module);
+        let outer_frame = vm.new_call_frame(outer, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(outer_frame);
+        let frame = vm.new_call_frame(body, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(frame);
+        push_control(&mut vm, ControlPhase::EnsureBody { cleanup: Value::nil() });
+        let error = vm.run_until(1).expect_err("unreachable() must be fatal");
+        assert!(error.is_fatal());
+        assert_eq!(vm.fatal_fault().and_then(|fault| fault.member.as_deref()), Some("member"));
+        assert_eq!(vm.frames.len(), 2, "no cleanup frame was entered; the pending ensure never ran");
+        assert!(vm.run_until(1).expect_err("terminal").is_fatal());
+    }
+
+    #[test]
+    fn unsupported_intrinsic_declines_only_its_own_candidate_probe() {
+        use crate::bytecode::Bytecode;
+        use telos_semantic::bottom_intrinsic::BottomIntrinsic;
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("decline_exec", "decline_exec");
+        let mut caller_code = vec![Bytecode::Nil; 5];
+        caller_code.push(Bytecode::Return);
+        let caller = closure_with_code(&mut vm, module, "caller", caller_code);
+        let candidate = closure_with_code(&mut vm, module, "candidate", vec![Bytecode::BottomIntrinsic(BottomIntrinsic::Unsupported)]);
+        let caller_frame = vm.new_call_frame(caller, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(caller_frame);
+        let candidate_frame = vm.new_call_frame(candidate, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(candidate_frame);
+        let token = vm.current_frame_token().expect("candidate frame");
+        probe(&mut vm, token, 5, 1);
+        let result = vm.run_until(1).expect("the candidate declines to its caller's decline point and the caller returns");
+        let _ = result;
+        assert!(vm.control_stack.is_empty(), "the consumed probe is gone");
+        assert!(vm.fatal_fault().is_none());
+    }
+
+    #[test]
+    fn armed_probe_attaches_to_the_next_frame_at_the_armed_depth_only() {
+        let (mut vm, _) = vm_with_frames(1);
+        let armed = PendingCandidateProbe {
+            decline_ip: 9,
+            stack_base: 0,
+            frames_before: 1,
+            source_range: SourceRange::default(),
+        };
+        vm.pending_candidate_probe = Some(armed);
+        let module = vm.create_module("armed", "armed");
+        let closure = test_closure(&mut vm, module);
+        let frame = vm.new_call_frame(closure, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.push_frame(frame).expect("push");
+        assert!(vm.pending_candidate_probe.is_none(), "consumed by the first frame push");
+        let owner = vm.current_frame_token().expect("candidate frame");
+        assert!(vm.control_stack.find_probe_owned_by(owner).is_some(), "the new frame owns the probe");
+
+        // A frame pushed at a different depth never inherits an armed probe.
+        vm.pending_candidate_probe = Some(PendingCandidateProbe { frames_before: 5, ..armed });
+        let frame = vm.new_call_frame(closure, crate::frame::CallContext::Module { module }, 0, 0, None);
+        vm.push_frame(frame).expect("push");
+        let other = vm.current_frame_token().expect("frame");
+        assert!(vm.control_stack.find_probe_owned_by(other).is_none());
+    }
+
+    #[test]
+    fn any_raise_clears_an_armed_probe() {
+        let (mut vm, _) = vm_with_frames(1);
+        vm.pending_candidate_probe = Some(PendingCandidateProbe {
+            decline_ip: 0,
+            stack_base: 0,
+            frames_before: 1,
+            source_range: SourceRange::default(),
+        });
+        let _ = vm.step_control_transfer(Transfer::Raise(RuntimeError::Internal("x".into()).into()));
+        assert!(vm.pending_candidate_probe.is_none());
     }
 }

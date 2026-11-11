@@ -800,8 +800,17 @@ impl<'vm> Compiler<'vm> {
         match expr {
             Expr::UnqualifiedCall(call) => {
                 let call = *call;
-                if self.lowering().and_then(|lowering| lowering.bottom_intrinsics.get(&call.range)).is_some() {
-                    return Err(CompilerError::Message("bottom intrinsic executable lowering is not yet available".into()));
+                // The published intrinsic identity is authoritative; the call
+                // name is never re-resolved here.
+                if let Some(intrinsic) = self.lowering().and_then(|lowering| lowering.bottom_intrinsics.get(&call.range)).copied() {
+                    self.emit(Bytecode::BottomIntrinsic(intrinsic), call.range);
+                    // The intrinsic never falls through (type `Never`). The
+                    // placeholder keeps the surrounding expression's stack
+                    // shape well-formed for the dead continuation.
+                    if want_value {
+                        self.emit(Bytecode::Nil, call.range);
+                    }
+                    return Ok(());
                 }
                 if self.is_pack_construction(&call.name, call.range) {
                     if let Some(spec) = self.lowering().and_then(|lowering| lowering.anonymous_products.get(&call.range)).cloned() {
@@ -2848,6 +2857,51 @@ impl<'vm> Compiler<'vm> {
         let operator_symbol = self.vm.interner.intern(operator);
         let operator_idx = self.add_constant(Value::symbol(operator_symbol), range)?;
 
+        // The published plan decides which orientations exist. A refuted
+        // orientation is never lowered; a site without a plan keeps both.
+        let (direct_executable, reflected_executable) = self
+            .lowering()
+            .and_then(|lowering| lowering.bilateral_plans.get(&range))
+            .map_or((true, true), |plan| (plan.direct.is_executable(), plan.reflected.is_executable()));
+        if !(direct_executable && reflected_executable) {
+            let attempt = match (direct_executable, reflected_executable) {
+                (true, false) => Some((left_slot, right_slot, direct)),
+                (false, true) => Some((right_slot, left_slot, reflected)),
+                _ => None,
+            };
+            let mut success = None;
+            let mut miss = None;
+            if let Some((receiver_slot, argument_slot, selector)) = attempt {
+                self.emit(Bytecode::GetLocal(receiver_slot), range);
+                self.emit(Bytecode::GetLocal(argument_slot), range);
+                miss = self.emit_bilateral_candidate(selector, range)?;
+                if compare {
+                    self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
+                }
+                success = Some(self.emit_forward_jump(Bytecode::Jump, range));
+            }
+            let exhausted = self.chunk_len();
+            if let Some(miss) = miss {
+                self.patch_forward_jump_to(miss, exhausted);
+            }
+            self.emit(Bytecode::GetLocal(left_slot), range);
+            self.emit(Bytecode::GetLocal(right_slot), range);
+            self.emit(
+                Bytecode::RaiseUnsupported {
+                    operator: operator_idx,
+                    direct,
+                    reflected,
+                },
+                range,
+            );
+            let cleanup = self.chunk_len();
+            if let Some(success) = success {
+                self.patch_forward_jump_to(success, cleanup);
+            }
+            self.release_pack_scratch_from(left_slot, 2, range);
+            return Ok(());
+        }
+
         self.emit(Bytecode::GetLocal(left_slot), range);
         self.emit(Bytecode::GetLocal(right_slot), range);
         self.emit(Bytecode::BilateralPreferReflected(reflected), range);
@@ -2860,7 +2914,6 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::GetLocal(right_slot), range);
         self.emit(Bytecode::GetLocal(left_slot), range);
         let reflected_try = self.emit_bilateral_candidate(reflected, range)?;
-        let reflected_decline = self.emit_forward_jump(Bytecode::JumpIfUnsupported, range);
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
@@ -2869,7 +2922,6 @@ impl<'vm> Compiler<'vm> {
         let direct_first_label = self.chunk_len();
         self.patch_forward_jump_to(direct_first, direct_first_label);
         let direct_try = self.emit_bilateral_candidate(direct, range)?;
-        let direct_decline = self.emit_forward_jump(Bytecode::JumpIfUnsupported, range);
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
@@ -2877,11 +2929,9 @@ impl<'vm> Compiler<'vm> {
 
         // Direct-first fallback to reflected candidate.
         let reflected_after_direct = self.chunk_len();
-        self.patch_forward_jump_to(direct_decline, reflected_after_direct);
         self.emit(Bytecode::GetLocal(right_slot), range);
         self.emit(Bytecode::GetLocal(left_slot), range);
         let reflected_second_try = self.emit_bilateral_candidate(reflected, range)?;
-        let reflected_second_decline = self.emit_forward_jump(Bytecode::JumpIfUnsupported, range);
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
@@ -2889,20 +2939,15 @@ impl<'vm> Compiler<'vm> {
 
         // Reflected-first fallback to direct candidate.
         let direct_after_reflected = self.chunk_len();
-        self.patch_forward_jump_to(reflected_decline, direct_after_reflected);
         self.emit(Bytecode::GetLocal(left_slot), range);
         self.emit(Bytecode::GetLocal(right_slot), range);
         let direct_second_try = self.emit_bilateral_candidate(direct, range)?;
-        let direct_second_decline = self.emit_forward_jump(Bytecode::JumpIfUnsupported, range);
         if compare {
             self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
         success_jumps.push(self.emit_forward_jump(Bytecode::Jump, range));
 
         let unsupported_label = self.chunk_len();
-        for jump in [reflected_second_decline, direct_second_decline] {
-            self.patch_forward_jump_to(jump, unsupported_label);
-        }
         for (candidate, missing_target) in [
             (reflected_try, direct_after_reflected),
             (direct_try, reflected_after_direct),
@@ -2934,13 +2979,21 @@ impl<'vm> Compiler<'vm> {
     /// A proven candidate uses its canonical evidence; other candidates retain
     /// exact runtime lookup and the existing missing/Unsupported fallback paths.
     fn emit_bilateral_candidate(&mut self, selector: u16, range: SourceRange) -> Result<Option<usize>, CompilerError> {
+        // Candidates reached through trait, conditional, existential or
+        // call-environment evidence cannot use the exact-lookup probe opcode.
+        // They are armed so the frame the invocation enters still owns a
+        // bilateral probe and its source `unsupported()` declines to the next
+        // orientation. The arm slot becomes the exact-lookup probe when no
+        // evidence-bearing invocation is emitted.
+        let arm = self.chunk_len();
+        self.emit(Bytecode::ArmBilateralCandidate { arity: 1, decline_offset: 0 }, range);
         if self.emit_proven_invoke_if_present(1, selector, range)? {
-            return Ok(None);
+            self.emit(Bytecode::DisarmBilateralCandidate, range);
+            return Ok(Some(arm));
         }
         // A generic operator member selected by semantic analysis needs its
         // call environment (type and conformance evidence). The member is
-        // proven present, so the exact-miss probe is unnecessary; an
-        // `Unsupported` result still falls through to the next candidate.
+        // proven present, so the exact-miss probe is unnecessary.
         let selector_symbol = self.functions.last().expect("active compiler function").chunk.constants[selector as usize]
             .symbol_value()
             .ok_or_else(|| CompilerError::Message("operator selector is not a symbol".into()))?;
@@ -2952,18 +3005,15 @@ impl<'vm> Compiler<'vm> {
             .is_some_and(|recipe| recipe.callable.selector.as_ref() == selector_text)
         {
             self.emit_invoke(1, selector, range, InvocationAuthority::Ordinary)?;
-            return Ok(None);
+            self.emit(Bytecode::DisarmBilateralCandidate, range);
+            return Ok(Some(arm));
         }
-        let instruction = self.chunk_len();
-        self.emit(
-            Bytecode::TryInvokeExact {
-                arity: 1,
-                selector,
-                missing_offset: 0,
-            },
-            range,
-        );
-        Ok(Some(instruction))
+        self.functions.last_mut().expect("active compiler function").chunk.code[arm] = Bytecode::TryInvokeExact {
+            arity: 1,
+            selector,
+            missing_offset: 0,
+        };
+        Ok(Some(arm))
     }
 
     fn compile_if_let(&mut self, node: telos_ast::ast::IfLetExpr) -> Result<(), CompilerError> {

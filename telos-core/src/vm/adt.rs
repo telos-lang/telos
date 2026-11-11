@@ -18,43 +18,146 @@ struct RuntimeEnumClassBinding {
 }
 
 impl VM {
+    /// Reifies a runtime type handle as the descriptor value carried in
+    /// structured bottom-intrinsic errors. Nominal forms resolve to their class.
+    fn reify_error_type_descriptor(&mut self, handle: crate::typing::RuntimeTypeRef) -> crate::error::PhResult<Value> {
+        let class_name = match handle {
+            crate::typing::RuntimeTypeRef::Overlay(id) => match self.runtime_typing_context.overlay.type_node(id) {
+                Some(crate::typing::overlay::RuntimeOverlayTypeNode::Applied { .. }) => "AppliedType",
+                _ => "TypeDescriptor",
+            },
+            crate::typing::RuntimeTypeRef::Base { pool, node } => match self
+                .typing_registry
+                .get_pool(pool)
+                .and_then(|pool| pool.bundle.types.get(node.0 as usize))
+                .map(|entry| &entry.form)
+            {
+                Some(telos_type_meta::type_node::TypeNode::Applied { .. }) => "AppliedType",
+                _ => "TypeDescriptor",
+            },
+        };
+        let descriptor_class = self
+            .universe
+            .typing_classes
+            .get(class_name)
+            .ok_or_else(|| RuntimeError::Internal(format!("missing {class_name} runtime class")))?;
+        crate::typing::reify::reify_runtime_type_form(&mut self.runtime_typing_context, handle, &self.typing_registry, &mut self.heap, descriptor_class)
+    }
+
+    /// Allocates the guest `Selector` value for an encoded selector symbol.
+    fn selector_error_value(&mut self, selector: crate::interner::Symbol) -> crate::error::PhResult<Value> {
+        let selector_text = self.resolve_symbol(selector).to_owned();
+        let parsed = telos_common::selector::Selector::try_decode_exact(&selector_text)
+            .map_err(|error| RuntimeError::Internal(format!("invalid member selector: {error}")))?;
+        Ok(Value::obj(self.heap.alloc(Object::Selector(Box::new(crate::heap::SelectorObject { selector: parsed, symbol: selector })))))
+    }
+
+    /// Human-readable selector text for native diagnostics. Never sends guest messages.
+    fn selector_display(&self, selector: crate::interner::Symbol) -> String {
+        let text = self.resolve_symbol(selector);
+        telos_common::selector::Selector::try_decode_exact(text).map(|parsed| parsed.to_string()).unwrap_or_else(|_| text.to_owned())
+    }
+
+    /// Wraps a constructed structured error as the ordinary raise envelope.
+    ///
+    /// The rendering is produced natively from the payload identity. No guest
+    /// `message` send runs, so a user-overridable `message` can neither fail nor
+    /// re-enter guest code during error construction.
+    fn raise_structured(error: Value, rendered: String) -> RuntimeError {
+        RuntimeError::Raise {
+            error,
+            rendered,
+            traceback: None,
+            help: None,
+        }
+    }
+
     /// Constructs the surface error for an ordinary member refusal.
+    ///
+    /// `receiver` is the executing member's lexical receiver, `selector` the
+    /// executing member selector. Every intermediate value is rooted on the VM
+    /// stack across each allocation.
     pub(crate) fn unsupported_member_error(&mut self, receiver: Value, selector: crate::interner::Symbol) -> crate::error::PhResult<RuntimeError> {
         let variant = self.unsupported_variant(true)?;
         let original_len = self.stack.len();
         self.stack.push(receiver);
         let result = (|| -> crate::error::PhResult<RuntimeError> {
             let handle = crate::typing::reify::runtime_type_of_value(self, receiver);
-            let class_name = match handle {
-                crate::typing::RuntimeTypeRef::Overlay(id) => match self.runtime_typing_context.overlay.type_node(id) {
-                    Some(crate::typing::overlay::RuntimeOverlayTypeNode::Applied { .. }) => "AppliedType",
-                    _ => "TypeDescriptor",
-                },
-                crate::typing::RuntimeTypeRef::Base { pool, node } => match self.typing_registry.get_pool(pool).and_then(|pool| pool.bundle.types.get(node.0 as usize)).map(|entry| &entry.form) {
-                    Some(telos_type_meta::type_node::TypeNode::Applied { .. }) => "AppliedType",
-                    _ => "TypeDescriptor",
-                },
-            };
-            let descriptor_class = self.universe.typing_classes.get(class_name).ok_or_else(|| RuntimeError::Internal(format!("missing {class_name} runtime class")))?;
-            let descriptor = crate::typing::reify::reify_runtime_type_form(
-                &mut self.runtime_typing_context, handle, &self.typing_registry, &mut self.heap, descriptor_class,
-            ).map_err(|error| RuntimeError::Internal(error.to_string()))?;
+            let descriptor = self.reify_error_type_descriptor(handle)?;
             self.stack.push(descriptor);
-            let selector_text = self.resolve_symbol(selector).to_owned();
-            let parsed = telos_common::selector::Selector::try_decode_exact(&selector_text)
-                .map_err(|error| RuntimeError::Internal(format!("invalid member selector: {error}")))?;
-            let selector_value = Value::obj(self.heap.alloc(Object::Selector(Box::new(crate::heap::SelectorObject { selector: parsed, symbol: selector }))));
+            let selector_value = self.selector_error_value(selector)?;
             self.stack.push(selector_value);
             let error = self.construct_variant_value(variant, vec![descriptor, selector_value])?;
             self.stack.push(error);
-            let message = self.get_or_intern("message");
-            let rendered = self.send_dynamic(error, message, &[])?.to_string(self);
-            Ok(RuntimeError::Raise {
-                error,
-                rendered,
-                traceback: None,
-                help: None,
-            })
+            let rendered = format!("{} does not support {}", self.heap.class(receiver.class(self)).name, self.selector_display(selector));
+            Ok(Self::raise_structured(error, rendered))
+        })();
+        self.stack.truncate(original_len);
+        result
+    }
+
+    /// Constructs `Unsupported::Operands` after bilateral exhaustion.
+    ///
+    /// `left` and `right` are the original operands in source order, never the
+    /// receiver/argument orientation of the last attempted candidate.
+    pub(crate) fn unsupported_operands_error(
+        &mut self,
+        operator: crate::interner::Symbol,
+        left: Value,
+        right: Value,
+    ) -> crate::error::PhResult<RuntimeError> {
+        let variant = self.unsupported_variant(false)?;
+        let original_len = self.stack.len();
+        self.stack.push(left);
+        self.stack.push(right);
+        let result = (|| -> crate::error::PhResult<RuntimeError> {
+            let left_handle = crate::typing::reify::runtime_type_of_value(self, left);
+            let left_descriptor = self.reify_error_type_descriptor(left_handle)?;
+            self.stack.push(left_descriptor);
+            let right_handle = crate::typing::reify::runtime_type_of_value(self, right);
+            let right_descriptor = self.reify_error_type_descriptor(right_handle)?;
+            self.stack.push(right_descriptor);
+            let operator_value = self.selector_error_value(operator)?;
+            self.stack.push(operator_value);
+            let error = self.construct_variant_value(variant, vec![operator_value, left_descriptor, right_descriptor])?;
+            self.stack.push(error);
+            let rendered = format!(
+                "unsupported operands for {}: {} and {}",
+                self.selector_display(operator),
+                self.heap.class(left.class(self)).name,
+                self.heap.class(right.class(self)).name
+            );
+            Ok(Self::raise_structured(error, rendered))
+        })();
+        self.stack.truncate(original_len);
+        result
+    }
+
+    /// Constructs the structured `Unimplemented(holder, selector)` error.
+    ///
+    /// `holder` is the declaring holder of the executing implementation, which
+    /// may differ from the runtime receiver's class.
+    pub(crate) fn unimplemented_error(&mut self, holder: ClassId, selector: crate::interner::Symbol) -> crate::error::PhResult<RuntimeError> {
+        let identity = CoreDeclarationIds::default().unimplemented;
+        let descriptor_id = self
+            .data_registry
+            .descriptor_by_declaration(&identity)
+            .ok_or_else(|| RuntimeError::Internal("canonical Unimplemented is not registered".into()))?;
+        let original_len = self.stack.len();
+        let holder_value = Value::obj(holder);
+        self.stack.push(holder_value);
+        let result = (|| -> crate::error::PhResult<RuntimeError> {
+            let holder_descriptor = {
+                let handle = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, holder);
+                self.reify_error_type_descriptor(handle)?
+            };
+            self.stack.push(holder_descriptor);
+            let selector_value = self.selector_error_value(selector)?;
+            self.stack.push(selector_value);
+            let error = self.construct_data_value(descriptor_id, vec![holder_descriptor, selector_value])?;
+            self.stack.push(error);
+            let rendered = format!("{}.{} is not implemented", self.heap.class(holder).name, self.selector_display(selector));
+            Ok(Self::raise_structured(error, rendered))
         })();
         self.stack.truncate(original_len);
         result
@@ -62,12 +165,17 @@ impl VM {
 
     /// Finds a registered Universe `Unsupported` variant by canonical identity.
     pub(crate) fn unsupported_variant(&self, member: bool) -> Result<RuntimeVariantId, RuntimeError> {
-        let (name, arity) = if member { ("Member", 2) } else { ("Operands", 3) };
-        let selector = telos_common::selector::Selector::method(
-            name,
-            vec![telos_common::selector::SelectorSlot::Positional; arity],
-        )
-        .map_err(|error| RuntimeError::Internal(format!("invalid Unsupported variant selector: {error}")))?;
+        let (name, labels): (&str, &[&str]) = if member {
+            ("Member", &["receiver", "selector"])
+        } else {
+            ("Operands", &["operator", "left", "right"])
+        };
+        let slots = labels
+            .iter()
+            .map(|label| telos_common::selector::SelectorSlot::Label((*label).to_string()))
+            .collect::<Vec<_>>();
+        let selector = telos_common::selector::Selector::method(name, slots)
+            .map_err(|error| RuntimeError::Internal(format!("invalid Unsupported variant selector: {error}")))?;
         let identity = VariantId::new(CoreDeclarationIds::default().unsupported, selector);
         self.adt_registry
             .variant_by_semantic(&identity)
@@ -760,5 +868,63 @@ impl VM {
     pub fn case_behavior_class(&self, value: Value) -> Option<ClassId> {
         let rid = self.runtime_variant_of(value)?;
         self.adt_registry.variant_descriptor(rid).map(|d| d.behavior_class)
+    }
+}
+
+#[cfg(test)]
+mod structured_error_tests {
+    use crate::error::RuntimeError;
+    use crate::value::Value;
+    use crate::vm::VM;
+
+    fn raised(error: RuntimeError) -> (Value, String) {
+        match error {
+            RuntimeError::Raise { error, rendered, .. } => (error, rendered),
+            other => panic!("expected structured raise, got {other:?}"),
+        }
+    }
+
+    fn assert_survives_gc(vm: &mut VM, error: Value) {
+        vm.stack.push(error);
+        vm.force_gc();
+        let kept = vm.stack.pop().expect("rooted error");
+        assert!(kept.same_as(&error));
+        let obj = kept.as_obj().or_else(|| error.as_obj());
+        if let Some(id) = obj {
+            assert!(vm.heap.try_get(id).is_some(), "error object was collected");
+        }
+    }
+
+    #[test]
+    fn unsupported_member_names_receiver_and_selector() {
+        let mut vm = VM::new();
+        let selector = vm.interner.intern("+(_)");
+        let (error, rendered) = raised(vm.unsupported_member_error(Value::int(1), selector).expect("construct"));
+        assert!(rendered.contains("Int") && rendered.contains('+'), "{rendered}");
+        let variant = vm.runtime_variant_of(error).expect("Unsupported variant");
+        assert_eq!(variant, vm.unsupported_variant(true).unwrap());
+        assert_survives_gc(&mut vm, error);
+    }
+
+    #[test]
+    fn unsupported_operands_keeps_original_operand_order() {
+        let mut vm = VM::new();
+        let operator = vm.interner.intern("+(_)");
+        let right = vm.alloc_string_value("x".to_owned());
+        let (error, rendered) = raised(vm.unsupported_operands_error(operator, Value::int(1), right).expect("construct"));
+        assert!(rendered.contains("Int and String"), "{rendered}");
+        let variant = vm.runtime_variant_of(error).expect("Unsupported variant");
+        assert_eq!(variant, vm.unsupported_variant(false).unwrap());
+        assert_survives_gc(&mut vm, error);
+    }
+
+    #[test]
+    fn unimplemented_uses_declaring_holder_not_receiver_class() {
+        let mut vm = VM::new();
+        let holder = vm.universe.classes.number_class;
+        let selector = vm.interner.intern("+(_)");
+        let (error, rendered) = raised(vm.unimplemented_error(holder, selector).expect("construct"));
+        assert!(rendered.starts_with("Number."), "{rendered}");
+        assert_survives_gc(&mut vm, error);
     }
 }

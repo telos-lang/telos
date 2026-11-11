@@ -335,9 +335,13 @@ impl VM {
                     let args: Vec<Value> = self.stack[receiver_idx + 1..].to_vec();
                     native_fn(self, &receiver, &args)
                 };
-                let result = result.map_err(|error| self.with_native_error_origin(error, native_context.diagnostic));
                 self.native_method_contexts.pop();
+                let activation_depth = self.native_activation_depth;
                 self.native_activation_depth -= 1;
+                let result = result.map_err(|error| {
+                    let error = self.normalize_native_decline(error, receiver, selector_sym, activation_depth);
+                    self.with_native_error_origin(error, native_context.diagnostic)
+                });
                 result.map(|result| {
                     if self.switch_pending {
                         self.switch_pending = false;
@@ -499,9 +503,14 @@ impl VM {
                 self.native_method_contexts.push(native_context);
                 self.switch_pending = false;
                 self.native_activation_depth += 1;
-                let result = native_fn(self, receiver, view).map_err(|error| self.with_native_error_origin(error, native_context.diagnostic));
+                let result = native_fn(self, receiver, view);
                 self.native_method_contexts.pop();
+                let activation_depth = self.native_activation_depth;
                 self.native_activation_depth -= 1;
+                let result = result.map_err(|error| {
+                    let error = self.normalize_native_decline(error, receiver, selector_sym, activation_depth);
+                    self.with_native_error_origin(error, native_context.diagnostic)
+                });
                 match result? {
                     CallOutcome::EnteredFrame => Ok(()),
                     CallOutcome::EnteredControl => Ok(()),
@@ -613,8 +622,32 @@ impl VM {
     /// Native provenance belongs to failures produced by a primitive body.
     /// Structural family rejection happens before dispatch, and a depth error
     /// with guest frames belongs to guest execution rather than its native driver.
+    /// Normalizes a value-free native decline at the invocation boundary.
+    ///
+    /// A decline escaping the native body running at the bilateral candidate
+    /// boundary stays a private [`crate::error::PhError::NativeDecline`] for
+    /// the candidate invocation site to consume. Any other decline is an
+    /// ordinary refusal and becomes `Unsupported::Member` for the executing
+    /// native member; no private control value ever escapes to guest code.
+    fn normalize_native_decline(
+        &mut self,
+        error: crate::error::PhError,
+        receiver: Value,
+        selector: Symbol,
+        activation_depth: usize,
+    ) -> crate::error::PhError {
+        if !error.is_native_decline() || self.native_candidate_boundary == Some(activation_depth) {
+            return error;
+        }
+        match self.unsupported_member_error(receiver, selector) {
+            Ok(raised) => raised.into(),
+            Err(failure) => failure,
+        }
+    }
+
     fn with_native_error_origin(&self, error: crate::error::PhError, identity: crate::error::NativeFrameIdentity) -> crate::error::PhError {
         match error {
+            error @ (crate::error::PhError::NativeDecline | crate::error::PhError::Fatal(_)) => error,
             error @ crate::error::PhError::Runtime(RuntimeError::SelectorPatternMismatch(_)) => error,
             error @ crate::error::PhError::Runtime(RuntimeError::DepthExceeded { .. }) if !self.frames.is_empty() => error,
             error => error.with_native_origin(identity),

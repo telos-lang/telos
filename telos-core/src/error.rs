@@ -40,6 +40,24 @@ pub enum PhError {
         selector: crate::interner::Symbol,
     },
 
+    /// A native operator candidate refused its operands.
+    ///
+    /// This is a value-free private decline: it carries no Telos value and is
+    /// never observable to guest code. The native invocation boundary
+    /// normalizes it into the owning bilateral probe's decline or, outside a
+    /// probe, into an ordinary `Unsupported::Member` raise.
+    #[error("native operator candidate declined its operands")]
+    NativeDecline,
+
+    /// An unrecoverable VM fault (for example `unreachable()`).
+    ///
+    /// A fatal fault is never converted to a Telos value and no guest handler,
+    /// `ensure` cleanup, fiber capture or scheduler step observes it. It
+    /// propagates unchanged through every drive boundary to the host, where
+    /// [`VmDriveError::classify`] separates it from ordinary guest failures.
+    #[error("{0}")]
+    Fatal(Box<FatalVmFault>),
+
     #[error(transparent)]
     Io(#[from] IoError),
 
@@ -70,7 +88,100 @@ pub struct NativeFrameIdentity {
     pub selector: crate::interner::Symbol,
 }
 
+/// Kind of an unrecoverable VM fault.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub enum FatalFaultKind {
+    /// The `unreachable()` bottom intrinsic was executed.
+    Unreachable,
+}
+
+/// One bounded trace entry of a [`FatalVmFault`].
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct FatalTraceEntry {
+    /// Name of the executing callable, resolved from VM metadata.
+    pub callable: String,
+    /// Source span of the call site that entered this activation, when known.
+    pub call_site: Option<telos_common::range::SourceRange>,
+}
+
+/// VM-owned description of an unrecoverable fault.
+///
+/// Built from VM metadata only: it holds no Telos value and constructing it
+/// never executes guest code.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct FatalVmFault {
+    /// What went wrong.
+    pub kind: FatalFaultKind,
+    /// Source span of the faulting instruction, when known.
+    pub source: Option<telos_common::range::SourceRange>,
+    /// Executing member (selector text) where one is available.
+    pub member: Option<String>,
+    /// Innermost-first activation trace, bounded by [`FatalVmFault::MAX_TRACE`].
+    pub trace: Vec<FatalTraceEntry>,
+}
+
+impl FatalVmFault {
+    /// Maximum number of trace entries retained.
+    pub const MAX_TRACE: usize = 16;
+}
+
+impl Display for FatalVmFault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.kind {
+            FatalFaultKind::Unreachable => write!(f, "fatal: unreachable code was executed")?,
+        }
+        if let Some(member) = &self.member {
+            write!(f, " in `{member}`")?;
+        }
+        Ok(())
+    }
+}
+
+/// Host-facing outcome of driving the VM: a catchable guest failure or a fatal
+/// fault. There is deliberately no conversion back to [`PhError`] that would
+/// turn a fatal fault into an ordinary guest error.
+#[derive(Debug, Clone)]
+pub enum VmDriveError {
+    /// An ordinary guest failure.
+    Guest(PhError),
+    /// An unrecoverable fault; the VM is terminal.
+    Fatal(FatalVmFault),
+}
+
+impl VmDriveError {
+    /// Separates a drive failure into the guest and fatal planes.
+    pub fn classify(error: PhError) -> Self {
+        match error {
+            PhError::Fatal(fault) => Self::Fatal(*fault),
+            other => Self::Guest(other),
+        }
+    }
+}
+
+impl Display for VmDriveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Guest(error) => write!(f, "{error}"),
+            Self::Fatal(fault) => write!(f, "{fault}"),
+        }
+    }
+}
+
 impl PhError {
+    /// Returns whether this is a fatal VM fault.
+    pub fn is_fatal(&self) -> bool {
+        match self {
+            Self::Fatal(_) => true,
+            Self::NativeOrigin { source, .. } => source.is_fatal(),
+            _ => false,
+        }
+    }
+
+    /// Returns whether this is an unnormalized native operator decline.
+    pub fn is_native_decline(&self) -> bool {
+        matches!(self, Self::NativeDecline)
+    }
+
     /// Associates the first native producer with an escaping error.
     pub fn with_native_origin(self, identity: NativeFrameIdentity) -> Self {
         if self.native_origin().is_some() {

@@ -73,6 +73,9 @@ impl VM {
                 switch_pending: false,
                 native_reentry_depth: 0,
                 native_activation_depth: 0,
+                native_candidate_boundary: None,
+                lifecycle: crate::vm::fatal::VmLifecycle::Live,
+                pending_candidate_probe: None,
                 compiler_internal_dispatch_depth: 0,
                 native_method_contexts: Vec::new(),
                 native_reentry_owners: Vec::new(),
@@ -377,9 +380,6 @@ impl VM {
     /// same projection after executing validated initializers; no source
     /// provider or Rust replacement participates in these identities.
     pub(crate) fn bind_semantic_roots_from_universe_exports(&mut self) -> Result<(), crate::error::VmBootstrapError> {
-        let unsupported = self
-            .universe_global(&["diagnostic", "unsupported"], "unsupported")
-            .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical unsupported".into()))?;
         let ellipsis = self
             .universe_global(&["ellipsis"], "ellipsis")
             .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical ellipsis".into()))?;
@@ -388,7 +388,6 @@ impl VM {
             .and_then(|value| value.as_obj())
             .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export Ordering class".into()))?;
         self.semantic_roots = Some(crate::vm::SemanticRoots {
-            unsupported,
             ellipsis,
             ordering_class: ordering,
         });
@@ -1364,11 +1363,7 @@ mod tests {
 
         assert!(vm.semantic_roots.is_some());
         let roots = vm.require_semantic_roots().expect("full VM owns semantic roots");
-        assert!(
-            roots
-                .unsupported
-                .same_as(&vm.universe_global(&["diagnostic", "unsupported"], "unsupported").unwrap())
-        );
+        assert!(roots.ellipsis.same_as(&vm.universe_global(&["ellipsis"], "ellipsis").unwrap()));
     }
 
     #[test]

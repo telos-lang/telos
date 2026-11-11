@@ -8,10 +8,27 @@
 use std::rc::Rc;
 
 use crate::callable::Callable;
-use crate::frame::ForeignReceiverGuard;
+use crate::frame::{FrameToken, ForeignReceiverGuard};
 use crate::heap::{ClassId, ObjRef};
 use crate::interner::Symbol;
 use crate::value::Value;
+
+/// Lexical member context retained by a block that executes a bottom intrinsic.
+///
+/// `receiver` and `selector` describe the member for diagnostics. `home` is the
+/// runtime identity of the exact member invocation the block was created in. It
+/// is the only authority for private operator decline: a block may decline a
+/// bilateral probe only while that very invocation is live on the executing
+/// fiber. It is runtime-only and never part of a portable closure template.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct IntrinsicContext {
+    /// Receiver of the lexical member.
+    pub(crate) receiver: Value,
+    /// Selector symbol of the lexical member.
+    pub(crate) selector: Symbol,
+    /// Frame token of the member invocation, when one was live at creation.
+    pub(crate) home: Option<FrameToken>,
+}
 
 /// A compiled closure: its code, its defining module handle, and its upvalues.
 ///
@@ -48,5 +65,5 @@ pub struct ClosureObject {
     /// Whether this block or a nested block needs lexical intrinsic context.
     pub(crate) needs_intrinsic_context: bool,
     /// Receiver and selector of the lexical member, retained by such blocks.
-    pub(crate) intrinsic_context: Option<(Value, Symbol)>,
+    pub(crate) intrinsic_context: Option<IntrinsicContext>,
 }

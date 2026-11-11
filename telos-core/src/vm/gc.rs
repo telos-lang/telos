@@ -98,6 +98,9 @@ impl VM {
             switch_pending: _,
             native_reentry_depth: _,
             native_activation_depth: _,
+            native_candidate_boundary: _,
+            lifecycle: _,
+            pending_candidate_probe: _,
             compiler_internal_dispatch_depth: _,
             native_method_contexts: _,
             native_reentry_owners: _,
@@ -181,10 +184,8 @@ impl VM {
         out.extend(data_registry.all_behavior_classes());
         reflection_cache.trace(&mut |id| out.push(id));
         if let Some(semantic_roots) = semantic_roots {
-            for value in [semantic_roots.unsupported, semantic_roots.ellipsis] {
-                if let Some(id) = value.gc_obj_ref() {
-                    out.push(id);
-                }
+            if let Some(id) = semantic_roots.ellipsis.gc_obj_ref() {
+                out.push(id);
             }
             out.push(semantic_roots.ordering_class);
         }

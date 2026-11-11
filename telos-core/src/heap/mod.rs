@@ -76,6 +76,7 @@ pub use buffer::{BufferMutationError, BufferObject};
 pub use bytes::BytesObject;
 pub use class::{ClassObject, InstanceStratum, is_strict_subclass, lookup_method_in_hierarchy, lookup_method_with_definer};
 pub use closure::ClosureObject;
+pub(crate) use closure::IntrinsicContext;
 pub use data::DataObject;
 pub use fiber::{FiberConsumer, FiberConsumerMode, FiberObject, FiberStatus};
 pub use indexed_dict::IndexedDictObject;

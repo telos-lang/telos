@@ -694,7 +694,7 @@ impl VM {
     /// Used by the [`Bytecode::Closure`] handler to stamp a new
     /// [`BlockObject`] with the token of the frame that created it
     /// ([ADR-0013](../../../docs/adr/0013-block-closure-upvalues.md)).
-    fn current_frame_token(&self) -> Option<crate::frame::FrameToken> {
+    pub(crate) fn current_frame_token(&self) -> Option<crate::frame::FrameToken> {
         self.frames.last().map(|frame| frame.token(self.frames.len() - 1))
     }
 
@@ -940,6 +940,8 @@ impl VM {
     /// Returns any [`RuntimeError`] raised during execution (undefined variable,
     /// method-not-found, unsupported operator, and so on).
     pub(crate) fn run_until(&mut self, base_frames: usize) -> PhResult<Value> {
+        // A terminal VM never executes guest code again, at any drive depth.
+        self.reject_if_terminal()?;
         // The fiber-floor capture (ADR-0030 §6, D7/DEC-FIB-A) only applies at
         // `base_frames == 0` — the top-level call. A fiber switch is only
         // ever legal at `native_reentry_depth == 0` (the restricted-yield
@@ -1075,6 +1077,11 @@ impl VM {
                     return Ok(self.heap.fiber(self.root_fiber).result);
                 }
                 Err(mut e) => {
+                    self.pending_candidate_probe = None;
+                    // Fatal faults bypass handlers, cleanups and fiber capture.
+                    if e.is_fatal() || self.fatal_fault().is_some() {
+                        return Err(self.fatal_authority(e));
+                    }
                     if !self.control_stack.is_empty() {
                         match self.step_control_transfer(Transfer::Raise(e.clone()))? {
                             ControlStepOutcome::Continued => continue,
@@ -2368,9 +2375,15 @@ impl VM {
                     let super_anchor = self.heap.closure(template_id).super_anchor.or(self.heap.closure(closure_id).super_anchor);
                     let foreign_receiver_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                     let needs_intrinsic_context = self.heap.closure(template_id).needs_intrinsic_context;
+                    // A nested block inherits the member context unchanged, so
+                    // its `home` stays the member invocation, not the block's
+                    // own activation. The member itself mints the context from
+                    // its live frame.
                     let intrinsic_context = needs_intrinsic_context.then(|| {
-                        self.heap.closure(closure_id).intrinsic_context.unwrap_or_else(|| {
-                            (self.stack[stack_offset], self.heap.closure(closure_id).callable.name_sym)
+                        self.heap.closure(closure_id).intrinsic_context.unwrap_or_else(|| crate::heap::IntrinsicContext {
+                            receiver: self.stack[stack_offset],
+                            selector: self.heap.closure(closure_id).callable.name_sym,
+                            home: self.current_frame_token(),
                         })
                     });
 
@@ -3163,7 +3176,40 @@ impl VM {
                     self.stack[receiver_idx] = receiver;
                     let selector = callable.chunk.constants[selector as usize].as_symbol().map_err(RuntimeError::Internal)?;
                     if let Some(method) = receiver.lookup_method(self, selector) {
-                        self.call_method(&receiver, method, arity, callable.chunk.span_at(ip))?;
+                        // A native candidate refuses with a value-free decline;
+                        // consume it here exactly like a missing candidate. No
+                        // sentinel value is ever pushed.
+                        let frames_before = self.frames.len();
+                        let decline_ip = (self.frames.last().map_or(0, |frame| frame.ip) as i64 + i64::from(missing_offset)) as usize;
+                        let span = callable.chunk.span_at(ip);
+                        self.native_candidate_boundary = Some(self.native_activation_depth + 1);
+                        let outcome = self.call_method(&receiver, method, arity, span);
+                        self.native_candidate_boundary = None;
+                        match outcome {
+                            Ok(()) => {
+                                // A source candidate entered a frame: it owns a
+                                // bilateral probe keyed by that exact activation,
+                                // so only its own lexical `unsupported()` can
+                                // decline to the next orientation.
+                                if self.frames.len() > frames_before
+                                    && let Some(candidate) = self.current_frame_token()
+                                {
+                                    self.push_bilateral_probe(
+                                        candidate,
+                                        decline_ip,
+                                        receiver_idx,
+                                        frames_before,
+                                        crate::vm::control::ControlDestination::StackOperand { target_index: receiver_idx },
+                                        span,
+                                    );
+                                }
+                            }
+                            Err(error) if error.is_native_decline() => {
+                                self.stack.truncate(receiver_idx);
+                                self.apply_jump_offset(missing_offset);
+                            }
+                            Err(error) => return Err(error),
+                        }
                     } else {
                         self.stack.truncate(receiver_idx);
                         self.apply_jump_offset(missing_offset);
@@ -3199,23 +3245,56 @@ impl VM {
                     let lhs = self.pop()?;
                     self.stack.push(Value::bool(self.semantic_same(lhs, rhs)));
                 }
-                Bytecode::RaiseUnsupported { operator, direct, reflected } => {
+                Bytecode::RaiseUnsupported { operator: _, direct, reflected: _ } => {
+                    // Bilateral exhaustion: the error carries the original
+                    // operands in source order and the direct operator selector.
                     let rhs = self.pop()?;
                     let lhs = self.pop()?;
-                    let symbol_text = |index: u16| -> Result<String, RuntimeError> {
-                        callable.chunk.constants[index as usize]
-                            .as_symbol()
-                            .map(|symbol| self.resolve_symbol(symbol).to_owned())
-                            .map_err(RuntimeError::Internal)
-                    };
-                    return Err(RuntimeError::UnsupportedOperation(Box::new(crate::error::UnsupportedOperationContext {
-                        operator: symbol_text(operator)?,
-                        lhs: self.heap.class(lhs.class(self)).name.clone(),
-                        rhs: self.heap.class(rhs.class(self)).name.clone(),
-                        direct: symbol_text(direct)?,
-                        reflected: symbol_text(reflected)?,
-                    }))
-                    .into());
+                    let direct = callable.chunk.constants[direct as usize].as_symbol().map_err(RuntimeError::Internal)?;
+                    return Err(self.unsupported_operands_error(direct, lhs, rhs)?.into());
+                }
+                Bytecode::ArmBilateralCandidate { arity, decline_offset } => {
+                    let frame_ip = self.frames.last().map_or(0, |frame| frame.ip);
+                    let stack_base = self
+                        .stack
+                        .len()
+                        .checked_sub(usize::from(arity) + 1)
+                        .ok_or(RuntimeError::Internal("bilateral candidate stack underflow".into()))?;
+                    self.pending_candidate_probe = Some(crate::vm::control::PendingCandidateProbe {
+                        decline_ip: (frame_ip as i64 + i64::from(decline_offset)) as usize,
+                        stack_base,
+                        frames_before: self.frames.len(),
+                        source_range: callable.chunk.span_at(ip),
+                    });
+                }
+                Bytecode::DisarmBilateralCandidate => {
+                    self.pending_candidate_probe = None;
+                }
+                Bytecode::BottomIntrinsic(kind) => {
+                    use telos_semantic::bottom_intrinsic::BottomIntrinsic;
+                    match kind {
+                        BottomIntrinsic::Unreachable => {
+                            return Err(self.enter_fatal(crate::error::FatalFaultKind::Unreachable, Some(callable.chunk.span_at(ip))));
+                        }
+                        BottomIntrinsic::Unimplemented => {
+                            let context = self.intrinsic_member_context(closure_id, stack_offset);
+                            let holder = self
+                                .heap
+                                .closure(closure_id)
+                                .lexical_class
+                                .ok_or_else(|| RuntimeError::Internal("unimplemented() has no declaring holder".into()))?;
+                            return Err(self.unimplemented_error(holder, context.selector)?.into());
+                        }
+                        BottomIntrinsic::Unsupported => match self.execute_unsupported_intrinsic(closure_id, stack_offset)? {
+                            ControlStepOutcome::Continued => {
+                                hoisted = None;
+                                continue;
+                            }
+                            _ => {
+                                return Err(RuntimeError::Internal("operator decline was not consumed by its owning probe".into()).into());
+                            }
+                        },
+                    }
                 }
                 Bytecode::RaiseNonIterableStarOperand => {
                     let source = self.pop()?;
@@ -3830,15 +3909,12 @@ impl VM {
                         self.apply_jump_offset(offset);
                     }
                 }
-                Bytecode::JumpIfUnsupported(offset) => {
-                    let value = self.pop()?;
-                    let unsupported = self.require_semantic_roots()?.unsupported;
-                    if value.same_as(&unsupported) {
-                        self.apply_jump_offset(offset);
-                    } else {
-                        self.stack.push(value);
-                    }
-                }
+                // Retired: no value is a decline sentinel any more. Native and
+                // source refusals travel on the private control channel, and the
+                // candidate invocation sites consume them directly. The opcode
+                // remains decodable for existing artifacts until the V4 ABI
+                // removes it; it never branches.
+                Bytecode::JumpIfUnsupported(_) => {}
                 Bytecode::Loop(offset) => self.apply_jump_offset(offset),
                 Bytecode::GuardBool(offset) => {
                     let top = *self.stack.last().ok_or(RuntimeError::Internal("Stack underflow for GuardBool".to_string()))?;

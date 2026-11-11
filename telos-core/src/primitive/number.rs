@@ -387,7 +387,7 @@ pub fn number_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 )]
 pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
-        return Ok(vm.require_semantic_roots()?.unsupported);
+        return Err(crate::error::PhError::NativeDecline);
     };
     match pair {
         PromotedPair::Int(a, b) => {
@@ -414,7 +414,7 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 )]
 pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
-        return Ok(vm.require_semantic_roots()?.unsupported);
+        return Err(crate::error::PhError::NativeDecline);
     };
     match pair {
         PromotedPair::Int(a, b) => {
@@ -441,7 +441,7 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 )]
 pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
-        return Ok(vm.require_semantic_roots()?.unsupported);
+        return Err(crate::error::PhError::NativeDecline);
     };
     match pair {
         PromotedPair::Int(a, b) => {
@@ -467,7 +467,7 @@ pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 )]
 pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(pair) = cooperative_pair(receiver, &args[0], vm)? else {
-        return Ok(vm.require_semantic_roots()?.unsupported);
+        return Err(crate::error::PhError::NativeDecline);
     };
     let (a, b) = match pair {
         PromotedPair::Int(a, b) => (a as f64, b as f64),
@@ -587,7 +587,7 @@ pub fn number_pow(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
     let exp_val = &args[0];
 
     let Some(_pair) = cooperative_pair(base_val, exp_val, vm)? else {
-        return Ok(vm.require_semantic_roots()?.unsupported);
+        return Err(crate::error::PhError::NativeDecline);
     };
 
     // Identity check 1: 1 ** y = 1 (or 1.0)
@@ -771,7 +771,7 @@ pub(crate) fn ordering_value(vm: &mut VM, selector: &str) -> PhResult<Value> {
 )]
 pub fn number_compare(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     if !is_number(receiver, vm) || !is_number(&args[0], vm) {
-        return Ok(vm.require_semantic_roots()?.unsupported);
+        return Err(crate::error::PhError::NativeDecline);
     }
     let Some(selector) = exact_compare(receiver, &args[0], vm)? else {
         return ordering_value(vm, "unordered");

@@ -52,6 +52,8 @@ pub struct CoreDeclarationIds {
     pub result: DeclarationId,
     pub ordering: DeclarationId,
     pub unsupported: DeclarationId,
+    /// Structured `Unimplemented` data error produced by the `unimplemented()` intrinsic.
+    pub unimplemented: DeclarationId,
 }
 
 impl Default for CoreDeclarationIds {
@@ -91,6 +93,7 @@ impl Default for CoreDeclarationIds {
             result: universe_declaration(UniverseKey::Result),
             ordering: universe_declaration(UniverseKey::Ordering),
             unsupported: DeclarationId::new(universe_module(&["unsupported"]), "Unsupported".into()),
+            unimplemented: DeclarationId::new(universe_module(&["diagnostic", "unimplemented"]), "Unimplemented".into()),
         }
     }
 }

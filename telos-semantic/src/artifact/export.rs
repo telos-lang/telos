@@ -2482,7 +2482,7 @@ fn export_callable_analysis_record(
     }
     if let Err(violation) = crate::checker::analysis::validate_executable_semantic_authority(analysis) {
         return Err(referential(format!(
-            "complete callable contains required unresolved name `{}` at {:?}",
+            "complete callable {callable_id:?} contains required unresolved name `{}` at {:?}",
             violation.name, violation.source
         )));
     }
@@ -4885,7 +4885,12 @@ pub fn export_semantic_world_scoped(
                     ))
                 })?;
             if analysis.bindings.get(&fact.source_binding) != Some(&fact.state) {
-                return Err(referential("module static binding state disagrees with its callable owner row"));
+                return Err(referential(format!(
+                    "module static binding state disagrees with its callable owner row: `{}` in `{module}` fact={:?} owner={:?}",
+                    symbol.name,
+                    fact.state,
+                    analysis.bindings.get(&fact.source_binding)
+                )));
             }
             let ordinals = CallableAnalysisOrdinalMap::new(&fact.source_body, analysis, projection.identity_context())?;
             let source_binding_ordinal = ordinals
