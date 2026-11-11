@@ -5,12 +5,20 @@ class NumWrapper {
   @get mut _n
   init Self(_ n) { _n = n }
 
-  compare(_ other: Dynamic) -> Ordering {
+  <=>(_ other: Dynamic) -> Ordering {
     if (other is NumWrapper) {
       return _n <=> other.n
     }
     if (other is Int) {
       return _n <=> other
+    }
+    unsupported
+  }
+
+  // Reflected: `other <=> self`, answered for the whole site (not reversed).
+  <=>(from other: Dynamic) -> Ordering {
+    if (other is Int) {
+      return other <=> _n
     }
     unsupported
   }
@@ -26,7 +34,7 @@ System.print(w1 <=> w2)
 System.print(w2 <=> w1)
 System.print(w1 <=> w3)
 
-// Reflected comparison: 15 <=> w1 (where w1 is RHS, handles comparison and reverses result)
+// Reflected comparison: 15 <=> w1 sends `<=>(from:)` to w1, whose result is the site's result
 System.print(15 <=> w1)
 System.print(5 <=> w1)
 

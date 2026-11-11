@@ -193,7 +193,7 @@ impl Universe {
         primitive!(vm, number_cls, "<=", SignatureKind::Method(1), number_le);
         primitive!(vm, number_cls, ">", SignatureKind::Method(1), number_gt);
         primitive!(vm, number_cls, ">=", SignatureKind::Method(1), number_ge);
-        primitive!(vm, number_cls, "compare", SignatureKind::Method(1), number_compare);
+        primitive!(vm, number_cls, "<=>", SignatureKind::Method(1), number_compare);
         // Unary arithmetic getters: `+x` (identity) and `-x` (negation).
         // Registered as Getters so `-` and `+` bare-selectors dispatch without
         // parentheses (e.g. `x.-` == `-x`, `x.+` == `+x`).

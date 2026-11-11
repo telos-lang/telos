@@ -22,11 +22,11 @@ impl StringIndex {
   }
 
   /// Compares this byte offset with another StringIndex's offset.
-  compare(_ other: StringIndex) -> Ordering {
+  <=>(_ other: StringIndex) -> Ordering {
     if not StringIndex.hasInstance(other) {
-      throw ArgumentError("StringIndex.compare: argument must be a StringIndex")
+      throw ArgumentError("StringIndex.<=>: argument must be a StringIndex")
     }
-    self.offset.compare(other.offset)
+    self.offset <=> other.offset
   }
 
   ==(_ other: Dynamic) -> Bool {

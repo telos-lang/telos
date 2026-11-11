@@ -4,7 +4,7 @@
 //! containing the message selector, string name, label components, and arguments.
 
 /// Reified message invocation passed to fallback dispatchers like `doesNotUnderstand`.
-native class Message is Object {
+native class RuntimeMessage is Object {
   /// The message selector symbol.
   native selector -> Symbol
 
@@ -35,7 +35,8 @@ intrinsic data Message<A: CompletePack<Type>, R> internal(
 )
 
 /// The top of the family, for holding any message.
-type AnyMessage = Message<Pack<***: Any>, Any>
+// DEFERRED(PACK-SUB): `type AnyMessage = Message<Pack<***: Any>, Any>` is blocked on pack-subtyping
+// kind resolution (typed-dispatch.md); the current checker rejects `Pack<***: Any>` as a CompletePack<Type> argument.
 
 impl<A: CompletePack<Type>, R> Message<A, R> {
   /// Builds a message from Telos code. See MSG-OF-CHECKED.
@@ -62,4 +63,4 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
   native sendTo(_ receiver: Any) -> R
 }
 
-export Message
+export RuntimeMessage, Message

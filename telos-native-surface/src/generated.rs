@@ -161,7 +161,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Message)],
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::RuntimeMessage)],
                 labeled: &[],
                 rest: None,
             },
@@ -169,7 +169,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Message)],
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::RuntimeMessage)],
                     labeled: &[],
                     rest: None,
                 },
@@ -1738,6 +1738,54 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Number,
                 side: NativeDispatch::Instance,
+                selector: "<=>(_)",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Number)],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Ordering),
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Number)],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Ordering),
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Pure,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(" Signature: `Number::<=>(_)` — returns the canonical Ordering singleton."),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Instance("Ordering"),
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Number,
+                side: NativeDispatch::Instance,
                 selector: ">(_)",
             },
             visibility: NativeVisibility::Public,
@@ -1828,54 +1876,6 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         kind: NativeMemberKind::Method,
         abi: PrimitiveAbi::Value,
         return_shape: NativeReturnShape::Instance("Bool"),
-    },
-    NativeSurfaceRecord {
-        surface: PrimitiveSurfaceSpec {
-            key: PrimitiveKey {
-                owner: UniverseKey::Number,
-                side: NativeDispatch::Instance,
-                selector: "compare(_)",
-            },
-            visibility: NativeVisibility::Public,
-            stability: NativeStability::Unspecified,
-            anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
-            params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Number)],
-                labeled: &[],
-                rest: None,
-            },
-            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Ordering),
-            callable: &::telos_native_meta::CallableTypeSpec {
-                type_params: &[],
-                params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Number)],
-                    labeled: &[],
-                    rest: None,
-                },
-                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Ordering),
-                constraints: &[],
-            },
-            raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Pure,
-            flow: ::telos_native_meta::ReturnFlowSpec::Value,
-            termination: TerminationSpec::Unknown,
-            since: None,
-            deprecated_since: None,
-            replacement: None,
-            lifecycle: NativeLifecycleSpec {
-                since: None,
-                deprecated_since: None,
-                replacement: None,
-            },
-            intrinsic: None,
-            trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Number::<=> ( _)` — returns the canonical Ordering singleton."),
-            conceptual: None,
-        },
-        kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Instance("Ordering"),
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
@@ -19630,7 +19630,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
             key: PrimitiveKey {
-                owner: UniverseKey::Message,
+                owner: UniverseKey::RuntimeMessage,
                 side: NativeDispatch::Instance,
                 selector: "args",
             },
@@ -19668,7 +19668,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message::args` — the [`List`](crate::heap::ListObject) of the"),
+            docs: Some(" Signature: `RuntimeMessage::args` — the [`List`](crate::heap::ListObject) of the"),
             conceptual: None,
         },
         kind: NativeMemberKind::Getter,
@@ -19678,7 +19678,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
             key: PrimitiveKey {
-                owner: UniverseKey::Message,
+                owner: UniverseKey::RuntimeMessage,
                 side: NativeDispatch::Instance,
                 selector: "labels",
             },
@@ -19716,7 +19716,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message::labels` — the [`List`](crate::heap::ListObject) of"),
+            docs: Some(" Signature: `RuntimeMessage::labels` — the [`List`](crate::heap::ListObject) of"),
             conceptual: None,
         },
         kind: NativeMemberKind::Getter,
@@ -19726,7 +19726,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
             key: PrimitiveKey {
-                owner: UniverseKey::Message,
+                owner: UniverseKey::RuntimeMessage,
                 side: NativeDispatch::Instance,
                 selector: "name",
             },
@@ -19764,7 +19764,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message::name` — the bare method-name [`String`] (slot 1),"),
+            docs: Some(" Signature: `RuntimeMessage::name` — the bare method-name [`String`] (slot 1),"),
             conceptual: None,
         },
         kind: NativeMemberKind::Getter,
@@ -19774,7 +19774,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
             key: PrimitiveKey {
-                owner: UniverseKey::Message,
+                owner: UniverseKey::RuntimeMessage,
                 side: NativeDispatch::Instance,
                 selector: "selector",
             },
@@ -19812,7 +19812,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message::selector` — the interned selector"),
+            docs: Some(" Signature: `RuntimeMessage::selector` — the interned selector"),
             conceptual: None,
         },
         kind: NativeMemberKind::Getter,

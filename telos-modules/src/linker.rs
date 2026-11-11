@@ -1718,6 +1718,8 @@ struct LinkContext<'a> {
     resolving_routes: BTreeSet<(ModuleId, Selector)>,
     expanding_providers: BTreeSet<ModuleId>,
     expanded_providers: BTreeSet<ModuleId>,
+    resolved_import_modules: BTreeSet<ModuleId>,
+    resolving_import_modules: BTreeSet<ModuleId>,
     graphs: ModuleGraphs,
     pub diagnostics: Vec<LinkError>,
     pub blocked_modules: BTreeSet<ModuleId>,
@@ -1738,6 +1740,8 @@ impl<'a> LinkContext<'a> {
             resolving_routes: BTreeSet::new(),
             expanding_providers: BTreeSet::new(),
             expanded_providers: BTreeSet::new(),
+            resolved_import_modules: BTreeSet::new(),
+            resolving_import_modules: BTreeSet::new(),
             graphs: ModuleGraphs::default(),
             diagnostics: Vec::new(),
             blocked_modules: BTreeSet::new(),
@@ -2004,8 +2008,31 @@ impl<'a> LinkContext<'a> {
             self.graphs.references.replace(module.clone(), reference_edges);
         }
 
-        // Pass B: Resolve routes and add runtime edges
-        for (module, interface) in &self.linker.interfaces {
+        // Pass B: Resolve routes and add runtime edges. Each module's imports
+        // resolve on demand (see `resolve_module_imports`) so a route that
+        // re-exports an imported local never observes an unregistered import.
+        let module_ids: Vec<ModuleId> = self.linker.interfaces.keys().cloned().collect();
+        for module in &module_ids {
+            self.resolve_module_imports(module)?;
+        }
+        Ok(())
+    }
+
+    /// Resolves and registers every selective/re-export import of `module`.
+    ///
+    /// Idempotent and re-entrancy guarded: resolving one module's imports can
+    /// require another module's imported-local route, which in turn needs that
+    /// module's imports registered first.
+    fn resolve_module_imports(&mut self, module: &ModuleId) -> Result<(), LinkError> {
+        if self.resolved_import_modules.contains(module) || !self.resolving_import_modules.insert(module.clone()) {
+            return Ok(());
+        }
+        let linker = self.linker;
+        let Some(interface) = linker.interfaces.get(module) else {
+            self.resolving_import_modules.remove(module);
+            return Ok(());
+        };
+        {
             for import in &interface.imports {
                 match import {
                     ImportSurface::Selective(decl) => {
@@ -2270,6 +2297,8 @@ impl<'a> LinkContext<'a> {
                 }
             }
         }
+        self.resolving_import_modules.remove(module);
+        self.resolved_import_modules.insert(module.clone());
         Ok(())
     }
 
@@ -2490,6 +2519,9 @@ impl<'a> LinkContext<'a> {
             ),
             UnlinkedModuleRouteTarget::ImportedLocal { local, local_selector } => {
                 let import_key = (module.clone(), local.clone(), local_selector.clone());
+                if !self.import_routes.contains_key(&import_key) {
+                    self.resolve_module_imports(module)?;
+                }
                 if let Some(found) = self.import_routes.get(&import_key) {
                     (found.clone(), unlinked_route.range)
                 } else {

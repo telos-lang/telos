@@ -238,7 +238,7 @@ export (
   NumericalRangeError,
   NumericalEvaluationError
 ) from .math
-export Message from .message
+export (RuntimeMessage, Message) from .message
 export Metaclass from .metaclass
 export Module from .module
 export Number from .number

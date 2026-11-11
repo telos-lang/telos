@@ -683,7 +683,7 @@ pub enum Bytecode {
     /// canonical `unsupported` singleton.
     JumpIfUnsupported(i32),
 
-    /// Validates a successful `compare(_)` result as an `Ordering`, optionally
+    /// Validates a successful `<=>(_)` result as an `Ordering`, optionally
     /// applying its `reverse` operation for a reflected candidate.
     ValidateOrdering {
         reverse: bool,

@@ -891,14 +891,6 @@ fn bind_declaration_pattern(
 ) {
     match pattern {
         Pattern::Name { name, range: name_range } => {
-            if name == "unsupported" {
-                ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::BindingRedeclared,
-                    "unsupported is reserved for the intrinsic call",
-                    *name_range,
-                ));
-            }
             let has_contract = contract.is_some();
             let result = ctx.declare_binding(BindingSeed {
                 parameter: None,

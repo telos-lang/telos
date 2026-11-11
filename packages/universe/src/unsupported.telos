@@ -2,9 +2,6 @@
 //!
 
 ///
-export intrinsic unsupported() -> Never
-
-///
 export data Unsupported {
   ///
   Member(

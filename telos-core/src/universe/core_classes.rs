@@ -176,7 +176,7 @@ impl Universe {
         // directly in Rust by `VM::new_message` — no `.telos` `construct`, its
         // field count is stamped in `VM::new` mirroring `Some`. Its accessors
         // are native primitives (`primitive/object.rs`).
-        let message_class = make_core_class(heap, "Message", object_class, metaclass_class);
+        let message_class = make_core_class(heap, "RuntimeMessage", object_class, metaclass_class);
         let attribute_class = make_core_class(heap, "Attribute", object_class, metaclass_class);
 
         // `Error` root + `MessageNotUnderstood < Error` (U-CORE-6, ADR-0008):
@@ -715,7 +715,7 @@ impl CoreClasses {
             UniverseKey::TimeZone => panic!("source-owned Universe class TimeZone has no primordial class slot"),
             UniverseKey::FloatMathKernel => panic!("source-owned Universe class FloatMathKernel has no primordial class slot"),
             UniverseKey::SecureRandom => panic!("source-owned Universe class SecureRandom has no primordial class slot"),
-            UniverseKey::Message => self.message_class,
+            UniverseKey::RuntimeMessage => self.message_class,
             UniverseKey::Attribute => self.attribute_class,
             UniverseKey::Error => self.error_class,
             UniverseKey::MessageNotUnderstood => self.message_not_understood_class,

@@ -2589,6 +2589,7 @@ fn hash_expression_analysis(
         // products or cross artifact boundaries.
         interpolation_site: _,
         bottom_intrinsic,
+        bilateral_dispatch,
         knowledge,
         callable,
         call_specialization,
@@ -2610,6 +2611,7 @@ fn hash_expression_analysis(
     } = expression;
     expression_id.hash(hasher);
     bottom_intrinsic.hash(hasher);
+    hash_bilateral_dispatch(bilateral_dispatch.as_deref(), identity, hasher);
     hash_type_knowledge(knowledge, false, identity, hasher);
     callable.hash(hasher);
     hash_call_specialization(call_specialization.as_ref(), identity, hasher);
@@ -4086,6 +4088,87 @@ fn hash_canonical_static_program(
         }
     }
     Ok(())
+}
+
+/// Hashes a bilateral plan through portable identity. The plan's own facts and
+/// its validity dependencies both participate, so a changed proof input changes
+/// the product fingerprint even when the rendered facts happen to coincide.
+fn hash_bilateral_dispatch(plan: Option<&crate::bilateral::BilateralDispatchPlan>, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    use crate::bilateral::{CandidateBinding, OrientationPlan, RefutationEvidence};
+    let Some(plan) = plan else {
+        0u8.hash(hasher);
+        return;
+    };
+    1u8.hash(hasher);
+    plan.operator.hash(hasher);
+    for ty in [plan.left_type, plan.right_type, plan.result_type] {
+        ty.map(|ty| identity.ty(ty)).hash(hasher);
+    }
+    plan.preference.hash(hasher);
+    plan.reflected_transform.hash(hasher);
+    for orientation in [&plan.direct, &plan.reflected] {
+        match orientation {
+            OrientationPlan::Refuted { proof } => {
+                0u8.hash(hasher);
+                match proof {
+                    RefutationEvidence::NoOrientationInRegistry => 0u8.hash(hasher),
+                    RefutationEvidence::ClosedReceiverMiss { receiver } => {
+                        1u8.hash(hasher);
+                        receiver.hash(hasher);
+                    }
+                }
+            }
+            OrientationPlan::Admitted {
+                selector,
+                binding,
+                entry,
+                result,
+                decline,
+            } => {
+                1u8.hash(hasher);
+                selector.hash(hasher);
+                match binding {
+                    CandidateBinding::Exact(callable) => {
+                        0u8.hash(hasher);
+                        callable.hash(hasher);
+                    }
+                    CandidateBinding::Virtual { declared } => {
+                        1u8.hash(hasher);
+                        declared.hash(hasher);
+                    }
+                }
+                entry.hash(hasher);
+                hash_result_evidence(result, identity, hasher);
+                decline.hash(hasher);
+            }
+            OrientationPlan::Residual {
+                selector,
+                reason,
+                result,
+                decline,
+            } => {
+                2u8.hash(hasher);
+                selector.hash(hasher);
+                reason.hash(hasher);
+                hash_result_evidence(result, identity, hasher);
+                decline.hash(hasher);
+            }
+        }
+    }
+    hash_unordered_dependencies(&plan.validity.dependencies, identity, hasher);
+}
+
+fn hash_result_evidence(result: &crate::bilateral::ResultEvidence, identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {
+    match result {
+        crate::bilateral::ResultEvidence::StaticallyProven(ty) => {
+            0u8.hash(hasher);
+            identity.ty(*ty).hash(hasher);
+        }
+        crate::bilateral::ResultEvidence::RuntimeChecked { expected } => {
+            1u8.hash(hasher);
+            expected.map(|ty| identity.ty(ty)).hash(hasher);
+        }
+    }
 }
 
 fn hash_unordered_dependencies(dependencies: &[crate::checker::analysis::SemanticDependency], identity: &PortableIdentity<'_>, hasher: &mut impl Hasher) {

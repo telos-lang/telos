@@ -35,6 +35,16 @@ impl BottomIntrinsic {
     pub const fn accepts_arity(self, arity: usize) -> bool {
         arity == 0
     }
+
+    /// Whether this intrinsic requires an enclosing lexical member context
+    /// from which its structured error fields (`holder`/`receiver` and `selector`)
+    /// can be derived.
+    pub const fn requires_member_context(self) -> bool {
+        match self {
+            Self::Unimplemented | Self::Unsupported => true,
+            Self::Unreachable => false,
+        }
+    }
 }
 
 #[cfg(test)]

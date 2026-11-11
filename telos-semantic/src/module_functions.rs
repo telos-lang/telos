@@ -147,6 +147,9 @@ pub struct ModuleBehaviorCollection {
 
 /// Constructs the canonical receiverless callable identity for one function.
 pub fn callable_id_for_function(module: ModuleId, function: &FunctionDef) -> Option<CallableId> {
+    if crate::bottom_intrinsic::BottomIntrinsic::from_name(function.behavior.name()).is_some() {
+        return None;
+    }
     let selector = selector_for_function(function)?;
     Some(CallableId::new(module_behavior_declaration(module), selector, DispatchSide::Instance))
 }
@@ -162,6 +165,80 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
             format!("module function `{name}` selector could not be formed from its parsed declaration"),
             *range,
         ));
+    }
+    for statement in &program.statements {
+        if let telos_ast::ast::Statement::Function(function) = statement {
+            let name = function.behavior.name();
+            if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(name) {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    module.clone(),
+                    DiagnosticCode::BindingRedeclared,
+                    format!("{} is reserved for the intrinsic call and cannot be declared as a module function", intrinsic.name()),
+                    function.behavior.name_range(),
+                ));
+            }
+        }
+    }
+    for dependency in &program.preamble.dependencies {
+        if let telos_ast::ast::DependencyDecl::Import(import_decl) = dependency {
+            match import_decl {
+                telos_ast::ast::ImportDecl::Module(mod_decl) => {
+                    let binding_name = if let Some(alias) = &mod_decl.alias {
+                        Some((alias.name.as_str(), alias.range))
+                    } else if mod_decl.path.segments.is_empty() {
+                        match &mod_decl.path.root {
+                            telos_ast::ast::ImportRoot::Absolute(seg) => Some((seg.name.as_str(), seg.range)),
+                            telos_ast::ast::ImportRoot::Relative { .. } => None,
+                        }
+                    } else {
+                        mod_decl.path.segments.last().map(|seg| (seg.name.as_str(), seg.range))
+                    };
+                    if let Some((name, range)) = binding_name
+                        && let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(name)
+                    {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            module.clone(),
+                            DiagnosticCode::BindingRedeclared,
+                            format!("{} is reserved for the intrinsic call and cannot be used as an import binding", intrinsic.name()),
+                            range,
+                        ));
+                    }
+                }
+                telos_ast::ast::ImportDecl::Selective(sel_decl) => {
+                    for item in &sel_decl.items {
+                        let (name, range) = if let Some(alias) = &item.alias {
+                            (alias.name.as_str(), alias.range)
+                        } else {
+                            (item.name.as_str(), item.range)
+                        };
+                        if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(name) {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                module.clone(),
+                                DiagnosticCode::BindingRedeclared,
+                                format!("{} is reserved for the intrinsic call and cannot be used as an import binding", intrinsic.name()),
+                                range,
+                            ));
+                        }
+                    }
+                }
+            }
+        } else if let telos_ast::ast::DependencyDecl::ReExport(reexport_decl) = dependency {
+            for item in &reexport_decl.items {
+                let (name, range) = if let Some(alias) = &item.alias {
+                    (alias.name.as_str(), alias.range)
+                } else {
+                    (item.local_or_remote_name.as_str(), item.range)
+                };
+                if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(name) {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        module.clone(),
+                        DiagnosticCode::BindingRedeclared,
+                        format!("{} is reserved for the intrinsic call and cannot be exported or aliased", intrinsic.name()),
+                        range,
+                    ));
+                }
+            }
+        }
     }
     for collision in &contributions.collisions {
         diagnostics.push(
@@ -201,11 +278,16 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
             telos_modules::ModuleSourceContributionKind::StaticConstantGetter { name } => ModuleBehaviorTarget::StaticConstantGetter {
                 id: crate::static_constant::StaticConstantId::new(module.clone(), name.to_string()),
             },
-            telos_modules::ModuleSourceContributionKind::Function => ModuleBehaviorTarget::Callable(CallableId::new(
-                module_behavior_declaration(module.clone()),
-                selector.clone(),
-                DispatchSide::Instance,
-            )),
+            telos_modules::ModuleSourceContributionKind::Function => {
+                if matches!(&selector.base, SelectorBase::Named(name) if crate::bottom_intrinsic::BottomIntrinsic::from_name(name).is_some()) {
+                    continue;
+                }
+                ModuleBehaviorTarget::Callable(CallableId::new(
+                    module_behavior_declaration(module.clone()),
+                    selector.clone(),
+                    DispatchSide::Instance,
+                ))
+            }
             telos_modules::ModuleSourceContributionKind::ChildModuleExposure { .. } => continue,
         };
         let route = ModuleBehaviorRoute {

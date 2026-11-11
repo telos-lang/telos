@@ -27,7 +27,8 @@ use crate::scalar::StaticInt;
 use crate::traits::{AssociatedTypeRequirementId, TraitRef, TraitSurfaceTable};
 use num_bigint::BigInt;
 use telos_ast::ast::{
-    ExpansionMode, Expr, GenericConstraintSyntax, GenericParameterSyntax, ClassifierSyntax, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax, WhereClauseSyntax,
+    ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterSyntax, ClassifierSyntax, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax,
+    WhereClauseSyntax,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -752,6 +753,33 @@ pub fn resolve_kind_syntax(store: &mut TypeStore, kind: &ClassifierSyntax) -> Ki
         return KindResolution::Ready(resolved);
     }
     match kind {
+        ClassifierSyntax::Form(form) if matches!(form.expr, TypeAnnotationExpr::Application { .. }) => {
+            // During canonical Universe bootstrap the pack aliases have not
+            // been lowered yet. Recognize their closed classifier spellings
+            // here, without creating a second alias-resolution path for
+            // ordinary user code.
+            let TypeAnnotationExpr::Application { origin, arguments, .. } = &form.expr else {
+                unreachable!()
+            };
+            let TypeAnnotationExpr::Reference(reference) = &origin.expr else {
+                return KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+            };
+            let Some(GenericArgumentSyntax::Single(argument)) = arguments.first() else {
+                return KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+            };
+            let TypeAnnotationExpr::Reference(argument) = &argument.expr else {
+                return KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+            };
+            if argument.root != "Type" || !argument.members.is_empty() || arguments.len() != 1 || !reference.members.is_empty() {
+                return KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax);
+            }
+            match reference.root.as_str() {
+                "PositionalPack" => KindResolution::Ready(KindId::POSITIONAL_TYPE_PACK),
+                "LabeledPack" => KindResolution::Ready(KindId::LABELED_TYPE_PACK),
+                "CompletePack" => KindResolution::Ready(KindId::COMPLETE_TYPE_PACK),
+                _ => KindResolution::Invalid(TypeFormationInvalid::InvalidKindSyntax),
+            }
+        }
         ClassifierSyntax::Form(form) => {
             // The canonical Universe bootstrap has no declaration resolver yet,
             // so intrinsic static domains must be recognized from their source

@@ -81,6 +81,8 @@ fn test_interprocedural_effect_propagation() {
             id: eid,
             range: RANGE,
             interpolation_site: None,
+            bottom_intrinsic: None,
+            bilateral_dispatch: None,
             knowledge: TypeKnowledge::Dynamic(DynamicReason::DynamicRestPack),
             callable: None,
             call_specialization: None,

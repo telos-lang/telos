@@ -36,14 +36,19 @@ and handoff.
 ### 2026-11-11 continuation amendment
 
 The architecture deliverable is complete in
-[`docs/specs/bottom-intrinsics.md`](../../specs/bottom-intrinsics.md). The
-parallel implementation has stopped; P3 remains `IN_PROGRESS / PARTIAL /
-UNVERIFIED`. The current `next` snapshot is committed and pushed on top of
+[`docs/specs/bottom-intrinsics.md`](../../specs/bottom-intrinsics.md) and
+expanded in [`LANG014-C1-P3-bottom-intrinsics-completion-plan.md`](LANG014-C1-P3-bottom-intrinsics-completion-plan.md).
+The parallel implementation has stopped; P3 remains `IN_PROGRESS / PARTIAL /
+UNVERIFIED`. The current `next` snapshot is committed and pushed at
+`1187cc442af727637f00dcf5dbb26f5f9ee129ec` on top of
 `59e9d73dd6631465531fa9ca4a634d60cf8ab345`, which follows
-`63b3bb82ffece361e876fd95e715e17118ad0653`; use the current `HEAD` as the
-continuation revision. The implementation agent must validate the inherited
-scaffolding against the normative contract before extending it. Do not repeat
-the design phase unless live evidence contradicts that contract.
+`63b3bb82ffece361e876fd95e715e17118ad0653`; use `1187cc442` as the
+continuation revision. Ratified completion decisions D1–D10 require:
+candidate-frame-owned probe authority (not dynamic inheritance by ordinary
+helpers), authoritative semantic bilateral planning (`BilateralDispatchPlan`)
+as an explicit required task in P3, `EXECUTABLE_SCHEMA_V4` and
+`PORTABLE_BYTECODE_ABI_V4`, value-free native refusal, and terminalizing fatal
+`unreachable()` across all VM drive boundaries.
 
 ## 1. Goal
 

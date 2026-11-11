@@ -68,12 +68,12 @@ class TermOrder {
     }
 
     if left is Int and right is Int {
-      return left.compare(right)
+      return left <=> right
     }
 
     let leftFloat = if left is Int { Float(left) } else { left }
     let rightFloat = if right is Int { Float(right) } else { right }
-    leftFloat.compare(rightFloat)
+    leftFloat <=> rightFloat
   }
 
   /// Reads the functor text, treating list cells as ./2.
@@ -128,18 +128,18 @@ class TermOrder {
     let rightCategory = self.category(right)
 
     if leftCategory != rightCategory {
-      return leftCategory.compare(rightCategory)
+      return leftCategory <=> rightCategory
     }
 
     if leftCategory == 0 {
       // Spelling is irrelevant: compare declaration identity, then invocation scope.
-      let identityOrder = left.identity.orderKey.compare(right.identity.orderKey)
+      let identityOrder = left.identity.orderKey <=> right.identity.orderKey
 
       if identityOrder != Ordering::Equal {
         return identityOrder
       }
 
-      return leftScope.orderKey.compare(rightScope.orderKey)
+      return leftScope.orderKey <=> rightScope.orderKey
     }
 
     if leftCategory == 1 {
@@ -147,17 +147,17 @@ class TermOrder {
     }
 
     if leftCategory == 2 {
-      return self.atomText(left).compare(self.atomText(right))
+      return self.atomText(left) <=> self.atomText(right)
     }
 
     let leftArity = self.compoundArity(left)
     let rightArity = self.compoundArity(right)
 
     if leftArity != rightArity {
-      return leftArity.compare(rightArity)
+      return leftArity <=> rightArity
     }
 
-    let functorOrder = self.compoundFunctor(left).compare(self.compoundFunctor(right))
+    let functorOrder = self.compoundFunctor(left) <=> self.compoundFunctor(right)
 
     if functorOrder != Ordering::Equal {
       return functorOrder
@@ -181,7 +181,7 @@ class TermOrder {
 
     if Relationship.hasInstance(left) and Relationship.hasInstance(right) {
       // Same-name typed predicates can still be distinct declarations.
-      return left.predicateIdentity.orderKey.compare(right.predicateIdentity.orderKey)
+      return left.predicateIdentity.orderKey <=> right.predicateIdentity.orderKey
     }
     Ordering::Equal
   }

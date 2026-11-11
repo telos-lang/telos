@@ -84,7 +84,9 @@ pub enum UniverseKey {
     FloatMathKernel,
     /// Source-owned OS secure random-byte capability.
     SecureRandom,
-    Message,
+    /// Native runtime class for reified message sends handed to `doesNotUnderstand`.
+    /// The source-level `Message<A, R>` is a `data` declaration, not a class slot.
+    RuntimeMessage,
     Attribute,
 
     Error,
@@ -327,7 +329,7 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
-        class: UniverseKey::Message,
+        class: UniverseKey::RuntimeMessage,
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
@@ -472,7 +474,7 @@ impl UniverseKey {
             Self::TimeZone => &["time", "timezone"],
             Self::FloatMathKernel => &["math", "float_kernel"],
             Self::SecureRandom => &["random", "secure"],
-            Self::Message => &["message"],
+            Self::RuntimeMessage => &["message"],
             Self::Attribute => &["attribute"],
             Self::Error | Self::MessageNotUnderstood | Self::CannotYieldAcrossNativeFrame | Self::UseAfterCloseError => &["diagnostic", "error"],
             Self::ProjectManifest => &["reflection", "project_manifest"],
@@ -553,7 +555,7 @@ impl UniverseKey {
             Self::TimeZone => "TimeZone",
             Self::FloatMathKernel => "FloatMathKernel",
             Self::SecureRandom => "SecureRandom",
-            Self::Message => "Message",
+            Self::RuntimeMessage => "RuntimeMessage",
             Self::Attribute => "Attribute",
             Self::Error => "Error",
             Self::MessageNotUnderstood => "MessageNotUnderstood",
@@ -639,7 +641,7 @@ impl UniverseKey {
             "TimeZone" => Some(Self::TimeZone),
             "FloatMathKernel" => Some(Self::FloatMathKernel),
             "SecureRandom" => Some(Self::SecureRandom),
-            "Message" => Some(Self::Message),
+            "RuntimeMessage" => Some(Self::RuntimeMessage),
             "Attribute" => Some(Self::Attribute),
             "Error" => Some(Self::Error),
             "MessageNotUnderstood" => Some(Self::MessageNotUnderstood),
@@ -1059,8 +1061,8 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         prelude: true,
     },
     UniverseBindingSpec {
-        key: UniverseKey::Message,
-        name: "Message",
+        key: UniverseKey::RuntimeMessage,
+        name: "RuntimeMessage",
         kind: UniverseBindingKind::Class,
         exported: true,
         prelude: false,

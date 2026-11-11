@@ -3,7 +3,7 @@
 //! [`Module`] represents an individual compiled module, providing reflective access
 //! to its namespace, parent package, export table, dependencies, and metadata.
 
-from .message import Message
+from .message import RuntimeMessage
 from .reflection.package_info import PackageInfo
 from .reflection.uri import Uri
 from .reflection.module_identity import ModuleIdentity
@@ -12,9 +12,7 @@ from .reflection.export_table import ExportTable
 from .package import Package
 
 /// Reflected runtime module object.
-native primitive class Module is Object
-  impl Show + Clone
-{
+native primitive class Module is Object {
 
   /// Allocates a new empty module instance.
   native Self.call() -> Module
@@ -22,7 +20,7 @@ native primitive class Module is Object
   /// Fallback handler for unhandled message sends on this module.
   ///
   /// @param message — The unhandled invocation message.
-  native doesNotUnderstand(_ message: Message) -> Dynamic
+  native doesNotUnderstand(_ message: RuntimeMessage) -> Dynamic
 
   /// The unqualified logical name of this module.
   native name -> Symbol

@@ -40,7 +40,7 @@ fn lane_probe(vm: &mut VM, receiver: Value, args: ArgumentView) -> telos_core::e
 
 #[test]
 fn make_family_uses_explicit_exact_discriminator() {
-    let source = "const f = &1.compare(_)\n";
+    let source = "const f = &1.bitAt(_)\n";
     let (mut vm, program, closure) = compile_inline(source).expect("exact family compiles");
     let chunk = &vm.heap.closure(closure).callable.chunk;
     assert!(chunk.code.iter().any(|opcode| matches!(
@@ -55,7 +55,7 @@ fn make_family_uses_explicit_exact_discriminator() {
 
 #[test]
 fn make_family_compiles_pattern_object_without_punctuation_heuristic() {
-    let source = "const f = &1.compare...\n";
+    let source = "const f = &1.bitAt...\n";
     let (mut vm, program, closure) = compile_inline(source).expect("pattern family compiles");
     let chunk = &vm.heap.closure(closure).callable.chunk;
     let pattern = chunk.constants.iter().find_map(|constant| {
@@ -105,7 +105,7 @@ fn family_pattern_mismatch_returns_typed_error_before_dispatch() {
 
 #[test]
 fn immediately_called_exact_method_ref_keeps_family_shape() {
-    let source = "let result = (&1.compare(_))(2)\n";
+    let source = "let result = (&1.bitAt(_))(2)\n";
     let (vm, _program, closure) = compile_inline(source).expect("immediate exact callable reference compiles");
     let chunk = &vm.heap.closure(closure).callable.chunk;
     assert!(

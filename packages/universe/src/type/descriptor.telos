@@ -8,7 +8,7 @@ intrinsic data TypeDescriptor {
   Variant(_ sum: TypeDescriptor, _ selector: Selector)
 
   ///
-  Existential(_ trait: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)  // any Tr
+  Existential(_ traitType: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)  // any Tr
 
   ///
   Tuple(_ elements: PositionalPack<TypeDescriptor>)
@@ -59,7 +59,8 @@ impl TypeDescriptor {
 
   /// The checker's subtype relation as seen from `Public` (VIEW-SITES). Total on descriptors that exist
   /// (REIFY-DECIDABLE); forming a type past the depth limit fails earlier (REIFY-LIMIT).
-  native <:(_ other: TypeDescriptor) -> Bool
+  // DEFERRED(parser): `native <:(_ other: TypeDescriptor) -> Bool` per reified-types.md; `<:` is not yet a
+  // valid method-name token, so only `isSubtype(of:viewedFrom:)` below is declared.
 
   /// Subtype test as seen from `viewer`. The viewer matters only through non-public entries
   /// (VIEW-ACCESS-ONLY), and a viewer the caller has no authority over gives `Public` (REFL-VIEWER).

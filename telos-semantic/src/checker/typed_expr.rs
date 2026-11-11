@@ -26,6 +26,9 @@ pub(crate) struct SymbolicInferenceResult {
 pub struct TypedExpression {
     pub expression_id: Option<ExpressionId>,
     pub bottom_intrinsic: Option<crate::bottom_intrinsic::BottomIntrinsic>,
+    /// Semantic bilateral dispatch contract for this expression, when it is
+    /// the result of a binary operator analysis.
+    pub bilateral_dispatch: Option<Box<crate::bilateral::BilateralDispatchPlan>>,
     pub callable: Option<CallableId>,
     pub explanation_parents: Vec<ExplanationId>,
     pub knowledge: TypeKnowledge,
@@ -76,6 +79,13 @@ impl TypedExpression {
                 "Suppressed expression must have non-clean causal invalidity"
             );
         }
+
+        if self.bottom_intrinsic.is_some() {
+            debug_assert!(
+                self.callable.is_none() && self.binding_read.is_none() && self.binding_write.is_none(),
+                "Bottom intrinsic expression must not publish callable or binding identities"
+            );
+        }
     }
 
     pub fn new(knowledge: TypeKnowledge) -> Self {
@@ -86,6 +96,7 @@ impl TypedExpression {
         Self {
             expression_id: None,
             bottom_intrinsic: None,
+            bilateral_dispatch: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge: knowledge.clone(),
@@ -116,6 +127,7 @@ impl TypedExpression {
         Self {
             expression_id: None,
             bottom_intrinsic: None,
+            bilateral_dispatch: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge,
@@ -143,6 +155,7 @@ impl TypedExpression {
         Self {
             expression_id: None,
             bottom_intrinsic: None,
+            bilateral_dispatch: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge,
@@ -167,6 +180,7 @@ impl TypedExpression {
         Self {
             expression_id: None,
             bottom_intrinsic: None,
+            bilateral_dispatch: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge: TypeKnowledge::Unknown(reason),
@@ -191,6 +205,7 @@ impl TypedExpression {
         Self {
             expression_id: None,
             bottom_intrinsic: None,
+            bilateral_dispatch: None,
             callable: None,
             explanation_parents: Vec::new(),
             knowledge: TypeKnowledge::Dynamic(reason.clone()),

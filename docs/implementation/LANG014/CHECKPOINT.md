@@ -25,7 +25,7 @@ public route authority; the compiler and VM consume those published products.
 |---|---|---|---|---|---|
 | [Module functions implementation plan v3](module-functions-implementation-plan-v3-patch-grade.md) (`LANG014.C1.P1`) | End-to-end module function closure | SUPERSEDED | PARTIAL | UNVERIFIED | Superseded as the active execution plan by P2 after route-aware interfaces landed and the implementation boundary moved downstream. |
 | [Luna patch-grade module function completion plan](LANG014.C1.P2-luna-patch-grade-module-functions-completion-plan.md) (`LANG014.C1.P2`) | Route cutover through runtime, artifacts, tooling, and focused certification | IN_PROGRESS | PARTIAL | UNVERIFIED | P0-P10 remain historically established. P11 now has V8 linked-target and selector-syntax projections with focused codec and source-denied projection passes; production package-chain materialization remains open. P13 exact products and workspace tests are partial and unverified. |
-| [Bottom intrinsics implementation plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) (`LANG014.C1.P3`) | Reserved bottom calls, structured errors, private decline, fatal fault, and portable execution | IN_PROGRESS | PARTIAL | UNVERIFIED | A canonical design and implementation plan exist. The baseline contains partial semantic/compiler/VM-control scaffolding, but the three forms are not implemented end to end. The parallel implementation is stopped; P3 must complete before final P2 or P14 certification. |
+| [Bottom intrinsics implementation plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) (`LANG014.C1.P3`) | Reserved bottom calls, structured errors, private decline, fatal fault, and portable execution | IN_PROGRESS | PARTIAL | UNVERIFIED | Semantic recognition/reservation, static-evaluation termination, the structured `Unimplemented` source form, and semantic bilateral planning/projection are implemented in part. Bootstrap fixes include closed pack-kind recognition; generic `Message<A,R>` remains the ratified typed-send data, while the runtime miss object is `RuntimeMessage`. A prior gate passed G1 plus the then-current bilateral tests (17 total) and `cargo check -j 2 --workspace --tests` with warnings. Five newer bilateral cases, the lowering projection, and the WP8 selector migration are unverified. P3 remains partial: compiler/runtime/artifact closure is not established, and Universe artifact refresh is blocked by the unresolved `exponentialDelay` reference documented below. |
 
 ## Established invariants
 
@@ -243,18 +243,76 @@ remains open until the authorized intrinsic has a specified executable product.
   changes, query retirement, and semantic artifact closure still need resolution
   and workspace evidence.
 
-- Canonical Universe publication remains blocked by the old `unsupported`
-  declaration and sentinel runtime path. Partial semantic/compiler scaffolding
-  exists, but the P3 source/runtime/artifact contract is not implemented or
-  verified; do not claim Universe certification.
-- The semantic module-function integration filter also encounters the parser
-  error for the `trait` parameter in `packages/universe/src/type/descriptor.telos`.
-  That parameter is unchanged from the branch base, so the tests fail before
-  module-function analysis.
-- `packages/universe/src/message.telos` currently declares both `native class
-  Message` and `intrinsic data Message`; canonical source indexing rejects that
-  duplicate/noncanonical runtime-data surface before package source-denied
-  certification can run.
+- P3 has removed the module-level `unsupported()` export, but core numeric
+  primitives still return the legacy `SemanticRoots.unsupported` value; private
+  decline, fatal fault propagation, compiler lowering, and executable V4 remain
+  unimplemented. Do not claim Universe certification.
+- The `trait` parameter in `type/descriptor.telos` is now `traitType` to avoid
+  the parser-reserved word.
+- `message.telos` now keeps ratified generic `Message<A,R>` and renames the old
+  runtime miss/capture class to `RuntimeMessage`. Core class and primitive
+  metadata were updated to refer to that runtime owner.
+- G1 (`capabilities::bottom_intrinsics`, 9 tests) now PASSES. Four blockers
+  that predate the bottom-intrinsic assertions were cleared, each at its owner:
+  1. `telos-modules` linker Pass B resolved imports per module in map order, so
+     root's re-export of `System` (via `.concurrency` -> `fiber`) was looked up
+     before `fiber`'s own `import System` was registered. Imports now resolve on
+     demand per module (`LinkContext::resolve_module_imports`, re-entrancy
+     guarded). No Universe export/path change.
+  2. `module.telos` carried `impl Show + Clone` in a class header (not valid
+     syntax; `Show`/`Clone` were not even imported). Removed; conformance was
+     never effective.
+  3. `telos-native-surface/src/generated.rs` still keyed the runtime miss class as
+     `UniverseKey::Message`; the `#[primitive]` owner and `doesNotUnderstand`
+     parameter in `telos-core/src/primitive/object.rs` now say `RuntimeMessage`
+     and the surface was regenerated with `telos-native-surface-gen`.
+  4. Two ratified-spec declarations are ahead of the parser/checker and are parked
+     with `DEFERRED` comments (no consumer): `native <:(_ other)` on
+     `TypeDescriptor` (`<:` is not a valid method-name token; `isSubtype(of:viewedFrom:)`
+     remains) and `type AnyMessage` (needs PACK-SUB kind resolution; checker rejects
+     `Pack<***: Any>` as a `CompletePack<Type>` argument).
+- Invalid intrinsic calls (wrong arity, `unsupported`/`unimplemented` outside a
+  member context) no longer mark flow unreachable: that hid later diagnostics and
+  treated erroneous code as dead. They publish unknown/suppressed knowledge only.
+- WP2 source half done: `diagnostic/unimplemented.telos` is now structured
+  `data Unimplemented(holder: TypeDescriptor, selector: Selector)` implementing
+  `Error`; the `diagnostic/unsupported.telos` singleton module and its `expose`
+  were removed. Structured `Unsupported` stays in `unsupported.telos`. The Rust
+  `SemanticRoots.unsupported` sentinel is untouched (WP5).
+- WP3 has a conservative semantic bilateral-plan slice. `binary_operator_spec`
+  defines the operator orientations, and `checker/expression.rs` publishes
+  `BilateralDispatchPlan` for bilateral operators only; explicit sends and
+  unilateral operators (`==`, `<`, `and`, ...) publish none. A miss is `Refuted`
+  only when the registry has no such orientation or a closed nominal receiver
+  proves there is no route; otherwise it remains `Residual`. A closed receiver
+  binds an admitted declaration as `Exact`, while an open receiver uses `Virtual`.
+  Entry evidence is `Proven` or `RuntimeGuard`; result evidence distinguishes a
+  selected static result from a runtime check; decline remains `MayDecline`.
+  The checker captures and sorts semantic dependencies used to build the plan,
+  closed-receiver misses record their declaration dependency, and the database
+  fingerprint hashes the plan and its dependencies. The core semantic lowerer
+  now projects plans by source range. Still incomplete: compiler consumption of
+  that projection, artifact export/import of the plan (imports currently set it
+  to `None`), and end-to-end execution. The five latest bilateral regressions,
+  the new lowering projection, and the WP8 selector migration have not been
+  verified.
+  Decision (user, 2026-11-11, D10 resolved): reflected comparison is
+  `<=>(from:)` (direct `<=>(_)`), `compare(_)` is removed with no alias, and the
+  reflected result is the site's result with no reversal (BW-175, ratified
+  `core-traits.md` ORD-REFLECTED-FROM replaces ORD-REFLECTED-REVERSE). The checker
+  registry already follows it and uses no result reversal. WP8 now makes
+  `compile_bilateral_binary` read selector names and labels from that registry,
+  removes the compiler's separate bilateral selector table, and emits
+  `ValidateOrdering { reverse: false }`. The `Number` and `StringIndex` sources,
+  primitive registrations, const-native mapping, generated native surface,
+  telogue comparison sends, and spaceship fixture were migrated. These changes
+  remain unverified; `ValidateOrdering` retains its reverse flag in the bytecode
+  ABI, and the compiler still does not consume the projected semantic plan.
+- Stack-depth note: `apply_binary_operation_from_typed` and helpers are
+  `#[inline(never)]`. Inlining them into the recursive synthesis path overflowed
+  the stack in `ordinary-expression-stack-regression`. The plan is also boxed
+  (`Option<Box<BilateralDispatchPlan>>`) on `TypedExpression`/`ExpressionAnalysis`
+  because the inline plan grew `TypedExpression` enough to overflow that test.
 - `RUSTFLAGS='' cargo test -j 2 -p telos-semantic --lib artifact::export:: --
   --nocapture` runs 25 tests: 16 pass and 9 fail on existing parser, canonical
   generic-kind, and constraint-order fixtures. The updated module-function
@@ -284,15 +342,28 @@ The user authorized implementation of all three bottom forms:
 `unsupported()`, `unreachable()`, and `unimplemented()`. The architectural
 design is recorded in [Bottom Intrinsics](../../specs/bottom-intrinsics.md),
 with the implementation contract in the
-[P3 plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md). No TDR is
-required. Contract review resolved three gaps: `unreachable()` propagates a
-non-guest fatal fault through nested/native drives and terminalizes the VM at
-the root boundary; public `VM::run` and `run_until` return tagged
-`VmDriveError::{Guest, Fatal}` results, which reentrant native callbacks must
-preserve; portable executable ABI V4 carries the private
-`JumpIfUnsupported` meaning, while V2/V3 fail closed for execution. P3 remains
-separate from P2's route and incrementality work, and must finish before P2 or
-P14 can claim final Universe or checkpoint certification.
+[P3 plan](LANG014.C1.P3-bottom-intrinsics-implementation-plan.md) and the
+completion plan at [LANG014-C1-P3-bottom-intrinsics-completion-plan.md](LANG014-C1-P3-bottom-intrinsics-completion-plan.md).
+No TDR is required. Contract review and completion planning resolved D1–D10:
+- D1: Candidate-frame-owned probe authority (exact live member invocation or lexically nested closure referencing that live home invocation; ordinary helpers do not inherit decline authority).
+- D2: Semantic metadata supports `ProvenNever` vs `MayDecline`, with conservative probe establishment first; erase only when both entry admission and body no-decline are proven.
+- D3: Authoritative semantic bilateral planning (`BilateralDispatchPlan`) is part of P3.
+- D4: Plan validity tracks semantic dependencies so stale proofs never eliminate valid candidates.
+- D5: Private decline is an independent control effect, never inferred from `Never`.
+- D6: Native refusal uses a value-free outcome normalized at the VM invocation boundary.
+- D7: `unreachable()` propagates a non-guest fatal fault (`VmDriveError::Fatal(FatalVmFault)`) through nested/native drives, skips guest handlers/cleanup, stops scheduler/reactor work, and terminalizes the VM at the root boundary.
+- D8: Portable executable schema V4 and bytecode ABI V4 carry private probe/decline semantics; V2/V3 executable loading fails closed.
+- D9: Static refutation may omit a proven-impossible orientation; eventual decline of an entered candidate preserves observable effects.
+- D10: ratified BW-175 makes the reflected `<=>` candidate `<=>(from:)` and preserves its result; `compare(_)` has no alias. The semantic registry follows this rule; the compiler, VM, primitive, and Universe migrations remain in WP8.
+
+The user authorized inline architectural decisions for this continuation. The
+canonical identity decision is that accepted typed-dispatch `Message<A,R>`
+remains the source-level intrinsic generic data type; the pre-existing
+runtime-only fallback invocation class is `RuntimeMessage`. Native metadata
+uses a distinct `UniverseKey::RuntimeMessage` and preserves the
+`universe.message` package path for that runtime class.
+
+P3 remains separate from P2's route and incrementality work, and must finish before P2 or P14 can claim final Universe or checkpoint certification.
 
 `LANG014-P11-PATTERN-PARITY`: the linker expands `route_patterns` into exact
 linked routes that have no exact V7 provenance row. The original proposed
@@ -332,7 +403,7 @@ lacks route authority required by the requested operation.
 
 ## Active plan and next action
 
-- Active: `LANG014.C1.P2`; status remains `IN_PROGRESS / PARTIAL / UNVERIFIED`.
+- Active: `LANG014.C1.P3` (executing on `next` from `1187cc442af727637f00dcf5dbb26f5f9ee129ec`); `LANG014.C1.P2` remains `IN_PROGRESS / PARTIAL / UNVERIFIED`.
 - The current partial snapshot is committed on `next` after
   `59e9d73dd6631465531fa9ca4a634d60cf8ab345` (the separate collection-literal
   documentation commit), which follows baseline
@@ -349,3 +420,22 @@ lacks route authority required by the requested operation.
   the accepted contract. Do not claim P3, P2 final acceptance, or P14
   certification until their named gates pass. Keep the canonical Universe wire
   separate.
+
+## Session note: Message key retirement and Universe build blockers
+
+- `UniverseKey::Message` removed (`telos-native-meta`, `core_classes.rs`). `RuntimeMessage` is the sole native class key; `Message<A, R>` stays the `intrinsic data` form. Invariant census labels and `builtin_provider` export test updated.
+- `packages/universe/src/class.telos` now declares `native +(_ other: Dynamic) -> String` so the existing `Class::+(_)` primitive has a source anchor.
+- Previously verified: `cargo check -j 2 --workspace --tests` with warnings; `telos-native-surface-gen` 2/2; `telos-native-meta` 3/3; G1 plus the then-current `bilateral_plans` tests (17 total). These results predate the five newest bilateral regressions and the core lowering projection; those changes remain unverified.
+- Not verified: `telos-core` `--test core` (invariants, prelude). The stale `artifacts/universe.telosc` refresh now fails at artifact validation: `delayFor(_)` in `concurrency/backoff.telos` calls undefined `exponentialDelay` (also in stale `time/backoff.telos`, unexposed). Pre-existing Universe source rot; fix before any Universe-certified claim.
+- `builtin_provider::universe_functional_sources_parse_and_export_typed_computations` fails: `universe:functional` does not export `ChainIterator` (pre-existing, unrelated).
+
+## Session note: WP3 completion slice and WP8 `<=>` migration
+
+- WP3 plan model (`telos-semantic/src/bilateral.rs`): `CandidateBinding::{Exact, Virtual}` replaces `StaticTarget` (exact only for closed nominal receivers; final members are not yet visible at this layer); `RefutationEvidence::ClosedReceiverMiss` is the only type-level refutation and requires a `data`/`enum` receiver, a normal lookup, and a lookup that actually visited owners; `PlanValidity` carries the dependencies read while building the plan (D4), captured by `CheckingContext::capture_semantic_dependencies`.
+- Fingerprint: `hash_bilateral_dispatch` hashes plan facts through portable identity plus validity dependencies (no raw `TypeId`).
+- Lowering projection: `ModuleLoweringSemantics.bilateral_plans` keyed by site range. Nothing in lowering consumes it for elimination yet, so refutation has no runtime effect until WP8 finishes.
+- NOT done (deferred to WP9 with `bottom_intrinsic`): carrying plans over the artifact wire; `artifact/import.rs` still publishes `bilateral_dispatch: None`.
+- NOT done: runtime-preference candidate ordering, proven-never decline evidence (everything is `MayDecline`), final-member exactness.
+- WP8 partial: `compile_bilateral_binary` now reads selector names, labels and the reflected selector from the registry; `bilateral_operator_spec` and the `compare`/reversed `<`/`>` spellings are gone. `ValidateOrdering` is always emitted with `reverse: false`; the `reverse` flag stays in bytecode/ABI until V4.
+- `<=>` migration: Universe `Number.compare(_)` -> `<=>(_)` (source, `#[primitive]`, VM registration, `ConstNativeOperation` table, regenerated native surface), `StringIndex.compare` -> `<=>`, telogue `term-order.telos` number comparisons use `<=>`, spaceship fixture declares `<=>(from:)`. Rational/Timestamp/Instant declared no `compare` in this tree.
+- Registry/VM sentinel (`SemanticRoots.unsupported`) still drives `JumpIfUnsupported`; WP2/WP5/WP4/WP6/WP7 untouched.

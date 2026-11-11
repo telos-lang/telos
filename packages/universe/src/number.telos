@@ -65,7 +65,7 @@ native primitive class Number is Value {
   /// Three-way bilateral comparison against `other`.
   ///
   /// @param other — Number to compare against.
-  const native primitive compare(_ other: Number) -> Ordering
+  const native primitive <=>(_ other: Number) -> Ordering
 
   /// Unary plus operator.
   native + -> Self

@@ -117,10 +117,11 @@ impl Eq + Hash for Tag {
   is an ordinary, overridable, bilateral send. `compare(_)` has no alias and becomes an
   ordinary name, so `<=>` never consults it. `Float#totalCompare`, `TermOrder.compare` and
   `Goals.compare` are unrelated and stay.
-- **ORD-REFLECTED-REVERSE.** The reflected candidate is also `<=>(_)`, with operands swapped
-  and the result reversed. There is no `<=>(from:)`: reversal is well defined, and a second
-  selector would require two methods per type. Override variance gives OP-REFLECTED-SUB for
-  this operator.
+- **ORD-REFLECTED-FROM.** The reflected candidate is `<=>(from:)`, sent to the right
+  operand with the left operand as `from`, like every other reflected operator. It answers
+  for the whole site (`left <=> right`), so the VM applies no result reversal. A type that
+  wants cross-type ordering declares `<=>(from:)` explicitly. Override variance gives
+  OP-REFLECTED-SUB for this operator.
 
 | Type | `Eq` | `Hash` | `PartialOrd` | `Ord` |
 |---|---|---|---|---|
@@ -524,7 +525,7 @@ stand either way. Each result only sets how urgent the matching fix is.
 | ORD-NOT-UNIVERSAL | comparison operators are not on `Any` |
 | ORD-TOTAL-LAW | `Ord` excludes `Unordered` by law; ordered algorithms raise on a violation |
 | ORD-SELECTOR | `<=>` has the one overridable selector `<=>(_)`, with no `compare(_)` alias |
-| ORD-REFLECTED-REVERSE | the reflected candidate is `<=>(_)` with swapped operands and a reversed result |
+| ORD-REFLECTED-FROM | the reflected candidate is `<=>(from:)` and its result is the site's result, not reversed |
 | OP-CLOSED | core operator traits are closed over `Self` |
 | OP-MIXED-CONCRETE | mixed-type operators need no trait |
 | OP-MIXED-GENERIC | mixed-type generic code uses `Applies` |

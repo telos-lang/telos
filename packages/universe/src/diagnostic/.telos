@@ -4,7 +4,7 @@
 //! - [`Error`] — Primordial base class for all catchable exceptions.
 //! - [`ArgumentError`], [`KeyError`], [`IndexError`], [`SliceError`], [`DuplicateKeyError`]
 //! - Contract verification errors ([`PreconditionError`], [`PostconditionError`], [`InvariantError`])
-//! - Unsupported and unimplemented sentinels ([`Unsupported`], [`Unimplemented`])
+//! - Structured bottom-intrinsic errors ([`Unimplemented`]; [`Unsupported`] lives in `universe.unsupported`)
 //! - Execution tracing ([`Tracer`])
 
 expose .error
@@ -12,7 +12,6 @@ expose .argument
 expose .iteration
 expose .indexing
 expose .contracts
-expose .unsupported
 expose .unimplemented
 expose .tracer
 

@@ -475,6 +475,9 @@ fn lower_expr_with_path(
         }
         _ => {
             if let Some(analysis) = find_expression_analysis(body, expr.range(), iteration_path) {
+                if analysis.bottom_intrinsic.is_some() {
+                    return Ok(OperationalNode::Raise);
+                }
                 if let Some(crate::types::denotation::SemanticDenotation::TypeForm(ty) | crate::types::denotation::SemanticDenotation::StaticTerm(ty)) =
                     analysis.denotation.as_ref()
                 {

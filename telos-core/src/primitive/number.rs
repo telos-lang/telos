@@ -760,10 +760,10 @@ pub(crate) fn ordering_value(vm: &mut VM, selector: &str) -> PhResult<Value> {
     vm.construct_variant_value(runtime_variant, Vec::new()).map_err(Into::into)
 }
 
-/// Signature: `Number::<=> ( _)` — returns the canonical Ordering singleton.
+/// Signature: `Number::<=>(_)` — returns the canonical Ordering singleton.
 #[telos_native_macros::primitive(
     Number,
-    "compare(_)",
+    "<=>(_)",
     params = [Number],
     returns = Ordering,
     types = "(Number) -> Ordering",

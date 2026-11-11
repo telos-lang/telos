@@ -394,11 +394,11 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
 
         // --- 2. Variables and Identifiers ---
         Expr::Var { value, range } => {
-            if value == "unsupported" {
+            if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(value) {
                 ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                     ctx.current_module.clone(),
                     DiagnosticCode::NameUnresolved,
-                    "unsupported is a reserved call form and cannot be used as a value",
+                    format!("{} is a reserved call form and cannot be used as a value", intrinsic.name()),
                     *range,
                 ));
                 return TypedExpression::unknown(UnknownReason::UnresolvedName(value.as_str().into()));
@@ -5460,12 +5460,12 @@ fn synthesize_implicit_self_getter(
 }
 
 fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &UnqualifiedCallExpr, expected: &ExpectedType) -> TypedExpression {
-    if crate::bottom_intrinsic::BottomIntrinsic::from_name(&call.name) == Some(crate::bottom_intrinsic::BottomIntrinsic::Unsupported) {
-        if !call.args.is_empty() {
+    if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(&call.name) {
+        if !intrinsic.accepts_arity(call.args.len()) {
             ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                 ctx.current_module.clone(),
                 DiagnosticCode::CallShapeMismatch,
-                "unsupported() takes no arguments",
+                format!("{}() takes no arguments", intrinsic.name()),
                 call.range,
             ));
             for argument in &call.args {
@@ -5474,10 +5474,20 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 };
                 analyze_expression(ctx, expression, &ExpectedType::None);
             }
+            return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
         }
-        ctx.record_throw_exit_and_terminate();
+        if intrinsic.requires_member_context() && !ctx.has_intrinsic_member_context() {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::SelfOutsideMethod,
+                format!("{}() requires an enclosing method or module function context", intrinsic.name()),
+                call.range,
+            ));
+            return TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause);
+        }
+        ctx.record_bottom_intrinsic_and_terminate(intrinsic);
         let mut typed = TypedExpression::established(ctx.store.never(), EvidenceOrigin::Syntax, call.range);
-        typed.bottom_intrinsic = Some(crate::bottom_intrinsic::BottomIntrinsic::Unsupported);
+        typed.bottom_intrinsic = Some(intrinsic);
         return typed;
     }
     // 1. Local callable variable lookup
@@ -5849,6 +5859,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline(never)]
 pub(crate) fn apply_binary_operation_from_typed(
     ctx: &mut CheckingContext<'_>,
     left_expr: &Expr,
@@ -5865,60 +5876,273 @@ pub(crate) fn apply_binary_operation_from_typed(
         return TypedExpression::established(bool_type, EvidenceOrigin::DeclarationSemantics, range);
     }
 
-    let op_name = match op {
-        BinaryOp::Add => "+",
-        BinaryOp::Subtract => "-",
-        BinaryOp::Multiply => "*",
-        BinaryOp::Divide => "/",
-        BinaryOp::IntegerDivide => "~/",
-        BinaryOp::Modulo => "%",
-        BinaryOp::Power => "**",
-        BinaryOp::ShiftLeft => "<<",
-        BinaryOp::ShiftRight => ">>",
-        BinaryOp::BitAnd => "&",
-        BinaryOp::BitOr => "|",
-        BinaryOp::BitXor => "^",
-        BinaryOp::Equal => "==",
-        BinaryOp::Same => "===",
-        BinaryOp::NotEqual => "!=",
-        BinaryOp::LessThan => "<",
-        BinaryOp::LessThanOrEqual => "<=",
-        BinaryOp::GreaterThan => ">",
-        BinaryOp::GreaterThanOrEqual => ">=",
-        BinaryOp::And => "and",
-        BinaryOp::Or => "or",
-        BinaryOp::Compare => "<=>",
-    };
+    let spec = crate::bilateral::binary_operator_spec(&op);
+    // The plan's validity is every semantic dependency read while selecting the
+    // operation and deriving its orientation facts (P3 D4).
+    let ((mut typed, plan), dependencies) = ctx.capture_semantic_dependencies(|ctx| {
+        plan_binary_site(ctx, left_expr, left_typed, &op, &spec, right_expr, right_typed, expected, range)
+    });
+    if let Some(mut plan) = plan {
+        plan.validity = crate::bilateral::PlanValidity::from_dependencies(dependencies);
+        typed.bilateral_dispatch = Some(plan);
+    }
+    typed
+}
 
-    let Ok(selector) = Selector::method(op_name, vec![SelectorSlot::Positional]) else {
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn plan_binary_site(
+    ctx: &mut CheckingContext<'_>,
+    left_expr: &Expr,
+    left_typed: &TypedExpression,
+    op: &BinaryOp,
+    spec: &crate::bilateral::BinaryOperatorSpec,
+    right_expr: &Expr,
+    right_typed: &TypedExpression,
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> (TypedExpression, Option<Box<crate::bilateral::BilateralDispatchPlan>>) {
+    let (typed, selection) = select_binary_operation(ctx, left_expr, left_typed, op, spec, right_expr, right_typed, expected, range);
+    let plan = spec
+        .is_bilateral()
+        .then(|| Box::new(build_bilateral_plan(spec, left_typed, right_typed, &typed, selection)));
+    (typed, plan)
+}
+
+/// Orientation facts observed while the checker selected a binary operation.
+struct BinarySelection {
+    /// Statically found direct candidate, or why none was found.
+    direct: OrientationFact,
+    /// Statically found reflected candidate, or why none was found.
+    reflected: OrientationFact,
+    /// Whether the reflected orientation is the statically selected one.
+    chose_reflected: bool,
+    /// Whether the reflected candidate has runtime priority over the direct one.
+    reflected_first: bool,
+}
+
+/// A statically found orientation candidate, or the residual reason it is absent.
+type OrientationFact = Result<FoundOrientation, OrientationMiss>;
+
+/// A candidate found by static lookup on one operand.
+struct FoundOrientation {
+    callable: crate::identity::CallableId,
+    entry: crate::bilateral::EntryEvidence,
+    /// Whether a closed receiver prevents runtime overrides from intervening.
+    exact: bool,
+}
+
+/// Why static lookup produced no candidate for an orientation.
+struct OrientationMiss {
+    reason: crate::bilateral::ResidualReason,
+    /// Set only when the miss is a proof: a closed nominal receiver was searched.
+    closed_receiver: Option<crate::identity::DeclarationId>,
+}
+
+impl From<crate::bilateral::ResidualReason> for OrientationMiss {
+    fn from(reason: crate::bilateral::ResidualReason) -> Self {
+        Self { reason, closed_receiver: None }
+    }
+}
+
+/// Classifies one orientation lookup. `lookup_is_normal` gates every proof: a
+/// class-side or otherwise special lookup never proves exactness or absence.
+fn orientation_fact(
+    ctx: &mut CheckingContext<'_>,
+    receiver: &TypedExpression,
+    operand: &TypeKnowledge,
+    lookup_is_normal: bool,
+    result: Option<&ResolvedDispatchResult>,
+) -> OrientationFact {
+    let closed = match (lookup_is_normal, receiver.knowledge.ty()) {
+        (true, Some(ty)) => ctx.closed_nominal_declaration(ty),
+        _ => None,
+    };
+    match result {
+        Some(ResolvedDispatchResult::Found(found)) => Ok(FoundOrientation {
+            callable: found.callable.clone(),
+            entry: binary_entry_evidence(ctx, operand, &found.signature),
+            exact: lookup_is_normal && closed.is_some(),
+        }),
+        Some(ResolvedDispatchResult::Missing { visited_owners }) if !visited_owners.is_empty() => Err(OrientationMiss {
+            reason: crate::bilateral::ResidualReason::NoStaticRoute,
+            closed_receiver: closed,
+        }),
+        Some(other) => Err(residual_reason_for_dispatch(other).into()),
+        None => Err(residual_reason_for_knowledge(&receiver.knowledge).into()),
+    }
+}
+
+fn residual_reason_for_knowledge(knowledge: &TypeKnowledge) -> crate::bilateral::ResidualReason {
+    match knowledge {
+        TypeKnowledge::Dynamic(_) => crate::bilateral::ResidualReason::DynamicReceiver,
+        _ => crate::bilateral::ResidualReason::UnknownReceiver,
+    }
+}
+
+fn residual_reason_for_dispatch(result: &ResolvedDispatchResult) -> crate::bilateral::ResidualReason {
+    match result {
+        ResolvedDispatchResult::Found(_) | ResolvedDispatchResult::Missing { .. } => crate::bilateral::ResidualReason::NoStaticRoute,
+        ResolvedDispatchResult::Ambiguous(_) => crate::bilateral::ResidualReason::AmbiguousStaticRoute,
+        ResolvedDispatchResult::TraitTerminal(_) => crate::bilateral::ResidualReason::TraitTerminal,
+        ResolvedDispatchResult::Dynamic => crate::bilateral::ResidualReason::DynamicReceiver,
+    }
+}
+
+#[inline(never)]
+fn binary_entry_evidence(ctx: &mut CheckingContext<'_>, actual: &TypeKnowledge, signature: &CallableSignature) -> crate::bilateral::EntryEvidence {
+    if signature.generics.as_ref().is_some_and(|generics| !generics.parameters.is_empty()) {
+        return crate::bilateral::EntryEvidence::RuntimeGuard;
+    }
+    let Some(expected) = signature.parameters.first().and_then(|parameter| parameter.ty.ty()) else {
+        return crate::bilateral::EntryEvidence::RuntimeGuard;
+    };
+    if ctx.check_knowledge_against_type(actual, expected).is_proven() {
+        crate::bilateral::EntryEvidence::Proven
+    } else {
+        crate::bilateral::EntryEvidence::RuntimeGuard
+    }
+}
+
+#[inline(never)]
+fn build_bilateral_plan(
+    spec: &crate::bilateral::BinaryOperatorSpec,
+    left_typed: &TypedExpression,
+    right_typed: &TypedExpression,
+    result: &TypedExpression,
+    selection: BinarySelection,
+) -> crate::bilateral::BilateralDispatchPlan {
+    use crate::bilateral::{
+        BilateralDispatchPlan, BilateralResultTransform, CandidateBinding, CandidatePreference, DeclineEvidence, OrientationPlan, PlanValidity,
+        RefutationEvidence, ResultEvidence,
+    };
+    let site_type = result.knowledge.ty();
+    let result_evidence = |chosen: bool| match (chosen, site_type) {
+        (true, Some(ty)) => ResultEvidence::StaticallyProven(ty),
+        _ => ResultEvidence::RuntimeChecked { expected: site_type },
+    };
+    let orientation = |selector: Option<Selector>, found: OrientationFact, chosen: bool| {
+        let Some(selector) = selector else {
+            return OrientationPlan::Refuted {
+                proof: RefutationEvidence::NoOrientationInRegistry,
+            };
+        };
+        match found {
+            Ok(found) => OrientationPlan::Admitted {
+                selector,
+                binding: if found.exact {
+                    CandidateBinding::Exact(found.callable)
+                } else {
+                    CandidateBinding::Virtual { declared: found.callable }
+                },
+                entry: found.entry,
+                result: result_evidence(chosen),
+                decline: DeclineEvidence::MayDecline,
+            },
+            Err(OrientationMiss {
+                closed_receiver: Some(receiver),
+                ..
+            }) => OrientationPlan::Refuted {
+                proof: RefutationEvidence::ClosedReceiverMiss { receiver },
+            },
+            Err(miss) => OrientationPlan::Residual {
+                selector,
+                reason: miss.reason,
+                result: result_evidence(false),
+                decline: DeclineEvidence::MayDecline,
+            },
+        }
+    };
+    let direct = orientation(spec.direct_selector(), selection.direct, !selection.chose_reflected);
+    let reflected = orientation(spec.reflected_selector(), selection.reflected, selection.chose_reflected);
+    BilateralDispatchPlan {
+        operator: spec.name,
+        left_type: left_typed.knowledge.ty(),
+        right_type: right_typed.knowledge.ty(),
+        result_type: site_type,
+        direct,
+        reflected,
+        preference: if selection.reflected_first {
+            CandidatePreference::ReflectedFirst
+        } else {
+            CandidatePreference::DirectFirst
+        },
+        reflected_transform: spec.reflected.map_or(BilateralResultTransform::Identity, |reflected| reflected.transform),
+        // Filled by the caller with the dependencies captured around selection.
+        validity: PlanValidity::default(),
+    }
+}
+
+#[inline(never)]
+fn select_binary_operation(
+    ctx: &mut CheckingContext<'_>,
+    left_expr: &Expr,
+    left_typed: &TypedExpression,
+    op: &BinaryOp,
+    spec: &crate::bilateral::BinaryOperatorSpec,
+    right_expr: &Expr,
+    right_typed: &TypedExpression,
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> (TypedExpression, BinarySelection) {
+    let Some(selector) = spec.direct_selector() else {
         let premise = CallPremise::from_typed(ctx, left_typed);
         let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
             label: None,
             typed: right_typed,
             range: right_expr.range(),
         }];
-        return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into();
+        let typed = analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into();
+        let selection = BinarySelection {
+            direct: Err(crate::bilateral::ResidualReason::NoStaticRoute.into()),
+            reflected: Err(crate::bilateral::ResidualReason::NoStaticRoute.into()),
+            chose_reflected: false,
+            reflected_first: false,
+        };
+        return (typed, selection);
     };
     let direct = left_typed
         .knowledge
         .ty()
         .map(|left_ty| ctx.resolve_dispatch_target(left_ty, &selector, left_typed.dispatch_lookup.clone()));
+    let direct_normal = matches!(left_typed.dispatch_lookup, crate::dispatch::DispatchLookup::Normal);
+    let direct_fact = orientation_fact(ctx, left_typed, &right_typed.knowledge, direct_normal, direct.as_ref());
 
-    if let Some(right_ty) = right_typed.knowledge.ty()
-        && let Some(reflected_selector) = reflected_binary_selector(&op)
-        && let ResolvedDispatchResult::Found(reflected) = ctx.resolve_dispatch_target(right_ty, &reflected_selector, crate::dispatch::DispatchLookup::Normal)
+    let reflected_result = match (right_typed.knowledge.ty(), spec.reflected_selector()) {
+        (Some(right_ty), Some(reflected_selector)) => Some(ctx.resolve_dispatch_target(right_ty, &reflected_selector, crate::dispatch::DispatchLookup::Normal)),
+        _ => None,
+    };
+    let reflected_fact = orientation_fact(ctx, right_typed, &left_typed.knowledge, true, reflected_result.as_ref());
+
+    if let (Some(right_ty), Some(ResolvedDispatchResult::Found(reflected))) = (right_typed.knowledge.ty(), reflected_result)
         && should_use_reflected_binary_target(ctx, &left_typed.knowledge, right_ty, &right_typed.knowledge, direct.as_ref(), &reflected)
     {
+        let reflected_first = matches!(direct, Some(ResolvedDispatchResult::Found(_)))
+            && reflected_target_has_runtime_priority(ctx, left_typed.knowledge.ty(), right_ty, &reflected);
         let premise = CallPremise::from_typed(ctx, right_typed);
         let target = CallableApplicationTarget::from_dispatch(reflected);
         let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
-            label: if matches!(op, BinaryOp::Compare) { None } else { Some("from") },
+            label: spec.reflected_argument_label(),
             typed: left_typed,
             range: left_expr.range(),
         }];
-        return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, range).into();
+        let typed = apply_resolved_callable(ctx, &target, &premise, &arguments, expected, range).into();
+        let selection = BinarySelection {
+            direct: direct_fact,
+            reflected: reflected_fact,
+            chose_reflected: true,
+            reflected_first,
+        };
+        return (typed, selection);
     }
+    let _ = op;
 
+    let selection = BinarySelection {
+        direct: direct_fact,
+        reflected: reflected_fact,
+        chose_reflected: false,
+        reflected_first: false,
+    };
     let premise = CallPremise::from_typed(ctx, left_typed);
     let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
         label: None,
@@ -5931,9 +6155,9 @@ pub(crate) fn apply_binary_operation_from_typed(
             TypeKnowledge::Dynamic(reason) => UnresolvedApplicationReason::PremiseDynamic(reason.clone()),
             TypeKnowledge::Known(_) => unreachable!("known binary receiver has a type"),
         };
-        return analyze_unresolved_application(ctx, &premise, &arguments, reason).into();
+        return (analyze_unresolved_application(ctx, &premise, &arguments, reason).into(), selection);
     };
-    match direct {
+    let typed = match direct {
         ResolvedDispatchResult::Found(resolved) => {
             let target = CallableApplicationTarget::from_dispatch(resolved);
             apply_resolved_callable(ctx, &target, &premise, &arguments, expected, range).into()
@@ -5954,7 +6178,8 @@ pub(crate) fn apply_binary_operation_from_typed(
             UnresolvedApplicationReason::PremiseDynamic(DynamicReason::RuntimeReflection),
         )
         .into(),
-    }
+    };
+    (typed, selection)
 }
 
 fn synthesize_binary_expr(ctx: &mut CheckingContext<'_>, binary: &BinaryExpr, expected: &ExpectedType) -> TypedExpression {
@@ -6404,30 +6629,6 @@ fn nominal_instance_declaration(ctx: &CheckingContext<'_>, mut ty: TypeId) -> Op
             TypeData::Applied { origin, .. } => ty = *origin,
             _ => return None,
         }
-    }
-}
-
-fn reflected_binary_selector(op: &BinaryOp) -> Option<Selector> {
-    let (name, compare) = match op {
-        BinaryOp::Add => ("+", false),
-        BinaryOp::Subtract => ("-", false),
-        BinaryOp::Multiply => ("*", false),
-        BinaryOp::Divide => ("/", false),
-        BinaryOp::IntegerDivide => ("~/", false),
-        BinaryOp::Power => ("**", false),
-        BinaryOp::Modulo => ("%", false),
-        BinaryOp::ShiftLeft => ("<<", false),
-        BinaryOp::ShiftRight => (">>", false),
-        BinaryOp::BitAnd => ("&", false),
-        BinaryOp::BitXor => ("^", false),
-        BinaryOp::BitOr => ("|", false),
-        BinaryOp::Compare => ("compare", true),
-        _ => return None,
-    };
-    if compare {
-        Selector::method(name, vec![SelectorSlot::Positional]).ok()
-    } else {
-        Selector::method(name, vec![SelectorSlot::Label("from".to_string())]).ok()
     }
 }
 

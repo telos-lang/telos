@@ -39,7 +39,7 @@ pub enum ConstNativeOperation {
     NumberGreater,
     /// `Number.>=(_)`.
     NumberGreaterEqual,
-    /// `Number.compare(_)`, producing an `Ordering` variant.
+    /// `Number.<=>(_)`, producing an `Ordering` variant.
     NumberCompare,
     /// Prefix `Number.-`.
     NumberNegate,
@@ -93,7 +93,7 @@ const ROWS: &[(UniverseKey, &str, ConstNativeOperation)] = &[
     (UniverseKey::Number, "<=(_)", ConstNativeOperation::NumberLessEqual),
     (UniverseKey::Number, ">(_)", ConstNativeOperation::NumberGreater),
     (UniverseKey::Number, ">=(_)", ConstNativeOperation::NumberGreaterEqual),
-    (UniverseKey::Number, "compare(_)", ConstNativeOperation::NumberCompare),
+    (UniverseKey::Number, "<=>(_)", ConstNativeOperation::NumberCompare),
     (UniverseKey::Number, "-", ConstNativeOperation::NumberNegate),
     (UniverseKey::Number, "toString", ConstNativeOperation::NumberToString),
     (UniverseKey::Any, "==(_)", ConstNativeOperation::ObjectEqual),

@@ -50,6 +50,8 @@ pub struct ExpressionAnalysis {
     /// is attachment metadata only; semantic identity remains `id`.
     pub interpolation_site: Option<telos_ast::ast::InterpolationSiteId>,
     pub bottom_intrinsic: Option<crate::bottom_intrinsic::BottomIntrinsic>,
+    /// Authoritative semantic dispatch plan for a bilateral operator site.
+    pub bilateral_dispatch: Option<Box<crate::bilateral::BilateralDispatchPlan>>,
     pub knowledge: TypeKnowledge,
     pub callable: Option<CallableId>,
     /// Canonical generic arguments selected for this call site. Lowering may
@@ -90,6 +92,7 @@ impl ExpressionAnalysis {
             range,
             interpolation_site: None,
             bottom_intrinsic: None,
+            bilateral_dispatch: None,
             knowledge,
             callable: None,
             call_specialization: None,
@@ -115,6 +118,7 @@ impl ExpressionAnalysis {
             range,
             interpolation_site: None,
             bottom_intrinsic: None,
+            bilateral_dispatch: None,
             knowledge: TypeKnowledge::Unknown(crate::types::evidence::UnknownReason::SyntaxError),
             callable: None,
             call_specialization: None,

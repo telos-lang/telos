@@ -1809,6 +1809,23 @@ impl<'a> CheckingContext<'a> {
         self.flow.mark_unreachable();
     }
 
+    pub(crate) fn has_intrinsic_member_context(&self) -> bool {
+        if let Some(callable) = &self.current_callable {
+            return callable.try_declaration_owner().is_none_or(|owner| owner.name.as_ref() != "<main>");
+        }
+        !matches!(self.receiver_context, ReceiverContext::None)
+    }
+
+    pub(crate) fn record_bottom_intrinsic_and_terminate(&mut self, intrinsic: crate::bottom_intrinsic::BottomIntrinsic) {
+        match intrinsic {
+            crate::bottom_intrinsic::BottomIntrinsic::Unimplemented | crate::bottom_intrinsic::BottomIntrinsic::Unsupported => {
+                self.throw_exit_flows.push(self.current_flow_summary());
+            }
+            crate::bottom_intrinsic::BottomIntrinsic::Unreachable => {}
+        }
+        self.flow.mark_unreachable();
+    }
+
     pub(crate) fn record_break_and_terminate(&mut self) {
         self.record_break();
         self.flow.mark_unreachable();
@@ -3167,6 +3184,7 @@ impl<'a> CheckingContext<'a> {
         let mut analysis = ExpressionAnalysis::ready(id, range, typed.knowledge.clone());
         analysis.interpolation_site = interpolation_site;
         analysis.bottom_intrinsic = typed.bottom_intrinsic;
+        analysis.bilateral_dispatch = typed.bilateral_dispatch.clone();
         analysis.callable = typed.callable.clone();
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
@@ -3247,6 +3265,14 @@ impl<'a> CheckingContext<'a> {
     /// Inserts one explicit binding seed, retaining first declaration identity
     /// when same-scope redeclaration is attempted.
     pub fn declare_binding(&mut self, seed: BindingSeed) -> BindingDeclarationResult {
+        if let Some(intrinsic) = crate::bottom_intrinsic::BottomIntrinsic::from_name(&seed.name) {
+            self.emit_diagnostic(SemanticDiagnostic::error_in(
+                self.current_module.clone(),
+                crate::diagnostic::DiagnosticCode::BindingRedeclared,
+                format!("{} is reserved for the intrinsic call", intrinsic.name()),
+                seed.range,
+            ));
+        }
         let Some(scope) = self.scopes.last() else {
             return BindingDeclarationResult::Redeclared(BindingId(u32::MAX));
         };
@@ -3705,6 +3731,26 @@ impl<'a> CheckingContext<'a> {
         if let Some(frame) = self.loop_frames.last_mut() {
             frame.breaks.push(state);
         }
+    }
+
+    /// Runs `f` and returns every semantic dependency recorded while it ran,
+    /// including ones already present before the scope began. The captured set
+    /// is merged back so the enclosing body keeps its full dependency set.
+    pub(crate) fn capture_semantic_dependencies<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, BTreeSet<SemanticDependency>) {
+        let saved = std::mem::take(&mut *self.semantic_dependencies.borrow_mut());
+        let value = f(self);
+        let captured = std::mem::replace(&mut *self.semantic_dependencies.borrow_mut(), saved);
+        self.semantic_dependencies.borrow_mut().extend(captured.iter().cloned());
+        (value, captured)
+    }
+
+    /// Returns the declaration of `ty` when it is a closed nominal: a `data` or
+    /// `enum` declaration, which cannot be subclassed, so a failed route lookup
+    /// on it is final. Open classes, unions, type parameters and `Dynamic`
+    /// return `None`. The consulted declaration dependency is recorded.
+    pub(crate) fn closed_nominal_declaration(&self, ty: TypeId) -> Option<DeclarationId> {
+        let declaration = self.store.nominal_origin_declaration(ty)?.clone();
+        (self.data_info(&declaration).is_some() || self.enum_info(&declaration).is_some()).then_some(declaration)
     }
 
     /// Records an explicitly consumed semantic dependency.

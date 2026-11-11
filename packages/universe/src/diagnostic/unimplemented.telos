@@ -1,15 +1,23 @@
-//! Unimplemented functionality sentinel error.
+//! Unimplemented functionality error.
 //!
-//! [`Unimplemented`] is raised by stub methods or declarations that have not yet
-//! been implemented.
+//! [`Unimplemented`] is the structured error produced by the `unimplemented()`
+//! bottom intrinsic when a stub member is reached. The compiler owns the
+//! intrinsic; this module owns only the error identity.
 
-/// Sentinel error indicating an operation has not been implemented.
-@sealed
-class Unimplemented is Error {
-  /// Returns the singleton instance of [`Unimplemented`].
+/// Error raised when a stubbed member is reached.
+///
+/// `holder` is the exact type that declares the stub and `selector` names the member.
+export data Unimplemented(
+  /// The type that declares the unimplemented member.
+  holder: TypeDescriptor,
 
-  Self.call() -> Unimplemented {
-    return Unimplemented.instance
+  /// The selector of the unimplemented member.
+  selector: Selector,
+)
+
+impl Error for Unimplemented {
+  /// Human-readable description of the unimplemented member.
+  message -> String {
+    "\(holder).\(selector) is not implemented"
   }
-
 }

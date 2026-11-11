@@ -2,6 +2,8 @@ mod algebraic_realization;
 mod aliases;
 mod authority;
 mod bindings;
+mod bilateral_plans;
+mod bottom_intrinsics;
 mod callable_publication;
 mod combined_conformances;
 mod combined_source_context;

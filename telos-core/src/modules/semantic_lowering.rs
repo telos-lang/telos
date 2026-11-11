@@ -800,6 +800,10 @@ pub struct ModuleLoweringSemantics {
     pub bindings: BTreeMap<SourceRange, BindingId>,
     /// Reserved bottom intrinsic identities published by semantic checking.
     pub bottom_intrinsics: BTreeMap<SourceRange, telos_semantic::bottom_intrinsic::BottomIntrinsic>,
+    /// Complete bilateral dispatch plans for binary operator sites, keyed by the
+    /// site's source range. Lowering executes the plan; it does not rediscover
+    /// candidate viability, preference, or result rules.
+    pub bilateral_plans: BTreeMap<SourceRange, Arc<telos_semantic::bilateral::BilateralDispatchPlan>>,
     /// Read safety classifications for binding reads published by static flow analysis.
     pub binding_read_safeties: BTreeMap<SourceRange, telos_semantic::checker::flow::BindingReadSafety>,
     pub type_form_values: BTreeMap<SourceRange, RuntimeTypeFormValueSpec>,
@@ -937,6 +941,7 @@ impl ModuleLoweringSemantics {
             constructor_super_initializers: BTreeMap::new(),
             bindings: BTreeMap::new(),
             bottom_intrinsics: BTreeMap::new(),
+            bilateral_plans: BTreeMap::new(),
             binding_read_safeties: BTreeMap::new(),
             type_form_values: BTreeMap::new(),
             anonymous_products: BTreeMap::new(),
@@ -1417,6 +1422,7 @@ pub(crate) fn project_module_lowering_with_source(
     // not recreate lexical name resolution in the optimizer.
     let mut bindings = BTreeMap::new();
     let mut bottom_intrinsics = BTreeMap::new();
+    let mut bilateral_plans = BTreeMap::new();
     if let Some(module_index) = snapshot.source_index().module(module) {
         for callable_id in snapshot.callable_analyses.keys().filter(|callable| callable.owner.module() == module) {
             let Some(attachment) = snapshot.source_index().formal_attachment(callable_id) else {
@@ -1871,6 +1877,9 @@ pub(crate) fn project_module_lowering_with_source(
             if let Some(intrinsic) = expression.bottom_intrinsic {
                 bottom_intrinsics.insert(expression.range, intrinsic);
             }
+            if let Some(plan) = expression.bilateral_dispatch.as_deref() {
+                bilateral_plans.insert(expression.range, Arc::new(plan.clone()));
+            }
             let is_associated_family = matches!(
                 expression.denotation.as_ref(),
                 Some(SemanticDenotation::AssociatedValue(assoc))
@@ -2183,6 +2192,7 @@ pub(crate) fn project_module_lowering_with_source(
         constructor_super_initializers,
         bindings,
         bottom_intrinsics,
+        bilateral_plans,
         binding_read_safeties,
         type_form_values,
         anonymous_products,

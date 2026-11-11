@@ -283,7 +283,7 @@ pub enum RuntimeError {
     #[error("{0}")]
     UnsupportedOperation(Box<UnsupportedOperationContext>),
 
-    #[error("compare(_) returned {}, expected Ordering", found)]
+    #[error("<=>(_) returned {}, expected Ordering", found)]
     InvalidCompareReturn { found: String },
 
     #[error("strict zip lanes ended at different lengths")]

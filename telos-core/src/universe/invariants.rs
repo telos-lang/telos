@@ -197,7 +197,7 @@ impl Universe {
             ("Pack", c.pack_class),
             ("Range", c.range_class),
             ("Bytes", c.bytes_class),
-            ("Message", c.message_class),
+            ("RuntimeMessage", c.message_class),
             ("Error", c.error_class),
             ("MessageNotUnderstood", c.message_not_understood_class),
             ("Fiber", c.fiber_class),

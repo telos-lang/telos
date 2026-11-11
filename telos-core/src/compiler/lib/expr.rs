@@ -2821,7 +2821,14 @@ impl<'vm> Compiler<'vm> {
     }
 
     fn compile_bilateral_binary(&mut self, left: Expr, right: Expr, op: &BinaryOp, range: SourceRange) -> Result<(), CompilerError> {
-        let (operator, direct_name, reflected_name, compare) = bilateral_operator_spec(op);
+        // The semantic operator registry is the only authority for selector
+        // names, labels, and reflected-result rules.
+        let spec = telos_semantic::bilateral::binary_operator_spec(op);
+        let reflected_spec = spec
+            .reflected
+            .ok_or_else(|| CompilerError::Message(format!("operator `{}` has no reflected orientation", spec.name)))?;
+        let (operator, direct_name, reflected_name) = (spec.name, spec.name, reflected_spec.name);
+        let compare = matches!(op, BinaryOp::Compare);
         let left_slot = self.reserve_pack_scratch("$bilateral_left", range)?;
         self.compile_expr(left)?;
         self.emit(Bytecode::SetLocal(left_slot), range);
@@ -2834,11 +2841,8 @@ impl<'vm> Compiler<'vm> {
         let direct_selector = encode_selector(direct_name, &[None], SignatureKind::Method(1));
         let direct_symbol = self.vm.interner.intern(&direct_selector);
         let direct = self.add_constant(Value::symbol(direct_symbol), range)?;
-        let reflected_selector = if compare {
-            encode_selector(reflected_name, &[None], SignatureKind::Method(1))
-        } else {
-            encode_selector(reflected_name, &[Some("from".to_string())], SignatureKind::Method(1))
-        };
+        let reflected_label = spec.reflected_argument_label().map(str::to_owned);
+        let reflected_selector = encode_selector(reflected_name, &[reflected_label], SignatureKind::Method(1));
         let reflected_symbol = self.vm.interner.intern(&reflected_selector);
         let reflected = self.add_constant(Value::symbol(reflected_symbol), range)?;
         let operator_symbol = self.vm.interner.intern(operator);
@@ -2858,7 +2862,7 @@ impl<'vm> Compiler<'vm> {
         let reflected_try = self.emit_bilateral_candidate(reflected, range)?;
         let reflected_decline = self.emit_forward_jump(Bytecode::JumpIfUnsupported, range);
         if compare {
-            self.emit(Bytecode::ValidateOrdering { reverse: true }, range);
+            self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
         let mut success_jumps = vec![self.emit_forward_jump(Bytecode::Jump, range)];
 
@@ -2879,7 +2883,7 @@ impl<'vm> Compiler<'vm> {
         let reflected_second_try = self.emit_bilateral_candidate(reflected, range)?;
         let reflected_second_decline = self.emit_forward_jump(Bytecode::JumpIfUnsupported, range);
         if compare {
-            self.emit(Bytecode::ValidateOrdering { reverse: true }, range);
+            self.emit(Bytecode::ValidateOrdering { reverse: false }, range);
         }
         success_jumps.push(self.emit_forward_jump(Bytecode::Jump, range));
 
@@ -3349,31 +3353,6 @@ fn binary_op_selector_name(op: &BinaryOp) -> &'static str {
         BinaryOp::GreaterThanOrEqual => ">=",
         BinaryOp::Compare => "<=>",
         BinaryOp::And | BinaryOp::Or => unreachable!("and/or are lazy and compiled separately"),
-    }
-}
-
-fn bilateral_operator_spec(op: &BinaryOp) -> (&'static str, &'static str, &'static str, bool) {
-    match op {
-        BinaryOp::Add => ("+", "+", "+", false),
-        BinaryOp::Subtract => ("-", "-", "-", false),
-        BinaryOp::Multiply => ("*", "*", "*", false),
-        BinaryOp::Divide => ("/", "/", "/", false),
-        BinaryOp::IntegerDivide => ("~/", "~/", "~/", false),
-        BinaryOp::Modulo => ("%", "%", "%", false),
-        BinaryOp::Power => ("**", "**", "**", false),
-        BinaryOp::Equal => ("==", "==", "==", false),
-        BinaryOp::NotEqual => ("!=", "!=", "!=", false),
-        BinaryOp::LessThan => ("<", "<", ">", false),
-        BinaryOp::LessThanOrEqual => ("<=", "<=", ">=", false),
-        BinaryOp::GreaterThan => (">", ">", "<", false),
-        BinaryOp::GreaterThanOrEqual => (">=", ">=", "<=", false),
-        BinaryOp::ShiftLeft => ("<<", "<<", "<<", false),
-        BinaryOp::ShiftRight => (">>", ">>", ">>", false),
-        BinaryOp::BitAnd => ("&", "&", "&", false),
-        BinaryOp::BitOr => ("|", "|", "|", false),
-        BinaryOp::BitXor => ("^", "^", "^", false),
-        BinaryOp::Compare => ("<=>", "compare", "compare", true),
-        _ => unreachable!("non-bilateral operator passed to bilateral_operator_spec"),
     }
 }
 

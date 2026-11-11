@@ -94,7 +94,7 @@ fn core_class_rows(vm: &VM) -> Vec<(&'static str, ClassId)> {
         // CB-5 lesson: a class absent from the census is a class the
         // ADR-0019 freeze does not bind.
         ("Bytes", c.bytes_class),
-        ("Message", c.message_class),
+        ("RuntimeMessage", c.message_class),
         ("Error", c.error_class),
         ("MessageNotUnderstood", c.message_not_understood_class),
         // `Family` (U16-Open, ADR-0047): the `::` method-reference call
@@ -916,7 +916,7 @@ fn floor_census_matches_installed_bindings() {
         (c.number_class, false, "%(_)"),
         (c.number_class, false, "~/(_)"),
         (c.number_class, false, "**(_)"),
-        (c.number_class, false, "compare(_)"),
+        (c.number_class, false, "<=>(_)"),
         (c.number_class, false, "<(_)"),
         (c.number_class, false, "<=(_)"),
         (c.number_class, false, ">(_)"),
@@ -1298,7 +1298,7 @@ fn parallel_rule_holds_for_all_ordinary_rows() {
         ("None", c.none_class),
         ("List", c.list_class),
         ("Array", c.array_class),
-        ("Message", c.message_class),
+        ("RuntimeMessage", c.message_class),
         ("Error", c.error_class),
         ("MessageNotUnderstood", c.message_not_understood_class),
     ];

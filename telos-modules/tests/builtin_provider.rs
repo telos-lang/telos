@@ -180,7 +180,7 @@ fn root_leaf_interfaces_export_their_public_native_declarations() {
     let provider = UniverseSourceProvider::new();
     let cases: &[(&[&str], &[&str])] = &[
         (&["selector"], &["Selector", "SelectorPattern"]),
-        (&["message"], &["Message"]),
+        (&["message"], &["RuntimeMessage", "Message"]),
     ];
 
     for (components, expected_exports) in cases {

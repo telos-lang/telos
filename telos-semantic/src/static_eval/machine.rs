@@ -3337,6 +3337,10 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         Expr::UnqualifiedCall(call) => {
                             let id = self.expression_id(expression.range())?;
+                            if self.body.expressions().get(&id).and_then(|analysis| analysis.bottom_intrinsic).is_some() {
+                                let callable = self.callable_frame.as_ref().map(|frame| frame.program.callable.clone());
+                                return Err(Stop::invalid(StaticEvalError::StaticRaise { callable }));
+                            }
                             let construction = self
                                 .body
                                 .static_constructions()

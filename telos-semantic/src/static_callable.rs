@@ -608,6 +608,9 @@ impl<'a> Lowerer<'a> {
                 self.lower_send(call.range, None, &call.object, &arguments)
             }
             Expr::UnqualifiedCall(call) => {
+                if self.analyses_at(call.range).iter().any(|analysis| analysis.bottom_intrinsic.is_some()) {
+                    return Ok(OperationalNode::Raise);
+                }
                 let arguments = pack_expressions(&call.args, call.range)?;
                 if let Some((_, kind)) = self.associated_at(call.range) {
                     return self.lower_construction(call.range, kind, &arguments);

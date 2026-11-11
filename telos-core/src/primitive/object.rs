@@ -354,9 +354,9 @@ pub fn object_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
 #[telos_native_macros::primitive(
     Any,
     "doesNotUnderstand(_)",
-    params = [Message],
+    params = [RuntimeMessage],
     returns = Never,
-    types = "(Message) -> Never",
+    types = "(RuntimeMessage) -> Never",
     raises = [MessageNotUnderstood],
     flow = never
 )]
@@ -416,15 +416,15 @@ fn message_slot(vm: &VM, value: &Value, index: usize) -> Option<Value> {
 /// Builds the "not a Message" [`RuntimeError::Type`] for the accessors.
 fn not_a_message(value: &Value) -> crate::error::PhError {
     RuntimeError::Type {
-        expected: "Message",
+        expected: "RuntimeMessage",
         found: value.type_name(),
     }
     .into()
 }
 
-/// Signature: `Message::selector` — the interned selector
+/// Signature: `RuntimeMessage::selector` — the interned selector
 #[telos_native_macros::primitive(
-    Message,
+    RuntimeMessage,
     "selector",
     params = [],
     returns = Symbol,
@@ -435,9 +435,9 @@ pub fn message_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     message_slot(vm, receiver, 0).ok_or_else(|| not_a_message(receiver))
 }
 
-/// Signature: `Message::name` — the bare method-name [`String`] (slot 1),
+/// Signature: `RuntimeMessage::name` — the bare method-name [`String`] (slot 1),
 #[telos_native_macros::primitive(
-    Message,
+    RuntimeMessage,
     "name",
     params = [],
     returns = String,
@@ -448,9 +448,9 @@ pub fn message_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<
     message_slot(vm, receiver, 1).ok_or_else(|| not_a_message(receiver))
 }
 
-/// Signature: `Message::labels` — the [`List`](crate::heap::ListObject) of
+/// Signature: `RuntimeMessage::labels` — the [`List`](crate::heap::ListObject) of
 #[telos_native_macros::primitive(
-    Message,
+    RuntimeMessage,
     "labels",
     params = [],
     returns = List,
@@ -461,9 +461,9 @@ pub fn message_labels(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResul
     message_slot(vm, receiver, 2).ok_or_else(|| not_a_message(receiver))
 }
 
-/// Signature: `Message::args` — the [`List`](crate::heap::ListObject) of the
+/// Signature: `RuntimeMessage::args` — the [`List`](crate::heap::ListObject) of the
 #[telos_native_macros::primitive(
-    Message,
+    RuntimeMessage,
     "args",
     params = [],
     returns = Object,

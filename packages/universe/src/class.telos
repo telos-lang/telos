@@ -12,6 +12,9 @@ native primitive class Class is Behavior {
   ///
   /// @return — A new instance of the class.
   internal native primitive allocate() -> Dynamic
+
+  /// Concatenates the two classes' names into a string.
+  native +(_ other: Dynamic) -> String
 }
 
 export Class
