@@ -1,6 +1,6 @@
 //! VM execution and registration support for data types (LANG005).
 
-use crate::data::RuntimeDataDescriptorId;
+use crate::data::{RuntimeDataComponent, RuntimeDataDescriptorId};
 use crate::error::RuntimeError;
 use crate::heap::{ClassId, Object};
 use crate::modules::semantic_lowering::DataDeclarationLoweringSpec;
@@ -11,7 +11,23 @@ use crate::vm::VM;
 impl VM {
     /// Materializes and registers a data declaration and its behavior class.
     pub fn register_data_from_spec(&mut self, spec: &DataDeclarationLoweringSpec) -> Result<ClassId, RuntimeError> {
+        let components = spec
+            .components
+            .iter()
+            .map(|component| RuntimeDataComponent {
+                id: component.id.clone(),
+                local_name: component.local_name.clone(),
+                logical_index: component.logical_index,
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        crate::data::validate_component_schema(&spec.owner, &components).map_err(|error| RuntimeError::Internal(error.into()))?;
+
         if let Some(class) = self.data_registry.behavior_class_for_declaration(&spec.owner) {
+            let fixed_descriptor = self.register_fixed_data_descriptor(spec, class)?;
+            self.data_registry
+                .register_declaration(spec.owner.clone(), class, components, fixed_descriptor)
+                .map_err(|error| RuntimeError::Internal(error.into()))?;
             return Ok(class);
         }
 
@@ -29,14 +45,10 @@ impl VM {
         self.heap.class_mut(class_id).stratum = crate::heap::InstanceStratum::Value;
         self.heap.class_mut(class_id).native_repr = true;
         let class_id = self.data_registry.register_behavior_class(spec.owner.clone(), class_id);
-
-        if let Some(layout_spec) = &spec.layout {
-            let layout = layout_spec.build_layout().map_err(|e| RuntimeError::Internal(e.to_string()))?;
-            let layout_id = self.heap.product_layouts.register(layout);
-            let component_slots = (0..spec.components.len()).map(|index| index as u32).collect::<Vec<_>>().into_boxed_slice();
-            self.data_registry
-                .register_with_component_slots(spec.owner.clone(), class_id, None, layout_id, Some(component_slots));
-        }
+        let fixed_descriptor = self.register_fixed_data_descriptor(spec, class_id)?;
+        self.data_registry
+            .register_declaration(spec.owner.clone(), class_id, components, fixed_descriptor)
+            .map_err(|error| RuntimeError::Internal(error.into()))?;
 
         for comp in spec.components.iter() {
             let logical_index = comp.logical_index;
@@ -84,6 +96,132 @@ impl VM {
         }
 
         Ok(class_id)
+    }
+
+    fn register_fixed_data_descriptor(
+        &mut self,
+        spec: &DataDeclarationLoweringSpec,
+        behavior_class: ClassId,
+    ) -> Result<Option<RuntimeDataDescriptorId>, RuntimeError> {
+        let Some(layout_spec) = &spec.layout else {
+            return Ok(self
+                .data_registry
+                .declaration(&spec.owner)
+                .and_then(|declaration| declaration.fixed_descriptor));
+        };
+
+        let layout = layout_spec.build_layout().map_err(|error| RuntimeError::Internal(error.to_string()))?;
+        if layout.components.len() != spec.components.len()
+            || spec
+                .components
+                .iter()
+                .any(|component| layout.component(component.logical_index).is_none())
+        {
+            return Err(RuntimeError::Internal("data declaration layout does not match its component schema".into()));
+        }
+        let layout_id = self.heap.product_layouts.register(layout);
+        let component_slots = (0..spec.components.len())
+            .map(|index| index as u32)
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+
+        if let Some(descriptor_id) = self.data_registry.descriptor_by_declaration(&spec.owner) {
+            let descriptor = self
+                .data_registry
+                .descriptor(descriptor_id)
+                .ok_or_else(|| RuntimeError::Internal("registered data declaration has no descriptor".into()))?;
+            if descriptor.behavior_class != behavior_class
+                || descriptor.layout != layout_id
+                || descriptor.component_slots.as_deref() != Some(component_slots.as_ref())
+            {
+                return Err(RuntimeError::Internal("data declaration layout changed after registration".into()));
+            }
+            return Ok(Some(descriptor_id));
+        }
+
+        Ok(Some(self.data_registry.register_with_component_slots(
+            spec.owner.clone(),
+            behavior_class,
+            None,
+            layout_id,
+            Some(component_slots),
+        )))
+    }
+
+    /// Constructs a fixed registered `data` declaration from source-owned
+    /// component names. The declaration schema, field set, and descriptor
+    /// layout are validated before generic product construction is used.
+    pub(crate) fn construct_registered_data_named<'a>(
+        &mut self,
+        owner: &telos_semantic::identity::DeclarationId,
+        fields: impl IntoIterator<Item = (&'a str, Value)>,
+    ) -> Result<Value, RuntimeError> {
+        let fields = fields.into_iter().collect::<Vec<_>>();
+        let original_stack_len = self.stack.len();
+        self.stack.extend(fields.iter().map(|(_, value)| *value));
+        let result = (|| {
+            let declaration = self
+                .data_registry
+                .declaration(owner)
+                .cloned()
+                .ok_or_else(|| RuntimeError::Internal(format!("data declaration {owner:?} is not registered")))?;
+            let descriptor_id = declaration
+                .fixed_descriptor
+                .ok_or_else(|| RuntimeError::Internal(format!("data declaration {owner:?} has no fixed layout")))?;
+            let descriptor = self
+                .data_registry
+                .descriptor(descriptor_id)
+                .cloned()
+                .ok_or_else(|| RuntimeError::Internal("registered data declaration has no descriptor".into()))?;
+            if descriptor.semantic_owner != declaration.owner || descriptor.behavior_class != declaration.behavior_class {
+                return Err(RuntimeError::Internal("data declaration descriptor does not match its registered schema".into()));
+            }
+
+            let expected_slots = (0..declaration.components.len()).map(|index| index as u32).collect::<Vec<_>>();
+            if descriptor.component_slots.as_deref() != Some(expected_slots.as_slice()) {
+                return Err(RuntimeError::Internal("data declaration descriptor component mapping does not match its schema".into()));
+            }
+            let layout = self
+                .heap
+                .product_layouts
+                .get(descriptor.layout)
+                .ok_or_else(|| RuntimeError::Internal("data declaration descriptor layout is not registered".into()))?;
+            if layout.components.len() != declaration.components.len()
+                || declaration
+                    .components
+                    .iter()
+                    .any(|component| layout.component(component.logical_index).is_none())
+            {
+                return Err(RuntimeError::Internal("data declaration descriptor layout does not match its schema".into()));
+            }
+
+            let mut components = vec![Value::nil(); declaration.components.len()];
+            let mut seen = vec![false; declaration.components.len()];
+            for &(name, value) in &fields {
+                let component = declaration
+                    .components
+                    .iter()
+                    .find(|component| component.local_name.as_ref() == name)
+                    .ok_or_else(|| RuntimeError::Internal(format!("unknown data component `{name}` for {owner:?}")))?;
+                let index = component.logical_index as usize;
+                if std::mem::replace(&mut seen[index], true) {
+                    return Err(RuntimeError::Internal(format!("duplicate data component `{name}` for {owner:?}")));
+                }
+                components[index] = value;
+            }
+            if seen.iter().any(|present| !present) {
+                let missing = declaration
+                    .components
+                    .iter()
+                    .find(|component| !seen[component.logical_index as usize])
+                    .map_or("<unknown>", |component| component.local_name.as_ref());
+                return Err(RuntimeError::Internal(format!("missing data component `{missing}` for {owner:?}")));
+            }
+
+            self.construct_data_value(descriptor_id, components)
+        })();
+        self.stack.truncate(original_stack_len);
+        result
     }
 
     /// Resolves and interns a RuntimeDataDescriptorId from a lowering spec.
@@ -306,5 +444,115 @@ impl VM {
             expected: "data object",
             found: receiver.type_name(),
         })
+    }
+}
+
+#[cfg(test)]
+mod registered_data_named_construction_tests {
+    use super::*;
+    use crate::data::RuntimeDataComponent;
+    use crate::modules::semantic_lowering::{DataComponentLoweringSpec, DataDeclarationLoweringSpec};
+    use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
+    use telos_semantic::identity::{DataComponentId, DeclarationId};
+
+    fn registered_pair() -> (VM, DeclarationId, Box<[RuntimeDataComponent]>) {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("named_data_construction", "<test>");
+        let owner = DeclarationId::new(vm.heap.module(module).id.clone(), "Pair".into());
+        let layout = ProductLayoutSpec::new(vec![
+            ProductComponentSpec {
+                logical_index: 0,
+                repr: ProductSlotRepr::Value,
+            },
+            ProductComponentSpec {
+                logical_index: 1,
+                repr: ProductSlotRepr::Value,
+            },
+        ]);
+        let component_specs = vec![
+            DataComponentLoweringSpec {
+                id: DataComponentId::new(owner.clone(), 0),
+                local_name: "left".into(),
+                logical_index: 0,
+            },
+            DataComponentLoweringSpec {
+                id: DataComponentId::new(owner.clone(), 1),
+                local_name: "right".into(),
+                logical_index: 1,
+            },
+        ]
+        .into_boxed_slice();
+        vm.register_data_from_spec(&DataDeclarationLoweringSpec {
+            owner: owner.clone(),
+            layout: Some(layout),
+            components: component_specs,
+        })
+        .expect("source data declaration registers");
+        let components = vm
+            .data_registry
+            .declaration(&owner)
+            .expect("source data declaration schema is retained")
+            .components
+            .clone();
+        (vm, owner, components)
+    }
+
+    #[test]
+    fn registered_data_named_construction_maps_by_component_name() {
+        let (mut vm, owner, _) = registered_pair();
+        let value = vm
+            .construct_registered_data_named(&owner, [("right", Value::int(22)), ("left", Value::int(11))])
+            .expect("named components construct the registered data value");
+
+        assert_eq!(vm.get_data_component(value, 0).expect("read left component"), Value::int(11));
+        assert_eq!(vm.get_data_component(value, 1).expect("read right component"), Value::int(22));
+    }
+
+    #[test]
+    fn registered_data_named_construction_rejects_unknown_component() {
+        let (mut vm, owner, _) = registered_pair();
+        let error = vm
+            .construct_registered_data_named(&owner, [("left", Value::int(11)), ("other", Value::int(22))])
+            .expect_err("unknown components must be rejected");
+        assert!(error.to_string().contains("unknown data component"));
+    }
+
+    #[test]
+    fn registered_data_named_construction_rejects_duplicate_component() {
+        let (mut vm, owner, _) = registered_pair();
+        let error = vm
+            .construct_registered_data_named(&owner, [("left", Value::int(11)), ("left", Value::int(22))])
+            .expect_err("duplicate components must be rejected");
+        assert!(error.to_string().contains("duplicate data component"));
+    }
+
+    #[test]
+    fn registered_data_named_construction_rejects_missing_component() {
+        let (mut vm, owner, _) = registered_pair();
+        let error = vm
+            .construct_registered_data_named(&owner, [("left", Value::int(11))])
+            .expect_err("missing components must be rejected");
+        assert!(error.to_string().contains("missing data component"));
+    }
+
+    #[test]
+    fn data_declaration_reregistration_rejects_schema_drift() {
+        let (mut vm, owner, mut components) = registered_pair();
+        components[0].local_name = "renamed".into();
+        let descriptor = vm
+            .data_registry
+            .declaration(&owner)
+            .and_then(|declaration| declaration.fixed_descriptor)
+            .expect("fixed test declaration has a descriptor");
+        let class = vm
+            .data_registry
+            .behavior_class_for_declaration(&owner)
+            .expect("test declaration has a behavior class");
+
+        let error = vm
+            .data_registry
+            .register_declaration(owner, class, components, Some(descriptor))
+            .expect_err("changed component names must be rejected");
+        assert!(error.contains("component schema changed"));
     }
 }
