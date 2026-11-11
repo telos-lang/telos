@@ -3259,15 +3259,29 @@ fn load_module_world_inner_with_prefix(
             let target = match read_target {
                 LinkedReadSpec::Module(module) => LinkedModuleRouteTarget::Module(module),
                 LinkedReadSpec::Binding(symbol) => {
-                    let (semantics, access) = if let Some(unlinked) = interface.routes.get(&sel) {
-                        match &unlinked.target {
-                            UnlinkedModuleRouteTarget::LocalBinding { semantics, access, .. }
-                            | UnlinkedModuleRouteTarget::CanonicalBinding { semantics, access, .. } => (*semantics, *access),
-                            _ => (ModuleBindingSemantics::Declaration, ModuleBindingAccess::Get),
-                        }
-                    } else {
-                        (ModuleBindingSemantics::Declaration, ModuleBindingAccess::Get)
-                    };
+                    let from_route = interface.routes.get(&sel).and_then(|unlinked| match &unlinked.target {
+                        UnlinkedModuleRouteTarget::LocalBinding { semantics, access, .. }
+                        | UnlinkedModuleRouteTarget::CanonicalBinding { semantics, access, .. } => Some((*semantics, *access)),
+                        _ => None,
+                    });
+                    let (semantics, access) = from_route.unwrap_or_else(|| {
+                        // The legacy linked export row carries no semantics, so recover them
+                        // from the defining module's own declaration table.
+                        let defining = ids
+                            .binary_search(&symbol.module)
+                            .ok()
+                            .and_then(|defining| wire.module(defining))
+                            .and_then(|defining| {
+                                defining.declarations().iter().find(|declaration| declaration.name.as_str() == &*symbol.name).map(|declaration| {
+                                    match declaration.semantics {
+                                        BindingSemanticsV1::Runtime { mutable } => ModuleBindingSemantics::Runtime { mutable },
+                                        BindingSemanticsV1::StaticConstant => ModuleBindingSemantics::StaticConstant,
+                                        BindingSemanticsV1::Declaration => ModuleBindingSemantics::Declaration,
+                                    }
+                                })
+                            });
+                        (defining.unwrap_or(ModuleBindingSemantics::Declaration), ModuleBindingAccess::Get)
+                    });
                     LinkedModuleRouteTarget::Binding { symbol, semantics, access }
                 }
             };
@@ -3296,7 +3310,7 @@ fn load_module_world_inner_with_prefix(
             metadata: linked_metadata,
         };
         if linked_interface.fingerprint().raw() != payload.linked_interface_fingerprint() {
-            return Err(invalid("linked interface fingerprint mismatch"));
+            return Err(invalid(format!("linked interface fingerprint mismatch for module {id:?}")));
         }
 
         let mut globals_entries = allocations
