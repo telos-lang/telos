@@ -82,7 +82,8 @@ let separated = not (Complex(3, 4) === Complex(3.0, 4.0))
 #[test]
 fn complex_third_party_components_use_selected_operation_capabilities() {
     let (vm, module) = run(r#"
-from universe.numbers import Complex, Add, Sub, Mul, Neg
+from universe.numbers import Complex, Neg
+from universe.operators import Add, Sub, Mul
 data Scalar(_ value: Int)
 impl Scalar {
   +(_ other: Scalar) -> Scalar { Scalar(value + other.value) }
@@ -90,9 +91,9 @@ impl Scalar {
   *(_ other: Scalar) -> Scalar { Scalar(value * other.value) }
   - -> Scalar { Scalar(-value) }
 }
-impl Add for Scalar {}
-impl Sub for Scalar {}
-impl Mul for Scalar {}
+impl Add<Scalar> for Scalar { type Output = Scalar }
+impl Sub<Scalar> for Scalar { type Output = Scalar }
+impl Mul<Scalar> for Scalar { type Output = Scalar }
 impl Neg for Scalar {}
 let z = Complex(Scalar(3), Scalar(4))
 let square = z * z

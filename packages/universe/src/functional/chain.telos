@@ -4,14 +4,28 @@ from universe.iteration import Iter, Iterate
 /// An immutable homogeneous sequence. Link shares its tail without copying.
 /// Iteration and the operations below use loops rather than recursive calls.
 data Chain<T> {
+  /// The empty chain.
   Empty
+
+  /// A chain node containing `head` followed by the shared `tail`.
+  ///
+  /// @param head First value in this node.
+  /// @param tail Remaining values.
   Link(_ head: T, _ tail: Chain<T>)
 }
 
 impl<T> Chain<T> {
+  /// Returns an empty chain.
+  ///
+  /// @returns The empty value for `Chain<T>`.
   Self.empty -> Chain<T> = Chain<T>::Empty
 
 
+  /// Copies the items from an iterable source into a chain.
+  ///
+  /// @typeparam I Iterable source type whose items are `T`.
+  /// @param values Source values to copy.
+  /// @returns A chain preserving the source order.
   Self.fromIterable<I>(_ values: I) -> Chain<T>
     where I |= Iterate, <I as Iterate>::Item == T
   {
@@ -28,8 +42,15 @@ impl<T> Chain<T> {
     result.reverse
   }
 
+  /// Adds `value` before this chain while sharing its existing tail.
+  ///
+  /// @param value Value to prepend.
+  /// @returns A new chain beginning with `value`.
   prepend(_ value: T) -> Chain<T> = Chain<T>::Link(value, self)
 
+  /// Tests whether this chain contains no values.
+  ///
+  /// @returns `true` when the chain is empty.
   isEmpty -> Bool {
     match self {
       Chain::Empty => true
@@ -37,6 +58,9 @@ impl<T> Chain<T> {
     }
   }
 
+  /// Returns the first value, or `None` when the chain is empty.
+  ///
+  /// @returns The first value when present.
   first -> Option<T> {
     match self {
       Chain::Empty => Option::None
@@ -52,6 +76,9 @@ impl<T> Chain<T> {
     }
   }
 
+  /// Counts the values in this chain.
+  ///
+  /// @returns The number of values.
   size -> Int {
     let mut count = 0
     let mut remaining: Chain<T> = self
@@ -63,6 +90,9 @@ impl<T> Chain<T> {
     }
   }
 
+  /// Returns a chain containing the values in reverse order.
+  ///
+  /// @returns The reversed chain.
   reverse -> Chain<T> {
     let mut result: Chain<T> = Chain<T>::Empty
     let mut remaining: Chain<T> = self
@@ -86,6 +116,11 @@ impl<T> Chain<T> {
     }
   }
 
+  /// Transforms each value while preserving its position.
+  ///
+  /// @typeparam U Result item type.
+  /// @param f Callback applied once to each value, from left to right.
+  /// @returns A chain of transformed values.
   map<U>(_ f: (T) -> U) -> Chain<U> {
     let mut result: Chain<U> = Chain<U>::Empty
     let mut remaining: Chain<T> = self
@@ -118,6 +153,10 @@ impl<T> Chain<T> {
     }
   }
 
+  /// Retains values for which `predicate` returns true.
+  ///
+  /// @param predicate Test applied to each value.
+  /// @returns A chain of matching values in source order.
   filter(_ predicate: (T) -> Bool) -> Chain<T> {
     let mut result: Chain<T> = Chain<T>::Empty
     let mut remaining: Chain<T> = self
@@ -132,6 +171,12 @@ impl<T> Chain<T> {
     }
   }
 
+  /// Folds values from left to right into an accumulator.
+  ///
+  /// @typeparam R Accumulator type.
+  /// @param seed Initial accumulator value.
+  /// @param f Callback combining the accumulator and each value.
+  /// @returns The final accumulator.
   fold<R>(initial seed: R, using f: (R, T) -> R) -> R {
     let mut result = seed
     let mut remaining: Chain<T> = self
@@ -196,6 +241,9 @@ impl<T> Chain<T> {
     self.drop(index).first
   }
 
+  /// Creates an iterator over this chain.
+  ///
+  /// @returns A cursor that yields values in order.
   iter -> ChainIter<T> = ChainIter<T>(self)
 
   /// Finds the first matching value; no later predicate is evaluated.
@@ -251,6 +299,10 @@ impl<T> Chain<T> {
     result.reverse
   }
 
+  /// Tests equality by comparing values in order.
+  ///
+  /// @param other Value to compare with this chain.
+  /// @returns `true` when `other` is a chain with equal values.
   ==(_ other: Dynamic) -> Bool {
     if not Chain.hasInstance(other) { return false }
     let mut left: Chain<T> = self
@@ -266,7 +318,15 @@ impl<T> Chain<T> {
       right = right.tail
     }
   }
+  /// Tests whether `other` is not equal to this chain.
+  ///
+  /// @param other Value to compare with this chain.
+  /// @returns `true` when the chains are unequal.
   !=(_ other: Dynamic) -> Bool = not (self == other)
+
+  /// Computes an order-sensitive hash from the chain values.
+  ///
+  /// @returns The chain's integer hash code.
   hash -> Int {
     self.fold(initial: 17, using: |hash, value| { (hash * 31 + value.hash) % 999999937 })
   }
@@ -276,7 +336,15 @@ data Partition<T>(matching: Chain<T>, remaining: Chain<T>)
 
 class ChainIter<T> {
   mut _remaining: Chain<T>
+
+  /// Creates a cursor over `values`.
+  ///
+  /// @param values Chain to traverse.
   init Self(_ values: Chain<T>) { _remaining = values }
+
+  /// Returns the next value, or `None` when the chain is exhausted.
+  ///
+  /// @returns The next chain value when available.
   next -> Option<T> {
     match _remaining {
       Chain::Empty => Option::None
@@ -291,6 +359,9 @@ impl<T> Iter for ChainIter<T> {
 impl<T> Iterate for Chain<T> {
   type Item = T
   type Cursor = ChainIter<T>
+  /// Creates a cursor over this chain's values.
+  ///
+  /// @returns An iterator in chain order.
   iter -> ChainIter<T> = ChainIter<T>(self)
 }
 
@@ -299,24 +370,55 @@ data NonEmpty<T>(head: T, tail: Chain<T>)
 
 impl<T> NonEmpty<T> {
 
+  /// Converts a chain to a non-empty sequence when it has a first value.
+  ///
+  /// @param values Chain to inspect.
+  /// @returns `Some` containing its first value and tail, or `None` when empty.
   Self.fromChain(_ values: Chain<T>) -> Option<NonEmpty<T>> {
     match values {
       Chain::Empty => Option::None
       Chain::Link(head, rest) => Option::Some(NonEmpty<T>(head: head, tail: rest))
     }
   }
+  /// Creates a non-empty sequence containing one value.
+  ///
+  /// @param value The only sequence value.
+  /// @returns A one-element non-empty sequence.
   Self.one(_ value: T) -> NonEmpty<T> = NonEmpty<T>(head: value, tail: Chain<T>::Empty)
+
+  /// Converts this non-empty sequence to a chain.
+  ///
+  /// @returns A chain containing the same values in order.
   toChain -> Chain<T> = self.tail.prepend(self.head)
+
+  /// Returns the number of values in this sequence.
+  ///
+  /// @returns One plus the tail size.
   size -> Int = 1 + self.tail.size
+
+  /// Transforms each value while preserving the non-empty shape.
+  ///
+  /// @typeparam U Result item type.
+  /// @param f Callback applied to each value.
+  /// @returns A non-empty sequence of transformed values.
   map<U>(_ f: (T) -> U) -> NonEmpty<U> {
     let head = f.call(self.head)
     NonEmpty<U>(head: head, tail: self.tail.map(f))
   }
+  /// Replaces each value with a non-empty sequence and concatenates the results.
+  ///
+  /// @typeparam U Result item type.
+  /// @param f Callback producing a non-empty sequence for each value.
+  /// @returns The concatenated non-empty sequence.
   flatMap<U>(_ f: (T) -> NonEmpty<U>) -> NonEmpty<U> {
     let first = f.call(self.head)
     let rest = self.tail.flatMap(|value| { f.call(value).toChain })
     NonEmpty<U>(head: first.head, tail: first.tail.append(rest))
   }
+  /// Appends another non-empty sequence while retaining this head.
+  ///
+  /// @param other Sequence to append.
+  /// @returns A non-empty sequence containing both sequences in order.
   append(_ other: NonEmpty<T>) -> NonEmpty<T> {
     NonEmpty<T>(head: self.head, tail: self.tail.append(other.toChain))
   }
@@ -324,19 +426,43 @@ impl<T> NonEmpty<T> {
   reduce(_ f: (T, T) -> T) -> T = self.tail.fold(initial: self.head, using: f)
   /// Filtering may remove every value, so the result deliberately is Chain<U>.
   filterMap<U>(_ f: (T) -> Option<U>) -> Chain<U> = self.toChain.filterMap(f)
+  /// Retains values for which `predicate` returns true.
+  ///
+  /// @param predicate Test applied to each value.
+  /// @returns A chain of matching values, which may be empty.
   filter(_ predicate: (T) -> Bool) -> Chain<T> = self.toChain.filter(predicate)
+
+  /// Creates an iterator over these values.
+  ///
+  /// @returns A cursor that yields values in order.
   iter -> ChainIter<T> = self.toChain.iter
+
+  /// Tests equality by comparing the head and tail values.
+  ///
+  /// @param other Value to compare with this sequence.
+  /// @returns `true` when `other` is a non-empty sequence with equal values.
   ==(_ other: Dynamic) -> Bool {
     if not NonEmpty.hasInstance(other) { return false }
     self.head == other.head and self.tail == other.tail
   }
+  /// Tests whether `other` is not equal to this sequence.
+  ///
+  /// @param other Value to compare with this sequence.
+  /// @returns `true` when the sequences are unequal.
   !=(_ other: Dynamic) -> Bool = not (self == other)
+
+  /// Computes a hash from the corresponding chain values.
+  ///
+  /// @returns The sequence's integer hash code.
   hash -> Int = self.toChain.hash
 }
 
 impl<T> Iterate for NonEmpty<T> {
   type Item = T
   type Cursor = ChainIter<T>
+  /// Creates an iterator over this non-empty sequence.
+  ///
+  /// @returns A cursor that yields values in order.
   iter -> ChainIter<T> = self.toChain.iter
 }
 

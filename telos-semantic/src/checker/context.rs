@@ -932,6 +932,7 @@ pub struct CheckingContext<'a> {
     resolved_callables: BTreeMap<ExpressionId, CallableId>,
     resolved_conditional_dispatches: BTreeMap<ExpressionId, crate::dispatch::ConditionalDispatchSelection>,
     resolved_conditional_capabilities: BTreeMap<ExpressionId, crate::dispatch::ConditionalSelectedCallCapability>,
+    resolved_alternate_conditional_capabilities: BTreeMap<ExpressionId, crate::dispatch::ConditionalSelectedCallCapability>,
     resolved_trait_dispatches: BTreeMap<ExpressionId, crate::trait_dispatch::TraitDispatchSite>,
     resolved_trait_dispatch_candidates: BTreeMap<ExpressionId, Box<[crate::trait_dispatch::TraitEvidencedMemberCandidate]>>,
     /// Requirements of an ambiguous send resolved through generic bounds or
@@ -1000,6 +1001,11 @@ pub struct CheckingContext<'a> {
     inference_frames: Vec<(crate::checker::inference::InferenceContextId, crate::checker::inference::InferenceFrameId)>,
     symbolic_inference_results: BTreeMap<ExpressionId, crate::checker::typed_expr::SymbolicInferenceResult>,
     call_specializations: BTreeMap<ExpressionId, crate::checker::analysis::CallSpecialization>,
+    /// Caller argument facts of unbound sends still being analyzed, keyed by
+    /// the owning send expression.
+    staged_caller_arguments: BTreeMap<ExpressionId, crate::caller_contract::CallerArgumentSlots>,
+    /// Caller contracts formed for the next expression publication.
+    caller_contracts: BTreeMap<ExpressionId, crate::caller_contract::CallerSendContract>,
     pub(crate) consumed_proof_dependencies: RefCell<crate::proof_fact::ProofDependencySet>,
 }
 
@@ -1138,6 +1144,7 @@ impl<'a> CheckingContext<'a> {
             resolved_callables: BTreeMap::new(),
             resolved_conditional_dispatches: BTreeMap::new(),
             resolved_conditional_capabilities: BTreeMap::new(),
+            resolved_alternate_conditional_capabilities: BTreeMap::new(),
             resolved_trait_dispatches: BTreeMap::new(),
             resolved_trait_dispatch_candidates: BTreeMap::new(),
             ambiguous_trait_requirements: BTreeMap::new(),
@@ -1183,6 +1190,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            staged_caller_arguments: BTreeMap::new(),
+            caller_contracts: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1275,6 +1284,7 @@ impl<'a> CheckingContext<'a> {
             resolved_callables: BTreeMap::new(),
             resolved_conditional_dispatches: BTreeMap::new(),
             resolved_conditional_capabilities: BTreeMap::new(),
+            resolved_alternate_conditional_capabilities: BTreeMap::new(),
             resolved_trait_dispatches: BTreeMap::new(),
             resolved_trait_dispatch_candidates: BTreeMap::new(),
             ambiguous_trait_requirements: BTreeMap::new(),
@@ -1319,6 +1329,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: Vec::new(),
             symbolic_inference_results: BTreeMap::new(),
             call_specializations: BTreeMap::new(),
+            staged_caller_arguments: BTreeMap::new(),
+            caller_contracts: BTreeMap::new(),
             consumed_proof_dependencies: RefCell::new(Default::default()),
         }
     }
@@ -1391,6 +1403,7 @@ impl<'a> CheckingContext<'a> {
             resolved_callables: self.resolved_callables.clone(),
             resolved_conditional_dispatches: self.resolved_conditional_dispatches.clone(),
             resolved_conditional_capabilities: self.resolved_conditional_capabilities.clone(),
+            resolved_alternate_conditional_capabilities: self.resolved_alternate_conditional_capabilities.clone(),
             resolved_trait_dispatches: self.resolved_trait_dispatches.clone(),
             resolved_trait_dispatch_candidates: self.resolved_trait_dispatch_candidates.clone(),
             ambiguous_trait_requirements: self.ambiguous_trait_requirements.clone(),
@@ -1437,6 +1450,8 @@ impl<'a> CheckingContext<'a> {
             inference_frames: self.inference_frames.clone(),
             symbolic_inference_results: self.symbolic_inference_results.clone(),
             call_specializations: self.call_specializations.clone(),
+            staged_caller_arguments: self.staged_caller_arguments.clone(),
+            caller_contracts: self.caller_contracts.clone(),
             consumed_proof_dependencies: RefCell::new(self.consumed_proof_dependencies.borrow().clone()),
         }
     }
@@ -3228,8 +3243,10 @@ impl<'a> CheckingContext<'a> {
         // Consume the per-analysis publication so a later re-analysis cannot
         // accidentally inherit a specialization from an older solution.
         analysis.call_specialization = self.call_specializations.remove(&id);
+        analysis.caller_contract = self.caller_contracts.remove(&id);
         analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
         analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
+        analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
         analysis.trait_dispatch = self.resolved_trait_dispatches.get(&id).cloned();
         analysis.trait_dispatch_candidates = self.resolved_trait_dispatch_candidates.get(&id).cloned();
         analysis.contextual_realization = typed.contextual_realization.clone();
@@ -3271,6 +3288,7 @@ impl<'a> CheckingContext<'a> {
             }
             analysis.conditional_dispatch = self.resolved_conditional_dispatches.get(&id).cloned();
             analysis.conditional_capability = self.resolved_conditional_capabilities.get(&id).cloned();
+            analysis.alternate_conditional_capability = self.resolved_alternate_conditional_capabilities.get(&id).cloned();
             analysis.trait_dispatch = self.resolved_trait_dispatches.get(&id).cloned();
             analysis.trait_dispatch_candidates = self.resolved_trait_dispatch_candidates.get(&id).cloned();
             analysis.contextual_realization = typed.contextual_realization.clone();
@@ -3283,6 +3301,82 @@ impl<'a> CheckingContext<'a> {
             analysis.clone()
         };
         self.capture_static_iteration_expression(id, updated);
+    }
+
+    /// Stages the caller argument facts of the unbound send being analyzed.
+    ///
+    /// The owning send is the innermost expression still under analysis; its
+    /// arguments have already been published and popped.
+    pub(crate) fn stage_caller_arguments(&mut self, slots: crate::caller_contract::CallerArgumentSlots) {
+        if let Some(owner) = self.current_expression_id() {
+            self.staged_caller_arguments.insert(owner, slots);
+        }
+    }
+
+    /// Forms the caller contract `Message<A, R>` for an unbound send, ready
+    /// for [`Self::publish_expression_analysis`].
+    ///
+    /// `expected_result` is the site's contextual expectation; an absent or
+    /// improper expectation records `Any` (typed-dispatch.md, "The send site").
+    /// No contract is formed when the send was bound after all, when its pack
+    /// shape is dynamic, or when the active Universe declares no `Message`.
+    pub(crate) fn resolve_caller_contract(&mut self, id: ExpressionId, expected_result: Option<TypeId>, bound: bool) {
+        let Some(staged) = self.staged_caller_arguments.remove(&id) else {
+            return;
+        };
+        if bound {
+            return;
+        }
+        let Some(slots) = staged.static_slots() else {
+            return;
+        };
+        let message = crate::caller_contract::message_declaration();
+        if self.data_info(&message).is_none() {
+            return;
+        }
+        let Some(origin) = self.declaration_info(&message).map(|info| info.form) else {
+            return;
+        };
+        let any = self.store.any();
+        let mut positionals = Vec::new();
+        let mut labeled = Vec::new();
+        for slot in slots {
+            let ty = slot.ty.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
+            match &slot.label {
+                Some(label) => labeled.push(crate::types::store::LabeledTypePackElement {
+                    label: label.clone(),
+                    element: ty,
+                }),
+                None => positionals.push(ty),
+            }
+        }
+        let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
+        let Ok(positionals) = self.store.type_pack(positionals.into_boxed_slice()) else {
+            return;
+        };
+        let Ok(labeled) = self.store.labeled_type_pack(labeled.into_boxed_slice()) else {
+            return;
+        };
+        let Ok(arguments) = self.store.complete_type_pack(positionals, labeled) else {
+            return;
+        };
+        let Ok(message_type) = self.store.apply_static_form(
+            origin,
+            &[
+                crate::types::store::StaticArgument::Term(arguments),
+                crate::types::store::StaticArgument::Term(result),
+            ],
+        ) else {
+            return;
+        };
+        self.caller_contracts.insert(
+            id,
+            crate::caller_contract::CallerSendContract {
+                message_type,
+                arguments,
+                result,
+            },
+        );
     }
 
     pub(crate) fn take_call_specialization(&mut self, id: ExpressionId) -> Option<crate::checker::analysis::CallSpecialization> {
@@ -4185,6 +4279,32 @@ impl<'a> CheckingContext<'a> {
     /// resolved last would otherwise leave its callable and conditional
     /// capability attached to a call that selected the other orientation.
     pub(crate) fn record_selected_dispatch(&mut self, resolved: &crate::dispatch::ResolvedDispatch) {
+        self.record_selected_dispatch_with_alternate(resolved, None);
+    }
+
+    /// Records the selected orientation together with the conditional
+    /// capability of the other bilateral orientation, when that orientation
+    /// resolved to a conditional member. The alternate is entered only after
+    /// the selected candidate is absent or declines.
+    pub(crate) fn record_selected_dispatch_with_alternate(
+        &mut self,
+        resolved: &crate::dispatch::ResolvedDispatch,
+        alternate: Option<&crate::dispatch::ResolvedDispatch>,
+    ) {
+        if let Some(expression) = self.current_expression_id() {
+            match alternate.and_then(|alternate| alternate.conditional_capability.clone()) {
+                Some(capability) if resolved.conditional_capability.as_ref().is_none_or(|selected| selected.selection != capability.selection) => {
+                    self.resolved_alternate_conditional_capabilities.insert(expression, capability);
+                }
+                _ => {
+                    self.resolved_alternate_conditional_capabilities.remove(&expression);
+                }
+            }
+        }
+        self.record_selected_dispatch_inner(resolved);
+    }
+
+    fn record_selected_dispatch_inner(&mut self, resolved: &crate::dispatch::ResolvedDispatch) {
         let Some(expression) = self.current_expression_id() else { return };
         self.resolved_callables.insert(expression, resolved.callable.clone());
         match resolved.conditional.clone() {

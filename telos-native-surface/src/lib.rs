@@ -110,6 +110,16 @@ impl NativeSurfaceRecord {
 
 pub mod generated;
 pub use generated::NATIVE_SURFACES;
+pub use generated::NATIVE_MODULE_FUNCTIONS;
+
+/// Finds a registered native function by its canonical Universe module path
+/// and exact selector.
+pub fn find_native_module_function(module_path: &str, selector: &str) -> Option<NativeModuleFunctionKey> {
+    NATIVE_MODULE_FUNCTIONS
+        .iter()
+        .copied()
+        .find(|key| key.module_path == module_path && key.selector == selector)
+}
 
 /// Stable 128-bit structural catalog fingerprint.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

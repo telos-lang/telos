@@ -9,7 +9,7 @@ for legacy implementation namespaces.
 The language reserves these declaration keywords:
 
 ```text
-native foreign intrinsic private protected module package internal primitive const final export
+native foreign intrinsic private protected module package internal primitive const final abstract sealed export
 ```
 
 There is no `public` keyword. A declaration without a visibility modifier is
@@ -25,6 +25,13 @@ owning member specification permits both. The canonical order is visibility,
 example, `internal final const intrinsic native primitive`. Other orders,
 including `native internal primitive`, `native const`, and `primitive native`,
 are rejected.
+
+`abstract` and `sealed` are class-only modifiers, each permitted at most once.
+They combine with other applicable class modifiers, as in
+`export abstract native primitive class Number`. `abstract` prevents instances
+of the class; `sealed` limits direct subclasses to the declaring module. Their
+semantics are specified in the [class model](objects/class-model.md). Their
+order among the other applicable class modifiers does not change their meaning.
 
 `final` is a member modifier. It is admitted on methods, getters, setters, and
 index accessors in class, trait, and implementation member contexts. A trait
@@ -204,6 +211,8 @@ native class Buffer {
 
 intrinsic data Pack<***Es>(***Es)
 
+abstract native primitive class Number is Value {}
+
 native primitive class Int is Number {
   internal native primitive rawBits -> Int
 }
@@ -222,6 +231,10 @@ not mark a class's methods automatically. `@primitive` is retired; use the
 declaration modifier. The source attribute `@intrinsic` is also retired;
 `intrinsic` is the canonical implementation keyword.
 
+The class attributes `@abstract` and `@sealed` are retired. Use the
+corresponding `abstract class` and `sealed class` declaration modifiers; both
+legacy attributes receive migration diagnostics and have no class semantics.
+
 ## 2. Canonical semantic products
 
 Parsing normalizes source into the shared `Visibility` and `ImplementationKind`
@@ -234,6 +247,8 @@ categories:
 | no implementation modifier | `Telos` |
 | `native`, `foreign`, `intrinsic` | corresponding implementation kind |
 | `primitive` | independent primitive classification flag |
+| `abstract` | explicit class non-instantiability |
+| `sealed` | same-module restriction for direct subclass declarations |
 
 Names identify declarations. No selector, type name, or field spelling implies
 visibility, implementation origin, or runtime privilege.

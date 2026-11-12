@@ -11,7 +11,6 @@ class StringBuilder {
   mut _byteCount: Int
 
   /// Constructs an empty string builder.
-
   init Self() {
     _chunks = List<Dynamic>()
     _byteCount = 0
@@ -20,7 +19,6 @@ class StringBuilder {
   /// Constructs an empty string builder with initial capacity hint.
   ///
   /// @param capacity — Initial capacity hint in bytes.
-
   init Self(capacity: Int) {
     _chunks = List<Dynamic>()
     _byteCount = 0
@@ -35,12 +33,12 @@ class StringBuilder {
   append(_ text: Dynamic) -> StringBuilder {
     if Char.hasInstance(text) {
       _chunks.append(text.toString)
-      let charLength: Int = text.utf8Length
+      let charLength = Int(text.utf8Length)
       _byteCount = _byteCount + charLength
       return self
     }
     let s = text.toString
-    let len: Int = s.rawByteCount
+    let len = Int(s.rawByteCount)
     if len > 0 {
       _chunks.append(s)
       _byteCount = _byteCount + len

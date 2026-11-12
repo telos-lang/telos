@@ -1,0 +1,1 @@
+attr.retired: '@sealed' is retired; write 'sealed class' instead

@@ -1,18 +1,26 @@
 # Numeric Capabilities
 
-`universe.numbers` exports independent arithmetic capability traits. A
-conformance supplies only the operation named by its trait; no capability
-implies another.
+`universe.operators` owns the canonical operator traits. `universe.numbers`
+re-exports the arithmetic subset used by numeric code. A conformance supplies
+only the operation named by its trait; no capability implies another.
 
-| Capability | Required operation |
+| Operator capability | Required operation |
 | --- | --- |
-| `Add` | `+` with a same-type operand and same-type result |
-| `Sub` | binary `-` with a same-type operand and same-type result |
-| `Mul` | `*` with a same-type operand and same-type result |
+| `Add<R, Output = O>` | `+` with a right operand of type `R`, returning `O` |
+| `Sub<R, Output = O>` | binary `-` with a right operand of type `R`, returning `O` |
+| `Mul<R, Output = O>` | `*` with a right operand of type `R`, returning `O` |
 | `Neg` | unary `-` with same-type result |
-| `Pow` | `**(Int)` with same-type result; negative exponent policy belongs to the type |
+| `Pow<R, Output = O>` | `**` with an exponent of type `R`, returning `O` |
 | `Zero` | class-side `zero` producing the additive identity |
 | `One` | class-side `one` producing the multiplicative identity |
+
+Same-type additive and multiplicative capabilities specialize these traits with
+`R = Self` and `O = Self`. The same-type integer-power capability specializes
+`Pow<Int, Output = Self>`; other power conformances may return a different type.
+
+The separate reflected traits (`RAdd<L>`, `RSub<L>`, and their operator-family
+counterparts) describe the reflected selector only. Direct conformance does
+not imply reflected conformance, or vice versa.
 
 The trait names express available operations, not unproved algebraic laws.
 Implementations must preserve the conforming type's documented arithmetic,
@@ -20,11 +28,13 @@ exactness, rounding, overflow, and error behavior. For example, `Float` addition
 is rounded binary64 arithmetic, while `Rational` addition is exact.
 
 `Int` and `Float` provide addition, subtraction, multiplication, negation, zero,
-and one. `Rational` provides those operations and integer power. `Complex<T>`
+and one. Their power result types follow [`numeric-types.md`](numeric-types.md):
+`Int ** Int` may return `Number`, while `Float ** Int` returns `Float`.
+`Rational` provides those operations and same-type integer power. `Complex<T>`
 and `Quaternion<T>` acquire operations according to their component
 capabilities; see [`complex-numbers.md`](complex-numbers.md) and
 [`quaternions.md`](quaternions.md).
 
-The generic capability model does not add an automatic conversion lattice,
-common supertype, or mixed-type arithmetic rule. A concrete type may define an
-explicit conversion or a separately specified operation.
+The generic capability model does not add an automatic conversion lattice or
+common numeric supertype. A concrete type may define an explicit conversion or
+a separately specified mixed-type operation.

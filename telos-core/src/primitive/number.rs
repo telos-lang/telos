@@ -945,8 +945,8 @@ pub fn number_unary_plus(_vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhR
     Ok(*receiver)
 }
 
-#[telos_native_macros::primitive(Float, "rawParse(_)", side = class, visibility = internal)]
-pub fn float_class_raw_parse(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+#[telos_native_macros::module_primitive("float", "rawParse(_)")]
+pub fn float_module_raw_parse(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let s_ref = match args[0].as_obj() {
         Some(r) => r,
         None => return Ok(Value::none()),

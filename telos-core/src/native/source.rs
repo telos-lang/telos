@@ -59,6 +59,32 @@ pub struct UniverseSourceCensus {
     pub modules: Vec<UniverseModuleRow>,
     pub classes: Vec<UniverseClassRow>,
     pub members: Vec<UniverseMemberRow>,
+    /// Native module functions owned by exact canonical Universe modules.
+    pub module_functions: Vec<NativeModuleFunctionRow>,
+}
+
+/// Deterministic census row for one native top-level module function.
+#[derive(Clone, Debug)]
+pub struct NativeModuleFunctionRow {
+    pub module: ModuleId,
+    pub selector: String,
+    pub typed: bool,
+    pub documented: bool,
+}
+
+/// Owned source key for a module-function native declaration.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct NativeModuleFunctionSourceKey {
+    pub module: ModuleId,
+    pub selector: String,
+}
+
+/// Parsed source anchor for one native module function.
+#[derive(Clone, Debug)]
+pub struct NativeModuleFunctionAnchor {
+    pub key: NativeModuleFunctionSourceKey,
+    pub range: SourceRange,
+    pub typed: bool,
 }
 
 /// An AST anchor for a `native` class declaration.
@@ -154,6 +180,9 @@ pub struct NativeSourceIndex {
     pub classes: HashMap<UniverseKey, NativeClassAnchor>,
     /// Native member anchors keyed by canonical owner/side/selector identity.
     pub members: HashMap<NativeMemberKey, NativeMemberAnchor>,
+    /// Native top-level functions keyed by canonical module identity and exact
+    /// selector.
+    pub module_functions: HashMap<NativeModuleFunctionSourceKey, NativeModuleFunctionAnchor>,
 }
 
 /// Canonical source index name used by bootstrap and tooling.
@@ -402,8 +431,48 @@ impl NativeSourceIndex {
                         .unwrap_or(SourceUniverseIdentity::NotUniverseName);
                     self.index_impl(module, impl_def, identity)?;
                 }
+                Statement::Function(function) if function.behavior.implementation() == ImplementationKind::Native => {
+                    self.index_module_function(module, function)?;
+                }
                 _ => {}
             }
+        }
+        Ok(())
+    }
+
+    fn index_module_function(&mut self, module: &ModuleId, function: &telos_ast::ast::FunctionDef) -> Result<(), String> {
+        let selector = function
+            .selector()
+            .ok_or_else(|| format!("native module function at {:?} has no canonical selector", function.range()))?;
+        if !module.project.is_universe() {
+            return Err(format!("native module function {} is outside the canonical Universe project", selector.encode()));
+        }
+
+        let typed = match &function.behavior {
+            telos_ast::ast::BehaviorMember::Method(method) => {
+                method.return_annotation.is_some() && method.params.iter().all(|parameter| parameter.annotation.is_some())
+            }
+            telos_ast::ast::BehaviorMember::Getter(getter) => getter.return_annotation.is_some(),
+            telos_ast::ast::BehaviorMember::Setter(setter) => setter.param.annotation.is_some() && setter.return_annotation.is_some(),
+            _ => false,
+        };
+        let key = NativeModuleFunctionSourceKey {
+            module: module.clone(),
+            selector: selector.encode(),
+        };
+        let anchor = NativeModuleFunctionAnchor {
+            key: key.clone(),
+            range: function.range(),
+            typed,
+        };
+        self.census.module_functions.push(NativeModuleFunctionRow {
+            module: module.clone(),
+            selector: key.selector.clone(),
+            typed,
+            documented: false,
+        });
+        if self.module_functions.insert(key.clone(), anchor).is_some() {
+            return Err(format!("duplicate native module-function anchor for {}#{}", key.module, key.selector));
         }
         Ok(())
     }

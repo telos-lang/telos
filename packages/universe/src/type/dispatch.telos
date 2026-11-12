@@ -1,0 +1,140 @@
+//! Call-key identities and compiler-derived typed-dispatch capabilities.
+//!
+//! These declarations name call applications and the route-arm evidence used
+//! by typed interception. Their evidence is produced by the semantic layer.
+
+from universe.pack import CompletePack, PositionalPack
+from universe.selector import Selector
+from universe.message import Message
+from universe.reflect.routes import TypeArgumentView
+from universe.type.type import Type
+
+/// A monomorphic callable shape with one argument pack and result type.
+export trait CallShape {
+  /// The complete argument pack accepted by this callable shape.
+  type Arguments: CompletePack<Type>
+
+  /// The result type produced by this callable shape.
+  type Result
+}
+
+/// Compiler-derived evidence that `S` declares the exact selector.
+export trait Responds<Sel: Selector> {
+  /// The declared route associated with `Sel`.
+  type Route
+}
+
+/// Compiler-derived evidence that `S` accepts the exact selector, including
+/// compatible symbolic rest declarations.
+export trait Understands<Sel: Selector> {
+  /// The route resolved for `Sel`.
+  type Route
+}
+
+/// Compiler-derived evidence that `S` accepts selector `Sel` at fixed
+/// generic arguments `G`.
+export trait Accepts<Sel: Selector, G: PositionalPack<Type>> {
+  /// The route after applying `G`.
+  type Route
+}
+
+/// Compiler-derived evidence that the route for `Sel` and fixed `G` covers
+/// argument pack `A`.
+export trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>> {
+  /// The covered route, which has one monomorphic call shape.
+  type Route |= CallShape
+}
+
+/// Opaque identity for one valid application of surface `S` at exact selector
+/// `Sel`, fixed generic arguments `G`, and argument pack `A`.
+///
+/// A key is well-formed only when `S |= Applies<Sel, G, A>`.
+export intrinsic type CallKey<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
+
+/// Compiler-derived contract carried by a valid call key for surface `S`.
+export trait Call<S> {
+  /// The exact selector in the call key.
+  type Sel: Selector
+
+  /// The already-fixed generic arguments in the call key.
+  type Generics: PositionalPack<Type>
+
+  /// The caller's complete argument pack.
+  type Pack: CompletePack<Type>
+
+  /// The argument pack accepted by the call, equal to `Pack`.
+  type Arguments: CompletePack<Type>
+
+  /// The caller-visible result type.
+  type Result
+}
+
+/// Compiler-derived refinement for a key that denotes exactly one admitted
+/// route arm of `S` after selector and generic resolution.
+export trait RouteArm<S> |= Call<S> {}
+
+/// Compiler-derived refinement for a route arm that may be delivered to a
+/// typed interception handler. Target-effective finality is checked at send
+/// time and is not part of this static evidence.
+export trait Intercepted<S> |= RouteArm<S> {}
+
+/// The corresponding call key against another surface, preserving exact-arm
+/// correspondence when the source key is a `RouteArm`.
+export intrinsic type Rekey<C, T>
+
+/// Sealed authority to continue one selected source-arm contract by starting
+/// a new live target send. Ordinary source may consume this capability but
+/// cannot provide its conformance.
+export trait Proceed<S, Arm>
+  where Arm |= RouteArm<S>
+{
+  /// Continues with the arguments captured by the invocation.
+  proceed() -> Arm::Result
+
+  /// Continues with replacement arguments under the selected arm contract.
+  proceed(with arguments: Arm::Arguments) -> Arm::Result
+}
+
+/// Non-transforming typed interception handler for surface `S`.
+export trait Intercept<S> {
+  /// Handles every invocation whose site and selected arm satisfy the bounds.
+  intercept<Site, Arm>(_ invocation: Invocation<S, Site, Arm>) -> Arm::Result
+    where
+      Site |= Call<S>,
+      Arm |= Intercepted<S>
+}
+
+/// Typed interception handler that maps source surface `S` to surface `T`.
+export trait Transform<S, T> {
+  /// Handles one selected source arm and returns its corresponding result on `T`.
+  intercept<Site, Arm>(_ invocation: Invocation<S, Site, Arm>)
+    -> Rekey<Arm, T>::Result
+    where
+      Site |= Call<S>,
+      Arm |= Intercepted<S>,
+      Rekey<Arm, T> |= RouteArm<T>
+}
+
+/// VM-constructed typed interception context. The compiler supplies its
+/// implicit sealed `Proceed<S, Arm>` capability; source code cannot construct
+/// this value or choose its type indices.
+export native primitive class Invocation<S, Site, Arm> is Object
+  where
+    Site |= Call<S>,
+    Arm |= Intercepted<S>
+{
+  /// Checked view of the already-evaluated arguments at the selected arm's pack.
+  native arguments -> Arm::Arguments
+
+  /// Exact selector of the initiating call site.
+  const selector -> Selector { Site::Sel }
+
+  /// Already-fixed generic arguments from the initiating call site.
+  native typeArguments -> TypeArgumentView
+
+  /// Caller-site message projection, materialized only when requested.
+  native message -> Message<Site::Arguments, Site::Result>
+
+  /// Starts a fresh live send to `target` under the selected arm contract.
+  native forward(to target: S) -> Arm::Result
+}

@@ -1,4 +1,4 @@
-from universe.numbers import Rational, Zero, One
+from universe.numeric import Rational, Zero, One
 from .laws import Semiring
 
 data Reachability(_ value: Bool)

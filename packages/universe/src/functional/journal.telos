@@ -5,14 +5,30 @@ from .algebra import Semigroup
 /// Constant-time concatenation without copying accumulated entries.
 /// Entries are materialized using an explicit work stack, not tree recursion.
 data Journal<T> {
+  /// The empty log with no entries.
   Empty
+
+  /// A log node containing one entry.
+  ///
+  /// @param value Logged value.
   Entry(_ value: T)
+
+  /// A constant-time concatenation node joining two logs.
+  ///
+  /// @param left Earlier log entries.
+  /// @param right Later log entries.
   Concat(_ left: Journal<T>, _ right: Journal<T>)
 }
 
 impl<T> Journal<T> {
+  /// Returns an empty journal.
+  ///
+  /// @returns The empty journal value.
   Self.empty -> Journal<T> = Journal<T>::Empty
 
+  /// Tests whether this journal contains no entries.
+  ///
+  /// @returns `true` when there are no entries.
   isEmpty -> Bool {
     // A user-created Concat may contain only empty subtrees.
     let emptyPending: Chain<Journal<T>> = Chain<Journal<T>>::Empty
@@ -57,6 +73,12 @@ impl<T> Journal<T> {
     result.reverse
   }
 
+  /// Folds entries from left to right into an accumulator.
+  ///
+  /// @typeparam R Accumulator type.
+  /// @param seed Initial accumulator value.
+  /// @param f Callback combining the accumulator with each entry.
+  /// @returns The final accumulator.
   fold<R>(initial seed: R, using f: (R, T) -> R) -> R {
     let emptyPending: Chain<Journal<T>> = Chain<Journal<T>>::Empty
     let mut pending: Chain<Journal<T>> = emptyPending.prepend(self)
@@ -90,13 +112,25 @@ impl<T> Journal<T> {
     }
     left.isEmpty and right.isEmpty
   }
+  /// Tests whether `other` is not equal to this journal's entries.
+  ///
+  /// @param other Value to compare with this journal.
+  /// @returns `true` when the journals are unequal.
   !=(_ other: Dynamic) -> Bool = not (self == other)
+
+  /// Computes an order-sensitive hash from the journal entries.
+  ///
+  /// @returns The journal's integer hash code.
   hash -> Int {
     self.fold(initial: 17, using: |hash, entry| { (hash * 31 + entry.hash) % 999999937 })
   }
 }
 
 impl<T> Semigroup for Journal<T> {
+  /// Concatenates two journals in entry order without copying their trees.
+  ///
+  /// @param other Journal appended after this one.
+  /// @returns The combined journal, reusing either side when the other is empty.
   combine(_ other: Journal<T>) -> Journal<T> {
     match self {
       Journal::Empty => other

@@ -1,0 +1,166 @@
+//! Native binary64 kernels and source-owned angle conversions.
+//!
+//! Exposes module functions backed by private Float representation kernels.
+
+/// Returns the square root of a binary64 value.
+///
+/// @param value — Float value whose square root is computed.
+/// @returns The binary64 square root of `value`.
+export native fn sqrt(_ value: Float) -> Float
+
+/// Returns the cube root of a binary64 value.
+///
+/// @param value — Float value whose cube root is computed.
+/// @returns The binary64 cube root of `value`.
+export native fn cbrt(_ value: Float) -> Float
+
+/// Returns the base-`e` exponential of a binary64 value.
+///
+/// @param value — Float exponent.
+/// @returns The binary64 value of `e` raised to `value`.
+export native fn exp(_ value: Float) -> Float
+
+/// Returns the base-two exponential of a binary64 value.
+///
+/// @param value — Float exponent.
+/// @returns The binary64 value of two raised to `value`.
+export native fn exp2(_ value: Float) -> Float
+
+/// Returns `exp(value) - 1` with improved precision near zero.
+///
+/// @param value — Float exponent.
+/// @returns The binary64 value of `e` raised to `value`, minus one.
+export native fn expm1(_ value: Float) -> Float
+
+/// Returns the natural logarithm of a binary64 value.
+///
+/// @param value — Positive Float input.
+/// @returns The binary64 natural logarithm of `value`.
+export native fn ln(_ value: Float) -> Float
+
+/// Returns `ln(1 + value)` with improved precision near zero.
+///
+/// @param value — Float offset from one.
+/// @returns The binary64 natural logarithm of `1 + value`.
+export native fn ln1p(_ value: Float) -> Float
+
+/// Returns a logarithm in the requested binary64 base.
+///
+/// @param value — Float value whose logarithm is computed.
+/// @param base — Float logarithm base.
+/// @returns The binary64 logarithm of `value` in `base`.
+export native fn log(_ value: Float, base: Float) -> Float
+
+/// Returns the base-two logarithm of a binary64 value.
+///
+/// @param value — Positive Float input.
+/// @returns The binary64 base-two logarithm of `value`.
+export native fn log2(_ value: Float) -> Float
+
+/// Returns the base-ten logarithm of a binary64 value.
+///
+/// @param value — Positive Float input.
+/// @returns The binary64 base-ten logarithm of `value`.
+export native fn log10(_ value: Float) -> Float
+
+/// Returns the sine of an angle measured in radians.
+///
+/// @param value — Angle in radians.
+/// @returns The binary64 sine of `value`.
+export native fn sin(_ value: Float) -> Float
+
+/// Returns the cosine of an angle measured in radians.
+///
+/// @param value — Angle in radians.
+/// @returns The binary64 cosine of `value`.
+export native fn cos(_ value: Float) -> Float
+
+/// Returns the tangent of an angle measured in radians.
+///
+/// @param value — Angle in radians.
+/// @returns The binary64 tangent of `value`.
+export native fn tan(_ value: Float) -> Float
+
+/// Returns the inverse sine in radians.
+///
+/// @param value — Float input to the inverse sine.
+/// @returns The binary64 inverse sine of `value`, in radians.
+export native fn asin(_ value: Float) -> Float
+
+/// Returns the inverse cosine in radians.
+///
+/// @param value — Float input to the inverse cosine.
+/// @returns The binary64 inverse cosine of `value`, in radians.
+export native fn acos(_ value: Float) -> Float
+
+/// Returns the inverse tangent in radians.
+///
+/// @param value — Float input to the inverse tangent.
+/// @returns The binary64 inverse tangent of `value`, in radians.
+export native fn atan(_ value: Float) -> Float
+
+/// Returns the angle in radians from the positive x-axis to `(x, y)`.
+///
+/// @param y — Vertical coordinate.
+/// @param x — Horizontal coordinate.
+/// @returns The binary64 `atan2(y, x)` angle in radians.
+export native fn atan2(_ y: Float, _ x: Float) -> Float
+
+/// Returns the hyperbolic sine of a binary64 value.
+///
+/// @param value — Float input.
+/// @returns The binary64 hyperbolic sine of `value`.
+export native fn sinh(_ value: Float) -> Float
+
+/// Returns the hyperbolic cosine of a binary64 value.
+///
+/// @param value — Float input.
+/// @returns The binary64 hyperbolic cosine of `value`.
+export native fn cosh(_ value: Float) -> Float
+
+/// Returns the hyperbolic tangent of a binary64 value.
+///
+/// @param value — Float input.
+/// @returns The binary64 hyperbolic tangent of `value`.
+export native fn tanh(_ value: Float) -> Float
+
+/// Returns the inverse hyperbolic sine of a binary64 value.
+///
+/// @param value — Float input.
+/// @returns The binary64 inverse hyperbolic sine of `value`.
+export native fn asinh(_ value: Float) -> Float
+
+/// Returns the inverse hyperbolic cosine of a binary64 value.
+///
+/// @param value — Float input in the backend's accepted domain.
+/// @returns The binary64 inverse hyperbolic cosine of `value`.
+export native fn acosh(_ value: Float) -> Float
+
+/// Returns the inverse hyperbolic tangent of a binary64 value.
+///
+/// @param value — Float input in the backend's accepted domain.
+/// @returns The binary64 inverse hyperbolic tangent of `value`.
+export native fn atanh(_ value: Float) -> Float
+
+/// Computes the Euclidean norm of two binary64 values.
+///
+/// @param x — First coordinate.
+/// @param y — Second coordinate.
+/// @returns The binary64 hypotenuse of `x` and `y`.
+export native fn hypot(_ x: Float, _ y: Float) -> Float
+
+/// Converts an angle from radians to degrees.
+///
+/// @param value — Angle in radians.
+/// @returns The angle in degrees.
+export fn degrees(_ value: Float) -> Float {
+  return value * (180.0 / 3.141592653589793)
+}
+
+/// Converts an angle from degrees to radians.
+///
+/// @param value — Angle in degrees.
+/// @returns The angle in radians.
+export fn radians(_ value: Float) -> Float {
+  return value * (3.141592653589793 / 180.0)
+}

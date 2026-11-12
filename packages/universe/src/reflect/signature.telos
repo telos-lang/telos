@@ -1,0 +1,41 @@
+//! Canonical callable descriptors and tooling signature metadata.
+
+from universe.pack import PositionalPack
+from universe.selector import Selector
+from universe.type.shape import CallableRestMode
+from universe.type.type import Type
+
+/// One parameter in source-level callable metadata.
+intrinsic data CallableParameter(
+  /// The externally visible label, when present.
+  label: Option<Symbol>,
+
+  /// The declared parameter type.
+  type: Type,
+
+  /// Rest collection mode, or `None` for a fixed parameter.
+  restMode: Option<CallableRestMode>,
+)
+
+/// Source-level signature for one callable declaration.
+intrinsic data CallableDeclarationSignature(
+  /// Exact selector implemented by the callable.
+  selector: Selector,
+
+  /// Parameters in declaration order.
+  parameters: PositionalPack<CallableParameter>,
+
+  /// Declared result type.
+  result: Type,
+)
+
+/// Reflected field name and declared type.
+intrinsic data FieldSignature(
+  /// External field name.
+  name: Symbol,
+
+  /// Declared field type.
+  type: Type,
+)
+
+export CallableParameter, CallableDeclarationSignature, FieldSignature

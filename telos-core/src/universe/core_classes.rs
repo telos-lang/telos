@@ -170,13 +170,6 @@ impl Universe {
 
         let bytes_class = make_core_class(heap, "Bytes", object_class, metaclass_class);
 
-        // Kernel `Message` (method-lookup.md §2, ADR-0012): the reified miss
-        // send handed to `doesNotUnderstand(_:)`. An ordinary fixed-slot
-        // `InstanceObject` (four slots: selector/name/labels/args) built
-        // directly in Rust by `VM::new_message` — no `.telos` `construct`, its
-        // field count is stamped in `VM::new` mirroring `Some`. Its accessors
-        // are native primitives (`primitive/object.rs`).
-        let message_class = make_core_class(heap, "RuntimeMessage", object_class, metaclass_class);
         let attribute_class = make_core_class(heap, "Attribute", object_class, metaclass_class);
 
         // `Error` root + `MessageNotUnderstood < Error` (U-CORE-6, ADR-0008):
@@ -278,7 +271,6 @@ impl Universe {
             pack_class,
             range_class,
             bytes_class,
-            message_class,
             attribute_class,
             error_class,
             message_not_understood_class,
@@ -363,7 +355,6 @@ impl Universe {
             res.behavior_class,
             res.metaclass_class,
             res.system_class,
-            res.message_class,
             res.option_class,
             res.some_class,
             res.none_class,
@@ -580,12 +571,6 @@ pub struct CoreClasses {
     /// key (collection-protocol law 4); `toTuple` is the immutable escape
     /// hatch.
     pub bytes_class: ClassId,
-    /// `Message`, the reified message-send handed to `doesNotUnderstand(_:)`
-    /// on a lookup miss (method-lookup.md §2, ADR-0012). An ordinary
-    /// fixed-slot [`InstanceObject`](crate::heap::InstanceObject) built by
-    /// [`crate::vm::VM::new_message`]; its four slots hold
-    /// `selector`/`name`/`labels`/`args`.
-    pub message_class: ClassId,
     /// `Error`, the raisable root of the surface error hierarchy
     /// ([ADR-0008](../../../docs/adr/accepted/0008-layered-exceptions-and-result.md),
     /// U-CORE-6). Holds one field (`_message`, slot 0) and the native
@@ -599,7 +584,7 @@ pub struct CoreClasses {
     /// ([`crate::primitive::object::object_does_not_understand`])
     /// on a genuine dispatch miss (method-lookup.md §2, ADR-0012, U-CORE-6).
     /// Adds one field beyond `Error`'s `_message`: `_reifiedMessage` (slot 1),
-    /// the reified `Message` that missed ([`Self::message_class`]).
+    /// the reified `Message<A, R>` that missed (`crate::vm::message`).
     pub message_not_understood_class: ClassId,
     /// `Fiber`, the sole concurrency primitive
     /// ([ADR-0030](../../../docs/adr/accepted/0030-fibers-and-futures-cooperative-concurrency.md)).
@@ -713,13 +698,12 @@ impl CoreClasses {
             UniverseKey::SystemClock => panic!("source-owned Universe class SystemClock has no primordial class slot"),
             UniverseKey::SystemWallClock => panic!("source-owned Universe class SystemWallClock has no primordial class slot"),
             UniverseKey::TimeZone => panic!("source-owned Universe class TimeZone has no primordial class slot"),
-            UniverseKey::FloatMathKernel => panic!("source-owned Universe class FloatMathKernel has no primordial class slot"),
             UniverseKey::SecureRandom => panic!("source-owned Universe class SecureRandom has no primordial class slot"),
+            UniverseKey::Message => panic!("source-owned Universe data Message has no primordial class slot"),
             UniverseKey::PackageOrigin => panic!("source-owned Universe data PackageOrigin has no primordial class slot"),
             UniverseKey::DependencyPhase => panic!("source-owned Universe data DependencyPhase has no primordial class slot"),
             UniverseKey::DependencyReason => panic!("source-owned Universe data DependencyReason has no primordial class slot"),
             UniverseKey::ProjectDependencyDeclaration => panic!("source-owned Universe data ProjectDependencyDeclaration has no primordial class slot"),
-            UniverseKey::RuntimeMessage => self.message_class,
             UniverseKey::Attribute => self.attribute_class,
             UniverseKey::Error => self.error_class,
             UniverseKey::MessageNotUnderstood => self.message_not_understood_class,
@@ -813,7 +797,6 @@ impl CoreClasses {
             pack_class,
             range_class,
             bytes_class,
-            message_class,
             error_class,
             message_not_understood_class,
             fiber_class,
@@ -891,7 +874,6 @@ impl CoreClasses {
             pack_class,
             range_class,
             bytes_class,
-            message_class,
             attribute_class,
             error_class,
             message_not_understood_class,

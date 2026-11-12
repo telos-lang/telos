@@ -5,13 +5,36 @@ from .either import Either
 /// The declaration describes operations; it does not infer declaration variance
 /// or prove parametricity or purity of supplied callbacks.
 trait Profunctor<P: (Type, Type) -> Type> {
+  /// Maps the input and output of a profunctor value.
+  ///
+  /// @typeparam A Original input type.
+  /// @typeparam B Original output type.
+  /// @typeparam C Mapped input type.
+  /// @typeparam D Mapped output type.
+  /// @param value Value whose input and output are mapped.
+  /// @param before Converts the new input to the original input type.
+  /// @param after Converts the original output to the new output type.
+  /// @returns The mapped profunctor value.
   Self.dimap<A, B, C, D>(_ value: P<A, B>, before: (C) -> A, after: (B) -> D) -> P<C, D>
 }
 
 data Arrow<A, B> private(_ transform: (A) -> B)
 impl<A, B> Arrow<A, B> {
+  /// Creates an arrow from its transformation callback.
+  ///
+  /// @param transform Function applied by this arrow.
+  /// @returns An arrow wrapping `transform`.
   Self.call(_ transform: (A) -> B) -> Arrow<A, B> = Arrow<A, B>(transform)
+
+  /// Creates the identity arrow when the input and output types are equal.
+  ///
+  /// @returns An arrow that returns its input unchanged.
   Self.identity() -> Arrow<A, B> where A == B { Arrow<A, A>(|value| { value }) }
+
+  /// Applies this arrow to `value`.
+  ///
+  /// @param value Input to transform.
+  /// @returns The transformed value.
   call(_ value: A) -> B = self.transform.call(value)
 
   /// Applies this arrow before `next`.
@@ -61,6 +84,16 @@ impl<A, B> Arrow<A, B> {
 
 class ArrowContext {}
 impl Profunctor<Arrow> for ArrowContext {
+  /// Maps the input and output callbacks of an arrow.
+  ///
+  /// @typeparam A Original input type.
+  /// @typeparam B Original output type.
+  /// @typeparam C Mapped input type.
+  /// @typeparam D Mapped output type.
+  /// @param value Arrow to transform.
+  /// @param before Converts the new input to the original input type.
+  /// @param after Converts the original output to the new output type.
+  /// @returns The mapped arrow.
   Self.dimap<A, B, C, D>(_ value: Arrow<A, B>, before: (C) -> A, after: (B) -> D) -> Arrow<C, D> {
     value.dimap(before: before, after: after)
   }

@@ -1,0 +1,12 @@
+//! Generic signature and constraint metadata.
+
+from universe.pack import PositionalPack
+from .type_parameter import TypeParameter
+
+/// Ordered generic parameters attached to a declaration or callable.
+intrinsic data GenericSignature(
+  /// Parameters in declaration order.
+  parameters: PositionalPack<TypeParameter>,
+)
+
+export GenericSignature

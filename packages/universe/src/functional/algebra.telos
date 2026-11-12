@@ -1,86 +1,207 @@
 //! Algebraic accumulation with explicit nominal conformance.
 from .chain import Chain, NonEmpty
-from universe.numbers.capabilities import Add, Mul, Zero, One
+from universe.operators import Add, Mul, Zero, One
 
 /// An associative combination under an explicitly chosen equivalence.
 /// Function values can use extensional equivalence; this is not a promise that
 /// allocation identity or exact data identity is associative. Laws are not proofs.
-trait Semigroup { combine(_ other: Self) -> Self }
+trait Semigroup {
+  /// Combines this value with `other`.
+  ///
+  /// @param other — Value combined on the right.
+  /// @returns The combined value.
+  combine(_ other: Self) -> Self
+}
 
 /// A semigroup with a two-sided identity. No purity or law proof is implied.
-trait Monoid where Self |= Semigroup { Self.empty -> Self }
+trait Monoid where Self |= Semigroup {
+  /// Constructs the identity value for this monoid.
+  ///
+  /// @returns The identity value.
+  Self.empty -> Self
+}
 
 impl<T> Semigroup for Chain<T> {
+  /// Appends `other` after the elements of this chain.
+  ///
+  /// @param other — Chain appended to this one.
+  /// @returns The concatenated chain.
   combine(_ other: Chain<T>) -> Chain<T> = self.append(other)
 }
 impl<T> Semigroup for NonEmpty<T> {
+  /// Appends `other` after the elements of this non-empty sequence.
+  ///
+  /// @param other — Sequence appended to this one.
+  /// @returns The concatenated non-empty sequence.
   combine(_ other: NonEmpty<T>) -> NonEmpty<T> = self.append(other)
 }
 
 /// Distinguishes additive accumulation from multiplicative accumulation.
 /// Numeric bounds ensure operations exist; their algebraic laws still depend
 /// on T. In particular, floating-point rounding can violate associativity.
+/// @typeparam T — Type of the wrapped additive value.
+/// @param value — Value accumulated by addition.
 data Additive<T>(_ value: T)
-impl<T> Semigroup for Additive<T> where T |= Add {
+impl<T> Semigroup for Additive<T> where T |= Add<T, Output = T> {
+  /// Adds the wrapped values.
+  ///
+  /// @param other — Additive wrapper combined with this one.
+  /// @returns A wrapper containing the sum.
   combine(_ other: Additive<T>) -> Additive<T> = Additive<T>(self.value + other.value)
 }
-impl<T> Monoid for Additive<T> where T |= Add, T |= Zero {
+impl<T> Monoid for Additive<T> where T |= Add<T, Output = T>, T |= Zero {
+  /// Constructs the additive identity wrapper.
+  ///
+  /// @returns A wrapper containing `T.zero`.
   Self.empty -> Additive<T> = Additive<T>(T.zero)
 }
 
+/// Wraps a value whose semigroup operation is multiplication.
+///
+/// @typeparam T — Type of the wrapped multiplicative value.
+/// @param value — Value accumulated by multiplication.
 data Multiplicative<T>(_ value: T)
-impl<T> Semigroup for Multiplicative<T> where T |= Mul {
+impl<T> Semigroup for Multiplicative<T> where T |= Mul<T, Output = T> {
+  /// Multiplies the wrapped values.
+  ///
+  /// @param other — Multiplicative wrapper combined with this one.
+  /// @returns A wrapper containing the product.
   combine(_ other: Multiplicative<T>) -> Multiplicative<T> = Multiplicative<T>(self.value * other.value)
 }
-impl<T> Monoid for Multiplicative<T> where T |= Mul, T |= One {
+impl<T> Monoid for Multiplicative<T> where T |= Mul<T, Output = T>, T |= One {
+  /// Constructs the multiplicative identity wrapper.
+  ///
+  /// @returns A wrapper containing `T.one`.
   Self.empty -> Multiplicative<T> = Multiplicative<T>(T.one)
 }
 
+/// Wraps a Boolean value combined by logical conjunction.
+///
+/// @param value — Boolean value to accumulate.
 data AllTrue(_ value: Bool)
-impl Semigroup for AllTrue { combine(_ other: AllTrue) -> AllTrue { AllTrue(self.value and other.value) } }
-impl Monoid for AllTrue { Self.empty -> AllTrue { AllTrue(true) } }
+impl Semigroup for AllTrue {
+  /// Combines the wrapped values with logical conjunction.
+  ///
+  /// @param other — Boolean wrapper combined with this one.
+  /// @returns A wrapper containing the conjunction.
+  combine(_ other: AllTrue) -> AllTrue { AllTrue(self.value and other.value) }
+}
+impl Monoid for AllTrue {
+  /// Constructs the conjunction identity wrapper.
+  ///
+  /// @returns A wrapper containing `true`.
+  Self.empty -> AllTrue { AllTrue(true) }
+}
 
+/// Wraps a Boolean value combined by logical disjunction.
+///
+/// @param value — Boolean value to accumulate.
 data AnyTrue(_ value: Bool)
-impl Semigroup for AnyTrue { combine(_ other: AnyTrue) -> AnyTrue { AnyTrue(self.value or other.value) } }
-impl Monoid for AnyTrue { Self.empty -> AnyTrue { AnyTrue(false) } }
+impl Semigroup for AnyTrue {
+  /// Combines the wrapped values with logical disjunction.
+  ///
+  /// @param other — Boolean wrapper combined with this one.
+  /// @returns A wrapper containing the disjunction.
+  combine(_ other: AnyTrue) -> AnyTrue { AnyTrue(self.value or other.value) }
+}
+impl Monoid for AnyTrue {
+  /// Constructs the disjunction identity wrapper.
+  ///
+  /// @returns A wrapper containing `false`.
+  Self.empty -> AnyTrue { AnyTrue(false) }
+}
 
 /// Retains the first present value; absence is the identity.
+///
+/// @typeparam T — Type of the optional payload.
+/// @param value — Optional value to wrap.
 data First<T>(_ value: Option<T>)
 impl<T> Semigroup for First<T> {
+  /// Keeps this wrapper when it contains a value; otherwise returns `other`.
+  ///
+  /// @param other — Fallback wrapper used when this one is empty.
+  /// @returns The first wrapper containing a value, or `other` if neither does.
   combine(_ other: First<T>) -> First<T> {
     match self.value { Option::Some(_) => self; Option::None => other }
   }
 }
-impl<T> Monoid for First<T> { Self.empty -> First<T> { First<T>(Option::None) } }
+impl<T> Monoid for First<T> {
+  /// Constructs the empty first-value wrapper.
+  ///
+  /// @returns A wrapper containing `None`.
+  Self.empty -> First<T> { First<T>(Option::None) }
+}
 
 /// Retains the last present value; absence is the identity.
+///
+/// @typeparam T — Type of the optional payload.
+/// @param value — Optional value to wrap.
 data Last<T>(_ value: Option<T>)
 impl<T> Semigroup for Last<T> {
+  /// Keeps `other` when it contains a value; otherwise returns this wrapper.
+  ///
+  /// @param other — Wrapper considered after this one.
+  /// @returns The last wrapper containing a value, or this one if neither does.
   combine(_ other: Last<T>) -> Last<T> {
     match other.value { Option::Some(_) => other; Option::None => self }
   }
 }
-impl<T> Monoid for Last<T> { Self.empty -> Last<T> { Last<T>(Option::None) } }
+impl<T> Monoid for Last<T> {
+  /// Constructs the empty last-value wrapper.
+  ///
+  /// @returns A wrapper containing `None`.
+  Self.empty -> Last<T> { Last<T>(Option::None) }
+}
 
 /// Reverses an existing semigroup's combination order.
+///
+/// @typeparam M — Type of the wrapped semigroup.
+/// @param value — Semigroup value to wrap.
 data Dual<M>(_ value: M)
 impl<M> Semigroup for Dual<M> where M |= Semigroup {
+  /// Combines the wrapped values in reverse order.
+  ///
+  /// @param other — Dual wrapper combined with this one.
+  /// @returns A wrapper containing `other.value.combine(self.value)`.
   combine(_ other: Dual<M>) -> Dual<M> = Dual<M>(other.value.combine(self.value))
 }
 impl<M> Monoid for Dual<M> where M |= Semigroup, M |= Monoid {
+  /// Wraps the underlying monoid identity.
+  ///
+  /// @returns A wrapper containing `M.empty`.
   Self.empty -> Dual<M> = Dual<M>(M.empty)
 }
 
 /// Endomorphisms compose right to left: (f combine g)(x) = f(g(x)).
 /// Associativity holds observationally for pure total callbacks.
+///
+/// @typeparam T — Input and output type of the wrapped functions.
 data Endo<T> private(_ transform: (T) -> T)
 impl<T> Endo<T> {
+  /// Wraps a function from `T` to `T` as an endomorphism.
+  ///
+  /// @param f — Function to wrap.
+  /// @returns The corresponding endomorphism.
   Self.call(_ f: (T) -> T) -> Endo<T> = Endo<T>(f)
+
+  /// Applies the wrapped function to `value`.
+  ///
+  /// @param value — Input passed to the wrapped function.
+  /// @returns The function result.
   call(_ value: T) -> T = self.transform.call(value)
 }
 impl<T> Semigroup for Endo<T> {
+  /// Composes this function after `other`, so the result is `self(other(x))`.
+  ///
+  /// @param other — Endomorphism applied before this one.
+  /// @returns The composed endomorphism.
   combine(_ other: Endo<T>) -> Endo<T> { Endo<T>.call(|value| { self.call(other.call(value)) }) }
 }
-impl<T> Monoid for Endo<T> { Self.empty -> Endo<T> { Endo<T>.call(|value| { value }) } }
+impl<T> Monoid for Endo<T> {
+  /// Constructs the identity endomorphism.
+  ///
+  /// @returns A function that returns its input unchanged.
+  Self.empty -> Endo<T> { Endo<T>.call(|value| { value }) }
+}
 
 export Semigroup, Monoid, Additive, Multiplicative, AllTrue, AnyTrue, First, Last, Dual, Endo

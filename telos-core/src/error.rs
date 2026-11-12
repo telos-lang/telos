@@ -508,9 +508,6 @@ pub enum RuntimeError {
     #[error("Can't set superclass of a class")]
     InvalidSetSuper,
 
-    #[error("Can't set class of an object")]
-    InvalidSetClass,
-
     #[error("cannot mutate frozen namespace '{0}'")]
     FrozenNamespace(String),
 

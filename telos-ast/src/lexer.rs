@@ -624,6 +624,8 @@ impl<'input> Lexer<'input> {
                 "intrinsic" => Token::Intrinsic,
                 "primitive" => Token::Primitive,
                 "final" => Token::Final,
+                "abstract" => Token::Abstract,
+                "sealed" => Token::Sealed,
                 _ => Token::Identifier(slice.to_string()),
             });
         }

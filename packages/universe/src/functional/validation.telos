@@ -5,13 +5,22 @@ from .algebra import Semigroup
 /// zipWith accumulates BOTH errors through an explicit combining operation.
 /// E can be a string, an immutable collection, or a domain-specific report.
 data Validation<T, E> {
+  /// Constructs a successful validation containing `value`.
+  ///
+  /// @param value Validated payload.
   Valid(_ value: T)
+
+  /// Constructs a failed validation containing `error`.
+  ///
+  /// @param error Validation failure payload.
   Invalid(_ error: E)
 }
 
 impl<T, E> Validation<T, E> {
   /// Converts `Ok(value)` to `Valid(value)` and `Error(error)` to `Invalid(error)`.
-
+  ///
+  /// @param result Result to convert.
+  /// @returns A validation with the corresponding variant and payload.
   Self.fromResult(_ result: Result<T, E>) -> Validation<T, E> {
     match result {
       Result::Ok(value) => Validation<T, E>::Valid(value)
@@ -46,6 +55,11 @@ impl<T, E> Validation<T, E> {
     }
   }
 
+  /// Transforms the payload of a valid value, preserving invalid errors.
+  ///
+  /// @typeparam U New valid payload type.
+  /// @param f Callback applied to a valid payload.
+  /// @returns The mapped validation.
   map<U>(_ f: (T) -> U) -> Validation<U, E> {
     match self {
       Validation::Valid(value) => Validation<U, E>::Valid(f.call(value))
@@ -53,6 +67,11 @@ impl<T, E> Validation<T, E> {
     }
   }
 
+  /// Transforms the error payload, preserving valid values.
+  ///
+  /// @typeparam F New error type.
+  /// @param f Callback applied to an invalid payload.
+  /// @returns The validation with its error transformed.
   mapErr<F>(_ f: (E) -> F) -> Validation<T, F> {
     match self {
       Validation::Valid(value) => Validation<T, F>::Valid(value)

@@ -370,6 +370,10 @@ pub struct ParsedModifiers {
     pub intrinsic_range: Option<SourceRange>,
     pub is_primitive: bool,
     pub primitive_range: Option<SourceRange>,
+    pub is_abstract: bool,
+    pub abstract_range: Option<SourceRange>,
+    pub is_sealed: bool,
+    pub sealed_range: Option<SourceRange>,
 }
 
 impl Default for ParsedModifiers {
@@ -388,6 +392,10 @@ impl Default for ParsedModifiers {
             intrinsic_range: None,
             is_primitive: false,
             primitive_range: None,
+            is_abstract: false,
+            abstract_range: None,
+            is_sealed: false,
+            sealed_range: None,
         }
     }
 }
@@ -524,6 +532,8 @@ impl<'source> Parser<'source> {
                 | Token::Internal
                 | Token::Primitive
                 | Token::Final
+                | Token::Abstract
+                | Token::Sealed
                 | Token::Return
         )
     }
@@ -1514,6 +1524,14 @@ impl<'source> Parser<'source> {
             }
             return Ok(());
         }
+        if !matches!(self.peek(), Token::Class) {
+            if let Some(range) = modifiers.abstract_range {
+                return Err(self.class_only_modifier_error("abstract", range));
+            }
+            if let Some(range) = modifiers.sealed_range {
+                return Err(self.class_only_modifier_error("sealed", range));
+            }
+        }
         if !header_attrs.is_empty()
             || modifiers.export_range.is_some()
             || modifiers.implementation_range.is_some()
@@ -1792,6 +1810,12 @@ impl<'source> Parser<'source> {
     }
 
     fn validate_module_function_modifiers(&self, modifiers: &ParsedModifiers) -> ParserResult<()> {
+        if let Some(range) = modifiers.abstract_range {
+            return Err(self.class_only_modifier_error("abstract", range));
+        }
+        if let Some(range) = modifiers.sealed_range {
+            return Err(self.class_only_modifier_error("sealed", range));
+        }
         if let Some(range) = modifiers.visibility_range {
             return Err(SyntaxError {
                 kind: SyntaxErrorKind::Message(
@@ -1827,6 +1851,13 @@ impl<'source> Parser<'source> {
             });
         }
         Ok(())
+    }
+
+    fn class_only_modifier_error(&self, modifier: &str, range: SourceRange) -> SyntaxError {
+        SyntaxError {
+            kind: SyntaxErrorKind::Message(format!("{modifier}.illegal_target: '{modifier}' is supported only on class declarations")),
+            range: range.start..range.end,
+        }
     }
 
     fn parse_module_function(&mut self, attributes: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
@@ -4754,6 +4785,8 @@ impl<'source> Parser<'source> {
             Token::Intrinsic => "intrinsic",
             Token::Primitive => "primitive",
             Token::Final => "final",
+            Token::Abstract => "abstract",
+            Token::Sealed => "sealed",
             _ => return None,
         })
     }
@@ -4768,6 +4801,8 @@ impl<'source> Parser<'source> {
         matches!(
             self.peek(),
             Token::Final
+                | Token::Abstract
+                | Token::Sealed
                 | Token::Native
                 | Token::Foreign
                 | Token::Intrinsic
@@ -4798,6 +4833,8 @@ impl<'source> Parser<'source> {
         matches!(
             token,
             Token::Final
+                | Token::Abstract
+                | Token::Sealed
                 | Token::Const
                 | Token::Native
                 | Token::Foreign
@@ -5073,6 +5110,32 @@ impl<'source> Parser<'source> {
                     modifiers.is_final = true;
                     modifiers.final_range = Some(range);
                 }
+                Token::Abstract => {
+                    let start = self.cur_start();
+                    self.advance();
+                    let range = (start..self.prev_end).into();
+                    if modifiers.abstract_range.is_some() {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::Message("modifier.duplicate_abstract: duplicate 'abstract' modifier".to_string()),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    modifiers.is_abstract = true;
+                    modifiers.abstract_range = Some(range);
+                }
+                Token::Sealed => {
+                    let start = self.cur_start();
+                    self.advance();
+                    let range = (start..self.prev_end).into();
+                    if modifiers.sealed_range.is_some() {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::Message("modifier.duplicate_sealed: duplicate 'sealed' modifier".to_string()),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    modifiers.is_sealed = true;
+                    modifiers.sealed_range = Some(range);
+                }
                 Token::Const => {
                     let start = self.cur_start();
                     self.advance();
@@ -5296,12 +5359,18 @@ impl<'source> Parser<'source> {
             self.parse_attribute_into(&mut header_attrs)?;
             self.skip_newlines();
         }
-        let start = modifiers
-            .export_range
-            .or(modifiers.implementation_range)
-            .or(modifiers.primitive_range)
-            .map(|range| range.start)
-            .unwrap_or_else(|| self.cur_start());
+        let start = [
+            modifiers.export_range,
+            modifiers.abstract_range,
+            modifiers.sealed_range,
+            modifiers.implementation_range,
+            modifiers.primitive_range,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|range| range.start)
+        .min()
+        .unwrap_or_else(|| self.cur_start());
         self.expect(&Token::Class, &["\"class\""])?;
         let name_start = self.cur_start();
         let name = self.expect_identifier(&["identifier"])?;
@@ -5367,6 +5436,10 @@ impl<'source> Parser<'source> {
             implementation: modifiers.implementation,
             implementation_range: modifiers.implementation_range,
             is_primitive: modifiers.is_primitive,
+            is_abstract: modifiers.is_abstract,
+            abstract_range: modifiers.abstract_range,
+            is_sealed: modifiers.is_sealed,
+            sealed_range: modifiers.sealed_range,
             range,
             name_range,
         }))
@@ -6803,6 +6876,12 @@ impl<'source> Parser<'source> {
         } else {
             ParsedModifiers::default()
         };
+        if let Some(range) = modifiers.abstract_range {
+            return Err(self.class_only_modifier_error("abstract", range));
+        }
+        if let Some(range) = modifiers.sealed_range {
+            return Err(self.class_only_modifier_error("sealed", range));
+        }
         let start = modifiers
             .visibility_range
             .or(modifiers.final_range)
@@ -7569,6 +7648,12 @@ impl<'source> Parser<'source> {
         } else {
             ParsedModifiers::default()
         };
+        if let Some(range) = modifiers.abstract_range {
+            return Err(self.class_only_modifier_error("abstract", range));
+        }
+        if let Some(range) = modifiers.sealed_range {
+            return Err(self.class_only_modifier_error("sealed", range));
+        }
         let start = modifiers
             .visibility_range
             .or(modifiers.final_range)

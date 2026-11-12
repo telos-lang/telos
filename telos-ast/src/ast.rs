@@ -302,6 +302,15 @@ pub struct ClassDef {
     /// Marks this native declaration as an irreducible runtime foundation.
     /// This is source classification metadata and does not install a primitive.
     pub is_primitive: bool,
+    /// Marks this class as non-instantiable even when it has no unresolved
+    /// abstract members.
+    pub is_abstract: bool,
+    /// Exact range of the class-level `abstract` modifier, if present.
+    pub abstract_range: Option<SourceRange>,
+    /// Restricts direct subclasses to the declaring module.
+    pub is_sealed: bool,
+    /// Exact range of the class-level `sealed` modifier, if present.
+    pub sealed_range: Option<SourceRange>,
     pub range: SourceRange,
     /// The source span of just the class name identifier (e.g. the `Foo` in
     /// `class Foo is Bar { … }`), distinct from [`Self::range`]'s
@@ -986,6 +995,7 @@ pub enum BuiltinAttr {
     Ignore,
     Total,
     Primitive,
+    Abstract,
 }
 
 impl BuiltinAttr {
@@ -1001,6 +1011,7 @@ impl BuiltinAttr {
         BuiltinAttr::Ignore,
         BuiltinAttr::Total,
         BuiltinAttr::Primitive,
+        BuiltinAttr::Abstract,
     ];
 
     pub fn name(&self) -> &'static str {
@@ -1016,6 +1027,7 @@ impl BuiltinAttr {
             BuiltinAttr::Ignore => "ignore",
             BuiltinAttr::Total => "total",
             BuiltinAttr::Primitive => "primitive",
+            BuiltinAttr::Abstract => "abstract",
         }
     }
 
@@ -1032,6 +1044,7 @@ impl BuiltinAttr {
             "ignore" => Some(BuiltinAttr::Ignore),
             "total" => Some(BuiltinAttr::Total),
             "primitive" => Some(BuiltinAttr::Primitive),
+            "abstract" => Some(BuiltinAttr::Abstract),
             _ => None,
         }
     }

@@ -94,7 +94,6 @@ fn core_class_rows(vm: &VM) -> Vec<(&'static str, ClassId)> {
         // CB-5 lesson: a class absent from the census is a class the
         // ADR-0019 freeze does not bind.
         ("Bytes", c.bytes_class),
-        ("RuntimeMessage", c.message_class),
         ("Error", c.error_class),
         ("MessageNotUnderstood", c.message_not_understood_class),
         // `Family` (U16-Open, ADR-0047): the `::` method-reference call
@@ -874,7 +873,6 @@ fn floor_census_matches_installed_bindings() {
         (c.any_class, false, "understands(_)"),
         // §2.1 Object
         (c.object_class, false, "name"),
-        (c.object_class, false, "class=(_)"),
         (c.object_class, false, "hash"), // NEW (ADR-0023)
         (c.object_class, false, "invariantEnter()"),   // NEW_INVARIANT_GUARD (ADR-0052)
         (c.object_class, false, "invariantExit()"),    // NEW_INVARIANT_GUARD (ADR-0052)
@@ -1084,11 +1082,8 @@ fn floor_census_matches_installed_bindings() {
         (c.bytes_class, false, "rawUtf8"),
         (c.bytes_class, false, "rawUtf8Lossy"),
         (c.bytes_class, false, "rawEqualsConstantTime(_)"),
-        // §2.14 Message
-        (c.message_class, false, "selector"),
-        (c.message_class, false, "name"),
-        (c.message_class, false, "labels"),
-        (c.message_class, false, "args"),
+        // §2.14 Message: retired. `Message<A, R>` is a source-owned `data`
+        // declaration (typed-dispatch.md), so it has no kernel class row.
         // §2.15 Error (U-CORE-6, ADR-0037) — NEW_ERROR
         (c.error_class, false, "message"),
         (c.error_class, false, "raise()"),
@@ -1275,7 +1270,7 @@ fn parallel_rule_holds_for_all_ordinary_rows() {
     // rows. The boot half of this rides `Universe::verify_invariants`.
     let vm = VM::new();
     let c = &vm.universe.classes;
-    let rows: [(&str, ClassId); 23] = [
+    let rows: [(&str, ClassId); 22] = [
         ("Number", c.number_class),
         ("Int", c.int_class),
         ("Float", c.float_class),
@@ -1296,7 +1291,6 @@ fn parallel_rule_holds_for_all_ordinary_rows() {
         ("None", c.none_class),
         ("List", c.list_class),
         ("Array", c.array_class),
-        ("RuntimeMessage", c.message_class),
         ("Error", c.error_class),
         ("MessageNotUnderstood", c.message_not_understood_class),
     ];
@@ -1792,17 +1786,17 @@ fn genuine_miss_raises_surface_message_not_understood() {
         Some(id) => vm.heap.as_instance(id).expect("MessageNotUnderstood should be an InstanceObject").slots[1],
         None => panic!("expected an Obj"),
     };
-    assert_eq!(
-        reified_message.class(&vm),
-        vm.universe.classes.message_class,
-        "slot 1 should hold a reified Message"
-    );
-    let reified_selector = send0(&mut vm, reified_message, "selector");
-    assert_eq!(
-        reified_selector.as_symbol().ok(),
-        Some(bogus),
-        "the reified Message's selector should be the missed selector"
-    );
+    // The slot holds the data-based `Message<A, R>` once `universe.message`
+    // is loaded. A kernel-only VM has no message type and leaves it `nil`.
+    if !reified_message.is_nil() {
+        let reified_selector = send0(&mut vm, reified_message, "selector");
+        let rendered = send0(&mut vm, reified_selector, "toString");
+        assert_eq!(
+            rendered.to_string(&vm),
+            vm.resolve_symbol(bogus),
+            "the reified Message's selector should be the exact missed selector"
+        );
+    }
 }
 
 #[test]

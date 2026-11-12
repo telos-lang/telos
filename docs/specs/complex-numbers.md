@@ -118,7 +118,7 @@ reciprocal complex division and therefore return `Complex<Float>` values.
 
 ## Principal complex mathematics
 
-`universe.math.complex` exposes captured Families for:
+`universe.math.complex` exports module functions with these names:
 
 ```text
 sqrt exp log log1p powInt pow
@@ -202,9 +202,11 @@ equality and exact sameness remain distinct relations.
 
 ## Implementation provenance
 
-The source-authored Float kernels adapt scaled algorithms and special-value
-cases from CPython 3.13.9 `Modules/cmathmodule.c`, commit
+The source-authored module functions in
+`packages/universe/src/math/complex.telos` adapt scaled algorithms and
+special-value cases from CPython 3.13.9 `Modules/cmathmodule.c`, commit
 `8183fa5e3f78ca6ab862de7fb8b14f3d929421e0`. The adaptation and license are
-recorded in `telos-core/core/universe/src/math/complex/README.md` and
-`CPYTHON-LICENSE.txt`. Independent finite and high-precision references are
-maintained in `telos-core/tests/reference/math_complex_reference.rs`.
+recorded in `packages/universe/src/math/README.md` and
+`packages/universe/src/math/CPYTHON-LICENSE.txt`. Independent finite and
+high-precision references are maintained in
+`telos-core/tests/reference/math_complex_reference.rs`.

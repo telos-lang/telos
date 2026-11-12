@@ -1,0 +1,6 @@
+//! Capability token required for privileged reflective type queries.
+
+/// Capability token required to execute privileged reflection queries.
+class ReflectionCapability {}
+
+export ReflectionCapability

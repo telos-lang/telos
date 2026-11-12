@@ -6,7 +6,7 @@
 from universe.value import Value
 
 /// First-class interned symbol scalar value.
-native primitive class Symbol is Value {
+export native primitive class Symbol is Value {
 
   /// Reifies or interns a symbol from `value`.
   ///
@@ -25,5 +25,3 @@ native primitive class Symbol is Value {
   /// Indicates whether this symbol represents a selector pattern.
   native isSelectorPattern -> Bool
 }
-
-export Symbol

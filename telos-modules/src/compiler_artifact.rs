@@ -759,6 +759,16 @@ fn ordered_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Result<(), Art
 
 /// Projects completed authority. Stable Universe paths define artifact-local indices.
 pub fn project_module_world(world: &CanonicalExternalModuleWorld, limits: &ValidationLimits) -> Result<ModuleWorldV2, ArtifactError> {
+    project_module_world_impl(world, limits, false)
+}
+
+/// Projects the Universe module world. `selector_aware` callers carry selector
+/// syntax in a schema-8 sidecar, so selective items need not be Getter-only.
+fn project_module_world_impl(
+    world: &CanonicalExternalModuleWorld,
+    limits: &ValidationLimits,
+    selector_aware: bool,
+) -> Result<ModuleWorldV2, ArtifactError> {
     let linked = world.linked();
     if !linked.universe.projects().is_empty() || linked.modules.keys().any(|id| !id.project.is_universe()) {
         return Err(invalid("v2 Universe projection cannot persist user project graph identities"));
@@ -853,7 +863,11 @@ pub fn project_module_world(world: &CanonicalExternalModuleWorld, limits: &Valid
                         })
                     })
                     .collect::<Result<_, ArtifactError>>()?,
-                imports: interface.imports.iter().map(import_out).collect::<Result<_, ArtifactError>>()?,
+                imports: interface
+                    .imports
+                    .iter()
+                    .map(|import| if selector_aware { import_out_common(import) } else { import_out(import) })
+                    .collect::<Result<_, ArtifactError>>()?,
                 exposed_children: interface.exposed_children.iter().map(|part| part.as_str().to_owned()).collect(),
                 metadata: metadata_out(&interface.metadata, limits)?,
                 linked_exports: module
@@ -999,7 +1013,18 @@ pub fn project_executable_module_world_v4(
     availability: &AvailabilityContract,
     limits: &ValidationLimits,
 ) -> Result<ModuleWorldV4, ArtifactError> {
-    let (previous, ids) = project_executable_module_world_with_ids(world, executable, limits)?;
+    project_executable_module_world_v4_impl(world, executable, bootstrap_order, availability, limits, false)
+}
+
+fn project_executable_module_world_v4_impl(
+    world: &CanonicalExternalModuleWorld,
+    executable: &ExecutableLinkedProgram,
+    bootstrap_order: &[ModuleId],
+    availability: &AvailabilityContract,
+    limits: &ValidationLimits,
+    selector_aware: bool,
+) -> Result<ModuleWorldV4, ArtifactError> {
+    let (previous, ids) = project_executable_module_world_with_ids_impl(world, executable, limits, selector_aware)?;
 
     let bootstrap_modules = bootstrap_order
         .iter()
@@ -1022,6 +1047,63 @@ pub fn project_executable_module_world_v4(
     let projected = ModuleWorldV4::new(previous, bootstrap_modules, bootstrap_availability);
     projected.validate(limits)?;
     Ok(projected)
+}
+
+/// Projects the closed Universe executable module world into schema 8.
+///
+/// The V4 rows are lifted to V5 and extended with exact selector routes,
+/// route patterns, final linked routes, and selector-import sidecar rows, so
+/// selector-aware imports and exports survive publication.
+pub fn project_executable_module_world_v8(
+    world: &CanonicalExternalModuleWorld,
+    executable: &ExecutableLinkedProgram,
+    bootstrap_order: &[ModuleId],
+    availability: &AvailabilityContract,
+    limits: &ValidationLimits,
+) -> Result<ModuleWorldV8, ArtifactError> {
+    use telos_compiler_artifact::module_world_v5::ModuleRefV1;
+
+    let v4 = project_executable_module_world_v4_impl(world, executable, bootstrap_order, availability, limits, true)?;
+    let mut base = ModuleWorldV5::from(v4);
+    let local_ids = local_module_ids(world)?;
+    let mut selector_imports = Vec::new();
+    for ((module, _), row) in world.linked().modules.iter().zip(base.modules.iter_mut()) {
+        let interface = world.interfaces().get(module).ok_or_else(|| invalid("missing canonical interface"))?;
+        row.interface_fingerprint = crate::fingerprint::interface_fingerprint_v8(interface).raw();
+        let module_id = *local_ids.get(module).ok_or_else(|| invalid("linked module is absent from local identities"))?;
+        for (import_index, import) in interface.imports.iter().enumerate() {
+            let (_, mut selectors) = import_out_v8(import, module_id, import_index)?;
+            selector_imports.append(&mut selectors);
+        }
+    }
+    let module_ref = |module: &ModuleId| {
+        local_ids
+            .get(module)
+            .map(|id| ModuleRefV1::Local { module: *id })
+            .ok_or_else(|| invalid(format!("Universe route target is outside the artifact: {module}")))
+    };
+    let (routes, route_patterns) = project_module_routes_with_refs(world, &module_ref)?;
+    let linked_routes = project_linked_routes(world, &local_ids, &module_ref, &route_patterns)?;
+    base.refresh_portable_topology_fingerprint()?;
+    let projected = ModuleWorldV8 {
+        module_world: ModuleWorldV7 { module_world: base, routes, route_patterns },
+        linked_routes,
+        selector_imports,
+    };
+    projected.validate(limits)?;
+    Ok(projected)
+}
+
+fn local_module_ids(world: &CanonicalExternalModuleWorld) -> Result<BTreeMap<ModuleId, ArtifactModuleId>, ArtifactError> {
+    world
+        .linked()
+        .modules
+        .keys()
+        .enumerate()
+        .map(|(index, module)| {
+            Ok((module.clone(), ArtifactModuleId(u32::try_from(index).map_err(|_| invalid("module index exceeds u32"))?)))
+        })
+        .collect()
 }
 
 /// Projects package-owned modules and their references to external module
@@ -1091,6 +1173,24 @@ pub fn project_package_module_world_v8(
         Ok(ModuleRefV1::External { module: ExternalModuleIndex(u32::try_from(index).map_err(|_| invalid("external module index exceeds u32"))?) })
     };
     let (routes, route_patterns) = project_module_routes_with_refs(world, &module_ref)?;
+    let linked_routes = project_linked_routes(world, &local_ids, &module_ref, &route_patterns)?;
+    base.refresh_portable_topology_fingerprint()?;
+    let projected = ModuleWorldV8 {
+        module_world: ModuleWorldV7 { module_world: base, routes, route_patterns },
+        linked_routes,
+        selector_imports,
+    };
+    projected.validate(limits)?;
+    Ok(projected)
+}
+
+/// Projects the linker's final route targets with their exact or pattern provenance.
+fn project_linked_routes(
+    world: &CanonicalExternalModuleWorld,
+    local_ids: &BTreeMap<ModuleId, ArtifactModuleId>,
+    module_ref: &dyn Fn(&ModuleId) -> Result<telos_compiler_artifact::module_world_v5::ModuleRefV1, ArtifactError>,
+    route_patterns: &[RoutePatternV1],
+) -> Result<Vec<LinkedModuleRouteV1>, ArtifactError> {
     let mut linked_routes = Vec::new();
     for (module, linked) in &world.linked().modules {
         let id = *local_ids.get(module).ok_or_else(|| invalid("linked module is absent from local identities"))?;
@@ -1149,14 +1249,7 @@ pub fn project_package_module_world_v8(
         let b_selector = Selector::try_decode_exact(&b.public_selector).expect("selector was encoded from a canonical selector");
         (a.module.0, a_selector).cmp(&(b.module.0, b_selector))
     });
-    base.refresh_portable_topology_fingerprint()?;
-    let projected = ModuleWorldV8 {
-        module_world: ModuleWorldV7 { module_world: base, routes, route_patterns },
-        linked_routes,
-        selector_imports,
-    };
-    projected.validate(limits)?;
-    Ok(projected)
+    Ok(linked_routes)
 }
 
 fn project_module_routes(world: &CanonicalExternalModuleWorld) -> Result<(Vec<ModuleRouteV1>, Vec<RoutePatternV1>), ArtifactError> {
@@ -1839,6 +1932,15 @@ fn project_executable_module_world_with_ids(
     executable: &ExecutableLinkedProgram,
     limits: &ValidationLimits,
 ) -> Result<(ModuleWorldV3, BTreeMap<ModuleId, ArtifactModuleId>), ArtifactError> {
+    project_executable_module_world_with_ids_impl(world, executable, limits, false)
+}
+
+fn project_executable_module_world_with_ids_impl(
+    world: &CanonicalExternalModuleWorld,
+    executable: &ExecutableLinkedProgram,
+    limits: &ValidationLimits,
+    selector_aware: bool,
+) -> Result<(ModuleWorldV3, BTreeMap<ModuleId, ArtifactModuleId>), ArtifactError> {
     let linked = world.linked();
     if linked.modules.len() != executable.modules.len()
         || linked.modules.keys().any(|module| !executable.modules.contains_key(module))
@@ -1861,7 +1963,7 @@ fn project_executable_module_world_with_ids(
         })
         .collect::<Result<BTreeMap<_, _>, ArtifactError>>()?;
 
-    let mut wire = project_module_world(world, limits)?;
+    let mut wire = project_module_world_impl(world, limits, selector_aware)?;
     for ((id, _), module_row) in linked.modules.iter().zip(wire.modules.iter_mut()) {
         let finalized = executable.modules.get(id).ok_or_else(|| invalid("finalized executable module is missing"))?;
         module_row.import_bindings = finalized

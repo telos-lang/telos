@@ -7,7 +7,7 @@
 ///
 /// Implemented by [`Class`] and [`Metaclass`]. Supplies reflection for methods,
 /// superclass navigation, and decorator attribute inspection.
-native primitive class Behavior is Object {
+export native primitive class Behavior is Object {
   /// Returns the superclass of this behavior.
   native superclass -> Dynamic
 
@@ -55,5 +55,3 @@ native primitive class Behavior is Object {
   /// @returns List of matching attached attributes.
   attributesOfType(_ cls: Behavior) -> Dynamic = rawAttributes.filter(|a| cls.hasInstance(a))
 }
-
-export Behavior

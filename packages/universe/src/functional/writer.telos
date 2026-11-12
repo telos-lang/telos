@@ -30,6 +30,14 @@ impl<W, T> Writer<W, T> where W |= Semigroup {
     let next = f.call(self.value)
     Writer<W, U>(value: next.value, log: self.log.combine(next.log))
   }
+
+  /// Combines values and logs from two writer computations.
+  ///
+  /// @typeparam U Other success payload type.
+  /// @typeparam R Combined payload type.
+  /// @param other Writer whose log follows this writer's log.
+  /// @param combine Callback combining both values.
+  /// @returns A writer containing the combined value and ordered logs.
   zipWith<U, R>(_ other: Writer<W, U>, combine: (T, U) -> R) -> Writer<W, R> {
     let value = combine.call(self.value, other.value)
     Writer<W, R>(value: value, log: self.log.combine(other.log))
@@ -37,7 +45,16 @@ impl<W, T> Writer<W, T> where W |= Semigroup {
 }
 
 impl<W, T> Writer<W, T> where W |= Semigroup, W |= Monoid {
+  /// Creates a writer with no log entries.
+  ///
+  /// @param value Value to return from the writer.
+  /// @returns A writer containing `value` and the monoid identity log.
   Self.pure(_ value: T) -> Writer<W, T> = Writer<W, T>(value: value, log: W.empty)
+
+  /// Creates a writer that emits `log` and produces `Unit`.
+  ///
+  /// @param log Output to record.
+  /// @returns A writer with `Unit` value and the supplied log.
   Self.tell(_ log: W) -> Writer<W, T> where T == Unit {
     Writer<W, Unit>(value: (), log: log)
   }

@@ -1,0 +1,144 @@
+//! Reflection descriptors, metadata, and tooling queries.
+
+expose .context
+expose .evidence
+expose .generic_signature
+expose .result
+expose .signature
+expose .type_parameter
+expose .type_descriptor
+expose .routes
+expose .dynamic_route
+expose .structural
+expose .project_manifest
+expose .project_dependency_declaration
+expose .package_info
+expose .package_author
+expose .package_requirement
+expose .resolved_project_dependency
+expose .module_dependency
+expose .dependency_phase
+expose .dependency_reason
+expose .metadata_target
+expose .metadata_value
+expose .module_metadata
+expose .export
+expose .export_kind
+expose .module_identity
+expose .package_identity
+expose .project_identity
+expose .uri
+
+export (TypingContext, Typing) from .context
+export ReflectionCapability from .evidence
+export GenericSignature from .generic_signature
+export (
+  TypingResult,
+  TypingKnown,
+  TypingUnknown,
+  TypingInvalid,
+  TypingUnavailable,
+  TypingCancelled,
+  TypingBudgetExceeded,
+  TypeRelationResult,
+  RelationSatisfied,
+  RelationRejected,
+  RelationDynamicBoundary,
+  RelationBlocked,
+  RelationCancelled,
+  RelationBudgetExceeded,
+  MemberLookupResult,
+  MemberFound,
+  MemberMissing,
+  MemberDynamicBoundary,
+  MemberBlocked,
+  MemberCancelled,
+  MemberBudgetExceeded
+) from .result
+export (CallableParameter, CallableDeclarationSignature, FieldSignature) from .signature
+export (TypeParameter, Variance, GenericConstraint) from .type_parameter
+export (
+  GeneratedTypeIdentity,
+  TypeConstructor,
+  DeclarationForm,
+  TypeParameterDescriptor,
+  GenericParameterDescriptor,
+  ParameterIdentity,
+  BoundDescriptor,
+  RestKind,
+  RestContractDescriptor,
+  CallableSignature,
+  RowTail,
+  RecordFieldDescriptor,
+  RecordRowDescriptor,
+  TypeDescriptor
+) from .type_descriptor
+export (
+  LaneTail,
+  ParameterShape,
+  DispatchRoute,
+  RouteArmView,
+  DynamicMethodView,
+  TypeArgumentView,
+  TypeDescriptorView,
+  CallableSignatureView,
+  SurfaceEntryView,
+  RestSurfaceEntryView,
+  RouteOriginView,
+  CallableOriginDescriptor,
+  CallKeyDescriptor,
+  RouteArmDescriptor,
+  RouteSetDescriptor,
+  SurfaceEntry,
+  RestSurfaceEntry,
+  SurfaceResolution,
+  SurfaceDescriptor,
+  GenericInstantiationDescriptor,
+  GenericInferenceDescriptor,
+  RouteMismatchDescriptor,
+  RouteMethodSelection,
+  DynamicRouteResolution,
+  DynamicMethod
+) from .routes
+export (DynamicRoute, MethodTable) from .dynamic_route
+export (
+  Product,
+  OrderedProduct,
+  UnorderedProduct,
+  Sum,
+  ProductKind,
+  ProductShape,
+  OrderedTail,
+  PositionalTail,
+  LabeledTail,
+  OrderedShape,
+  Presence,
+  FieldInfo,
+  ProductField,
+  FixedFields,
+  UnorderedTail,
+  UnorderedShape,
+  FieldLookup,
+  UnorderedShapeView,
+  Variant,
+  Variants,
+  VariantNames
+) from .structural
+export ProjectManifest from .project_manifest
+export ProjectDependencyDeclaration from .project_dependency_declaration
+export PackageInfo from .package_info
+export PackageAuthor from .package_author
+export PackageRequirement from .package_requirement
+export ResolvedProjectDependency from .resolved_project_dependency
+export ModuleDependency from .module_dependency
+export DependencyPhase from .dependency_phase
+export DependencyReason from .dependency_reason
+export MetadataTarget from .metadata_target
+export MetadataValue, MetadataField from .metadata_value
+export ModuleMetadata from .module_metadata
+export Export from .export
+export ExportKind from .export_kind
+export ModuleIdentity from .module_identity
+export PackageIdentity from .package_identity
+export StableProjectIdentity, ProjectSessionToken, ProjectIdentity from .project_identity
+export Uri, UriSyntaxError from .uri

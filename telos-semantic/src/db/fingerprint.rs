@@ -2595,6 +2595,7 @@ fn hash_expression_analysis(
         call_specialization,
         conditional_dispatch,
         conditional_capability,
+        alternate_conditional_capability,
         trait_dispatch,
         trait_dispatch_candidates,
         contextual_realization,
@@ -2608,8 +2609,17 @@ fn hash_expression_analysis(
         binding_read_safety,
         binding_read,
         binding_write,
+        caller_contract,
     } = expression;
     expression_id.hash(hasher);
+    match caller_contract {
+        None => 0u8.hash(hasher),
+        Some(contract) => {
+            1u8.hash(hasher);
+            // `message_type` is `Message<arguments, result>`, so it carries both.
+            identity.ty(contract.message_type).hash(hasher);
+        }
+    }
     bottom_intrinsic.hash(hasher);
     hash_bilateral_dispatch(bilateral_dispatch.as_deref(), identity, hasher);
     hash_type_knowledge(knowledge, false, identity, hasher);
@@ -2617,6 +2627,7 @@ fn hash_expression_analysis(
     hash_call_specialization(call_specialization.as_ref(), identity, hasher);
     conditional_dispatch.hash(hasher);
     hash_conditional_selected_call_capability(conditional_capability.as_ref(), identity, hasher);
+    hash_conditional_selected_call_capability(alternate_conditional_capability.as_ref(), identity, hasher);
     hash_trait_dispatch_site(trait_dispatch.as_ref(), identity, hasher);
     hash_contextual_realization(contextual_realization.as_deref(), identity, hasher);
     match trait_dispatch_candidates.as_deref() {

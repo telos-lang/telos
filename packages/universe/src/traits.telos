@@ -1,32 +1,68 @@
 //! Core capability traits for equality, hashing, ordering, and enums.
 
 from universe.any import Any
+from universe.iteration import Iterate
 from universe.ordering import Ordering
 
 /// Equivalence relation on Self: reflexive, symmetric, and transitive.
-trait Eq {
+export trait Eq {
+  /// Tests whether this value is equivalent to `other`.
+  ///
+  /// @param other Value to compare with this one.
+  /// @returns `true` when the values are equivalent.
   ==(_ other: Any) -> Bool
 }
 
 /// Stable while the value is stored. Equivalent keys hash equally.
-trait Hash {
+export trait Hash {
+  /// Returns the hash code for this value.
+  ///
+  /// @returns An integer hash code.
   hash -> Int
 }
 
 /// Companion trait for custom key-equivalence when Eq is not implemented.
-trait KeyEq {
+export trait KeyEq {
+  /// Tests whether `other` should be treated as the same key.
+  ///
+  /// @param other Candidate key to compare.
+  /// @returns `true` when the keys are equivalent.
   keyEquivalent(_ other: Any) -> Bool
 }
 
 /// Partial ordering with three-way comparison.
-trait PartialOrd {
+export trait PartialOrd {
+  /// Compares this value with `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `Less`, `Equal`, or `Greater` according to the ordering.
   <=>(_ other: Self) -> Ordering
+
+  /// Tests whether this value is less than `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value precedes `other`.
   <(_ other: Self) -> Bool = (self <=> other) === Ordering::Less
+
+  /// Tests whether this value is less than or equal to `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value precedes or equals `other`.
   <=(_ other: Self) -> Bool {
     let mut order = (self <=> other)
     (order === Ordering::Less) or (order === Ordering::Equal)
   }
+
+  /// Tests whether this value is greater than `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value follows `other`.
   >(_ other: Self) -> Bool = (self <=> other) === Ordering::Greater
+
+  /// Tests whether this value is greater than or equal to `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns `true` when this value follows or equals `other`.
   >=(_ other: Self) -> Bool {
     let mut order = (self <=> other)
     (order === Ordering::Greater) or (order === Ordering::Equal)
@@ -34,32 +70,80 @@ trait PartialOrd {
 }
 
 /// Total ordering consistent with Eq.
-trait Ord where Self |= PartialOrd, Self |= Eq {
+export trait Ord where Self |= PartialOrd, Self |= Eq {
+  /// Returns the lesser of this value and `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns The lesser value.
   min(_ other: Self) -> Self
+
+  /// Returns the greater of this value and `other`.
+  ///
+  /// @param other Value to compare against.
+  /// @returns The greater value.
   max(_ other: Self) -> Self
+
+  /// Restricts this value to the inclusive range from `low` to `high`.
+  ///
+  /// @param low Lower bound.
+  /// @param high Upper bound.
+  /// @returns This value when in range, otherwise the nearest bound.
   clamp(_ low: Self, _ high: Self) -> Self
 }
 
-trait Bounded { Self.min -> Self; Self.max -> Self }
+/// Provides the lowest and highest values in a type's domain.
+export trait Bounded {
+  /// Returns the lowest value in the domain.
+  ///
+  /// @returns The domain's minimum.
+  Self.min -> Self
+
+  /// Returns the highest value in the domain.
+  ///
+  /// @returns The domain's maximum.
+  Self.max -> Self
+}
 
 /// A value domain with a discrete integer coordinate.
 ///
 /// Valid ordinals form one contiguous interval of Int. Boundary operations are
 /// total: they answer None instead of raising or wrapping.
-trait Enum where Self <: Value {
+export trait Enum where Self <: Value {
+  /// Returns this value's zero-based or one-based ordinal in its domain.
+  ///
+  /// @returns This value's ordinal.
   ordinal -> Int
+
+  /// Looks up a value by ordinal.
+  ///
+  /// @param ordinal Ordinal to look up.
+  /// @returns The matching value, or `None` when outside the domain.
   Self.fromOrdinal(_ ordinal: Int) -> Option<Self>
+
+  /// Returns the next value in the domain, when one exists.
+  ///
+  /// @returns The successor, or `None` at the upper boundary.
   successor -> Option<Self>
+
+  /// Returns the previous value in the domain, when one exists.
+  ///
+  /// @returns The predecessor, or `None` at the lower boundary.
   predecessor -> Option<Self>
 }
 
-trait Collect {
+/// Builds a collection from values yielded by an iterable source.
+export trait Collect {
+  /// Item type accepted by this collection's `collect` method.
   type Item
+
+  /// Builds this collection type from an iterable source.
+  ///
+  /// @typeparam I Source type implementing `Iterate` for this collection's item type.
+  /// @param source Values to collect.
+  /// @returns A collection containing the source items.
   Self.collect<I>(_ source: I) -> Self where I |= Iterate<Item = Self::Item>
 }
 
 impl<T> Collect for List<T> { type Item = T }
 impl<T> Collect for Set<T> where T |= Hash { type Item = T }
 impl<K, V> Collect for Map<K, V> where K |= Hash { type Item = (key: K, value: V) }
-
-export Eq, Hash, KeyEq, PartialOrd, Ord, Enum

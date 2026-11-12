@@ -1,0 +1,173 @@
+//! Canonical, interned descriptors for reified semantic types.
+
+from universe.module import Module
+from universe.pack import PositionalPack
+from universe.record import FieldKey
+from universe.selector import Selector
+from universe.type.domain import Kind
+from universe.reflect.structural import Presence
+from .routes import SurfaceDescriptor
+from .type_parameter import Variance
+
+/// Opaque identity of a source-less generated runtime type.
+intrinsic data GeneratedTypeIdentity internal
+
+/// Interned handle of a nominal declaration.
+intrinsic data TypeConstructor internal(
+  /// Declaration name.
+  name: Symbol,
+
+  /// Module that owns the declaration.
+  module: Module,
+
+  /// Declaration form and elaborated trait supers.
+  form: DeclarationForm,
+
+  /// Declared type parameters in source order.
+  parameters: PositionalPack<TypeParameterDescriptor>,
+)
+
+/// Runtime-relevant form of a nominal declaration.
+intrinsic data DeclarationForm {
+  /// Class declaration and its inheritance policy.
+  Class(inheritable: Bool)
+
+  /// Algebraic data declaration.
+  Data
+
+  /// Trait declaration with elaborated supertraits.
+  Trait(supertraits: PositionalPack<TypeDescriptor>)
+}
+
+/// A declaration parameter with source spelling and normalized bounds.
+intrinsic data TypeParameterDescriptor(
+  name: Symbol,
+  kind: Kind,
+  variance: Variance,
+  bounds: PositionalPack<BoundDescriptor>,
+)
+
+/// A canonical binder used by callable type descriptors.
+intrinsic data GenericParameterDescriptor(
+  index: Int,
+  kind: Kind,
+  variance: Variance,
+  bounds: PositionalPack<BoundDescriptor>,
+)
+
+/// Semantic identity of a type parameter, independent of its spelling.
+intrinsic data ParameterIdentity internal {
+  Declaration(_ owner: TypeConstructor, _ index: Int)
+  Binder(_ depth: Int, _ index: Int)
+}
+
+/// A normalized upper bound retained by a type descriptor.
+intrinsic data BoundDescriptor {
+  /// A trait conformance requirement and its canonical arguments.
+  Conforms(_ trait: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+
+  /// A subtype upper bound.
+  Subtype(_ upper: TypeDescriptor)
+}
+
+/// Collection mode of a callable rest parameter.
+intrinsic data RestKind {
+  Positional
+  Labeled
+  Complete
+}
+
+/// Type contract written on a rest parameter.
+intrinsic data RestContractDescriptor {
+  Unconstrained
+  Element(_ type: TypeDescriptor)
+  Lane(_ type: TypeDescriptor)
+}
+
+/// One parameter of a canonical callable descriptor.
+intrinsic data ParameterDescriptor {
+  Positional(_ type: TypeDescriptor)
+  Labeled(_ label: Symbol, _ type: TypeDescriptor)
+  Rest(_ kind: RestKind, _ contract: RestContractDescriptor)
+  Assigned(_ type: TypeDescriptor)
+}
+
+/// Canonical callable contract used by type and route descriptors.
+intrinsic data CallableSignature(
+  generics: PositionalPack<GenericParameterDescriptor>,
+  parameters: PositionalPack<ParameterDescriptor>,
+  result: TypeDescriptor,
+  isConst: Bool,
+)
+
+/// Whether a reflected record row is closed or may have more fields.
+intrinsic data RowTail { Closed  Open }
+
+/// One canonical field in a structural record row.
+intrinsic data RecordFieldDescriptor(
+  key: FieldKey,
+  type: TypeDescriptor,
+  presence: Presence,
+)
+
+/// Canonical structural record row.
+intrinsic data RecordRowDescriptor(
+  fields: PositionalPack<RecordFieldDescriptor>,
+  tail: RowTail,
+)
+
+/// A reified type. Parameters occur only inside generic declarations.
+intrinsic data TypeDescriptor internal {
+  Applied(_ head: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Variant(_ sum: TypeDescriptor, _ selector: Selector)
+  Existential(_ trait: TypeConstructor, _ arguments: PositionalPack<TypeDescriptor>)
+  Tuple(_ elements: PositionalPack<TypeDescriptor>)
+  Record(_ row: RecordRowDescriptor)
+  Callable(_ signature: CallableSignature)
+  Routes(_ arms: PositionalPack<CallableSignature>)
+  Intersection(_ members: PositionalPack<TypeDescriptor>)
+  Surface(_ surface: SurfaceDescriptor)
+  Generated(_ identity: GeneratedTypeIdentity, _ surface: SurfaceDescriptor)
+  Union(_ members: PositionalPack<TypeDescriptor>)
+  Singleton(_ value: Any)
+  Meta(_ instance: TypeDescriptor)
+  Parameter(_ parameter: ParameterIdentity)
+  Top
+  Bottom
+}
+
+impl TypeDescriptor {
+  /// Exact reified type of a value.
+  native Self.of(_ value: Any) -> TypeDescriptor
+
+  /// Descriptor of a type in scope, including active generic parameters.
+  native Self.reflect<T>() -> TypeDescriptor
+
+  /// Subtype relation through the public surface.
+  // Deferred until `<:` is accepted as a method selector by the parser.
+  // native <:(_ other: TypeDescriptor) -> Bool
+
+  /// Viewer-relative subtype relation.
+  native isSubtype(of other: TypeDescriptor, viewedFrom viewer: Module) -> Bool
+
+  /// Behavioral surface visible to `viewer`.
+  native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+}
+
+export (
+  GeneratedTypeIdentity,
+  TypeConstructor,
+  DeclarationForm,
+  TypeParameterDescriptor,
+  GenericParameterDescriptor,
+  ParameterIdentity,
+  BoundDescriptor,
+  RestKind,
+  RestContractDescriptor,
+  ParameterDescriptor,
+  CallableSignature,
+  RowTail,
+  RecordFieldDescriptor,
+  RecordRowDescriptor,
+  TypeDescriptor
+)

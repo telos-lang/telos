@@ -68,15 +68,13 @@ mod bodyless_member_tests {
     }
 }
 
-/// Attribute names handled entirely by the compiler itself — the guard weave
-/// (`@requires`/`@ensures`/`@invariant`), the field-derive (`@data`,
-/// U-ANNOT-LAYOUT), or the closed-hierarchy bookkeeping (`@sealed`)
-/// — that carry no matching `Attribute`-subclass runtime instance and
-/// therefore emit no `Name(args)`/`__attach` codegen (M-ATTR-ROOT,
-/// `attribute-classes.md` §"What the compiler lowers"). `@On` is *not* in
-/// this set: it names an ordinary `Attribute` subclass instance (retained via
-/// `__attach` like any other) even though its own expansion is also a
-/// compiler-side no-op (see `compiler::attributes::OnExpander`).
+/// Compiler-only attributes carry no matching `Attribute`-subclass runtime
+/// instance, so they emit no `Name(args)`/`__attach` codegen. Examples are the
+/// guard weave (`@requires`/`@ensures`/`@invariant`) and the field derive
+/// (`@data`; U-ANNOT-LAYOUT). `@On` is *not* in this set: it names an ordinary
+/// `Attribute` subclass instance (retained via `__attach` like any other),
+/// even though its own expansion is also a compiler-side no-op (see
+/// `compiler::attributes::OnExpander`).
 const COMPILER_ONLY_ATTRS: &[&str] = &[
     "requires",
     "ensures",
@@ -85,7 +83,6 @@ const COMPILER_ONLY_ATTRS: &[&str] = &[
     "constructor",
     "class",
     "data",
-    "sealed",
     "private",
     "protected",
     "internal",
@@ -790,14 +787,14 @@ impl<'vm> Compiler<'vm> {
                         class_def.name
                     )));
                 }
-                // U-ANNOT-LAYOUT §3.4 (`attr.sealed_violation`): a subclass
-                // of an `@sealed` class is only legal within the same
-                // compilation unit (`VM::sealed_classes`'s own doc) — checked
+                // `sealed` class modifier (`attr.sealed_violation`): a direct
+                // subclass of a sealed class is only legal within the same
+                // module (`VM::sealed_classes`'s own doc) — checked
                 // here, at the *subclass's* definition site, not the sealed
-                // class's, matching `annotations-data.md`'s own placement.
+                // class's, as required by class-model.md §21.
                 // Fires immediately rather than deferring to an end-of-unit
                 // pass: the single-pass top-down discipline already
-                // guarantees a same-unit sealed superclass is recorded
+                // guarantees a same-module sealed superclass is recorded
                 // before any of its subclasses reach this point.
                 let sc_key_for_sealed = sc_key.unwrap_or(ClassKey {
                     module: self.module,
@@ -806,7 +803,7 @@ impl<'vm> Compiler<'vm> {
                 if let Some(&sealed_in_module) = self.vm.sealed_classes.get(&sc_key_for_sealed) {
                     if sealed_in_module != self.module {
                         return Err(CompilerError::Message(format!(
-                            "attr.sealed_violation: `{}` is `@sealed` class `{}`, but was not declared in the same compilation unit",
+                            "attr.sealed_violation: `{}` extends sealed class `{}`, but was not declared in the same module",
                             class_def.name,
                             sc_ref.leaf_name()
                         )));
@@ -958,7 +955,7 @@ impl<'vm> Compiler<'vm> {
                     abstract_members.remove(&key);
                 }
             }
-            let is_abstract = !abstract_members.is_empty();
+            let is_abstract = class_def.is_abstract || !abstract_members.is_empty();
 
             crate::vm::ClassLayout {
                 name: name_sym,
@@ -1013,7 +1010,7 @@ impl<'vm> Compiler<'vm> {
         for arm in std::mem::take(&mut native_route_arms) {
             let key = arm
                 .key
-                .ok_or_else(|| CompilerError::Message(format!("typed native arm `{}` has no native surface identity", arm.selector)))?;
+                .ok_or_else(|| CompilerError::Message(format!("typed native arm `{}` (source ordinal {}) has no native surface identity", arm.selector, arm.local)))?;
             let method_obj = crate::native::install::typed_arm_method(self.vm, key)
                 .map_err(|error| CompilerError::Message(format!("typed native arm `{}` cannot be installed: {error:?}", arm.selector)))?;
             let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
@@ -1429,12 +1426,12 @@ impl<'vm> Compiler<'vm> {
             self.emit_freeze_attributes(range)?;
         }
 
-        // U-ANNOT-LAYOUT §3.4: record `@sealed`'s compile-unit-scoped
+        // Record the sealed modifier's module-scoped
         // bookkeeping now that `class_def.name`'s global is fully defined —
         // any subclass compiled *after* this point (this unit or another)
         // checks `VM::sealed_classes` at the point in `Self::compile_class`
         // above where its own superclass is resolved.
-        if class_level_attrs.iter().any(|a| a.name == "sealed") {
+        if class_def.is_sealed {
             self.vm.sealed_classes.insert(name_key, self.module);
         }
 

@@ -64,6 +64,10 @@ pub struct ExpressionAnalysis {
     /// Proof-bearing semantic capability for the selected conditional call
     /// edge. Runtime lowering projects this product and never re-solves it.
     pub conditional_capability: Option<crate::dispatch::ConditionalSelectedCallCapability>,
+    /// Conditional capability of a bilateral operator's non-selected
+    /// orientation. Runtime enters it when the selected orientation is absent
+    /// or declines, so it needs its own proof-bearing call edge.
+    pub alternate_conditional_capability: Option<crate::dispatch::ConditionalSelectedCallCapability>,
     /// Exact per-expression trait evidence used by semantic-to-core lowering.
     pub trait_dispatch: Option<crate::trait_dispatch::TraitDispatchSite>,
     /// Candidate provenance retained when trait dispatch is ambiguous. This
@@ -83,6 +87,10 @@ pub struct ExpressionAnalysis {
     pub binding_read: Option<BindingId>,
     /// Exact lexical binding selected as an assignment target.
     pub binding_write: Option<BindingId>,
+    /// Caller contract of a send the checker left unbound: the site's
+    /// `Message<A, R>` instantiation. A lowering-only product, like
+    /// `alternate_conditional_capability`; it does not cross artifact boundaries.
+    pub caller_contract: Option<crate::caller_contract::CallerSendContract>,
 }
 
 impl ExpressionAnalysis {
@@ -98,6 +106,7 @@ impl ExpressionAnalysis {
             call_specialization: None,
             conditional_dispatch: None,
             conditional_capability: None,
+            alternate_conditional_capability: None,
             trait_dispatch: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
@@ -109,6 +118,7 @@ impl ExpressionAnalysis {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
+            caller_contract: None,
         }
     }
 
@@ -124,6 +134,7 @@ impl ExpressionAnalysis {
             call_specialization: None,
             conditional_dispatch: None,
             conditional_capability: None,
+            alternate_conditional_capability: None,
             trait_dispatch: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
@@ -135,6 +146,7 @@ impl ExpressionAnalysis {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
+            caller_contract: None,
         }
     }
 

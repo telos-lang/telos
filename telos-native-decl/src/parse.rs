@@ -3,14 +3,32 @@ use quote::ToTokens;
 use syn::parse::{Parse, ParseStream};
 use syn::{Attribute, Expr, Ident, LitStr, Token};
 
-use crate::normalized::{NormalizedPrimitiveDecl, PrimitiveDeclField, PrimitiveDeclKey};
+use crate::normalized::{NormalizedModuleFunctionDecl, NormalizedPrimitiveDecl, PrimitiveDeclField, PrimitiveDeclKey};
 use crate::{DeclError, validate};
+use telos_common::selector::Selector;
 use telos_native_meta::{NativeAnchorPolicy, NativeDispatch, NativeSignatureMode, NativeStability, NativeTrust, NativeVisibility, PrimitiveAbi, UniverseKey};
 
 struct RawPrimitiveDecl {
     owner: Ident,
     selector: LitStr,
     fields: Vec<(Ident, TokenStream)>,
+}
+
+struct RawModuleFunctionDecl {
+    module_path: LitStr,
+    selector: LitStr,
+}
+
+impl Parse for RawModuleFunctionDecl {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let module_path = input.parse()?;
+        input.parse::<Token![,]>()?;
+        let selector = input.parse()?;
+        if !input.is_empty() {
+            return Err(input.error("expected only a module path and exact selector"));
+        }
+        Ok(Self { module_path, selector })
+    }
 }
 
 impl Parse for RawPrimitiveDecl {
@@ -117,6 +135,25 @@ pub fn parse_primitive_attribute(attribute: &Attribute) -> Result<NormalizedPrim
     normalized.fields = fields;
     validate::validate_decl(&normalized)?;
     Ok(normalized)
+}
+
+/// Parses one `#[telos_native_macros::module_primitive(...)]` attribute.
+pub fn parse_module_function_attribute(attribute: &Attribute) -> Result<NormalizedModuleFunctionDecl, DeclError> {
+    let raw = attribute
+        .parse_args::<RawModuleFunctionDecl>()
+        .map_err(|error| DeclError::Parse(error.to_string()))?;
+    let module_path = raw.module_path.value();
+    if module_path.is_empty() || module_path.split('.').any(str::is_empty) {
+        return Err(DeclError::InvalidMetadata(format!("invalid canonical Universe module path `{module_path}`")));
+    }
+
+    let selector = raw.selector.value();
+    let parsed = Selector::try_decode_exact(&selector).map_err(|error| DeclError::InvalidSelector(error.to_string()))?;
+    if parsed.encode() != selector {
+        return Err(DeclError::InvalidSelector(format!("noncanonical exact selector `{selector}`")));
+    }
+
+    Ok(NormalizedModuleFunctionDecl { module_path, selector })
 }
 
 /// Captures attached Rust `///` documentation without interpreting its

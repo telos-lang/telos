@@ -6,24 +6,24 @@
 from universe.tuple import CompleteTypePack
 
 /// Heterogeneous pack of elements.
-intrinsic data Pack<***Es>(***Es)
+export intrinsic data Pack<***Es>(***Es)
 
-type PositionalPack<T: Type> = Pack<*: T>
-type LabeledPack<T: Type> = Pack<**: T>
-type CompletePack<T: Type> = Pack<***: T>
+export type PositionalPack<T: Type> = Pack<*: T>
+export type LabeledPack<T: Type> = Pack<**: T>
+export type CompletePack<T: Type> = Pack<***: T>
 
-data PositionalPackView<T> {
+export data PositionalPackView<T> {
   Empty
   Entry(_ value: T, _ rest: PositionalPack<T>)
 }
 
-data LabeledPackView<T> {
+export data LabeledPackView<T> {
   Empty
   Entry(_ label: Symbol, _ value: T, _ rest: LabeledPack<T>)
 }
 
-type PositionalTypePackView = PositionalPackView<Dynamic>
-type LabeledTypePackView = LabeledPackView<Dynamic>
+export type PositionalTypePackView = PositionalPackView<Dynamic>
+export type LabeledTypePackView = LabeledPackView<Dynamic>
 
 export PositionalPackView
 export LabeledPackView

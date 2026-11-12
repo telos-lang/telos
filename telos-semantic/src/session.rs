@@ -5884,6 +5884,20 @@ impl SemanticWorkspaceSession {
                                     signature.inferred_return = previous.inferred_return.clone();
                                 }
                             }
+                            // Source-published native members carry no catalog
+                            // identity; the canonical baseline bound it (typed
+                            // arms included), as for module functions above.
+                            if signature.implementation == telos_common::modifier::ImplementationKind::Native && signature.native_id.is_none() {
+                                if let Some(base_sig) = self.base_callable_signatures.get(&callable_id) {
+                                    if base_sig.native_id.is_some() {
+                                        signature.native_id = base_sig.native_id;
+                                        signature.effects = base_sig.effects;
+                                        signature.raises = base_sig.raises;
+                                        signature.flow = base_sig.flow;
+                                        signature.lifecycle = base_sig.lifecycle;
+                                    }
+                                }
+                            }
                             callable_signatures.insert(signature)
                         }
                         QueryOutcome::Blocked(reason) => return Err(QueryOutcome::Blocked(reason)),
@@ -9313,7 +9327,7 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, &callable_signatures, |callable| {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             }) {
                 crate::checker::CallableAnalysisStatus::Partial
@@ -9424,7 +9438,7 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, &callable_signatures, |callable| {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             }) {
                 crate::checker::CallableAnalysisStatus::Partial
@@ -10968,7 +10982,7 @@ impl SemanticWorkspaceSession {
             let body_range = parsed_unit.program.preamble.range;
             let module_decl = DeclarationId::new(module_id.clone(), "<main>".into());
             let callable_id = CallableId::new(module_decl, Selector::getter("<main>").unwrap(), DispatchSide::Instance);
-            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, &callable_signatures, |callable| {
+            let status = if module_function_products_pending(module_id, &parsed_unit.program.statements, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             }) {
                 crate::checker::CallableAnalysisStatus::Partial
@@ -11269,7 +11283,7 @@ impl SemanticWorkspaceSession {
             };
         }
         if self.semantic_structure_shards.iter().any(|(module, shard)| {
-            module_function_products_pending(module, &shard.source.program.statements, &snapshot_obj.callable_signatures, |callable| {
+            module_function_products_pending(module, &shard.source.program.statements, |callable| {
                 snapshot_obj
                     .callable_analyses
                     .get(callable)
@@ -14415,7 +14429,7 @@ fn build_advisory_workspace(inputs: AdvisoryWorkspaceInputs<'_>) -> AdvisoryWork
             let mut bindings = BTreeMap::new();
             let mut parameters = BTreeMap::new();
             let mut targets = BTreeMap::new();
-            let mut module_partial = module_function_products_pending(module, &source.program.statements, callable_signatures, |callable| {
+            let mut module_partial = module_function_products_pending(module, &source.program.statements, |callable| {
                 callable_analyses.get(callable).is_some_and(|analysis| analysis.status.is_complete())
             });
 
@@ -14903,8 +14917,8 @@ fn advisory_target_resolution(site: &SourceSiteId, target: &SemanticTargetId) ->
 /// Returns whether the module still lacks a required module-function product.
 /// Completeness is implementation-kind aware:
 /// - `Telos`: complete iff an executable body exists and its body analysis is complete.
-/// - `Native`: complete iff an executable body analysis is complete or an exact
-///   native implementation (`native_id`) is registered on its canonical signature.
+/// - `Native`: complete iff an executable body analysis is complete or the exact
+///   canonical Universe module path and selector have a registered native implementation.
 /// - `Intrinsic`: complete iff an executable body analysis is complete; declaration-only
 ///   module intrinsics (such as `unsupported()`) remain pending without registered
 ///   executable authority.
@@ -14912,7 +14926,6 @@ fn advisory_target_resolution(site: &SourceSiteId, target: &SemanticTargetId) ->
 fn module_function_products_pending(
     module: &ModuleId,
     statements: &[Statement],
-    callable_signatures: &crate::signature::CallableSignatureTable,
     is_body_complete: impl Fn(&CallableId) -> bool,
 ) -> bool {
     statements.iter().any(|statement| {
@@ -14930,9 +14943,12 @@ fn module_function_products_pending(
                 if function.behavior.body().is_executable() {
                     !is_body_complete(&callable)
                 } else {
-                    !callable_signatures
-                        .get(&callable)
-                        .is_some_and(|sig| sig.native_id.is_some())
+                    let registered = callable.local.is_primary() && module.project.is_universe() && {
+                        let module_path = module.path.to_string();
+                        let selector = callable.selector.encode();
+                        telos_native_surface::find_native_module_function(&module_path, &selector).is_some()
+                    };
+                    !registered
                 }
             }
             telos_common::modifier::ImplementationKind::Intrinsic => {
@@ -16006,7 +16022,15 @@ fn publish_conformance_witness_plans(
                     for arm in arms {
                         let outcome =
                             crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone()).map(
-                                |signature| crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &signature, arm.visibility),
+                                |signature| {
+                                    // A conditional impl's own parameters bind
+                                    // through its applicability, not the owner.
+                                    let signature = match arm.applicability.as_ref() {
+                                        Some(applicability) => crate::impls::materialize_signature_in(store, &applicability.environment, signature),
+                                        None => signature,
+                                    };
+                                    crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &signature, arm.visibility)
+                                },
                             );
                         if matches!(outcome, Ok(crate::impls::WitnessCompatibility::Compatible(_))) {
                             selected = Some(arm);
@@ -16418,45 +16442,20 @@ mod tests {
     #[test]
     fn module_function_completeness_is_implementation_kind_aware() {
         use crate::session::module_function_products_pending;
+        use crate::identity::{ModuleComponent, ModulePath};
         use telos_ast::ast::Statement;
-        use telos_native_surface::NativeSurfaceId;
 
         let module = ModuleId::universe_root();
-        let owner = crate::identity::module_behavior_declaration(module.clone());
         let parse_stmts = |source: &str| -> Vec<Statement> {
             let parsed = telos_ast::parse(source, 0);
             assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
             parsed.program.statements
         };
-        let make_sig = |callable: CallableId, implementation: telos_common::modifier::ImplementationKind, native_id: Option<NativeSurfaceId>| {
-            CallableSemanticSignature {
-                static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
-                callable,
-                owner: owner.clone(),
-                side: DispatchSide::Instance,
-                selector: Selector::method("f", []).unwrap(),
-                generics: None,
-                parameters: Box::new([]),
-                declared_return: DeclaredTypeFact::known(TypeTerm::Canonical(TypeId(0)), DeclaredTypeBasis::SourceAnnotation),
-                return_validation: ReturnContractValidation::NotApplicable,
-                inferred_return: None,
-                source: None,
-                implementation,
-                native_id,
-                effects: telos_native_meta::EffectSpec::Unknown,
-                raises: telos_native_meta::RaisesSpec::Unknown,
-                flow: telos_native_meta::ReturnFlowSpec::Value,
-                lifecycle: telos_native_meta::NativeLifecycleSpec::UNKNOWN,
-                is_final: false,
-                is_intrinsic: implementation == telos_common::modifier::ImplementationKind::Intrinsic,
-            }
-        };
 
-        let empty_sigs = crate::signature::CallableSignatureTable::new();
         // 1. Bodyful Telos fn is complete when body analysis is complete, pending otherwise
         let telos_bodyful = parse_stmts("fn f() -> Int { 1 }\n");
-        assert!(!module_function_products_pending(&module, &telos_bodyful, &empty_sigs, |_| true));
-        assert!(module_function_products_pending(&module, &telos_bodyful, &empty_sigs, |_| false));
+        assert!(!module_function_products_pending(&module, &telos_bodyful, |_| true));
+        assert!(module_function_products_pending(&module, &telos_bodyful, |_| false));
 
         // 2. A recovered bodyless Telos fn is always pending.
         let mut telos_bodyless = telos_bodyful.clone();
@@ -16465,24 +16464,24 @@ mod tests {
         {
             method.body = telos_ast::ast::MemberBody::Declaration;
         }
-        assert!(module_function_products_pending(&module, &telos_bodyless, &empty_sigs, |_| true));
+        assert!(module_function_products_pending(&module, &telos_bodyless, |_| true));
 
-        // 3. Bodyless native fn is pending when unregistered, complete when native_id is registered
+        // 3. Bodyless native functions require an exact registered Universe module route.
         let native_bodyless = parse_stmts("native f() -> Int\n");
-        let f_callable = CallableId::new(owner.clone(), Selector::method("f", []).unwrap(), DispatchSide::Instance);
-        assert!(module_function_products_pending(&module, &native_bodyless, &empty_sigs, |_| false));
-        let mut registered_sigs = crate::signature::CallableSignatureTable::new();
-        let sample_native_id = telos_native_surface::NATIVE_SURFACES.first().expect("native surface exists").id();
-        registered_sigs.insert(make_sig(
-            f_callable,
-            telos_common::modifier::ImplementationKind::Native,
-            Some(sample_native_id),
-        ));
-        assert!(!module_function_products_pending(&module, &native_bodyless, &registered_sigs, |_| false));
+        assert!(module_function_products_pending(&module, &native_bodyless, |_| false));
+        let math_kernel = ModuleId::universe(ModulePath::from_components(vec![
+            ModuleComponent::from_identifier("math").expect("valid module component"),
+            ModuleComponent::from_identifier("float_kernel").expect("valid module component"),
+        ]));
+        let sqrt_bodyless = parse_stmts("native sqrt(value) -> Float\n");
+        assert!(!module_function_products_pending(&math_kernel, &sqrt_bodyless, |_| false));
+        assert!(module_function_products_pending(&module, &sqrt_bodyless, |_| false));
+        let sqrt_wrong_arity = parse_stmts("native sqrt(value, other) -> Float\n");
+        assert!(module_function_products_pending(&math_kernel, &sqrt_wrong_arity, |_| false));
 
         // 4. Declaration-only intrinsic (`export intrinsic unsupported() -> Never`) remains pending
         let unsupported_stmts = parse_stmts("export intrinsic unsupported() -> Never\n");
-        assert!(module_function_products_pending(&module, &unsupported_stmts, &empty_sigs, |_| true));
+        assert!(module_function_products_pending(&module, &unsupported_stmts, |_| true));
 
         // 5. Foreign module fn remains pending
         let mut foreign_stmts = native_bodyless.clone();
@@ -16491,7 +16490,7 @@ mod tests {
         {
             method.implementation = telos_common::modifier::ImplementationKind::Foreign;
         }
-        assert!(module_function_products_pending(&module, &foreign_stmts, &empty_sigs, |_| true));
+        assert!(module_function_products_pending(&module, &foreign_stmts, |_| true));
     }
 }
 

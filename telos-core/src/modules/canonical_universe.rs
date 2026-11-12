@@ -5,7 +5,7 @@
 //! each [`crate::vm::VM`].
 
 use crate::modules::{AnalyzedProgram, CompiledProgram, ProgramCompiler};
-use crate::native::{NativeSourceIndex, PRIMITIVES, verify_native_contracts};
+use crate::native::{MODULE_FUNCTION_PRIMITIVES, NativeSourceIndex, NativeContractMode, PRIMITIVES, verify_native_contracts, verify_native_module_functions};
 use telos_common::identity::BUILTIN_UNIVERSE;
 use telos_common::range::SourceRange;
 use telos_modules::{
@@ -258,6 +258,15 @@ pub(crate) fn build_canonical_universe_program_with_image(
         }
         CanonicalUniverseBuildError::NativeContracts(message)
     })?;
+    verify_native_module_functions(&source_index, &MODULE_FUNCTION_PRIMITIVES.iter().collect::<Vec<_>>(), NativeContractMode::Strict).map_err(
+        |error| {
+            let mut message = error.to_string();
+            if telos_modules::builtin::universe_source_mode() == telos_modules::builtin::UniverseSourceMode::Live {
+                message.push_str("; binary built before the Universe edit? rebuild with cargo");
+            }
+            CanonicalUniverseBuildError::NativeContracts(message)
+        },
+    )?;
 
     let project_universe = Arc::new(ProjectUniverse::new());
     let filesystem = FilesystemSourceProvider::new();

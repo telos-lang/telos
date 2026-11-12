@@ -5,6 +5,8 @@
 //! `universe.diagnostic.error` so the root error module does not depend on
 //! reified type descriptors.
 
+from ..reflect.type_descriptor import TypeDescriptor
+
 /// Describes the location of a failed runtime type check.
 export data TypeCheckSite {
   /// A selector argument failed its declared contract.

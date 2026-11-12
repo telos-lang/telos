@@ -80,13 +80,8 @@ pub enum UniverseKey {
     SystemWallClock,
     /// Source-owned timezone value whose rule queries use the VM adapter.
     TimeZone,
-    /// Source-owned floating-point mathematical kernels.
-    FloatMathKernel,
     /// Source-owned OS secure random-byte capability.
     SecureRandom,
-    /// Native runtime class for reified message sends handed to `doesNotUnderstand`.
-    /// The source-level `Message<A, R>` is a `data` declaration, not a class slot.
-    RuntimeMessage,
     Attribute,
 
     Error,
@@ -106,6 +101,7 @@ pub enum UniverseKey {
     ExportTable,
     Export,
     ExportKind,
+    Message,
     PackageOrigin,
     DependencyPhase,
     DependencyReason,
@@ -333,10 +329,6 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
-        class: UniverseKey::RuntimeMessage,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
         class: UniverseKey::Attribute,
         superclass: Some(UniverseKey::Object),
     },
@@ -476,9 +468,7 @@ impl UniverseKey {
             Self::SystemClock => &["time", "clock"],
             Self::SystemWallClock => &["time", "timestamp"],
             Self::TimeZone => &["time", "timezone"],
-            Self::FloatMathKernel => &["math", "float_kernel"],
             Self::SecureRandom => &["random", "secure"],
-            Self::RuntimeMessage => &["message"],
             Self::Attribute => &["attribute"],
             Self::Error | Self::MessageNotUnderstood | Self::CannotYieldAcrossNativeFrame | Self::UseAfterCloseError => &["diagnostic", "error"],
             Self::ProjectManifest => &["reflection", "project_manifest"],
@@ -490,6 +480,7 @@ impl UniverseKey {
             Self::ExportTable => &["reflection", "export_table"],
             Self::Export => &["reflection", "export"],
             Self::ExportKind => &["reflection", "export_kind"],
+            Self::Message => &["message"],
             Self::PackageOrigin => &["reflection", "package_origin"],
             Self::DependencyPhase => &["reflection", "dependency_phase"],
             Self::DependencyReason => &["reflection", "dependency_reason"],
@@ -561,9 +552,7 @@ impl UniverseKey {
             Self::SystemClock => "SystemClock",
             Self::SystemWallClock => "SystemWallClock",
             Self::TimeZone => "TimeZone",
-            Self::FloatMathKernel => "FloatMathKernel",
             Self::SecureRandom => "SecureRandom",
-            Self::RuntimeMessage => "RuntimeMessage",
             Self::Attribute => "Attribute",
             Self::Error => "Error",
             Self::MessageNotUnderstood => "MessageNotUnderstood",
@@ -580,6 +569,7 @@ impl UniverseKey {
             Self::ExportTable => "ExportTable",
             Self::Export => "Export",
             Self::ExportKind => "ExportKind",
+            Self::Message => "Message",
             Self::PackageOrigin => "PackageOrigin",
             Self::DependencyPhase => "DependencyPhase",
             Self::DependencyReason => "DependencyReason",
@@ -651,9 +641,7 @@ impl UniverseKey {
             "SystemClock" => Some(Self::SystemClock),
             "SystemWallClock" => Some(Self::SystemWallClock),
             "TimeZone" => Some(Self::TimeZone),
-            "FloatMathKernel" => Some(Self::FloatMathKernel),
             "SecureRandom" => Some(Self::SecureRandom),
-            "RuntimeMessage" => Some(Self::RuntimeMessage),
             "Attribute" => Some(Self::Attribute),
             "Error" => Some(Self::Error),
             "MessageNotUnderstood" => Some(Self::MessageNotUnderstood),
@@ -670,6 +658,7 @@ impl UniverseKey {
             "ExportTable" => Some(Self::ExportTable),
             "Export" => Some(Self::Export),
             "ExportKind" => Some(Self::ExportKind),
+            "Message" => Some(Self::Message),
             "PackageOrigin" => Some(Self::PackageOrigin),
             "DependencyPhase" => Some(Self::DependencyPhase),
             "DependencyReason" => Some(Self::DependencyReason),
@@ -1075,13 +1064,6 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         kind: UniverseBindingKind::Class,
         exported: true,
         prelude: true,
-    },
-    UniverseBindingSpec {
-        key: UniverseKey::RuntimeMessage,
-        name: "RuntimeMessage",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: false,
     },
     UniverseBindingSpec {
         key: UniverseKey::Attribute,

@@ -14,7 +14,7 @@ use telos_ast::ast::{
 use telos_common::range::SourceRange;
 use telos_common::selector::SelectorKind;
 use telos_modules::DeclarationId;
-use telos_semantic::identity::{CallableId, CallableOwnerId, DispatchSide, VariantId};
+use telos_semantic::identity::{CallableId, CallableOwnerId, DispatchSide, VariantId, module_behavior_declaration};
 
 pub(crate) struct CompiledBehaviorMember {
     pub method_obj: ObjRef,
@@ -104,10 +104,6 @@ impl<'vm> Compiler<'vm> {
             .map(|lowering| lowering.detached_methods.values().cloned().collect::<Vec<_>>())
             .unwrap_or_default();
         for spec in specs {
-            if let Some(&method) = self.vm.detached_method_objects.get(&spec.callable) {
-                self.register_detached_method_metadata(&spec.callable, method)?;
-                continue;
-            }
             let (member, receiver_mode, force_public) = match &spec.source {
                 crate::modules::semantic_lowering::DetachedMethodSource::ConformanceWitness { impl_id, source_member_index } => {
                     let Some(impl_def) = self.inherent_impl_defs.get(impl_id) else {
@@ -156,22 +152,69 @@ impl<'vm> Compiler<'vm> {
                     (member, super::state::ActivationReceiverMode::HiddenModule, is_exported)
                 }
             };
+            let native_module_key = if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule)
+                && !member.body().is_executable()
+                && member.implementation() == telos_common::modifier::ImplementationKind::Native
+            {
+                let module_id = self.vm.heap.module(self.module).id.clone();
+                let expected_callable = CallableId::new(
+                    module_behavior_declaration(module_id),
+                    spec.callable.selector.clone(),
+                    DispatchSide::Instance,
+                );
+                if spec.callable != expected_callable {
+                    return Err(CompilerError::ImplCallableMismatch(SourceRange::new(0, 0)));
+                }
+                Some(
+                    crate::native::module_function_primitive_for_callable(&spec.callable)
+                        .ok_or_else(|| {
+                            CompilerError::Message(format!(
+                                "native module function {:#?} has no exact canonical implementation",
+                                spec.callable
+                            ))
+                        })?
+                        .key,
+                )
+            } else {
+                None
+            };
+
+            if let Some(&method) = self.vm.detached_method_objects.get(&spec.callable) {
+                if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule)
+                    && self.vm.heap.method(method).is_primitive()
+                {
+                    let Some(key) = native_module_key else {
+                        return Err(CompilerError::Message(format!(
+                            "cached primitive for module callable {:#?} has no matching native source declaration",
+                            spec.callable
+                        )));
+                    };
+                    let holder = self.vm.heap.module(self.module).behavior_class();
+                    let selector = self.vm.interner.intern(&spec.callable.selector.encode());
+                    if !crate::native::install::module_function_method_matches(self.vm, method, key, holder, selector) {
+                        return Err(CompilerError::Message(format!(
+                            "cached primitive for module callable {:#?} does not match its exact native registration",
+                            spec.callable
+                        )));
+                    }
+                } else if native_module_key.is_some() {
+                    return Err(CompilerError::Message(format!(
+                        "cached method for native module callable {:#?} is not its registered primitive",
+                        spec.callable
+                    )));
+                }
+                self.register_detached_method_metadata(&spec.callable, method)?;
+                continue;
+            }
+
             if matches!(receiver_mode, super::state::ActivationReceiverMode::HiddenModule)
                 && !member.body().is_executable()
                 && member.implementation() == telos_common::modifier::ImplementationKind::Native
             {
-                let existing_primitive = self
-                    .vm
-                    .detached_method_objects
-                    .get(&spec.callable)
-                    .copied()
-                    .or_else(|| {
-                        let sel_sym = self.vm.interner.find(&spec.callable.selector.encode())?;
-                        let holder = self.vm.heap.module(self.module).behavior_class();
-                        self.vm.heap.class(holder).methods.get(&sel_sym).copied()
-                    })
-                    .filter(|&method_obj| self.vm.heap.method(method_obj).is_primitive());
-                if let Some(method_obj) = existing_primitive {
+                if native_module_key.is_some() {
+                    let holder = self.vm.heap.module(self.module).behavior_class();
+                    let method_obj = crate::native::install_module_function_primitive(self.vm, holder, &spec.callable)
+                        .map_err(|error| CompilerError::Message(error.to_string()))?;
                     {
                         let method = self.vm.heap.method_mut(method_obj);
                         method.visibility = if force_public {

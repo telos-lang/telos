@@ -14,7 +14,6 @@ class TextCursor {
   /// Constructs a text cursor over `source` starting at offset 0.
   ///
   /// @param source — String or Substring to navigate.
-
   init Self(_ source: Dynamic) {
     _source = if Substring.hasInstance(source) { source } else { source.asSubstring }
     _offset = 0
@@ -60,7 +59,7 @@ class TextCursor {
     }
     let opt = _source.decodeCharAt(_offset)
     if opt.isSome {
-      let step: Int = opt.unwrap.utf8Length
+      let step = Int(opt.unwrap.utf8Length)
       _offset = _offset + step
     }
     opt
@@ -77,7 +76,7 @@ class TextCursor {
   /// @returns `true` if consumed, `false` otherwise.
   consume(_ prefix: Dynamic) -> Bool {
     if self.remaining.startsWith(prefix) {
-      let len: Int = if Char.hasInstance(prefix) {
+      let len = if Char.hasInstance(prefix) {
         prefix.utf8Length
       } else if String.hasInstance(prefix) {
         prefix.rawByteCount
@@ -86,7 +85,7 @@ class TextCursor {
       } else {
         prefix.toString.rawByteCount
       }
-      _offset = _offset + len
+      _offset = _offset + Int(len)
       return true
     }
     return false

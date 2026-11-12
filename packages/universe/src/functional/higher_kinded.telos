@@ -4,83 +4,239 @@ from .chain import Chain, NonEmpty
 /// F is a constructor domain, not a runtime value or a proper-type parameter.
 /// The dictionary's class-side operation preserves F while changing payloads.
 trait Functor<F: Type -> Type> {
+  /// Maps a payload transformation over an effect value.
+  ///
+  /// @typeparam A Input payload type.
+  /// @typeparam B Output payload type.
+  /// @param value Effect value to transform.
+  /// @param f Callback applied to the payload.
+  /// @returns The mapped effect value.
   Self.map<A, B>(_ value: F<A>, using f: (A) -> B) -> F<B>
 }
 
 trait Applicative<F: Type -> Type> where Self |= Functor<F> {
+  /// Embeds a value into the effect family.
+  ///
+  /// @typeparam A Payload type.
+  /// @param value Value to embed.
+  /// @returns The effect containing `value`.
   Self.pure<A>(_ value: A) -> F<A>
+
+  /// Combines two effect values with a payload callback.
+  ///
+  /// @typeparam A Left payload type.
+  /// @typeparam B Right payload type.
+  /// @typeparam C Combined payload type.
+  /// @param left First effect value.
+  /// @param right Second effect value.
+  /// @param f Callback combining both payloads.
+  /// @returns The combined effect value.
   Self.map2<A, B, C>(_ left: F<A>, _ right: F<B>, using f: (A, B) -> C) -> F<C>
 }
 
 trait Monad<F: Type -> Type> where Self |= Functor<F>, Self |= Applicative<F> {
+  /// Sequences an effect value into a callback-produced effect.
+  ///
+  /// @typeparam A Input payload type.
+  /// @typeparam B Callback result type.
+  /// @param value Effect value to sequence.
+  /// @param f Callback producing the next effect.
+  /// @returns The effect returned by `f` for the contained value.
   Self.flatMap<A, B>(_ value: F<A>, using f: (A) -> F<B>) -> F<B>
 }
 
 /// An effect with exactly one value and no additional context.
 data Identity<T>(_ value: T)
 impl<T> Identity<T> {
+  /// Maps a function over the single contained value.
+  ///
+  /// @typeparam U Result payload type.
+  /// @param f Transformation applied to the value.
+  /// @returns An identity containing the transformed value.
   map<U>(_ f: (T) -> U) -> Identity<U> = Identity<U>(f.call(self.value))
+
+  /// Applies a callback that returns another identity value.
+  ///
+  /// @typeparam U Result payload type.
+  /// @param f Callback receiving the current value.
+  /// @returns The identity returned by `f`.
   flatMap<U>(_ f: (T) -> Identity<U>) -> Identity<U> = f.call(self.value)
 }
 
 class IdentityContext {}
 impl Functor<Identity> for IdentityContext {
+  /// Maps a function over an identity value.
+  ///
+  /// @typeparam A Input payload type.
+  /// @typeparam B Output payload type.
+  /// @param value Identity value to transform.
+  /// @param f Transformation applied to its payload.
+  /// @returns The mapped identity.
   Self.map<A, B>(_ value: Identity<A>, using f: (A) -> B) -> Identity<B> = value.map(f)
 }
 impl Applicative<Identity> for IdentityContext {
+  /// Embeds a value in `Identity`.
+  ///
+  /// @typeparam A Payload type.
+  /// @param value Value to embed.
+  /// @returns An identity containing `value`.
   Self.pure<A>(_ value: A) -> Identity<A> = Identity<A>(value)
+
+  /// Combines two identity payloads directly.
+  ///
+  /// @typeparam A Left payload type.
+  /// @typeparam B Right payload type.
+  /// @typeparam C Combined payload type.
+  /// @param left First identity.
+  /// @param right Second identity.
+  /// @param f Callback combining both payloads.
+  /// @returns An identity containing the combined value.
   Self.map2<A, B, C>(_ left: Identity<A>, _ right: Identity<B>, using f: (A, B) -> C) -> Identity<C> {
     Identity<C>(f.call(left.value, right.value))
   }
 }
 impl Monad<Identity> for IdentityContext {
+  /// Applies a callback to an identity payload.
+  ///
+  /// @typeparam A Input payload type.
+  /// @typeparam B Result payload type.
+  /// @param value Identity to sequence.
+  /// @param f Callback returning the next identity.
+  /// @returns The identity produced by `f`.
   Self.flatMap<A, B>(_ value: Identity<A>, using f: (A) -> Identity<B>) -> Identity<B> = value.flatMap(f)
 }
 
 class OptionContext {}
 impl Functor<Option> for OptionContext {
+  /// Maps a function over a present option value.
+  ///
+  /// @typeparam A Input payload type.
+  /// @typeparam B Output payload type.
+  /// @param value Option to transform.
+  /// @param f Transformation applied when present.
+  /// @returns The mapped option.
   Self.map<A, B>(_ value: Option<A>, using f: (A) -> B) -> Option<B> = value.map(f)
 }
 impl Applicative<Option> for OptionContext {
+  /// Embeds a value as a present option.
+  ///
+  /// @typeparam A Payload type.
+  /// @param value Value to embed.
+  /// @returns `Some(value)`.
   Self.pure<A>(_ value: A) -> Option<A> = Option<A>::Some(value)
+
+  /// Combines two option values when both are present.
+  ///
+  /// @typeparam A Left payload type.
+  /// @typeparam B Right payload type.
+  /// @typeparam C Combined payload type.
+  /// @param left First option.
+  /// @param right Second option.
+  /// @param f Callback combining both payloads.
+  /// @returns `Some` of the combined value when both inputs are present; otherwise `None`.
   Self.map2<A, B, C>(_ left: Option<A>, _ right: Option<B>, using f: (A, B) -> C) -> Option<C> {
     left.zipWith(right, combine: f)
   }
 }
 impl Monad<Option> for OptionContext {
+  /// Sequences a present option into a callback-produced option.
+  ///
+  /// @typeparam A Input payload type.
+  /// @typeparam B Result payload type.
+  /// @param value Option to sequence.
+  /// @param f Callback producing the next option.
+  /// @returns The callback result, or `None` when the input is absent.
   Self.flatMap<A, B>(_ value: Option<A>, using f: (A) -> Option<B>) -> Option<B> = value.flatMap(f)
 }
 
 /// Cartesian-product applicative and order-preserving sequence monad.
 class ChainContext {}
 impl Functor<Chain> for ChainContext {
+  /// Maps a function over a persistent chain.
+  ///
+  /// @typeparam A Input item type.
+  /// @typeparam B Output item type.
+  /// @param value Chain to transform.
+  /// @param f Transformation applied to each item.
+  /// @returns A chain of transformed items in order.
   Self.map<A, B>(_ value: Chain<A>, using f: (A) -> B) -> Chain<B> = value.map(f)
 }
 impl Applicative<Chain> for ChainContext {
 
+  /// Embeds a value in a one-element chain.
+  ///
+  /// @typeparam A Item type.
+  /// @param value Value to embed.
+  /// @returns A chain containing only `value`.
   Self.pure<A>(_ value: A) -> Chain<A> {
     let empty: Chain<A> = Chain<A>::Empty
     empty.prepend(value)
   }
+
+  /// Forms the Cartesian product of two chains and combines each pair.
+  ///
+  /// @typeparam A Left item type.
+  /// @typeparam B Right item type.
+  /// @typeparam C Combined item type.
+  /// @param left First chain.
+  /// @param right Second chain.
+  /// @param f Callback applied to each pair in left-to-right order.
+  /// @returns A chain containing the combined pairs.
   Self.map2<A, B, C>(_ left: Chain<A>, _ right: Chain<B>, using f: (A, B) -> C) -> Chain<C> {
     left.flatMap(|a| { right.map(|b| { f.call(a, b) }) })
   }
 }
 impl Monad<Chain> for ChainContext {
+  /// Replaces each chain item with a callback-produced chain.
+  ///
+  /// @typeparam A Input item type.
+  /// @typeparam B Output item type.
+  /// @param value Chain to sequence.
+  /// @param f Callback producing a chain for each item.
+  /// @returns The concatenated callback results in source order.
   Self.flatMap<A, B>(_ value: Chain<A>, using f: (A) -> Chain<B>) -> Chain<B> = value.flatMap(f)
 }
 
 class NonEmptyContext {}
 impl Functor<NonEmpty> for NonEmptyContext {
+  /// Maps a function over a non-empty sequence.
+  ///
+  /// @typeparam A Input item type.
+  /// @typeparam B Output item type.
+  /// @param value Sequence to transform.
+  /// @param f Transformation applied to each item.
+  /// @returns A non-empty sequence of transformed items.
   Self.map<A, B>(_ value: NonEmpty<A>, using f: (A) -> B) -> NonEmpty<B> = value.map(f)
 }
 impl Applicative<NonEmpty> for NonEmptyContext {
+  /// Embeds a value in a one-element non-empty sequence.
+  ///
+  /// @typeparam A Item type.
+  /// @param value Value to embed.
+  /// @returns A non-empty sequence containing only `value`.
   Self.pure<A>(_ value: A) -> NonEmpty<A> = NonEmpty<A>.one(value)
+
+  /// Forms the Cartesian product of two non-empty sequences.
+  ///
+  /// @typeparam A Left item type.
+  /// @typeparam B Right item type.
+  /// @typeparam C Combined item type.
+  /// @param left First sequence.
+  /// @param right Second sequence.
+  /// @param f Callback applied to each pair in order.
+  /// @returns A non-empty sequence of combined pairs.
   Self.map2<A, B, C>(_ left: NonEmpty<A>, _ right: NonEmpty<B>, using f: (A, B) -> C) -> NonEmpty<C> {
     left.flatMap(|a| { right.map(|b| { f.call(a, b) }) })
   }
 }
 impl Monad<NonEmpty> for NonEmptyContext {
+  /// Replaces each item with a callback-produced non-empty sequence.
+  ///
+  /// @typeparam A Input item type.
+  /// @typeparam B Output item type.
+  /// @param value Sequence to sequence.
+  /// @param f Callback producing a non-empty sequence for each item.
+  /// @returns The concatenated callback results in source order.
   Self.flatMap<A, B>(_ value: NonEmpty<A>, using f: (A) -> NonEmpty<B>) -> NonEmpty<B> = value.flatMap(f)
 }
 

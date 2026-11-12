@@ -6,7 +6,7 @@
 from universe.value import Value
 
 /// Abstract base class for numeric scalar values.
-native primitive class Number is Value {
+export abstract native primitive class Number is Value {
   /// Adds an Int operand, preserving the receiver's Int or Float domain.
   ///
   /// @param other — Exact integer operand.
@@ -300,14 +300,4 @@ native primitive class Number is Value {
 
   /// String formatting.
   const native toString -> String
-
-  /// Direct instantiation of the abstract base class is disallowed.
-
-  native Self.call() -> Never
-
-  /// Direct instantiation of the abstract base class is disallowed.
-
-  native Self.call(_ value: Dynamic) -> Never
 }
-
-export Number

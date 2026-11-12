@@ -8,7 +8,7 @@
 
 ## 1. Scope and authority
 
-This specification owns the runtime API exposed by `universe.reflection.typing`: metadata-query contexts, capability checks, declaration and signature metadata, and explicit query outcomes. Type values themselves, their protocol, and `TypeShape` are owned by [Type Values](type-values.md); kinds and domains are the intrinsic data of [Type-Level and Static Domains](../type-level-domains.md).
+This specification owns the runtime API exposed by `universe.reflect`: metadata-query contexts, capability checks, declaration and signature metadata, and explicit query outcomes. Type values themselves, their protocol, and `TypeShape` are owned by [Type Values](type-values.md); kinds and domains are the intrinsic data of [Type-Level and Static Domains](../type-level-domains.md).
 
 It does not define the canonical type, kind, identity, subtype, conformance, or projection calculus. Those meanings are owned by the language specifications linked above. Runtime reflection projects those meanings; it is not a second semantic authority. The Type Algebra registry states cross-system coherence requirements and must agree with this API contract.
 
@@ -24,12 +24,12 @@ An implementation must not infer erased generic arguments from a runtime class, 
 
 ## 2. Universe package and descriptor families
 
-The package is `universe.reflection.typing`. It consumes the type values of `universe.typing` and defines these public families:
+The package is `universe.reflect`. It consumes the type values of `universe.type` and defines these public families:
 
 | Family | Public forms |
 |---|---|
-| Kinds | `Kind`, `Parameter`, and `BinderMode` intrinsic data values and `BoundType` references (owned by `universe.typing.domain`) |
-| Type forms | type values of `TypeForm<K>` and `Type`, observed through `TypeShape` and `Argument` (owned by `universe.typing`) |
+| Kinds | `Kind`, `Parameter`, and `BinderMode` intrinsic data values and `BoundType` references (owned by `universe.type.domain`) |
+| Type forms | type values of `TypeForm<K>` and `Type`, observed through `TypeShape` and `Argument` (owned by `universe.type`) |
 | Generic declarations | `TypeParameter`, `GenericSignature`, and `GenericConstraint` |
 | Callable and field metadata | `CallableSignature`, `CallableParameter`, and `FieldSignature` |
 | Source type occurrences | `TypeUse` |
@@ -37,7 +37,7 @@ The package is `universe.reflection.typing`. It consumes the type values of `uni
 | Evidence and authority metadata | `RelationEvidence`, `RelationFailure`, `DynamicBoundary`, and `ReflectionCapability` |
 | Query entry point | `Typing` and `TypingContext` |
 
-A nominal type declaration is represented by its existing class object. Other forms are type values whose physical representation is not observable ([Type Values §9](type-values.md)); `TypeDescriptor` is the internal runtime class of descriptors built at runtime and is not part of the public ontology. The former marker classes (`AppliedType`, `UnionType`, `TupleType`, `RecordType`, `CallableType`, `TypeLambda`, `SpecialType`, `SelfType`) and kind classes (`KindDescriptor`, `AtomicKind`, `FunctionKind`) are retired in favor of `TypeShape` and `Kind` values. Reifying a type form must preserve its canonical declaration and specialization identity; it must not create a new runtime class for a generic application.
+A nominal type declaration is represented by its existing class object. Other forms are type values whose physical representation is not observable ([Type Values §9](type-values.md)); `TypeDescriptor` is the internal runtime class in `universe.reflect.type_descriptor` used by the current VM bridge and is not part of the public ontology. The former marker classes (`AppliedType`, `UnionType`, `TupleType`, `RecordType`, `CallableType`, `TypeLambda`, `SpecialType`, `SelfType`) and kind classes (`KindDescriptor`, `AtomicKind`, `FunctionKind`) are retired in favor of `TypeShape` and `Kind` values. Reifying a type form must preserve its canonical declaration and specialization identity; it must not create a new runtime class for a generic application.
 
 Descriptors are observations of canonical semantic handles, not user-constructed numeric IDs. Where the API supports constructing a type form, it must validate the input forms and preserve the kind and domain rules owned by the type system.
 
@@ -104,6 +104,32 @@ The public descriptor families provide the following observation groups:
 - `TypeUse`: the denoted/value type, written spelling, and any source/evidence/inference/constant facts available to the context.
 
 An absent fact is represented by an explicit unavailable or optional result according to the accessor's declared result type; an accessor must not synthesize source or proof facts from a display string.
+
+The immutable callable and field records expose the minimum semantic signature:
+
+```telos
+intrinsic data CallableParameter(
+    label: Option<Symbol>,
+    type: Type,
+    restMode: Option<CallableRestMode>,
+)
+
+intrinsic data CallableSignature(
+    selector: Selector,
+    parameters: PositionalPack<CallableParameter>,
+    result: Type,
+    genericSignature: Option<GenericSignature>,
+)
+
+intrinsic data FieldSignature(
+    name: Symbol,
+    type: Type,
+)
+```
+
+`CallableSignature` is declaration metadata. `CallableShape` is the separate
+one-level callable form carried by `TypeShape`. These records expose no compiler
+IDs, local parameter names, source spans, effects, or visibility facts.
 
 Type-form relations use semantic identity and subtype semantics. Runtime descriptor object identity is not semantic type identity. Relation operations must distinguish a proved relation, a disproved relation, a dynamic boundary, and a blocked or otherwise unresolved query.
 

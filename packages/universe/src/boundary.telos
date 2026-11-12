@@ -1,9 +1,0 @@
-//! The gradual typing boundary.
-
-/// Marker for the gradual checking boundary.
-intrinsic data Boundary { Dynamic }
-
-/// The gradual boundary value `Dynamic`.
-const Dynamic = Boundary::Dynamic
-
-export Boundary, Dynamic

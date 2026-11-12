@@ -38,7 +38,7 @@ use crate::primitive::indexed_dict::{
     indexed_dict_raw_put, indexed_dict_raw_remove_at, indexed_dict_raw_size, indexed_dict_raw_value_at,
 };
 use crate::primitive::int::{
-    int_and, int_bit_at, int_bit_count, int_bit_length, int_class_new, int_class_raw_parse, int_not, int_or, int_raw_to_string_radix, int_shl, int_shr,
+    int_and, int_bit_at, int_bit_count, int_bit_length, int_class_new, int_not, int_or, int_shl, int_shr,
     int_trailing_zeros, int_xor,
 };
 use crate::primitive::list::{
@@ -53,12 +53,12 @@ use crate::primitive::mutable_bag::{
     mutable_bag_raw_distinct_count, mutable_bag_raw_remove, mutable_bag_raw_size,
 };
 use crate::primitive::number::{
-    float_class_raw_parse, number_add, number_class_new, number_compare, number_div, number_floor_div, number_ge, number_gt, number_hash, number_le, number_lt,
+    number_add, number_class_new, number_compare, number_div, number_floor_div, number_ge, number_gt, number_hash, number_le, number_lt,
     number_mod, number_mul, number_negate, number_pow, number_sub, number_to_string, number_unary_plus,
 };
 use crate::primitive::object::{
-    message_args, message_labels, message_name, message_selector, object_class, object_does_not_understand, object_eq, object_hash, object_invariant_enter,
-    object_invariant_exit, object_matches, object_method_for, object_name, object_neq, object_perform_shape, object_responds_to, object_set_class,
+    object_class, object_does_not_understand, object_eq, object_hash, object_invariant_enter,
+    object_invariant_exit, object_matches, object_method_for, object_name, object_neq, object_perform_shape, object_responds_to,
     object_to_string, object_understands,
 };
 use crate::primitive::option::{option_match_shape, some_call};
@@ -136,7 +136,6 @@ impl Universe {
         primitive!(vm, any_cls, "methodFor", SignatureKind::Method(1), object_method_for);
 
         primitive!(vm, object_cls, "name", SignatureKind::Getter, object_name);
-        primitive!(vm, object_cls, "class", SignatureKind::Setter, object_set_class);
         // Identity `hash` (object-model.md §8, ADR-0023): immediates override it
         // per-type below; every heap object inherits this handle digest.
         primitive!(vm, object_cls, "hash", SignatureKind::Getter, object_hash);
@@ -152,16 +151,6 @@ impl Universe {
         primitive_internal!(vm, object_cls, "rawAttributes", SignatureKind::Getter, attribute_attributes);
         primitive_internal!(vm, object_cls, "attachAttribute", SignatureKind::Method(1), attribute_attach);
         primitive_internal!(vm, object_cls, "freezeAttributes", SignatureKind::Method(0), attribute_freeze);
-
-        // `Message` accessors (U8): native getters reading the reified-send
-        // slots directly (`VM::new_message`); `Message` has no `.telos` surface.
-        // `name` deliberately shadows `Object::name` on a `Message` receiver —
-        // it returns the sent *method* name, not the class name.
-        let message_cls = vm.universe.classes.message_class;
-        primitive!(vm, message_cls, "selector", SignatureKind::Getter, message_selector);
-        primitive!(vm, message_cls, "name", SignatureKind::Getter, message_name);
-        primitive!(vm, message_cls, "labels", SignatureKind::Getter, message_labels);
-        primitive!(vm, message_cls, "args", SignatureKind::Getter, message_args);
 
         let behavior_cls = vm.universe.classes.behavior_class;
         primitive!(vm, behavior_cls, "superclass", SignatureKind::Getter, class_superclass);
@@ -223,8 +212,6 @@ impl Universe {
         primitive!(vm, int_cls, "trailingZeros", SignatureKind::Getter, int_trailing_zeros);
         primitive_static!(vm, int_cls, "call", SignatureKind::Method(0), int_class_new);
         primitive_static!(vm, int_cls, "call", SignatureKind::Method(1), int_class_new);
-        primitive_internal!(vm, int_cls, "rawToStringRadix", SignatureKind::Method(1), int_raw_to_string_radix);
-        primitive_static_internal!(vm, int_cls, "rawParse", SignatureKind::Method(2), int_class_raw_parse);
 
         let float_cls = vm.universe.classes.float_class;
         primitive_static!(vm, float_cls, "call", SignatureKind::Method(0), float_class_new);
@@ -233,7 +220,6 @@ impl Universe {
         primitive_static!(vm, float_cls, "minPositiveSubnormal", SignatureKind::Getter, float_min_positive_subnormal);
         primitive_static!(vm, float_cls, "minNormal", SignatureKind::Getter, float_min_normal);
         primitive_static!(vm, float_cls, "maxFinite", SignatureKind::Getter, float_max_finite);
-        primitive_static_internal!(vm, float_cls, "rawParse", SignatureKind::Method(1), float_class_raw_parse);
         // Float protocol primitives (float-semantics spec):
         // `abs`/`sign` work on any finite-or-not receiver;
         // `floor`/`ceil`/`truncated`/`rounded`/`toIntExact` require finite.
@@ -885,7 +871,6 @@ fn validate_native_surface(vm: &VM) {
         classes.record_class,
         classes.range_class,
         classes.bytes_class,
-        classes.message_class,
         classes.error_class,
         classes.message_not_understood_class,
         classes.fiber_class,

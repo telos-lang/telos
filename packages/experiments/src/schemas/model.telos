@@ -1,5 +1,5 @@
 from universe.functional.chain import Chain
-from universe.reflection.structural import Product
+from universe.reflect.structural import Product
 from ..buffer import Sized
 from .field import Column, Parameter
 

@@ -713,23 +713,33 @@ impl AttributeExpander for DataExpander {
     }
 }
 
-/// Registry entry for `@sealed` as a class-target attribute (U-ANNOT-LAYOUT
-/// §3.4, `annotations-data.md` §"`@sealed`"). Same deliberate-no-op shape as
-/// [`DataExpander`]: `@sealed`'s real work — recording the class as sealed in
-/// [`crate::vm::VM::sealed_classes`] and rejecting a same-selector cross-unit
-/// subclass at *that subclass's* compile time — happens in
-/// `compiler::lib::class_decl::Compiler::compile_class`, not here (it needs
-/// the compiling `Compiler`'s own module handle, which `AttributeExpander`'s
-/// signature has no access to). The registry row still exists so
-/// `attr.unknown`/`attr.illegal_target` fire correctly for `@sealed`.
-pub struct SealedExpander;
-impl AttributeExpander for SealedExpander {
+/// Registry entry for retired class-level modifier attributes. Keeping these
+/// names in the builtin registry gives both class and member attachment paths
+/// a migration diagnostic instead of treating them as unknown or misplaced.
+pub struct RetiredClassModifierExpander {
+    attribute: &'static str,
+    replacement: &'static str,
+}
+
+impl AttributeExpander for RetiredClassModifierExpander {
     fn legal_targets(&self) -> &'static [Target] {
-        &[Target::Class]
+        &[
+            Target::Class,
+            Target::Method,
+            Target::Getter,
+            Target::Setter,
+            Target::Construct,
+            Target::Field,
+            Target::Index,
+            Target::TypeMember,
+        ]
     }
 
     fn expand(&self, _ctx: &mut ExpandCtx, _member: &mut ClassMember, _args: &[Expr]) -> Result<(), CompilerError> {
-        Ok(())
+        Err(CompilerError::Message(format!(
+            "attr.retired: '@{}' is retired; write '{}' instead",
+            self.attribute, self.replacement
+        )))
     }
 }
 
@@ -820,7 +830,14 @@ impl Default for AttributeRegistry {
         expanders[BuiltinAttr::Get as usize] = Some(Box::new(GetExpander));
         expanders[BuiltinAttr::Set as usize] = Some(Box::new(SetExpander));
         expanders[BuiltinAttr::Data as usize] = Some(Box::new(DataExpander));
-        expanders[BuiltinAttr::Sealed as usize] = Some(Box::new(SealedExpander));
+        expanders[BuiltinAttr::Sealed as usize] = Some(Box::new(RetiredClassModifierExpander {
+            attribute: "sealed",
+            replacement: "sealed class",
+        }));
+        expanders[BuiltinAttr::Abstract as usize] = Some(Box::new(RetiredClassModifierExpander {
+            attribute: "abstract",
+            replacement: "abstract class",
+        }));
         expanders[BuiltinAttr::On as usize] = Some(Box::new(OnExpander));
         expanders[BuiltinAttr::Ignore as usize] = Some(Box::new(IgnoreExpander));
         expanders[BuiltinAttr::Primitive as usize] = Some(Box::new(RetiredPrimitiveExpander));
@@ -2377,6 +2394,13 @@ pub fn expand_class_attributes(
     let class_attrs = std::mem::take(&mut class.attributes);
     let mut class_invariants = std::mem::take(&mut class.invariants);
     for attr in &class_attrs {
+        if matches!(&attr.kind, AttrKind::Builtin(BuiltinAttr::Sealed | BuiltinAttr::Abstract)) {
+            let replacement = if attr.name == "sealed" { "sealed class" } else { "abstract class" };
+            return Err(CompilerError::Message(format!(
+                "attr.retired: '@{}' is retired; write '{}' instead",
+                attr.name, replacement
+            )));
+        }
         if matches!(&attr.kind, AttrKind::Builtin(BuiltinAttr::Primitive)) {
             return Err(CompilerError::Message(
                 "attr.retired: '@primitive' is retired; write 'native primitive' on the declaration instead".to_string(),
@@ -2401,8 +2425,14 @@ pub fn expand_class_attributes(
                     BuiltinAttr::Data => {
                         derive_data(&mut class, ctx, attr.range)?;
                     }
-                    BuiltinAttr::Sealed
-                    | BuiltinAttr::Get
+                    BuiltinAttr::Sealed | BuiltinAttr::Abstract => {
+                        let replacement = if attr.name == "sealed" { "sealed class" } else { "abstract class" };
+                        return Err(CompilerError::Message(format!(
+                            "attr.retired: '@{}' is retired; write '{}' instead",
+                            attr.name, replacement
+                        )));
+                    }
+                    BuiltinAttr::Get
                     | BuiltinAttr::Set
                     | BuiltinAttr::Requires
                     | BuiltinAttr::Ensures

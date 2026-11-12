@@ -255,10 +255,23 @@ pub(crate) fn specialize_witness_signature(
     hierarchy: &dyn TypeHierarchy,
     receiver: TypeId,
     owner: &DeclarationId,
-    mut signature: CallableSemanticSignature,
+    signature: CallableSemanticSignature,
 ) -> Result<CallableSemanticSignature, crate::types::specialization::ReceiverSpecializationFailure> {
     let specialization = crate::types::specialization::specialize_receiver_to_owner(store, hierarchy, receiver, owner, &CheckerControl::default())?;
-    let environment = specialization.environment;
+    Ok(materialize_signature_in(store, &specialization.environment, signature))
+}
+
+/// Materializes every type fact of `signature` through `environment`.
+///
+/// A conditional inherent witness uses this a second time with its impl's
+/// applicability environment, so impl-owned parameters reach the
+/// conformance target's arguments.
+pub(crate) fn materialize_signature_in(
+    store: &mut TypeStore,
+    environment: &crate::types::environment::TypeEnvironment,
+    mut signature: CallableSemanticSignature,
+) -> CallableSemanticSignature {
+    let environment = environment.clone();
     let materialize_fact = |store: &mut TypeStore, fact: &mut crate::declaration_type::DeclaredTypeFact| {
         if let DeclaredTypeState::Known(TypeTerm::Canonical(ty)) = fact.state {
             fact.state = DeclaredTypeState::Known(TypeTerm::Canonical(
@@ -308,7 +321,7 @@ pub(crate) fn specialize_witness_signature(
             }
         }
     }
-    Ok(signature)
+    signature
 }
 
 /// Explicit bijection mapping between impl type parameters and canonical target declaration parameters.
@@ -5563,6 +5576,12 @@ pub fn check_impl_domain_constraints(
                     TypeTerm::Canonical(ty) => subst.apply(store, *ty),
                     _ => return ImplConstraintResult::Blocked(BlockReason::InvalidAnnotation(DiagnosticCode::AnnotationUnresolved)),
                 };
+                // Trait arguments mention impl parameters too (`T |= Add<T>`),
+                // so they bind through the same head substitution.
+                let trait_ref = crate::traits::TraitRef::new(
+                    trait_ref.declaration.clone(),
+                    trait_ref.arguments.iter().map(|&argument| subst.apply(store, argument)).collect::<Vec<_>>(),
+                );
                 let mut proven = false;
                 for amb in ambient_constraints {
                     if let GenericConstraint::Conforms {
@@ -5570,7 +5589,7 @@ pub fn check_impl_domain_constraints(
                         trait_ref: amb_trait,
                     } = amb
                         && *s == subject_ty
-                        && amb_trait == trait_ref
+                        && *amb_trait == trait_ref
                     {
                         proven = true;
                         break;
@@ -5656,7 +5675,7 @@ pub fn check_impl_domain_applicability_with_proofs(
     applicability_domain.constraints = domain
         .constraints
         .iter()
-        .filter(|constraint| !matches!(constraint, GenericConstraint::Conforms { .. }))
+        .filter(|constraint| !matches!(constraint, GenericConstraint::Conforms { .. } | GenericConstraint::Equivalent { .. }))
         .cloned()
         .collect::<Vec<_>>()
         .into_boxed_slice();
@@ -5780,6 +5799,52 @@ pub fn check_impl_domain_applicability_with_proofs(
             callee_conformance: key,
             source,
         });
+    }
+    // Associated specializations such as `Output = T` arrive as equivalence
+    // constraints. Their projection side only becomes comparable after
+    // normalization through the same evidence the conformance proofs used.
+    for constraint in domain.constraints.iter() {
+        let GenericConstraint::Equivalent { left, right } = constraint else {
+            continue;
+        };
+        let (TypeTerm::Canonical(left), TypeTerm::Canonical(right)) = (left, right) else {
+            return ImplApplicabilityResult::Blocked(BlockReason::InvalidAnnotation(DiagnosticCode::AnnotationUnresolved));
+        };
+        let left_ty = substitution.apply(store, *left);
+        let right_ty = substitution.apply(store, *right);
+        if left_ty == right_ty {
+            continue;
+        }
+        let left_norm = match normalize_applicability_subject(store, hierarchy, left_ty, proof_context) {
+            Ok(ty) => ty,
+            Err(terminal) => return terminal,
+        };
+        let right_norm = match normalize_applicability_subject(store, hierarchy, right_ty, proof_context) {
+            Ok(ty) => ty,
+            Err(terminal) => return terminal,
+        };
+        if left_norm == right_norm {
+            continue;
+        }
+        let proven = ambient_constraints.iter().any(|ambient| {
+            let GenericConstraint::Equivalent {
+                left: TypeTerm::Canonical(al),
+                right: TypeTerm::Canonical(ar),
+            } = ambient
+            else {
+                return false;
+            };
+            [(left_ty, right_ty), (left_norm, right_norm)]
+                .iter()
+                .any(|&(l, r)| (*al == l && *ar == r) || (*al == r && *ar == l))
+        });
+        if !proven {
+            return if contains_unresolved_applicability_type(store, left_norm) || contains_unresolved_applicability_type(store, right_norm) {
+                ImplApplicabilityResult::Unknown(UnknownReason::UnderconstrainedTypeVariable)
+            } else {
+                ImplApplicabilityResult::NotApplicable
+            };
+        }
     }
     specialization.conformance_provenance = Some(provenance.into_boxed_slice());
     ImplApplicabilityResult::Applicable(specialization)

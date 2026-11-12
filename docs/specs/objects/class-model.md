@@ -599,7 +599,42 @@ It means:
 the set of proper subclasses of C is empty
 ```
 
-Data object types and object-attached singleton classes may use this property under their owning specifications.
+Data object types and object-attached singleton classes may use this property
+under their owning specifications.
+
+## 20. Abstract classes
+
+The declaration modifier `abstract` marks a class as non-instantiable:
+
+```telos
+abstract class Number {}
+```
+
+This explicit property applies even when the class has no unresolved abstract
+members. An abstract class may be extended. A subclass is instantiable when it
+provides every inherited abstract member requirement and does not declare
+`abstract` itself. Explicit abstractness does not propagate to a subclass;
+unresolved member requirements do.
+
+The class is abstract whenever either its declaration is explicitly marked
+`abstract` or its inherited abstract-member requirements remain unresolved.
+Construction of such a class is rejected, including through class-side
+factories that would allocate it directly.
+
+## 21. Sealed classes
+
+The declaration modifier `sealed` restricts direct subclass declarations to
+the sealed class's module:
+
+```telos
+sealed class Token {}
+class Word is Token {} // legal in Token's module
+```
+
+A direct subclass declared in another module is rejected. Same-module
+subclasses remain legal, so `sealed` does not mean non-inheritable. The rule
+applies to the direct superclass relationship represented by the subclass's
+`is` clause.
 
 ---
 

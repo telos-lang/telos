@@ -7,14 +7,21 @@ data Reader<R, T> private(_ read: (R) -> T)
 
 impl<R, T> Reader<R, T> {
 
+  /// Creates a reader from an environment-dependent computation.
+  ///
+  /// @param read Function run for each supplied environment.
+  /// @returns A reader wrapping `read`.
   Self.call(_ read: (R) -> T) -> Reader<R, T> = Reader<R, T>(read)
 
   /// Produces a constant value for any environment.
-
+  ///
+  /// @param value Value returned for every environment.
+  /// @returns A reader that always produces `value`.
   Self.pure(_ value: T) -> Reader<R, T> { Reader<R, T>(|_| { value }) }
 
   /// Produces the environment itself. Available on Reader<R, R>.
-
+  ///
+  /// @returns A reader that returns its supplied environment.
   Self.ask() -> Reader<R, T> where T == R { Reader<R, R>(|environment| { environment }) }
 
   /// Runs this computation with the supplied environment.

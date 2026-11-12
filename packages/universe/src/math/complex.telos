@@ -1,0 +1,379 @@
+//! Numerical algorithms for binary64 complex functions.
+//!
+//! Implements principal-branch complex trigonometric, hyperbolic, logarithmic,
+//! and power functions. Nonfinite cases return IEEE component values.
+
+// Numerical algorithms adapted from CPython v3.13.9, cmathmodule.c.
+// Copyright (c) 2001-2024 Python Software Foundation; All Rights Reserved.
+// See CPYTHON-LICENSE.txt and README.md for the adaptation and changes.
+from ...numeric.complex import Complex
+from ...numeric.float_complex import FloatComplex as H
+from .float import (
+  sqrt(_) as floatSqrt,
+  hypot(_, _) as floatHypot,
+  atan2(_, _) as floatAtan2,
+  ln(_) as floatLn,
+  ln1p(_) as floatLn1p,
+  exp(_) as floatExp,
+  cos(_) as floatCos,
+  sin(_) as floatSin,
+  cosh(_) as floatCosh,
+  sinh(_) as floatSinh,
+  tanh(_) as floatTanh,
+  tan(_) as floatTan,
+  asinh(_) as floatAsinh
+)
+
+/// Raises a binary64 complex value to an integer power.
+///
+/// @param z — Complex base.
+/// @param exponent — Integer exponent.
+/// @returns The complex integer power.
+export fn powInt(_ z: Complex<Float>, _ exponent: Int) -> Complex<Float> = z ** exponent
+
+/// Raises a binary64 complex value to a complex power using the principal branch.
+///
+/// @param z — Complex base.
+/// @param exponent — Complex exponent.
+/// @returns The principal complex power.
+export fn pow(_ z: Complex<Float>, _ exponent: Complex<Float>) -> Complex<Float> {
+  if exponent.real == 0.0 and exponent.imag == 0.0 { return Complex<Float>(1.0, 0.0) }
+  if z.real == 0.0 and z.imag == 0.0 {
+    if exponent.imag != 0.0 or exponent.real.isNaN { return Complex<Float>(0.0 / 0.0, 0.0 / 0.0) }
+    if exponent.real > 0.0 { return Complex<Float>(0.0, 0.0) }
+    return Complex<Float>(1.0 / 0.0, 0.0)
+  }
+  return exp(exponent * log(z))
+}
+
+/// Computes the principal binary64 complex square root.
+///
+/// @param z — Complex radicand.
+/// @returns The principal square root with the imaginary sign preserved.
+export fn sqrt(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if y.isInfinite { return Complex<Float>(inf, y) }
+  if x.isInfinite {
+    if x > 0.0 { return Complex<Float>(inf, if y.isNaN { nan } else { H.copySign(0.0, y) }) }
+    return Complex<Float>(if y.isNaN { nan } else { 0.0 }, H.copySign(inf, y))
+  }
+  if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
+  if x == 0.0 and y == 0.0 { return Complex<Float>(0.0, y) }
+  let ax = x.abs
+  let ay = y.abs
+  let s = if ax < 2.2250738585072014e-308 and ay < 2.2250738585072014e-308 {
+    H.scale(floatSqrt(H.scale(ax, 53) + floatHypot(H.scale(ax, 53), H.scale(ay, 53))), -27)
+  } else {
+    2.0 * floatSqrt(ax / 8.0 + floatHypot(ax / 8.0, ay / 8.0))
+  }
+  let d = ay / (2.0 * s)
+  if x >= 0.0 { return Complex<Float>(s, H.copySign(d, y)) }
+  return Complex<Float>(d, H.copySign(s, y))
+}
+
+/// Computes the principal natural logarithm of a binary64 complex value.
+///
+/// @param z — Complex value whose logarithm is computed.
+/// @returns The principal complex logarithm.
+export fn log(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if x.isInfinite or y.isInfinite { return Complex<Float>(inf, floatAtan2(y, x)) }
+  if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
+  let ax = x.abs
+  let ay = y.abs
+  let real = if ax > 4.4942328371557893e307 or ay > 4.4942328371557893e307 {
+    floatLn(floatHypot(ax / 2.0, ay / 2.0)) + 0.6931471805599453
+  } else if ax < 2.2250738585072014e-308 and ay < 2.2250738585072014e-308 {
+    if ax == 0.0 and ay == 0.0 { -inf } else {
+      floatLn(floatHypot(H.scale(ax, 53), H.scale(ay, 53))) - 36.7368005696771
+    }
+  } else {
+    let h = floatHypot(ax, ay)
+    if h >= 0.71 and h <= 1.73 {
+      let a = if ax >= ay { ax } else { ay }
+      let b = if ax >= ay { ay } else { ax }
+      floatLn1p((a - 1.0) * (a + 1.0) + b * b) / 2.0
+    } else { floatLn(h) }
+  }
+  return Complex<Float>(real, floatAtan2(y, x))
+}
+
+
+/// Computes the principal `log(1 + z)` with improved accuracy near zero.
+///
+/// @param z — Complex offset from one.
+/// @returns The principal complex logarithm of `1 + z`.
+export fn log1p(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  if x == 0.0 and y == 0.0 { return z }
+  if x.abs <= 0.5 and y.abs <= 0.5 {
+    return Complex<Float>(floatLn1p(x * (2.0 + x) + y * y) / 2.0, floatAtan2(y, 1.0 + x))
+  }
+  return log(Complex<Float>(1.0 + x, y))
+}
+
+
+/// Computes `exp(x) * factor` while avoiding unnecessary intermediate overflow.
+///
+/// @param x — Real exponent.
+/// @param factor — Real scale factor.
+/// @returns The scaled exponential product.
+fn expTimes(_ x: Float, _ factor: Float) -> Float {
+  if factor == 0.0 { return factor }
+  if x <= 700.0 { return floatExp(x) * factor }
+  if x < 1400.0 { return (floatExp(x - 700.0) * factor) * 1.0142320547350045e304 }
+  return H.copySign(floatExp(x + floatLn(factor.abs)), factor)
+}
+
+
+/// Computes the binary64 complex exponential.
+///
+/// @param z — Complex exponent.
+/// @returns The complex exponential with IEEE non-finite handling.
+export fn exp(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if x == -inf {
+    if y.isFinite { return Complex<Float>(H.copySign(0.0, floatCos(y)), H.copySign(0.0, floatSin(y))) }
+    return Complex<Float>(0.0, 0.0)
+  }
+  if x == inf {
+    if y == 0.0 { return Complex<Float>(inf, y) }
+    if y.isFinite { return Complex<Float>(H.copySign(inf, floatCos(y)), H.copySign(inf, floatSin(y))) }
+    return Complex<Float>(inf, nan)
+  }
+  if x.isNaN and y == 0.0 { return Complex<Float>(nan, y) }
+  if not x.isFinite or not y.isFinite { return Complex<Float>(nan, nan) }
+  return Complex<Float>(expTimes(x, floatCos(y)), expTimes(x, floatSin(y)))
+}
+
+
+/// Computes the binary64 complex hyperbolic cosine.
+///
+/// @param z — Complex argument.
+/// @returns The complex hyperbolic cosine.
+export fn cosh(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if x.isInfinite {
+    if y == 0.0 { return Complex<Float>(inf, H.copySign(0.0, if x < 0.0 { -y } else { y })) }
+    if y.isFinite { return Complex<Float>(H.copySign(inf, floatCos(y)), H.copySign(inf, floatSin(y)) * H.copySign(1.0, x)) }
+    return Complex<Float>(inf, nan)
+  }
+  if not x.isFinite or not y.isFinite {
+    if x == 0.0 { return Complex<Float>(nan, 0.0) }
+    if y == 0.0 { return Complex<Float>(nan, 0.0) }
+    return Complex<Float>(nan, nan)
+  }
+  if x.abs > 700.0 {
+    return Complex<Float>(expTimes(x.abs, 0.5 * floatCos(y)),
+                          expTimes(x.abs, 0.5 * floatSin(y)) * H.copySign(1.0, x))
+  }
+  return Complex<Float>(floatCosh(x) * floatCos(y), floatSinh(x) * floatSin(y))
+}
+
+
+/// Computes the binary64 complex hyperbolic sine.
+///
+/// @param z — Complex argument.
+/// @returns The complex hyperbolic sine.
+export fn sinh(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if x.isInfinite {
+    if y == 0.0 { return Complex<Float>(x, y) }
+    if y.isFinite { return Complex<Float>(H.copySign(inf, floatCos(y)) * H.copySign(1.0, x), H.copySign(inf, floatSin(y))) }
+    return Complex<Float>(inf, nan)
+  }
+  if not x.isFinite or not y.isFinite {
+    if x == 0.0 { return Complex<Float>(0.0, nan) }
+    if y == 0.0 { return Complex<Float>(nan, y) }
+    return Complex<Float>(nan, nan)
+  }
+  if x.abs > 700.0 {
+    return Complex<Float>(expTimes(x.abs, 0.5 * floatCos(y)) * H.copySign(1.0, x),
+                          expTimes(x.abs, 0.5 * floatSin(y)))
+  }
+  return Complex<Float>(floatSinh(x) * floatCos(y), floatCosh(x) * floatSin(y))
+}
+
+
+/// Computes the binary64 complex hyperbolic tangent.
+///
+/// @param z — Complex argument.
+/// @returns The complex hyperbolic tangent.
+export fn tanh(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let nan = 0.0 / 0.0
+  if x.isInfinite {
+    if y == 0.0 { return Complex<Float>(H.copySign(1.0, x), y) }
+    if y.isFinite { return Complex<Float>(H.copySign(1.0, x), H.copySign(0.0, floatSin(y) * floatCos(y))) }
+    return Complex<Float>(H.copySign(1.0, x), 0.0)
+  }
+  if not x.isFinite or not y.isFinite {
+    if y == 0.0 { return Complex<Float>(nan, y) }
+    if x == 0.0 and y.isNaN { return Complex<Float>(x, nan) }
+    return Complex<Float>(nan, nan)
+  }
+  if x.abs > 350.0 { return Complex<Float>(H.copySign(1.0, x), 4.0 * floatSin(y) * floatCos(y) * floatExp(-2.0 * x.abs)) }
+  let tx = floatTanh(x)
+  let ty = floatTan(y)
+  let cx = 1.0 / floatCosh(x)
+  let product = tx * ty
+  let denominator = 1.0 + product * product
+  return Complex<Float>(tx * (1.0 + ty * ty) / denominator, ((ty / denominator) * cx) * cx)
+}
+
+/// Computes the binary64 complex cosine.
+///
+/// @param z — Complex argument.
+/// @returns The complex cosine.
+export fn cos(_ z: Complex<Float>) -> Complex<Float> = cosh(Complex<Float>(-z.imag, z.real))
+
+/// Computes the binary64 complex sine.
+///
+/// @param z — Complex argument.
+/// @returns The complex sine.
+export fn sin(_ z: Complex<Float>) -> Complex<Float> {
+  let s = sinh(Complex<Float>(-z.imag, z.real))
+  return Complex<Float>(s.imag, -s.real)
+}
+
+/// Computes the binary64 complex tangent.
+///
+/// @param z — Complex argument.
+/// @returns The complex tangent.
+export fn tan(_ z: Complex<Float>) -> Complex<Float> {
+  let s = tanh(Complex<Float>(-z.imag, z.real))
+  return Complex<Float>(s.imag, -s.real)
+}
+
+
+/// Computes the principal inverse cosine of a binary64 complex value.
+///
+/// @param z — Complex argument.
+/// @returns The principal complex inverse cosine.
+export fn acos(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if y.isInfinite { return Complex<Float>(if x.isNaN { nan } else { floatAtan2(y.abs, x) }, -H.copySign(inf, y)) }
+  if x.isInfinite {
+    if y.isNaN { return Complex<Float>(nan, inf) }
+    return Complex<Float>(if x > 0.0 { 0.0 } else { 3.141592653589793 }, -H.copySign(inf, y))
+  }
+  if x.isNaN or y.isNaN { return Complex<Float>(if x == 0.0 { 1.5707963267948966 } else { nan }, nan) }
+  if x.abs > 4.4942328371557893e307 or y.abs > 4.4942328371557893e307 {
+    return Complex<Float>(floatAtan2(y.abs, x), -H.copySign(floatLn(floatHypot(x / 2.0, y / 2.0)) + 1.3862943611198906, y))
+  }
+  let s1 = sqrt(Complex<Float>(1.0 - x, -y))
+  let s2 = sqrt(Complex<Float>(1.0 + x, y))
+  return Complex<Float>(2.0 * floatAtan2(s1.real, s2.real), floatAsinh(s2.real * s1.imag - s2.imag * s1.real))
+}
+
+
+/// Computes the principal inverse hyperbolic cosine of a complex value.
+///
+/// @param z — Complex argument.
+/// @returns The principal inverse hyperbolic cosine.
+export fn acosh(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if x.isInfinite or y.isInfinite { return Complex<Float>(inf, floatAtan2(y, x)) }
+  if x == 0.0 and y.isNaN { return Complex<Float>(nan, 1.5707963267948966) }
+  if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
+  if x.abs > 4.4942328371557893e307 or y.abs > 4.4942328371557893e307 {
+    return Complex<Float>(floatLn(floatHypot(x / 2.0, y / 2.0)) + 1.3862943611198906, floatAtan2(y, x))
+  }
+  let s1 = sqrt(Complex<Float>(x - 1.0, y))
+  let s2 = sqrt(Complex<Float>(x + 1.0, y))
+  return Complex<Float>(floatAsinh(s1.real * s2.real + s1.imag * s2.imag), 2.0 * floatAtan2(s1.imag, s2.real))
+}
+
+
+/// Computes the principal inverse hyperbolic sine of a complex value.
+///
+/// @param z — Complex argument.
+/// @returns The principal inverse hyperbolic sine.
+export fn asinh(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if x.isInfinite { return Complex<Float>(x, floatAtan2(y, x.abs)) }
+  if y.isInfinite { return Complex<Float>(if x.isNaN { inf } else { H.copySign(inf, x) }, if x.isNaN { nan } else { H.copySign(1.5707963267948966, y) }) }
+  if x.isNaN and y == 0.0 { return Complex<Float>(nan, y) }
+  if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
+  if x.abs > 4.4942328371557893e307 or y.abs > 4.4942328371557893e307 {
+    return Complex<Float>(H.copySign(floatLn(floatHypot(x / 2.0, y / 2.0)) + 1.3862943611198906, x), floatAtan2(y, x.abs))
+  }
+  let s1 = sqrt(Complex<Float>(1.0 + y, -x))
+  let s2 = sqrt(Complex<Float>(1.0 - y, x))
+  return Complex<Float>(floatAsinh(s1.real * s2.imag - s2.real * s1.imag), floatAtan2(y, s1.real * s2.real - s1.imag * s2.imag))
+}
+
+
+/// Computes the principal inverse hyperbolic tangent of a complex value.
+///
+/// @param z — Complex argument.
+/// @returns The principal inverse hyperbolic tangent.
+export fn atanh(_ z: Complex<Float>) -> Complex<Float> {
+  let x = z.real
+  let y = z.imag
+  let inf = 1.0 / 0.0
+  let nan = 0.0 / 0.0
+  if x.isInfinite { return Complex<Float>(H.copySign(0.0, x), if y.isNaN { nan } else { H.copySign(1.5707963267948966, y) }) }
+  if y.isInfinite { return Complex<Float>(if x.isNaN { 0.0 } else { H.copySign(0.0, x) }, H.copySign(1.5707963267948966, y)) }
+  if x == 0.0 and y.isNaN { return Complex<Float>(x, nan) }
+  if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
+  if x < 0.0 {
+    let s = atanh(Complex<Float>(-x, -y))
+    return Complex<Float>(-s.real, -s.imag)
+  }
+  let ay = y.abs
+  if x > 6.703903964971298e153 or ay > 6.703903964971298e153 {
+    let h = floatHypot(x / 2.0, y / 2.0)
+    return Complex<Float>(x / 4.0 / h / h, H.copySign(1.5707963267948966, y))
+  }
+  if x == 1.0 and ay < 1.4916681462400413e-154 {
+    if ay == 0.0 { return Complex<Float>(inf, y) }
+    return Complex<Float>(-floatLn(floatSqrt(ay) / floatSqrt(floatHypot(ay, 2.0))), H.copySign(floatAtan2(2.0, -ay) / 2.0, y))
+  }
+  return Complex<Float>(floatLn1p(4.0 * x / ((1.0 - x) * (1.0 - x) + ay * ay)) / 4.0,
+                        -floatAtan2(-2.0 * y, (1.0 - x) * (1.0 + x) - ay * ay) / 2.0)
+}
+
+/// Computes the principal inverse sine of a binary64 complex value.
+///
+/// @param z — Complex argument.
+/// @returns The principal complex inverse sine.
+export fn asin(_ z: Complex<Float>) -> Complex<Float> {
+  let s = asinh(Complex<Float>(-z.imag, z.real))
+  return Complex<Float>(s.imag, -s.real)
+}
+
+/// Computes the principal inverse tangent of a binary64 complex value.
+///
+/// @param z — Complex argument.
+/// @returns The principal complex inverse tangent.
+export fn atan(_ z: Complex<Float>) -> Complex<Float> {
+  let s = atanh(Complex<Float>(-z.imag, z.real))
+  return Complex<Float>(s.imag, -s.real)
+}

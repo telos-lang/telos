@@ -20,8 +20,18 @@ from universe.system import System
 ///
 /// Exponential calculation saturates at `maximum` and must not overflow.
 data Backoff {
+  /// Performs retries without a delay.
   None
+
+  /// Waits the same duration before every retry.
+  ///
+  /// @param delay — Delay applied before each retry.
   Fixed(_ delay: Duration)
+
+  /// Doubles the delay after each retry, stopping at `maximum`.
+  ///
+  /// @param initial — Delay used before the first retry.
+  /// @param maximum — Upper bound for the delay.
   Exponential(_ initial: Duration, _ maximum: Duration)
 }
 
@@ -90,16 +100,14 @@ impl Backoff {
 
   /// Asynchronously suspends the current fiber for the calculated backoff delay.
   ///
-  /// @param attempt Zero-indexed attempt number.
+  /// @param attempt — Zero-indexed attempt number.
   waitBefore(_ attempt: Int) -> Unit {
     let delay = delayFor(attempt)
     if delay == 0 {
       return ()
     }
 
-    System.sleep(
-      Duration.milliseconds(delay)
-    ).await
+    System.sleep(delay).await
 
     return ()
   }

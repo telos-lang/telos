@@ -1,0 +1,29 @@
+//! Resolved dependency inside an active development project.
+//!
+//! [`ResolvedProjectDependency`] represents a dependency requirement that has
+//! been located, downloaded, and resolved into concrete package artifacts.
+
+from .package_requirement import PackageRequirement
+from .package_info import PackageInfo
+from .uri import Uri
+from ..package import Package
+
+/// Concrete resolved dependency in a project.
+native data ResolvedProjectDependency(
+  /// Local alias bound to this dependency.
+  alias: Symbol,
+
+  /// The declarative package requirement that resulted in this resolution.
+  requirement: Option<PackageRequirement>,
+
+  /// Package manifest information for the resolved artifact.
+  packageInfo: PackageInfo,
+
+  /// Root package namespace object for the resolved artifact.
+  rootPackage: Package,
+
+  /// URI of the resolved package artifact.
+  origin: Uri
+)
+
+export ResolvedProjectDependency

@@ -8,11 +8,13 @@ from universe.diagnostic.argument import ArgumentError
 ///
 /// Distinguishes logical character boundaries and slicing positions from
 /// arbitrary integers. Construction is private; use [`StringIndex.from`].
-data StringIndex private(_ offset: Int)
+export data StringIndex private(_ offset: Int)
 
 impl StringIndex {
   /// Creates a StringIndex from a non-negative byte offset.
   ///
+  /// @param offset Non-negative UTF-8 byte offset.
+  /// @returns A validated string index.
   /// @raises ArgumentError — When `offset` is not a non-negative integer.
   Self.from(_ offset: Int) -> StringIndex {
     if not Number.hasInstance(offset) or offset < 0 {
@@ -29,6 +31,10 @@ impl StringIndex {
     self.offset <=> other.offset
   }
 
+  /// Tests whether `other` is a string index with the same byte offset.
+  ///
+  /// @param other Value to compare with this index.
+  /// @returns `true` when the offsets match.
   ==(_ other: Dynamic) -> Bool {
     if not StringIndex.hasInstance(other) { return false }
     self.offset == other.offset
@@ -66,9 +72,13 @@ impl StringIndex {
     self.offset >= other.offset
   }
 
+  /// Returns the hash code for this byte offset.
+  ///
+  /// @returns An integer hash code.
   hash -> Int = self.offset.hash
 
+  /// Formats this index as `StringIndex(offset)`.
+  ///
+  /// @returns The formatted byte offset.
   toString -> String = "StringIndex(\(self.offset))"
 }
-
-export StringIndex

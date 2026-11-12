@@ -140,6 +140,10 @@ pub enum Token {
     Primitive,
     /// The `final` keyword introducing non-overridable declarations.
     Final,
+    /// The `abstract` keyword marking a class as non-instantiable.
+    Abstract,
+    /// The `sealed` keyword restricting subclasses to the declaring module.
+    Sealed,
 
     /// An identifier lexeme, e.g. `foo` or a field name like `_bar`.
     Identifier(String),

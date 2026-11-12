@@ -78,13 +78,15 @@ mod tests {
     }
 }
 
-use telos_native_meta::{ImplementationProvenance, NativeIntrinsicId, NativeSourceSpec, PrimitiveAbi, PrimitiveKey};
+use telos_native_meta::{ImplementationProvenance, NativeIntrinsicId, NativeModuleFunctionKey, NativeSourceSpec, PrimitiveAbi, PrimitiveKey};
 
 /// VM-owned runtime implementation provenance metadata.
 #[derive(Clone, Copy, Debug)]
 pub struct RuntimeImplementationRef {
     pub kind: ImplementationProvenance,
     pub key: Option<PrimitiveKey>,
+    /// Exact canonical module-function identity for native module methods.
+    pub module_function: Option<NativeModuleFunctionKey>,
     pub intrinsic: Option<NativeIntrinsicId>,
     pub abi: Option<PrimitiveAbi>,
     pub source: Option<NativeSourceSpec>,

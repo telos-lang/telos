@@ -9,12 +9,26 @@ data Lens<S, T> private(_ read: (S) -> T, _ replace: (S, T) -> S)
 
 impl<S, T> Lens<S, T> {
 
+  /// Creates a lens from read and replacement callbacks.
+  ///
+  /// @param get Reads the focused value from a source.
+  /// @param set Returns an updated source containing a replacement value.
+  /// @returns A lens over the selected part.
   Self.call(get: (S) -> T, set: (S, T) -> S) -> Lens<S, T> {
     Lens<S, T>(get, set)
   }
 
+  /// Reads the focused value from `source`.
+  ///
+  /// @param source Whole value to read from.
+  /// @returns The focused part.
   get(_ source: S) -> T = self.read.call(source)
 
+  /// Returns a copy of `source` with the focused value replaced.
+  ///
+  /// @param source Whole value to update.
+  /// @param value Replacement for the focused part.
+  /// @returns The updated whole value.
   set(_ source: S, to value: T) -> S = self.replace.call(source, value)
 
   /// Reads once, transforms once, then replaces once.

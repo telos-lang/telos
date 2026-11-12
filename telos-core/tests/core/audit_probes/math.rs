@@ -7,10 +7,10 @@ use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::modules::ModuleFailure;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::native::PrimitiveEntry;
+use telos_core::native::registry::MODULE_FUNCTION_PRIMITIVES;
 use telos_core::native::registry::PRIMITIVES;
 use telos_core::value::{NumericPolicy, Value};
 use telos_core::vm::VM;
-use telos_native_meta::{EffectSpec, NativeDispatch};
 use std::fs;
 use tempfile::TempDir;
 
@@ -376,22 +376,20 @@ fn float_families_preserve_ieee_edges_and_function_domains() {
 }
 
 #[test]
-fn float_native_descriptors_are_pure() {
-    let descriptors = PRIMITIVES
+fn float_module_function_descriptors_are_pure() {
+    let descriptors = MODULE_FUNCTION_PRIMITIVES
         .iter()
-        .filter(|descriptor| descriptor.surface.key.owner == telos_native_meta::UniverseKey::FloatMathKernel)
+        .filter(|descriptor| descriptor.key.module_path == "math.float_kernel")
         .collect::<Vec<_>>();
     assert_eq!(descriptors.len(), 24, "all declared Float kernels must be registered");
     let mut vm = VM::new_native();
     let before_handles = vm.heap.iter_handles_for_test();
     let before_policy = vm.numeric_policy;
     for descriptor in descriptors {
-        assert_eq!(descriptor.surface.key.side, NativeDispatch::Class);
-        assert_eq!(descriptor.surface.effects, EffectSpec::Pure, "{}", descriptor.surface.key.selector);
         let PrimitiveEntry::Value(operation) = descriptor.entry else {
             panic!("Float kernel must use ordinary value ABI")
         };
-        let arity = if descriptor.surface.key.selector == "log(_,base)" || descriptor.surface.key.selector.contains("_,_") {
+        let arity = if descriptor.key.selector == "log(_,base)" || descriptor.key.selector.contains("_,_") {
             2
         } else {
             1
@@ -401,7 +399,7 @@ fn float_native_descriptors_are_pure() {
         let second = operation(&mut vm, &Value::unit(), &args[..arity]).unwrap();
         assert!(first.as_float().is_some());
         assert_eq!(first.as_float().unwrap().to_bits(), second.as_float().unwrap().to_bits());
-        assert_eq!(vm.heap.iter_handles_for_test(), before_handles, "{} allocates", descriptor.surface.key.selector);
+        assert_eq!(vm.heap.iter_handles_for_test(), before_handles, "{} allocates", descriptor.key.selector);
         assert_eq!(vm.numeric_policy, before_policy);
     }
 }

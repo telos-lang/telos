@@ -156,6 +156,36 @@ fn class_inherits_with_is_compiles() {
 }
 
 #[test]
+fn class_declaration_modifiers_parse_as_class_metadata() {
+    let source = "export abstract sealed native primitive class Number {}\n";
+    let program = parse_source(source, 0).expect("class modifiers parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class declaration");
+    };
+    assert!(class.is_abstract);
+    assert!(class.is_sealed);
+    assert!(class.is_primitive);
+    assert_eq!(class.abstract_range.map(|range| source_slice(source, range)), Some("abstract"));
+    assert_eq!(class.sealed_range.map(|range| source_slice(source, range)), Some("sealed"));
+}
+
+#[test]
+fn class_only_modifiers_reject_non_class_targets() {
+    for (source, modifier) in [
+        ("abstract data Shape {}\n", "abstract"),
+        ("class Shape {\nsealed member -> Int = 1\n}\n", "sealed"),
+    ] {
+        let error = parse_source(source, 0).expect_err("class-only modifier has a non-class target");
+        assert!(matches!(
+            &error.kind,
+            SyntaxErrorKind::Message(message) if message.starts_with(&format!("{modifier}.illegal_target:"))
+        ));
+        let start = source.find(modifier).expect("modifier in source");
+        assert_eq!(error.range, start..start + modifier.len());
+    }
+}
+
+#[test]
 fn class_inherits_from_qualified_static_symbol() {
     let result = parse_source("class Child is base.Shape {}\n", 0).expect("qualified superclass parses");
     let Statement::Class(class) = &result.statements[0] else {

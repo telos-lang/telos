@@ -4,8 +4,8 @@ mod normalized;
 mod parse;
 mod validate;
 
-pub use normalized::{NormalizedPrimitiveDecl, PrimitiveDeclField, PrimitiveDeclKey};
-pub use parse::{docs_from_attributes, parse_primitive_attribute};
+pub use normalized::{NormalizedModuleFunctionDecl, NormalizedPrimitiveDecl, PrimitiveDeclField, PrimitiveDeclKey};
+pub use parse::{docs_from_attributes, parse_module_function_attribute, parse_primitive_attribute};
 pub use validate::validate_decl;
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]

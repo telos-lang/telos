@@ -4,19 +4,14 @@
 //! commonly used in pattern matching, omitted arguments, or slice boundaries.
 
 /// Singleton sentinel representing an ellipsis (`...`).
-@sealed
-class Ellipsis {
-  mut Self._instance
+export data Ellipsis()
 
+/// The canonical singleton instance of [`Ellipsis`].
+export let ellipsis = Ellipsis()
+
+impl Ellipsis {
   /// Returns the canonical singleton instance of [`Ellipsis`].
-  Self.instance -> Ellipsis {
-    if (_instance == Option<Dynamic>::None) {
-      _instance = Ellipsis.create()
-    }
-    _instance
-  }
-
-  private init Self.create() { self }
+  Self.instance -> Ellipsis = ellipsis
 
   /// Callable invocation returning the canonical singleton instance.
   Self.call() -> Ellipsis = Ellipsis.instance
@@ -35,8 +30,3 @@ class Ellipsis {
   /// Returns `"..."`.
   toRepr -> String = "..."
 }
-
-/// The canonical singleton instance of [`Ellipsis`].
-let ellipsis = Ellipsis.instance
-
-export Ellipsis, ellipsis

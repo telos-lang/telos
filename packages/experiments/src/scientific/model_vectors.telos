@@ -1,4 +1,4 @@
-from universe.reflection.structural import Product
+from universe.reflect.structural import Product
 from ..schemas import ModelSchema, ModelError
 from .vector import Vector
 

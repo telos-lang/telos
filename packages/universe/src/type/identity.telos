@@ -1,0 +1,17 @@
+//! Canonical identities carried by public type shapes.
+
+from universe.reflect.module_identity import ModuleIdentity
+
+/// Canonical reference to a nominal declaration.
+///
+/// The constructor is internal so source code cannot manufacture a declaration
+/// identity from a spelling alone.
+intrinsic data DeclarationRef internal(
+  /// Module that owns the declaration.
+  module: ModuleIdentity,
+
+  /// Declaration name within its module.
+  name: Symbol,
+)
+
+export DeclarationRef

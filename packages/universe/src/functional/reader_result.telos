@@ -3,24 +3,70 @@ from .reader import Reader
 
 data ReaderResult<R, T, E> private(_ read: (R) -> Result<T, E>)
 impl<R, T, E> ReaderResult<R, T, E> {
+  /// Creates a deferred computation from an environment to a result.
+  ///
+  /// @param read Function run for each supplied environment.
+  /// @returns A reader-result computation wrapping `read`.
   Self.call(_ read: (R) -> Result<T, E>) -> ReaderResult<R, T, E> = ReaderResult<R, T, E>(read)
+
+  /// Creates a computation that returns `value` successfully for every environment.
+  ///
+  /// @param value Successful payload.
+  /// @returns A computation that produces `Ok(value)`.
   Self.pure(_ value: T) -> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>(|_| { Result<T, E>::Ok(value) })
   }
+
+  /// Creates a computation that returns `error` for every environment.
+  ///
+  /// @param error Failure payload.
+  /// @returns A computation that produces `Error(error)`.
   Self.fail(_ error: E) -> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>(|_| { Result<T, E>::Error(error) })
   }
+
+  /// Lifts a reader computation into a successful reader-result computation.
+  ///
+  /// @param computation Reader to lift.
+  /// @returns A computation that wraps each reader value in `Ok`.
   Self.fromReader(_ computation: Reader<R, T>) -> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>(|environment| { Result<T, E>::Ok(computation.run(environment)) })
   }
+
+  /// Runs this computation with an environment.
+  ///
+  /// @param environment Environment supplied to the deferred computation.
+  /// @returns Its success or error result.
   run(_ environment: R) -> Result<T, E> = self.read.call(environment)
+
+  /// Views this computation as a reader returning a result.
+  ///
+  /// @returns A reader with the same environment-dependent result.
   toReader -> Reader<R, Result<T, E>> = Reader<R, Result<T, E>>.call(self.read)
+
+  /// Transforms a successful payload while preserving errors.
+  ///
+  /// @typeparam U New success payload type.
+  /// @param f Callback applied to a successful value.
+  /// @returns A reader-result with the transformed success type.
   map<U>(_ f: (T) -> U) -> ReaderResult<R, U, E> {
     ReaderResult<R, U, E>(|environment| { self.run(environment).map(f) })
   }
+
+  /// Transforms an error payload while preserving successes.
+  ///
+  /// @typeparam F New error type.
+  /// @param f Callback applied to an error value.
+  /// @returns A reader-result with the transformed error type.
   mapErr<F>(_ f: (E) -> F) -> ReaderResult<R, T, F> {
     ReaderResult<R, T, F>(|environment| { self.run(environment).mapErr(f) })
   }
+
+  /// Continues with another computation only after success.
+  ///
+  /// @typeparam U Next success payload type.
+  /// @param f Callback producing the next computation.
+  /// @returns The next result, or this computation's error.
   flatMap<U>(_ f: (T) -> ReaderResult<R, U, E>) -> ReaderResult<R, U, E> {
     ReaderResult<R, U, E>(|environment| {
       match self.run(environment) {
@@ -29,6 +75,12 @@ impl<R, T, E> ReaderResult<R, T, E> {
       }
     })
   }
+
+  /// Recovers from an error using another environment-dependent computation.
+  ///
+  /// @typeparam F Error type of the recovery computation.
+  /// @param f Callback producing a recovery computation.
+  /// @returns The original success or the recovery result.
   orElse<F>(_ f: (E) -> ReaderResult<R, T, F>) -> ReaderResult<R, T, F> {
     ReaderResult<R, T, F>(|environment| {
       match self.run(environment) {
@@ -37,12 +89,31 @@ impl<R, T, E> ReaderResult<R, T, E> {
       }
     })
   }
+
+  /// Combines successful values from two computations in the same environment.
+  ///
+  /// @typeparam U Other success payload type.
+  /// @typeparam V Combined success type.
+  /// @param other Computation to run after this one succeeds.
+  /// @param combine Callback combining both successful values.
+  /// @returns The combined success, or the first error.
   zipWith<U, V>(_ other: ReaderResult<R, U, E>, combine: (T, U) -> V) -> ReaderResult<R, V, E> {
     self.flatMap(|left| { other.map(|right| { combine.call(left, right) }) })
   }
+
+  /// Adapts the environment before running this computation.
+  ///
+  /// @param f Converts the supplied environment to the required environment.
+  /// @returns A computation over the adapted environment.
   local(_ f: (R) -> R) -> ReaderResult<R, T, E> {
     ReaderResult<R, T, E>(|environment| { self.run(f.call(environment)) })
   }
+
+  /// Adapts a new environment type into the one this computation requires.
+  ///
+  /// @typeparam Q New environment type.
+  /// @param f Converts the new environment to `R`.
+  /// @returns A computation that reads `Q`.
   contramap<Q>(_ f: (Q) -> R) -> ReaderResult<Q, T, E> {
     ReaderResult<Q, T, E>(|environment| { self.run(f.call(environment)) })
   }

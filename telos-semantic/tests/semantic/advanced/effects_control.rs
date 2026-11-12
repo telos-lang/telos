@@ -129,6 +129,7 @@ fn test_dynamic_dispatch_produces_opaque_effects() {
         call_specialization: None,
         conditional_dispatch: None,
         conditional_capability: None,
+        alternate_conditional_capability: None,
         trait_dispatch: None,
         trait_dispatch_candidates: None,
         contextual_realization: None,
@@ -140,6 +141,7 @@ fn test_dynamic_dispatch_produces_opaque_effects() {
         binding_read_safety: None,
         binding_read: None,
         binding_write: None,
+        caller_contract: None,
     };
     expressions.insert(eid, expr);
 
@@ -164,6 +166,7 @@ fn test_reflective_perform_produces_opaque_effects() {
         call_specialization: None,
         conditional_dispatch: None,
         conditional_capability: None,
+        alternate_conditional_capability: None,
         trait_dispatch: None,
         trait_dispatch_candidates: None,
         contextual_realization: None,
@@ -175,6 +178,7 @@ fn test_reflective_perform_produces_opaque_effects() {
         binding_read_safety: None,
         binding_read: None,
         binding_write: None,
+        caller_contract: None,
     };
     expressions.insert(eid, expr);
 

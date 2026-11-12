@@ -7,29 +7,23 @@ from .number import Number
 from universe.text.errors import FloatParseError
 
 /// IEEE 754 double-precision (binary64) floating-point scalar type.
-native primitive class Float is Number {
+export native primitive class Float is Number {
   /// Machine epsilon for 64-bit floating-point numbers.
-
   native Self.epsilon -> Float
 
   /// Smallest positive subnormal value.
-
   native Self.minPositiveSubnormal -> Float
 
   /// Smallest positive normal value.
-
   native Self.minNormal -> Float
 
   /// Maximum finite representable value.
-
   native Self.maxFinite -> Float
-
 
   /// Constructs floating-point zero.
   ///
   /// @returns The binary64 value `0.0`.
-  native Self.call() -> Float
-
+  native Self() -> Float
 
   /// Converts a dynamic value to binary64.
   ///
@@ -61,17 +55,13 @@ native primitive class Float is Number {
   /// @returns The binary64 power when a more-specific candidate supports the pair.
   **(from left: Number) -> Float { unsupported() }
 
-
-  internal native Self.rawParse(_ text: String) -> Option<Float>
-
   /// Parses a floating-point number from text.
   ///
   /// @param text — String representation of float to parse.
   /// @returns The parsed Float or a `FloatParseError`.
-
   Self.parse(_ text: Dynamic) -> Result<Float, FloatParseError> {
     let s = text.toString
-    let opt = Float.rawParse(s)
+    let opt = rawParse(s)
     if opt.isSome {
       return Result::Ok(opt.unwrap)
     }
@@ -154,4 +144,4 @@ native primitive class Float is Number {
   native scalePow2(_ exponent: Int) -> Float
 }
 
-export Float
+native fn rawParse(_ text: String) -> Option<Float>

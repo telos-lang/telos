@@ -646,6 +646,69 @@ fn add_realization_selection_type_roots(
     add_conformance_type_roots(module, range, &selection.evidence, roots);
 }
 
+/// Projects the canonical class reads a module's typed route arms need for
+/// their runtime nominal predicates. Each foreign predicate class becomes a
+/// compiler-generated binding read so the finalized link can materialize it.
+fn route_predicate_read_requirements(snapshot: &telos_semantic::SemanticSnapshot, module: &ModuleId) -> Vec<RuntimeDependencyRequirement> {
+    use telos_semantic::routes::RouteSlotPredicate;
+    let mut routes = Vec::new();
+    for (declaration, surface) in snapshot.surfaces.iter() {
+        if &declaration.module != module {
+            continue;
+        }
+        for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
+            routes.extend(
+                surface
+                    .surface(side)
+                    .callable_signatures
+                    .values()
+                    .filter_map(|signature| signature.route.as_ref())
+                    .filter(|route| route.entry.module() == module)
+                    .cloned(),
+            );
+        }
+    }
+    routes.extend(snapshot.module_routes.iter().filter(|(entry, _)| entry.module() == module).map(|(_, route)| route.clone()));
+    let mut seen = BTreeSet::new();
+    let mut requirements = Vec::new();
+    for route in &routes {
+        for arm in route.arms.iter() {
+            for &slot in route.discriminating_slots.iter() {
+                let Some(RouteSlotPredicate::NominalAncestry { first, rest }) = arm.predicates.get(usize::from(slot)) else {
+                    continue;
+                };
+                for class in std::iter::once(first).chain(rest.iter()) {
+                    if &class.module == module || !seen.insert(class.clone()) {
+                        continue;
+                    }
+                    let target = RuntimeRequirementTarget::Binding {
+                        module: class.module.clone(),
+                        name: class.name.clone(),
+                    };
+                    requirements.push(RuntimeDependencyRequirement {
+                        importer: module.clone(),
+                        dependency: class.module.clone(),
+                        range: SourceRange::default(),
+                        reason: RuntimeDependencyReason::RuntimeDeclarationReference,
+                        read_target: Some(LinkedReadSpec::Binding(SymbolId {
+                            module: class.module.clone(),
+                            name: class.name.clone(),
+                        })),
+                        provenance: RuntimeRequirementProvenance {
+                            consumer: module.clone(),
+                            producer: RuntimeRequirementProducer::CompilerGeneratedRead,
+                            product: target.conservative_product(),
+                            target,
+                            timing: RuntimeRequirementTiming::DuringModuleInitializer,
+                        },
+                    });
+                }
+            }
+        }
+    }
+    requirements
+}
+
 fn contextual_receiver_read_requirement(
     importer: &ModuleId,
     target_type: telos_semantic::types::id::TypeId,
@@ -692,6 +755,9 @@ pub(super) fn runtime_metadata_type_requirements(
     let mut roots = Vec::<RuntimeMetadataTypeRoot>::new();
     let mut contextual_receiver_requirements = Vec::new();
     for module in runtime_modules {
+        contextual_receiver_requirements.extend(route_predicate_read_requirements(snapshot, module));
+    }
+    for module in runtime_modules {
         if let Some(source) = sources.get(module) {
             roots.extend(
                 super::semantic_lowering::anonymous_product_type_roots(module, snapshot, &source.program)
@@ -717,7 +783,7 @@ pub(super) fn runtime_metadata_type_requirements(
                         }
                     }
                 }
-                if let Some(capability) = expression.conditional_capability.as_ref() {
+                for capability in expression.conditional_capability.iter().chain(expression.alternate_conditional_capability.iter()) {
                     roots.extend(capability.applicability.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
                     for conformance in capability.applicability.conformance_provenance.iter().flatten() {
                         if let telos_semantic::checker::analysis::GenericCallConformanceSource::Derived { evidence } = &conformance.source {
@@ -2355,14 +2421,11 @@ impl ProgramCompiler {
                     }
                     let specialization = expression.call_specialization.as_ref();
                     let capability = expression.conditional_capability.as_ref();
+                    let alternate_capability = expression.alternate_conditional_capability.as_ref();
                     let call_site = CallEnvironmentSite::for_expression(expression);
-                    if specialization.is_none() && capability.is_none() {
+                    if specialization.is_none() && capability.is_none() && alternate_capability.is_none() {
                         continue;
                     }
-                    let selected_callable = specialization
-                        .map(|specialization| &specialization.callable)
-                        .or_else(|| capability.map(|capability| &capability.selection.callable))
-                        .expect("a specialization or conditional capability was checked above");
                     if let Some(specialization) = specialization {
                         let mut type_bindings = Vec::new();
                         for &(parameter, argument) in specialization.bindings.iter() {
@@ -2405,7 +2468,9 @@ impl ProgramCompiler {
                             }
                         }
                     }
-                    if let Some(capability) = capability {
+                    // A bilateral site's alternate orientation is its own
+                    // conditional call edge with its own environment roots.
+                    for capability in capability.into_iter().chain(alternate_capability) {
                         for (parameter, ty) in close_covering_body_bindings(
                             &analyzed.semantic,
                             &capability.selection.callable,
@@ -2811,6 +2876,9 @@ impl ProgramCompiler {
         let mut conditional_call_environment_recipes =
             BTreeMap::<ModuleId, BTreeMap<(CallEnvironmentSite, telos_semantic::identity::CallableId), Arc<RuntimeCallEnvironmentRecipe>>>::new();
         let mut conditional_call_keys = BTreeSet::<(ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId)>::new();
+        // Keys of bilateral alternate orientations. Their recipes are keyed by
+        // callable only, so they never replace the selected site recipe.
+        let mut alternate_call_keys = BTreeSet::<(ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId)>::new();
         let mut call_bindings = BTreeMap::<
             (ModuleId, CallEnvironmentSite, telos_semantic::identity::CallableId),
             Vec<(telos_type_meta::StableTypeParameterRef, RuntimeTypeRecipe)>,
@@ -3052,6 +3120,13 @@ impl ProgramCompiler {
                         conditional_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
                         conditional_applications.push((expression, specialization, Some(capability)));
                     }
+                }
+                // The alternate bilateral orientation never shares the
+                // selected orientation's call specialization.
+                if let Some(capability) = expression.alternate_conditional_capability.as_ref() {
+                    conditional_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
+                    alternate_call_keys.insert((callable.owner.module().clone(), call_site, capability.selection.callable.clone()));
+                    conditional_applications.push((expression, None, Some(capability)));
                 }
             }
             for (expression, specialization, capability) in conditional_applications {
@@ -3584,6 +3659,9 @@ impl ProgramCompiler {
                     .entry(module.clone())
                     .or_default()
                     .insert((site, callee_id.clone()), recipe.clone());
+            }
+            if alternate_call_keys.contains(&(module.clone(), site, callee_id.clone())) {
+                continue;
             }
             runtime_call_environment_recipes.entry(module).or_default().insert(site, recipe);
         }

@@ -1,0 +1,7 @@
+// area: compile-errors
+// spec: source-declarations.md §1; objects/class-model.md §20
+// status: NEGATIVE
+class LegacyAbstractMember {
+  @abstract
+  value -> Int = 1
+}

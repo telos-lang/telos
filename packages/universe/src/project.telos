@@ -3,14 +3,14 @@
 //! [`Project`] represents an active development workspace or compilation project,
 //! containing manifest details, dependencies, and root packages.
 
-from .reflection.project_manifest import ProjectManifest
+from .reflect.project_manifest import ProjectManifest
 from .package import Package
-from .reflection.module_identity import ModuleIdentity
-from .reflection.project_identity import ProjectIdentity
-from .reflection.resolved_project_dependency import ResolvedProjectDependency
+from .reflect.module_identity import ModuleIdentity
+from .reflect.project_identity import ProjectIdentity
+from .reflect.resolved_project_dependency import ResolvedProjectDependency
 
 /// Active development project representation.
-native class Project is Object {
+export native class Project is Object {
   /// Project name.
   native name -> String
 
@@ -35,5 +35,3 @@ native class Project is Object {
   /// String representation of this project.
   native toString -> String
 }
-
-export Project

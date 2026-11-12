@@ -1,0 +1,42 @@
+//! Canonical classifiers for reified type values.
+
+from .domain import Kind
+
+/// The proper type of type-level entities with kind `K`.
+intrinsic type TypeForm<K: Kind>
+
+/// The proper type of every type-level entity, independent of kind.
+intrinsic type AnyForm
+
+/// The proper type classifier for reified types.
+type Type = TypeForm<Kind::Type>
+
+/// The proper type of reified types known to be subtypes of `B`.
+intrinsic type SubtypeOf<B: Type>
+
+/// The proper type of reified types with complete runtime membership evidence
+/// bounded by `B`.
+intrinsic type TestOf<B: Type>
+
+/// Runtime membership capability carried by a concrete testable type value.
+trait Narrow<B> {
+  /// Tests whether `value` belongs to the represented type.
+  admits(_ value: Any) -> Bool = self.narrow(value).isSome
+
+  /// Narrows `value` to `B` when it belongs to the represented type.
+  narrow(_ value: Any) -> Option<B>
+}
+
+/// Compiler-owned canonical membership capability for test type values.
+impl<B> Narrow<B> for TestOf<B> {}
+
+/// The proper type of class objects whose instance types are subtypes of `C`.
+intrinsic type Meta<C: Type>
+
+/// The top proper type.
+intrinsic type Any
+
+/// The bottom proper type.
+intrinsic type Never
+
+export TypeForm, AnyForm, Type, SubtypeOf, TestOf, Narrow, Meta, Any, Never

@@ -207,7 +207,7 @@ universe:option
 universe:result
 universe:collection.list
 universe:diagnostic.error
-universe:reflection.typing
+universe:reflect
 universe:json
 ```
 
@@ -400,7 +400,7 @@ Examples:
 ```telos
 import universe.json
 import universe.collection.list
-import universe.reflection.typing
+import universe.reflect
 ```
 
 Selective import:
@@ -901,10 +901,10 @@ The full semantic contracts are owned by
 ### 10.3 Foundational typing classifiers
 
 The classifiers of the type system are canonical Universe declarations in
-`universe.typing` (Tier 0/1), exported by the prelude:
+`universe.type` (Tier 0/1), exported by the prelude:
 
 ```telos
-// universe.typing.domain
+// universe.type.domain
 intrinsic data Kind {
     Type
     Arrow(_ parameters: PositionalPack<Parameter>, _ result: Type)
@@ -915,7 +915,7 @@ intrinsic data Parameter(_ mode: BinderMode, _ element: Type)
 intrinsic data BinderMode { Single  Positional  Labeled  Complete  Fields }
 intrinsic type BoundType<L: Int>
 
-// universe.typing.type
+// universe.type.type
 intrinsic type TypeForm<K: Kind>
 intrinsic type AnyForm
 type Type = TypeForm<Kind::Type>
@@ -925,18 +925,18 @@ intrinsic type Meta<C: Type>
 intrinsic type Any
 intrinsic type Never
 
-// universe.typing.type
+// universe.type.type
 trait TypeTest<B> {
     admits(_ value: Any) -> Bool
     narrow(_ value: Any) -> Option<B>
 }
 impl<B> TypeTest<B> for Testable<B> {}
 
-// universe.typing.boundary
+// universe.type.boundary
 intrinsic data Boundary { Dynamic }
 const Dynamic = Boundary::Dynamic
 
-// universe.typing.shape
+// universe.type.shape
 intrinsic data TypeShape { ... }
 intrinsic data Argument { Static(_ value: Any)  Dynamic }
 ```

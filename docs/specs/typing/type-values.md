@@ -34,7 +34,7 @@ compared, hashed, and used as collection keys.
 
 ## 2. The proper types of type values
 
-Universe declares them in `universe.typing.type`:
+Universe declares them in `universe.type.type`:
 
 ```telos
 intrinsic type TypeForm<K: Kind>
@@ -348,11 +348,11 @@ parameter and preserves selector identity and override agreement.
 
 | Module | Declarations |
 |---|---|
-| `universe.typing.domain` | `Kind`, `Parameter`, `BinderMode`, `BoundType` |
-| `universe.typing.type` | `TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`, `Any`, `Never`, `TypeTest` trait, protocol |
-| `universe.typing.boundary` | `Boundary` (`Dynamic`) |
-| `universe.typing.shape` | `TypeShape`, `Argument` |
-| `universe.reflection.typing` | `TypingContext`, results, evidence, capabilities |
+| `universe.type.domain` | `Kind`, `Parameter`, `BinderMode`, `BoundType` |
+| `universe.type.type` | `TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`, `Any`, `Never`, `TypeTest` trait, protocol |
+| `universe.type.boundary` | `Boundary` (`Dynamic`) |
+| `universe.type.shape` | `TypeShape`, `Argument`, callable type shapes |
+| `universe.reflect` | `TypingContext`, results, evidence, capabilities, and runtime metadata |
 
 The prelude exports `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Testable`,
 `TypeTest`, and `Meta`.

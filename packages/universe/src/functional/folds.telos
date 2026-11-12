@@ -6,6 +6,13 @@ from universe.iteration import Iterate
 
 class Folds {
 
+  /// Maps each source item and combines the results from the monoid identity.
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam M Result type implementing `Semigroup` and `Monoid`.
+  /// @param source Items to fold.
+  /// @param f Maps each item to an `M` value.
+  /// @returns The combined mapped value.
   Self.foldMap<I, M>(_ source: I, using f: (<I as Iterate>::Item) -> M) -> M
     where I |= Iterate, M |= Semigroup, M |= Monoid
   {
@@ -18,13 +25,25 @@ class Folds {
   }
 
 
+  /// Combines all source items from the monoid identity.
+  ///
+  /// @typeparam I Iterable source type with items of type `M`.
+  /// @typeparam M Item type implementing `Semigroup` and `Monoid`.
+  /// @param source Values to combine.
+  /// @returns Their combined value, or the monoid identity for an empty source.
   Self.combineAll<I, M>(_ source: I) -> M
     where I |= Iterate, <I as Iterate>::Item == M, M |= Semigroup, M |= Monoid
   { Folds.foldMap(source, using: |value| { value }) }
 
   /// Stops at the first Error; neither f nor next is called for later inputs.
   /// Empty input succeeds with an empty persistent sequence.
-
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam T Mapped result type.
+  /// @typeparam E Error type returned by the callback.
+  /// @param source Items to traverse.
+  /// @param f Callback producing a result for each item.
+  /// @returns An ordered chain of values, or the first error.
   Self.traverseResult<I, T, E>(_ source: I, using f: (<I as Iterate>::Item) -> Result<T, E>) -> Result<Chain<T>, E>
     where I |= Iterate
   {
@@ -40,6 +59,13 @@ class Folds {
   }
 
 
+  /// Traverses a source with a callback that may return no value.
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam T Mapped result type.
+  /// @param source Items to traverse.
+  /// @param f Callback producing an optional value for each item.
+  /// @returns An ordered chain of values, or `None` when any callback returns `None`.
   Self.traverseOption<I, T>(_ source: I, using f: (<I as Iterate>::Item) -> Option<T>) -> Option<Chain<T>>
     where I |= Iterate
   {
@@ -56,7 +82,13 @@ class Folds {
 
   /// Visits every input and accumulates all errors in order. No Semigroup
   /// constraint is needed on E; a NonEmpty<E> preserves the failure invariant.
-
+  ///
+  /// @typeparam I Iterable source type.
+  /// @typeparam T Mapped value type.
+  /// @typeparam E Error payload type.
+  /// @param source Items to validate.
+  /// @param f Callback producing a validation for each item.
+  /// @returns All mapped values, or a non-empty chain of errors in source order.
   Self.validateAll<I, T, E>(_ source: I, using f: (<I as Iterate>::Item) -> Validation<T, E>) -> Validation<Chain<T>, NonEmpty<E>>
     where I |= Iterate
   {

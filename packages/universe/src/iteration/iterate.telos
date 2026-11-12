@@ -11,9 +11,20 @@ trait Iterate
   type Item
   type Cursor
 
+  /// Creates a cursor for this iterable value.
+  ///
+  /// @returns A cursor that yields items in iteration order.
   iter -> Self::Cursor
+
+  /// Creates an iterator that pairs each item with its zero-based index.
+  ///
+  /// @returns An indexed cursor over this iterable.
   indexed -> IndexedIter<Self::Cursor> = IndexedIter(self.iter)
 
+  /// Calls `f` once for each item in iteration order.
+  ///
+  /// @param f Callback invoked with each item.
+  /// @returns `Unit` after iteration completes.
   each(_ f: (Self::Item) -> Unit) -> Unit {
     let mut it = self.iter
     let mut step = it.next
@@ -25,6 +36,10 @@ trait Iterate
     return ()
   }
 
+  /// Calls `f` with each zero-based index and corresponding item.
+  ///
+  /// @param f Callback invoked with an index and item.
+  /// @returns `Unit` after iteration completes.
   each(indexed f: (Int, Self::Item) -> Unit) -> Unit {
     let mut it = self.iter
     let mut step = it.next
@@ -38,6 +53,10 @@ trait Iterate
     return ()
   }
 
+  /// Tests whether any item equals `x`.
+  ///
+  /// @param x Value to search for.
+  /// @returns `true` when an equal item is present.
   contains(_ x: Self::Item) -> Bool {
     let mut it = self.iter
     let mut step = it.next
@@ -49,8 +68,15 @@ trait Iterate
     return false
   }
 
+  /// Tests whether any item equals `x`.
+  ///
+  /// @param x Value to search for.
+  /// @returns `true` when an equal item is present.
   includes(_ x: Self::Item) -> Bool = self.contains(x)
 
+  /// Counts all items in this iterable.
+  ///
+  /// @returns The number of items.
   count -> Int {
     let mut it = self.iter
     let mut n = 0
@@ -62,6 +88,10 @@ trait Iterate
     return n
   }
 
+  /// Counts items for which `f` returns true.
+  ///
+  /// @param f Predicate tested for each item.
+  /// @returns The number of matching items.
   count(where f: (Self::Item) -> Bool) -> Int {
     let mut it = self.iter
     let mut n = 0
@@ -74,6 +104,10 @@ trait Iterate
     return n
   }
 
+  /// Returns the first item for which `f` returns true.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns The first matching item, or `None` when there is no match.
   find(where f: (Self::Item) -> Bool) -> Option<Self::Item> {
     let mut it = self.iter
     let mut step = it.next
@@ -85,6 +119,10 @@ trait Iterate
     return None
   }
 
+  /// Returns the zero-based position of the first item matching `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns The first matching index, or `None` when there is no match.
   index(where f: (Self::Item) -> Bool) -> Option<Int> {
     let mut it = self.iter
     let mut index = 0
@@ -98,6 +136,10 @@ trait Iterate
     return None
   }
 
+  /// Tests whether at least one item satisfies `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns `true` when any item matches.
   any(where f: (Self::Item) -> Bool) -> Bool {
     let mut it = self.iter
     let mut step = it.next
@@ -109,6 +151,10 @@ trait Iterate
     return false
   }
 
+  /// Tests whether every item satisfies `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns `true` when all items match, including for an empty iterable.
   all(where f: (Self::Item) -> Bool) -> Bool {
     let mut it = self.iter
     let mut step = it.next
@@ -120,6 +166,10 @@ trait Iterate
     return true
   }
 
+  /// Tests whether no item satisfies `f`.
+  ///
+  /// @param f Predicate tested in iteration order.
+  /// @returns `true` when no item matches, including for an empty iterable.
   none(where f: (Self::Item) -> Bool) -> Bool {
     let mut it = self.iter
     let mut step = it.next
@@ -132,6 +182,11 @@ trait Iterate
   }
 
   /// Returns the element at zero-based iterator position `n`.
+  /// Returns the item at zero-based iterator position `n`.
+  ///
+  /// @param n Non-negative item position.
+  /// @returns The item at that position, or `None` when the iterable ends first.
+  /// @raises ArgumentError — When `n` is negative or not an integer.
   nth(_ n: Int) -> Option<Self::Item> {
     if (not Number.hasInstance(n)) or n < 0 or n % 1 != 0 {
       throw ArgumentError("nth: n must be a non-negative integer")
@@ -146,6 +201,9 @@ trait Iterate
     return it.next
   }
 
+  /// Returns the last item, or `None` when the iterable is empty.
+  ///
+  /// @returns The last item when present.
   lastOption -> Option<Self::Item> {
     let mut it = self.iter
     let mut step = it.next
@@ -159,6 +217,12 @@ trait Iterate
     return Some(lastVal)
   }
 
+  /// Folds items from left to right into an accumulator.
+  ///
+  /// @typeparam R Accumulator type.
+  /// @param initial Initial accumulator value.
+  /// @param f Callback combining the accumulator and each item.
+  /// @returns The final accumulator.
   fold<R>(initial initial: R, using f: (R, Self::Item) -> R) -> R {
     let mut it = self.iter
     let mut acc = initial
@@ -171,6 +235,10 @@ trait Iterate
     return acc
   }
 
+  /// Reduces items from left to right without a separate initial value.
+  ///
+  /// @param f Callback combining the accumulated value and next item.
+  /// @returns The reduced value, or `None` when the iterable is empty.
   reduce(using f: (Self::Item, Self::Item) -> Self::Item) -> Option<Self::Item> {
     let mut it = self.iter
     let mut firstStep = it.next
@@ -185,8 +253,15 @@ trait Iterate
     return Some(acc)
   }
 
+  /// Concatenates each item's string representation without a separator.
+  ///
+  /// @returns The joined string.
   join -> String = self.join("")
 
+  /// Joins each item's string representation with `sep` between items.
+  ///
+  /// @param sep Separator inserted between adjacent items.
+  /// @returns The joined string, or an empty string for an empty iterable.
   join(_ sep: String) -> String {
     let mut it = self.iter
     let mut step = it.next
@@ -205,6 +280,10 @@ trait Iterate
     return sb.toString
   }
 
+  /// Groups items by the key returned from `block`.
+  ///
+  /// @param block Produces a grouping key for each item.
+  /// @returns A map from keys to lists of matching items in source order.
   group(by block: (Self::Item) -> Dynamic) -> Map<Dynamic, Dynamic> {
     let mut it = self.iter
     let mut result = Map<Dynamic, Dynamic>()
@@ -229,6 +308,10 @@ trait Iterate
     return result
   }
 
+  /// Splits items into matching and non-matching lists in source order.
+  ///
+  /// @param predicate Test applied to each item.
+  /// @returns A pair containing accepted items followed by rejected items.
   partition(where predicate: (Self::Item) -> Bool) -> (List<Dynamic>, List<Dynamic>) {
     let mut accepted = List<Dynamic>()
     let mut rejected = List<Dynamic>()
@@ -245,6 +328,9 @@ trait Iterate
     return (accepted, rejected)
   }
 
+  /// Collects the items into a set.
+  ///
+  /// @returns A set containing the distinct items.
   toSet -> Set<Dynamic> {
     let mut result = Set<Dynamic>()
 
@@ -259,6 +345,9 @@ trait Iterate
     return result
   }
 
+  /// Collects key-value entries into a map, failing on duplicate keys.
+  ///
+  /// @returns The map, or `DuplicateKeyError` for the first repeated key.
   toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
     let mut result = Map<Dynamic, Dynamic>()
 
@@ -276,6 +365,10 @@ trait Iterate
     return Result::Ok(result)
   }
 
+  /// Collects entries into a map, merging values for repeated keys.
+  ///
+  /// @param block Combines the existing and incoming values for a key.
+  /// @returns A map containing the collected entries.
   toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> {
     let mut it = self.iter
     let mut result = Map<Dynamic, Dynamic>()
@@ -298,6 +391,9 @@ trait Iterate
     return result
   }
 
+  /// Collects the items into a list.
+  ///
+  /// @returns A list containing items in iteration order.
   toList -> List<Self::Item> = IterSupport.collect(self)
 }
 
@@ -306,7 +402,10 @@ trait Iterate
 /// iterable is an ordinary type parameter.
 class IterSupport {
   /// Collects every element of `source` into a list typed by its item.
-
+  ///
+  /// @typeparam I Iterable source type.
+  /// @param source Values to collect.
+  /// @returns A list containing source items in iteration order.
   Self.collect<I>(_ source: I) -> List< <I as Iterate>::Item>
     where I |= Iterate
   {
@@ -328,6 +427,9 @@ impl<I> Iterate for I
   type Item = <I as Iter>::Item
   type Cursor = I
 
+  /// Uses the iterable cursor itself as its iteration cursor.
+  ///
+  /// @returns This iterator value.
   iter -> I = self
 }
 

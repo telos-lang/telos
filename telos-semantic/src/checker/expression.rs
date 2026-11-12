@@ -259,6 +259,7 @@ fn finish_expression_analysis(
         Expr::GetProperty(get) => get.interpolation_site,
         _ => None,
     };
+    ctx.resolve_caller_contract(expr_id, expected.ty(), typed.callable.is_some());
     ctx.publish_expression_analysis(expr_id, expr.range(), interpolation_site, typed, explanation_id);
 }
 
@@ -6131,14 +6132,20 @@ fn select_binary_operation(
     };
     let reflected_fact = orientation_fact(ctx, right_typed, &left_typed.knowledge, true, reflected_result.as_ref());
 
-    if let (Some(right_ty), Some(ResolvedDispatchResult::Found(reflected))) = (right_typed.knowledge.ty(), reflected_result)
-        && should_use_reflected_binary_target(ctx, &left_typed.knowledge, right_ty, &right_typed.knowledge, direct.as_ref(), &reflected)
+    if let (Some(right_ty), Some(ResolvedDispatchResult::Found(reflected))) = (right_typed.knowledge.ty(), reflected_result.as_ref())
+        && should_use_reflected_binary_target(ctx, &left_typed.knowledge, right_ty, &right_typed.knowledge, direct.as_ref(), reflected)
     {
         let reflected_first = matches!(direct, Some(ResolvedDispatchResult::Found(_)))
-            && reflected_target_has_runtime_priority(ctx, left_typed.knowledge.ty(), right_ty, &reflected);
+            && reflected_target_has_runtime_priority(ctx, left_typed.knowledge.ty(), right_ty, reflected);
         let premise = CallPremise::from_typed(ctx, right_typed);
-        ctx.record_selected_dispatch(&reflected);
-        let target = CallableApplicationTarget::from_dispatch(reflected);
+        // The direct orientation stays executable after a reflected decline;
+        // a conditional direct member keeps its own call edge.
+        let direct_alternate = match direct.as_ref() {
+            Some(ResolvedDispatchResult::Found(direct)) if direct_fact.is_ok() => Some(&**direct),
+            _ => None,
+        };
+        ctx.record_selected_dispatch_with_alternate(reflected, direct_alternate);
+        let target = CallableApplicationTarget::from_dispatch(reflected.clone());
         let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
             label: spec.reflected_argument_label(),
             typed: left_typed,
@@ -6175,9 +6182,17 @@ fn select_binary_operation(
         };
         return (analyze_unresolved_application(ctx, &premise, &arguments, reason).into(), selection);
     };
+    // The reflected orientation stays executable after a direct miss or
+    // decline; a conditional reflected member keeps its own call edge.
+    let reflected_alternate = match reflected_result.as_ref() {
+        Some(ResolvedDispatchResult::Found(reflected)) if binary_target_may_accept(ctx, &left_typed.knowledge, &reflected.signature) => {
+            Some(reflected.clone())
+        }
+        _ => None,
+    };
     let typed = match direct {
         ResolvedDispatchResult::Found(resolved) => {
-            ctx.record_selected_dispatch(&resolved);
+            ctx.record_selected_dispatch_with_alternate(&resolved, reflected_alternate.as_deref());
             let target = CallableApplicationTarget::from_dispatch(resolved);
             apply_resolved_callable(ctx, &target, &premise, &arguments, expected, range).into()
         }

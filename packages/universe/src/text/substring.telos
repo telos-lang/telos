@@ -14,6 +14,15 @@ class Substring {
   _end: Int
 
 
+  /// Creates a view over the byte range `[start, end)` of `string`.
+  ///
+  /// Both offsets must lie on UTF-8 character boundaries.
+  ///
+  /// @param string — String that owns the viewed bytes.
+  /// @param start — Inclusive starting byte offset.
+  /// @param end — Exclusive ending byte offset.
+  /// @raises ArgumentError — When the source is not a String.
+  /// @raises SliceError — When the range is out of bounds or splits a character.
   init Self(_ string: String, _ start: Int, _ end: Int) {
     if not String.hasInstance(string) {
       throw ArgumentError("Substring: source must be a String")
@@ -479,7 +488,7 @@ class Substring {
   /// Subscript operator for Substring.
   [_ index: Dynamic] -> Dynamic {
     if StringIndex.hasInstance(index) {
-      let rel: Int = index.offset
+      let rel = Int(index.offset)
       let abs = _start + rel
       if rel < 0 or abs >= _end {
         throw IndexError("Substring index out of bounds")
@@ -507,11 +516,12 @@ class Substring {
     if s < 0 or e < s or e > len {
       throw SliceError("slice out of bounds")
     }
-    let startOffset: Int = s
-    let endOffset: Int = e
+    let startOffset = Int(s)
+    let endOffset = Int(e)
     Substring(_string, _start + startOffset, _start + endOffset)
   }
 
+  /// Converts `range` bounds to relative byte offsets and creates that view.
   private sliceByRange(_ range: Range) -> Substring {
     let lower = range.rawLower
     let upper = range.rawUpper
@@ -556,6 +566,9 @@ class Substring {
     SubstringBytes(self)
   }
 
+  /// Compares UTF-8 contents with a String or Substring.
+  ///
+  /// Other value types are unequal.
   ==(_ other: Dynamic) -> Bool {
     if Substring.hasInstance(other) {
       if self.byteCount != other.byteCount { return false }
@@ -579,6 +592,11 @@ class Substring {
     return false
   }
 
+  /// Compares this view lexicographically with a String or Substring.
+  ///
+  /// @param other — Text value to compare.
+  /// @returns The ordering of the two text values.
+  /// @raises ArgumentError — When `other` is not a String or Substring.
   compare(_ other: Dynamic) -> Ordering {
     if Substring.hasInstance(other) {
       return toString.compare(other.toString)
@@ -588,6 +606,7 @@ class Substring {
     throw ArgumentError("Substring.compare: unsupported comparison type")
   }
 
+  /// Returns a hash code derived from the substring's text content.
   hash -> Int {
     toString.hash
   }
@@ -598,10 +617,15 @@ class SubstringChars {
   _substring: Substring
 
 
+  /// Creates a character sequence view over `sub`.
+  ///
+  /// @param sub — Substring whose characters will be iterated.
   init Self(_ sub: Substring) { _substring = sub }
 
+  /// Returns the underlying substring view.
   substring -> Substring = _substring
 
+  /// Creates an iterator over this substring's characters.
   iter -> SubstringCharIter = SubstringCharIter(self)
 }
 
@@ -611,12 +635,16 @@ class SubstringCharIter {
   mut _done: Bool
 
 
+  /// Creates a cursor over the supplied character sequence.
+  ///
+  /// @param source — Character sequence to read.
   init Self(_ source: SubstringChars) {
     _source = source
     _relOffset = 0
     _done = false
   }
 
+  /// Returns the next Unicode scalar, or `None` when exhausted or undecodable.
   next -> Option<Char> {
     if _done { return None }
     let sub = _source.substring
@@ -645,6 +673,8 @@ impl CanonicalIter for SubstringCharIter {
 impl CanonicalIterate for SubstringChars {
   type Item = Char
   type Cursor = SubstringCharIter
+
+  /// Creates a fresh iterator over the substring's characters.
   iter -> SubstringCharIter = SubstringCharIter(self)
 }
 
@@ -653,12 +683,21 @@ class SubstringBytes {
   _substring: Substring
 
 
+  /// Creates a byte sequence view over `sub`.
+  ///
+  /// @param sub — Substring whose bytes will be iterated.
   init Self(_ sub: Substring) { _substring = sub }
 
+  /// Returns the number of bytes in this view.
   size -> Int = _substring.byteCount
 
+  /// Returns the byte at `i`, or `None` when it is out of bounds.
+  ///
+  /// @param i — Relative byte offset.
+  /// @returns The byte at that offset, when present.
   rawByteAt(_ i: Int) -> Option<Int> = _substring.rawByteAt(i)
 
+  /// Creates an iterator over this substring's bytes.
   iter -> SubstringByteIter = SubstringByteIter(self)
 }
 
@@ -668,12 +707,16 @@ class SubstringByteIter {
   mut _done: Bool
 
 
+  /// Creates a cursor over the supplied byte sequence.
+  ///
+  /// @param source — Byte sequence to read.
   init Self(_ source: SubstringBytes) {
     _source = source
     _offset = 0
     _done = false
   }
 
+  /// Returns the next byte, or `None` when exhausted.
   next -> Option<Int> {
     if _done { return None }
     if _offset >= _source.size {
@@ -693,6 +736,8 @@ impl CanonicalIter for SubstringByteIter {
 impl CanonicalIterate for SubstringBytes {
   type Item = Int
   type Cursor = SubstringByteIter
+
+  /// Creates a fresh iterator over the substring's bytes.
   iter -> SubstringByteIter = SubstringByteIter(self)
 }
 
@@ -702,13 +747,20 @@ class Split {
   _pattern: Dynamic
 
 
+  /// Creates a lazy split sequence for `source` and `pattern`.
+  ///
+  /// @param source — Substring to split.
+  /// @param pattern — Separator pattern used to find split points.
   init Self(_ source: Substring, _ pattern: Dynamic) {
     _source = source
     _pattern = pattern
   }
 
 
+  /// Returns the source substring being split.
   source -> Substring = _source
+
+  /// Returns the pattern used to find split points.
   pattern -> Dynamic = _pattern
 
   /// Collects all split segments into a List.
@@ -736,6 +788,7 @@ class Split {
     self.toList[index]
   }
 
+  /// Creates a fresh iterator over the split segments.
   iter -> SplitIter {
     SplitIter(self)
   }
@@ -749,6 +802,9 @@ class SplitIter {
   mut _done: Bool
 
 
+  /// Creates an iterator over a split sequence.
+  ///
+  /// @param split — Split sequence to traverse.
   init Self(_ split: Split) {
     _source = split.source
     _pattern = split.pattern
@@ -756,6 +812,7 @@ class SplitIter {
     _done = false
   }
 
+  /// Returns the next split segment, or `None` when all segments are exhausted.
   next -> Option<Substring> {
     if _done {
       return None
@@ -791,6 +848,7 @@ class SplitIter {
     }
   }
 
+  /// Returns this iterator as its own iterator.
   iter -> SplitIter = self
 }
 
@@ -801,6 +859,8 @@ impl CanonicalIter for SplitIter {
 impl CanonicalIterate for Split {
   type Item = Substring
   type Cursor = SplitIter
+
+  /// Creates a fresh iterator over the split segments.
   iter -> SplitIter = SplitIter(self)
 }
 
@@ -809,11 +869,15 @@ class SplitWhitespace {
   _source: Substring
 
 
+  /// Creates a lazy whitespace split sequence over `source`.
+  ///
+  /// @param source — Substring to split into words.
   init Self(_ source: Substring) {
     _source = source
   }
 
 
+  /// Returns the source substring being split.
   source -> Substring = _source
 
   /// Collects all words into a List.
@@ -841,6 +905,7 @@ class SplitWhitespace {
     self.toList[index]
   }
 
+  /// Creates a fresh iterator over the non-empty words.
   iter -> SplitWhitespaceIter {
     SplitWhitespaceIter(self)
   }
@@ -852,11 +917,15 @@ class SplitWhitespaceIter {
   mut _cursor: Int
 
 
+  /// Creates an iterator over the words in `split`.
+  ///
+  /// @param split — Whitespace split sequence to traverse.
   init Self(_ split: SplitWhitespace) {
     _source = split.source
     _cursor = 0
   }
 
+  /// Returns the next non-empty word, or `None` when no words remain.
   next -> Option<Substring> {
     let total = _source.byteCount
     while _cursor < total {
@@ -892,6 +961,7 @@ class SplitWhitespaceIter {
     return Some(_source.slice(wordStart, wordEnd))
   }
 
+  /// Returns this iterator as its own iterator.
   iter -> SplitWhitespaceIter = self
 }
 
@@ -902,6 +972,8 @@ impl CanonicalIter for SplitWhitespaceIter {
 impl CanonicalIterate for SplitWhitespace {
   type Item = Substring
   type Cursor = SplitWhitespaceIter
+
+  /// Creates a fresh iterator over the non-empty words.
   iter -> SplitWhitespaceIter = SplitWhitespaceIter(self)
 }
 
@@ -911,22 +983,36 @@ class Lines {
   _keepTerminators: Bool
 
 
+  /// Creates a lazy line sequence, optionally retaining line terminators.
+  ///
+  /// @param source — Substring whose lines will be read.
+  /// @param keepingTerminators — Whether each returned line includes its terminator.
   init Self(_ source: Substring, _ keepingTerminators: Bool) {
     _source = source
     _keepTerminators = keepingTerminators
   }
 
 
+  /// Creates a line sequence that omits line terminators.
+  ///
+  /// @param source — Substring whose lines will be read.
   Self.call(_ source: Substring) -> Lines {
     Lines(source, false)
   }
 
 
+  /// Creates a line sequence with the requested terminator behavior.
+  ///
+  /// @param source — Substring whose lines will be read.
+  /// @param keep — Whether each returned line includes its terminator.
   Self.call(_ source: Substring, keepingTerminators keep: Bool) -> Lines {
     Lines(source, keep)
   }
 
+  /// Returns the source substring whose lines are read.
   source -> Substring = _source
+
+  /// Indicates whether returned lines retain their terminators.
   keepingTerminators -> Bool = _keepTerminators
 
   /// Collects all lines into a List.
@@ -954,6 +1040,7 @@ class Lines {
     self.toList[index]
   }
 
+  /// Creates a fresh iterator over the lines.
   iter -> LinesIter {
     LinesIter(self)
   }
@@ -967,6 +1054,9 @@ class LinesIter {
   mut _done: Bool
 
 
+  /// Creates an iterator over the lines in `lines`.
+  ///
+  /// @param lines — Line sequence to traverse.
   init Self(_ lines: Lines) {
     _source = lines.source
     _keep = lines.keepingTerminators
@@ -974,6 +1064,7 @@ class LinesIter {
     _done = false
   }
 
+  /// Returns the next line, or `None` after the source has been consumed.
   next -> Option<Substring> {
     if _done {
       return None
@@ -1015,6 +1106,7 @@ class LinesIter {
     return Some(chunk)
   }
 
+  /// Returns this iterator as its own iterator.
   iter -> LinesIter = self
 }
 
@@ -1025,6 +1117,8 @@ impl CanonicalIter for LinesIter {
 impl CanonicalIterate for Lines {
   type Item = Substring
   type Cursor = LinesIter
+
+  /// Creates a fresh iterator over the lines.
   iter -> LinesIter = LinesIter(self)
 }
 

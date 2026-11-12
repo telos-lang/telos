@@ -1,0 +1,46 @@
+//! Reflection over one selector's frozen executable route snapshot.
+
+from universe.selector import Selector
+from .routes import (
+  DynamicMethodView,
+  DynamicRouteResolution,
+  RouteMethodSelection,
+  RouteSetDescriptor,
+  TypeArgumentView,
+  TypeDescriptorView,
+)
+
+/// Frozen executable route for one exact selector in one method-table snapshot.
+/// Its wrapper identity is not semantic route-contract identity.
+native primitive class DynamicRoute is Object {
+  /// Exact selector represented by this frozen route.
+  native selector -> Selector
+
+  /// Canonical semantic route contract represented by the snapshot.
+  native descriptor -> RouteSetDescriptor
+
+  /// Exact executable arm methods, aligned with the descriptor arm order.
+  native methods -> DynamicMethodView
+
+  /// Resolves with already-fixed generic arguments using the shared route kernel.
+  native resolve(
+    typeArguments: TypeArgumentView,
+    for arguments: TypeDescriptorView,
+  ) -> RouteMethodSelection
+
+  /// Infers Dynamic generic arguments, then resolves through the shared kernel.
+  native resolveDynamic(
+    for arguments: TypeDescriptorView,
+  ) -> DynamicRouteResolution
+}
+
+/// Method-table snapshot used to resolve exact and symbolic rest routes.
+native primitive class MethodTable is Object {
+  /// Looks up an exact selector only.
+  native lookup(_ selector: Selector) -> Option<DynamicRoute>
+
+  /// Looks up an exact selector first, then a compatible rest declaration.
+  native resolve(_ selector: Selector) -> Option<DynamicRoute>
+}
+
+export DynamicRoute, MethodTable

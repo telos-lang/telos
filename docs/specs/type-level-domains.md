@@ -72,7 +72,7 @@ derived from the classifier. It is not a source-level data type.
 
 ## 2. Universe declarations
 
-The kind language is intrinsic data declared by `universe.typing.domain`:
+The kind language is intrinsic data declared by `universe.type.domain`:
 
 ```telos
 intrinsic data Kind {
@@ -345,7 +345,7 @@ value is not accepted because a different classifier has an isomorphic represent
 
 ## 10. The `Dynamic` boundary
 
-`Dynamic` is the prelude export of `Boundary::Dynamic` (via `const Dynamic = Boundary::Dynamic` in `universe.typing.boundary`). Type-position grammar admits it as
+`Dynamic` is the prelude export of `Boundary::Dynamic` (via `const Dynamic = Boundary::Dynamic` in `universe.type.boundary`). Type-position grammar admits it as
 a checking boundary, and generic application admits it as an argument
 (`Argument::Dynamic`). It is never a `Type` value; `let t = Dynamic` binds a `Boundary`
 value, and `x is t` is then ill-typed.

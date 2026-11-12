@@ -6120,6 +6120,9 @@ pub(super) fn import_callable_analysis_records(
                     call_specialization: take_sparse(&mut specializations, wire.ordinal),
                     conditional_dispatch: fact.conditional_dispatch,
                     conditional_capability: authority.conditional_capability,
+                    // Imported callable bodies are already lowered; the
+                    // alternate bilateral edge is a lowering-only product.
+                    alternate_conditional_capability: None,
                     trait_dispatch: authority.trait_dispatch,
                     trait_dispatch_candidates: authority.trait_dispatch_candidates,
                     contextual_realization: authority.contextual_realization,
@@ -6131,6 +6134,9 @@ pub(super) fn import_callable_analysis_records(
                     binding_read_safety: fact.binding_read_safety,
                     binding_read: fact.binding_read.map(BindingId),
                     binding_write: fact.binding_write.map(BindingId),
+                    // Imported callable bodies are already lowered; the
+                    // caller contract is a lowering-only product.
+                    caller_contract: None,
                 },
             ));
         }

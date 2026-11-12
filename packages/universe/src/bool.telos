@@ -5,15 +5,29 @@
 
 from universe.text.errors import BoolParseError
 
-native data Bool {
+export native data Bool {
+  /// The boolean value representing truth.
   True
+  /// The boolean value representing falsehood.
   False
 }
 
 impl Bool {
+  /// Constructs the default boolean value.
+  ///
+  /// @returns `false`.
   native Self.call() -> Bool
+
+  /// Converts a value to a boolean using Telos truthiness.
+  ///
+  /// @param value Value to convert.
+  /// @returns Its boolean interpretation.
   native Self.call(_ value: Dynamic) -> Bool
 
+  /// Parses the exact strings `true` and `false` as boolean values.
+  ///
+  /// @param text Value whose string representation is parsed.
+  /// @returns The parsed boolean, or a `BoolParseError` for any other text.
   Self.parse(_ text: Dynamic) -> Result<Bool, BoolParseError> {
     let s = text.toString
     if s == "true" {
@@ -25,16 +39,50 @@ impl Bool {
     Result::Error(BoolParseError("Invalid boolean string: " + s))
   }
 
+  /// Returns the conjunction of this value and `other`.
+  ///
+  /// @param other The value to combine with this one.
+  /// @returns `true` only when both values are true.
   native and(_ other: Bool) -> Bool
+
+  /// Returns the disjunction of this value and `other`.
+  ///
+  /// @param other The value to combine with this one.
+  /// @returns `true` when either value is true.
   native or(_ other: Bool) -> Bool
+
+  /// Returns the negation of this value.
+  ///
+  /// @returns `false` for `true` and `true` for `false`.
   const native not -> Bool
 
+  /// Runs `then` when this value is true.
+  ///
+  /// @param then Value or callback used for the true case.
+  /// @returns The selected branch result.
   native ifTrue(_ then: Dynamic) -> Dynamic
+
+  /// Runs `otherwise` when this value is false.
+  ///
+  /// @param otherwise Value or callback used for the false case.
+  /// @returns The selected branch result.
   native ifFalse(_ otherwise: Dynamic) -> Dynamic
+
+  /// Runs the branch corresponding to this value.
+  ///
+  /// @param then Value or callback used for the true case.
+  /// @param ifFalse Value or callback used for the false case.
+  /// @returns The result of the selected branch.
   native ifTrue(_ then: Dynamic, ifFalse: Dynamic) -> Dynamic
 
+  /// Returns the hash code for this boolean value.
+  ///
+  /// @returns A stable integer hash code.
   native hash -> Int
 
+  /// Returns this value as the lowercase string `true` or `false`.
+  ///
+  /// @returns The textual boolean value.
   toString -> String {
     match self {
       Bool::True => "true"
@@ -42,6 +90,3 @@ impl Bool {
     }
   }
 }
-
-export Bool
-

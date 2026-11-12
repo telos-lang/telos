@@ -88,6 +88,7 @@ fn test_interprocedural_effect_propagation() {
             call_specialization: None,
             conditional_dispatch: None,
             conditional_capability: None,
+            alternate_conditional_capability: None,
             trait_dispatch: None,
             trait_dispatch_candidates: None,
             contextual_realization: None,
@@ -99,6 +100,7 @@ fn test_interprocedural_effect_propagation() {
             binding_read_safety: None,
             binding_read: None,
             binding_write: None,
+            caller_contract: None,
         },
     );
     let leaf = mock_callable(leaf_id.clone(), leaf_exprs, vec![]);

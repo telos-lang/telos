@@ -1,11 +1,11 @@
 //! Reified decorator and attribute metadata.
 
 from universe.pack import PositionalPack
-from universe.reflection.metadata_target import MetadataTarget
-from universe.reflection.metadata_value import MetadataValue
+from universe.reflect.metadata_target import MetadataTarget
+from universe.reflect.metadata_value import MetadataValue
 
 /// Reified decorator or attribute attached to a declaration or member.
-native data Attribute(
+export native data Attribute(
   /// The declaration category targeted by this attribute.
   target: MetadataTarget,
 
@@ -15,5 +15,3 @@ native data Attribute(
   /// Literal arguments retained in source order.
   arguments: PositionalPack<MetadataValue>
 )
-
-export Attribute

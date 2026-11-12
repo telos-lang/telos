@@ -75,154 +75,145 @@ pub fn float_scale_pow2(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
 }
 
 /// Binary64 square root.
-#[telos_native_macros::primitive(FloatMathKernel, "sqrt(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "sqrt(_)")]
 pub fn math_sqrt(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::sqrt)
 }
 
 /// Binary64 cube root.
-#[telos_native_macros::primitive(FloatMathKernel, "cbrt(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "cbrt(_)")]
 pub fn math_cbrt(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::cbrt)
 }
 
 /// Binary64 exponential.
-#[telos_native_macros::primitive(FloatMathKernel, "exp(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "exp(_)")]
 pub fn math_exp(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::exp)
 }
 
 /// Binary64 base-two exponential.
-#[telos_native_macros::primitive(FloatMathKernel, "exp2(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "exp2(_)")]
 pub fn math_exp2(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::exp2)
 }
 
 /// Binary64 exp(x)-1 near zero.
-#[telos_native_macros::primitive(FloatMathKernel, "expm1(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "expm1(_)")]
 pub fn math_expm1(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::exp_m1)
 }
 
 /// Binary64 natural logarithm.
-#[telos_native_macros::primitive(FloatMathKernel, "ln(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "ln(_)")]
 pub fn math_ln(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::ln)
 }
 
 /// Binary64 ln(1+x) near zero.
-#[telos_native_macros::primitive(FloatMathKernel, "ln1p(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "ln1p(_)")]
 pub fn math_ln1p(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::ln_1p)
 }
 
 /// Binary64 logarithm with an explicit base.
-#[telos_native_macros::primitive(
-    FloatMathKernel, "log(_,base)", params = [Float, base: Float], returns = Float,
-    types = "(Float, base: Float) -> Float", side = class, effects = pure
-)]
+#[telos_native_macros::module_primitive("math.float_kernel", "log(_,base)")]
 pub fn math_log(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::float(float_argument(&args[0])?.log(float_argument(&args[1])?)))
 }
 
 /// Binary64 base-two logarithm.
-#[telos_native_macros::primitive(FloatMathKernel, "log2(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "log2(_)")]
 pub fn math_log2(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::log2)
 }
 
 /// Binary64 base-ten logarithm.
-#[telos_native_macros::primitive(FloatMathKernel, "log10(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "log10(_)")]
 pub fn math_log10(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::log10)
 }
 
 /// Binary64 sine in radians.
-#[telos_native_macros::primitive(FloatMathKernel, "sin(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "sin(_)")]
 pub fn math_sin(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::sin)
 }
 
 /// Binary64 cosine in radians.
-#[telos_native_macros::primitive(FloatMathKernel, "cos(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "cos(_)")]
 pub fn math_cos(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::cos)
 }
 
 /// Binary64 tangent in radians.
-#[telos_native_macros::primitive(FloatMathKernel, "tan(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "tan(_)")]
 pub fn math_tan(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::tan)
 }
 
 /// Binary64 inverse sine in radians.
-#[telos_native_macros::primitive(FloatMathKernel, "asin(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "asin(_)")]
 pub fn math_asin(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::asin)
 }
 
 /// Binary64 inverse cosine in radians.
-#[telos_native_macros::primitive(FloatMathKernel, "acos(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "acos(_)")]
 pub fn math_acos(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::acos)
 }
 
 /// Binary64 inverse tangent in radians.
-#[telos_native_macros::primitive(FloatMathKernel, "atan(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "atan(_)")]
 pub fn math_atan(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::atan)
 }
 
 /// Binary64 hyperbolic sine.
-#[telos_native_macros::primitive(FloatMathKernel, "sinh(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "sinh(_)")]
 pub fn math_sinh(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::sinh)
 }
 
 /// Binary64 hyperbolic cosine.
-#[telos_native_macros::primitive(FloatMathKernel, "cosh(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "cosh(_)")]
 pub fn math_cosh(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::cosh)
 }
 
 /// Binary64 hyperbolic tangent.
-#[telos_native_macros::primitive(FloatMathKernel, "tanh(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "tanh(_)")]
 pub fn math_tanh(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::tanh)
 }
 
 /// Binary64 inverse hyperbolic sine.
-#[telos_native_macros::primitive(FloatMathKernel, "asinh(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "asinh(_)")]
 pub fn math_asinh(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::asinh)
 }
 
 /// Binary64 inverse hyperbolic cosine.
-#[telos_native_macros::primitive(FloatMathKernel, "acosh(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "acosh(_)")]
 pub fn math_acosh(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::acosh)
 }
 
 /// Binary64 inverse hyperbolic tangent.
-#[telos_native_macros::primitive(FloatMathKernel, "atanh(_)", params = [Float], returns = Float, types = "(Float) -> Float", side = class, effects = pure)]
+#[telos_native_macros::module_primitive("math.float_kernel", "atanh(_)")]
 pub fn math_atanh(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     unary(args, f64::atanh)
 }
 
 /// Binary64 two-argument hypotenuse with scaled evaluation.
-#[telos_native_macros::primitive(
-    FloatMathKernel, "hypot(_,_)", params = [Float, Float], returns = Float,
-    types = "(Float, Float) -> Float", side = class, effects = pure
-)]
+#[telos_native_macros::module_primitive("math.float_kernel", "hypot(_,_)")]
 pub fn math_hypot(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::float(float_argument(&args[0])?.hypot(float_argument(&args[1])?)))
 }
 
 /// IEEE-compatible two-argument arctangent, with `y` preceding `x`.
-#[telos_native_macros::primitive(
-    FloatMathKernel, "atan2(_,_)", params = [Float, Float], returns = Float,
-    types = "(Float, Float) -> Float", side = class, effects = pure
-)]
+#[telos_native_macros::module_primitive("math.float_kernel", "atan2(_,_)")]
 pub fn math_atan2(_vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     Ok(Value::float(float_argument(&args[0])?.atan2(float_argument(&args[1])?)))
 }

@@ -1,8 +1,8 @@
 //! Verification of native descriptors against parsed universe AST sources.
 
-use super::descriptor::PrimitiveDescriptor;
+use super::descriptor::{ModuleFunctionPrimitiveDescriptor, PrimitiveDescriptor};
 use super::source::{NativeMemberKey, NativeSourceIndex};
-use telos_native_meta::{NativeAnchorPolicy, PrimitiveKey, UNIVERSE_CLASS_RELATIONS, UniverseKey};
+use telos_native_meta::{NativeAnchorPolicy, NativeModuleFunctionKey, PrimitiveKey, UNIVERSE_CLASS_RELATIONS, UniverseKey};
 use thiserror::Error;
 
 /// Migration mode for source/native contract verification.
@@ -52,6 +52,19 @@ pub enum NativeContractError {
 
     #[error("native source member is missing a complete type annotation for owner {key:?}, selector '{selector}'")]
     MissingTypeAnnotation { key: PrimitiveKey, selector: String },
+
+    #[error("native module function {module}#{selector} has no registered exact implementation")]
+    MissingNativeModuleFunctionDescriptor { module: telos_modules::ModuleId, selector: String },
+
+    #[error("native module function descriptor {key:?} has no canonical source anchor (defined in {source_file}:{source_line})")]
+    MissingNativeModuleFunctionAnchor {
+        key: NativeModuleFunctionKey,
+        source_file: &'static str,
+        source_line: u32,
+    },
+
+    #[error("native module function {module}#{selector} is missing complete parameter or result annotations")]
+    MissingNativeModuleFunctionTypeAnnotation { module: telos_modules::ModuleId, selector: String },
 }
 
 /// Verifies that all registered descriptors match universe source anchors and vice versa.
@@ -141,6 +154,59 @@ pub fn verify_native_contracts_with_mode(
                         source_vis: anchor.visibility,
                     });
                 }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Verifies that every authored canonical Universe `native fn` has one exact
+/// module-owned implementation descriptor, and (in strict mode) every
+/// descriptor has one source anchor.
+pub fn verify_native_module_functions(
+    ast_index: &NativeSourceIndex,
+    descriptors: &[&'static ModuleFunctionPrimitiveDescriptor],
+    mode: NativeContractMode,
+) -> Result<(), NativeContractError> {
+    for (source_key, anchor) in &ast_index.module_functions {
+        if !anchor.typed {
+            return Err(NativeContractError::MissingNativeModuleFunctionTypeAnnotation {
+                module: source_key.module.clone(),
+                selector: source_key.selector.clone(),
+            });
+        }
+        let module_path = source_key.module.path.to_string();
+        if !descriptors
+            .iter()
+            .any(|descriptor| descriptor.key.module_path == module_path && descriptor.key.selector == source_key.selector)
+        {
+            return Err(NativeContractError::MissingNativeModuleFunctionDescriptor {
+                module: source_key.module.clone(),
+                selector: source_key.selector.clone(),
+            });
+        }
+    }
+
+    if mode == NativeContractMode::Strict {
+        for descriptor in descriptors {
+            let key = descriptor.key;
+            let Some(anchor) = ast_index.module_functions.values().find(|anchor| {
+                anchor.key.module.project.is_universe()
+                    && anchor.key.module.path.to_string() == key.module_path
+                    && anchor.key.selector == key.selector
+            }) else {
+                return Err(NativeContractError::MissingNativeModuleFunctionAnchor {
+                    key,
+                    source_file: descriptor.source.file,
+                    source_line: descriptor.source.line,
+                });
+            };
+            if !anchor.typed {
+                return Err(NativeContractError::MissingNativeModuleFunctionTypeAnnotation {
+                    module: anchor.key.module.clone(),
+                    selector: anchor.key.selector.clone(),
+                });
             }
         }
     }

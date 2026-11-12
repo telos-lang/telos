@@ -18,33 +18,33 @@ static CANONICAL_TYPING_BUILTINS: OnceLock<Arc<TypingBuiltins>> = OnceLock::new(
 /// Canonical declaration identities of the builtin classifiers.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TypingBuiltins {
-    /// `universe.typing.type.Any`.
+    /// `universe.type.type.Any`.
     pub any: DeclarationId,
-    /// `universe.typing.type.Never`.
+    /// `universe.type.type.Never`.
     pub never: DeclarationId,
-    /// `universe.typing.type.Type`, the alias `TypeForm<Kind::Type>`.
+    /// `universe.type.type.Type`, the alias `TypeForm<Kind::Type>`.
     pub type_alias: DeclarationId,
-    /// `universe.typing.type.TypeForm`.
+    /// `universe.type.type.TypeForm`.
     pub type_form: DeclarationId,
-    /// `universe.typing.type.AnyForm`.
+    /// `universe.type.type.AnyForm`.
     pub any_form: DeclarationId,
-    /// `universe.typing.domain.Kind`.
+    /// `universe.type.domain.Kind`.
     pub kind: DeclarationId,
-    /// `universe.typing.domain.Parameter`.
+    /// `universe.type.domain.Parameter`.
     pub parameter: DeclarationId,
-    /// `universe.typing.domain.BinderMode`.
+    /// `universe.type.domain.BinderMode`.
     pub binder_mode: DeclarationId,
-    /// `universe.typing.domain.BoundType`.
+    /// `universe.type.domain.BoundType`.
     pub bound_type: DeclarationId,
-    /// `universe.typing.type.SubtypeOf`.
+    /// `universe.type.type.SubtypeOf`.
     pub subtype_of: DeclarationId,
-    /// `universe.typing.type.TestOf`.
+    /// `universe.type.type.TestOf`.
     pub test_of: DeclarationId,
-    /// `universe.typing.type.Meta`.
+    /// `universe.type.type.Meta`.
     pub meta: DeclarationId,
-    /// `universe.typing.boundary.Boundary`.
+    /// `universe.type.boundary.Boundary`.
     pub boundary: DeclarationId,
-    /// `universe.typing.boundary.Dynamic`.
+    /// `universe.type.boundary.Dynamic`.
     pub dynamic: DeclarationId,
 }
 

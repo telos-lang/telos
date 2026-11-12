@@ -39,3 +39,11 @@ pub struct NormalizedPrimitiveDecl {
     pub conceptual: Option<String>,
     pub docs: Vec<String>,
 }
+
+/// Owned identity of a Rust implementation bound to a canonical Universe
+/// module function.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NormalizedModuleFunctionDecl {
+    pub module_path: String,
+    pub selector: String,
+}

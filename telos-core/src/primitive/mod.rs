@@ -26,6 +26,7 @@ pub mod number;
 pub mod object;
 pub mod option;
 pub(crate) mod ordered_hash;
+pub mod message;
 pub mod ordered_set;
 pub mod pack;
 pub mod persistent_hash;
@@ -69,7 +70,6 @@ impl Sig {
     pub const name: &'static str = "name";
     pub const name_set: &'static str = "name=(_)";
     pub const class: &'static str = "class";
-    pub const class_set: &'static str = "class=(_)";
     pub const superclass: &'static str = "superclass";
     pub const superclass_set: &'static str = "superclass=(_)";
 

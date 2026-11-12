@@ -1416,6 +1416,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
                 call_specialization: None,
                 conditional_dispatch: None,
                 conditional_capability: None,
+                alternate_conditional_capability: None,
                 trait_dispatch: None,
                 trait_dispatch_candidates: None,
                 contextual_realization: None,
@@ -1427,6 +1428,7 @@ fn formal_products_attach_by_callable_and_checker_ids() {
                 binding_read_safety: None,
                 binding_read: Some(binding_id),
                 binding_write: None,
+                caller_contract: None,
             },
         )])
         .into(),
@@ -1566,6 +1568,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
                     call_specialization: None,
                     conditional_dispatch: None,
                     conditional_capability: None,
+                    alternate_conditional_capability: None,
                     trait_dispatch: None,
                     trait_dispatch_candidates: None,
                     contextual_realization: None,
@@ -1577,6 +1580,7 @@ fn module_body_closure_parameters_attach_to_exact_module_sites_by_analysis_owner
                     binding_read_safety: None,
                     binding_read: Some(binding),
                     binding_write: None,
+                    caller_contract: None,
                 },
             )
         })
@@ -1708,7 +1712,7 @@ fn published_module_body_analysis_attaches_bindings_through_source_index() {
 
 #[test]
 fn universe_numbers_runtime_binding_attaches_to_its_module_source_site() {
-    let source: Arc<str> = Arc::from(include_str!("../../../../packages/universe/src/numbers/algebra.telos"));
+    let source: Arc<str> = Arc::from(include_str!("../../../../packages/universe/src/numeric/algebra.telos"));
     let parsed = parse(&source, 0);
     assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
     let module = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("numbers").unwrap()]));

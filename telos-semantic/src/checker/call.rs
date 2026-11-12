@@ -5628,12 +5628,22 @@ pub(crate) fn apply_union_resolved_call(
 
 fn analyze_unbound_arguments(ctx: &mut CheckingContext<'_>, arguments: &[ApplicationArgument<'_>]) -> CallCapture {
     ctx.begin_call_causal_capture();
+    // An unbound application is the only send that can reach the Dynamic
+    // boundary, so its argument facts are staged as the caller pack `A`.
+    let mut caller_arguments = crate::caller_contract::CallerArgumentSlots::default();
     for argument in arguments.iter().copied() {
         let typed = analyze_application_argument(ctx, argument, &ExpectedType::None);
+        match argument {
+            ApplicationArgument::Positional { .. } => caller_arguments.push(None, typed.knowledge.ty()),
+            ApplicationArgument::Labeled { label, .. } => caller_arguments.push(Some(label), typed.knowledge.ty()),
+            ApplicationArgument::PreAnalyzed { label, .. } => caller_arguments.push(label, typed.knowledge.ty()),
+            ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. } => caller_arguments.mark_dynamic_shape(),
+        }
         if !typed.status.is_ready() {
             ctx.record_call_status(typed.status);
         }
     }
+    ctx.stage_caller_arguments(caller_arguments);
     ctx.end_call_causal_capture()
 }
 

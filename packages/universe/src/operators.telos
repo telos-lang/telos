@@ -1,10 +1,13 @@
-//! Direct and reflected operator capability traits.
+//! Operator and core value capability traits.
 //!
-//! Algebraic identities and same-type numeric capabilities live in
-//! [`universe.numbers`].
+//! Numeric identity capabilities and their primitive conformances are also
+//! declared here; [`universe.numeric`] re-exports its arithmetic subset.
 
 /// Direct addition: `Self + R`.
-trait Add<R> {
+///
+/// @typeparam R Right operand type.
+export trait Add<R> {
+  /// Result type of `Self + R`.
   type Output
 
   /// Adds a right operand to this value.
@@ -15,7 +18,10 @@ trait Add<R> {
 }
 
 /// Reflected addition: `L + Self`, implemented by `Self`.
-trait RAdd<L> {
+///
+/// @typeparam L Left operand type.
+export trait RAdd<L> {
+  /// Result type of `L + Self`.
   type Output
 
   /// Adds this value to a left operand.
@@ -26,7 +32,10 @@ trait RAdd<L> {
 }
 
 /// Direct subtraction: `Self - R`.
-trait Sub<R> {
+///
+/// @typeparam R Right operand type.
+export trait Sub<R> {
+  /// Result type of `Self - R`.
   type Output
 
   /// Subtracts a right operand from this value.
@@ -37,7 +46,10 @@ trait Sub<R> {
 }
 
 /// Reflected subtraction: `L - Self`, implemented by `Self`.
-trait RSub<L> {
+///
+/// @typeparam L Left operand type.
+export trait RSub<L> {
+  /// Result type of `L - Self`.
   type Output
 
   /// Subtracts this value from a left operand.
@@ -47,9 +59,11 @@ trait RSub<L> {
   -(from left: L) -> Self::Output
 }
 
-
 /// Direct multiplication: `Self * R`.
-trait Mul<R> {
+///
+/// @typeparam R Right operand type.
+export trait Mul<R> {
+  /// Result type of `Self * R`.
   type Output
 
   /// Multiplies this value by a right operand.
@@ -60,7 +74,10 @@ trait Mul<R> {
 }
 
 /// Reflected multiplication: `L * Self`, implemented by `Self`.
-trait RMul<L> {
+///
+/// @typeparam L Left operand type.
+export trait RMul<L> {
+  /// Result type of `L * Self`.
   type Output
 
   /// Multiplies a left operand by this value.
@@ -70,9 +87,11 @@ trait RMul<L> {
   *(from left: L) -> Self::Output
 }
 
-
 /// Direct division: `Self / R`.
-trait Div<R> {
+///
+/// @typeparam R Right operand type.
+export trait Div<R> {
+  /// Result type of `Self / R`.
   type Output
 
   /// Divides this value by a right operand.
@@ -83,7 +102,10 @@ trait Div<R> {
 }
 
 /// Reflected division: `L / Self`, implemented by `Self`.
-trait RDiv<L> {
+///
+/// @typeparam L Left operand type.
+export trait RDiv<L> {
+  /// Result type of `L / Self`.
   type Output
 
   /// Divides a left operand by this value.
@@ -93,9 +115,11 @@ trait RDiv<L> {
   /(from left: L) -> Self::Output
 }
 
-
 /// Direct floor division: `Self ~/ R`.
-trait FloorDiv<R> {
+///
+/// @typeparam R Right operand type.
+export trait FloorDiv<R> {
+  /// Result type of `Self ~/ R`.
   type Output
 
   /// Divides this value by a right operand and rounds toward negative infinity.
@@ -106,7 +130,10 @@ trait FloorDiv<R> {
 }
 
 /// Reflected floor division: `L ~/ Self`, implemented by `Self`.
-trait RFloorDiv<L> {
+///
+/// @typeparam L Left operand type.
+export trait RFloorDiv<L> {
+  /// Result type of `L ~/ Self`.
   type Output
 
   /// Divides a left operand by this value and rounds toward negative infinity.
@@ -116,9 +143,11 @@ trait RFloorDiv<L> {
   ~/(from left: L) -> Self::Output
 }
 
-
 /// Direct remainder/modulo: `Self % R`.
-trait Mod<R> {
+///
+/// @typeparam R Right operand type.
+export trait Mod<R> {
+  /// Result type of `Self % R`.
   type Output
 
   /// Computes the remainder of this value divided by a right operand.
@@ -129,7 +158,10 @@ trait Mod<R> {
 }
 
 /// Reflected remainder/modulo: `L % Self`, implemented by `Self`.
-trait RMod<L> {
+///
+/// @typeparam L Left operand type.
+export trait RMod<L> {
+  /// Result type of `L % Self`.
   type Output
 
   /// Computes the remainder of a left operand divided by this value.
@@ -139,9 +171,11 @@ trait RMod<L> {
   %(from left: L) -> Self::Output
 }
 
-
 /// Direct exponentiation: `Self ** R`.
-trait Pow<R> {
+///
+/// @typeparam R Exponent type.
+export trait Pow<R> {
+  /// Result type of `Self ** R`.
   type Output
 
   /// Raises this value to a right operand as its exponent.
@@ -152,7 +186,10 @@ trait Pow<R> {
 }
 
 /// Reflected exponentiation: `L ** Self`, implemented by `Self`.
-trait RPow<L> {
+///
+/// @typeparam L Base type.
+export trait RPow<L> {
+  /// Result type of `L ** Self`.
   type Output
 
   /// Raises a left operand to this value as its exponent.
@@ -162,9 +199,11 @@ trait RPow<L> {
   **(from left: L) -> Self::Output
 }
 
-
 /// Direct bitwise conjunction: `Self & R`.
-trait BitAnd<R> {
+///
+/// @typeparam R Right operand type.
+export trait BitAnd<R> {
+  /// Result type of `Self & R`.
   type Output
 
   /// Computes bitwise conjunction with a right operand.
@@ -175,7 +214,10 @@ trait BitAnd<R> {
 }
 
 /// Reflected bitwise conjunction: `L & Self`, implemented by `Self`.
-trait RBitAnd<L> {
+///
+/// @typeparam L Left operand type.
+export trait RBitAnd<L> {
+  /// Result type of `L & Self`.
   type Output
 
   /// Computes bitwise conjunction of a left operand and this value.
@@ -185,9 +227,11 @@ trait RBitAnd<L> {
   &(from left: L) -> Self::Output
 }
 
-
 /// Direct bitwise disjunction: `Self | R`.
-trait BitOr<R> {
+///
+/// @typeparam R Right operand type.
+export trait BitOr<R> {
+  /// Result type of `Self | R`.
   type Output
 
   /// Computes bitwise disjunction with a right operand.
@@ -198,7 +242,10 @@ trait BitOr<R> {
 }
 
 /// Reflected bitwise disjunction: `L | Self`, implemented by `Self`.
-trait RBitOr<L> {
+///
+/// @typeparam L Left operand type.
+export trait RBitOr<L> {
+  /// Result type of `L | Self`.
   type Output
 
   /// Computes bitwise disjunction of a left operand and this value.
@@ -208,9 +255,11 @@ trait RBitOr<L> {
   |(from left: L) -> Self::Output
 }
 
-
 /// Direct bitwise exclusive-or: `Self ^ R`.
-trait BitXor<R> {
+///
+/// @typeparam R Right operand type.
+export trait BitXor<R> {
+  /// Result type of `Self ^ R`.
   type Output
 
   /// Computes bitwise exclusive-or with a right operand.
@@ -221,7 +270,10 @@ trait BitXor<R> {
 }
 
 /// Reflected bitwise exclusive-or: `L ^ Self`, implemented by `Self`.
-trait RBitXor<L> {
+///
+/// @typeparam L Left operand type.
+export trait RBitXor<L> {
+  /// Result type of `L ^ Self`.
   type Output
 
   /// Computes bitwise exclusive-or of a left operand and this value.
@@ -232,16 +284,26 @@ trait RBitXor<L> {
 }
 
 /// Bitwise complement, with no reflected form.
-trait BitNot {
+export trait BitNot {
   /// Computes the bitwise complement of this value.
   ///
   /// @returns The bitwise-complemented value.
   ~ -> Self
 }
 
+/// Additive inverse, independent of a numerical order.
+export trait Neg {
+  /// Returns the additive inverse of this value.
+  ///
+  /// @returns The negated value.
+  - -> Self
+}
 
 /// Direct left shift: `Self << R`.
-trait Shl<R> {
+///
+/// @typeparam R Shift amount type.
+export trait Shl<R> {
+  /// Result type of `Self << R`.
   type Output
 
   /// Shifts this value left by a right operand.
@@ -252,7 +314,10 @@ trait Shl<R> {
 }
 
 /// Reflected left shift: `L << Self`, implemented by `Self`.
-trait RShl<L> {
+///
+/// @typeparam L Left operand type.
+export trait RShl<L> {
+  /// Result type of `L << Self`.
   type Output
 
   /// Shifts a left operand left by this value.
@@ -262,9 +327,11 @@ trait RShl<L> {
   <<(from left: L) -> Self::Output
 }
 
-
 /// Direct right shift: `Self >> R`.
-trait Shr<R> {
+///
+/// @typeparam R Shift amount type.
+export trait Shr<R> {
+  /// Result type of `Self >> R`.
   type Output
 
   /// Shifts this value right by a right operand.
@@ -275,7 +342,10 @@ trait Shr<R> {
 }
 
 /// Reflected right shift: `L >> Self`, implemented by `Self`.
-trait RShr<L> {
+///
+/// @typeparam L Left operand type.
+export trait RShr<L> {
+  /// Result type of `L >> Self`.
   type Output
 
   /// Shifts a left operand right by this value.
@@ -283,6 +353,22 @@ trait RShr<L> {
   /// @param left — Value to shift.
   /// @returns The shifted value selected by this implementation.
   >>(from left: L) -> Self::Output
+}
+
+/// Additive identity, constructed on the conforming type's class side.
+export trait Zero {
+  /// Constructs the additive identity of the conforming type.
+  ///
+  /// @returns The additive identity.
+  Self.zero -> Self
+}
+
+/// Multiplicative identity, constructed on the conforming type's class side.
+export trait One {
+  /// Constructs the multiplicative identity of the conforming type.
+  ///
+  /// @returns The multiplicative identity.
+  Self.one -> Self
 }
 
 impl Add<Int> for Int { type Output = Int }
@@ -320,6 +406,34 @@ impl Pow<Float> for Int { type Output = Float }
 impl Pow<Int> for Float { type Output = Float }
 impl Pow<Float> for Float { type Output = Float }
 
+impl Neg for Int {}
+impl Neg for Float {}
+
+impl Zero for Int {
+  /// Constructs integer zero.
+  ///
+  /// @returns The integer value zero.
+  Self.zero -> Int = 0
+}
+impl One for Int {
+  /// Constructs integer one.
+  ///
+  /// @returns The integer value one.
+  Self.one -> Int = 1
+}
+impl Zero for Float {
+  /// Constructs binary64 zero.
+  ///
+  /// @returns The Float value `0.0`.
+  Self.zero -> Float = 0.0
+}
+impl One for Float {
+  /// Constructs binary64 one.
+  ///
+  /// @returns The Float value `1.0`.
+  Self.one -> Float = 1.0
+}
+
 impl BitAnd<Int> for Int { type Output = Int }
 impl RBitAnd<Int> for Int { type Output = Int }
 impl BitOr<Int> for Int { type Output = Int }
@@ -332,36 +446,57 @@ impl Shr<Int> for Int { type Output = Int }
 impl RShr<Int> for Int { type Output = Int }
 impl BitNot for Int {}
 
-trait Default { Self.default -> Self }
-trait Clone where Self <: Object { clone -> Self }
-trait Size { size -> Int; isEmpty -> Bool = self.size == 0 }
-trait Index<K> { type Output; [_ key: K] -> Self::Output }
-trait IndexMut<K> |= Index<K> { [_ key: K] = (_ value: Self::Output) -> Unit }
+/// Provides a default value for a type.
+export trait Default {
+  /// Constructs the default value on the conforming type.
+  ///
+  /// @returns A default value of `Self`.
+  Self.default -> Self
+}
 
-export (
-  Add,
-  RAdd,
-  Sub,
-  RSub,
-  Mul,
-  RMul,
-  Div,
-  RDiv,
-  FloorDiv,
-  RFloorDiv,
-  Mod,
-  RMod,
-  Pow,
-  RPow,
-  BitAnd,
-  RBitAnd,
-  BitOr,
-  RBitOr,
-  BitXor,
-  RBitXor,
-  BitNot,
-  Shl,
-  RShl,
-  Shr,
-  RShr
-)
+/// Produces a copy of an object value.
+export trait Clone where Self <: Object {
+  /// Clones this value.
+  ///
+  /// @returns A clone with the same observable contents as the receiver.
+  clone -> Self
+}
+
+/// Reports the size of a value and whether that size is empty.
+export trait Size {
+  /// Returns the size of this value.
+  ///
+  /// @returns The value's size as an integer.
+  size -> Int
+
+  /// Tests whether this value has size zero.
+  ///
+  /// @returns `true` when `size` is zero.
+  isEmpty -> Bool = self.size == 0
+}
+
+/// Reads values using keys of type `K`.
+///
+/// @typeparam K Type of key used to select a value.
+export trait Index<K> {
+  /// Value type returned by indexed lookup.
+  type Output
+
+  /// Returns the value associated with `key`.
+  ///
+  /// @param key Key used to select a value.
+  /// @returns The value selected by `key`.
+  [_ key: K] -> Self::Output
+}
+
+/// Updates values selected by keys of type `K`.
+///
+/// @typeparam K Type of key used to select a value.
+export trait IndexMut<K> |= Index<K> {
+  /// Replaces the value associated with `key`.
+  ///
+  /// @param key Key used to select a value.
+  /// @param value New value assigned at `key`.
+  /// @returns `Unit` after the value is replaced.
+  [_ key: K] = (_ value: <Self as Index<K>>::Output) -> Unit
+}

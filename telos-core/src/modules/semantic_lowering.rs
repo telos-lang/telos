@@ -38,6 +38,8 @@ pub enum LoweringSiteKind {
     FamilyApplication,
     Match,
     ConditionalInvoke,
+    /// Conditional member of a bilateral operator's non-selected orientation.
+    AlternateConditionalInvoke,
     TraitInvoke,
     TraitRequirementInvoke,
     ExistentialRequirementInvoke,
@@ -848,6 +850,10 @@ pub struct ModuleLoweringSemantics {
     /// Certified typed route arms declared by this module, keyed by the exact
     /// source callable that realizes each arm.
     pub route_arms: BTreeMap<CallableId, RouteArmLoweringSpec>,
+    /// Caller contracts of sends the checker left unbound, keyed by send site.
+    /// Each is the exact `Message<A, R>` construction for that site, so a
+    /// terminal miss reifies the caller's own `A` and `R` (MSG-CALLER-TYPED).
+    pub send_site_contracts: BTreeMap<CallEnvironmentSite, Arc<DataConstructionLoweringSpec>>,
 }
 
 /// Semantic expected-type atoms for one route slot, projected to runtime handles.
@@ -1006,6 +1012,7 @@ impl ModuleLoweringSemantics {
             detached_methods: BTreeMap::new(),
             resolved_invocations: BTreeMap::new(),
             route_arms: BTreeMap::new(),
+            send_site_contracts: BTreeMap::new(),
         }
     }
 }
@@ -1681,6 +1688,10 @@ pub(crate) fn project_module_lowering_with_source(
     let mut known_invalid_positional_expansions = BTreeMap::new();
     let mut sequence_literals = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
+    let mut send_site_contracts = BTreeMap::new();
+    // First message type seen per send site; a disagreeing later contract
+    // makes the site ambiguous and drops it.
+    let mut ambiguous_send_sites = BTreeMap::new();
     let mut unreachable_statements = BTreeSet::new();
     let mut detached_methods = BTreeMap::new();
     let mut resolved_invocations = BTreeMap::new();
@@ -1909,6 +1920,17 @@ pub(crate) fn project_module_lowering_with_source(
         for expression in analysis.expressions.values() {
             if let Some(intrinsic) = expression.bottom_intrinsic {
                 bottom_intrinsics.insert(expression.range, intrinsic);
+            }
+            if let Some(contract) = expression.caller_contract.as_ref() {
+                project_send_site_contract(
+                    expression,
+                    contract,
+                    snapshot,
+                    projects,
+                    runtime_data_type_roots,
+                    &mut send_site_contracts,
+                    &mut ambiguous_send_sites,
+                );
             }
             if let Some(plan) = expression.bilateral_dispatch.as_deref() {
                 bilateral_plans.insert(expression.range, Arc::new(plan.clone()));
@@ -2141,6 +2163,21 @@ pub(crate) fn project_module_lowering_with_source(
                     },
                 );
             }
+            if let Some(capability) = &expression.alternate_conditional_capability {
+                let selection = &capability.selection;
+                let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::AlternateConditionalInvoke);
+                conditional_invocations.insert(
+                    site,
+                    ConditionalInvocationSpec {
+                        callable: selection.callable.clone(),
+                        declaring_owner: selection.declaring_owner.clone(),
+                        side: selection.side,
+                        call_environment_recipe: conditional_call_environment_recipes
+                            .get(&(CallEnvironmentSite::for_expression(expression), selection.callable.clone()))
+                            .cloned(),
+                    },
+                );
+            }
             if let Some(callable) = expression.callable.as_ref()
                 && telos_semantic::artifact::projection::is_module_behavior_callable(callable)
                 && expression.status.is_ready()
@@ -2258,8 +2295,55 @@ pub(crate) fn project_module_lowering_with_source(
         detached_methods,
         resolved_invocations,
         route_arms: project_route_arms(snapshot, module, runtime_data_type_roots)?,
+        send_site_contracts,
     })
 }
+
+/// Projects one caller contract into the exact `Message<A, R>` construction
+/// used when the send misses.
+///
+/// A site keeps a contract only when it is unambiguous: two unbound sends that
+/// share a site but disagree on `Message<A, R>` leave the site without one, so
+/// the runtime never reifies the wrong caller's types. A contract whose
+/// message type has no concrete product shape is likewise omitted. An omitted
+/// contract is not an error: such a miss reifies the unparameterized message.
+fn project_send_site_contract(
+    expression: &telos_semantic::checker::analysis::ExpressionAnalysis,
+    contract: &telos_semantic::caller_contract::CallerSendContract,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+    runtime_data_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+    send_site_contracts: &mut BTreeMap<CallEnvironmentSite, Arc<DataConstructionLoweringSpec>>,
+    ambiguous_send_sites: &mut BTreeMap<CallEnvironmentSite, TypeId>,
+) {
+    let site = CallEnvironmentSite::for_expression(expression);
+    match ambiguous_send_sites.get(&site) {
+        Some(previous) if *previous == contract.message_type => return,
+        Some(_) => {
+            send_site_contracts.remove(&site);
+            return;
+        }
+        None => {
+            ambiguous_send_sites.insert(site, contract.message_type);
+        }
+    }
+    let constructor = DataConstructorId::new(telos_semantic::caller_contract::message_declaration());
+    let Ok(construction) = build_data_construction_spec(
+        snapshot,
+        projects,
+        &constructor,
+        contract.message_type,
+        MESSAGE_COMPONENT_COUNT,
+        None,
+        runtime_data_type_roots.get(&contract.message_type).copied(),
+    ) else {
+        return;
+    };
+    send_site_contracts.insert(site, construction);
+}
+
+/// Component count of `Message<A, R>`: `selector`, `typeArguments`, `arguments`.
+pub(crate) const MESSAGE_COMPONENT_COUNT: u8 = 3;
 
 /// Projects every certified declared route arm owned by `module`.
 fn project_route_arms(

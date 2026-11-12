@@ -473,14 +473,6 @@ impl VM {
         vm.bind_primordial_universe()?;
         vm.sync_universe_class_aliases()?;
 
-        // Stamp the kernel `Message` class's fixed-slot count (U8,
-        // method-lookup.md §2). `Message` instances are built directly in Rust
-        // and carry no `.telos` field layout.
-        {
-            let message_class = vm.universe.classes.message_class;
-            vm.heap.class_mut(message_class).field_count = 4;
-        }
-
         // Stamp fixed layouts for Rust-built error classes. Their fields follow
         // the same inherited slot order as compiler-produced class layouts.
         {
@@ -791,7 +783,6 @@ impl VM {
         // mirroring `List`; the core.telos `class Bytes` block is a stub
         // completion of this row, not a fresh class.
         add_class!(bytes_class);
-        add_class!(message_class);
         add_class!(attribute_class);
         // `Error` root + `MessageNotUnderstood < Error` (U-CORE-6, ADR-0008):
         // globals only, no `.telos` reopen — an empty reopen would be harmless
@@ -1240,7 +1231,6 @@ impl VM {
             c.record_class,
             c.pack_class,
             c.range_class,
-            c.message_class,
             c.error_class,
             c.message_not_understood_class,
             c.fiber_class,

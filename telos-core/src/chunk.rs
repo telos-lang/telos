@@ -489,6 +489,10 @@ pub struct Chunk {
     /// Call-environment recipe pool indices keyed by instruction index (`ip`) for
     /// resolved associated invocations.
     pub resolved_call_environments: HashMap<usize, u16>,
+    /// Caller contracts keyed by the instruction index (`ip`) of an unbound
+    /// send's `Invoke`: the exact `Message<A, R>` construction for that site.
+    /// Read only on the miss path.
+    pub send_site_contracts: HashMap<usize, Arc<DataConstructionLoweringSpec>>,
     /// Typed pool of executable semantic specifications.
     pub executable_semantics: ExecutableSemanticPool,
 }
@@ -512,6 +516,7 @@ impl Chunk {
             variant_constructions: HashMap::new(),
             variant_construction_caches: HashMap::new(),
             resolved_call_environments: HashMap::new(),
+            send_site_contracts: HashMap::new(),
             executable_semantics: ExecutableSemanticPool::new(),
         }
     }
@@ -524,6 +529,16 @@ impl Chunk {
         self.resolved_call_environments
             .get(&ip)
             .map(|&index| self.executable_semantics.call_environment_recipe(index))
+    }
+
+    /// Attaches the caller contract of the unbound send at `ip`.
+    pub fn register_send_site_contract_at(&mut self, ip: usize, contract: Arc<DataConstructionLoweringSpec>) {
+        self.send_site_contracts.insert(ip, contract);
+    }
+
+    /// The caller contract of the send at `ip`, if the checker published one.
+    pub fn send_site_contract_at(&self, ip: usize) -> Option<&Arc<DataConstructionLoweringSpec>> {
+        self.send_site_contracts.get(&ip)
     }
 
     pub fn register_variant_construction_at(&mut self, ip: usize, construction: Arc<VariantConstructionLoweringSpec>) {

@@ -85,6 +85,10 @@ pub fn project_callable_prototype(
         variant_constructions: _,
         variant_construction_caches: _,
         resolved_call_environments: _,
+        // Caller contracts are not portable yet: a typed `Message<A, R>` site
+        // needs a module-world schema decision (dispatch-reflection I6). A
+        // materialized chunk therefore reifies the unparameterized message.
+        send_site_contracts: _,
         executable_semantics,
     } = chunk;
     for (field, found, expected) in [

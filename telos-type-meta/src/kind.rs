@@ -21,7 +21,7 @@ pub enum StaticDomainRef {
     },
 }
 
-/// Mirror of `universe.typing.domain.BinderMode` for serialized type metadata.
+/// Mirror of `universe.type.domain.BinderMode` for serialized type metadata.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum BinderModeRef {
     Single,

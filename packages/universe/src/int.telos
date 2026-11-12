@@ -7,7 +7,7 @@ from .number import Number
 from universe.text.errors import IntParseError
 
 /// Signed integer scalar type.
-native primitive class Int is Number {
+export native primitive class Int is Number {
   /// Bitwise AND operator.
   ///
   /// @param other — Operand to AND with.
@@ -36,49 +36,44 @@ native primitive class Int is Number {
   /// @param shift — Bit count to shift right.
   native >>(_ shift: Int) -> Int
 
-  /// Reflected bitwise AND for an Int left operand.
+  /// Computes reflected bitwise AND for an Int left operand.
   ///
-  /// @param left — Numeric left operand; only Int is supported.
-  /// @returns The bitwise conjunction; a non-Int operand declines the candidate.
-  &(from left: Number) -> Int {
-    if left is Int { return left.&(self) }
-    unsupported()
+  /// @param left — Int operand combined with this value.
+  /// @returns The bitwise conjunction.
+  &(from left: Int) -> Int {
+    left.&(self)
   }
 
-  /// Reflected bitwise OR for an Int left operand.
+  /// Computes reflected bitwise OR for an Int left operand.
   ///
-  /// @param left — Numeric left operand; only Int is supported.
-  /// @returns The bitwise disjunction; a non-Int operand declines the candidate.
-  |(from left: Number) -> Int {
-    if left is Int { return left.|(self) }
-    unsupported()
+  /// @param left — Int operand combined with this value.
+  /// @returns The bitwise disjunction.
+  |(from left: Int) -> Int {
+    left.|(self)
   }
 
-  /// Reflected bitwise XOR for an Int left operand.
+  /// Computes reflected bitwise XOR for an Int left operand.
   ///
-  /// @param left — Numeric left operand; only Int is supported.
-  /// @returns The bitwise exclusive-or; a non-Int operand declines the candidate.
-  ^(from left: Number) -> Int {
-    if left is Int { return left.^(self) }
-    unsupported()
+  /// @param left — Int operand combined with this value.
+  /// @returns The bitwise exclusive-or.
+  ^(from left: Int) -> Int {
+    left.^(self)
   }
 
-  /// Reflected left shift where this Int is the shift count.
+  /// Computes a reflected left shift with this Int as the shift count.
   ///
-  /// @param left — Numeric left operand; only Int is supported.
-  /// @returns The left-shifted Int; a non-Int operand declines the candidate.
-  <<(from left: Number) -> Int {
-    if left is Int { return left.<<(self) }
-    unsupported()
+  /// @param left — Int value to shift.
+  /// @returns The left-shifted Int.
+  <<(from left: Int) -> Int {
+    left.<<(self)
   }
 
-  /// Reflected right shift where this Int is the shift count.
+  /// Computes a reflected arithmetic right shift with this Int as the shift count.
   ///
-  /// @param left — Numeric left operand; only Int is supported.
-  /// @returns The arithmetic right-shifted Int; a non-Int operand declines the candidate.
-  >>(from left: Number) -> Int {
-    if left is Int { return left.>>(self) }
-    unsupported()
+  /// @param left — Int value to shift.
+  /// @returns The arithmetic right-shifted Int.
+  >>(from left: Int) -> Int {
+    left.>>(self)
   }
 
   /// Returns the bit value at 0-based `index` (0 or 1).
@@ -94,12 +89,6 @@ native primitive class Int is Number {
 
   /// Number of consecutive least-significant zero bits.
   native trailingZeros -> Int
-
-  internal native rawToStringRadix(_ radix: Int) -> String
-
-
-  internal native Self.rawParse(_ text: String, _ radix: Int) -> Option<Int>
-
 
   /// Constructs integer zero.
   ///
@@ -117,14 +106,13 @@ native primitive class Int is Number {
   ///
   /// @param radix — Number base between 2 and 36 inclusive.
   toString(radix: Int) -> String {
-    self.rawToStringRadix(radix)
+    rawToStringRadix(self, radix)
   }
 
   /// Parses an integer from text in base 10.
   ///
   /// @param text — String representation to parse.
   /// @returns The parsed Int or an `IntParseError`.
-
   Self.parse(_ text: Dynamic) -> Result<Int, IntParseError> {
     Int.parse(text, radix: 10)
   }
@@ -134,10 +122,9 @@ native primitive class Int is Number {
   /// @param text — String representation to parse.
   /// @param radix — Number base between 2 and 36 inclusive.
   /// @returns The parsed Int or an `IntParseError`.
-
   Self.parse(_ text: Dynamic, radix: Int) -> Result<Int, IntParseError> {
     let s = text.toString
-    let opt = Int.rawParse(s, radix)
+    let opt = rawParse(s, radix)
     if opt.isSome {
       return Result::Ok(opt.unwrap)
     }
@@ -145,4 +132,6 @@ native primitive class Int is Number {
   }
 }
 
-export Int
+native fn rawToStringRadix(_ value: Int, _ radix: Int) -> String
+
+native fn rawParse(_ text: String, _ radix: Int) -> Option<Int>

@@ -1,5 +1,5 @@
 from universe.functional.lens import Lens
-from universe.reflection.structural import Product
+from universe.reflect.structural import Product
 from .encoding import Encoding, Codec, CodecError
 
 /// Numerical column metadata; names and order are explicit schema choices.

@@ -140,25 +140,27 @@ impl Eq + Hash for Tag {
 
 | Trait | Conforms | Excluded because |
 |---|---|---|
-| `Add`, `Sub`, `Mul` | `Int`, `Float`, `Rational`, and `Complex<T>`, `Quaternion<T>` by their component capabilities | |
+| `Add<R>`, `Sub<R>`, `Mul<R>` | `Int`, `Float`, `Rational`, and `Complex<T>`, `Quaternion<T>` for each supported operand/result pair | |
 | `Neg` | `Int`, `Float`, `Rational` | |
-| `Div` | `Float`, `Rational`, `Complex<T>` by its component capabilities | `Int / Int` is `Float` |
-| `FloorDiv` | `Int` | `Float ~/ Float` is `Int` |
-| `Mod` | `Int`, `Float` | |
-| `Pow` | `Rational` | `Int ** negative` is `Float` |
-| Bit traits | `Int` | |
+| `Div<R>`, `FloorDiv<R>`, `Mod<R>`, `Pow<R>` | `Int`, `Float`, `Rational`, and `Complex<T>` where their source route and result contract exist | Result types may differ from `Self` |
+| Reflected `R*<L>` traits | `Rational`, `Complex<T>`, and `Quaternion<T>` for their implemented reflected selectors; `Int` for same-type bitwise routes | A direct implementation does not imply a reflected implementation |
+| Bitwise direct and reflected traits | `Int` | |
 
-- **OP-CLOSED.** Core operator traits are closed over `Self`. There is no `Add<R>`
-  with an `Output`: it needs `T |= Add<T, Output = T>` in ordinary generic code. A class can still
-  answer several operand types with a route set ([route-sets.md](route-sets.md)).
-- **OP-MIXED-CONCRETE.** Mixed-type operators such as `Timestamp + Duration` are
-  ordinary sends and need no trait.
-- **OP-MIXED-GENERIC.** Mixed-type generic code uses the surface layer, not a parallel
-  trait family:
+- **OP-HETEROGENEOUS.** Binary direct operator traits are parameterized by the
+  right operand type and carry an associated `Output`. A same-type additive
+  capability is `T |= Add<T, Output = T>`.
+- **OP-TRAIT-DIRECT.** A direct trait such as `Add<R>` constrains only its exact
+  direct selector `+(_)`.
+- **OP-REFLECTED-TRAIT.** A separate reflected trait such as `RAdd<L>` constrains
+  only `+(from:)`. Direct and reflected conformances are independent.
+- **OP-MIXED-CONCRETE.** Concrete mixed-type operators such as
+  `Timestamp + Duration` may be implemented as ordinary methods without a trait.
+- **OP-MIXED-GENERIC.** Generic mixed-type code may require the direct or reflected
+  trait that matches its operand order:
 
   ```telos
-  scale<S>(_ k: S) -> Vector<ResultFor<T, #*(_), (), Pack<S>>>
-    where T |= Applies<#*(_), (), Pack<S>>
+  sum<A, B>(_ left: A, _ right: B) -> <A as Add<B>>::Output
+    where A |= Add<B>
   ```
 
 - **OP-FLOOR-LAW.** For `Int`, `(a ~/ b) * b + a % b == a`. `Mod` is named for floor
@@ -168,26 +170,21 @@ impl Eq + Hash for Tag {
 
 ## Numeric routes
 
-`Number#+(_ other: Number) -> Self` promises `Int` for `1 + 2.5`. Route sets state each
-result ([route-sets.md](route-sets.md#number)):
+`Number` provides typed direct `+(_)` arms for `Int`, `Float`, and the wider
+`Number` fallback. The route result is selected from the operand pair, so `1 +
+2.5` has result `Float` ([route-sets.md](route-sets.md#number)):
 
 ```telos
 native primitive class Number is Value {
-  const native primitive +(_ other: Number) -> Number
-}
-
-native primitive class Int is Number {
-  const native primitive +(_ other: Int) -> Int
+  const native primitive +(_ other: Int) -> Self
   const native primitive +(_ other: Float) -> Float
-  const native primitive +(_ other: Number) -> Number
+  +(_ other: Number) -> Number { unsupported() }
 }
 
-native primitive class Float is Number {
-  const native primitive +(_ other: Number) -> Float
-}
-
-impl Add for Int {}     // covered by the Int arm
-impl Add for Float {}   // contravariance: Float <: Number
+impl Add<Int, Output = Int> for Int {}
+impl Add<Float, Output = Float> for Int {}
+impl Add<Int, Output = Float> for Float {}
+impl Add<Float, Output = Float> for Float {}
 ```
 
 `-` and `*` take the same shape. `/` stays `(Number) -> Float` and `~/` becomes
@@ -195,12 +192,13 @@ impl Add for Float {}   // contravariance: Float <: Number
 
 ## Reflected operators
 
-Reflected selectors such as `+(from:)` are separate selectors, so override variance
-doesn't relate them to `+(_)`. Without these rules, a proven `a + b` at `T |= Add` could
-run a subclass's `+(from:)` and return any type.
+Reflected selectors such as `+(from:)` are separate selectors, so direct and
+reflected capability proofs remain independent.
 
-- **OP-TRAIT-DIRECT.** Operator traits constrain only the direct route. There are no
-  reflected traits.
+- **OP-TRAIT-DIRECT.** `Add<R>` constrains only the direct route. It does not
+  declare or imply a reflected operation.
+- **OP-TRAIT-REFLECTED.** `RAdd<L>` constrains only the reflected route for a
+  left operand of type `L`. It does not declare or imply a direct operation.
 - **OP-REFLECTED-SUB.** If `B <: A` and `B` declares a reflected operator accepting `A`,
   its result is a subtype of the result of `A`'s direct route. This is checked at `B`'s
   declaration and covers the reflected-first path, which needs a strict subclass.
@@ -409,7 +407,6 @@ VALUE-NO-COPY.
 | Trait | Why |
 |---|---|
 | `PartialEq` | `Any#==` already fills the role. |
-| `Add<R>`, `Output` | See OP-CLOSED. |
 | `Into<T>` | A `.into` send names no target (FROM-NO-INTO). `From<S>` is adopted, and used through `as` ([conversions.md](conversions.md)). |
 | `Show`, `Display` | `toString` is universal and carries no law (TOWER-LAWS). This waits for a formatting design around `TextWriter`. |
 | `Call` | BW-028 owns the name. |
@@ -526,11 +523,12 @@ stand either way. Each result only sets how urgent the matching fix is.
 | ORD-TOTAL-LAW | `Ord` excludes `Unordered` by law; ordered algorithms raise on a violation |
 | ORD-SELECTOR | `<=>` has the one overridable selector `<=>(_)`, with no `compare(_)` alias |
 | ORD-REFLECTED-FROM | the reflected candidate is `<=>(from:)` and its result is the site's result, not reversed |
-| OP-CLOSED | core operator traits are closed over `Self` |
 | OP-MIXED-CONCRETE | mixed-type operators need no trait |
-| OP-MIXED-GENERIC | mixed-type generic code uses `Applies` |
+| OP-MIXED-GENERIC | mixed-type generic operator code uses the direct or reflected trait matching operand order |
 | OP-FLOOR-LAW | `Int` floor division and `%` agree |
-| OP-TRAIT-DIRECT | operator traits constrain only the direct route |
+| OP-HETEROGENEOUS | binary direct operator traits name the right operand and associated result |
+| OP-TRAIT-DIRECT | a direct operator trait constrains only its direct selector |
+| OP-REFLECTED-TRAIT | a reflected operator trait constrains only its reflected selector |
 | OP-REFLECTED-SUB | a subclass's reflected result is a subtype of the ancestor's direct result |
 | OP-REFLECTED-CHECKED | a reflected candidate reached through a decline has its result checked |
 | OP-PROBE-ENTRY | an entry-check failure in a probe frame declines |

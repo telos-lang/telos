@@ -3,7 +3,7 @@
 //
 // Historical context for the superseded probe:
 // **This fixture pinned a gap, not a guarantee.** DEFERRED CB-3 / S-2 asked for a
-// test of `@sealed`'s headline enforcement: a cross-unit subclass of a *user*
+// test of the `sealed class` restriction: a cross-unit subclass of a *user*
 // sealed class raising `attr.sealed_violation`. That test could not be written —
 // the scenario was unreachable, on two independent grounds:
 //
@@ -17,8 +17,8 @@
 //     whole module to `S` while leaking no globals — so this unit has no bare
 //     `Shape` to name.
 //
-// So `attr.sealed_violation` is **dead for user classes**: the protection
-// `@sealed` advertises is already supplied by module structure, and the check is
+// So `attr.sealed_violation` is **dead for user classes**: the protection the
+// `sealed` modifier advertises is already supplied by module structure, and the check is
 // reachable only for classes visible in every unit's globals at compile time —
 // i.e. the bootstrap-sealed kernel (`Option`/`Some`/`None`), which is exactly
 // what `class_variant_marker_retired_sealed_class.telos` exercises. Sum cases

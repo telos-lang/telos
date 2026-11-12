@@ -370,9 +370,16 @@ impl VM {
         Ok(self.interner.intern(&encode_selector(&base, &slots, signature)))
     }
 
-    fn invoke_dynamic_selector(&mut self, receiver_idx: usize, selector: Symbol, arity: usize, source_range: SourceRange) -> VmDriveResult<()> {
+    fn invoke_dynamic_selector(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        arity: usize,
+        source_range: SourceRange,
+        site_contract: Option<Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+    ) -> VmDriveResult<()> {
         let layout = self.invocation_layout_for_selector(selector, arity)?;
-        self.dispatch_selector_window_as(receiver_idx, selector, layout, source_range, self.current_caller_authority())
+        self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, source_range, self.current_caller_authority(), site_contract)
             .map(|_| ())
     }
 
@@ -1865,12 +1872,13 @@ impl VM {
                 .as_obj()
                 .is_some_and(|id| matches!(self.heap.get(id), Object::Family(_) | Object::AssociatedFamily(_)))
         {
-            self.dispatch_selector_window_as(
+            self.dispatch_selector_window_as_at_site(
                 receiver_idx,
                 selector_sym,
                 layout.clone(),
                 callable.chunk.span_at(cache_ip),
                 self.current_caller_authority(),
+                callable.chunk.send_site_contract_at(cache_ip).cloned(),
             )?;
             return Ok(());
         }
@@ -1904,7 +1912,8 @@ impl VM {
                     .map(|label| self.interner.intern(label))
                     .collect::<Vec<_>>();
                 if !matches!(kind, SignatureKind::Method(_)) {
-                    return self.forward_does_not_understand(receiver_idx, selector_sym, source_range);
+                    let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
+                    return self.forward_does_not_understand_at_site(receiver_idx, selector_sym, source_range, contract);
                 }
                 self.activate_rest_method_with_environment(
                     &receiver,
@@ -1984,7 +1993,10 @@ impl VM {
                         conformance_environment,
                     )?;
                 } else {
-                    self.forward_does_not_understand(receiver_idx, selector_sym, source_range)?;
+                    // Terminal miss of an ordinary send: reify the site's own
+                    // caller contract, if the checker published one.
+                    let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
+                    self.forward_does_not_understand_at_site(receiver_idx, selector_sym, source_range, contract)?;
                 }
             }
         }
@@ -3070,7 +3082,8 @@ impl VM {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            self.forward_does_not_understand(receiver_idx, selector_sym, source_range)?;
+                            let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                            self.forward_does_not_understand_at_site(receiver_idx, selector_sym, source_range, contract)?;
                         }
                     }
                 }
@@ -3830,7 +3843,8 @@ impl VM {
                     let selector = self.dynamic_pack_selector(base, PackSendKind::Method, positionals.len(), &labels)?;
                     self.stack.extend(positionals);
                     self.stack.extend(values);
-                    self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip))?;
+                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                    self.invoke_dynamic_selector(receiver_idx, selector, arity, callable.chunk.span_at(ip), contract)?;
                 }
                 Bytecode::IsVariant(variant_idx) => {
                     let variant_id = callable.chunk.executable_semantics.variant_target(variant_idx);
@@ -4347,7 +4361,8 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range);
+                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -4386,7 +4401,8 @@ impl VM {
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth += 1;
                     }
-                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range);
+                    let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                    let result = self.invoke_dynamic_selector(receiver_idx, selector, arity, range, contract);
                     if access == PackAccess::CompilerInternal {
                         self.compiler_internal_dispatch_depth -= 1;
                     }
@@ -4454,7 +4470,8 @@ impl VM {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
-                            self.forward_does_not_understand(receiver_idx, selector, range)?;
+                            let contract = callable.chunk.send_site_contract_at(ip).cloned();
+                            self.forward_does_not_understand_at_site(receiver_idx, selector, range, contract)?;
                         }
                     }
                 }

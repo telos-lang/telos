@@ -21,9 +21,10 @@ use telos_compiler_artifact::identity::TeloscPackageIdentity;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_compiler_artifact::metadata::{METADATA_SECTION_SCHEMA_V1, MetadataPreflightLimits, MetadataSectionError, MetadataSectionV1};
 use telos_compiler_artifact::module_world::{
-    ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, MODULE_WORLD_SCHEMA_V4, TargetV1,
+    ArtifactModuleId, AvailabilityAuthorityV1, AvailabilityProductV1, AvailabilityTimingV1, TargetV1,
 };
 use telos_compiler_artifact::module_world_v5::ModuleWorldV5;
+use telos_compiler_artifact::module_world_v8::{MODULE_WORLD_SCHEMA_V8, ModuleWorldV8};
 use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use telos_compiler_artifact::query::{QUERY_IMAGE_SCHEMA_V4, QueryImageV4};
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
@@ -377,7 +378,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     let capabilities = TeloscCapabilities::compiler_only_v1();
 
     // 1. MODULE_WORLD
-    let module_world = telos_modules::compiler_artifact::project_executable_module_world_v4(
+    let module_world = telos_modules::compiler_artifact::project_executable_module_world_v8(
         view.formal.modules(),
         view.linked,
         view.bootstrap_order,
@@ -388,8 +389,9 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     let module_world_bytes = module_world
         .encode()
         .map_err(|e| TeloscArtifactError::CanonicalImage(CanonicalImageError::IncompletePublication(e.to_string())))?;
-    // The Universe keeps writing the V4 wire (ruling `D-MW5-3`); export reads the lifted V5 form.
-    let module_world = ModuleWorldV5::from(module_world);
+    // The Universe writes schema 8 so selector-aware imports, exports, and
+    // linked routes survive publication; export reads the embedded V5 rows.
+    let module_world = module_world.module_world.module_world;
 
     // 2. SEMANTIC_WORLD
     let snapshot = view.formal.snapshot();
@@ -460,7 +462,7 @@ pub fn build_universe_telosc(view: &CanonicalCompilerImageView<'_>, limits: &Val
     let mut builder = TeloscContainerBuilder::new(header);
     builder.add_section(
         SectionKind::ModuleWorld,
-        MODULE_WORLD_SCHEMA_V4,
+        MODULE_WORLD_SCHEMA_V8,
         SectionFlags::REQUIRED,
         module_world_bytes.clone(),
     );
@@ -656,11 +658,18 @@ pub(crate) fn relower_full_universe_telosc(
     header.metadata_digest = ArtifactDigest::digest_domain(DOMAIN_METADATA, &metadata_bytes);
     let mut builder = TeloscContainerBuilder::new(header);
     for (kind, schema) in [
-        (SectionKind::ModuleWorld, MODULE_WORLD_SCHEMA_V4),
+        (SectionKind::ModuleWorld, MODULE_WORLD_SCHEMA_V8),
         (SectionKind::SemanticWorld, SEMANTIC_WORLD_SCHEMA_V8),
         (SectionKind::QueryImage, QUERY_IMAGE_SCHEMA_V4),
     ] {
         let payload = compiler_view.require_section(kind).map_err(telos_compiler_artifact::ArtifactError::from)?;
+        // Module-world payloads carry their own schema prefix; keep the
+        // section schema equal to it for V4 and V8 compiler views alike.
+        let schema = if kind == SectionKind::ModuleWorld {
+            module_world_payload_schema(payload).unwrap_or(schema)
+        } else {
+            schema
+        };
         builder.add_section(kind, schema, SectionFlags::REQUIRED, payload.to_vec());
     }
     builder.add_section(
@@ -797,6 +806,53 @@ pub fn load_universe_telosc_from_bytes_with_allocation_summary(
     (result, requested)
 }
 
+/// Reads the schema prefix of a module-world payload.
+fn module_world_payload_schema(payload: &[u8]) -> Option<u32> {
+    payload.get(0..4).and_then(|bytes| bytes.try_into().ok()).map(u32::from_le_bytes)
+}
+
+/// Decodes a Universe module world: schema 8 directly, older schemas lifted
+/// with empty linked-route and selector-import tables.
+fn decode_universe_module_world(
+    bytes: &[u8],
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<ModuleWorldV8, telos_compiler_artifact::ArtifactError> {
+    if module_world_payload_schema(bytes) == Some(MODULE_WORLD_SCHEMA_V8) {
+        return ModuleWorldV8::decode_with_allocation_budget(bytes, limits, allocations);
+    }
+    let legacy = ModuleWorldV5::decode_any_with_allocation_budget(bytes, limits, allocations)?;
+    Ok(ModuleWorldV8 {
+        module_world: telos_compiler_artifact::module_world_v7::ModuleWorldV7::lift_v6(telos_compiler_artifact::module_world_v6::ModuleWorldV6 {
+            module_world: legacy,
+            function_exports: Vec::new(),
+        })?,
+        linked_routes: Vec::new(),
+        selector_imports: Vec::new(),
+    })
+}
+
+/// Materializes a decoded Universe module world. Schema-8 worlds keep their
+/// linked routes and selector imports; lifted legacy worlds use the V7 loader.
+fn load_universe_module_world(
+    wire: &ModuleWorldV8,
+    limits: &ValidationLimits,
+    allocations: &mut AllocationBudget,
+) -> Result<telos_modules::CanonicalExternalModuleWorld, telos_compiler_artifact::ArtifactError> {
+    let projects = Arc::new(telos_modules::ProjectUniverse::new());
+    // A schema-8 Universe always carries linked routes; empty tables mean the
+    // world was lifted from a legacy V4 payload.
+    if wire.linked_routes.is_empty() && wire.selector_imports.is_empty() {
+        return telos_modules::compiler_artifact::load_module_world_v7_with_project_catalog_and_allocation_budget(
+            &wire.module_world,
+            limits,
+            allocations,
+            projects,
+        );
+    }
+    telos_modules::compiler_artifact::load_module_world_v8_with_project_catalog_and_allocation_budget(wire, limits, allocations, projects)
+}
+
 fn load_universe_telosc_from_bytes_with_timings_and_budget(
     bytes: &[u8],
     limits: &ValidationLimits,
@@ -825,9 +881,10 @@ fn load_universe_telosc_from_bytes_with_timings_and_budget(
     let portable_executable = executable_sec.is_some();
     record_loader_allocation_diagnostic_stage(0, allocations);
 
-    let module_world_v4 = ModuleWorldV5::decode_any_with_allocation_budget(module_world_sec, limits, allocations)?;
+    let module_world_v8 = decode_universe_module_world(module_world_sec, limits, allocations)?;
     record_loader_allocation_diagnostic_stage(1, allocations);
-    let modules = telos_modules::compiler_artifact::load_module_world_with_allocation_budget(&module_world_v4, limits, allocations)?;
+    let modules = load_universe_module_world(&module_world_v8, limits, allocations)?;
+    let module_world_v4 = module_world_v8.module_world.module_world;
     record_loader_allocation_diagnostic_stage(2, allocations);
     #[cfg(test)]
     maybe_fail_after(LoaderTestBoundary::ModuleImport)?;
@@ -1435,14 +1492,14 @@ mod temporary_loaded_publication_allocation_census {
         let metadata_bytes = parsed.require_section(SectionKind::Metadata).expect("METADATA section");
 
         let (module_dto_result, observed, signed) = measure_stage("B MODULE_WORLD DTO decode", &mut allocations, |budget| {
-            ModuleWorldV5::decode_any_with_allocation_budget(module_bytes, &limits, budget)
+            decode_universe_module_world(module_bytes, &limits, budget)
         });
         independent_total += observed;
         signed_stage_total += signed;
         let module_dto = module_dto_result.expect("MODULE_WORLD DTO decode must succeed");
 
         let (module_result, observed, signed) = measure_stage("C module native materialization", &mut allocations, |budget| {
-            telos_modules::compiler_artifact::load_module_world_with_allocation_budget(&module_dto, &limits, budget)
+            load_universe_module_world(&module_dto, &limits, budget)
         });
         independent_total += observed;
         signed_stage_total += signed;

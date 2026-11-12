@@ -283,14 +283,13 @@ Moving or editing Telosdoc may change presentation ownership or diagnostics. It 
 
 ---
 
-## 11. Attribute examples
+## 11. Documentation attachment examples
 
-### Class attribute
+### Class declaration modifier
 
 ```telos
-/// A sealed token representation.
-@sealed
-class Token {
+/// Token representation with same-module subclasses.
+sealed class Token {
     ...
 }
 ```

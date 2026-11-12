@@ -13,36 +13,49 @@ data State<S, T> private(_ transition: (S) -> StateStep<S, T>)
 
 impl<S, T> State<S, T> {
 
+  /// Creates a state computation from its transition callback.
+  ///
+  /// @param transition Function from an initial state to a value and successor state.
+  /// @returns A deferred state computation.
   Self.call(_ transition: (S) -> StateStep<S, T>) -> State<S, T> {
     State<S, T>(transition)
   }
 
   /// Produces a value without changing the supplied state.
-
+  ///
+  /// @param value Value produced by the computation.
+  /// @returns A computation that preserves state and returns `value`.
   Self.pure(_ value: T) -> State<S, T> {
     State<S, T>(|state| { StateStep<S, T>(state: state, value: value) })
   }
 
   /// Reads the supplied state as the produced value.
-
+  ///
+  /// @returns A computation whose value is the initial state.
   Self.get() -> State<S, T> where T == S {
     State<S, S>(|state| { StateStep<S, S>(state: state, value: state) })
   }
 
   /// Replaces the supplied state. Available on State<S, Unit>.
-
+  ///
+  /// @param replacement State value to install.
+  /// @returns A computation that replaces the state and produces `Unit`.
   Self.put(_ replacement: S) -> State<S, T> where T == Unit {
     State<S, Unit>(|_| { StateStep<S, Unit>(state: replacement, value: ()) })
   }
 
   /// Updates the supplied state once per run, producing Unit.
-
+  ///
+  /// @param f Function that computes the successor state.
+  /// @returns A computation that updates state and produces `Unit`.
   Self.modify(_ f: (S) -> S) -> State<S, T> where T == Unit {
     State<S, Unit>(|state| { StateStep<S, Unit>(state: f.call(state), value: ()) })
   }
 
   /// Reads a projection of the state without changing it.
-
+  ///
+  /// @param f Projection applied to the supplied state.
+  /// @returns A computation producing the projected value.
   Self.inspect(_ f: (S) -> T) -> State<S, T> {
     State<S, T>(|state| { StateStep<S, T>(state: state, value: f.call(state)) })
   }

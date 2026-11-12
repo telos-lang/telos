@@ -6,7 +6,7 @@ use crate::method::{ArgumentView, CallOutcome, RestLayout, RestMode, Signature, 
 use crate::value::Value;
 use crate::vm::VM;
 use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
-use telos_native_meta::{NativeSourceSpec, NativeVisibility, PrimitiveAbi, PrimitiveSurfaceSpec};
+use telos_native_meta::{NativeModuleFunctionKey, NativeSourceSpec, NativeVisibility, PrimitiveAbi, PrimitiveSurfaceSpec};
 
 /// Function pointer type for ordinary value-oriented primitives.
 pub type PrimitiveValueFn = fn(&mut VM, &Value, &[Value]) -> VmDriveResult<Value>;
@@ -28,6 +28,39 @@ pub struct PrimitiveDescriptor {
     pub abi: PrimitiveAbi,
     pub entry: PrimitiveEntry,
     pub source: NativeSourceSpec,
+}
+
+/// Runtime implementation registered for one exact canonical Universe module
+/// function. The source declaration supplies its semantic type metadata; this
+/// descriptor supplies only the executable entry and its canonical identity.
+#[derive(Clone, Copy, Debug)]
+pub struct ModuleFunctionPrimitiveDescriptor {
+    pub key: NativeModuleFunctionKey,
+    pub entry: PrimitiveEntry,
+    pub source: NativeSourceSpec,
+}
+
+impl ModuleFunctionPrimitiveDescriptor {
+    /// Computes the runtime signature from the canonical selector.
+    pub fn runtime_signature(&self, vm: &mut VM) -> Signature {
+        let selector = Selector::try_decode_exact(self.key.selector).expect("module primitive selector must be valid and canonical");
+        let selector_symbol = vm.interner.intern(self.key.selector);
+        let kind = match selector.kind {
+            SelectorKind::Getter => SignatureKind::Getter,
+            SelectorKind::Setter => SignatureKind::Setter,
+            SelectorKind::Method => SignatureKind::Method(selector.slots.len() as u8),
+            SelectorKind::SubscriptGet => SignatureKind::SubscriptGet(selector.slots.len() as u8),
+            SelectorKind::SubscriptSet => SignatureKind::SubscriptSet(selector.slots.len() as u8),
+        };
+        let fixed_positionals = selector
+            .slots
+            .iter()
+            .filter(|slot| **slot == SelectorSlot::Positional)
+            .count();
+        let setter_value = matches!(kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_));
+        let positional_arity = u8::try_from(fixed_positionals + if setter_value { 1 } else { 0 }).expect("module primitive arity fits u8");
+        Signature::new_with_arity(selector_symbol, kind, positional_arity, None)
+    }
 }
 
 impl PrimitiveDescriptor {

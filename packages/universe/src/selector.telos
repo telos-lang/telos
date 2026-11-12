@@ -9,13 +9,13 @@ native class Selector is Object {
   /// Constructs a selector from a string or symbol.
   ///
   /// @param value — The selector representation to parse.
-
+  /// @returns The canonical selector for `value`.
   native Self.call(_ value: Dynamic) -> Selector
 
   /// Coerces `value` into a canonical [`Selector`].
   ///
   /// @param value — The selector representation to coerce.
-
+  /// @returns The canonical selector for `value`.
   native Self.from(_ value: Dynamic) -> Selector
 
   /// The base identifier of this selector without parameter slots.
@@ -44,13 +44,13 @@ native class SelectorPattern is Object {
   /// Constructs a selector pattern from `value`.
   ///
   /// @param value — Pattern specification.
-
+  /// @returns A selector pattern built from `value`.
   native Self.call(_ value: Dynamic) -> SelectorPattern
 
   /// Coerces `value` into a [`SelectorPattern`].
   ///
   /// @param value — Pattern specification.
-
+  /// @returns The canonical selector pattern for `value`.
   native Self.from(_ value: Dynamic) -> SelectorPattern
 
   /// Base symbol pattern.

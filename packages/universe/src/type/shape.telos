@@ -1,0 +1,145 @@
+//! One-level public observations of closed type forms.
+
+from universe.pack import PositionalPack
+from universe.reflect.structural import ProductShape
+from .domain import Kind
+from .type import AnyForm, Meta, SubtypeOf, TestOf, Type, TypeForm
+from .identity import DeclarationRef
+
+/// Rest parameter modes retained by a callable type shape.
+intrinsic data CallableRestMode {
+  /// Positional rest parameters.
+  Positional
+
+  /// Labeled rest parameters.
+  Labeled
+
+  /// Complete argument-pack rest parameters.
+  Complete
+}
+
+/// Type contract carried by a callable rest parameter.
+intrinsic data CallableRestContract {
+  /// The rest parameter accepts any element type.
+  Unconstrained
+
+  /// Each positional rest element has the supplied type.
+  Element(_ type: Type)
+
+  /// Each labeled rest lane has the supplied type.
+  Lane(_ type: Type)
+}
+
+/// One parameter in a callable type's complete shape.
+intrinsic data CallableParameterShape {
+  /// An unlabeled positional parameter.
+  Positional(_ type: Type)
+
+  /// A labeled parameter.
+  Labeled(_ label: Symbol, _ type: Type)
+
+  /// A rest parameter with its mode and element contract.
+  Rest(_ mode: CallableRestMode, _ contract: CallableRestContract)
+}
+
+/// Callable parameter and result types in declaration order.
+intrinsic data CallableShape(
+  /// Callable parameters in source order.
+  parameters: PositionalPack<CallableParameterShape>,
+
+  /// The callable's result type.
+  result: Type,
+)
+
+/// One-level structural observation of a closed type value.
+intrinsic data TypeShape {
+  /// The top type.
+  Top
+
+  /// The bottom type.
+  Bottom
+
+  /// A nominal declaration.
+  Nominal(_ declaration: DeclarationRef)
+
+  /// An applied constructor and its static or dynamic arguments.
+  Applied(_ origin: AnyForm, _ arguments: PositionalPack<Argument>)
+
+  /// A normalized union of member types.
+  Union(_ members: PositionalPack<Type>)
+
+  /// A normalized intersection of member types.
+  Intersection(_ members: PositionalPack<Type>)
+
+  /// An exact type of a canonical static value.
+  Exact(_ value: Any)
+
+  /// A structural product type.
+  Product(_ shape: ProductShape)
+
+  /// A callable type's parameter and result shape.
+  Callable(_ signature: CallableShape)
+}
+
+/// A static type argument or an explicit dynamic boundary argument.
+intrinsic data Argument {
+  /// A statically known argument value.
+  Static(_ value: Any)
+
+  /// A dynamic argument whose static value is not available.
+  Dynamic
+}
+
+impl<K: Kind> TypeForm<K> {
+  /// Kind of the represented type-level entity.
+  const native kind -> Kind
+
+  /// Authority-filtered one-level shape of the represented type-level entity.
+  const native shape -> TypeShape
+
+  /// Human-readable display of the represented type-level entity.
+  const native display -> String
+
+  /// Semantic equality for reified type-level entities.
+  const native ==(_ other: AnyForm) -> Bool
+
+  /// Stable hash derived from canonical type identity.
+  const native hash -> Int
+
+  /// Applies an arrow-kinded type-level entity to its arguments.
+  const native apply(*_ arguments: Any) -> Any
+}
+
+impl Type {
+  /// Tests the semantic subtype relation.
+  const native isSubtype(of other: Type) -> Bool
+
+  /// Tests semantic type identity.
+  const native isEquivalent(to other: Type) -> Bool
+
+  /// Constructs the normalized union of two types.
+  const native |(_ other: Type) -> Type
+
+  /// Constructs the normalized intersection of two types.
+  const native &(_ other: Type) -> Type
+}
+
+impl<B: Type> SubtypeOf<B> {
+  /// Returns complete membership evidence when the represented type is testable.
+  const native asTest -> Option<TestOf<B>>
+}
+
+impl<B: Type> TestOf<B> {
+  /// Tests membership through the canonical runtime membership kernel.
+  const native admits(_ value: Any) -> Bool
+
+  /// Narrows a member value through the canonical runtime membership kernel.
+  const native narrow(_ value: Any) -> Option<B>
+}
+
+impl<C: Type> Meta<C> {
+  /// Returns the declaration-level type form for this class object.
+  const native constructor -> AnyForm
+}
+
+export TypeShape, Argument, CallableShape, CallableParameterShape, CallableRestMode, CallableRestContract

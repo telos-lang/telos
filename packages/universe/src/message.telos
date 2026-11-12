@@ -3,30 +3,9 @@
 //! [`Message`] represents an unhandled or dynamically captured invocation,
 //! containing the message selector, string name, label components, and arguments.
 
-/// Reified message invocation passed to fallback dispatchers like `doesNotUnderstand`.
-native class RuntimeMessage is Object {
-  /// The message selector symbol.
-  ///
-  /// @returns The canonical selector symbol for the captured invocation.
-  native selector -> Symbol
-
-  /// The string representation of this message selector.
-  ///
-  /// @returns The selector's rendered message name.
-  native name -> String
-
-  /// The list of keyword or positional argument labels.
-  ///
-  /// @returns Argument labels in the order supplied by the call site.
-  native labels -> List<Symbol>
-
-  /// Positional and labeled arguments supplied to this invocation.
-  ///
-  /// Runtime message arguments retain their call-site-selected shape.
-  ///
-  /// @returns The complete argument value shape for the captured invocation.
-  native args -> Dynamic
-}
+from .reflect.type_descriptor import TypeDescriptor
+from universe.pack import CompletePack, PositionalPack
+from universe.type.type import Type
 
 /// A send, typed by what the caller knows: A is its argument pack, R the result it
 /// expects. Covariant in A and R. The data constructor stays internal.
@@ -42,7 +21,7 @@ intrinsic data Message<A: CompletePack<Type>, R> internal(
   arguments: A,
 )
 
-/// The top of the family, for holding any message.
+// The top of the family, for holding any message.
 // DEFERRED(PACK-SUB): `type AnyMessage = Message<Pack<***: Any>, Any>` is blocked on pack-subtyping
 // kind resolution (typed-dispatch.md); the current checker rejects `Pack<***: Any>` as a CompletePack<Type> argument.
 
@@ -86,4 +65,4 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
   native sendTo(_ receiver: Any) -> R
 }
 
-export RuntimeMessage, Message
+export Message

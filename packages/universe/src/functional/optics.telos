@@ -1,12 +1,27 @@
 //! Reversible conversions and optional focus for closed sums.
 from .lens import Lens
-from universe.reflection.structural import Product
+from universe.reflect.structural import Product
 
 /// A reversible typed conversion. Round-trip laws are callback obligations.
 data Iso<S, T> private(_ forward: (S) -> T, _ backward: (T) -> S)
 impl<S, T> Iso<S, T> {
+  /// Creates an isomorphism from forward and reverse callbacks.
+  ///
+  /// @param forward Converts a source value to the target type.
+  /// @param backward Converts a target value back to the source type.
+  /// @returns A reversible conversion wrapper.
   Self.call(forward: (S) -> T, backward: (T) -> S) -> Iso<S, T> = Iso<S, T>(forward, backward)
+
+  /// Converts a source value to the target type.
+  ///
+  /// @param source Value to convert.
+  /// @returns The converted value.
   convert(_ source: S) -> T = self.forward.call(source)
+
+  /// Restores a target value to the source type.
+  ///
+  /// @param target Value to restore.
+  /// @returns The restored source value.
   restore(_ target: T) -> S = self.backward.call(target)
   /// Exchanges the forward and backward callbacks.
   inverse -> Iso<T, S> = Iso<T, S>.call(forward: self.backward, backward: self.forward)
@@ -36,7 +51,17 @@ impl<S, T> Iso<S, T>
 /// A focus that can be absent. Replacement happens only for a present focus.
 data Optional<S, T> private(_ read: (S) -> Option<T>, _ replace: (S, T) -> S)
 impl<S, T> Optional<S, T> {
+  /// Creates an optional focus from read and replacement callbacks.
+  ///
+  /// @param get Reads an optional focused value from a source.
+  /// @param set Returns an updated source with a replacement value.
+  /// @returns An optional focus wrapper.
   Self.call(get: (S) -> Option<T>, set: (S, T) -> S) -> Optional<S, T> = Optional<S, T>(get, set)
+
+  /// Reads the optional focus from `source`.
+  ///
+  /// @param source Whole value to inspect.
+  /// @returns The focused value, or `None` when it is absent.
   get(_ source: S) -> Option<T> = self.read.call(source)
   /// Calls the replacement callback for a present focus; otherwise returns the source.
   set(_ source: S, to value: T) -> S {
@@ -66,8 +91,23 @@ impl<S, T> Optional<S, T> {
 /// preview(review(t)) == Some(t) is an obligation of the callbacks.
 data Prism<S, T> private(_ select: (S) -> Option<T>, _ inject: (T) -> S)
 impl<S, T> Prism<S, T> {
+  /// Creates a prism from a selector and a case constructor.
+  ///
+  /// @param preview Selects the payload when `source` has this case.
+  /// @param review Constructs a source value from a payload.
+  /// @returns A prism for the selected sum case.
   Self.call(preview: (S) -> Option<T>, review: (T) -> S) -> Prism<S, T> = Prism<S, T>(preview, review)
+
+  /// Selects this prism's payload from `source`, when present.
+  ///
+  /// @param source Value to inspect.
+  /// @returns The selected payload, or `None` for another case.
   preview(_ source: S) -> Option<T> = self.select.call(source)
+
+  /// Constructs a source value containing `value` in this prism's case.
+  ///
+  /// @param value Payload to wrap.
+  /// @returns A source value for this case.
   review(_ value: T) -> S = self.inject.call(value)
   /// Applies `f` to a selected payload and passes it to the review callback; no selection returns the source.
   modify(_ source: S, using f: (T) -> T) -> S {

@@ -21,21 +21,39 @@ from universe.text.substring import (
 /// Strings represent text sequences encoded as UTF-8. Slicing and indexing operations
 /// are specified at byte granularity, while codepoint accessors provide decoded
 /// Unicode scalar values.
-native primitive class String is Value {
+export native primitive class String is Value {
+  /// Concatenates this string with `other`.
+  ///
+  /// @param other String to append.
+  /// @returns The concatenated string.
   const native +(_ other: String) -> String
+
+  /// Returns the hash code for this string's contents.
+  ///
+  /// @returns An integer hash code.
   native hash -> Int
 
-
+  /// Constructs an empty string.
+  ///
+  /// @returns The empty string.
   native Self.call() -> String
 
-
+  /// Converts a value to its string representation.
+  ///
+  /// @param value Value to convert.
+  /// @returns A string representation of `value`.
   native Self.call(_ value: Dynamic) -> String
 
-
+  /// Joins the string representations in a list without a separator.
+  ///
+  /// @param list Values to concatenate.
+  /// @returns Their concatenated string representations.
   internal native Self.rawJoin(_ list: List<Dynamic>) -> String
 
   /// Converts valid UTF-8 bytes into a String, returning Error(Utf8Error) if invalid.
-
+  ///
+  /// @param source Byte sequence or list of byte values.
+  /// @returns The decoded string, or a `Utf8Error` when the bytes are invalid.
   Self.fromUtf8(_ source: Dynamic) -> Result<String, Utf8Error> {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     let s = b.rawUtf8
@@ -46,21 +64,74 @@ native primitive class String is Value {
   }
 
   /// Converts UTF-8 bytes lossily into a String, replacing invalid sequences with U+FFFD.
-
+  ///
+  /// @param source Byte sequence or list of byte values.
+  /// @returns The decoded string with replacement characters for invalid sequences.
   Self.fromUtf8Lossy(_ source: Dynamic) -> String {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     b.rawUtf8Lossy
   }
 
+  /// Returns the number of encoded UTF-8 bytes.
+  ///
+  /// @returns The byte count.
   internal const native primitive rawByteCount -> Int
+
+  /// Reads one encoded byte at `index`.
+  ///
+  /// @param index Zero-based byte position.
+  /// @returns The byte when in range, otherwise `None`.
   internal const native primitive rawByteAt(_ index: Int) -> Option<Int>
+
+  /// Copies the half-open UTF-8 byte range `[start, end)`.
+  ///
+  /// @param start Inclusive starting byte offset.
+  /// @param end Exclusive ending byte offset.
+  /// @returns A string containing the selected bytes.
   internal const native rawSlice(_ start: Int, _ end: Int) -> String
+
+  /// Compares this string's bytes with another value's string contents.
+  ///
+  /// @param other Value to compare with this string.
+  /// @returns `true` when their string contents match.
   internal native rawEquals(_ other: Any) -> Bool
+
+  /// Searches a byte range for the first occurrence of `needle`.
+  ///
+  /// @param needle String to find.
+  /// @param start Inclusive starting byte offset.
+  /// @param end Exclusive ending byte offset.
+  /// @returns The matching byte offset, or `None` when absent.
   internal native rawFindSlice(_ needle: String, _ start: Int, _ end: Int) -> Option<Int>
+
+  /// Searches a byte range for the last occurrence of `needle`.
+  ///
+  /// @param needle String to find.
+  /// @param start Inclusive starting byte offset.
+  /// @param end Exclusive ending byte offset.
+  /// @returns The matching byte offset, or `None` when absent.
   internal native rawRFindSlice(_ needle: String, _ start: Int, _ end: Int) -> Option<Int>
+
+  /// Tests whether `byteOffset` is a UTF-8 scalar boundary.
+  ///
+  /// @param byteOffset Byte position to check.
+  /// @returns `true` when the offset is a scalar boundary.
   native isCharBoundary(_ byteOffset: Int) -> Bool
+
+  /// Decodes the Unicode scalar beginning at `byteOffset`.
+  ///
+  /// @param byteOffset Byte position at which to decode.
+  /// @returns The decoded character, or `None` when no scalar begins there.
   native decodeCharAt(_ byteOffset: Int) -> Option<Char>
+
+  /// Converts this string to lowercase.
+  ///
+  /// @returns The lowercase string.
   native lowercase() -> String
+
+  /// Converts this string to uppercase.
+  ///
+  /// @returns The uppercase string.
   native uppercase() -> String
 
   /// Equality comparison supporting String and Substring operands.
@@ -214,6 +285,11 @@ native primitive class String is Value {
     padStart(width, with: ' ')
   }
 
+  /// Pads the start of this string with `fill` until it reaches `width` characters.
+  ///
+  /// @param width Minimum character count for the result.
+  /// @param fill Value converted to the padding string.
+  /// @returns The padded string, or this string when it already meets the width.
   padStart(_ width: Int, with fill: Dynamic) -> String {
     let currentLen = charCount
     if currentLen >= width { return self }
@@ -233,6 +309,11 @@ native primitive class String is Value {
     padEnd(width, with: ' ')
   }
 
+  /// Pads the end of this string with `fill` until it reaches `width` characters.
+  ///
+  /// @param width Minimum character count for the result.
+  /// @param fill Value converted to the padding string.
+  /// @returns The padded string, or this string when it already meets the width.
   padEnd(_ width: Int, with fill: Dynamic) -> String {
     let currentLen = charCount
     if currentLen >= width { return self }
@@ -886,18 +967,34 @@ native primitive class String is Value {
 }
 
 /// Character sequence view over a UTF-8 string.
-class StringChars {
+export class StringChars {
   _string: String
 
-
+  /// Creates a character-sequence view of `s`.
+  ///
+  /// @param s String to view.
   init Self(_ s: String) { _string = s }
 
+  /// Returns the string's encoded byte count.
+  ///
+  /// @returns Number of UTF-8 bytes.
   rawByteCount -> Int = _string.rawByteCount
 
+  /// Decodes the character at a UTF-8 byte offset.
+  ///
+  /// @param byteOffset Byte position to decode.
+  /// @returns The character, or `None` when no character begins there.
   decodeCharAt(_ byteOffset: Int) -> Option<Char> = _string.decodeCharAt(byteOffset)
 
+  /// Creates an iterator over the decoded characters.
+  ///
+  /// @returns A character iterator.
   iter -> StringCharIter = StringCharIter(self)
 
+  /// Calls `f` once for each decoded Unicode scalar, in string order.
+  ///
+  /// @param f Callback invoked with each character.
+  /// @returns `Unit` after all characters have been visited.
   each(_ f: (Char) -> Unit) -> Unit {
     let mut it = self.iter
     while let Option::Some(ch) = it.next {
@@ -907,18 +1004,23 @@ class StringChars {
 }
 
 /// Iterator over decoded Unicode scalar `Char` values of a string.
-class StringCharIter {
+export class StringCharIter {
   _source: StringChars
   mut _byteOffset: Int
   mut _done: Bool
 
-
+  /// Creates a cursor at the start of a character sequence.
+  ///
+  /// @param source Sequence to traverse.
   init Self(_ source: StringChars) {
     _source = source
     _byteOffset = 0
     _done = false
   }
 
+  /// Returns the next decoded character, or `None` when exhausted.
+  ///
+  /// @returns The next character when available.
   next -> Option<Char> {
     if _done { return None }
     if _byteOffset >= _source.rawByteCount {
@@ -945,23 +1047,47 @@ impl CanonicalIter for StringCharIter {
 impl CanonicalIterate for StringChars {
   type Item = Char
   type Cursor = StringCharIter
+  /// Creates a character iterator for this sequence.
+  ///
+  /// @returns A cursor over the sequence's characters.
   iter -> StringCharIter = StringCharIter(self)
 }
 
 /// Byte-level sequence view over a UTF-8 string.
-class StringByteSequence {
+export class StringByteSequence {
   mut _string
 
+  /// Creates a byte-sequence view of a string.
+  ///
+  /// @param s String whose UTF-8 bytes are exposed.
   init Self(_ s) { _string = s }
 
+  /// Creates an iterator over the raw UTF-8 bytes.
+  ///
+  /// @returns A byte iterator.
   iter -> StringByteIter = StringByteIter(self)
 
+  /// Returns the number of UTF-8 bytes.
+  ///
+  /// @returns The byte count.
   size -> Int = _string.rawByteCount
 
+  /// Reads a byte at `i`.
+  ///
+  /// @param i Zero-based byte index.
+  /// @returns The byte when in range, otherwise `None`.
   at(_ i: Int) -> Option<Int> = _string.rawByteAt(i)
 
+  /// Reads a byte at `i` for internal cursor traversal.
+  ///
+  /// @param i Zero-based byte index.
+  /// @returns The byte when in range, otherwise `None`.
   internal rawByteAt(_ i: Int) -> Option<Int> = _string.rawByteAt(i)
 
+  /// Visits each byte slot, passing `None` only if the underlying lookup misses.
+  ///
+  /// @param f Callback invoked with each optional byte.
+  /// @returns `Unit` after all byte positions have been visited.
   eachOptionalByte(_ f: (Option<Int>) -> Unit) -> Unit {
     let mut i = 0
     while i < size {
@@ -970,7 +1096,10 @@ class StringByteSequence {
     }
   }
 
-  // Iterate over byte offsets: cursor steps to next lead byte.
+  /// Advances an optional byte cursor to the next byte position.
+  ///
+  /// @param cursor Current byte position, or `None` before iteration starts.
+  /// @returns The next byte position, or `None` at the end.
   private nextCursor(_ cursor: Option<Int>) -> Option<Int> {
     let mut next = 0
     if cursor != Option<Dynamic>::None {
@@ -985,18 +1114,23 @@ class StringByteSequence {
 }
 
 /// Iterator over raw byte values of a string.
-class StringByteIter {
+export class StringByteIter {
   mut _source: StringByteSequence
   mut _offset: Int
   mut _done: Bool
 
-
+  /// Creates a cursor at the first byte of a byte sequence.
+  ///
+  /// @param source Sequence to traverse.
   init Self(_ source: StringByteSequence) {
     _source = source
     _offset = 0
     _done = false
   }
 
+  /// Returns the next byte, or `None` when the sequence is exhausted.
+  ///
+  /// @returns The next byte when available.
   next -> Option<Int> {
     if _done { return None }
     if _offset >= _source.size {
@@ -1016,8 +1150,15 @@ impl CanonicalIter for StringByteIter {
 impl CanonicalIterate for StringByteSequence {
   type Item = Int
   type Cursor = StringByteIter
+  /// Creates an iterator over UTF-8 byte values.
+  ///
+  /// @returns A byte cursor.
   iter -> StringByteIter = StringByteIter(self)
 
+  /// Calls `f` for each byte that can be read from the sequence.
+  ///
+  /// @param f Callback invoked with each byte.
+  /// @returns `Unit` after all byte positions have been visited.
   each(_ f: (Int) -> Unit) -> Unit {
     let mut i = 0
     while i < self.size {
@@ -1029,11 +1170,17 @@ impl CanonicalIterate for StringByteSequence {
 }
 
 /// Unicode codepoint sequence view over a UTF-8 string.
-class StringCodePointSequence {
+export class StringCodePointSequence {
   mut _string
 
+  /// Creates a code-point sequence view of a string.
+  ///
+  /// @param s String whose Unicode scalar values are exposed.
   init Self(_ s) { _string = s }
 
+  /// Creates an iterator over Unicode code points.
+  ///
+  /// @returns A code-point iterator.
   iter -> StringCodePointIter = StringCodePointIter(self)
 
   /// Number of Unicode code points in the string.
@@ -1046,6 +1193,10 @@ class StringCodePointSequence {
     return n
   }
 
+  /// Looks up a Unicode code point by zero-based ordinal.
+  ///
+  /// @param ordinal Zero-based code-point position.
+  /// @returns The code point when in range, otherwise `None`.
   at(_ ordinal: Int) -> Option<Int> {
     if ordinal < 0 {
       return None
@@ -1061,14 +1212,33 @@ class StringCodePointSequence {
     return None
   }
 
+  /// Returns the underlying encoded byte count for cursor traversal.
+  ///
+  /// @returns Number of UTF-8 bytes.
   internal byteCountView -> Int = _string.rawByteCount
 
+  /// Decodes a scalar beginning at a UTF-8 byte offset.
+  ///
+  /// @param byteOffset Byte position to decode.
+  /// @returns The decoded character, or `None` when invalid or out of range.
   decodeCharAt(_ byteOffset: Int) -> Option<Char> = _string.decodeCharAt(byteOffset)
 
+  /// Reads the code point at a UTF-8 byte offset.
+  ///
+  /// @param byteOffset Byte position to read.
+  /// @returns The code point, or `None` when invalid or out of range.
   internal rawCodePointAt(_ byteOffset: Int) -> Option<Int> = _string.codePointAt(byteOffset)
 
+  /// Returns the UTF-8 sequence length at a byte offset.
+  ///
+  /// @param byteOffset Byte position to inspect.
+  /// @returns The leading-byte length, or `None` when invalid or out of range.
   internal rawLeadByteLen(_ byteOffset: Int) -> Option<Int> = _string.leadByteLen(byteOffset)
 
+  /// Calls `f` once for each Unicode code point, in string order.
+  ///
+  /// @param f Callback invoked with each code point.
+  /// @returns `Unit` after all code points have been visited.
   each(_ f: (Int) -> Unit) -> Unit {
     let mut it = _string.chars.iter
     while let Option::Some(ch) = it.next {
@@ -1078,18 +1248,23 @@ class StringCodePointSequence {
 }
 
 /// Iterator over decoded Unicode scalar values of a string.
-class StringCodePointIter {
+export class StringCodePointIter {
   mut _source: StringCodePointSequence
   mut _offset: Int
   mut _done: Bool
 
-
+  /// Creates a cursor at the start of a code-point sequence.
+  ///
+  /// @param source Sequence to traverse.
   init Self(_ source: StringCodePointSequence) {
     _source = source
     _offset = 0
     _done = false
   }
 
+  /// Returns the next Unicode code point, or `None` when exhausted.
+  ///
+  /// @returns The next code point when available.
   next -> Option<Int> {
     if _done { return None }
     if _offset >= _source.byteCountView {
@@ -1116,14 +1291,8 @@ impl CanonicalIter for StringCodePointIter {
 impl CanonicalIterate for StringCodePointSequence {
   type Item = Int
   type Cursor = StringCodePointIter
+  /// Creates an iterator over this sequence's code points.
+  ///
+  /// @returns A code-point cursor.
   iter -> StringCodePointIter = StringCodePointIter(self)
 }
-
-export (
-  StringChars,
-  StringCharIter,
-  StringByteSequence,
-  StringByteIter,
-  StringCodePointSequence,
-  StringCodePointIter
-)

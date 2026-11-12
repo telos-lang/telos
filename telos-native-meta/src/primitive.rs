@@ -136,6 +136,24 @@ impl PrimitiveKey {
     }
 }
 
+/// Stable identity of a native module function in the canonical Universe.
+///
+/// `module_path` is relative to the canonical `universe` project (for example,
+/// `math.float_kernel`). Together with the exact selector it identifies the
+/// callable held by that module's synthetic behavior class. Module functions
+/// always use instance dispatch and have one source callable per selector.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct NativeModuleFunctionKey {
+    pub module_path: &'static str,
+    pub selector: &'static str,
+}
+
+impl NativeModuleFunctionKey {
+    pub const fn sort_key(&self) -> (&'static str, &'static str) {
+        (self.module_path, self.selector)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Ord, PartialOrd)]
 /// Execution provenance of a callable implementation. This is deliberately
 /// separate from the language-level `telos | native | foreign` category.

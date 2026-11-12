@@ -66,8 +66,27 @@ impl<'vm> Compiler<'vm> {
             self.emit(Bytecode::InvokeSpecialized(arity, selector_idx, recipe_idx), range);
         } else {
             self.emit(Bytecode::Invoke(arity, selector_idx), range);
+            // An unbound send can miss; attach the caller contract the checker
+            // published so the miss reifies this site's own `Message<A, R>`.
+            if let Some(contract) = self.lowering().and_then(|lowering| lowering.send_site_contracts.get(&site)).cloned() {
+                let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+                let ip = chunk.code.len() - 1;
+                chunk.register_send_site_contract_at(ip, contract);
+            }
         }
         Ok(())
+    }
+
+    /// Attaches an existing caller contract to the send instruction just emitted
+    /// for a source expression at `range`.
+    pub(crate) fn attach_send_site_contract_at_range(&mut self, range: SourceRange) {
+        let site = crate::modules::semantic_lowering::CallEnvironmentSite::source_range(range);
+        let Some(contract) = self.lowering().and_then(|lowering| lowering.send_site_contracts.get(&site)).cloned() else {
+            return;
+        };
+        let chunk = &mut self.functions.last_mut().expect("compiler always has an active function").chunk;
+        let ip = chunk.code.len() - 1;
+        chunk.register_send_site_contract_at(ip, contract);
     }
 
     /// Emits the explicit executable trait invocation selected by semantic
@@ -319,6 +338,7 @@ impl<'vm> Compiler<'vm> {
         }
         let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
         self.emit(Bytecode::SuperSend(argc, selector_idx), range);
+        self.attach_send_site_contract_at_range(range);
         Ok(())
     }
 

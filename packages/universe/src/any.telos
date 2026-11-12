@@ -1,7 +1,7 @@
-from universe.type.types import TestOf
+from universe.type.type import TestOf
 
 /// The top type and root class of the object model (B2-TOWER-01, B2-TYPE-01).
-native primitive class Any {
+export native primitive class Any {
   /// Returns the class of this object.
   native primitive class -> Dynamic
 
@@ -64,5 +64,3 @@ native primitive class Any {
   /// @returns The reified [`Method`] object, or `None` if not found.
   native primitive methodFor(_ selector: Dynamic) -> Dynamic
 }
-
-export Any

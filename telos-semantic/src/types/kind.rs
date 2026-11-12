@@ -45,7 +45,7 @@ impl ParameterClassifier {
     }
 }
 
-/// Mirror of `universe.typing.domain.BinderMode`.
+/// Mirror of `universe.type.domain.BinderMode`.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum BinderMode {
     /// Single parameter: `T`.

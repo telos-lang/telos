@@ -1,7 +1,7 @@
 //! Deterministic installation of native descriptors into the VM class hierarchy.
 
 use super::descriptor::{PrimitiveDescriptor, PrimitiveEntry};
-use super::registry::PRIMITIVES;
+use super::registry::{PRIMITIVES, module_function_primitive_for_callable, validate_module_function_registry};
 use super::source::NativeSourceIndex;
 use crate::error::PhResult;
 use crate::heap::Object;
@@ -13,6 +13,7 @@ use telos_native_meta::{NativeDispatch, UNIVERSE_BINDINGS, UniverseKey};
 /// Sorts registered descriptors by key and installs each into the VM.
 pub fn install_registered_primitives(vm: &mut VM) -> PhResult<()> {
     super::registry::validate_registry();
+    validate_module_function_registry();
     let mut descriptors: Vec<&'static PrimitiveDescriptor> = PRIMITIVES.iter().collect();
     descriptors.sort_by_key(|d| d.surface.key.sort_key());
 
@@ -27,6 +28,71 @@ pub fn install_registered_primitives(vm: &mut VM) -> PhResult<()> {
     }
 
     Ok(())
+}
+
+/// Builds and binds the primitive method for one exact canonical module
+/// function on its already-materialized synthetic module behavior class.
+pub fn install_module_function_primitive(
+    vm: &mut VM,
+    holder: crate::heap::ClassId,
+    callable: &telos_semantic::identity::CallableId,
+) -> PhResult<crate::heap::ObjRef> {
+    let descriptor = module_function_primitive_for_callable(callable).ok_or_else(|| {
+        crate::error::PhError::StringError(format!("native module function {callable:?} has no exact canonical implementation"))
+    })?;
+    let module = callable.module();
+    let selector = callable.selector.encode();
+    let selector_symbol = vm.interner.intern(&selector);
+    if let Some(existing) = vm.heap.class(holder).get_method(selector_symbol) {
+        if module_function_method_matches(vm, existing, descriptor.key, holder, selector_symbol) {
+            return Ok(existing);
+        }
+        return Err(crate::error::PhError::StringError(format!(
+            "native module function {}#{} conflicts with an existing module method",
+            module, selector
+        )));
+    }
+
+    let signature = descriptor.runtime_signature(vm);
+    let mut method = match descriptor.entry {
+        PrimitiveEntry::Value(function) => MethodObject::new_primitive(signature, function, holder),
+        PrimitiveEntry::Shape(function) => MethodObject::new_shape_primitive(selector_symbol, signature, function, holder),
+    };
+    method.origin = crate::method::RuntimeAccessOrigin::universe();
+    let method = vm.heap.alloc(Object::Method(Box::new(method)));
+    vm.heap.class_mut(holder).add_method(selector_symbol, method);
+    vm.typing_registry.method_implementations.insert(
+        method,
+        crate::typing::side_table::RuntimeImplementationRef {
+            kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
+            key: None,
+            module_function: Some(descriptor.key),
+            intrinsic: None,
+            abi: Some(telos_native_meta::PrimitiveAbi::Value),
+            source: Some(descriptor.source),
+        },
+    );
+    Ok(method)
+}
+
+/// Checks that a cached primitive is registered for the exact module-function
+/// key and attached to the expected module behavior class and selector.
+pub(crate) fn module_function_method_matches(
+    vm: &VM,
+    method: crate::heap::ObjRef,
+    key: telos_native_meta::NativeModuleFunctionKey,
+    holder: crate::heap::ClassId,
+    selector: crate::interner::Symbol,
+) -> bool {
+    let method_object = vm.heap.method(method);
+    method_object.holder == Some(holder)
+        && method_object.signature.selector == selector
+        && matches!(method_object.kind, crate::method::MethodKind::Primitive(_))
+        && vm
+            .typing_registry
+            .method_implementations
+            .get(method)
+            .is_some_and(|implementation| implementation.module_function == Some(key))
 }
 
 /// Rebinds installed native methods to the exact source module that declares
@@ -265,6 +331,7 @@ fn build_method(vm: &mut VM, desc: &PrimitiveDescriptor, owner: crate::heap::Cla
         crate::typing::side_table::RuntimeImplementationRef {
             kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
             key: Some(desc.surface.key),
+            module_function: None,
             intrinsic: desc.surface.intrinsic,
             abi: Some(desc.abi),
             source: Some(desc.source),
@@ -313,6 +380,7 @@ fn install_one_on_owner(vm: &mut VM, desc: &PrimitiveDescriptor, owner: crate::h
         crate::typing::side_table::RuntimeImplementationRef {
             kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
             key: Some(desc.surface.key),
+            module_function: None,
             intrinsic: desc.surface.intrinsic,
             abi: Some(desc.abi),
             source: Some(desc.source),
@@ -400,7 +468,9 @@ mod tests {
         let canonical = crate::modules::canonical_universe_program().expect("canonical Universe product");
         let mut vm = VM::new();
 
-        for descriptor in PRIMITIVES {
+        // Typed-arm rows bind through their source route, not the selector
+        // slot; route installation is covered by the route tests.
+        for descriptor in PRIMITIVES.iter().filter(|descriptor| !descriptor.surface.key.is_typed_arm()) {
             let owner = if is_primordial_owner(descriptor.surface.key.owner) {
                 vm.universe.classes.resolve(descriptor.surface.key.owner)
             } else {
@@ -565,7 +635,7 @@ mod tests {
         let mut vm = VM::new_native();
         let primordial = PRIMITIVES
             .iter()
-            .filter(|descriptor| is_primordial_owner(descriptor.surface.key.owner))
+            .filter(|descriptor| is_primordial_owner(descriptor.surface.key.owner) && !descriptor.surface.key.is_typed_arm())
             .collect::<Vec<_>>();
         let anchors = primordial.iter().map(|descriptor| artifact_anchor(&mut vm, descriptor)).collect::<Vec<_>>();
 

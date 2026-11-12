@@ -1257,7 +1257,7 @@ fn data_phantom_applications_remain_distinct() {
 
 #[test]
 fn phantom_tagged_identifier_rejects_cross_domain_argument() {
-    use telos_modules::{ModuleComponent, UniverseSourceProvider};
+    use telos_modules::UniverseSourceProvider;
     use telos_semantic::identity::WorkspaceId;
     use telos_semantic::session::SemanticWorkspaceSession;
 
@@ -1281,11 +1281,7 @@ class Consumer {
     }
 }
 "#;
-    let numbers = ModuleId::universe(ModulePath::from_components(vec![ModuleComponent::from_identifier("numbers").unwrap()]));
-    let canonical = UniverseSourceProvider::new().source_text(&numbers).expect("numbers source");
-    let exposed = canonical.replacen("from .capabilities import", "expose .capabilities\nfrom .capabilities import", 1);
-    assert_ne!(exposed, canonical.as_ref());
-    let provider = UniverseSourceProvider::with_test_source_override(numbers, Arc::from(exposed)).expect("test-only Universe fixture");
+    let provider = UniverseSourceProvider::new();
     let mut session = SemanticWorkspaceSession::with_universe_source_provider(WorkspaceId::from_raw(73_001), provider);
     let module = test_module();
     let update = session

@@ -5,21 +5,57 @@ from universe.iteration import Iterate
 
 class Effects {
 
+  /// Maps a callback over a value in the selected effect family.
+  ///
+  /// @typeparam F Effect type constructor.
+  /// @typeparam D Dictionary implementing `Functor<F>`.
+  /// @typeparam A Input payload type.
+  /// @typeparam B Output payload type.
+  /// @param value Effect value to map.
+  /// @param f Callback applied to its payload.
+  /// @returns The mapped effect value.
   Self.map<F: Type -> Type, D, A, B>(_ value: F<A>, using f: (A) -> B) -> F<B>
     where D |= Functor<F>
   { D.map(value, using: f) }
 
 
+  /// Combines two values in the selected applicative effect family.
+  ///
+  /// @typeparam F Effect type constructor.
+  /// @typeparam D Dictionary implementing `Functor<F>` and `Applicative<F>`.
+  /// @typeparam A Left payload type.
+  /// @typeparam B Right payload type.
+  /// @typeparam C Combined payload type.
+  /// @param left First effect value.
+  /// @param right Second effect value.
+  /// @param f Callback combining both payloads.
+  /// @returns The combined effect value.
   Self.lift2<F: Type -> Type, D, A, B, C>(_ left: F<A>, _ right: F<B>, using f: (A, B) -> C) -> F<C>
     where D |= Functor<F>, D |= Applicative<F>
   { D.map2(left, right, using: f) }
 
 
+  /// Applies an effect-wrapped function to an effect-wrapped argument.
+  ///
+  /// @typeparam F Effect type constructor.
+  /// @typeparam D Dictionary implementing `Functor<F>` and `Applicative<F>`.
+  /// @typeparam A Argument payload type.
+  /// @typeparam B Result payload type.
+  /// @param function Effectful function.
+  /// @param argument Effectful argument.
+  /// @returns The effect containing the application result.
   Self.apply<F: Type -> Type, D, A, B>(_ function: F<(A) -> B>, _ argument: F<A>) -> F<B>
     where D |= Functor<F>, D |= Applicative<F>
   { D.map2(function, argument, using: |f, value| { f.call(value) }) }
 
 
+  /// Removes one layer of nesting from an effect value.
+  ///
+  /// @typeparam F Effect type constructor.
+  /// @typeparam D Dictionary implementing `Functor<F>`, `Applicative<F>`, and `Monad<F>`.
+  /// @typeparam A Inner payload type.
+  /// @param nested Nested effect value.
+  /// @returns The flattened effect.
   Self.flatten<F: Type -> Type, D, A>(_ nested: F<F<A>>) -> F<A>
     where D |= Functor<F>, D |= Applicative<F>, D |= Monad<F>
   { D.flatMap(nested, using: |inner| { inner }) }
@@ -28,7 +64,15 @@ class Effects {
   /// monadic computation. f is invoked through flatMap, so a failed Option
   /// suppresses later callbacks. Deferred effect dictionaries may defer f.
   /// Source iteration completes eagerly; it is not an infinite-stream API.
-
+  ///
+  /// @typeparam F Effect type constructor.
+  /// @typeparam D Dictionary implementing `Functor<F>`, `Applicative<F>`, and `Monad<F>`.
+  /// @typeparam I Finite source type.
+  /// @typeparam A Input item type.
+  /// @typeparam B Callback result type.
+  /// @param source Values to traverse.
+  /// @param f Callback producing an effect for each item.
+  /// @returns An effect containing results in source order.
   Self.traverse<F: Type -> Type, D, I, A, B>(_ source: I, using f: (A) -> F<B>) -> F<Chain<B>>
     where D |= Functor<F>, D |= Applicative<F>, D |= Monad<F>,
           I |= Iterate, <I as Iterate>::Item == A
@@ -53,6 +97,14 @@ class Effects {
   }
 
 
+  /// Sequences an iterable of effects into one effect of an ordered chain.
+  ///
+  /// @typeparam F Effect type constructor.
+  /// @typeparam D Dictionary implementing `Functor<F>`, `Applicative<F>`, and `Monad<F>`.
+  /// @typeparam I Finite source type.
+  /// @typeparam A Effect payload type.
+  /// @param source Effects to sequence.
+  /// @returns An effect containing their values in source order.
   Self.sequence<F: Type -> Type, D, I, A>(_ source: I) -> F<Chain<A>>
     where D |= Functor<F>, D |= Applicative<F>, D |= Monad<F>,
           I |= Iterate, <I as Iterate>::Item == F<A>

@@ -159,7 +159,7 @@ impl Universe {
         // `False` rows (both resolve to `Bool class`) and the absence /
         // collection / message rows. Any newly-added row that breaks the rule
         // fails boot rather than silently mis-dispatching statics.
-        let ordinary_rows: [(&str, ClassId); 44] = [
+        let ordinary_rows: [(&str, ClassId); 43] = [
             ("Number", c.number_class),
             ("Int", c.int_class),
             ("Float", c.float_class),
@@ -197,7 +197,6 @@ impl Universe {
             ("Pack", c.pack_class),
             ("Range", c.range_class),
             ("Bytes", c.bytes_class),
-            ("RuntimeMessage", c.message_class),
             ("Error", c.error_class),
             ("MessageNotUnderstood", c.message_not_understood_class),
             ("Fiber", c.fiber_class),
@@ -262,10 +261,7 @@ impl Universe {
 
         // R-INV-0.4 — fixed-slot layout for the directly-stamped classes
         // ([ADR-0011](../../../docs/adr/accepted/0011-static-instance-slot-layout.md)):
-        // `Message` has four. Fences the E→F bootstrap edge.
-        if heap.class(c.message_class).field_count != 4 {
-            return Err("Message.field_count should be 4 (ADR-0011)".to_string());
-        }
+        // Fences the E→F bootstrap edge.
         if heap.class(c.error_class).field_count != 4 {
             return Err("Error.field_count should be 4 (ADR-0011, U-CORE-6)".to_string());
         }

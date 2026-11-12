@@ -4,6 +4,8 @@
 //! bottom intrinsic when a stub member is reached. The compiler owns the
 //! intrinsic; this module owns only the error identity.
 
+from ..reflect.type_descriptor import TypeDescriptor
+
 /// Error raised when a stubbed member is reached.
 ///
 /// `holder` is the exact type that declares the stub and `selector` names the member.

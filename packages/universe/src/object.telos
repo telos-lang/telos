@@ -6,27 +6,36 @@
 from universe.any import Any
 
 /// Root class for reference-identity allocated objects in Telos (object stratum).
-native primitive class Object is Any {
+export native primitive class Object is Any {
   /// Returns the reflection name of this object's class.
   native name -> Dynamic
-
-  /// Rebinds the runtime class of this object.
-  ///
-  /// @param value — The target class.
-  native class=(_ value: Dynamic) -> Unit
 
   /// Returns an integer hash code for this object.
   native primitive hash -> Int
 
+  /// Enters a guarded invariant-checking section for this object.
+  ///
+  /// @returns A runtime token for the entered section.
   internal native primitive invariantEnter() -> Dynamic
 
+  /// Leaves the current guarded invariant-checking section.
+  ///
+  /// @returns A runtime token describing the exit result.
   internal native primitive invariantExit() -> Dynamic
 
+  /// Returns the object's attached runtime attributes.
+  ///
+  /// @returns The attribute collection.
   internal native rawAttributes -> Dynamic
 
+  /// Attaches an attribute to this object.
+  ///
+  /// @param attribute Attribute to attach.
+  /// @returns The updated attribute state.
   internal native attachAttribute(_ attribute: Dynamic) -> Dynamic
 
+  /// Prevents further mutation of the object's attached attributes.
+  ///
+  /// @returns The frozen attribute state.
   internal native freezeAttributes() -> Dynamic
 }
-
-export Object

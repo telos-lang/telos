@@ -1,6 +1,13 @@
 //! A neutral choice between two payload types; neither side denotes an error.
 data Either<L, R> {
+  /// Constructs the left variant with `value`.
+  ///
+  /// @param value Payload stored in the left variant.
   Left(_ value: L)
+
+  /// Constructs the right variant with `value`.
+  ///
+  /// @param value Payload stored in the right variant.
   Right(_ value: R)
 }
 impl<L, R> Either<L, R> {

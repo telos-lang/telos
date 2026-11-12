@@ -14,7 +14,6 @@ expose .metaclass
 expose .ellipsis
 expose .ordering
 expose .traits
-expose .boundary
 expose .bool
 expose .char
 expose .float
@@ -46,7 +45,7 @@ expose .unsupported
 expose .tuple
 expose .pack
 expose .record
-expose .reflection
+expose .reflect
 expose .io
 expose .fs
 expose .path
@@ -54,7 +53,7 @@ expose .text
 expose .regex
 expose .json
 expose .math
-expose .numbers
+expose .numeric
 expose .operators
 expose .random
 expose .crypto
@@ -63,7 +62,6 @@ expose .net
 expose .type;
 
 export Attribute from .attribute
-export (Boundary, Dynamic) from .boundary
 export Behavior from .behavior
 export Bool from .bool
 export (
@@ -237,8 +235,6 @@ export atanh(_) from .math
 export hypot(_, _) from .math
 export degrees(_) from .math
 export radians(_) from .math
-export toRadians(_) from .math
-export toDegrees(_) from .math
 export gcd(_, _) from .math
 export lcm(_, _) from .math
 export factorial(_) from .math
@@ -246,7 +242,7 @@ export choose(_, _) from .math
 export fallingFactorial(_, _) from .math
 export risingFactorial(_, _) from .math
 export isqrt(_) from .math
-export (RuntimeMessage, Message) from .message
+export Message from .message
 export Metaclass from .metaclass
 export Module from .module
 export Number from .number
@@ -262,17 +258,14 @@ export (
   i,
   j,
   k,
-  Add,
-  Sub,
-  Mul,
   Neg,
-  Pow,
   Zero,
   One,
   RealizeBasis,
   EmbedReal
-) from .numbers
+) from .numeric
 export Object from .object
+export (Add, Sub, Mul, Pow) from .operators
 export Option from .option
 export Ordering from .ordering
 export (
@@ -313,17 +306,12 @@ export (
   ModuleDependency,
   DependencyPhase,
   DependencyReason,
-  ExportTable,
   Export,
   ExportKind,
-  ChildModuleTable,
   ModuleIdentity,
   PackageIdentity,
   ProjectIdentity,
   Uri,
-  KindDescriptor,
-  AtomicKind,
-  FunctionKind,
   Product,
   OrderedProduct,
   UnorderedProduct,
@@ -345,7 +333,40 @@ export (
   Variant,
   Variants,
   VariantNames
-) from .reflection
+) from .reflect
+export (
+  TypingContext,
+  Typing,
+  ReflectionCapability,
+  GenericSignature,
+  TypingResult,
+  TypingKnown,
+  TypingUnknown,
+  TypingInvalid,
+  TypingUnavailable,
+  TypingCancelled,
+  TypingBudgetExceeded,
+  TypeRelationResult,
+  RelationSatisfied,
+  RelationRejected,
+  RelationDynamicBoundary,
+  RelationBlocked,
+  RelationCancelled,
+  RelationBudgetExceeded,
+  MemberLookupResult,
+  MemberFound,
+  MemberMissing,
+  MemberDynamicBoundary,
+  MemberBlocked,
+  MemberCancelled,
+  MemberBudgetExceeded,
+  CallableSignature,
+  CallableParameter,
+  FieldSignature,
+  TypeParameter,
+  Variance,
+  GenericConstraint
+) from .reflect
 export Result from .result
 export (
   Selector,
@@ -418,7 +439,8 @@ export (
   KeyEq,
   PartialOrd,
   Ord,
-  Enum
+  Enum,
+  Collect
 ) from .traits
 export (
   CompleteTypePack,
@@ -437,7 +459,16 @@ export (
   Narrow,
   Meta,
   Any,
-  Never
+  Never,
+  Boundary,
+  Dynamic,
+  TypeShape,
+  Argument,
+  CallableShape,
+  CallableParameterShape,
+  CallableRestMode,
+  CallableRestContract,
+  DeclarationRef
 ) from .type;
 export Unit from .unit
 export Value from .value

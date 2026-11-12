@@ -180,21 +180,8 @@ fn aggregate(
     compute_module_import_phase_products(&fixture.semantic, &fixture.sources, &fixture.source_index, analyses, None, None, true)
 }
 
-fn session_with_private_numbers_child_exposed(workspace: telos_semantic::identity::WorkspaceId) -> SemanticWorkspaceSession {
-    let universe_provider = telos_modules::UniverseSourceProvider::new();
-    let numbers = ModuleId::universe(ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("numbers").expect("valid module name"),
-    ]));
-    let numbers_source = universe_provider.source_text(&numbers).expect("canonical numbers source");
-    let compatible_numbers_source = numbers_source.replacen("from .capabilities import", "expose .capabilities\nfrom .capabilities import", 1);
-    assert_ne!(
-        compatible_numbers_source,
-        numbers_source.as_ref(),
-        "test fixture must amend the private child exposure"
-    );
-    let universe_provider = telos_modules::UniverseSourceProvider::with_test_source_override(numbers, Arc::from(compatible_numbers_source))
-        .expect("test-only Universe source override is valid");
-    SemanticWorkspaceSession::with_universe_source_provider(workspace, universe_provider)
+fn session_with_canonical_universe(workspace: telos_semantic::identity::WorkspaceId) -> SemanticWorkspaceSession {
+    SemanticWorkspaceSession::with_universe_source_provider(workspace, telos_modules::UniverseSourceProvider::new())
 }
 
 #[test]
@@ -235,7 +222,7 @@ fn mutual_type_only_import_cycle_finalizes_without_runtime_edges() {
             .expect("symbolic linking accepts the mutual type cycle"),
     );
 
-    let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(925));
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(925));
     let snapshot = session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(semantic.to_unfinalized_program(), sources, 1).with_semantic_linked(semantic.clone()),
@@ -380,7 +367,7 @@ fn analyzed_attribute_call_uses_canonical_external_callable_evidence() {
     );
     assert_eq!(first_fixture.consumer, changed_fixture.consumer);
     assert_eq!(first_fixture.provider, changed_fixture.provider);
-    let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(910));
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(910));
     let first = session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(first_fixture.semantic.to_unfinalized_program(), first_fixture.sources.clone(), 1)
@@ -423,7 +410,7 @@ fn analyzed_attribute_call_uses_canonical_external_callable_evidence() {
             && requirement.provenance.target == telos_modules::RuntimeRequirementTarget::Module(changed_fixture.provider.clone())
     }));
 
-    let mut cold_session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(911));
+    let mut cold_session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(911));
     let cold = cold_session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(changed_fixture.semantic.to_unfinalized_program(), changed_fixture.sources.clone(), 1)
@@ -451,7 +438,7 @@ fn selected_external_trait_witness_emits_its_runtime_owner_requirement() {
         "from .provider import Tagged, User\nclass Caller { read(user: User) -> String { user.tag } }\n",
         "class Unchanged {}\n",
     );
-    let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(913));
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(913));
     let snapshot = session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1).with_semantic_linked(fixture.semantic.clone()),
@@ -485,7 +472,7 @@ fn contract_attribute_analysis_retains_receiver_and_owner_callable_generics() {
         "class Box<T> {\n  @requires(self.check(self) and self.check(input))\n  read<U>(input: U) -> Dynamic { input }\n  check<V>(_ value: V) -> Bool { true }\n}\n",
         "class Unchanged {}\n",
     );
-    let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(912));
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(912));
     let snapshot = session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1).with_semantic_linked(fixture.semantic.clone()),
@@ -514,7 +501,7 @@ fn invariant_runtime_requirements_follow_the_selected_execution_mode() {
         "class Unchanged {}\n",
     );
     let run = |mode, workspace| {
-        let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(workspace));
+        let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(workspace));
         session
             .update_with_budget_and_cancel(
                 SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1)
@@ -612,7 +599,7 @@ fn invariant_runtime_requirements_follow_the_selected_execution_mode() {
     };
     // Reuse query products while changing only the projection policy. Both
     // stripping and restoring guards must agree with a cold analysis.
-    let mut retained = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(924));
+    let mut retained = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(924));
     for (generation, mode, cold) in [
         (1, telos_semantic::attribute_analysis::AttributeExecutionMode::Debug, &debug),
         (2, telos_semantic::attribute_analysis::AttributeExecutionMode::Release, &release),
@@ -999,7 +986,7 @@ fn attribute_argument_selected_callable_emits_external_owner_requirement() {
         "from .provider import Factory\nclass custom {}\n@custom(Factory.produce())\nclass Consumer {}\n",
         "class Unchanged {}\n",
     );
-    let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(918));
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(918));
     let snapshot = session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1).with_semantic_linked(fixture.semantic.clone()),
@@ -1038,7 +1025,7 @@ fn attribute_argument_selected_callable_emits_external_owner_requirement() {
 fn attribute_argument_dynamic_trait_send_falls_back_to_runtime_imports() {
     let consumer_source = "from .provider import Marked\nclass custom {}\nclass Local { Self.make() -> Local { Local() } }\nimpl Marked for Local {}\n@custom(Local.make().marker())\nclass Consumer {}\n";
     let fixture = phase_fixture("trait Marked { marker -> Int { 7 } }\nexport Marked\n", consumer_source, "class Unchanged {}\n");
-    let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(919));
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(919));
     let snapshot = session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1).with_semantic_linked(fixture.semantic.clone()),
@@ -1128,10 +1115,8 @@ fn cv_07_incremental_phase_change_matches_cold_analysis() {
     assert_eq!(first_fixture.provider, second_fixture.provider);
     assert_eq!(first_fixture.unrelated, second_fixture.unrelated);
 
-    // The repository's canonical embedded Universe currently has an unrelated
-    // private-child import inconsistency. The test provider exposes that child
-    // only for this session fixture, leaving production sources untouched.
-    let mut session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(908));
+    // Use the canonical embedded Universe without a test-only source override.
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(908));
     let first = session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(first_fixture.semantic.to_unfinalized_program(), first_fixture.sources.clone(), 1)
@@ -1159,7 +1144,7 @@ fn cv_07_incremental_phase_change_matches_cold_analysis() {
     assert_eq!(second_phase.phase, DependencyPhase::Runtime);
     assert!(second_phase.observed, "new value-use evidence must be published after the edit");
 
-    let mut cold_session = session_with_private_numbers_child_exposed(telos_semantic::identity::WorkspaceId::from_raw(909));
+    let mut cold_session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(909));
     let cold = cold_session
         .update_with_budget_and_cancel(
             SemanticWorkspaceInput::new(second_fixture.semantic.to_unfinalized_program(), second_fixture.sources.clone(), 1)

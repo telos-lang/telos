@@ -320,6 +320,7 @@ impl<'vm> Compiler<'vm> {
             },
             range,
         );
+        self.attach_send_site_contract_at_range(range);
         self.release_pack_scratch_from(receiver_slot, 2, range);
         Ok(())
     }
@@ -1006,6 +1007,7 @@ impl<'vm> Compiler<'vm> {
                             },
                             call.range,
                         );
+                        self.attach_send_site_contract_at_range(call.range);
                         self.release_pack_scratch_from(receiver_slot, 2, call.range);
                         return Ok(());
                     }
@@ -1251,6 +1253,7 @@ impl<'vm> Compiler<'vm> {
                         self.emit(Bytecode::GetLocal(receiver_slot), mc.range);
                         self.emit(Bytecode::GetLocal(builder_slot), mc.range);
                         self.emit(Bytecode::SuperSendPack { base_name: base_idx }, mc.range);
+                        self.attach_send_site_contract_at_range(mc.range);
                         self.release_pack_scratch_from(receiver_slot, 2, mc.range);
                         return Ok(());
                     }
@@ -1573,6 +1576,7 @@ impl<'vm> Compiler<'vm> {
                         },
                         six.range,
                     );
+                    self.attach_send_site_contract_at_range(six.range);
                     self.emit(Bytecode::Pop, six.range);
                     self.emit(Bytecode::GetLocal(rhs_slot), six.range);
                     self.release_pack_scratch_from(receiver_slot, 3, six.range);

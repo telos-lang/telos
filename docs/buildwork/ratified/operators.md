@@ -82,7 +82,19 @@ The same pattern is used by binary operator capabilities whose result or right-h
 
 It does not require, declare, install, synthesize, or select `#+(from)`.
 
-There is no `ReflectedAdd`, `RAdd`, or equivalent core trait.
+The corresponding reflected capability is a separate trait:
+
+```telos
+trait RAdd<L> {
+  type Output
+  +(from left: L) -> Self::Output
+}
+```
+
+`RAdd<L>` constrains `#+(from)` only. Direct and reflected conformances are
+independent. The other heterogeneous binary operators follow the same pattern,
+such as `Sub<R>` with `RSub<L>` and `Mul<R>` with `RMul<L>`. Unary operators
+have no reflected capability.
 
 This preserves the core-trait rule that traits are generic bounds and semantic contracts, not alternate dispatch paths.
 
@@ -110,9 +122,16 @@ impl Add<Duration> for Timestamp {
 }
 ```
 
+The reflected result follows the same rule: `T |= RAdd<L, Output = O>` means
+the effective `#+(from)` route on `T` covers left operands of type `L` with a
+result satisfying `O`.
+
 ### OP-TRAIT-LAW
 
 Conformance to `Add<R>` claims that the direct operation semantically supports admitted `R` operands.
+
+Conformance to `RAdd<L>` makes the corresponding claim for the reflected
+operation and admitted `L` operands.
 
 A conforming implementation that deliberately declines an admitted operand using `unsupported()` violates the semantic capability law, just as an `Eq` implementation may violate equivalence laws without creating an ill-typed program.
 
@@ -380,8 +399,9 @@ A runtime reflected candidate may participate according to bilateral dispatch, b
 | OPERATOR-EXACT-SELECTORS | direct and reflected candidates use ordinary exact selectors |
 | OPERATOR-REGISTRY | the compiler explicitly defines each operator's reflection strategy |
 | OP-TRAIT-DIRECT | `Add<R>` constrains only the direct selector |
-| OP-TRAIT-OUTPUT | the direct route witnesses the associated `Output` |
-| OP-TRAIT-LAW | `Add<R>` semantically claims support for its admitted RHS domain |
+| OP-TRAIT-REFLECTED | `RAdd<L>` constrains only the reflected selector |
+| OP-TRAIT-OUTPUT | the corresponding direct or reflected route witnesses the associated `Output` |
+| OP-TRAIT-LAW | a direct or reflected trait claims support for its admitted operand domain |
 | OP-REFLECTED-SUBCLASS-FIRST | a strict RHS subclass gets reflected priority |
 | OP-PROBE-NO-ENTRY | missing candidate entry declines |
 | OP-PROBE-NO-ARM | an operator-probe route miss declines rather than raising |

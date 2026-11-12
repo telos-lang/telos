@@ -5,7 +5,7 @@
 //! `raise` is the surface half of the unified unwind (the `Raise` sibling of
 //! U10's `Return`/[`Bytecode::ReturnNonLocal`](crate::bytecode::Bytecode::ReturnNonLocal));
 //! `message` reads the error's `_message` slot, stamped in [`VM::new`]'s
-//! Phase E exactly like [`crate::universe::CoreClasses::message_class`]. Both
+//! Phase E. Both
 //! are ADR-0019 floor additions (+2 bindings), pre-cleared in principle by
 //! [ADR-0023](../../../docs/adr/accepted/0023-amend-floor-admit-hash-and-kernel-reflection.md)
 //! and landed by this unit's own amendment
@@ -22,8 +22,7 @@ use crate::vm::VM;
 /// Signature: `Error::message` — the error's message string (slot 0),
 /// surfaced as `None` if unset (though every reified
 /// [`MessageNotUnderstood`](crate::universe::CoreClasses::message_not_understood_class)
-/// sets it at construction time). Native slot accessor, mirroring
-/// [`crate::primitive::object::message_selector`] — avoids the
+/// sets it at construction time). Native slot accessor — avoids the
 /// read-before-write hazard a `.telos` getter over this field would trip
 /// ([U-CORE-6 §2](../../../docs/forge/units/U-CORE-6/as-built.md)).
 ///

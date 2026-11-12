@@ -4,7 +4,7 @@
 
 class Proxy {
   doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
-    return "missing: " + msg.name;
+    return "missing: " + msg.selector.base.toString;
   }
 }
 System.print(Proxy().frobnicate())

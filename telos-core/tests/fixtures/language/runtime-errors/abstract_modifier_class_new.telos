@@ -1,0 +1,5 @@
+// area: runtime-errors
+// spec: source-declarations.md §1; objects/class-model.md §20
+// status: NEGATIVE
+abstract class NotConstructible {}
+NotConstructible()

@@ -8,7 +8,7 @@ use syn::spanned::Spanned;
 use syn::{Error, Expr, Ident, ItemFn, LitStr, Result, Token, parse_macro_input};
 
 use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
-use telos_native_decl::{docs_from_attributes, parse_primitive_attribute};
+use telos_native_decl::{docs_from_attributes, parse_module_function_attribute, parse_primitive_attribute};
 use telos_native_meta::UniverseKey;
 use telos_type_syntax::{CallableType, GenericConstraintRelation, ParameterTuple, TypeExpr, parse_callable_type, parse_type_expr};
 
@@ -239,6 +239,60 @@ pub fn primitive(args: TokenStream, input: TokenStream) -> TokenStream {
             expanded.into()
         }
     }
+}
+
+/// Registers one value-ABI native implementation for an exact canonical
+/// Universe module function.
+#[proc_macro_attribute]
+pub fn module_primitive(args: TokenStream, input: TokenStream) -> TokenStream {
+    let raw_args = TokenStream2::from(args.clone());
+    let item_fn = parse_macro_input!(input as ItemFn);
+    let shared_attribute: syn::Attribute = syn::parse_quote!(#[module_primitive(#raw_args)]);
+    let declaration = match parse_module_function_attribute(&shared_attribute) {
+        Ok(declaration) => declaration,
+        Err(error) => {
+            let compile_err = Error::new(Span::call_site(), error.to_string()).to_compile_error();
+            return quote! { #item_fn #compile_err }.into();
+        }
+    };
+
+    let fn_name = &item_fn.sig.ident;
+    let fn_name_str = fn_name.to_string();
+    let drive_wrapper_ident = format_ident!("__telos_module_drive_{}", fn_name);
+    let descriptor_ident = format_ident!("__TELOS_MODULE_PRIMITIVE_DESCRIPTOR_{}", fn_name_str.to_ascii_uppercase());
+    let module_path = declaration.module_path;
+    let selector = declaration.selector;
+
+    quote! {
+        #item_fn
+
+        #[allow(dead_code)]
+        fn #drive_wrapper_ident(
+            vm: &mut crate::vm::VM,
+            receiver: &crate::value::Value,
+            args: &[crate::value::Value],
+        ) -> crate::error::VmDriveResult<crate::value::Value> {
+            #fn_name(vm, receiver, args).map_err(Into::into)
+        }
+
+        const _: crate::native::PrimitiveValueFn = #drive_wrapper_ident;
+
+        #[::linkme::distributed_slice(crate::native::MODULE_FUNCTION_PRIMITIVES)]
+        static #descriptor_ident: crate::native::ModuleFunctionPrimitiveDescriptor = crate::native::ModuleFunctionPrimitiveDescriptor {
+            key: ::telos_native_meta::NativeModuleFunctionKey {
+                module_path: #module_path,
+                selector: #selector,
+            },
+            entry: crate::native::PrimitiveEntry::Value(#drive_wrapper_ident),
+            source: ::telos_native_meta::NativeSourceSpec {
+                module_path: module_path!(),
+                rust_name: #fn_name_str,
+                file: file!(),
+                line: line!(),
+            },
+        };
+    }
+    .into()
 }
 
 fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenStream2> {

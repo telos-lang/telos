@@ -54,7 +54,7 @@ fn data_variant_marker_is_rejected_at_the_marker() {
 
 #[test]
 fn class_variant_marker_is_retired_at_the_marker() {
-    let source = "@sealed class Shape { @variant Circle(radius:) }\n";
+    let source = "sealed class Shape { @variant Circle(radius:) }\n";
     let marker_start = source.find("@variant").expect("marker in source");
     let error = parse_source(source, 0).expect_err("class marker is retired");
     assert_eq!(error.code(), "syntax.class.variant_marker_retired");
@@ -63,7 +63,7 @@ fn class_variant_marker_is_retired_at_the_marker() {
 
 #[test]
 fn class_variant_marker_is_rejected_without_a_case_body() {
-    let source = "@sealed class Shape { @variant }\n";
+    let source = "sealed class Shape { @variant }\n";
     let marker_start = source.find("@variant").expect("marker in source");
     let error = parse_source(source, 0).expect_err("class marker is retired");
     assert_eq!(error.code(), "syntax.class.variant_marker_retired");

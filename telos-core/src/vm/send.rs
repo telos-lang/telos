@@ -766,6 +766,7 @@ impl VM {
         layout: InvocationLayout,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let receiver = self.stack[receiver_idx];
@@ -797,7 +798,7 @@ impl VM {
                     caller_authority,
                 )?;
             } else {
-                self.forward_does_not_understand_as(receiver_idx, selector, source_range, caller_authority)?;
+                self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, site_contract)?;
             }
         }
         if self.frames.len() > before {
@@ -821,6 +822,18 @@ impl VM {
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> VmDriveResult<CallOutcome> {
+        self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, source_range, caller_authority, None)
+    }
+
+    pub(crate) fn dispatch_selector_window_as_at_site(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        layout: InvocationLayout,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+    ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let receiver = self.stack[receiver_idx];
         let (_, _, kind) = decode_selector(self.resolve_symbol(selector));
@@ -837,7 +850,7 @@ impl VM {
             let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
             return self.activate_family_with_kind(view, invocation, source_range);
         }
-        self.dispatch_shape_at_as(receiver_idx, selector, layout, source_range, caller_authority)
+        self.dispatch_shape_at_as(receiver_idx, selector, layout, source_range, caller_authority, site_contract)
     }
 
     /// Derives the exact physical invocation lanes from an encoded selector.
@@ -1561,7 +1574,7 @@ impl VM {
             }
         }
         self.stack[receiver_idx] = family.receiver;
-        self.dispatch_shape_at_as(receiver_idx, selector, view.layout().clone(), source_range, view.caller_authority())
+        self.dispatch_shape_at_as(receiver_idx, selector, view.layout().clone(), source_range, view.caller_authority(), None)
     }
 
     fn activate_specialized_family_method(
@@ -1671,36 +1684,23 @@ impl VM {
         }
     }
 
-    /// Reifies a message send as a `Message` instance (method-lookup.md §2,
-    /// ADR-0012), for the `doesNotUnderstand(_)` miss path.
-    pub fn new_message(&mut self, selector: Symbol, args: &[Value]) -> Value {
-        let selector_str = self.resolve_symbol(selector).to_string();
-        let (name, labels, _kind) = crate::method::decode_selector(&selector_str);
-
-        let name_val = self.alloc_string_value(name);
-
-        let mut label_texts: Vec<String> = labels.into_iter().map(|label| label.unwrap_or_default()).collect();
-        label_texts.resize(args.len(), String::new());
-        let label_values: Vec<Value> = label_texts.into_iter().map(|text| self.alloc_string_value(text)).collect();
-
-        let labels_list = Value::obj(self.heap.alloc_list(label_values));
-        let args_pack = crate::product::finish_tuple(self, args.to_vec(), Vec::new())
-            .map_err(|error| crate::product::runtime_error(self, "Message args", error))
-            .expect("message arguments contain no duplicate labels");
-
-        let message_class = self.universe.classes.message_class;
-        let mut instance = crate::heap::InstanceObject::new(message_class, 4);
-        instance.slots[0] = Value::symbol(selector);
-        instance.slots[1] = name_val;
-        instance.slots[2] = labels_list;
-        instance.slots[3] = args_pack;
-        Value::obj(self.heap.alloc(Object::Instance(instance)))
-    }
-
     /// Forwards a missed send to the receiver's `doesNotUnderstand(_)`
     pub(super) fn forward_does_not_understand(&mut self, receiver_idx: usize, selector: Symbol, source_range: SourceRange) -> VmDriveResult<()> {
         let caller_authority = self.current_caller_authority();
         self.forward_does_not_understand_as(receiver_idx, selector, source_range, caller_authority)
+    }
+
+    /// Forwards a miss from a send site that carries a caller contract, so the
+    /// reified message keeps the site's `A` and `R` (MSG-CALLER-TYPED).
+    pub(super) fn forward_does_not_understand_at_site(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        source_range: SourceRange,
+        contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+    ) -> VmDriveResult<()> {
+        let caller_authority = self.current_caller_authority();
+        self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, contract)
     }
 
     /// Forwards a miss while preserving authority of code that initiated the send.
@@ -1711,14 +1711,33 @@ impl VM {
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
     ) -> VmDriveResult<()> {
+        self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, None)
+    }
+
+    fn forward_does_not_understand_with_contract(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+    ) -> VmDriveResult<()> {
         let receiver = self.stack[receiver_idx];
         if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
             let class = receiver.class(self);
             eprintln!("[DNU] selector={} class={:?} name={:?} range={:?}", self.resolve_symbol(selector), class, self.heap.class(class).name, source_range);
         }
         let args: Vec<Value> = self.stack[receiver_idx + 1..].to_vec();
+        if !self.message_declaration_registered() {
+            // No `Message` type exists yet (kernel-only VM, or a miss before
+            // `universe.message` loads), so no Telos handler can receive one.
+            // Raise the default `MessageNotUnderstood` directly.
+            self.stack.truncate(receiver_idx + 1);
+            return Err(crate::primitive::object::message_not_understood(self, &receiver, Some(selector), Value::nil()).into());
+        }
+        // The arguments stay on the stack, and so rooted, until the message exists.
+        let message = self.reify_message(selector, &args, contract.as_deref())?;
         self.stack.truncate(receiver_idx + 1);
-        let message = self.new_message(selector, &args);
         self.stack.push(message);
 
         let dnu_str = crate::method::encode_selector("doesNotUnderstand", &[None], crate::method::SignatureKind::Method(1));

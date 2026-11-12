@@ -1,8 +1,0 @@
-/// Concrete representations that provide complete membership evidence bounded by `B`.
-/// Membership operations use the canonical type-test kernel.
-trait Narrow<B> {
-  narrow(_ value: Any) -> Option<B> = Option<B>::None
-  admits(_ value: Any) -> Bool = self.narrow(value).isSome
-}
-
-impl<B> Narrow<B> for TestOf<B> {}

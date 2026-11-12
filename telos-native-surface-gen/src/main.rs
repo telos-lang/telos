@@ -1,7 +1,9 @@
 //! Deterministic primitive-attribute census and generated-surface drift gate.
 
 use telos_common::selector::{Selector, SelectorKind};
-use telos_native_decl::{NormalizedPrimitiveDecl, docs_from_attributes, parse_primitive_attribute};
+use telos_native_decl::{
+    NormalizedModuleFunctionDecl, NormalizedPrimitiveDecl, docs_from_attributes, parse_module_function_attribute, parse_primitive_attribute,
+};
 use telos_native_meta::*;
 use telos_type_syntax::{CallableType, GenericConstraintRelation, ParameterTuple, TypeExpr, parse_callable_type, parse_type_expr};
 use proc_macro2::TokenStream as TokenStream2;
@@ -40,14 +42,16 @@ fn run() -> Result<(), String> {
     files.sort();
 
     let mut declarations = BTreeMap::new();
+    let mut module_functions = BTreeMap::new();
     for file in files {
         let text = fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))?;
         let syntax = syn::parse_file(&text).map_err(|error| format!("{}: {error}", file.display()))?;
-        collect_declarations(&syntax.items, &file, &mut declarations)?;
+        collect_declarations(&syntax.items, &file, &mut declarations, &mut module_functions)?;
     }
 
     let ordered_decls: Vec<NormalizedPrimitiveDecl> = declarations.into_values().collect();
-    let generated_code = generate_surface_source(&ordered_decls)?;
+    let ordered_module_functions = module_functions.into_values().collect::<Vec<_>>();
+    let generated_code = generate_surface_source(&ordered_decls, &ordered_module_functions)?;
     let formatted_code = format_source(&generated_code)?;
 
     let target_path = root.join("telos-native-surface/src/generated.rs");
@@ -76,6 +80,7 @@ fn collect_declarations(
     items: &[syn::Item],
     file: &Path,
     declarations: &mut BTreeMap<(UniverseKey, NativeDispatch, String, String), NormalizedPrimitiveDecl>,
+    module_functions: &mut BTreeMap<(String, String), NormalizedModuleFunctionDecl>,
 ) -> Result<(), String> {
     for item in items {
         match item {
@@ -92,10 +97,21 @@ fn collect_declarations(
                         return Err(format!("duplicate native key {:?} in {}", key, file.display()));
                     }
                 }
+                for attribute in function
+                    .attrs
+                    .iter()
+                    .filter(|attribute| attribute.path().segments.last().is_some_and(|segment| segment.ident == "module_primitive"))
+                {
+                    let declaration = parse_module_function_attribute(attribute).map_err(|error| format!("{}: {error}", file.display()))?;
+                    let key = (declaration.module_path.clone(), declaration.selector.clone());
+                    if module_functions.insert(key.clone(), declaration).is_some() {
+                        return Err(format!("duplicate native module-function key {:?} in {}", key, file.display()));
+                    }
+                }
             }
             syn::Item::Mod(module) => {
                 if let Some((_, nested)) = &module.content {
-                    collect_declarations(nested, file, declarations)?;
+                    collect_declarations(nested, file, declarations, module_functions)?;
                 }
             }
             _ => {}
@@ -119,12 +135,16 @@ fn collect_rs(root: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
     Ok(())
 }
 
-fn generate_surface_source(declarations: &[NormalizedPrimitiveDecl]) -> Result<String, String> {
+fn generate_surface_source(
+    declarations: &[NormalizedPrimitiveDecl],
+    module_functions: &[NormalizedModuleFunctionDecl],
+) -> Result<String, String> {
     let count = declarations.len();
     let mut records = Vec::new();
     for decl in declarations {
         records.push(emit_surface_record(decl)?);
     }
+    let module_function_records = module_functions.iter().map(emit_module_function_record).collect::<Vec<_>>();
 
     let file_tokens = quote! {
         //! Generated canonical native surface records.
@@ -139,9 +159,26 @@ fn generate_surface_source(declarations: &[NormalizedPrimitiveDecl]) -> Result<S
         pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             #(#records),*
         ];
+
+        /// Canonical module-function identities registered by native Rust
+        /// implementations.
+        pub static NATIVE_MODULE_FUNCTIONS: &[NativeModuleFunctionKey] = &[
+            #(#module_function_records),*
+        ];
     };
 
     Ok(file_tokens.to_string())
+}
+
+fn emit_module_function_record(decl: &NormalizedModuleFunctionDecl) -> TokenStream2 {
+    let module_path = &decl.module_path;
+    let selector = &decl.selector;
+    quote! {
+        NativeModuleFunctionKey {
+            module_path: #module_path,
+            selector: #selector,
+        }
+    }
 }
 
 fn emit_surface_record(decl: &NormalizedPrimitiveDecl) -> Result<TokenStream2, String> {

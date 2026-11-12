@@ -7,8 +7,7 @@ from universe.value import Value
 from universe.text.substring import Substring
 
 /// A Unicode scalar value, distinct from Int and String.
-@sealed
-native primitive class Char is Value {
+export native primitive class Char is Value {
   /// The 21-bit integer Unicode code point value.
   native primitive codePoint -> Int
 
@@ -114,5 +113,3 @@ native primitive class Char is Value {
     self.findIn(source, offset)
   }
 }
-
-export Char

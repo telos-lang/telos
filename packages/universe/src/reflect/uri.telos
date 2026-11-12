@@ -1,0 +1,26 @@
+//! Uniform Resource Identifier (URI) value type.
+//!
+//! [`Uri`] provides value representation and formatting for module, package,
+//! and repository identifiers.
+
+/// Canonical text value. Parsing normalizes once and accessors derive from it.
+native data Uri internal(text: String)
+
+/// Failure to parse a URI value.
+native data UriSyntaxError internal(reason: String)
+
+impl Uri {
+  /// Parses and normalizes one URI string.
+  native Self.parse(_ text: String) -> Result<Uri, UriSyntaxError>
+
+  /// Scheme component of this URI.
+  const native scheme -> Option<String>
+
+  /// Path component of this URI.
+  const native path -> String
+
+  /// String representation of this URI.
+  native toString -> String
+}
+
+export Uri, UriSyntaxError

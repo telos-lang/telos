@@ -319,10 +319,10 @@ pub fn int_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) -> 
     int_class_new(vm, receiver, &[])
 }
 
-#[telos_native_macros::primitive(Int, "rawToStringRadix(_)", visibility = internal)]
-pub fn int_raw_to_string_radix(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let big = expect_int_big(receiver, vm)?;
-    let radix_big = expect_int_big(&args[0], vm)?;
+#[telos_native_macros::module_primitive("int", "rawToStringRadix(_,_)")]
+pub fn int_raw_to_string_radix(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let big = expect_int_big(&args[0], vm)?;
+    let radix_big = expect_int_big(&args[1], vm)?;
     let Some(radix) = radix_big.to_u32() else {
         return Err(RuntimeError::ArgumentError("radix out of range".to_string()).into());
     };
@@ -333,8 +333,8 @@ pub fn int_raw_to_string_radix(vm: &mut VM, receiver: &Value, args: &[Value]) ->
     Ok(vm.alloc_string_value(s))
 }
 
-#[telos_native_macros::primitive(Int, "rawParse(_,_)", side = class, visibility = internal)]
-pub fn int_class_raw_parse(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+#[telos_native_macros::module_primitive("int", "rawParse(_,_)")]
+pub fn int_module_raw_parse(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let s_ref = match args[0].as_obj() {
         Some(r) => r,
         None => return Ok(Value::none()),

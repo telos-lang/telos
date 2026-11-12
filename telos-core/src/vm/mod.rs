@@ -17,6 +17,7 @@ pub mod data;
 mod dispatch;
 pub(crate) mod fatal;
 mod gc;
+pub(crate) mod message;
 mod output;
 mod send;
 pub(crate) use send::FamilyInvocationKind;

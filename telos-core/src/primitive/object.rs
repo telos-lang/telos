@@ -1,14 +1,12 @@
 //! Native primitives on `Object` — the tower root — plus the reflective-send
-//! surface and the `Message` accessors.
+//! surface.
 //!
 //! The reflective-dispatch primitives ([`object_perform_shape`],
 //! [`object_responds_to`],
 //! [`object_does_not_understand`]) realize messages-and-selectors.md §5 and
 //! method-lookup.md §2 over the shared [`VM::send_dynamic`] workhorse
-//! (ADR-0012). A missed send is reified as a `Message` instance whose slots
-//! are read back through the [`message_selector`]/[`message_name`]/
-//! [`message_labels`]/[`message_args`] accessors — see [`VM::new_message`] for
-//! the slot layout.
+//! (ADR-0012). A missed send is reified as the data-based `Message<A, R>`
+//! (`docs/buildwork/ratified/typed-dispatch.md`); see `crate::vm::message`.
 
 use crate::error::PhResult;
 use crate::error::RuntimeError;
@@ -114,19 +112,6 @@ pub fn object_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::err
         0
     };
     Ok(crate::primitive::hash_code(bits))
-}
-
-/// Signature: `Object::class=(_)` — always an error; an object's class is fixed.
-#[telos_native_macros::primitive(
-    Object,
-    "class=(_)",
-    params = [Object],
-    returns = Never,
-    types = "(Object) -> Never",
-    flow = never
-)]
-pub fn object_set_class(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(RuntimeError::InvalidSetClass.into())
 }
 
 fn data_eq(vm: &mut VM, lhs: Value, rhs: Value) -> crate::error::VmDriveResult<Option<bool>> {
@@ -351,19 +336,33 @@ pub fn object_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
 }
 
 /// Signature: `Any::doesNotUnderstand(_)` — the *default* miss handler
+///
+/// The argument is the reified `Message<A, R>`. `Message` is a source-owned
+/// `data` declaration with no Universe class slot, so the native surface
+/// states the parameter as `Object`.
 #[telos_native_macros::primitive(
     Any,
     "doesNotUnderstand(_)",
-    params = [RuntimeMessage],
+    params = [Object],
     returns = Never,
-    types = "(RuntimeMessage) -> Never",
+    types = "(Object) -> Never",
     raises = [MessageNotUnderstood],
     flow = never
 )]
 pub fn object_does_not_understand(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let selector = match message_slot(vm, &args[0], 0).and_then(|v| v.symbol_value()) {
+    let selector = vm.message_selector_symbol(args[0]);
+    Err(message_not_understood(vm, receiver, selector, args[0]).into())
+}
+
+/// Builds the default `MessageNotUnderstood` raise for `receiver`.
+///
+/// `message` is the reified `Message<A, R>`, or `nil` when the miss happened
+/// before any message type was registered. `selector` is `None` only when
+/// `message` is not a reified message at all.
+pub(crate) fn message_not_understood(vm: &mut VM, receiver: &Value, selector: Option<crate::interner::Symbol>, message: Value) -> RuntimeError {
+    let selector = match selector {
         Some(sym) => vm.resolve_symbol(sym).to_string(),
-        _ => "<unknown>".to_string(),
+        None => "<unknown>".to_string(),
     };
     let mut receiver_name = receiver.to_string(vm);
     if receiver_name.chars().count() > 40 {
@@ -387,91 +386,22 @@ pub fn object_does_not_understand(vm: &mut VM, receiver: &Value, args: &[Value])
     let help = crate::diagnostics::suggest::suggest_selector(&selector, cand_strings.into_iter());
 
     // Reify the surface MessageNotUnderstood: slot 0 = message string, slot 1
-    // = the reified Message (`args[0]`, floor-census §2.14). Built directly in
-    // Rust — the `Message` precedent (`VM::new_message`), no `.telos` construct.
+    // = the reified `Message<A, R>` (floor-census §2.14).
     let mnu_class = vm.universe.classes.message_not_understood_class;
     let field_count = vm.heap.class(mnu_class).field_count; // == 2 (Phase E)
     let mut inst = InstanceObject::new(mnu_class, field_count);
     inst.slots[0] = vm.alloc_string_value(rendered.clone());
-    inst.slots[1] = args[0]; // the reified Message
+    inst.slots[1] = message;
     let mnu = Value::obj(vm.heap.alloc(Object::Instance(inst)));
 
     // Raise it through the unified unwind (NOT the retired native
     // RuntimeError::MessageNotUnderstood variant).
-    Err(RuntimeError::Raise {
+    RuntimeError::Raise {
         error: mnu,
         rendered,
         traceback: None,
         help,
     }
-    .into())
-}
-
-/// Reads slot `index` of a `Message` instance `value`, or `None` if `value` is
-/// not an [`InstanceObject`].
-fn message_slot(vm: &VM, value: &Value, index: usize) -> Option<Value> {
-    value.as_obj().and_then(|id| vm.heap.as_instance(id).map(|instance| instance.slots[index]))
-}
-
-/// Builds the "not a Message" [`RuntimeError::Type`] for the accessors.
-fn not_a_message(value: &Value) -> crate::error::PhError {
-    RuntimeError::Type {
-        expected: "RuntimeMessage",
-        found: value.type_name(),
-    }
-    .into()
-}
-
-/// Signature: `RuntimeMessage::selector` — the interned selector
-#[telos_native_macros::primitive(
-    RuntimeMessage,
-    "selector",
-    params = [],
-    returns = Symbol,
-    types = "() -> Symbol",
-    effects = pure
-)]
-pub fn message_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    message_slot(vm, receiver, 0).ok_or_else(|| not_a_message(receiver))
-}
-
-/// Signature: `RuntimeMessage::name` — the bare method-name [`String`] (slot 1),
-#[telos_native_macros::primitive(
-    RuntimeMessage,
-    "name",
-    params = [],
-    returns = String,
-    types = "() -> String",
-    effects = pure
-)]
-pub fn message_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    message_slot(vm, receiver, 1).ok_or_else(|| not_a_message(receiver))
-}
-
-/// Signature: `RuntimeMessage::labels` — the [`List`](crate::heap::ListObject) of
-#[telos_native_macros::primitive(
-    RuntimeMessage,
-    "labels",
-    params = [],
-    returns = List,
-    types = "() -> List",
-    effects = pure
-)]
-pub fn message_labels(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    message_slot(vm, receiver, 2).ok_or_else(|| not_a_message(receiver))
-}
-
-/// Signature: `RuntimeMessage::args` — the [`List`](crate::heap::ListObject) of the
-#[telos_native_macros::primitive(
-    RuntimeMessage,
-    "args",
-    params = [],
-    returns = Object,
-    types = "() -> Object",
-    effects = pure
-)]
-pub fn message_args(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    message_slot(vm, receiver, 3).ok_or_else(|| not_a_message(receiver))
 }
 
 /// Signature: `Object::__invariantEnter()` — the entry half of the
