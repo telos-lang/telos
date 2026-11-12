@@ -3,12 +3,12 @@
 //! [`Module`] represents an individual compiled module, providing reflective access
 //! to its namespace, parent package, export table, dependencies, and metadata.
 
-from .reflection.package_info import PackageInfo
-from .reflection.uri import Uri
-from .reflection.module_identity import ModuleIdentity
-from .reflection.module_dependency import ModuleDependency
-from .reflection.module_metadata import ModuleMetadata
-from .reflection.export_table import ExportTable
+from .reflect.package_info import PackageInfo
+from .reflect.uri import Uri
+from .reflect.module_identity import ModuleIdentity
+from .reflect.module_dependency import ModuleDependency
+from .reflect.module_metadata import ModuleMetadata
+from .reflect.export_table import ExportTable
 from .package import Package
 
 /// Reflected runtime module object.

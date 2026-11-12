@@ -1,0 +1,66 @@
+# Universe migration and typed dispatch — current handoff
+
+**Date:** 2026-11-12
+**Branch:** `next`
+**Base migration commit:** `7763a9f84ad3a8deecb00ab8b47c69d3420041b6` (`feat(next): continue universe and typed dispatch migration`), pushed to `origin/next`. This handoff is delivered with the follow-up module import retarget described below.
+**State:** implementation remains in progress; focused Rust compilation passes; Universe source bootstrap and runtime behavior are not verified.
+
+Read this handoff before continuing. The packet’s [`CURRENT-SOURCE-MAP.md`](CURRENT-SOURCE-MAP.md) and [`IMPLEMENTATION-STATUS.md`](IMPLEMENTATION-STATUS.md) describe the audit at `1be852326`, before the migration snapshot above. They are historical for this boundary and must not be used as the current source inventory. The old `UNIV003` reflection migration plan is anchored to `main` at an October revision; treat its source paths and assumptions as historical unless they agree with the live `next` tree. The dispatch/reflection packet in this directory is **proposed**; use the accepted specification owners linked below for language semantics.
+
+## Work included in the source boundary
+
+### Universe source organization and declaration migration
+
+- Reflection source moved under `packages/universe/src/reflect/`; the former `reflection/` and `reflection/typing/` trees were removed. The reflection declarations now include a source-owned `intrinsic data TypeDescriptor` in `reflect/type_descriptor.telos`, route descriptors/views, and `DynamicRoute` / `MethodTable` declarations.
+- `Message<A, R>` is source-owned intrinsic data in `packages/universe/src/message.telos`. The `RuntimeMessage` class was removed from core bootstrap, invariants, primitive metadata, and native Universe metadata. `UniverseKey::Message` identifies the source-owned data and has no primordial class slot.
+- `Ellipsis` is now data. `sealed` and `abstract` are handled as declaration keywords; the legacy attributes were retired. User-directed removals were preserved: `Object.class=(_)`, the `Class` `+` operator, and isolated export statements were not restored.
+- Number/operator declarations were consolidated under `operators.telos`; `numbers/capabilities.telos` was deleted, and numeric modules now use the canonical operator exports. The old Float/Complex math kernel source modules were removed in favor of module-owned math sources. Old `toDegrees` / `toRadians` names are absent; the public functions are `degrees` / `radians`.
+- The commit also carries native module-function registration changes and updates to parser/compiler/runtime paths for keyword modifiers, data declarations, inline exports, numeric operations, and the Message migration. Preserve all of this work while continuing.
+
+### Caller-typed DNU path
+
+- `telos-semantic/src/caller_contract.rs` and checker staging publish an optional `CallerSendContract` describing `Message<A, R>` for an unbound send. Lowering projects it into a data-construction spec; `Chunk.send_site_contracts` associates that spec with the `Invoke` bytecode position.
+- `VM::reify_message` uses a site contract when available. If `Message` is not registered yet, kernel-only execution still reports the default `MessageNotUnderstood` with a nil reified-message field.
+- `telos-core/src/primitive/message.rs` currently implements only `assigned` and `sendTo(_)`. `Self.of`, `argumentTypes`, `expects`, and `decode` are declared in the Universe but do not yet have their runtime implementations. `sendTo(_)` also lacks the required result check against reified `R` (DSP-RESULT-EXPECTS).
+- Send-site contracts are not portable yet: `telos-core/src/artifact/project.rs` explicitly drops `send_site_contracts`. Do not assume artifact round-trips preserve caller contracts.
+- DNU fixtures now use the new Message accessors; `dispatch_dnu_proxy_forwards.telos` forwards through `Message.sendTo(_)`. The `caller_contract` test-initializer changes were included in the source boundary. A subagent compile-checked the semantic test target, but no fixtures or tests were executed; recheck these after the source bootstrap becomes available.
+
+### Route dispatch state
+
+- `VM::select_route_arm` now exposes structured `RouteSelection` / `NoAdmittingArm` information, and ordinary route misses can pass contracts from their source bytecode sites.
+- The static semantic `apply_route` operation and VM selection remain separate implementations; the proposed shared semantic/runtime/reflection planner is not complete. The larger `CallKey`, route-arm evidence, interception runtime, frozen route reflection, and portable route-artifact work remains open and is owned by the external advanced implementer where previously assigned.
+- Contract forwarding has been wired at the visible `SuperSend` and pack-send miss branches in `telos-core/src/vm/dispatch.rs`. Audit every other miss path before claiming coverage. In particular, `dispatch_selector_window_as` delegates with `None`; its site-aware sibling accepts a contract. Preserve and pass a source-site contract wherever that call has one.
+
+## Immediate source blocker
+
+`packages/universe/src/module.telos` now imports `PackageInfo`, `Uri`, `ModuleIdentity`, `ModuleDependency`, and `ModuleMetadata` from `.reflect.*`. Its `ExportTable` import was retargeted to `.reflect.export_table`, but that module and type do not exist: `reflect/export.telos` defines `Export`, which is not automatically equivalent to the previous table API. Resolve the module export surface against current module/reflection semantics before replacing the missing type. `packages/universe/docs/module-map.md` still records the `ExportTable` import; its declaration totals (`512` type-like declarations, `111` values) were retained and not recounted. The dependency graph and map are documentation inventories, not compiler evidence.
+
+## Ownership and coordination
+
+An external advanced implementer was assigned the complex work around typed `Message<A, R>` dispatch/interception, making reflected types operational, and remaining Rust fixes for primitives, objects/object model, and `telos-semantic`. Do not duplicate that implementation. Coordinate before editing overlapping Rust files, especially `telos-core/src/vm/dispatch.rs`, `telos-core/src/native/source.rs`, `telos-core/src/primitive/message.rs`, and `telos-core/src/primitive/typing.rs`.
+
+The in-chat work remaining is the mechanical Universe/source-organization closure: fix paths and exports using the current source and accepted specs, complete the remaining Universe migration, telosdoc coverage, and formatting, and keep documentation inventories aligned. User direction is to proceed with static reasoning and focused compiler-driven checks while Universe bootstrap is unavailable. Do not claim the Universe compiles or bootstraps based on Rust crate checks.
+
+## Current verification evidence
+
+- **PASS:** `RUSTFLAGS='' cargo check -j 2 -p telos-semantic -p telos-native-surface -p telos-modules -p telos-core` at `7763a9f84`. It completed with existing compiler warnings and no errors.
+- **PASS (compile only):** a subagent reported `RUSTFLAGS='' cargo check -j 2 -p telos-semantic --test semantic`. This compiled the integration-test target; it did not run tests.
+- **PASS:** `git diff --cached --check` was clean for the migration snapshot before it was committed. No tests were run for this snapshot, and no Universe bootstrap/source compilation was performed.
+
+## Current specification owners
+
+Use these accepted owners for semantics; the proposal packet here is sequencing/design support, not an adopted replacement:
+
+- [`docs/buildwork/ratified/typed-dispatch.md`](../../ratified/typed-dispatch.md) — typed sends and caller contracts.
+- [`docs/buildwork/ratified/route-sets.md`](../../ratified/route-sets.md) — route-set formation and selection.
+- [`docs/buildwork/ratified/reified-types.md`](../../ratified/reified-types.md) and [`docs/specs/typing/runtime-reflection.md`](../../../specs/typing/runtime-reflection.md) — type reification and runtime reflection.
+- [`docs/buildwork/ratified/reflection.md`](../../ratified/reflection.md) and [`docs/specs/callables/reflection.md`](../../../specs/callables/reflection.md) — reflection ownership and callable reflection.
+- [`docs/buildwork/ratified/operators.md`](../../ratified/operators.md), [`docs/buildwork/ratified/core-traits.md`](../../ratified/core-traits.md), and [`docs/specs/source-declarations.md`](../../../specs/source-declarations.md) — operators, traits, and declaration syntax/modifiers.
+- [`docs/specs/universe.md`](../../../specs/universe.md) — canonical Universe ownership and source paths.
+
+## Next boundary
+
+1. Resolve the missing `ExportTable` surface from the accepted module/reflection semantics; update the source inventories in the same slice.
+2. Continue the remaining mechanical Universe migration without undoing the explicit user-preserved changes listed above. Use only focused checks that can run without Universe bootstrap.
+3. Coordinate the Message/TypeDescriptor runtime and route-contract gaps with the external implementer; do not add a competing native-class representation for `TypeDescriptor` or `Message`.
+4. At the next coherent boundary, update this handoff’s evidence and outstanding items, then commit/push the work unit. Keep `next` clean after delivery.

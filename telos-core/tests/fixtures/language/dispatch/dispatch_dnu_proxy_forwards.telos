@@ -2,24 +2,30 @@
 // spec: method-lookup.md §2; messages-and-selectors.md §5; ADR-0012
 // status: PASS
 // A Proxy overriding `doesNotUnderstand(_:)` reflectively forwards every
-// missed send to a wrapped target via `perform(_:_:)` — the canonical
+// missed send to a wrapped target via `Message.sendTo(_:)` — the canonical
 // proxy/forwarding mechanism. Both a getter (`greet`) and a two-arg method
 // (`add`) round-trip through the miss path.
 
-class Target { greet -> String = "hello"
+class Target {
+  greet -> String = "hello"
+
   add(_ x: Int, _ y: Int) -> Int {
     return x + y
   }
 }
+
 class Proxy {
   mut _target
+
   init Self(_ t) {
     _target = t
   }
+
   doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
     return msg.sendTo(_target)
   }
 }
+
 let p = Proxy(Target())
 System.print(p.greet)
 System.print(p.add(2, 3))
