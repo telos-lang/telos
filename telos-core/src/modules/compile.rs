@@ -2318,6 +2318,7 @@ impl ProgramCompiler {
     ) -> Result<CompiledProgram, ProgramCompileError> {
         let mut runtime_root_specs = Vec::<(ModuleId, SourceRange, telos_semantic::types::id::TypeId, String)>::new();
         let mut runtime_data_root_specs = Vec::<(ModuleId, telos_semantic::types::id::TypeId, String)>::new();
+        let mut runtime_route_root_specs = Vec::<(ModuleId, telos_semantic::types::id::TypeId, String)>::new();
         let mut runtime_call_root_specs = Vec::<(
             ModuleId,
             CallEnvironmentSite,
@@ -2343,6 +2344,9 @@ impl ProgramCompiler {
                 .enumerate()
             {
                 runtime_data_root_specs.push((id.clone(), ty, super::semantic_lowering::data_construction_runtime_root_key(ordinal)));
+            }
+            for (ordinal, ty) in super::semantic_lowering::route_expected_type_roots(id, &analyzed.semantic).into_iter().enumerate() {
+                runtime_route_root_specs.push((id.clone(), ty, super::semantic_lowering::route_expected_runtime_root_key(ordinal)));
             }
             for (callable, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
                 for expression in analysis.expressions.values() {
@@ -2672,6 +2676,7 @@ impl ProgramCompiler {
         }
         runtime_root_specs.sort_by_cached_key(|(module, range, _, key)| (stable_module(module), range.start, range.end, key.clone()));
         runtime_data_root_specs.sort_by_cached_key(|(module, _, key)| (stable_module(module), key.clone()));
+        runtime_route_root_specs.sort_by_cached_key(|(module, _, key)| (stable_module(module), key.clone()));
         runtime_call_root_specs.sort_by_cached_key(|(module, site, callable, parameter, _, key)| {
             (
                 stable_module(module),
@@ -2698,6 +2703,7 @@ impl ProgramCompiler {
             .iter()
             .map(|(module, _, ty, key)| (module, key.as_str(), *ty))
             .chain(runtime_data_root_specs.iter().map(|(module, ty, key)| (module, key.as_str(), *ty)))
+            .chain(runtime_route_root_specs.iter().map(|(module, ty, key)| (module, key.as_str(), *ty)))
             .chain(runtime_call_root_specs.iter().map(|(module, _, _, _, ty, key)| (module, key.as_str(), *ty)))
             .chain(runtime_trait_root_specs.iter().map(|(module, _, _, _, _, ty, key)| (module, key.as_str(), *ty)))
             .collect::<Vec<_>>();
@@ -2795,7 +2801,7 @@ impl ProgramCompiler {
         for id in analyzed.linked.modules.keys().filter(|id| analyzed.runtime_modules.contains(*id)) {
             runtime_data_type_roots.entry(id.clone()).or_default();
         }
-        for (module, ty, key) in &runtime_data_root_specs {
+        for (module, ty, key) in runtime_data_root_specs.iter().chain(&runtime_route_root_specs) {
             runtime_data_type_roots
                 .entry(module.clone())
                 .or_default()

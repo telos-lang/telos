@@ -6,11 +6,11 @@ implies another.
 
 | Capability | Required operation |
 | --- | --- |
-| `Addable` | `+` with a same-type operand and same-type result |
-| `Subtractable` | binary `-` with a same-type operand and same-type result |
-| `Multipliable` | `*` with a same-type operand and same-type result |
-| `Negatable` | unary `-` with same-type result |
-| `IntegerPower` | `**(Int)` with same-type result; negative exponent policy belongs to the type |
+| `Add` | `+` with a same-type operand and same-type result |
+| `Sub` | binary `-` with a same-type operand and same-type result |
+| `Mul` | `*` with a same-type operand and same-type result |
+| `Neg` | unary `-` with same-type result |
+| `Pow` | `**(Int)` with same-type result; negative exponent policy belongs to the type |
 | `Zero` | class-side `zero` producing the additive identity |
 | `One` | class-side `one` producing the multiplicative identity |
 

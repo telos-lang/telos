@@ -416,41 +416,13 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
             }
         }
         Object::Project(proj) => {
-            push(proj.manifest);
+            trace_value(proj.manifest, push);
             push(proj.root_package);
             trace_value(proj.dependencies, push);
             if let Some(entry) = proj.development_entry {
                 push(entry);
             }
             push(proj.identity);
-        }
-        Object::ProjectManifest(manifest) => {
-            trace_value(manifest.authors, push);
-            if let Some(hp) = manifest.homepage {
-                push(hp);
-            }
-            if let Some(repo) = manifest.repository {
-                push(repo);
-            }
-            trace_value(manifest.dependency_declarations, push);
-        }
-        Object::PackageInfo(info) => {
-            trace_value(info.authors, push);
-            if let Some(hp) = info.homepage {
-                push(hp);
-            }
-            if let Some(repo) = info.repository {
-                push(repo);
-            }
-            trace_value(info.requirements, push);
-            push(info.identity);
-        }
-        Object::ResolvedProjectDependency(dep) => {
-            if let Some(req) = dep.requirement {
-                trace_value(req, push);
-            }
-            push(dep.package_info);
-            push(dep.root_package);
         }
         Object::ExportTable(table) => {
             push(table.module);

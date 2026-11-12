@@ -15985,37 +15985,59 @@ fn publish_conformance_witness_plans(
             match effective {
                 crate::impls::EffectiveInherentWitnessResolution::Candidate(candidate) => {
                     let Some(required) = requirement_views.get(requirement) else { continue };
-                    let candidate_signature = match crate::impls::specialize_witness_signature(
-                        store,
-                        hierarchy,
-                        contribution.target_head,
-                        &candidate.owner,
-                        candidate.signature.clone(),
-                    ) {
-                        Ok(signature) => signature,
-                        Err(error) => {
+                    // A typed route offers each of its arms as a witness: the
+                    // requirement is satisfied by the first declared arm whose
+                    // own contract covers it. Sibling contributions to one
+                    // entry are exactly the route's arms.
+                    let mut arms = vec![candidate.clone()];
+                    if candidate.callable.local.is_primary() && candidate.conditional_impl.is_none() {
+                        let mut local = 1u32;
+                        while let Some(signature) = callable_signatures.get(&candidate.callable.with_local(crate::identity::CallableLocalId(local))) {
+                            arms.push(crate::impls::EffectiveInherentWitness {
+                                callable: candidate.callable.with_local(crate::identity::CallableLocalId(local)),
+                                signature: signature.clone(),
+                                ..candidate.clone()
+                            });
+                            local += 1;
+                        }
+                    }
+                    let mut selected = None;
+                    let mut first_failure = None;
+                    for arm in arms {
+                        let outcome =
+                            crate::impls::specialize_witness_signature(store, hierarchy, contribution.target_head, &arm.owner, arm.signature.clone()).map(
+                                |signature| crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &signature, arm.visibility),
+                            );
+                        if matches!(outcome, Ok(crate::impls::WitnessCompatibility::Compatible(_))) {
+                            selected = Some(arm);
+                            break;
+                        }
+                        first_failure.get_or_insert(outcome);
+                    }
+                    if let Some(arm) = selected {
+                        inherent_candidates.insert(requirement.clone(), arm);
+                        continue;
+                    }
+                    match first_failure {
+                        Some(Err(error)) => {
                             let state = witness_specialization_terminal(error, "inherent witness specialization failed");
                             terminal_candidates
                                 .entry(requirement.clone())
                                 .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
                                 .or_insert(state);
-                            continue;
                         }
-                    };
-                    let compatibility =
-                        crate::impls::check_witness_compatibility_with_visibility(store, hierarchy, required, &candidate_signature, candidate.visibility);
-                    if matches!(compatibility, crate::impls::WitnessCompatibility::Compatible(_)) {
-                        inherent_candidates.insert(requirement.clone(), candidate);
-                    } else {
-                        if let crate::impls::WitnessCompatibility::Incompatible(mismatch) = &compatibility {
-                            inherent_mismatches.insert(requirement.clone(), mismatch.reason.clone());
+                        Some(Ok(compatibility)) => {
+                            if let crate::impls::WitnessCompatibility::Incompatible(mismatch) = &compatibility {
+                                inherent_mismatches.insert(requirement.clone(), mismatch.reason.clone());
+                            }
+                            if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
+                                terminal_candidates
+                                    .entry(requirement.clone())
+                                    .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
+                                    .or_insert(state);
+                            }
                         }
-                        if let Some(state) = crate::impls::witness_compatibility_terminal_state(&compatibility) {
-                            terminal_candidates
-                                .entry(requirement.clone())
-                                .and_modify(|current| crate::impls::replace_with_stronger_terminal_state(current, state.clone()))
-                                .or_insert(state);
-                        }
+                        None => {}
                     }
                 }
                 crate::impls::EffectiveInherentWitnessResolution::Deferred { candidate, state } => {

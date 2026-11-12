@@ -3590,6 +3590,16 @@ pub(super) fn export_callable_signature(
         .as_ref()
         .map(|knowledge| export_type_knowledge(knowledge, types))
         .transpose()?;
+    if let Some(native_id) = signature.native_id
+        && native_id.0.is_typed_arm()
+    {
+        // The V1 identity has no arm field: exporting would alias every arm
+        // of the selector. Fail closed until the schema carries the arm.
+        return Err(referential(format!(
+            "typed native arm `{}#{}` has no durable artifact identity",
+            native_id.0.selector, native_id.0.arm
+        )));
+    }
     let native_id = signature.native_id.map(|native_id| {
         let key = native_id.0;
         NativeSurfaceIdV1 {

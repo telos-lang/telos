@@ -81,6 +81,14 @@ pub enum ConstNativeFailure {
 #[derive(Clone, Debug, Default)]
 pub struct ConstNativeRegistry {
     operations: BTreeMap<CallableId, ConstNativeOperation>,
+    /// Entries whose native binding is a set of exact typed arms.
+    ///
+    /// The operation covers the whole entry. Exact static dispatch reaches a
+    /// non-native arm of such an entry only with operands outside every
+    /// native arm's domain, and each static implementation fails closed on
+    /// those operands, so the entry key cannot evaluate a callable the
+    /// runtime would not have run natively.
+    typed_entries: BTreeMap<crate::identity::DispatchEntryId, ConstNativeOperation>,
 }
 
 const ROWS: &[(UniverseKey, &str, ConstNativeOperation)] = &[
@@ -121,7 +129,17 @@ impl ConstNativeRegistry {
         static REGISTRY: OnceLock<ConstNativeRegistry> = OnceLock::new();
         REGISTRY.get_or_init(|| {
             let mut operations = BTreeMap::new();
+            let mut typed_entries = BTreeMap::new();
             for (owner, selector, operation) in ROWS {
+                if telos_native_surface::native_typed_arms(*owner, NativeDispatch::Instance, selector).next().is_some() {
+                    if let Ok(selector) = Selector::try_decode_exact(selector) {
+                        typed_entries.insert(
+                            crate::identity::DispatchEntryId::new(universe_declaration(*owner), selector, DispatchSide::Instance),
+                            *operation,
+                        );
+                    }
+                    continue;
+                }
                 let Some(row) = telos_native_surface::find_native_surface(*owner, NativeDispatch::Instance, selector) else {
                     continue;
                 };
@@ -130,13 +148,13 @@ impl ConstNativeRegistry {
                 };
                 operations.insert(CallableId::method(universe_declaration(*owner), selector, DispatchSide::Instance), *operation);
             }
-            Self { operations }
+            Self { operations, typed_entries }
         })
     }
 
     /// The static implementation registered for this exact callable.
     pub fn operation(&self, callable: &CallableId) -> Option<ConstNativeOperation> {
-        self.operations.get(callable).copied()
+        self.operations.get(callable).or_else(|| self.typed_entries.get(&callable.entry())).copied()
     }
 }
 

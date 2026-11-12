@@ -32,3 +32,67 @@ Spec: `docs/buildwork/arch/typed-dispatch/`. Audits: `docs/buildwork/reports/typ
 - Rest-family validation is skipped for arms.
 - Core member ordinals are computed after attribute expansion; semantic ordinals come from source members.
 - The telos-core compiler has no verified duplicate-selector bypass for module-function arms.
+
+## Route-miss continuation (2026-11-12)
+
+Status: IN_PROGRESS. Completion: PARTIAL. Verification: UNVERIFIED for the
+full route-miss boundary.
+
+The route selector now returns the first empty frontier and its previously
+viable arm ranks. Bare `Never` is rejected for a discriminating slot; nominal
+predicates carry at least one class in both semantic and runtime state.
+
+The architectural decision for expected types is a canonical union operation
+owned by the reified-type/typing layer. Route code passes slot-domain descriptor
+references and the frontier's arm membership to that operation; it does not
+carry subtype relations or canonicalize unions itself. Existing runtime
+subtyping covers only equality and nominal ancestry, so union canonicalization
+must fail closed where it cannot establish the result. A missing descriptor
+must reject formation. No route-formation limit is added for this.
+
+Superseded: an earlier design carried `RouteExpectedAtom.subtype_of` relations
+and performed pairwise subsumption in the VM. That code and its certified-union
+unit test are still in the tree and must be replaced, not extended.
+
+`runtime_type_of_value` retains exact sum/data specializations but ordinary
+instances retain only a class. Generic-instance reification remains required
+later work; the current slice must not claim that this case is exact.
+
+Focused tests passed for the bare-`Never` predicate, VM frontier and candidate
+continuation, certified union composition, and rejection of both portable route
+opcodes. Five focused semantic route tests pass, including source-level `Never`
+and `Never | Foo` cases. The union fixture checks its own source module; the
+shared Universe currently reports unrelated native-signature mismatches for
+`Float` and `Number` operators.
+
+Ordinary route misses now construct a `TypeError` data value using the projected
+frontier product. Direct catching and payloads remain unverified until Universe
+links. Shared non-discriminating slot enforcement is also unproved: source
+activation currently enters the selected closure without a visible parameter
+check. A source regression is present for the P13 boundary slice.
+
+Portable validation rejects route opcodes until P18 provides the metadata schema
+and round trip. Exact generic-instance actual descriptors and catching data
+errors through the existing class-rooted `Error` remain separate prerequisites.
+No broader verification has run.
+
+## Native typed-arm dependency
+
+Canonical native source and primitive indexes key members by owner, side and
+selector, and reject duplicate source anchors. The source callable signatures
+for typed arms have distinct local identities. Native installation currently
+places one method at the selector and does not build a route head for the
+source arms. The shared Universe therefore reports native-signature mismatch
+for the new Number overloads and `Float.**(Int)`.
+
+The adopted native binding product keys each arm by exact source-callable
+identity and carries a trusted implementation binding plus its exact signature,
+result and effect contract. Multiple arms may share a primitive function after
+their contracts are certified. Installation associates each callable with its
+certified rank in one route head. It must not copy broad native signatures or
+receiver-flow facts onto narrower arms.
+
+The first target is the Number Int/Float arithmetic arms and Float `**(Int)`;
+the latter may use `number_pow` after its receiver and result contract are
+checked. Native module-function ABI and duplicate numeric kernels remain out of
+this slice. This decision is not yet implemented or verified.

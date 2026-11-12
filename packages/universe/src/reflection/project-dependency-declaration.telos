@@ -1,0 +1,29 @@
+//! Project dependency declarations retained from a validated manifest.
+
+from .uri import Uri
+
+/// A registry or local path dependency declared by a project.
+data ProjectDependencyDeclaration {
+  /// A dependency selected from a package registry.
+  Registry(
+    /// The local name bound to the dependency.
+    alias dependencyAlias: Symbol,
+
+    /// The normalized package name to resolve.
+    package packageName: String,
+
+    /// The declared semantic-version requirement.
+    requirement: String
+  )
+
+  /// A dependency loaded from a local source path.
+  Path(
+    /// The local name bound to the dependency.
+    alias dependencyAlias: Symbol,
+
+    /// The canonical source URI of the local dependency.
+    source: Uri
+  )
+}
+
+export ProjectDependencyDeclaration

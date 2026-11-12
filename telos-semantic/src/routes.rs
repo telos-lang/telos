@@ -96,15 +96,17 @@ pub struct RouteArmId {
 /// Certified runtime membership test for one discriminating route slot.
 ///
 /// Predicates reuse the canonical reified type-test authority: an argument is
-/// admitted iff its runtime class inherits from one of `classes`.
+/// admitted iff its runtime class inherits from one of the certified classes.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum RouteSlotPredicate {
     /// The slot admits every value the static send contract can deliver.
     Always,
     /// Runtime class ancestry against these canonical class declarations.
     NominalAncestry {
-        /// Runtime classes whose instances are exactly the slot inhabitants.
-        classes: Box<[DeclarationId]>,
+        /// First admitted runtime class; a nominal predicate cannot be empty.
+        first: DeclarationId,
+        /// Additional admitted runtime classes.
+        rest: Box<[DeclarationId]>,
     },
 }
 
@@ -132,6 +134,28 @@ pub struct RouteArm {
     pub provenance: RouteArmProvenance,
 }
 
+/// A normalized atomic slot type and certified relations to other atoms.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteExpectedAtom {
+    /// Canonical semantic type, projected into a runtime descriptor during lowering.
+    pub ty: TypeId,
+    /// Indices of atoms this atom is proven to be a subtype of.
+    pub subtype_of: Box<[u16]>,
+}
+
+/// Semantic authority for composing the expected type of a route-miss frontier.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteExpectedSlot {
+    /// Selector slot in declaration order.
+    pub slot: u16,
+    /// Canonically ordered, distinct atomic domain types.
+    pub atoms: Box<[RouteExpectedAtom]>,
+    /// Atomic domain indices for each arm, in canonical arm-rank order.
+    pub arm_atoms: Box<[Box<[u16]>]>,
+    /// Arms whose slot is the unconditional top domain.
+    pub arm_always: Box<[bool]>,
+}
+
 /// Canonical set of arms directly contributed to one dispatch entry.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeclaredRouteSet {
@@ -144,6 +168,8 @@ pub struct DeclaredRouteSet {
     pub arms: Box<[Arc<RouteArm>]>,
     /// Slots whose types differ between arms; only these are tested at runtime.
     pub discriminating_slots: Box<[u16]>,
+    /// Certified expected-type components for route-miss diagnostics.
+    pub expected_slots: Box<[RouteExpectedSlot]>,
 }
 
 impl DeclaredRouteSet {
@@ -284,6 +310,25 @@ impl RouteRelationEnv<'_> {
         }
     }
 
+    /// Result order with a `Self` result read through its upper bound.
+    ///
+    /// `Self` denotes the receiver's own type, which is always a subtype of
+    /// the declaring owner, so `Self <: T` holds whenever the owner's type is
+    /// a subtype of `T`. A general `Self` result is left to the relation: no
+    /// other type is a subtype of every receiver's own type.
+    pub fn result_subtype(&mut self, specific: TypeId, general: TypeId) -> SubOutcome {
+        if specific == general {
+            return SubOutcome::Proven;
+        }
+        let general_is_self = matches!(self.store.get(general), TypeData::SelfType(_));
+        let owner = match self.store.get(specific) {
+            TypeData::SelfType(term) if !general_is_self && term.role == crate::types::parameter::SelfRole::InstanceType => Some(term.owner.clone()),
+            _ => None,
+        };
+        let specific = owner.map_or(specific, |owner| self.store.nominal(owner));
+        self.subtype(specific, general)
+    }
+
     /// Conservative disjointness: `true` only with proof.
     pub fn disjoint(&self, left: TypeId, right: TypeId) -> bool {
         crate::checker::type_test::prove_disjoint(self.store, self.hierarchy, left, right)
@@ -347,8 +392,11 @@ impl RouteRelationEnv<'_> {
                 classes.push(declaration);
             }
         }
+        let mut classes = classes.into_iter();
+        let first = classes.next()?;
         Some(RouteSlotPredicate::NominalAncestry {
-            classes: classes.into_boxed_slice(),
+            first,
+            rest: classes.collect(),
         })
     }
 
@@ -544,7 +592,7 @@ pub fn form_declared_route_set(
             else {
                 continue;
             };
-            match env.subtype(specific_result, general_result) {
+            match env.result_subtype(specific_result, general_result) {
                 SubOutcome::Proven => {}
                 SubOutcome::Refuted => errors.push(RouteFormationError::NonMonotoneResult { specific, general }),
                 SubOutcome::Undecided => errors.push(RouteFormationError::Undecided { left: specific, right: general }),
@@ -560,7 +608,10 @@ pub fn form_declared_route_set(
     let mut predicates = vec![Vec::with_capacity(slot_count); count];
     for (arm, domain) in domains.iter().enumerate() {
         for slot in 0..slot_count {
-            let predicate = if discriminating.contains(&slot) {
+            let predicate = if matches!(env.store.get(domain.parameters[slot].ty), TypeData::Never) {
+                errors.push(RouteFormationError::Untestable { arm, slot });
+                RouteSlotPredicate::Always
+            } else if discriminating.contains(&slot) {
                 match env.slot_predicate(domain.parameters[slot].ty) {
                     Some(predicate) => predicate,
                     None => {
@@ -627,6 +678,54 @@ pub fn form_declared_route_set(
             })
         })
         .collect::<Vec<_>>();
+    // The runtime composes a miss frontier from these semantic atoms and
+    // certified relations; it never asks the VM to solve subtype relations.
+    let mut expected_slots = Vec::with_capacity(discriminating.len());
+    for &slot in &discriminating {
+        let mut atom_types = Vec::new();
+        let mut arm_types = Vec::with_capacity(arms.len());
+        let mut arm_always = Vec::with_capacity(arms.len());
+        for (rank, arm) in arms.iter().enumerate() {
+            let always = matches!(arm.predicates[slot], RouteSlotPredicate::Always);
+            arm_always.push(always);
+            if always {
+                arm_types.push(Vec::new());
+                continue;
+            }
+            let types = env.atoms(arm.id.domain.parameters[slot].ty);
+            if types.is_empty() || types.iter().any(|ty| !matches!(env.store.get(*ty), TypeData::Nominal { .. })) {
+                return Err(vec![RouteFormationError::Untestable { arm: rank, slot }]);
+            }
+            atom_types.extend(types.iter().copied());
+            arm_types.push(types);
+        }
+        atom_types.sort_unstable_by(|left, right| {
+            let TypeData::Nominal { declaration: left } = env.store.get(*left) else { unreachable!("atoms checked above") };
+            let TypeData::Nominal { declaration: right } = env.store.get(*right) else { unreachable!("atoms checked above") };
+            left.cmp(right)
+        });
+        atom_types.dedup();
+        if atom_types.len() > usize::from(u16::MAX) {
+            return Err(vec![RouteFormationError::Untestable { arm: 0, slot }]);
+        }
+        let mut atoms = Vec::with_capacity(atom_types.len());
+        for &ty in &atom_types {
+            let mut subtype_of = Vec::new();
+            for (index, &other) in atom_types.iter().enumerate() {
+                match env.subtype(ty, other) {
+                    SubOutcome::Proven => subtype_of.push(index as u16),
+                    SubOutcome::Refuted => {}
+                    SubOutcome::Undecided => return Err(vec![RouteFormationError::Untestable { arm: 0, slot }]),
+                }
+            }
+            atoms.push(RouteExpectedAtom { ty, subtype_of: subtype_of.into_boxed_slice() });
+        }
+        let arm_atoms = arm_types.into_iter().map(|types| {
+            types.into_iter().map(|ty| atom_types.iter().position(|atom| *atom == ty).expect("atom collected above") as u16)
+                .collect::<Vec<_>>().into_boxed_slice()
+        }).collect::<Vec<_>>().into_boxed_slice();
+        expected_slots.push(RouteExpectedSlot { slot: slot as u16, atoms: atoms.into_boxed_slice(), arm_atoms, arm_always: arm_always.into_boxed_slice() });
+    }
     Ok(DeclaredRouteSet {
         entry,
         binder: RouteBinder::EMPTY,
@@ -636,6 +735,7 @@ pub fn form_declared_route_set(
             .map(|slot| u16::try_from(slot).unwrap_or(u16::MAX))
             .collect::<Vec<_>>()
             .into_boxed_slice(),
+        expected_slots: expected_slots.into_boxed_slice(),
     })
 }
 

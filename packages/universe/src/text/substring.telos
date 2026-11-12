@@ -479,7 +479,7 @@ class Substring {
   /// Subscript operator for Substring.
   [_ index: Dynamic] -> Dynamic {
     if StringIndex.hasInstance(index) {
-      let rel = index.offset
+      let rel: Int = index.offset
       let abs = _start + rel
       if rel < 0 or abs >= _end {
         throw IndexError("Substring index out of bounds")
@@ -507,7 +507,9 @@ class Substring {
     if s < 0 or e < s or e > len {
       throw SliceError("slice out of bounds")
     }
-    Substring(_string, _start + s, _start + e)
+    let startOffset: Int = s
+    let endOffset: Int = e
+    Substring(_string, _start + startOffset, _start + endOffset)
   }
 
   private sliceByRange(_ range: Range) -> Substring {

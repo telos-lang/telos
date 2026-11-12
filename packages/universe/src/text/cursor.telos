@@ -60,7 +60,8 @@ class TextCursor {
     }
     let opt = _source.decodeCharAt(_offset)
     if opt.isSome {
-      _offset = _offset + opt.unwrap.utf8Length
+      let step: Int = opt.unwrap.utf8Length
+      _offset = _offset + step
     }
     opt
   }
@@ -76,7 +77,7 @@ class TextCursor {
   /// @returns `true` if consumed, `false` otherwise.
   consume(_ prefix: Dynamic) -> Bool {
     if self.remaining.startsWith(prefix) {
-      let len = if Char.hasInstance(prefix) {
+      let len: Int = if Char.hasInstance(prefix) {
         prefix.utf8Length
       } else if String.hasInstance(prefix) {
         prefix.rawByteCount

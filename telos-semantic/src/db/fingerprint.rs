@@ -3928,6 +3928,7 @@ pub(crate) fn public_export_route_input_fingerprint(product: &crate::db::product
 fn hash_module_behavior_route(route: &crate::module_functions::ModuleBehaviorRoute, include_ranges: bool, hasher: &mut StableHasher) {
     route.selector.hash(&mut *hasher);
     route.target.hash(&mut *hasher);
+    route.arm_count.hash(&mut *hasher);
     if include_ranges {
         hash_range(route.source_range, &mut *hasher);
         hash_range(route.name_range, hasher);

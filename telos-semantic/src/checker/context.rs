@@ -4177,6 +4177,34 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
+    /// Re-establishes the current expression's dispatch facts from the
+    /// orientation that was actually selected.
+    ///
+    /// Dispatch resolution records its result per expression. A bilateral
+    /// operator resolves both orientations for one expression, so the probe
+    /// resolved last would otherwise leave its callable and conditional
+    /// capability attached to a call that selected the other orientation.
+    pub(crate) fn record_selected_dispatch(&mut self, resolved: &crate::dispatch::ResolvedDispatch) {
+        let Some(expression) = self.current_expression_id() else { return };
+        self.resolved_callables.insert(expression, resolved.callable.clone());
+        match resolved.conditional.clone() {
+            Some(selection) => {
+                self.resolved_conditional_dispatches.insert(expression, selection);
+            }
+            None => {
+                self.resolved_conditional_dispatches.remove(&expression);
+            }
+        }
+        match resolved.conditional_capability.clone() {
+            Some(capability) => {
+                self.resolved_conditional_capabilities.insert(expression, capability);
+            }
+            None => {
+                self.resolved_conditional_capabilities.remove(&expression);
+            }
+        }
+    }
+
     pub(crate) fn specialize_dispatch_signature(
         &mut self,
         receiver: TypeId,
@@ -5110,11 +5138,14 @@ impl<'a> CheckingContext<'a> {
         for local in 0u32.. {
             let probe = callable.with_local(crate::identity::CallableLocalId(local));
             let Some(signature) = self.resolve_callable_signature(&probe) else {
-                // TD-QUERY-NEGATIVE: the entry's arm set ends here. Depending
-                // on the absent next arm invalidates this caller when an arm
-                // is added; removed arms invalidate through the found rows.
+                // TD-QUERY-NEGATIVE: the entry's arm set ends here. The
+                // entry's behavior-route fact carries its arm count, so
+                // depending on it invalidates this caller when an arm is
+                // added; removed arms also invalidate through the found
+                // rows. An absent source callable has no signature product
+                // and must not be demanded as one.
                 if is_query_owned_module(probe.module()) {
-                    self.record_semantic_dependency(SemanticDependency::CallableSignature(probe));
+                    self.record_semantic_dependency(SemanticDependency::ModuleBehaviorRoute(probe.module().clone(), probe.selector.clone()));
                 }
                 break;
             };

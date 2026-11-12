@@ -36,6 +36,51 @@ native primitive class Int is Number {
   /// @param shift — Bit count to shift right.
   native >>(_ shift: Int) -> Int
 
+  /// Reflected bitwise AND for an Int left operand.
+  ///
+  /// @param left — Numeric left operand; only Int is supported.
+  /// @returns The bitwise conjunction; a non-Int operand declines the candidate.
+  &(from left: Number) -> Int {
+    if left is Int { return left.&(self) }
+    unsupported()
+  }
+
+  /// Reflected bitwise OR for an Int left operand.
+  ///
+  /// @param left — Numeric left operand; only Int is supported.
+  /// @returns The bitwise disjunction; a non-Int operand declines the candidate.
+  |(from left: Number) -> Int {
+    if left is Int { return left.|(self) }
+    unsupported()
+  }
+
+  /// Reflected bitwise XOR for an Int left operand.
+  ///
+  /// @param left — Numeric left operand; only Int is supported.
+  /// @returns The bitwise exclusive-or; a non-Int operand declines the candidate.
+  ^(from left: Number) -> Int {
+    if left is Int { return left.^(self) }
+    unsupported()
+  }
+
+  /// Reflected left shift where this Int is the shift count.
+  ///
+  /// @param left — Numeric left operand; only Int is supported.
+  /// @returns The left-shifted Int; a non-Int operand declines the candidate.
+  <<(from left: Number) -> Int {
+    if left is Int { return left.<<(self) }
+    unsupported()
+  }
+
+  /// Reflected right shift where this Int is the shift count.
+  ///
+  /// @param left — Numeric left operand; only Int is supported.
+  /// @returns The arithmetic right-shifted Int; a non-Int operand declines the candidate.
+  >>(from left: Number) -> Int {
+    if left is Int { return left.>>(self) }
+    unsupported()
+  }
+
   /// Returns the bit value at 0-based `index` (0 or 1).
   ///
   /// @param index — Bit position to inspect.
@@ -56,9 +101,16 @@ native primitive class Int is Number {
   internal native Self.rawParse(_ text: String, _ radix: Int) -> Option<Int>
 
 
+  /// Constructs integer zero.
+  ///
+  /// @returns The integer value zero.
   native Self.call() -> Int
 
 
+  /// Converts a dynamic value to an integer.
+  ///
+  /// @param value — Value converted to an integer.
+  /// @returns The corresponding Int value.
   native Self.call(_ value: Dynamic) -> Int
 
   /// Formats this integer in the given radix (2..36).
@@ -71,6 +123,7 @@ native primitive class Int is Number {
   /// Parses an integer from text in base 10.
   ///
   /// @param text — String representation to parse.
+  /// @returns The parsed Int or an `IntParseError`.
 
   Self.parse(_ text: Dynamic) -> Result<Int, IntParseError> {
     Int.parse(text, radix: 10)
@@ -80,6 +133,7 @@ native primitive class Int is Number {
   ///
   /// @param text — String representation to parse.
   /// @param radix — Number base between 2 and 36 inclusive.
+  /// @returns The parsed Int or an `IntParseError`.
 
   Self.parse(_ text: Dynamic, radix: Int) -> Result<Int, IntParseError> {
     let s = text.toString

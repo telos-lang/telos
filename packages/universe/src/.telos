@@ -55,6 +55,7 @@ expose .regex
 expose .json
 expose .math
 expose .numbers
+expose .operators
 expose .random
 expose .crypto
 expose .process
@@ -206,39 +207,45 @@ export (
   ln2,
   ln10,
   sqrt2,
-  sqrt,
-  cbrt,
-  exp,
-  exp2,
-  expm1,
-  ln,
-  ln1p,
-  log,
-  log2,
-  log10,
-  sin,
-  cos,
-  tan,
-  asin,
-  acos,
-  atan,
-  atan2,
-  sinh,
-  cosh,
-  tanh,
-  asinh,
-  acosh,
-  atanh,
-  hypot,
-  toRadians,
-  toDegrees,
-  gcd,
-  lcm,
-  factorial,
   sum,
   NumericalRangeError,
   NumericalEvaluationError
 ) from .math
+export sqrt(_) from .math
+export cbrt(_) from .math
+export exp(_) from .math
+export exp2(_) from .math
+export expm1(_) from .math
+export ln(_) from .math
+export ln1p(_) from .math
+export log(_, base) from .math
+export log2(_) from .math
+export log10(_) from .math
+export sin(_) from .math
+export cos(_) from .math
+export tan(_) from .math
+export asin(_) from .math
+export acos(_) from .math
+export atan(_) from .math
+export atan2(_, _) from .math
+export sinh(_) from .math
+export cosh(_) from .math
+export tanh(_) from .math
+export asinh(_) from .math
+export acosh(_) from .math
+export atanh(_) from .math
+export hypot(_, _) from .math
+export degrees(_) from .math
+export radians(_) from .math
+export toRadians(_) from .math
+export toDegrees(_) from .math
+export gcd(_, _) from .math
+export lcm(_, _) from .math
+export factorial(_) from .math
+export choose(_, _) from .math
+export fallingFactorial(_, _) from .math
+export risingFactorial(_, _) from .math
+export isqrt(_) from .math
 export (RuntimeMessage, Message) from .message
 export Metaclass from .metaclass
 export Module from .module
@@ -297,11 +304,15 @@ export (
 ) from .record
 export (
   ProjectManifest,
+  ProjectDependencyDeclaration,
   PackageInfo,
   PackageAuthor,
   PackageRequirement,
+  PackageOrigin,
   ResolvedProjectDependency,
   ModuleDependency,
+  DependencyPhase,
+  DependencyReason,
   ExportTable,
   Export,
   ExportKind,

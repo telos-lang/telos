@@ -866,27 +866,6 @@ impl Heap {
         }
     }
 
-    pub fn project_manifest(&self, id: ObjRef) -> &crate::heap::reflection::ProjectManifestObject {
-        match self.get(id) {
-            Object::ProjectManifest(m) => m,
-            _ => panic!("ObjRef {id:?} is not a ProjectManifestObject"),
-        }
-    }
-
-    pub fn package_info(&self, id: ObjRef) -> &crate::heap::reflection::PackageInfoObject {
-        match self.get(id) {
-            Object::PackageInfo(info) => info,
-            _ => panic!("ObjRef {id:?} is not a PackageInfoObject"),
-        }
-    }
-
-    pub fn resolved_project_dependency(&self, id: ObjRef) -> &crate::heap::reflection::ResolvedProjectDependencyObject {
-        match self.get(id) {
-            Object::ResolvedProjectDependency(d) => d,
-            _ => panic!("ObjRef {id:?} is not a ResolvedProjectDependencyObject"),
-        }
-    }
-
     pub fn export_table(&self, id: ObjRef) -> &crate::heap::reflection::ExportTableObject {
         match self.get(id) {
             Object::ExportTable(t) => t,

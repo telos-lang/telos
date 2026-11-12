@@ -21,7 +21,7 @@ pub fn install_registered_primitives(vm: &mut VM) -> PhResult<()> {
         // descriptors for ordinary source-owned classes are installed by
         // `install_source_owned_primitives` after those declarations have
         // materialized, using the same descriptor and provenance path.
-        if is_primordial_owner(desc.surface.key.owner) {
+        if is_primordial_owner(desc.surface.key.owner) && !desc.surface.key.is_typed_arm() {
             install_one(vm, desc)?;
         }
     }
@@ -36,7 +36,7 @@ pub fn install_registered_primitives(vm: &mut VM) -> PhResult<()> {
 /// module handles exist.
 pub fn refresh_registered_primitive_origins(vm: &mut VM, source_index: &NativeSourceIndex) -> PhResult<()> {
     for desc in PRIMITIVES {
-        if !is_primordial_owner(desc.surface.key.owner) {
+        if !is_primordial_owner(desc.surface.key.owner) || desc.surface.key.is_typed_arm() {
             continue;
         }
         let Some(anchor) = source_index.members.get(&super::verify::source_key(desc.surface.key)) else {
@@ -99,7 +99,7 @@ pub(crate) fn refresh_registered_primitive_origins_from_artifact(
     anchors: &[telos_compiler_artifact::executable::compatibility::PortableNativeAnchorV1],
 ) -> PhResult<()> {
     for desc in PRIMITIVES {
-        if !is_primordial_owner(desc.surface.key.owner) {
+        if !is_primordial_owner(desc.surface.key.owner) || desc.surface.key.is_typed_arm() {
             continue;
         }
         let anchor = artifact_anchor_for_descriptor(anchors, desc)?;
@@ -176,7 +176,9 @@ pub(crate) fn install_source_owned_primitives_from_artifact(
 pub fn install_source_owned_primitives(vm: &mut VM, source_index: &NativeSourceIndex) -> PhResult<()> {
     let mut descriptors = PRIMITIVES
         .iter()
-        .filter(|desc| !is_primordial_owner(desc.surface.key.owner))
+        // Typed arms are never selector-level bindings: the owning class
+        // installs them into its route head while it compiles.
+        .filter(|desc| !is_primordial_owner(desc.surface.key.owner) && !desc.surface.key.is_typed_arm())
         .collect::<Vec<_>>();
     descriptors.sort_by_key(|d| d.surface.key.sort_key());
 
@@ -222,6 +224,53 @@ fn is_primordial_owner(owner: UniverseKey) -> bool {
 fn install_one(vm: &mut VM, desc: &PrimitiveDescriptor) -> PhResult<()> {
     let owner = vm.universe.classes.resolve(desc.surface.key.owner);
     install_one_on_owner(vm, desc, owner)
+}
+
+/// Builds the method object of one exact typed native arm without binding it
+/// in any class dictionary.
+///
+/// The arm's owning class installs the returned method into its typed route
+/// head. Only primordial owners are supported: their class objects exist
+/// before any source module runs.
+pub(crate) fn typed_arm_method(vm: &mut VM, key: telos_native_meta::PrimitiveKey) -> PhResult<crate::heap::ObjRef> {
+    let desc = PRIMITIVES
+        .iter()
+        .find(|desc| desc.surface.key == key)
+        .ok_or_else(|| crate::error::PhError::StringError(format!("typed native arm {}#{} has no registered primitive", key.selector, key.arm)))?;
+    if !key.is_typed_arm() || !is_primordial_owner(key.owner) {
+        return Err(crate::error::PhError::StringError(format!(
+            "native {}#{} is not a typed arm of a primordial owner",
+            key.selector, key.arm
+        )));
+    }
+    let owner = vm.universe.classes.resolve(key.owner);
+    Ok(build_method(vm, desc, owner))
+}
+
+/// Allocates the method object for `desc` and records its implementation
+/// provenance. The caller decides where the method is bound.
+fn build_method(vm: &mut VM, desc: &PrimitiveDescriptor, owner: crate::heap::ClassId) -> crate::heap::ObjRef {
+    let selector = vm.interner.intern(desc.surface.key.selector);
+    let signature = desc.runtime_signature(vm, selector);
+    let mut method = match desc.entry {
+        PrimitiveEntry::Value(f) => MethodObject::new_primitive(signature.clone(), f, owner),
+        PrimitiveEntry::Shape(f) => MethodObject::new_shape_primitive(selector, signature, f, owner),
+    };
+    method.visibility = desc.surface.visibility;
+    method.access_owner = desc.internal_access_owner(owner);
+    method.origin = crate::method::RuntimeAccessOrigin::universe();
+    let method_id = vm.heap.alloc(Object::Method(Box::new(method)));
+    vm.typing_registry.method_implementations.insert(
+        method_id,
+        crate::typing::side_table::RuntimeImplementationRef {
+            kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
+            key: Some(desc.surface.key),
+            intrinsic: desc.surface.intrinsic,
+            abi: Some(desc.abi),
+            source: Some(desc.source),
+        },
+    );
+    method_id
 }
 
 fn install_one_on_owner(vm: &mut VM, desc: &PrimitiveDescriptor, owner: crate::heap::ClassId) -> PhResult<()> {
@@ -303,6 +352,7 @@ mod tests {
                 owner: telos_native_meta::UniverseKey::Object,
                 side: NativeDispatch::Instance,
                 selector,
+                arm: "",
             },
             visibility: telos_native_meta::NativeVisibility::Public,
             stability: NativeStability::Stable,

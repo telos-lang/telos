@@ -1,24 +1,33 @@
-//!
-//!
+//! Structured errors raised by the reserved `unsupported()` intrinsic.
 
-///
+/// Describes a member or bilateral operator that does not support its operands.
 export data Unsupported {
-  ///
+  /// A member explicitly rejected its current receiver and selector.
   Member(
+    /// The runtime type descriptor of the member's lexical receiver.
     receiver: TypeDescriptor,
+
+    /// The exact selector of the member that declined.
     selector: Selector,
   )
 
-  ///
+  /// Every candidate orientation of a bilateral operator was absent or declined.
   Operands(
+    /// The canonical direct selector for the operator.
     operator: Selector,
+
+    /// The runtime type descriptor of the original left operand.
     left: TypeDescriptor,
+
+    /// The runtime type descriptor of the original right operand.
     right: TypeDescriptor,
   )
 }
 
 impl Error for Unsupported {
+  /// Returns the message for this unsupported operation.
   ///
+  /// @returns A message identifying the declined member or unsupported operands.
   message -> String {
     match self {
       Unsupported::Member(r, s) =>

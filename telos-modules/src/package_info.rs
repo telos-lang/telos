@@ -171,22 +171,14 @@ impl PackageInfoDescriptor {
         let requirements = manifest
             .dependencies
             .iter()
-            .map(|(comp, (orig_alias, spec))| match spec {
-                crate::manifest::DependencySpec::Registry { package, requirement } => PackageRequirementDescriptor {
+            .filter_map(|(comp, (_, spec))| match spec {
+                crate::manifest::DependencySpec::Registry { package, requirement } => Some(PackageRequirementDescriptor {
                     alias: comp.as_str().to_string().into_boxed_str(),
                     package: package.as_str().to_owned(),
                     version_requirement: requirement.to_string(),
                     optional: false,
-                },
-                crate::manifest::DependencySpec::Path { .. } => {
-                    // For dev projects, normalize path dependencies if they specify alias
-                    PackageRequirementDescriptor {
-                        alias: comp.as_str().to_string().into_boxed_str(),
-                        package: orig_alias.clone(),
-                        version_requirement: "*".to_string(),
-                        optional: false,
-                    }
-                }
+                }),
+                crate::manifest::DependencySpec::Path { .. } => None,
             })
             .collect();
 

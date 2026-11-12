@@ -1,4 +1,5 @@
 @!documentation("Module Level Metadata")
+@!typed_metadata(true, 23, 1.25, #fast, (false, "nested"), (enabled: true, label: "x"))
 
 let mut item = 42
 export item

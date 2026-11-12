@@ -9,54 +9,13 @@ use std::collections::HashMap;
 pub struct ProjectObject {
     pub name: String,
     pub namespace: Symbol,
-    pub manifest: ObjRef,
+    /// Resolved project authority retained for native queries.
+    pub resolved_project: telos_modules::project::ResolvedProject,
+    pub manifest: crate::value::Value,
     pub root_package: ObjRef,
     pub dependencies: crate::value::Value,
     pub development_entry: Option<ObjRef>,
     pub identity: ObjRef,
-}
-
-/// Validated project development configuration (`ProjectManifest`).
-#[derive(Debug, Clone)]
-pub struct ProjectManifestObject {
-    pub name: String,
-    pub namespace: Symbol,
-    pub version: Option<String>,
-    pub authors: crate::value::Value,
-    pub description: Option<String>,
-    pub license: Option<String>,
-    pub homepage: Option<ObjRef>,
-    pub repository: Option<ObjRef>,
-    pub source: String,
-    pub entry: Option<String>,
-    pub default_entry: Option<String>,
-    pub dependency_declarations: crate::value::Value,
-}
-
-/// Durable descriptive metadata for a root package artifact (`PackageInfo`).
-#[derive(Debug, Clone)]
-pub struct PackageInfoObject {
-    pub name: String,
-    pub namespace: Symbol,
-    pub version: Option<String>,
-    pub authors: crate::value::Value,
-    pub description: Option<String>,
-    pub license: Option<String>,
-    pub homepage: Option<ObjRef>,
-    pub repository: Option<ObjRef>,
-    pub requirements: crate::value::Value,
-    pub default_entry: Option<String>,
-    pub identity: ObjRef,
-}
-
-/// Resolved dependency inside an active development project (`ResolvedProjectDependency`).
-#[derive(Debug, Clone)]
-pub struct ResolvedProjectDependencyObject {
-    pub alias: Symbol,
-    pub requirement: Option<crate::value::Value>,
-    pub package_info: ObjRef,
-    pub root_package: ObjRef,
-    pub origin: telos_modules::package_info::PackageOrigin,
 }
 
 /// Reflective view of a module's public export surface (`ExportTable`).

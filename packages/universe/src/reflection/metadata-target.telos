@@ -1,0 +1,15 @@
+//! Declaration categories that may carry source metadata.
+
+/// The declaration category associated with a metadata attribute.
+data MetadataTarget {
+  /// Metadata attached to a module declaration.
+  Module
+
+  /// Metadata attached to a package declaration.
+  Package
+
+  /// Metadata attached to a project declaration.
+  Project
+}
+
+export MetadataTarget

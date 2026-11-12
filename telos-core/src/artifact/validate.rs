@@ -1364,6 +1364,14 @@ fn validate_prototype_operands(
     prototype: &PortablePrototypeV1,
 ) -> Result<(), ExecutableValidationError> {
     for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+        if matches!(instruction, PortableInstructionV1::RouteArm { .. } | PortableInstructionV1::RouteArmSlot { .. }) {
+            return Err(ExecutableValidationError::InvalidInstruction {
+                prototype: prototype_index,
+                instruction: instruction_index,
+                operand: "typed route",
+                detail: "portable typed routes lack certified diagnostic metadata".into(),
+            });
+        }
         let mut invalid = None;
         instruction.visit_operands(|domain, value| {
             if invalid.is_none() {
@@ -4722,6 +4730,19 @@ fn hex_digest(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn portable_typed_route_instructions_fail_closed_without_certified_metadata() {
+        let (mut image, context) = field_method_fixture(&["Example"], false, 0, 1);
+        for instruction in [
+            PortableInstructionV1::RouteArm { rank: 0, arm_count: 2, slots: 1 },
+            PortableInstructionV1::RouteArmSlot { slot: 0, count: 1 },
+        ] {
+            image.prototypes[0].code = vec![instruction];
+            let error = validate_prototype_operands(&image, &context, 0, &image.prototypes[0]).unwrap_err();
+            assert!(matches!(error, ExecutableValidationError::InvalidInstruction { operand: "typed route", .. }));
+        }
+    }
 
     #[test]
     fn intrinsic_context_chain_stops_at_a_method_boundary() {

@@ -206,6 +206,7 @@ impl<'vm> Compiler<'vm> {
                     arm_count: route.arm_count,
                     expected_slots,
                     slots: Vec::new(),
+                    expected: Some(route.expected.clone()),
                 })));
                 let range = SourceRange::new(0, 0);
                 let method_constant = self.add_constant(crate::value::Value::obj(compiled.method_obj), range)?;

@@ -37,6 +37,13 @@ pub struct ModuleBehaviorRoute {
     pub target: ModuleBehaviorTarget,
     pub source_range: SourceRange,
     pub name_range: SourceRange,
+    /// Number of source callables contributing to this entry.
+    ///
+    /// A function entry has one or more typed route candidates; every other
+    /// target has exactly one. The count is part of the route fact, so a
+    /// consumer of the entry is invalidated when an arm is added or removed
+    /// (TD-QUERY-NEGATIVE).
+    pub arm_count: u32,
 }
 
 impl ModuleBehaviorRoute {
@@ -312,11 +319,16 @@ fn collect_module_behavior(module: ModuleId, program: &Program) -> ModuleBehavio
             }
             telos_modules::ModuleSourceContributionKind::ChildModuleExposure { .. } => continue,
         };
+        let arm_count = match &target {
+            ModuleBehaviorTarget::Callable(_) => contributions.callable_candidates(selector).count() as u32,
+            _ => 1,
+        };
         let route = ModuleBehaviorRoute {
             selector: selector.clone(),
             target,
             source_range: contribution.source_range,
             name_range: contribution.name_range,
+            arm_count,
         };
         if let std::collections::btree_map::Entry::Vacant(entry) = routes.entry(selector.clone()) {
             entry.insert(route);

@@ -465,6 +465,26 @@ pub enum MethodKind {
     RouteHead,
 }
 
+/// A certified predicate for a discriminating route slot.
+#[derive(Debug, Clone)]
+pub enum RuntimeRoutePredicate {
+    /// The slot admits every value.
+    Always,
+    /// At least one nominal class must admit the value.
+    NominalAnyOf { first: ClassId, rest: Box<[ClassId]> },
+}
+
+impl RuntimeRoutePredicate {
+    /// Class references held by this predicate, for heap tracing.
+    pub fn iter(&self) -> impl Iterator<Item = &ClassId> {
+        let (first, rest) = match self {
+            Self::Always => (None, &[][..]),
+            Self::NominalAnyOf { first, rest } => (Some(first), rest.as_ref()),
+        };
+        first.into_iter().chain(rest.iter())
+    }
+}
+
 /// Certified runtime predicate payload of one typed route arm.
 #[derive(Debug, Clone, Default)]
 pub struct RouteArmRuntime {
@@ -474,8 +494,10 @@ pub struct RouteArmRuntime {
     pub arm_count: u16,
     /// Number of discriminating-slot predicates the arm will receive.
     pub expected_slots: u16,
-    /// Discriminating slots with admitted runtime classes (empty admits all).
-    pub slots: Vec<(u16, Box<[ClassId]>)>,
+    /// Discriminating slots with their certified predicates.
+    pub slots: Vec<(u16, RuntimeRoutePredicate)>,
+    /// Semantic diagnostic product projected into this VM's metadata pool.
+    pub expected: Option<std::sync::Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]>>,
 }
 
 impl RouteArmRuntime {

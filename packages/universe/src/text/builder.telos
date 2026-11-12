@@ -35,11 +35,12 @@ class StringBuilder {
   append(_ text: Dynamic) -> StringBuilder {
     if Char.hasInstance(text) {
       _chunks.append(text.toString)
-      _byteCount = _byteCount + text.utf8Length
+      let charLength: Int = text.utf8Length
+      _byteCount = _byteCount + charLength
       return self
     }
     let s = text.toString
-    let len = s.rawByteCount
+    let len: Int = s.rawByteCount
     if len > 0 {
       _chunks.append(s)
       _byteCount = _byteCount + len

@@ -63,6 +63,7 @@ entry = "demo_pkg.main"
 
 [dependencies]
 helper = { path = "../helper" }
+parser = { package = "parse", version = "^2" }
 "#;
 
     let manifest = Manifest::parse(toml).unwrap();
@@ -81,8 +82,10 @@ helper = { path = "../helper" }
     assert_eq!(info.default_entry.as_deref(), Some("demo_pkg.cli"));
     assert_eq!(info.identity.canonical_uri(), "pkg:demo_pkg@0.2.1");
 
-    assert_eq!(info.requirements.len(), 1);
-    assert_eq!(&*info.requirements[0].alias, "helper");
+    assert_eq!(info.requirements.len(), 1, "path dependencies are not registry requirements");
+    assert_eq!(&*info.requirements[0].alias, "parser");
+    assert_eq!(info.requirements[0].package, "parse");
+    assert_eq!(info.requirements[0].version_requirement, "^2");
 }
 
 #[test]

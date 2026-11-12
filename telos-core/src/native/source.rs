@@ -835,7 +835,14 @@ impl NativeSourceIndex {
             is_declaration,
             typed,
         };
-        if self.members.insert(key.clone(), anchor).is_some() {
+        // Typed arms repeat one selector by design: every arm's source
+        // declaration anchors the same member key. Any other repeat is a
+        // duplicate anchor.
+        let typed_arm_selector = super::registry::PRIMITIVES.iter().any(|descriptor| {
+            let descriptor = descriptor.surface.key;
+            descriptor.is_typed_arm() && descriptor.owner == key.owner && descriptor.side == key.side && descriptor.selector == key.selector
+        });
+        if self.members.insert(key.clone(), anchor).is_some() && !typed_arm_selector {
             return Err(format!(
                 "duplicate native member anchor for {} {:?} '{}'",
                 key.owner.name(),

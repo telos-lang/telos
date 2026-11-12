@@ -54,6 +54,9 @@ pub struct CoreDeclarationIds {
     pub unsupported: DeclarationId,
     /// Structured `Unimplemented` data error produced by the `unimplemented()` intrinsic.
     pub unimplemented: DeclarationId,
+    /// Structured runtime type-check error and its site sum.
+    pub type_error: DeclarationId,
+    pub type_check_site: DeclarationId,
 }
 
 impl Default for CoreDeclarationIds {
@@ -94,6 +97,8 @@ impl Default for CoreDeclarationIds {
             ordering: universe_declaration(UniverseKey::Ordering),
             unsupported: DeclarationId::new(universe_module(&["unsupported"]), "Unsupported".into()),
             unimplemented: DeclarationId::new(universe_module(&["diagnostic", "unimplemented"]), "Unimplemented".into()),
+            type_error: DeclarationId::new(universe_module(&["diagnostic", "type_error"]), "TypeError".into()),
+            type_check_site: DeclarationId::new(universe_module(&["diagnostic", "type_error"]), "TypeCheckSite".into()),
         }
     }
 }

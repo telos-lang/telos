@@ -20,9 +20,13 @@ native data Export(
 
 impl Export {
   /// The resolved runtime value associated with this export.
+  ///
+  /// @returns The current value bound to this export name.
   native value -> Dynamic
 
   /// Indicates whether this export represents an exposed submodule.
+  ///
+  /// @returns `true` when this export represents a submodule; otherwise `false`.
   isModule -> Bool {
     match kind {
       ExportKind::Module => true
@@ -31,6 +35,8 @@ impl Export {
   }
 
   /// Indicates whether this export represents a regular value or type binding.
+  ///
+  /// @returns `true` when this export represents a binding; otherwise `false`.
   isBinding -> Bool {
     match kind {
       ExportKind::Binding => true

@@ -187,9 +187,6 @@ impl Value {
                 Object::BoundMethodFamily(_) => vm.universe.classes.bound_method_family_class,
                 Object::LargeInt(_) => vm.universe.classes.int_class,
                 Object::Project(_) => vm.universe.classes.project_class,
-                Object::ProjectManifest(_) => vm.universe.classes.project_manifest_class,
-                Object::PackageInfo(_) => vm.universe.classes.package_info_class,
-                Object::ResolvedProjectDependency(_) => vm.universe.classes.resolved_project_dependency_class,
                 Object::ExportTable(_) => vm.universe.classes.export_table_class,
                 Object::ChildModuleTable(_) => vm.universe.classes.child_module_table_class,
                 Object::ModuleIdentity(_) => vm.universe.classes.module_identity_class,
@@ -278,9 +275,6 @@ impl Value {
                 | Object::LargeInt(_)
                 | Object::BoundMethodFamily(_)
                 | Object::Project(_)
-                | Object::ProjectManifest(_)
-                | Object::PackageInfo(_)
-                | Object::ResolvedProjectDependency(_)
                 | Object::ExportTable(_)
                 | Object::ChildModuleTable(_)
                 | Object::ModuleIdentity(_)

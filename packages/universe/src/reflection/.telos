@@ -8,6 +8,7 @@
 //! - Type reflection and typing contexts ([`universe.reflection.typing`])
 
 expose .project_manifest
+expose .project_dependency_declaration
 expose .package_info
 expose .package_author
 expose .package_requirement
@@ -16,6 +17,9 @@ expose .resolved_project_dependency
 expose .module_dependency
 expose .dependency_phase
 expose .dependency_reason
+expose .metadata_target
+expose .metadata_value
+expose .module_metadata
 expose .export_table
 expose .export
 expose .export_kind
@@ -28,6 +32,7 @@ expose .typing
 expose .structural
 
 export ProjectManifest from .project_manifest
+export ProjectDependencyDeclaration from .project_dependency_declaration
 export PackageInfo from .package_info
 export PackageAuthor from .package_author
 export PackageRequirement from .package_requirement
@@ -36,6 +41,9 @@ export ResolvedProjectDependency from .resolved_project_dependency
 export ModuleDependency from .module_dependency
 export DependencyPhase from .dependency_phase
 export DependencyReason from .dependency_reason
+export MetadataTarget from .metadata_target
+export MetadataValue, MetadataField from .metadata_value
+export ModuleMetadata from .module_metadata
 export ExportTable from .export_table
 export Export from .export
 export ExportKind from .export_kind

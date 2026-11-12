@@ -217,6 +217,7 @@ mod tests {
             owner: telos_native_meta::UniverseKey::String,
             side: telos_native_meta::NativeDispatch::Instance,
             selector: "rawByteCount",
+            arm: "",
         },
         visibility: telos_native_meta::NativeVisibility::Internal,
         stability: NativeStability::Stable,

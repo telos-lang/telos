@@ -20,6 +20,20 @@ use tracing::{Level, debug, span};
 
 use super::VM;
 
+/// Result of selecting within an existing, fully initialized route entry.
+pub(crate) enum RouteSelection {
+    Selected(ObjRef),
+    NoAdmittingArm(RouteMissFrontier),
+}
+
+/// The first slot at which the previously viable arms stop admitting the call.
+pub(crate) struct RouteMissFrontier {
+    pub slot: u16,
+    pub actual: Value,
+    /// Canonical ranks of the arms that admitted every preceding slot.
+    pub viable_ranks: Vec<u16>,
+}
+
 #[derive(Clone, Copy)]
 struct ConditionalInvocation {
     arity: u8,
@@ -716,12 +730,18 @@ impl VM {
     /// Arms are in canonical order, a linear extension of specificity, and
     /// coherence guarantees a unique least admitting arm; the first admitting
     /// arm is therefore the semantic selection (reference-selector equation).
-    pub(crate) fn select_route_arm(&self, head: ObjRef, arity: usize) -> Result<ObjRef, RuntimeError> {
+    pub(crate) fn select_route_arm(&self, head: ObjRef, arity: usize) -> Result<RouteSelection, RuntimeError> {
         let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref() else {
             return Err(RuntimeError::Internal("route head has no arm table".into()));
         };
         let base = self.stack.len().checked_sub(arity).ok_or_else(|| RuntimeError::Internal("route selection stack underflow".into()))?;
-        for arm in arms {
+        if arms.is_empty() {
+            return Err(RuntimeError::Internal("typed route head has no arms".into()));
+        }
+        let mut viable = Vec::with_capacity(arms.len());
+        let mut slot_order = None::<Vec<u16>>;
+        let mut expected_product = None;
+        for (rank, arm) in arms.iter().enumerate() {
             let arm = arm.ok_or_else(|| RuntimeError::Internal("typed route arm is not installed".into()))?;
             let Some(crate::method::MethodRoute::Arm(runtime)) = self.heap.method(arm).route.as_deref() else {
                 return Err(RuntimeError::Internal("typed route arm lost its predicate table".into()));
@@ -729,20 +749,115 @@ impl VM {
             if !runtime.is_complete() {
                 return Err(RuntimeError::Internal("typed route arm predicates are not initialized yet".into()));
             }
-            let admitted = runtime.slots.iter().all(|(slot, classes)| {
-                classes.is_empty()
-                    || self.stack.get(base + usize::from(*slot)).is_some_and(|value| {
-                        classes
-                            .iter()
-                            .any(|class| crate::typing::membership::value_in_class_ancestry(self, *value, *class))
-                    })
-            });
-            if admitted {
-                return Ok(arm);
+            if usize::from(runtime.rank) != rank || usize::from(runtime.arm_count) != arms.len() {
+                return Err(RuntimeError::Internal("typed route arm rank or count is inconsistent".into()));
+            }
+            let expected = runtime.expected.as_ref().ok_or_else(|| RuntimeError::Internal("typed route diagnostic product is not initialized".into()))?;
+            if let Some(previous) = expected_product {
+                if previous != expected.as_ref() {
+                    return Err(RuntimeError::Internal("typed route arms disagree on diagnostic product".into()));
+                }
+            } else {
+                expected_product = Some(expected.as_ref());
+            }
+            let mut slots = runtime.slots.iter().map(|(slot, _)| *slot).collect::<Vec<_>>();
+            slots.sort_unstable();
+            if slots.windows(2).any(|pair| pair[0] == pair[1]) || slots.iter().any(|slot| usize::from(*slot) >= arity) {
+                return Err(RuntimeError::Internal("typed route predicate slot is invalid".into()));
+            }
+            if let Some(expected) = &slot_order {
+                if *expected != slots {
+                    return Err(RuntimeError::Internal("typed route arms disagree on predicate slots".into()));
+                }
+            } else {
+                slot_order = Some(slots);
+            }
+            viable.push((arm, runtime));
+        }
+        let slots = slot_order.unwrap_or_default();
+        let expected = expected_product.ok_or_else(|| RuntimeError::Internal("typed route diagnostic product is absent".into()))?;
+        if expected.len() != slots.len() || expected.iter().zip(&slots).any(|(product, slot)| {
+            product.slot != *slot || product.arm_atoms.len() != arms.len() || product.arm_always.len() != arms.len()
+                || product.subtype_of.len() != product.atoms.len()
+                || product.arm_atoms.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
+                || product.subtype_of.iter().flatten().any(|atom| usize::from(*atom) >= product.atoms.len())
+        }) {
+            return Err(RuntimeError::Internal("typed route diagnostic product has an invalid shape".into()));
+        }
+        for (rank, (_, runtime)) in viable.iter().enumerate() {
+            for product in expected {
+                let (_, predicate) = runtime.slots.iter().find(|(slot, _)| *slot == product.slot).expect("slot sets validated");
+                let always = matches!(predicate, crate::method::RuntimeRoutePredicate::Always);
+                if product.arm_always[rank] != always || product.arm_atoms[rank].is_empty() != always {
+                    return Err(RuntimeError::Internal("typed route predicate and diagnostic product disagree".into()));
+                }
             }
         }
-        let selector = self.resolve_symbol(self.heap.method(head).signature.selector).to_owned();
-        Err(RuntimeError::Message(format!("no typed arm of `{selector}` admits the runtime arguments")))
+        for slot in slots {
+            let actual = self.stack[base + usize::from(slot)];
+            let prior_ranks = viable.iter().map(|(_, runtime)| runtime.rank).collect::<Vec<_>>();
+            viable.retain(|(_, runtime)| {
+                let predicate = &runtime.slots.iter().find(|(candidate, _)| *candidate == slot).expect("slot sets validated").1;
+                match predicate {
+                    crate::method::RuntimeRoutePredicate::Always => true,
+                    crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(first)
+                        .chain(rest.iter())
+                        .any(|class| crate::typing::membership::value_in_class_ancestry(self, actual, *class)),
+                }
+            });
+            if viable.is_empty() {
+                return Ok(RouteSelection::NoAdmittingArm(RouteMissFrontier { slot, actual, viable_ranks: prior_ranks }));
+            }
+        }
+        Ok(RouteSelection::Selected(viable[0].0))
+    }
+
+    /// Composes the frontier's expected type from semantic atoms and certified relations.
+    pub(crate) fn route_miss_expected_type(
+        &mut self,
+        head: ObjRef,
+        frontier: &RouteMissFrontier,
+    ) -> Result<crate::typing::RuntimeTypeRef, RuntimeError> {
+        let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref() else {
+            return Err(RuntimeError::Internal("route head has no arm table".into()));
+        };
+        let first = arms.first().copied().flatten().ok_or_else(|| RuntimeError::Internal("typed route has no first arm".into()))?;
+        let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(first).route.as_deref() else {
+            return Err(RuntimeError::Internal("typed route arm lost its diagnostic product".into()));
+        };
+        let expected = arm.expected.as_ref().ok_or_else(|| RuntimeError::Internal("typed route expected types are not initialized".into()))?;
+        let product = expected.iter().find(|entry| entry.slot == frontier.slot)
+            .ok_or_else(|| RuntimeError::Internal("typed route expected slot is absent".into()))?;
+        if product.arm_atoms.len() != arms.len() || product.arm_always.len() != arms.len() || product.subtype_of.len() != product.atoms.len() {
+            return Err(RuntimeError::Internal("typed route diagnostic product has an invalid shape".into()));
+        }
+        let mut chosen = vec![false; product.atoms.len()];
+        for rank in &frontier.viable_ranks {
+            let index = usize::from(*rank);
+            if *product.arm_always.get(index).ok_or_else(|| RuntimeError::Internal("typed route diagnostic rank is invalid".into()))? {
+                return Err(RuntimeError::Internal("unconditional route arm cannot fail admission".into()));
+            }
+            for atom in product.arm_atoms.get(index).ok_or_else(|| RuntimeError::Internal("typed route diagnostic rank is invalid".into()))?.iter() {
+                *chosen.get_mut(usize::from(*atom)).ok_or_else(|| RuntimeError::Internal("typed route diagnostic atom is invalid".into()))? = true;
+            }
+        }
+        let mut members = Vec::new();
+        for (index, &selected) in chosen.iter().enumerate() {
+            if !selected { continue; }
+            let relations = &product.subtype_of[index];
+            if relations.iter().any(|other| usize::from(*other) >= chosen.len()) {
+                return Err(RuntimeError::Internal("typed route diagnostic relation is invalid".into()));
+            }
+            let subsumed = relations.iter().copied().map(usize::from).any(|other| {
+                other != index && chosen[other] && (!product.subtype_of[other].contains(&(index as u16)) || other < index)
+            });
+            if !subsumed { members.push(product.atoms[index]); }
+        }
+        match members.len() {
+            0 => Err(RuntimeError::Internal("typed route diagnostic frontier is empty".into())),
+            1 => Ok(members[0]),
+            _ => Ok(self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(members.into_boxed_slice()))),
+        }
     }
 
     /// Builds a [`CallFrame`] stamped with a fresh, monotonically-increasing
@@ -4691,11 +4806,16 @@ impl VM {
                         .and_then(|value| value.as_obj())
                         .filter(|id| matches!(self.heap.get(*id), Object::Method(_)))
                         .ok_or_else(|| RuntimeError::Internal("typed route arm operand is not a method".into()))?;
+                    let expected = match self.heap.method(method).route.as_deref() {
+                        Some(crate::method::MethodRoute::Arm(arm)) if arm.rank == rank && arm.arm_count == arm_count && arm.expected_slots == slots => arm.expected.clone(),
+                        _ => None,
+                    };
                     self.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
                         rank,
                         arm_count,
                         expected_slots: slots,
                         slots: Vec::with_capacity(usize::from(slots)),
+                        expected,
                     })));
                 }
                 Bytecode::RouteArmSlot { slot, count } => {
@@ -4717,7 +4837,13 @@ impl VM {
                     match self.heap.method_mut(method).route.as_deref_mut() {
                         Some(crate::method::MethodRoute::Arm(arm)) => {
                             arm.slots.retain(|(existing, _)| *existing != slot);
-                            arm.slots.push((slot, classes.into_boxed_slice()));
+                            let predicate = if classes.is_empty() {
+                                crate::method::RuntimeRoutePredicate::Always
+                            } else {
+                                let first = classes.remove(0);
+                                crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest: classes.into_boxed_slice() }
+                            };
+                            arm.slots.push((slot, predicate));
                         }
                         _ => return Err(RuntimeError::Internal("typed route predicate target is not a route arm".into()).into()),
                     }
@@ -4820,6 +4946,154 @@ mod tests {
     use crate::parameters::ParameterShape;
     use crate::value::Value;
     use crate::vm::BufferedOutput;
+    use std::sync::Arc;
+
+    #[test]
+    fn armed_typed_route_admission_miss_resumes_candidate_continuation() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("route_test", "route_test");
+        let body = vm.compile_closure(module, "42\n").expect("test closure");
+        let frame = vm.new_call_frame(body, CallContext::Module { module }, 0, 0, None);
+        vm.frames.push(frame);
+        let admitted_class = vm.heap.alloc_class(ClassObject::bare("Admitted"));
+        let actual_class = vm.heap.alloc_class(ClassObject::bare("Actual"));
+        let selector = vm.get_or_intern("+(_)");
+        let signature = Signature::new(selector, SignatureKind::Method(1), 1);
+        let admitted_type = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, admitted_class);
+        let expected = crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
+            slot: 0,
+            atoms: vec![admitted_type].into(),
+            subtype_of: vec![vec![0].into()].into(),
+            arm_atoms: vec![vec![0].into()].into(),
+            arm_always: vec![false].into(),
+        };
+        let mut arm = MethodObject::new_single(signature.clone(), MethodKind::Closure(body));
+        arm.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: 0,
+            arm_count: 1,
+            expected_slots: 1,
+            slots: vec![(0, crate::method::RuntimeRoutePredicate::NominalAnyOf { first: admitted_class, rest: Box::default() })],
+            expected: Some(vec![expected].into()),
+        })));
+        let arm = vm.heap.alloc(Object::Method(Box::new(arm)));
+        let mut head = MethodObject::new_single(signature, MethodKind::RouteHead);
+        head.route = Some(Box::new(crate::method::MethodRoute::Head { arms: vec![Some(arm)] }));
+        let head = vm.heap.alloc(Object::Method(Box::new(head)));
+        let receiver = Value::nil();
+        let argument = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(actual_class, 0))));
+        vm.stack.extend([receiver, argument]);
+        vm.pending_candidate_probe = Some(crate::vm::control::PendingCandidateProbe {
+            decline_ip: 19,
+            stack_base: 0,
+            frames_before: 1,
+            source_range: Default::default(),
+        });
+
+        // Corrupt/incomplete route state is an internal error, not a normal
+        // admission miss and not permission to try the next orientation.
+        if let Some(crate::method::MethodRoute::Arm(runtime)) = vm.heap.method_mut(arm).route.as_deref_mut() {
+            runtime.expected_slots = 2;
+        }
+        let error = vm.call_method(&receiver, head, 1, Default::default()).expect_err("incomplete predicates must fail");
+        assert!(error.to_string().contains("not initialized"));
+        assert!(vm.pending_candidate_probe.is_some());
+        assert_eq!(vm.frames[0].ip, 0);
+        if let Some(crate::method::MethodRoute::Arm(runtime)) = vm.heap.method_mut(arm).route.as_deref_mut() {
+            runtime.expected_slots = 1;
+        }
+        let saved_expected = match vm.heap.method_mut(arm).route.as_deref_mut() {
+            Some(crate::method::MethodRoute::Arm(runtime)) => runtime.expected.take(),
+            _ => unreachable!("test arm"),
+        };
+        let error = vm.call_method(&receiver, head, 1, Default::default()).expect_err("missing diagnostic metadata must fail");
+        assert!(error.to_string().contains("diagnostic product"));
+        assert!(vm.pending_candidate_probe.is_some());
+        if let Some(crate::method::MethodRoute::Arm(runtime)) = vm.heap.method_mut(arm).route.as_deref_mut() {
+            runtime.expected = saved_expected;
+        }
+
+        vm.call_method(&receiver, head, 1, Default::default()).expect("admission miss declines the candidate");
+        assert_eq!(vm.frames[0].ip, 19);
+        assert!(vm.stack.is_empty());
+        assert!(vm.pending_candidate_probe.is_none());
+    }
+
+    #[test]
+    fn route_miss_reports_the_first_empty_viable_frontier() {
+        let mut vm = VM::new_kernel();
+        let a = vm.heap.alloc_class(ClassObject::bare("A"));
+        let b = vm.heap.alloc_class(ClassObject::bare("B"));
+        let c = vm.heap.alloc_class(ClassObject::bare("C"));
+        let selector = vm.get_or_intern("f(_,_)");
+        let signature = Signature::new(selector, SignatureKind::Method(2), 2);
+        let a_type = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, a);
+        let b_type = crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, b);
+        let expected: Arc<[crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec]> = (0..2).map(|slot| {
+            crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
+                slot, atoms: vec![a_type, b_type].into(),
+                subtype_of: vec![vec![0].into(), vec![1].into()].into(),
+                arm_atoms: vec![vec![0].into(), vec![1].into()].into(),
+                arm_always: vec![false, false].into(),
+            }
+        }).collect::<Vec<_>>().into();
+        let mut arms = Vec::new();
+        for (rank, (first, second)) in [(a, a), (b, b)].into_iter().enumerate() {
+            let mut arm = MethodObject::new_single(signature.clone(), MethodKind::RouteHead);
+            let predicate = |class| crate::method::RuntimeRoutePredicate::NominalAnyOf { first: class, rest: Box::default() };
+            arm.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+                rank: rank as u16,
+                arm_count: 2,
+                expected_slots: 2,
+                slots: vec![(0, predicate(first)), (1, predicate(second))],
+                expected: Some(Arc::clone(&expected)),
+            })));
+            arms.push(Some(vm.heap.alloc(Object::Method(Box::new(arm)))));
+        }
+        let mut head = MethodObject::new_single(signature, MethodKind::RouteHead);
+        head.route = Some(Box::new(crate::method::MethodRoute::Head { arms }));
+        let head = vm.heap.alloc(Object::Method(Box::new(head)));
+        let first = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(a, 0))));
+        let second = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(c, 0))));
+        vm.stack.extend([Value::nil(), first, second]);
+        let super::RouteSelection::NoAdmittingArm(frontier) = vm.select_route_arm(head, 2).expect("valid route") else {
+            panic!("second argument should empty the frontier");
+        };
+        assert_eq!(frontier.slot, 1);
+        assert_eq!(frontier.actual, second);
+        assert_eq!(frontier.viable_ranks, vec![0]);
+    }
+
+    #[test]
+    fn route_expected_union_uses_only_certified_frontier_relations() {
+        let mut vm = VM::new_kernel();
+        let a = vm.heap.alloc_class(ClassObject::bare("A"));
+        let b = vm.heap.alloc_class(ClassObject::bare("B"));
+        let general = vm.heap.alloc_class(ClassObject::bare("General"));
+        let types = [a, b, general].map(|class| crate::typing::inspect::nominal_overlay(&mut vm.runtime_typing_context, class));
+        let product = crate::modules::semantic_lowering::RouteExpectedSlotLoweringSpec {
+            slot: 0,
+            atoms: types.into(),
+            subtype_of: vec![vec![0, 2].into(), vec![1, 2].into(), vec![2].into()].into(),
+            arm_atoms: vec![vec![0].into(), vec![1].into(), vec![2].into()].into(),
+            arm_always: vec![false, false, false].into(),
+        };
+        let selector = vm.get_or_intern("f(_)");
+        let signature = Signature::new(selector, SignatureKind::Method(1), 1);
+        let mut arm = MethodObject::new_single(signature.clone(), MethodKind::RouteHead);
+        arm.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: 0, arm_count: 3, expected_slots: 1, slots: Vec::new(), expected: Some(vec![product].into()),
+        })));
+        let arm = vm.heap.alloc(Object::Method(Box::new(arm)));
+        let mut head = MethodObject::new_single(signature, MethodKind::RouteHead);
+        head.route = Some(Box::new(crate::method::MethodRoute::Head { arms: vec![Some(arm), None, None] }));
+        let head = vm.heap.alloc(Object::Method(Box::new(head)));
+        let mut frontier = super::RouteMissFrontier { slot: 0, actual: Value::nil(), viable_ranks: vec![0, 1] };
+        let union = vm.route_miss_expected_type(head, &frontier).expect("two independent atoms");
+        let crate::typing::RuntimeTypeRef::Overlay(id) = union else { panic!("union must be an overlay") };
+        assert!(matches!(vm.runtime_typing_context.overlay.type_node(id), Some(crate::typing::overlay::RuntimeOverlayTypeNode::Union(members)) if members.as_ref() == &types[..2]));
+        frontier.viable_ranks = vec![0, 2];
+        assert_eq!(vm.route_miss_expected_type(head, &frontier).expect("certified subtype is subsumed"), types[2]);
+    }
 
     #[test]
     fn duplicate_rest_family_is_rejected_before_index_mutation() {

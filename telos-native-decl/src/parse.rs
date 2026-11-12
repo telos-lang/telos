@@ -52,7 +52,7 @@ pub fn parse_primitive_attribute(attribute: &Attribute) -> Result<NormalizedPrim
 
     let mut fields = Vec::new();
     let mut normalized = NormalizedPrimitiveDecl {
-        key: PrimitiveDeclKey { owner, selector },
+        key: PrimitiveDeclKey { owner, selector, arm: String::new() },
         fields: Vec::new(),
         params: None,
         returns: None,
@@ -91,6 +91,7 @@ pub fn parse_primitive_attribute(attribute: &Attribute) -> Result<NormalizedPrim
             "types" => normalized.types = Some(parse_string_literal(&tokens).unwrap_or(value)),
             "raises" => normalized.raises = Some(value),
             "effects" => normalized.effects = Some(value),
+            "arm" => normalized.key.arm = parse_string_literal(&tokens)?,
             "side" => {
                 normalized.side = match parse_ident_string(&tokens)?.as_str() {
                     "instance" => NativeDispatch::Instance,

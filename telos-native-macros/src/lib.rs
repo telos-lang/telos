@@ -17,6 +17,7 @@ struct PrimitiveAttrArgs {
     owner_ident: Ident,
     selector_str: String,
     selector_span: Span,
+    arm: Option<String>,
 
     params_str: Option<(String, Span)>,
     returns_str: Option<(String, Span)>,
@@ -59,6 +60,7 @@ impl Parse for PrimitiveAttrArgs {
             owner_ident,
             selector_str,
             selector_span,
+            arm: None,
             params_str: None,
             returns_str: None,
             types_str: None,
@@ -131,6 +133,10 @@ impl Parse for PrimitiveAttrArgs {
                 "types" => {
                     let lit: LitStr = input.parse()?;
                     args.types_str = Some((lit.value(), lit.span()));
+                }
+                "arm" => {
+                    let lit: LitStr = input.parse()?;
+                    args.arm = Some(lit.value());
                 }
                 "raises" => {
                     let expr: Expr = input.parse()?;
@@ -550,7 +556,14 @@ fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenSt
         telos_native_meta::NativeSignatureMode::AbiErased => quote!(::telos_native_meta::NativeSignatureMode::AbiErased),
     };
 
-    let drive_wrapper_ident = format_ident!("__telos_drive_{}", fn_name);
+    // One Rust primitive may bind several exact typed arms; every generated
+    // item is therefore named by function and arm label.
+    let arm_str = args.arm.clone().unwrap_or_default();
+    let drive_wrapper_ident = if arm_str.is_empty() {
+        format_ident!("__telos_drive_{}", fn_name)
+    } else {
+        format_ident!("__telos_drive_{}__arm_{}", fn_name, arm_str.to_ascii_lowercase())
+    };
     let abi_check = match abi {
         telos_native_meta::PrimitiveAbi::Value => {
             quote! {
@@ -597,7 +610,11 @@ fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenSt
         },
     };
 
-    let fn_name_upper = fn_name_str.to_ascii_uppercase();
+    let fn_name_upper = if arm_str.is_empty() {
+        fn_name_str.to_ascii_uppercase()
+    } else {
+        format!("{}__ARM_{}", fn_name_str.to_ascii_uppercase(), arm_str.to_ascii_uppercase())
+    };
     let descriptor_ident = format_ident!("__TELOS_PRIMITIVE_DESCRIPTOR_{}", fn_name_upper);
     let surface_ident = format_ident!("__TELOS_PRIMITIVE_SURFACE_{}", fn_name_upper);
 
@@ -626,6 +643,7 @@ fn expand_primitive(args: PrimitiveAttrArgs, item_fn: &ItemFn) -> Result<TokenSt
                 owner: ::telos_native_meta::UniverseKey::#owner_key_ident,
                 side: #side_tokens,
                 selector: #selector_str,
+                arm: #arm_str,
             },
             visibility: #visibility_tokens,
             stability: #stability_tokens,

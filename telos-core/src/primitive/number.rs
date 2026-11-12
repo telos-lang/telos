@@ -379,10 +379,20 @@ pub fn number_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 #[telos_native_macros::primitive(
     Number,
     "+(_)",
-    params = [Number],
+    arm = "Int",
+    params = [Int],
     returns = Self,
-    types = "(Number) -> Self",
+    types = "(Int) -> Self",
     flow = receiver,
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Number,
+    "+(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Float,
+    types = "(Float) -> Float",
     effects = pure
 )]
 pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -406,10 +416,20 @@ pub fn number_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 #[telos_native_macros::primitive(
     Number,
     "-(_)",
-    params = [Number],
+    arm = "Int",
+    params = [Int],
     returns = Self,
-    types = "(Number) -> Self",
+    types = "(Int) -> Self",
     flow = receiver,
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Number,
+    "-(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Float,
+    types = "(Float) -> Float",
     effects = pure
 )]
 pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -433,10 +453,20 @@ pub fn number_sub(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 #[telos_native_macros::primitive(
     Number,
     "*(_)",
-    params = [Number],
+    arm = "Int",
+    params = [Int],
     returns = Self,
-    types = "(Number) -> Self",
+    types = "(Int) -> Self",
     flow = receiver,
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Number,
+    "*(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Float,
+    types = "(Float) -> Float",
     effects = pure
 )]
 pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -460,9 +490,19 @@ pub fn number_mul(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 #[telos_native_macros::primitive(
     Number,
     "/(_)",
-    params = [Number],
+    arm = "Int",
+    params = [Int],
     returns = Float,
-    types = "(Number) -> Float",
+    types = "(Int) -> Float",
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Number,
+    "/(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Float,
+    types = "(Float) -> Float",
     effects = pure
 )]
 pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -481,10 +521,19 @@ pub fn number_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 #[telos_native_macros::primitive(
     Number,
     "~/(_)",
-    params = [Number],
-    returns = Self,
-    types = "(Number) -> Self",
-    flow = receiver,
+    arm = "Int",
+    params = [Int],
+    returns = Int,
+    types = "(Int) -> Int",
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Number,
+    "~/(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Int,
+    types = "(Float) -> Int",
     effects = pure
 )]
 pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -530,10 +579,20 @@ pub fn number_floor_div(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
 #[telos_native_macros::primitive(
     Number,
     "%(_)",
-    params = [Number],
+    arm = "Int",
+    params = [Int],
     returns = Self,
-    types = "(Number) -> Self",
+    types = "(Int) -> Self",
     flow = receiver,
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Number,
+    "%(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Float,
+    types = "(Float) -> Float",
     effects = pure
 )]
 pub fn number_mod(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -576,10 +635,19 @@ pub fn number_mod(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
 #[telos_native_macros::primitive(
     Number,
     "**(_)",
-    params = [Number],
-    returns = Self,
-    types = "(Number) -> Self",
-    flow = receiver,
+    arm = "Int",
+    params = [Int],
+    returns = Number,
+    types = "(Int) -> Number",
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Number,
+    "**(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Float,
+    types = "(Float) -> Float",
     effects = pure
 )]
 pub fn number_pow(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
@@ -645,6 +713,35 @@ pub fn number_pow(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Val
             Ok(Value::float(base_f.powf(exp_f)))
         }
     }
+}
+
+/// Signature: `Float::**(_)` — binary64 base raised to an Int or Float
+/// exponent.
+///
+/// Shares the `Number::**(_)` kernel: for a Float receiver that kernel
+/// returns a Float on every path, which is both arms' exact result contract.
+/// Float declares both arms because its entry replaces the inherited
+/// `Number` route for this selector.
+#[telos_native_macros::primitive(
+    Float,
+    "**(_)",
+    arm = "Int",
+    params = [Int],
+    returns = Float,
+    types = "(Int) -> Float",
+    effects = pure
+)]
+#[telos_native_macros::primitive(
+    Float,
+    "**(_)",
+    arm = "Float",
+    params = [Float],
+    returns = Float,
+    types = "(Float) -> Float",
+    effects = pure
+)]
+pub fn float_pow_int(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    number_pow(vm, receiver, args)
 }
 
 /// Signature: `Number::<(_)`

@@ -5,104 +5,123 @@
 
 from universe.diagnostic.argument import ArgumentError
 
-/// Exact integer algorithms using arbitrary-precision Int arithmetic.
-class IntegerMath {
-  /// Returns the nonnegative greatest common divisor; `gcd(0, 0)` is zero.
-
-  Self.gcd(_ a: Int, _ b: Int) -> Int {
-    let mut x = if a < 0 { -a } else { a }
-    let mut y = if b < 0 { -b } else { b }
-    while y != 0 {
-      let next = x % y
-      x = y
-      y = next
-    }
-    return x
+/// Returns the nonnegative greatest common divisor; `gcd(0, 0)` is zero.
+///
+/// @param a — First exact integer.
+/// @param b — Second exact integer.
+/// @returns The nonnegative greatest common divisor of `a` and `b`.
+export fn gcd(_ a: Int, _ b: Int) -> Int {
+  let mut x = if a < 0 { -a } else { a }
+  let mut y = if b < 0 { -b } else { b }
+  while y != 0 {
+    let next = x % y
+    x = y
+    y = next
   }
-
-  /// Returns the nonnegative least common multiple; zero if either input is zero.
-
-  Self.lcm(_ a: Int, _ b: Int) -> Int {
-    if a == 0 or b == 0 { return 0 }
-    let product = (a ~/ IntegerMath.gcd(a, b)) * b
-    if product < 0 { return -product }
-    return product
-  }
-
-  /// Computes the exact product from 1 through n; negative inputs raise ArgumentError.
-
-  Self.factorial(_ n: Int) -> Int {
-    if n < 0 { ArgumentError("factorial requires a non-negative Int").raise() }
-    let mut result = 1
-    let mut i = 2
-    while i <= n {
-      result = result * i
-      i = i + 1
-    }
-    return result
-  }
-
-  /// Returns the exact binomial coefficient; negative n raises ArgumentError, and k < 0 or k > n returns zero.
-
-  Self.choose(_ n: Int, _ k: Int) -> Int {
-    if n < 0 { ArgumentError("choose requires a non-negative n").raise() }
-    if k < 0 or k > n { return 0 }
-    let count = if k < n - k { k } else { n - k }
-    let mut result = 1
-    let mut i = 1
-    while i <= count {
-      // Cancel before multiplication to avoid unnecessarily large temporary
-      // integers. The remaining denominator divides the previous result.
-      let numerator = n - count + i
-      let common = IntegerMath.gcd(numerator, i)
-      result = (result ~/ (i ~/ common)) * (numerator ~/ common)
-      i = i + 1
-    }
-    return result
-  }
-
-  /// Returns the exact falling product; negative arguments raise ArgumentError, and k > n returns zero.
-
-  Self.fallingFactorial(_ n: Int, _ k: Int) -> Int {
-    if n < 0 or k < 0 { ArgumentError("fallingFactorial requires non-negative arguments").raise() }
-    if k > n { return 0 }
-    let mut result = 1
-    let mut i = 0
-    while i < k {
-      result = result * (n - i)
-      i = i + 1
-    }
-    return result
-  }
-
-  /// Returns the exact rising product; negative arguments raise ArgumentError, and k == 0 returns one.
-
-  Self.risingFactorial(_ n: Int, _ k: Int) -> Int {
-    if n < 0 or k < 0 { ArgumentError("risingFactorial requires non-negative arguments").raise() }
-    if k == 0 { return 1 }
-    if n == 0 { return 0 }
-    let mut result = 1
-    let mut i = 0
-    while i < k {
-      result = result * (n + i)
-      i = i + 1
-    }
-    return result
-  }
-
-  /// Returns the floor of the square root; negative inputs raise `ArgumentError`.
-
-  Self.isqrt(_ n: Int) -> Int {
-    if n < 0 { ArgumentError("isqrt requires a non-negative Int").raise() }
-    if n < 2 { return n }
-    let mut x = 1 << ((n.bitLength + 1) ~/ 2)
-    let mut next = (x + n ~/ x) ~/ 2
-    while next < x {
-      x = next
-      next = (x + n ~/ x) ~/ 2
-    }
-    return x
-  }
+  return x
 }
 
-export IntegerMath
+/// Returns the nonnegative least common multiple; zero if either input is zero.
+///
+/// @param a — First exact integer.
+/// @param b — Second exact integer.
+/// @returns The nonnegative least common multiple of `a` and `b`.
+export fn lcm(_ a: Int, _ b: Int) -> Int {
+  if a == 0 or b == 0 { return 0 }
+  let product = (a ~/ gcd(a, b)) * b
+  if product < 0 { return -product }
+  return product
+}
+
+/// Computes the exact product from 1 through `n`.
+///
+/// @param n — Nonnegative upper bound for the product.
+/// @returns The exact factorial of `n`.
+/// @raises ArgumentError — When `n` is negative.
+export fn factorial(_ n: Int) -> Int {
+  if n < 0 { ArgumentError("factorial requires a non-negative Int").raise() }
+  let mut result = 1
+  let mut i = 2
+  while i <= n {
+    result = result * i
+    i = i + 1
+  }
+  return result
+}
+
+/// Returns the exact binomial coefficient.
+///
+/// @param n — Nonnegative population size.
+/// @param k — Number of selected elements.
+/// @returns The exact coefficient; zero when `k < 0` or `k > n`.
+/// @raises ArgumentError — When `n` is negative.
+export fn choose(_ n: Int, _ k: Int) -> Int {
+  if n < 0 { ArgumentError("choose requires a non-negative n").raise() }
+  if k < 0 or k > n { return 0 }
+  let count = if k < n - k { k } else { n - k }
+  let mut result = 1
+  let mut i = 1
+  while i <= count {
+    // Cancel before multiplication to avoid unnecessarily large temporary
+    // integers. The remaining denominator divides the previous result.
+    let numerator = n - count + i
+    let common = gcd(numerator, i)
+    result = (result ~/ (i ~/ common)) * (numerator ~/ common)
+    i = i + 1
+  }
+  return result
+}
+
+/// Returns the exact falling product from `n` through `n - k + 1`.
+///
+/// @param n — Nonnegative starting value.
+/// @param k — Number of factors.
+/// @returns The exact falling factorial; zero when `k > n`.
+/// @raises ArgumentError — When either argument is negative.
+export fn fallingFactorial(_ n: Int, _ k: Int) -> Int {
+  if n < 0 or k < 0 { ArgumentError("fallingFactorial requires non-negative arguments").raise() }
+  if k > n { return 0 }
+  let mut result = 1
+  let mut i = 0
+  while i < k {
+    result = result * (n - i)
+    i = i + 1
+  }
+  return result
+}
+
+/// Returns the exact rising product from `n` through `n + k - 1`.
+///
+/// @param n — Nonnegative starting value.
+/// @param k — Number of factors.
+/// @returns The exact rising factorial; one when `k == 0`.
+/// @raises ArgumentError — When either argument is negative.
+export fn risingFactorial(_ n: Int, _ k: Int) -> Int {
+  if n < 0 or k < 0 { ArgumentError("risingFactorial requires non-negative arguments").raise() }
+  if k == 0 { return 1 }
+  if n == 0 { return 0 }
+  let mut result = 1
+  let mut i = 0
+  while i < k {
+    result = result * (n + i)
+    i = i + 1
+  }
+  return result
+}
+
+/// Returns the floor of the square root.
+///
+/// @param n — Nonnegative integer radicand.
+/// @returns The greatest integer whose square is no greater than `n`.
+/// @raises ArgumentError — When `n` is negative.
+export fn isqrt(_ n: Int) -> Int {
+  if n < 0 { ArgumentError("isqrt requires a non-negative Int").raise() }
+  if n < 2 { return n }
+  let mut x = 1 << ((n.bitLength + 1) ~/ 2)
+  let mut next = (x + n ~/ x) ~/ 2
+  while next < x {
+    x = next
+    next = (x + n ~/ x) ~/ 2
+  }
+  return x
+}

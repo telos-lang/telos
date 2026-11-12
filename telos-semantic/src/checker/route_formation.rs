@@ -76,8 +76,8 @@ pub(crate) fn certify_route_group(
     let mut untestable = None;
     for (index, arm) in route.arms.iter().enumerate() {
         for predicate in arm.predicates.iter() {
-            if let RouteSlotPredicate::NominalAncestry { classes } = predicate
-                && classes.iter().any(|class| ctx.declaration_is_type_only(class))
+            if let RouteSlotPredicate::NominalAncestry { first, rest } = predicate
+                && std::iter::once(first).chain(rest.iter()).any(|class| ctx.declaration_is_type_only(class))
             {
                 untestable = Some(index);
             }

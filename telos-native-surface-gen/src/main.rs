@@ -75,7 +75,7 @@ fn run() -> Result<(), String> {
 fn collect_declarations(
     items: &[syn::Item],
     file: &Path,
-    declarations: &mut BTreeMap<(UniverseKey, NativeDispatch, String), NormalizedPrimitiveDecl>,
+    declarations: &mut BTreeMap<(UniverseKey, NativeDispatch, String, String), NormalizedPrimitiveDecl>,
 ) -> Result<(), String> {
     for item in items {
         match item {
@@ -87,7 +87,7 @@ fn collect_declarations(
                 {
                     let mut declaration = parse_primitive_attribute(attribute).map_err(|error| format!("{}: {error}", file.display()))?;
                     declaration.docs = docs_from_attributes(&function.attrs);
-                    let key = (declaration.key.owner, declaration.side, declaration.key.selector.clone());
+                    let key = (declaration.key.owner, declaration.side, declaration.key.selector.clone(), declaration.key.arm.clone());
                     if declarations.insert(key.clone(), declaration).is_some() {
                         return Err(format!("duplicate native key {:?} in {}", key, file.display()));
                     }
@@ -341,6 +341,7 @@ fn emit_surface_record(decl: &NormalizedPrimitiveDecl) -> Result<TokenStream2, S
         (callable_tok, params_tok, returns_tok, return_shape_tok)
     };
 
+    let arm_str = decl.key.arm.as_str();
     Ok(quote! {
         NativeSurfaceRecord {
             surface: PrimitiveSurfaceSpec {
@@ -348,6 +349,7 @@ fn emit_surface_record(decl: &NormalizedPrimitiveDecl) -> Result<TokenStream2, S
                     owner: UniverseKey::#owner_ident,
                     side: NativeDispatch::#side_ident,
                     selector: #selector_str,
+                    arm: #arm_str,
                 },
                 visibility: NativeVisibility::#vis_ident,
                 stability: NativeStability::#stability_ident,

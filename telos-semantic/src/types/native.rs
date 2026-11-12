@@ -298,6 +298,223 @@ fn format_native_term(store: &TypeStore, term: &TypeTerm) -> String {
     }
 }
 
+/// Imports one exact native catalog row as the canonical signature of the
+/// source callable `local` of its entry.
+///
+/// A sole binding is always the entry's primary callable. A typed-arm row is
+/// imported under the source callable it is being compared with, so the
+/// comparison is between two signatures of the same callable identity.
+pub(crate) fn native_signature_for_callable(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    record: &NativeSurfaceRecord,
+    local: crate::identity::CallableLocalId,
+) -> Result<crate::signature::CallableSemanticSignature, NativeSurfaceImportError> {
+    let universe_resolver = |key: UniverseKey| -> DeclarationId { crate::core_surface::universe_declaration(key) };
+    let decl = crate::core_surface::universe_declaration(record.owner());
+    let side = match record.side() {
+        NativeDispatch::Instance => crate::identity::DispatchSide::Instance,
+        NativeDispatch::Class => crate::identity::DispatchSide::Class,
+    };
+    let descriptor_selector = Selector::try_decode_exact(record.selector()).map_err(|error| NativeSurfaceImportError::InvalidSelector {
+        key: record.surface.key,
+        details: error.to_string(),
+    })?;
+    let callable_spec = record.callable();
+
+    // Rest selectors use a runtime family spelling (`call(***)`) but the
+    // canonical semantic selector contains only fixed slots; the rest
+    // parameter is carried by the signature shape below.  This is the
+    // same identity projection used for source declarations and lets
+    // native/source conformance compare the actual callable contract.
+    let selector = if callable_spec.params.rest.is_some() {
+        match &descriptor_selector.base {
+            SelectorBase::Named(name) if descriptor_selector.kind == telos_common::selector::SelectorKind::Method => {
+                let mut fixed_slots = Vec::with_capacity(callable_spec.params.positional.len() + callable_spec.params.labeled.len());
+                fixed_slots.extend(std::iter::repeat_n(SelectorSlot::Positional, callable_spec.params.positional.len()));
+                fixed_slots.extend(
+                    callable_spec
+                        .params
+                        .labeled
+                        .iter()
+                        .map(|parameter| SelectorSlot::Label(parameter.label.to_string())),
+                );
+                Selector::method(name.clone(), fixed_slots).map_err(|error| NativeSurfaceImportError::InvalidSelector {
+                    key: record.surface.key,
+                    details: error.to_string(),
+                })?
+            }
+            _ => descriptor_selector.clone(),
+        }
+    } else {
+        descriptor_selector.clone()
+    };
+
+    let callable_id = crate::identity::CallableId::new(decl.clone(), selector.clone(), side).with_local(local);
+    let (generic_signature, parameter_forms) =
+        import_native_generic_signature(store, declarations, &universe_resolver, record.surface.key, &callable_id, callable_spec)?;
+    let mut parameters = Vec::new();
+
+    for (index, p_spec) in callable_spec.params.positional.iter().enumerate() {
+        let knowledge = import_native_type(store, declarations, &parameter_forms, &universe_resolver, record.surface.key, p_spec)?;
+        let name = if index == 0 { "other" } else { "arg" };
+        parameters.push(crate::signature::CallableParameterSemantic::new(
+            crate::identity::CallableParameterId::new(callable_id.clone(), index as u32),
+            name,
+            crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(&knowledge, crate::declaration_type::DeclaredTypeBasis::NativeSignature),
+        ));
+    }
+
+    for labeled in callable_spec.params.labeled {
+        let knowledge = import_native_type(store, declarations, &parameter_forms, &universe_resolver, record.surface.key, labeled.ty)?;
+        let index = parameters.len() as u32;
+        parameters.push(
+            crate::signature::CallableParameterSemantic::new(
+                crate::identity::CallableParameterId::new(callable_id.clone(), index),
+                labeled.label,
+                crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(
+                    &knowledge,
+                    crate::declaration_type::DeclaredTypeBasis::NativeSignature,
+                ),
+            )
+            .with_label(labeled.label),
+        );
+    }
+
+    if let Some(rest) = callable_spec.params.rest {
+        let knowledge = rest
+            .ty
+            .map(|ty| import_native_type(store, declarations, &parameter_forms, &universe_resolver, record.surface.key, ty))
+            .transpose()?
+            .unwrap_or(TypeKnowledge::Unknown(UnknownReason::OpaqueNative));
+        let index = parameters.len() as u32;
+        parameters.push(
+            crate::signature::CallableParameterSemantic::new(
+                crate::identity::CallableParameterId::new(callable_id.clone(), index),
+                "rest",
+                crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(
+                    &knowledge,
+                    crate::declaration_type::DeclaredTypeBasis::NativeSignature,
+                ),
+            )
+            .with_rest(telos_ast::ast::RestMode::Complete),
+        );
+    }
+
+    let return_knowledge =
+        match record.flow() {
+            ReturnFlowSpec::Receiver => {
+                let self_ty = store.self_type(crate::types::parameter::SelfTypeTerm {
+                    owner: decl.clone(),
+                    side,
+                    role: crate::types::parameter::SelfRole::InstanceType,
+                });
+                TypeKnowledge::established(self_ty, EvidenceOrigin::NativeSignature)
+            }
+            ReturnFlowSpec::Never => TypeKnowledge::established(store.never(), EvidenceOrigin::NativeSignature),
+            ReturnFlowSpec::Argument(index) => parameters.get(index).map(|parameter| parameter.declared_type.to_knowledge()).ok_or_else(|| {
+                NativeSurfaceImportError::UnsupportedMetadata {
+                    key: record.surface.key,
+                    reason: format!("return flow references missing parameter {index}"),
+                }
+            })?,
+            _ => import_native_type(
+                store,
+                declarations,
+                &parameter_forms,
+                &universe_resolver,
+                record.surface.key,
+                callable_spec.return_type,
+            )?,
+        };
+
+    // A primary class-side `call()` whose native contract returns the
+    // receiver's instance type preserves the declaration constructor
+    // basis. This keeps generic parameters owner-relative during class
+    // application instead of treating the result as an opaque native
+    // value.
+    let is_class_constructor =
+        side == crate::identity::DispatchSide::Class && selector.encode() == "call()" && matches!(record.flow(), ReturnFlowSpec::Receiver);
+    let declared_return_basis = if is_class_constructor {
+        crate::declaration_type::DeclaredTypeBasis::ConstructorSemantics
+    } else {
+        crate::declaration_type::DeclaredTypeBasis::NativeSignature
+    };
+
+    Ok(crate::signature::CallableSemanticSignature {
+        callable: callable_id.clone(),
+        owner: decl.clone(),
+        side,
+        selector: selector.clone(),
+        generics: generic_signature,
+        parameters: parameters.into_boxed_slice(),
+        declared_return: crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(&return_knowledge, declared_return_basis),
+        return_validation: crate::signature::ReturnContractValidation::NotApplicable,
+        inferred_return: None,
+        source: None,
+        implementation: telos_common::modifier::ImplementationKind::Native,
+        native_id: Some(record.id()),
+        effects: record.effects(),
+        raises: record.raises(),
+        flow: record.flow(),
+        lifecycle: record.lifecycle(),
+        // Catalog rows carry no source `const` declaration. Static authority
+        // for `const native` is established by the S05 static registry.
+        static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
+        is_final: false,
+        is_intrinsic: false,
+    })
+}
+
+/// Binds one source `native` callable to the typed-arm catalog row whose
+/// exact contract it declares.
+///
+/// Returns `Ok(None)` when the callable's entry has no typed-arm rows, so the
+/// caller continues with the sole-binding rules. Otherwise exactly one row
+/// must match the source signature parameter-for-parameter and in its
+/// result; the label of a row never participates. A broad row is never
+/// accepted for a narrower arm: no match, or more than one, is a mismatch.
+pub(crate) fn bind_native_typed_arm(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    signature: &crate::signature::CallableSemanticSignature,
+) -> Result<Option<&'static NativeSurfaceRecord>, String> {
+    let encoded = signature.selector.encode();
+    let candidates = NATIVE_SURFACES
+        .iter()
+        .filter(|record| {
+            record.surface.key.is_typed_arm()
+                && record.selector() == encoded
+                && crate::core_surface::universe_declaration(record.owner()) == signature.owner
+                && match record.side() {
+                    NativeDispatch::Instance => signature.side == crate::identity::DispatchSide::Instance,
+                    NativeDispatch::Class => signature.side == crate::identity::DispatchSide::Class,
+                }
+        })
+        .collect::<Vec<_>>();
+    if candidates.is_empty() {
+        return Ok(None);
+    }
+    let mut bound = None;
+    let mut nearest = None;
+    for record in candidates {
+        let native = native_signature_for_callable(store, declarations, record, signature.callable.local)
+            .map_err(|error| format!("typed native arm `{}` cannot be imported: {error:?}", record.surface.key.arm))?;
+        match signature.native_contract_mismatch_with_store(&native, Some(store)) {
+            None if bound.is_some() => return Err("more than one exact native arm matches this signature".into()),
+            None => bound = Some(record),
+            Some(reason) => nearest = nearest.or(Some(reason)),
+        }
+    }
+    match bound {
+        Some(record) => Ok(Some(record)),
+        None => Err(format!(
+            "no exact native arm has this signature ({})",
+            nearest.unwrap_or_else(|| "no candidate".into())
+        )),
+    }
+}
+
 /// Registers declaration surfaces and dispatch signatures dynamically from the canonical native surface catalog.
 pub fn register_native_surfaces(
     store: &mut TypeStore,
@@ -409,148 +626,17 @@ fn register_native_surfaces_with_fingerprint(
             continue;
         }
 
-        // Rest selectors use a runtime family spelling (`call(***)`) but the
-        // canonical semantic selector contains only fixed slots; the rest
-        // parameter is carried by the signature shape below.  This is the
-        // same identity projection used for source declarations and lets
-        // native/source conformance compare the actual callable contract.
-        let selector = if callable_spec.params.rest.is_some() {
-            match &descriptor_selector.base {
-                SelectorBase::Named(name) if descriptor_selector.kind == telos_common::selector::SelectorKind::Method => {
-                    let mut fixed_slots = Vec::with_capacity(callable_spec.params.positional.len() + callable_spec.params.labeled.len());
-                    fixed_slots.extend(std::iter::repeat_n(SelectorSlot::Positional, callable_spec.params.positional.len()));
-                    fixed_slots.extend(
-                        callable_spec
-                            .params
-                            .labeled
-                            .iter()
-                            .map(|parameter| SelectorSlot::Label(parameter.label.to_string())),
-                    );
-                    Selector::method(name.clone(), fixed_slots).map_err(|error| NativeSurfaceImportError::InvalidSelector {
-                        key: record.surface.key,
-                        details: error.to_string(),
-                    })?
-                }
-                _ => descriptor_selector.clone(),
-            }
-        } else {
-            descriptor_selector.clone()
-        };
-
-        let callable_id = crate::identity::CallableId::new(decl.clone(), selector.clone(), side);
-        let (generic_signature, parameter_forms) =
-            import_native_generic_signature(store, declarations, &universe_resolver, record.surface.key, &callable_id, callable_spec)?;
-        let mut parameters = Vec::new();
-
-        for (index, p_spec) in callable_spec.params.positional.iter().enumerate() {
-            let knowledge = import_native_type(store, declarations, &parameter_forms, &universe_resolver, record.surface.key, p_spec)?;
-            let name = if index == 0 { "other" } else { "arg" };
-            parameters.push(crate::signature::CallableParameterSemantic::new(
-                crate::identity::CallableParameterId::new(callable_id.clone(), index as u32),
-                name,
-                crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(&knowledge, crate::declaration_type::DeclaredTypeBasis::NativeSignature),
-            ));
+        // Exact typed-arm rows are not a selector-level surface. Each binds
+        // one source callable of a typed route; the source declaration
+        // publishes the arm's signature and `bind_native_typed_arm` attaches
+        // the row whose exact contract it matches.
+        if record.surface.key.is_typed_arm() {
+            report.imported_keys.push(record.id());
+            continue;
         }
 
-        for labeled in callable_spec.params.labeled {
-            let knowledge = import_native_type(store, declarations, &parameter_forms, &universe_resolver, record.surface.key, labeled.ty)?;
-            let index = parameters.len() as u32;
-            parameters.push(
-                crate::signature::CallableParameterSemantic::new(
-                    crate::identity::CallableParameterId::new(callable_id.clone(), index),
-                    labeled.label,
-                    crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(
-                        &knowledge,
-                        crate::declaration_type::DeclaredTypeBasis::NativeSignature,
-                    ),
-                )
-                .with_label(labeled.label),
-            );
-        }
-
-        if let Some(rest) = callable_spec.params.rest {
-            let knowledge = rest
-                .ty
-                .map(|ty| import_native_type(store, declarations, &parameter_forms, &universe_resolver, record.surface.key, ty))
-                .transpose()?
-                .unwrap_or(TypeKnowledge::Unknown(UnknownReason::OpaqueNative));
-            let index = parameters.len() as u32;
-            parameters.push(
-                crate::signature::CallableParameterSemantic::new(
-                    crate::identity::CallableParameterId::new(callable_id.clone(), index),
-                    "rest",
-                    crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(
-                        &knowledge,
-                        crate::declaration_type::DeclaredTypeBasis::NativeSignature,
-                    ),
-                )
-                .with_rest(telos_ast::ast::RestMode::Complete),
-            );
-        }
-
-        let return_knowledge =
-            match record.flow() {
-                ReturnFlowSpec::Receiver => {
-                    let self_ty = store.self_type(crate::types::parameter::SelfTypeTerm {
-                        owner: decl.clone(),
-                        side,
-                        role: crate::types::parameter::SelfRole::InstanceType,
-                    });
-                    TypeKnowledge::established(self_ty, EvidenceOrigin::NativeSignature)
-                }
-                ReturnFlowSpec::Never => TypeKnowledge::established(store.never(), EvidenceOrigin::NativeSignature),
-                ReturnFlowSpec::Argument(index) => parameters.get(index).map(|parameter| parameter.declared_type.to_knowledge()).ok_or_else(|| {
-                    NativeSurfaceImportError::UnsupportedMetadata {
-                        key: record.surface.key,
-                        reason: format!("return flow references missing parameter {index}"),
-                    }
-                })?,
-                _ => import_native_type(
-                    store,
-                    declarations,
-                    &parameter_forms,
-                    &universe_resolver,
-                    record.surface.key,
-                    callable_spec.return_type,
-                )?,
-            };
-
-        // A primary class-side `call()` whose native contract returns the
-        // receiver's instance type preserves the declaration constructor
-        // basis. This keeps generic parameters owner-relative during class
-        // application instead of treating the result as an opaque native
-        // value.
-        let is_class_constructor =
-            side == crate::identity::DispatchSide::Class && selector.encode() == "call()" && matches!(record.flow(), ReturnFlowSpec::Receiver);
-        let declared_return_basis = if is_class_constructor {
-            crate::declaration_type::DeclaredTypeBasis::ConstructorSemantics
-        } else {
-            crate::declaration_type::DeclaredTypeBasis::NativeSignature
-        };
-
-        let canonical_signature = crate::signature::CallableSemanticSignature {
-            callable: callable_id.clone(),
-            owner: decl.clone(),
-            side,
-            selector: selector.clone(),
-            generics: generic_signature,
-            parameters: parameters.into_boxed_slice(),
-            declared_return: crate::declaration_type::DeclaredTypeFact::from_knowledge_with_basis(&return_knowledge, declared_return_basis),
-            return_validation: crate::signature::ReturnContractValidation::NotApplicable,
-            inferred_return: None,
-            source: None,
-            implementation: telos_common::modifier::ImplementationKind::Native,
-            native_id: Some(record.id()),
-            effects: record.effects(),
-            raises: record.raises(),
-            flow: record.flow(),
-            lifecycle: record.lifecycle(),
-            // Catalog rows carry no source `const` declaration. Static authority
-            // for `const native` is established by the S05 static registry.
-            static_call_contract: crate::signature::StaticCallContract::RuntimeOrdinary,
-            is_final: false,
-            is_intrinsic: false,
-        };
+        let canonical_signature = native_signature_for_callable(store, declarations, record, crate::identity::CallableLocalId::PRIMARY)?;
+        let callable_id = canonical_signature.callable.clone();
 
         let projection = crate::checker::declaration_signature::project_semantic_signature(&canonical_signature);
         surfaces_by_decl
@@ -609,6 +695,7 @@ mod tests {
                 owner: UniverseKey::Object,
                 side: NativeDispatch::Instance,
                 selector: "identity(_)",
+                arm: "",
             },
             visibility: telos_native_meta::NativeVisibility::Public,
             stability: NativeStability::Stable,

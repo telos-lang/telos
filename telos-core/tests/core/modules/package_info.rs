@@ -2,7 +2,7 @@ use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::reflection_cache::ReflectionCache;
 use telos_core::value::Value;
 use telos_core::vm::VM;
-use telos_modules::package_info::{PackageAuthorDescriptor, PackageRequirementDescriptor};
+use telos_modules::package_info::{PackageArtifactIdentity, PackageAuthorDescriptor, PackageInfoDescriptor, PackageRequirementDescriptor};
 use std::path::PathBuf;
 
 fn fixture_path(name: &str) -> PathBuf {
@@ -11,6 +11,24 @@ fn fixture_path(name: &str) -> PathBuf {
         .join("fixtures")
         .join("universe_v1")
         .join(name)
+}
+
+#[test]
+fn package_info_cache_uses_artifact_identity() {
+    let mut vm = VM::new();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_path("project_hierarchy")))
+        .expect("project compiles");
+    vm.run_compiled(&program).expect("project runs");
+
+    let mut first = PackageInfoDescriptor::standalone("same-name");
+    first.identity = PackageArtifactIdentity::Standalone("same-name".into());
+    let mut second = first.clone();
+    second.identity = PackageArtifactIdentity::Synthetic("same-name".into());
+    let value = ReflectionCache::get_or_create_package_info(&mut vm, &first).expect("first descriptor constructs");
+    let repeated = ReflectionCache::get_or_create_package_info(&mut vm, &first).expect("same identity constructs");
+    let distinct = ReflectionCache::get_or_create_package_info(&mut vm, &second).expect("distinct identity constructs");
+    assert_eq!(value, repeated);
+    assert_ne!(value, distinct);
 }
 
 #[test]

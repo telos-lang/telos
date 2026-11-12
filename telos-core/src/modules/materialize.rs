@@ -275,6 +275,13 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
         remap_for_requirement(&mut spec.iterator, pool_id);
         remap_for_requirement(&mut spec.next, pool_id);
     }
+    for arm in lowering.route_arms.values_mut() {
+        for expected in Arc::make_mut(&mut arm.expected).iter_mut() {
+            for atom in expected.atoms.iter_mut() {
+                *atom = remap_runtime_type_ref(*atom, pool_id);
+            }
+        }
+    }
     for realization in lowering.contextual_realizations.values_mut() {
         let spec = Arc::make_mut(realization);
         remap_for_requirement(&mut spec.realization, pool_id);
@@ -871,7 +878,7 @@ impl VM {
                         if let Some(root_record) = self.module_registry.get(&root_pkg_id) {
                             let root_pkg_ref = root_record.object;
                             let namespace_sym = self.interner.intern(resolved_proj.namespace.as_str());
-                            let manifest_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_project_manifest(self, manifest)?;
+                            let manifest_ref = crate::modules::reflection_cache::ReflectionCache::construct_project_manifest(self, resolved_proj)?;
                             let identity_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_project_identity(self, &resolved_proj.name);
                             let dev_entry = manifest.entry.as_ref().map(|entry| {
                                 let entry_mod_id = telos_modules::ModuleId::resolved(
@@ -888,42 +895,63 @@ impl VM {
                             });
 
                             let mut dep_values: Vec<crate::value::Value> = Vec::new();
-                            for (comp, (orig_alias, spec)) in &manifest.dependencies {
-                                let (req_desc, origin) = match spec {
+                            for (comp, (_, spec)) in &manifest.dependencies {
+                                let dependency_id = resolved_proj.dependencies.get(comp).copied().ok_or_else(|| {
+                                    RuntimeError::Internal(format!(
+                                        "resolved project `{}` has no project-graph edge for dependency `{comp}`",
+                                        resolved_proj.name
+                                    ))
+                                })?;
+                                let dependency = program.project_universe.get_project(dependency_id).ok_or_else(|| {
+                                    RuntimeError::Internal(format!(
+                                        "resolved project `{}` points dependency `{comp}` at missing project {dependency_id}",
+                                        resolved_proj.name
+                                    ))
+                                })?;
+                                let dependency_root_id = telos_modules::ModuleId::resolved(dependency_id, telos_modules::ModulePath::root());
+                                let dependency_root = self.module_registry.get(&dependency_root_id).ok_or_else(|| {
+                                    RuntimeError::Internal(format!(
+                                        "resolved dependency `{comp}` has no materialized root package {dependency_root_id}"
+                                    ))
+                                })?.object;
+
+                                let (requirement, origin) = match spec {
                                     telos_modules::manifest::DependencySpec::Registry { package, requirement } => (
-                                        telos_modules::package_info::PackageRequirementDescriptor {
+                                        Some(telos_modules::package_info::PackageRequirementDescriptor {
                                             alias: comp.as_str().to_string().into_boxed_str(),
                                             package: package.as_str().to_owned(),
                                             version_requirement: requirement.to_string(),
                                             optional: false,
-                                        },
+                                        }),
                                         telos_modules::package_info::PackageOrigin::Registry,
                                     ),
                                     telos_modules::manifest::DependencySpec::Path { .. } => (
-                                        telos_modules::package_info::PackageRequirementDescriptor {
-                                            alias: comp.as_str().to_string().into_boxed_str(),
-                                            package: orig_alias.clone(),
-                                            version_requirement: "*".to_string(),
-                                            optional: false,
-                                        },
+                                        None,
                                         telos_modules::package_info::PackageOrigin::Path,
                                     ),
                                 };
-                                let req_value = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_requirement(self, &req_desc)?;
-                                let pkg_info_desc = telos_modules::package_info::PackageInfoDescriptor::standalone(comp.as_str());
-                                let pkg_info_ref = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_info(self, &pkg_info_desc)?;
-                                let dep_alias = self.interner.intern(comp.as_str());
-
-                                let dep_obj = self.heap.alloc(crate::heap::Object::ResolvedProjectDependency(Box::new(
-                                    crate::heap::reflection::ResolvedProjectDependencyObject {
-                                        alias: dep_alias,
-                                        requirement: Some(req_value),
-                                        package_info: pkg_info_ref,
-                                        root_package: root_pkg_ref,
-                                        origin,
-                                    },
-                                )));
-                                dep_values.push(crate::value::Value::obj(dep_obj));
+                                let requirement = requirement
+                                    .as_ref()
+                                    .map(|descriptor| {
+                                        crate::modules::reflection_cache::ReflectionCache::get_or_create_package_requirement(self, descriptor)
+                                    })
+                                    .transpose()?;
+                                let package_info_descriptor = dependency
+                                    .manifest
+                                    .as_ref()
+                                    .map(telos_modules::package_info::PackageInfoDescriptor::from_manifest)
+                                    .unwrap_or_else(|| telos_modules::package_info::PackageInfoDescriptor::standalone(dependency.namespace.as_str()));
+                                let package_info = crate::modules::reflection_cache::ReflectionCache::get_or_create_package_info(self, &package_info_descriptor)?;
+                                let dependency_alias = self.interner.intern(comp.as_str());
+                                let dependency = crate::modules::reflection_cache::ReflectionCache::construct_resolved_project_dependency(
+                                    self,
+                                    dependency_alias,
+                                    requirement,
+                                    package_info,
+                                    dependency_root,
+                                    origin,
+                                )?;
+                                dep_values.push(dependency);
                             }
                             let deps_tuple = crate::product::finish_tuple(self, dep_values, Vec::new())
                                 .map_err(|error| crate::product::runtime_error(self, "Project dependencies", error))?;
@@ -932,6 +960,7 @@ impl VM {
                                 self,
                                 &resolved_proj.name,
                                 namespace_sym,
+                                resolved_proj.clone(),
                                 manifest_ref,
                                 root_pkg_ref,
                                 deps_tuple,

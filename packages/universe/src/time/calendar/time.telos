@@ -61,8 +61,8 @@ impl Time {
 
   private Self.parseField(_ text: String) -> Int {
     if text.size != 2 { ArgumentError("Time.parse: fields must have two digits").raise() }
-    let a = text.codePointAt(0)
-    let b = text.codePointAt(1)
+    let a = text.codePointAt(0).unwrapOr(-1)
+    let b = text.codePointAt(1).unwrapOr(-1)
     if a < 48 or a > 57 or b < 48 or b > 57 { ArgumentError("Time.parse: invalid digit").raise() }
     ((a - 48) * 10) + b - 48
   }

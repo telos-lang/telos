@@ -9,42 +9,48 @@ from .package_requirement import PackageRequirement
 from .uri import Uri
 
 /// Reflected package manifest metadata.
-native class PackageInfo is Object {
+native data PackageInfo(
   /// The package name.
-  native name -> String
+  name: String,
 
   /// Root namespace symbol for this package.
-  native namespace -> Symbol
+  namespace: Symbol,
 
   /// Semantic version string, if specified.
-  native version -> Option<String>
+  version: Option<String>,
 
   /// Stream of author descriptors for this package.
-  native authors -> (*: PackageAuthor)
+  authors: (*: PackageAuthor),
 
   /// Human-readable description of this package.
-  native description -> Option<String>
+  description: Option<String>,
 
   /// Software license identifier (e.g. SPDX identifier).
-  native license -> Option<String>
+  license: Option<String>,
 
   /// Homepage URI for this package.
-  native homepage -> Option<Uri>
+  homepage: Option<Uri>,
 
   /// Source code repository URI.
-  native repository -> Option<Uri>
+  repository: Option<Uri>,
 
   /// Stream of dependency requirements.
-  native requirements -> (*: PackageRequirement)
+  requirements: (*: PackageRequirement),
 
   /// Default entry module path, if configured.
-  native defaultEntry -> Option<String>
+  defaultEntry: Option<String>,
 
   /// Opaque durable package identity.
-  native identity -> PackageIdentity
+  identity: PackageIdentity
+)
 
+impl PackageInfo {
   /// Formats this package metadata as a string.
-  native toString -> String
+  ///
+  /// @returns A display string containing the package name.
+  toString -> String {
+    "<PackageInfo " + name + ">"
+  }
 }
 
 export PackageInfo

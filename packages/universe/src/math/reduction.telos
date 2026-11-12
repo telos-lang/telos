@@ -2,7 +2,7 @@
 //!
 //! Provides compensated sum algorithms that minimize floating-point roundoff errors.
 
-from .float_kernel import FloatMathKernel
+from .float_kernel import exp(_), expm1(_), ln(_), ln1p(_)
 from .numerical_errors import NumericalRangeError
 from universe.iteration import Iterate
 from universe.diagnostic.argument import ArgumentError
@@ -11,6 +11,11 @@ from universe.diagnostic.argument import ArgumentError
 class FloatReduction {
   /// Computes a compensated sum of finite Float values; empty input returns zero.
   /// Non-finite inputs raise ArgumentError; non-finite results raise NumericalRangeError.
+  ///
+  /// @param values — One-pass iterable of Float values.
+  /// @returns The compensated sum, or zero for an empty input.
+  /// @raises ArgumentError — When an input value is non-finite.
+  /// @raises NumericalRangeError — When the result is outside the finite binary64 range.
 
   Self.sum<I>(_ values: I) -> Float
     where I |= Iterate, <I as Iterate>::Item == Float
@@ -127,7 +132,7 @@ class FloatReduction {
     if a == -infinity { return b }
     if b == -infinity { return a }
     let maximum = if a >= b { a } else { b }
-    return maximum + FloatMathKernel.ln1p(FloatMathKernel.exp(-(a - b).abs))
+    return maximum + ln1p(exp(-(a - b).abs))
   }
 
   /// Computes log(1 - exp(x)) for x <= 0; x > 0 returns NaN.
@@ -140,9 +145,9 @@ class FloatReduction {
     if x == 0.0 { return -infinity }
     if x == -infinity { return 0.0 }
     if x < -0.6931471805599453 {
-      return FloatMathKernel.ln1p(-FloatMathKernel.exp(x))
+      return ln1p(-exp(x))
     }
-    return FloatMathKernel.ln(-FloatMathKernel.expm1(x))
+    return ln(-expm1(x))
   }
 
   /// Computes stable log-sum-exp in one pass over Float values.
@@ -170,7 +175,7 @@ class FloatReduction {
           maximum = x
         } else if x > maximum {
           let oldMaximum = maximum
-          let ratio = FloatMathKernel.exp(oldMaximum - x)
+          let ratio = exp(oldMaximum - x)
           total = total * ratio
           correction = correction * ratio
           maximum = x
@@ -183,7 +188,7 @@ class FloatReduction {
           }
           total = next
         } else {
-          let term = FloatMathKernel.exp(x - maximum)
+          let term = exp(x - maximum)
           let next = total + term
           if total.abs >= term.abs {
             correction = correction + ((total - next) + term)
@@ -196,7 +201,7 @@ class FloatReduction {
       step = iterator.next
     }
     if maximum == infinity or maximum == -infinity { return maximum }
-    return maximum + FloatMathKernel.ln1p(total + correction)
+    return maximum + ln1p(total + correction)
   }
 }
 

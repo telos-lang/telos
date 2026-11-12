@@ -27,13 +27,15 @@ pub fn module_hidden_name(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
 }
 
 #[telos_native_macros::primitive(Module, "namespace")]
-pub fn module_namespace(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let info = module_package_info(vm, receiver, args)?;
-    if let Some(info_obj) = info.without_some_wrappers().as_obj() {
-        let ns = vm.heap.package_info(info_obj).namespace;
-        Ok(Value::symbol(ns).wrap_some()?)
-    } else {
-        Ok(Value::none())
+pub fn module_namespace(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Module", found: receiver.type_name() })?;
+    let root = { let module = vm.heap.module(id); module.root_package.or(module.package) };
+    match root {
+        Some(root) => {
+            let descriptor = package_info_descriptor(vm, root);
+            Ok(Value::symbol(vm.interner.intern(&descriptor.namespace)).wrap_some()?)
+        }
+        None => Ok(Value::none()),
     }
 }
 
@@ -67,62 +69,15 @@ pub fn module_root_package(vm: &mut VM, receiver: &Value, _args: &[Value]) -> Ph
 
 #[telos_native_macros::primitive(Module, "packageInfo")]
 pub fn module_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Module",
-        found: receiver.type_name(),
-    })?;
-    let pkg_ref = {
-        let module = vm.heap.module(id);
-        module.root_package.or(module.package)
-    };
-
-    let desc = if let Some(pkg_ref) = pkg_ref {
-        let pkg = vm.heap.module(pkg_ref);
-        let project_sym = vm.interner.intern("__project__");
-        if let Some(proj_val) = pkg.get(project_sym) {
-            if let Some(proj_obj) = proj_val.without_some_wrappers().as_obj() {
-                let manifest_obj = vm.heap.project(proj_obj).manifest;
-                let m = vm.heap.project_manifest(manifest_obj);
-                let name = m.name.clone();
-                let ns = vm.interner.lookup(m.namespace).to_string();
-                let desc = PackageInfoDescriptor {
-                    name: name.clone(),
-                    namespace: ns.into_boxed_str(),
-                    version: m.version.clone(),
-                    authors: Vec::new(),
-                    description: m.description.clone(),
-                    license: m.license.clone(),
-                    homepage: None,
-                    repository: None,
-                    requirements: Vec::new(),
-                    default_entry: m.default_entry.clone(),
-                    identity: telos_modules::package_info::PackageArtifactIdentity::Resolved {
-                        name: name.clone(),
-                        version: m.version.clone(),
-                    },
-                };
-                let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
-                return Ok(Value::obj(info_obj).wrap_some()?);
-            }
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Module", found: receiver.type_name() })?;
+    let root = { let module = vm.heap.module(id); module.root_package.or(module.package) };
+    match root {
+        Some(root) => {
+            let descriptor = package_info_descriptor(vm, root);
+            Ok(ReflectionCache::get_or_create_package_info(vm, &descriptor)?.wrap_some()?)
         }
-
-        match &pkg.id.project {
-            telos_modules::ProjectIdentity::Universe => PackageInfoDescriptor::builtin_universe(None),
-            telos_modules::ProjectIdentity::Resolved(_) => {
-                let name = pkg.name.clone();
-                PackageInfoDescriptor::standalone(&name)
-            }
-            telos_modules::ProjectIdentity::Synthetic(_) => {
-                let name = pkg.name.clone();
-                PackageInfoDescriptor::standalone(&name)
-            }
-        }
-    } else {
-        return Ok(Value::none());
-    };
-
-    let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
-    Ok(Value::obj(info_obj).wrap_some()?)
+        None => Ok(Value::none()),
+    }
 }
 
 #[telos_native_macros::primitive(Module, "exports")]
@@ -201,24 +156,8 @@ pub fn module_metadata(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
         expected: "Module",
         found: receiver.type_name(),
     })?;
-    let doc_opt = if let Some(meta) = &vm.heap.module(id).metadata {
-        meta.attributes.iter().find(|a| a.name == "documentation").and_then(|a| {
-            if let Some(telos_ast::ast::MetadataLiteral::String(s)) = a.arguments.first() {
-                Some(s.clone())
-            } else {
-                None
-            }
-        })
-    } else {
-        None
-    };
-
-    if let Some(doc) = doc_opt {
-        let s = vm.alloc_string_value(doc);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
+    let metadata = vm.heap.module(id).metadata.clone();
+    Ok(ReflectionCache::construct_module_metadata(vm, metadata.as_deref())?)
 }
 
 #[telos_native_macros::primitive(Module, "__metadata__")]
@@ -360,60 +299,27 @@ pub fn package_root_package(vm: &mut VM, receiver: &Value, _args: &[Value]) -> P
     Ok(Value::obj(root_ref))
 }
 
-#[telos_native_macros::primitive(Package, "packageInfo")]
-pub fn package_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Package",
-        found: receiver.type_name(),
-    })?;
-    let root_ref = {
-        let module = vm.heap.module(id);
-        module.root_package.unwrap_or(id)
-    };
-    let root = vm.heap.module(root_ref);
-
+// Project facts come from the retained resolved project, never from reflected data.
+fn package_info_descriptor(vm: &mut VM, root_ref: crate::heap::ObjRef) -> PackageInfoDescriptor {
     let project_sym = vm.interner.intern("__project__");
-    if let Some(proj_val) = root.get(project_sym) {
-        if let Some(proj_obj) = proj_val.without_some_wrappers().as_obj() {
-            let manifest_obj = vm.heap.project(proj_obj).manifest;
-            let m = vm.heap.project_manifest(manifest_obj);
-            let name = m.name.clone();
-            let ns = vm.interner.lookup(m.namespace).to_string();
-            let desc = PackageInfoDescriptor {
-                name: name.clone(),
-                namespace: ns.into_boxed_str(),
-                version: m.version.clone(),
-                authors: Vec::new(),
-                description: m.description.clone(),
-                license: m.license.clone(),
-                homepage: None,
-                repository: None,
-                requirements: Vec::new(),
-                default_entry: m.default_entry.clone(),
-                identity: telos_modules::package_info::PackageArtifactIdentity::Resolved {
-                    name: name.clone(),
-                    version: m.version.clone(),
-                },
-            };
-            let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
-            return Ok(Value::obj(info_obj));
+    let root = vm.heap.module(root_ref);
+    if let Some(project) = root.get(project_sym).and_then(|value| value.without_some_wrappers().as_obj()) {
+        if let Some(manifest) = &vm.heap.project(project).resolved_project.manifest {
+            return PackageInfoDescriptor::from_manifest(manifest);
         }
     }
-
-    let desc = match &root.id.project {
+    match &root.id.project {
         telos_modules::ProjectIdentity::Universe => PackageInfoDescriptor::builtin_universe(None),
-        telos_modules::ProjectIdentity::Resolved(_) => {
-            let name = root.name.clone();
-            PackageInfoDescriptor::standalone(&name)
-        }
-        telos_modules::ProjectIdentity::Synthetic(_) => {
-            let name = root.name.clone();
-            PackageInfoDescriptor::standalone(&name)
-        }
-    };
+        telos_modules::ProjectIdentity::Resolved(_) | telos_modules::ProjectIdentity::Synthetic(_) => PackageInfoDescriptor::standalone(&root.name),
+    }
+}
 
-    let info_obj = ReflectionCache::get_or_create_package_info(vm, &desc)?;
-    Ok(Value::obj(info_obj))
+#[telos_native_macros::primitive(Package, "packageInfo")]
+pub fn package_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Package", found: receiver.type_name() })?;
+    let root = vm.heap.module(id).root_package.unwrap_or(id);
+    let descriptor = package_info_descriptor(vm, root);
+    Ok(ReflectionCache::get_or_create_package_info(vm, &descriptor)?)
 }
 
 #[telos_native_macros::primitive(Package, "children")]
@@ -443,24 +349,21 @@ pub fn package_is_root(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
 }
 
 #[telos_native_macros::primitive(Package, "__version__")]
-pub fn package_version(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let info = package_package_info(vm, receiver, args)?;
-    let info_ref = info.as_obj().unwrap();
-    let version_opt = vm.heap.package_info(info_ref).version.clone();
-    if let Some(v) = version_opt {
-        let s = vm.alloc_string_value(v);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
+pub fn package_version(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Package", found: receiver.type_name() })?;
+    let root = vm.heap.module(id).root_package.unwrap_or(id);
+    match package_info_descriptor(vm, root).version {
+        Some(version) => Ok(vm.alloc_string_value(version).wrap_some()?),
+        None => Ok(Value::none()),
     }
 }
 
 #[telos_native_macros::primitive(Package, "__namespace__")]
-pub fn package_namespace(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let info = package_package_info(vm, receiver, args)?;
-    let info_ref = info.as_obj().unwrap();
-    let ns = vm.heap.package_info(info_ref).namespace;
-    Ok(Value::symbol(ns))
+pub fn package_namespace(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type { expected: "Package", found: receiver.type_name() })?;
+    let root = vm.heap.module(id).root_package.unwrap_or(id);
+    let descriptor = package_info_descriptor(vm, root);
+    Ok(Value::symbol(vm.interner.intern(&descriptor.namespace)))
 }
 
 #[telos_native_macros::primitive(Package, "toString")]
@@ -505,7 +408,7 @@ pub fn project_manifest(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
         found: receiver.type_name(),
     })?;
     let manifest = vm.heap.project(id).manifest;
-    Ok(Value::obj(manifest))
+    Ok(manifest)
 }
 
 #[telos_native_macros::primitive(Project, "rootPackage")]
@@ -559,328 +462,6 @@ pub fn project_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRe
     })?;
     let name = vm.heap.project(id).name.clone();
     let str_val = format!("<Project {}>", name);
-    Ok(vm.alloc_string_value(str_val))
-}
-
-// ==========================================
-// ProjectManifest Primitives
-// ==========================================
-
-#[telos_native_macros::primitive(ProjectManifest, "name")]
-pub fn project_manifest_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let name = vm.heap.project_manifest(id).name.clone();
-    Ok(vm.alloc_string_value(name))
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "namespace")]
-pub fn project_manifest_namespace(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let ns = vm.heap.project_manifest(id).namespace;
-    Ok(Value::symbol(ns))
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "version")]
-pub fn project_manifest_version(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let v_opt = vm.heap.project_manifest(id).version.clone();
-    if let Some(v) = v_opt {
-        let s = vm.alloc_string_value(v);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "authors")]
-pub fn project_manifest_authors(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let authors = vm.heap.project_manifest(id).authors;
-    Ok(authors)
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "description")]
-pub fn project_manifest_description(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let d_opt = vm.heap.project_manifest(id).description.clone();
-    if let Some(d) = d_opt {
-        let s = vm.alloc_string_value(d);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "license")]
-pub fn project_manifest_license(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let l_opt = vm.heap.project_manifest(id).license.clone();
-    if let Some(l) = l_opt {
-        let s = vm.alloc_string_value(l);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "homepage")]
-pub fn project_manifest_homepage(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    if let Some(hp) = vm.heap.project_manifest(id).homepage {
-        Ok(Value::obj(hp).wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "repository")]
-pub fn project_manifest_repository(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    if let Some(repo) = vm.heap.project_manifest(id).repository {
-        Ok(Value::obj(repo).wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "source")]
-pub fn project_manifest_source(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let src = vm.heap.project_manifest(id).source.clone();
-    Ok(vm.alloc_string_value(src))
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "entry")]
-pub fn project_manifest_entry(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let e_opt = vm.heap.project_manifest(id).entry.clone();
-    if let Some(e) = e_opt {
-        let s = vm.alloc_string_value(e);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "defaultEntry")]
-pub fn project_manifest_default_entry(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let de_opt = vm.heap.project_manifest(id).default_entry.clone();
-    if let Some(de) = de_opt {
-        let s = vm.alloc_string_value(de);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "dependencies")]
-pub fn project_manifest_dependencies(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let deps = vm.heap.project_manifest(id).dependency_declarations;
-    Ok(deps)
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "dependencyDeclarations")]
-pub fn project_manifest_dependency_declarations(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    project_manifest_dependencies(vm, receiver, args)
-}
-
-#[telos_native_macros::primitive(ProjectManifest, "toString")]
-pub fn project_manifest_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ProjectManifest",
-        found: receiver.type_name(),
-    })?;
-    let name = vm.heap.project_manifest(id).name.clone();
-    let str_val = format!("<ProjectManifest {}>", name);
-    Ok(vm.alloc_string_value(str_val))
-}
-
-// ==========================================
-// PackageInfo Primitives
-// ==========================================
-
-#[telos_native_macros::primitive(PackageInfo, "name")]
-pub fn package_info_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let name = vm.heap.package_info(id).name.clone();
-    Ok(vm.alloc_string_value(name))
-}
-
-#[telos_native_macros::primitive(PackageInfo, "namespace")]
-pub fn package_info_namespace(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let ns = vm.heap.package_info(id).namespace;
-    Ok(Value::symbol(ns))
-}
-
-#[telos_native_macros::primitive(PackageInfo, "version")]
-pub fn package_info_version(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let v_opt = vm.heap.package_info(id).version.clone();
-    if let Some(v) = v_opt {
-        let s = vm.alloc_string_value(v);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageInfo, "authors")]
-pub fn package_info_authors(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let authors = vm.heap.package_info(id).authors;
-    Ok(authors)
-}
-
-#[telos_native_macros::primitive(PackageInfo, "description")]
-pub fn package_info_description(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let d_opt = vm.heap.package_info(id).description.clone();
-    if let Some(d) = d_opt {
-        let s = vm.alloc_string_value(d);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageInfo, "license")]
-pub fn package_info_license(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let l_opt = vm.heap.package_info(id).license.clone();
-    if let Some(l) = l_opt {
-        let s = vm.alloc_string_value(l);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageInfo, "homepage")]
-pub fn package_info_homepage(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    if let Some(hp) = vm.heap.package_info(id).homepage {
-        Ok(Value::obj(hp).wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageInfo, "repository")]
-pub fn package_info_repository(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    if let Some(repo) = vm.heap.package_info(id).repository {
-        Ok(Value::obj(repo).wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageInfo, "requirements")]
-pub fn package_info_requirements(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let reqs = vm.heap.package_info(id).requirements;
-    Ok(reqs)
-}
-
-#[telos_native_macros::primitive(PackageInfo, "defaultEntry")]
-pub fn package_info_default_entry(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let de_opt = vm.heap.package_info(id).default_entry.clone();
-    if let Some(de) = de_opt {
-        let s = vm.alloc_string_value(de);
-        Ok(s.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(PackageInfo, "identity")]
-pub fn package_info_identity(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let identity = vm.heap.package_info(id).identity;
-    Ok(Value::obj(identity))
-}
-
-#[telos_native_macros::primitive(PackageInfo, "toString")]
-pub fn package_info_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "PackageInfo",
-        found: receiver.type_name(),
-    })?;
-    let name = vm.heap.package_info(id).name.clone();
-    let str_val = format!("<PackageInfo {}>", name);
     Ok(vm.alloc_string_value(str_val))
 }
 
@@ -1220,67 +801,6 @@ pub fn project_identity_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]
     })?;
     let id_str = vm.heap.project_identity(id).identity_str.clone();
     Ok(vm.alloc_string_value(id_str))
-}
-
-#[telos_native_macros::primitive(ResolvedProjectDependency, "alias")]
-pub fn resolved_project_dependency_alias(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ResolvedProjectDependency",
-        found: receiver.type_name(),
-    })?;
-    let alias = vm.heap.resolved_project_dependency(id).alias;
-    Ok(Value::symbol(alias))
-}
-
-#[telos_native_macros::primitive(ResolvedProjectDependency, "requirement")]
-pub fn resolved_project_dependency_requirement(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ResolvedProjectDependency",
-        found: receiver.type_name(),
-    })?;
-    if let Some(req) = vm.heap.resolved_project_dependency(id).requirement {
-        Ok(req.wrap_some()?)
-    } else {
-        Ok(Value::none())
-    }
-}
-
-#[telos_native_macros::primitive(ResolvedProjectDependency, "packageInfo")]
-pub fn resolved_project_dependency_package_info(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ResolvedProjectDependency",
-        found: receiver.type_name(),
-    })?;
-    let info = vm.heap.resolved_project_dependency(id).package_info;
-    Ok(Value::obj(info))
-}
-
-#[telos_native_macros::primitive(ResolvedProjectDependency, "rootPackage")]
-pub fn resolved_project_dependency_root_package(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ResolvedProjectDependency",
-        found: receiver.type_name(),
-    })?;
-    let root = vm.heap.resolved_project_dependency(id).root_package;
-    Ok(Value::obj(root))
-}
-
-#[telos_native_macros::primitive(ResolvedProjectDependency, "origin")]
-pub fn resolved_project_dependency_origin(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "ResolvedProjectDependency",
-        found: receiver.type_name(),
-    })?;
-    let origin = vm.heap.resolved_project_dependency(id).origin;
-    let variant = match origin {
-        telos_modules::package_info::PackageOrigin::Builtin => "Builtin",
-        telos_modules::package_info::PackageOrigin::Workspace => "Workspace",
-        telos_modules::package_info::PackageOrigin::Path => "Path",
-        telos_modules::package_info::PackageOrigin::Registry => "Registry",
-        telos_modules::package_info::PackageOrigin::Vendored => "Vendored",
-        telos_modules::package_info::PackageOrigin::Embedded => "Embedded",
-    };
-    Ok(ReflectionCache::construct_universe_variant(vm, telos_native_meta::UniverseKey::PackageOrigin, variant)?)
 }
 
 #[cfg(test)]

@@ -146,10 +146,22 @@ impl NativeSurfaceCatalog {
         index.get(&key).and_then(|index| self.records.get(*index))
     }
 
+    /// Finds the sole native binding of an entry.
+    ///
+    /// An entry bound through exact typed arms has no single row and yields
+    /// `None`; use [`Self::typed_arms`] for those.
     pub fn find_selector(&self, owner: UniverseKey, side: NativeDispatch, selector: &str) -> Option<&'static NativeSurfaceRecord> {
         self.records
             .iter()
-            .find(|record| record.owner() == owner && record.side() == side && record.selector() == selector)
+            .find(|record| record.owner() == owner && record.side() == side && record.selector() == selector && !record.surface.key.is_typed_arm())
+    }
+
+    /// Every exact typed-arm binding of one entry, in catalog order.
+    pub fn typed_arms(&self, owner: UniverseKey, side: NativeDispatch, selector: &str) -> impl Iterator<Item = &'static NativeSurfaceRecord> + '_ {
+        let selector = selector.to_owned();
+        self.records
+            .iter()
+            .filter(move |record| record.owner() == owner && record.side() == side && record.selector() == selector && record.surface.key.is_typed_arm())
     }
 
     /// Finds the first canonical row for a selector when owner information is
@@ -181,6 +193,11 @@ pub fn find_native_surface(owner: UniverseKey, side: NativeDispatch, selector: &
 
 pub fn find_native_surface_by_selector(selector: &str) -> Option<&'static NativeSurfaceRecord> {
     NATIVE_SURFACE_CATALOG.find_selector_any(selector)
+}
+
+/// Every exact typed-arm native binding of one entry.
+pub fn native_typed_arms(owner: UniverseKey, side: NativeDispatch, selector: &str) -> impl Iterator<Item = &'static NativeSurfaceRecord> {
+    NATIVE_SURFACE_CATALOG.typed_arms(owner, side, selector)
 }
 
 /// Returns an iterator over all canonical native surface records for a given owner.
@@ -217,10 +234,14 @@ pub fn catalog_fingerprint_for(records: &[NativeSurfaceRecord]) -> NativeCatalog
         };
         std::write!(
             writer,
-            "{:?}|{:?}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+            "{:?}|{:?}|{}{}{}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
             record.surface.key.owner,
             record.surface.key.side,
             record.surface.key.selector,
+            // The arm label extends the selector field only for typed-arm
+            // rows, so the byte stream of sole bindings is unchanged.
+            if record.surface.key.is_typed_arm() { "#" } else { "" },
+            record.surface.key.arm,
             record.kind,
             record.surface.visibility,
             record.surface.stability,
@@ -298,6 +319,29 @@ pub fn validate_native_surface_catalog(records: &[NativeSurfaceRecord]) -> Resul
     for record in records {
         if !keys.insert(record.surface.key) {
             failures.push(format!("duplicate native surface key {:?}", record.surface.key));
+        }
+        if record.surface.key.is_typed_arm() {
+            let entry = |other: &NativeSurfaceRecord| {
+                other.owner() == record.owner() && other.side() == record.side() && other.selector() == record.selector()
+            };
+            if record.surface.signature_mode != NativeSignatureMode::Exact {
+                failures.push(format!("typed arm {:?} requires an exact native signature", record.surface.key));
+            }
+            if records.iter().any(|other| entry(other) && !other.surface.key.is_typed_arm()) {
+                failures.push(format!("entry of typed arm {:?} also has a sole native binding", record.surface.key));
+            }
+            if records
+                .iter()
+                .any(|other| entry(other) && other.surface.key != record.surface.key && other.params() == record.params())
+            {
+                failures.push(format!("typed arm {:?} repeats another arm's parameter domain", record.surface.key));
+            }
+            if records
+                .iter()
+                .any(|other| entry(other) && (other.kind != record.kind || other.visibility() != record.visibility()))
+            {
+                failures.push(format!("typed arms of {:?} disagree on member kind or visibility", record.surface.key));
+            }
         }
         if !record.lifecycle().is_consistent() {
             failures.push(format!("inconsistent lifecycle metadata for {:?}", record.surface.key));

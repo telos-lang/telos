@@ -31,8 +31,7 @@ use std::sync::Arc;
 
 use super::ArgumentPackBuilderObject;
 use super::reflection::{
-    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, PackageInfoObject, ProjectIdentityObject,
-    ProjectManifestObject, ProjectObject, ResolvedProjectDependencyObject, UriObject,
+    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject, ProjectObject, UriObject,
 };
 use super::{ClassId, FiberObject, ObjRef, RecordLiteralBuilderObject};
 
@@ -192,12 +191,6 @@ pub enum Object {
     RecordLiteralBuilder(Box<RecordLiteralBuilderObject>),
     /// A project development environment ([`ProjectObject`]).
     Project(Box<ProjectObject>),
-    /// Validated project development manifest ([`ProjectManifestObject`]).
-    ProjectManifest(Box<ProjectManifestObject>),
-    /// Durable package information ([`PackageInfoObject`]).
-    PackageInfo(Box<PackageInfoObject>),
-    /// Resolved project dependency ([`ResolvedProjectDependencyObject`]).
-    ResolvedProjectDependency(Box<ResolvedProjectDependencyObject>),
     /// Reflective public export table ([`ExportTableObject`]).
     ExportTable(Box<ExportTableObject>),
     /// Exposed child module table ([`ChildModuleTableObject`]).

@@ -42,6 +42,10 @@ pub enum StaticIntrinsicRegistryError {
 #[derive(Clone, Debug, Default)]
 pub struct StaticIntrinsicRegistry {
     operations: BTreeMap<CallableId, StaticIntrinsicOperation>,
+    /// Entries bound through exact typed native arms; see
+    /// [`crate::const_native::ConstNativeRegistry`] for why the entry key is
+    /// exact for static evaluation.
+    typed_entries: BTreeMap<crate::identity::DispatchEntryId, StaticIntrinsicOperation>,
 }
 
 impl StaticIntrinsicRegistry {
@@ -49,19 +53,27 @@ impl StaticIntrinsicRegistry {
     /// The native surface selector is used only to construct the canonical
     /// callable key; subsequent authorization compares the complete `CallableId`.
     pub fn from_canonical_core() -> Result<Self, StaticIntrinsicRegistryError> {
+        let owner = crate::core_surface::universe_declaration(UniverseKey::Number);
+        let decode = |text: &str| Selector::try_decode_exact(text).map_err(|error| StaticIntrinsicRegistryError::InvalidNumberAdditionSelector(error.to_string()));
+        if let Some(arm) = telos_native_surface::native_typed_arms(UniverseKey::Number, NativeDispatch::Instance, "+(_)").next() {
+            let entry = crate::identity::DispatchEntryId::new(owner, decode(arm.selector())?, DispatchSide::Instance);
+            return Ok(Self {
+                operations: BTreeMap::new(),
+                typed_entries: BTreeMap::from([(entry, StaticIntrinsicOperation::NumberAdd)]),
+            });
+        }
         let row = telos_native_surface::find_native_surface(UniverseKey::Number, NativeDispatch::Instance, "+(_)")
             .ok_or(StaticIntrinsicRegistryError::MissingNumberAddition)?;
-        let selector =
-            Selector::try_decode_exact(row.selector()).map_err(|error| StaticIntrinsicRegistryError::InvalidNumberAdditionSelector(error.to_string()))?;
-        let callable = CallableId::method(crate::core_surface::universe_declaration(UniverseKey::Number), selector, DispatchSide::Instance);
+        let callable = CallableId::method(owner, decode(row.selector())?, DispatchSide::Instance);
         Ok(Self {
             operations: BTreeMap::from([(callable, StaticIntrinsicOperation::NumberAdd)]),
+            typed_entries: BTreeMap::new(),
         })
     }
 
     /// Returns the operation registered for this complete callable identity.
     pub fn operation_for(&self, callable: &CallableId) -> Option<StaticIntrinsicOperation> {
-        self.operations.get(callable).copied()
+        self.operations.get(callable).or_else(|| self.typed_entries.get(&callable.entry())).copied()
     }
 
     /// Publishes an authorization fact only for a ready expression whose
@@ -100,7 +112,13 @@ mod tests {
     #[test]
     fn ready_analysis_projection_keeps_exact_callable_and_skips_invalid_sites() {
         let registry = StaticIntrinsicRegistry::from_canonical_core().unwrap();
-        let operation = registry.operations.keys().next().unwrap().clone();
+        let operation = registry
+            .operations
+            .keys()
+            .next()
+            .cloned()
+            .or_else(|| registry.typed_entries.keys().next().map(|entry| entry.primary_callable()))
+            .unwrap();
         let ready_id = ExpressionId::new(BodyId(4), LocalExpressionId(0));
         let invalid_id = ExpressionId::new(BodyId(4), LocalExpressionId(1));
         let make_analysis = |id| {

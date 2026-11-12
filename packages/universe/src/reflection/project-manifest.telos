@@ -4,52 +4,62 @@
 //! and declared dependencies.
 
 from .package_author import PackageAuthor
-from .package_requirement import PackageRequirement
+from .project_dependency_declaration import ProjectDependencyDeclaration
 from .uri import Uri
 
 /// Validated project manifest descriptor.
-native class ProjectManifest is Object {
+native data ProjectManifest(
   /// Project name.
-  native name -> String
+  name: String,
 
   /// Namespace symbol.
-  native namespace -> Symbol
+  namespace: Symbol,
 
   /// Semantic version string.
-  native version -> Option<String>
+  version: Option<String>,
 
   /// Authors declared in this project manifest.
-  native authors -> (*: PackageAuthor)
+  authors: (*: PackageAuthor),
 
   /// Human-readable project description.
-  native description -> Option<String>
+  description: Option<String>,
 
   /// Project license identifier.
-  native license -> Option<String>
+  license: Option<String>,
 
   /// Project homepage URI.
-  native homepage -> Option<Uri>
+  homepage: Option<Uri>,
 
   /// Project source repository URI.
-  native repository -> Option<Uri>
+  repository: Option<Uri>,
 
   /// Root source URI for this project.
-  native source -> Uri
+  source: Uri,
 
   /// Main entry module path.
-  native entry -> Option<String>
+  entry: Option<String>,
 
   /// Default entry module path.
-  native defaultEntry -> Option<String>
+  defaultEntry: Option<String>,
 
-  /// Declared package requirements.
-  native dependencyDeclarations -> (*: PackageRequirement)
+  /// Declared registry or path dependencies for this project.
+  dependencyDeclarations: (*: ProjectDependencyDeclaration)
+)
 
-  /// Effective package requirements.
-  native dependencies -> (*: PackageRequirement)
+impl ProjectManifest {
+  /// Returns the dependency declarations from this validated manifest.
+  ///
+  /// @returns The project's registry and path dependency declarations in manifest order.
+  dependencies -> (*: ProjectDependencyDeclaration) {
+    dependencyDeclarations
+  }
 
   /// String representation of this project manifest.
-  native toString -> String
+  ///
+  /// @returns A display string containing the project name.
+  toString -> String {
+    "<ProjectManifest " + name + ">"
+  }
 }
 
 export ProjectManifest

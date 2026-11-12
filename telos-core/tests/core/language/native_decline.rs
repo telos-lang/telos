@@ -72,6 +72,143 @@ let result = 1.+(text)
     assert!(error.contains("does not support"), "unexpected error: {error}");
 }
 
+#[test]
+fn typed_route_admission_miss_declines_to_reflected_candidate() {
+    let (_, result) = eval_source(
+        r#"
+class First {}
+class Second {}
+class Left {
+  +(_ other: First) -> Int { 10 }
+  +(_ other: Second) -> Int { 20 }
+}
+class Right { +(from other: Left) -> Int { 42 } }
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let result = Left() + Opaque.pass(Right())
+"#,
+        "result",
+    ).expect("a typed route admission miss should try the reflected candidate");
+    assert_eq!(result.as_int(), Some(42));
+}
+
+#[test]
+fn typed_route_admission_miss_on_explicit_send_does_not_reflect() {
+    let error = eval_source(
+        r#"
+class First {}
+class Second {}
+class Left {
+  +(_ other: First) -> Int { 10 }
+  +(_ other: Second) -> Int { 20 }
+}
+class Right { +(from other: Left) -> Int { 42 } }
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let result = Left().+(Opaque.pass(Right()))
+"#,
+        "result",
+    ).err().expect("an explicit send with no admitting arm must fail");
+    assert!(error.contains("expected"), "unexpected error: {error}");
+}
+
+#[test]
+fn selected_typed_arm_decline_does_not_retry_a_less_specific_arm() {
+    let (_, result) = eval_source(
+        r#"
+class General {}
+class Specific is General {}
+class Left {
+  +(_ other: General) -> Int { 7 }
+  +(_ other: Specific) -> Int { unsupported() }
+}
+class Right is Specific { +(from other: Left) -> Int { 42 } }
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let result = Left() + Opaque.pass(Right())
+"#,
+        "result",
+    ).expect("a selected arm's decline should try the reflected orientation");
+    assert_eq!(result.as_int(), Some(42));
+}
+
+#[test]
+fn typed_route_matches_mixed_positional_and_labeled_slots() {
+    let (_, result) = eval_project_source(
+        r#"
+class A {}
+class B {}
+class Receiver {
+  f(_ number: Int, to value: A) -> Int { 1 }
+  f(_ number: Int, to value: B) -> Int { 2 }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let result = Receiver().f(3, to: Opaque.pass(B()))
+"#,
+        "result",
+    ).expect("route selection must use the labeled value in its selector slot");
+    assert_eq!(result.as_int(), Some(2));
+}
+
+#[test]
+fn typed_route_miss_raises_catchable_structured_type_error() {
+    let (vm, result) = eval_project_source(
+        r#"
+from universe.diagnostic.error import TypeError
+class A {}
+class B {}
+class Wrong {}
+class Receiver {
+  f(_ value: A) -> Int { 1 }
+  f(_ value: B) -> Int { 2 }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let result = || { Receiver().f(Opaque.pass(Wrong())) }.on(TypeError) |e| { e }
+"#,
+        "result",
+    ).expect("a route miss should raise a directly catchable TypeError");
+    let telos_core::heap::Object::Data(data) = vm.heap.get(result.as_obj().expect("structured TypeError")) else {
+        panic!("expected a TypeError data value")
+    };
+    assert_eq!(vm.data_registry.descriptor(data.descriptor).unwrap().semantic_owner.name.as_ref(), "TypeError");
+    let expected = vm.get_data_component(result, 0).expect("expected type descriptor");
+    let telos_core::heap::Object::Typing(expected) = vm.heap.get(expected.as_obj().expect("expected union descriptor")) else {
+        panic!("expected a union type descriptor")
+    };
+    assert_eq!(vm.heap.class(expected.class).name, "UnionType");
+    let actual = vm.get_data_component(result, 1).expect("actual type descriptor");
+    let telos_core::heap::Object::Class(actual) = vm.heap.get(actual.as_obj().expect("actual nominal descriptor")) else {
+        panic!("expected a nominal actual type")
+    };
+    assert_eq!(actual.name, "Wrong");
+    let site = vm.get_data_component(result, 2).expect("type check site");
+    let variant = vm.runtime_variant_of(site).expect("site variant");
+    let descriptor = vm.adt_registry.variant_descriptor(variant).expect("registered site variant");
+    assert_eq!(descriptor.semantic_id.owner.name.as_ref(), "TypeCheckSite");
+    assert_eq!(descriptor.semantic_id.family().unwrap().base_name.as_ref(), "Argument");
+    let selector = vm.case_payload_at(site, 0).expect("site selector");
+    let telos_core::heap::Object::Selector(selector) = vm.heap.get(selector.as_obj().unwrap()) else { panic!("expected a selector") };
+    assert_eq!(selector.selector.to_string(), "f(_)");
+    assert_eq!(vm.case_payload_at(site, 1).expect("site slot").as_int(), Some(0));
+}
+
+#[test]
+fn typed_route_checks_shared_narrow_slot_at_dynamic_boundary() {
+    let error = eval_source(
+        r#"
+class Shared {}
+class Wrong {}
+class A {}
+class B {}
+class Receiver {
+  f(_ first: Shared, _ second: A) -> Int { 1 }
+  f(_ first: Shared, _ second: B) -> Int { 2 }
+}
+class Opaque { Self.pass(_ value: Dynamic) -> Dynamic { value } }
+let result = Receiver().f(Opaque.pass(Wrong()), Opaque.pass(A()))
+"#,
+        "result",
+    ).err().expect("a Dynamic value outside the shared slot contract must fail");
+    assert!(error.contains("type") || error.contains("Type"), "unexpected error: {error}");
+}
+
 /// Bitwise native refusal through bilateral lowering with no reflected
 /// candidate exhausts the operator instead of leaking a private value.
 #[test]

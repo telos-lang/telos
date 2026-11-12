@@ -6,17 +6,25 @@
 /// Reified message invocation passed to fallback dispatchers like `doesNotUnderstand`.
 native class RuntimeMessage is Object {
   /// The message selector symbol.
+  ///
+  /// @returns The canonical selector symbol for the captured invocation.
   native selector -> Symbol
 
   /// The string representation of this message selector.
+  ///
+  /// @returns The selector's rendered message name.
   native name -> String
 
   /// The list of keyword or positional argument labels.
+  ///
+  /// @returns Argument labels in the order supplied by the call site.
   native labels -> List<Symbol>
 
   /// Positional and labeled arguments supplied to this invocation.
   ///
   /// Runtime message arguments retain their call-site-selected shape.
+  ///
+  /// @returns The complete argument value shape for the captured invocation.
   native args -> Dynamic
 }
 
@@ -40,26 +48,41 @@ intrinsic data Message<A: CompletePack<Type>, R> internal(
 
 impl<A: CompletePack<Type>, R> Message<A, R> {
   /// Builds a message from Telos code. See MSG-OF-CHECKED.
+  ///
+  /// @param selector — The exact selector to send.
+  /// @param arguments — The complete positional and labeled argument pack.
+  /// @returns A checked message, or an [`ArgumentError`] when the selector and arguments do not agree.
   native Self.of(_ selector: Selector, ***arguments: A) -> Result<Message<A, R>, ArgumentError>
 
   /// Caller-static argument types in value/slot order, read from reified A.
   /// Labels are not duplicated here: they remain in selector.slots.
+  ///
+  /// @returns The caller's argument types in value/slot order.
   native argumentTypes -> PositionalPack<TypeDescriptor>
 
   /// The caller's expected result type, read from the reified R. Survives upcasting.
+  ///
+  /// @returns The expected result type descriptor.
   native expects -> TypeDescriptor
 
   /// For Setter and SubscriptSet selectors, the assigned value; otherwise None.
+  ///
+  /// @returns The assigned value when this is a setter message; otherwise `None`.
   native assigned -> Option<Any>
 
   /// Exact checked view of the arguments as pack type `B`, using their reified types.
   /// The error is `TypeError(site: Argument(selector, slot))`.
+  ///
+  /// @returns The arguments typed as `B`, or a [`TypeError`] identifying the incompatible selector slot.
   native decode<B: CompletePack<Type>>() -> Result<B, TypeError>
 
   /// Sends this message through the Dynamic boundary.
   /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
   /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
   /// The result is checked against reified R (DSP-RESULT-EXPECTS).
+  ///
+  /// @param receiver — The receiver for the dynamic send.
+  /// @returns The send result after checking it against the reified expected result type.
   native sendTo(_ receiver: Any) -> R
 }
 

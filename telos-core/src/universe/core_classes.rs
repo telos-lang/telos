@@ -718,6 +718,7 @@ impl CoreClasses {
             UniverseKey::PackageOrigin => panic!("source-owned Universe data PackageOrigin has no primordial class slot"),
             UniverseKey::DependencyPhase => panic!("source-owned Universe data DependencyPhase has no primordial class slot"),
             UniverseKey::DependencyReason => panic!("source-owned Universe data DependencyReason has no primordial class slot"),
+            UniverseKey::ProjectDependencyDeclaration => panic!("source-owned Universe data ProjectDependencyDeclaration has no primordial class slot"),
             UniverseKey::RuntimeMessage => self.message_class,
             UniverseKey::Attribute => self.attribute_class,
             UniverseKey::Error => self.error_class,

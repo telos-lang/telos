@@ -3,11 +3,15 @@
 //! Provides scaling, exponent normalization, and compensated multiplication
 //! for binary64 complex numbers.
 
-from ..math.float_kernel import FloatMathKernel as F
+from ..math.float_kernel import cos(_), sin(_)
 
 /// Scalar-pair helpers; independent of Complex to keep the package graph acyclic.
 class FloatComplex {
 
+  /// Tests the sign bit, including negative zero.
+  ///
+  /// @param x — Binary64 value to inspect.
+  /// @returns `true` when `x` has a negative sign bit.
   Self.negative(_ x: Float) -> Bool {
     if x < 0.0 { return true }
     if x == 0.0 { return 1.0 / x < 0.0 }
@@ -15,6 +19,10 @@ class FloatComplex {
   }
 
 
+  /// Scales a finite nonzero value into a safe binary64 range.
+  ///
+  /// @param value — Value to normalize.
+  /// @returns A mantissa and exponent whose product `mantissa * 2^exponent` equals `value`.
   Self.normalize(_ value: Float) -> (Float, Int) {
     if value == 0.0 { return (value, 0) }
     let mut x = value
@@ -30,6 +38,13 @@ class FloatComplex {
 
   // Separate product exponents retain small components beside huge partners.
 
+  /// Computes `a * c + b * d` while keeping its binary exponent separate.
+  ///
+  /// @param a — First factor of the first product.
+  /// @param c — Second factor of the first product.
+  /// @param b — First factor of the second product.
+  /// @param d — Second factor of the second product.
+  /// @returns A mantissa and exponent representing the sum.
   Self.dot(_ a: Float, _ c: Float, _ b: Float, _ d: Float) -> (Float, Int) {
     let aa = FloatComplex.normalize(a)
     let cc = FloatComplex.normalize(c)
@@ -46,6 +61,13 @@ class FloatComplex {
   }
 
 
+  /// Divides one binary64 complex value by another with scaled arithmetic.
+  ///
+  /// @param a — Real component of the numerator.
+  /// @param b — Imaginary component of the numerator.
+  /// @param c — Real component of the denominator.
+  /// @param d — Imaginary component of the denominator.
+  /// @returns The real and imaginary quotient components.
   Self.divide(_ a: Float, _ b: Float, _ c: Float, _ d: Float) -> (Float, Float) {
     let infinity = 1.0 / 0.0
     let nan = 0.0 / 0.0
@@ -78,6 +100,11 @@ class FloatComplex {
   }
 
 
+  /// Converts polar coordinates to binary64 rectangular components.
+  ///
+  /// @param radius — Signed distance from the origin.
+  /// @param angle — Angle in radians.
+  /// @returns The real and imaginary components.
   Self.polar(_ radius: Float, _ angle: Float) -> (Float, Float) {
     let nan = 0.0 / 0.0
     if angle == 0.0 {
@@ -91,10 +118,10 @@ class FloatComplex {
     if radius == 0.0 and not angle.isFinite { return (0.0, 0.0) }
     if not angle.isFinite { return (nan, nan) }
     if radius.isInfinite {
-      return (radius.copySign(F.cos(angle)) * (if radius < 0.0 { -1.0 } else { 1.0 }),
-              radius.copySign(F.sin(angle)) * (if radius < 0.0 { -1.0 } else { 1.0 }))
+      return (radius.copySign(cos(angle)) * (if radius < 0.0 { -1.0 } else { 1.0 }),
+              radius.copySign(sin(angle)) * (if radius < 0.0 { -1.0 } else { 1.0 }))
     }
-    return (radius * F.cos(angle), radius * F.sin(angle))
+    return (radius * cos(angle), radius * sin(angle))
   }
 }
 

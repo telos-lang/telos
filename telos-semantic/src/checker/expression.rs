@@ -6137,6 +6137,7 @@ fn select_binary_operation(
         let reflected_first = matches!(direct, Some(ResolvedDispatchResult::Found(_)))
             && reflected_target_has_runtime_priority(ctx, left_typed.knowledge.ty(), right_ty, &reflected);
         let premise = CallPremise::from_typed(ctx, right_typed);
+        ctx.record_selected_dispatch(&reflected);
         let target = CallableApplicationTarget::from_dispatch(reflected);
         let arguments = vec![super::call::ApplicationArgument::PreAnalyzed {
             label: spec.reflected_argument_label(),
@@ -6176,6 +6177,7 @@ fn select_binary_operation(
     };
     let typed = match direct {
         ResolvedDispatchResult::Found(resolved) => {
+            ctx.record_selected_dispatch(&resolved);
             let target = CallableApplicationTarget::from_dispatch(resolved);
             apply_resolved_callable(ctx, &target, &premise, &arguments, expected, range).into()
         }

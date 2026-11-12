@@ -24,6 +24,7 @@ impl VM {
         let class_name = match handle {
             crate::typing::RuntimeTypeRef::Overlay(id) => match self.runtime_typing_context.overlay.type_node(id) {
                 Some(crate::typing::overlay::RuntimeOverlayTypeNode::Applied { .. }) => "AppliedType",
+                Some(crate::typing::overlay::RuntimeOverlayTypeNode::Union(_)) => "UnionType",
                 _ => "TypeDescriptor",
             },
             crate::typing::RuntimeTypeRef::Base { pool, node } => match self
@@ -33,6 +34,7 @@ impl VM {
                 .map(|entry| &entry.form)
             {
                 Some(telos_type_meta::type_node::TypeNode::Applied { .. }) => "AppliedType",
+                Some(telos_type_meta::type_node::TypeNode::Union(_)) => "UnionType",
                 _ => "TypeDescriptor",
             },
         };
@@ -157,6 +159,50 @@ impl VM {
             let error = self.construct_data_value(descriptor_id, vec![holder_descriptor, selector_value])?;
             self.stack.push(error);
             let rendered = format!("{}.{} is not implemented", self.heap.class(holder).name, self.selector_display(selector));
+            Ok(Self::raise_structured(error, rendered))
+        })();
+        self.stack.truncate(original_len);
+        result
+    }
+
+    /// Constructs a structured route type error without invoking guest code.
+    pub(crate) fn route_type_error(
+        &mut self,
+        selector: crate::interner::Symbol,
+        slot: u16,
+        assigned: bool,
+        actual: Value,
+        expected: crate::typing::RuntimeTypeRef,
+    ) -> crate::error::PhResult<RuntimeError> {
+        let ids = CoreDeclarationIds::default();
+        let data = self.data_registry.descriptor_by_declaration(&ids.type_error)
+            .ok_or_else(|| RuntimeError::Internal("canonical TypeError is not registered".into()))?;
+        let name = if assigned { "Assigned" } else { "Argument" };
+        let slots = if assigned { vec![telos_common::selector::SelectorSlot::Positional] } else {
+            vec![telos_common::selector::SelectorSlot::Positional, telos_common::selector::SelectorSlot::Positional]
+        };
+        let variant_selector = telos_common::selector::Selector::method(name, slots)
+            .map_err(|error| RuntimeError::Internal(format!("invalid TypeCheckSite selector: {error}")))?;
+        let variant = self.adt_registry.variant_by_semantic(&VariantId::new(ids.type_check_site, variant_selector))
+            .ok_or_else(|| RuntimeError::Internal(format!("canonical TypeCheckSite::{name} is not registered")))?;
+        let original_len = self.stack.len();
+        self.stack.push(actual);
+        let result = (|| -> crate::error::PhResult<RuntimeError> {
+            let expected_descriptor = self.reify_error_type_descriptor(expected)?;
+            self.stack.push(expected_descriptor);
+            let actual_type = crate::typing::reify::runtime_type_of_value(self, actual);
+            let actual_descriptor = self.reify_error_type_descriptor(actual_type)?;
+            self.stack.push(actual_descriptor);
+            let selector_value = self.selector_error_value(selector)?;
+            self.stack.push(selector_value);
+            let args = if assigned { vec![selector_value] } else { vec![selector_value, Value::int(i64::from(slot))] };
+            let site = self.construct_variant_value(variant, args)?;
+            self.stack.push(site);
+            let error = self.construct_data_value(data, vec![expected_descriptor, actual_descriptor, site])?;
+            self.stack.push(error);
+            let expected_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, expected);
+            let actual_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, actual_type);
+            let rendered = format!("expected {expected_text}, got {actual_text} at {} slot {slot}", self.selector_display(selector));
             Ok(Self::raise_structured(error, rendered))
         })();
         self.stack.truncate(original_len);

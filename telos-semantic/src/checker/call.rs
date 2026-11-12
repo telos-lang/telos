@@ -4659,6 +4659,19 @@ fn apply_route_call(
     let mut entry_target = target.clone();
     entry_target.signature.route = None;
     let parameters = route.arms[0].signature.parameters.clone();
+    // Arms are stored as declared. Read each through the same receiver
+    // specialization the entry projection received, so `Self` and owner
+    // generics in an arm denote the receiver's types.
+    let arm_signatures = route
+        .arms
+        .iter()
+        .map(|arm| match target.specialization.as_ref() {
+            Some(specialization) => ctx
+                .specialize_dispatch_signature(specialization.receiver, &specialization.declaring_owner, arm.signature.clone())
+                .map_or_else(|_| arm.signature.clone(), |(signature, _)| signature),
+            None => arm.signature.clone(),
+        })
+        .collect::<Vec<_>>();
     let Ok(plan) = bind_static_arguments(arguments, &parameters) else {
         // Shape failures are diagnosed against the entry projection: every arm
         // shares the selector-fixed shape.
@@ -4698,7 +4711,16 @@ fn apply_route_call(
     for binding in &plan.bindings {
         let typed = &typed_arguments[binding.argument_index];
         route_arguments[binding.parameter_index] = match &typed.knowledge {
-            TypeKnowledge::Known(evidence) => RouteArgument::Static(evidence.ty()),
+            TypeKnowledge::Known(evidence) => {
+                // A `Self` argument is an instance of its owner: select and
+                // prove coverage through that upper bound.
+                let ty = evidence.ty();
+                let owner = match ctx.store.get(ty) {
+                    crate::types::TypeData::SelfType(term) if term.role == crate::types::parameter::SelfRole::InstanceType => Some(term.owner.clone()),
+                    _ => None,
+                };
+                RouteArgument::Static(owner.map_or(ty, |owner| ctx.store.nominal(owner)))
+            }
             TypeKnowledge::Dynamic(_) => RouteArgument::Dynamic,
             TypeKnowledge::Unknown(_) => {
                 incomplete = true;
@@ -4721,25 +4743,26 @@ fn apply_route_call(
     };
     match application {
         Ok(RouteApplication::Static { arm }) => {
+            let signature = arm_signatures[arm].clone();
             let arm = &route.arms[arm];
             let mut arm_target = entry_target;
             arm_target.callable = Some(arm.source_callable.clone());
             arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(arm.source_callable.clone()));
-            arm_target.signature = arm.signature.clone();
+            arm_target.signature = signature;
             apply_resolved_callable_unnormalized(ctx, &arm_target, premise, &pre_analyzed, expected, call_range)
         }
         Ok(RouteApplication::Residual { candidates, results, .. }) => {
             // Residual contract: each slot admits the union of candidate slot
             // types (coverage is already proven), and the caller sees the union
             // of least-covering results (TD-RESULT).
-            let mut residual = route.arms[candidates[0]].signature.clone();
+            let mut residual = arm_signatures[candidates[0]].clone();
             for (slot, parameter) in residual.parameters.iter_mut().enumerate() {
                 if parameter.rest != RestMode::None {
                     continue;
                 }
                 let types = candidates
                     .iter()
-                    .filter_map(|&arm| route.arms[arm].signature.parameters.get(slot).and_then(|parameter| parameter.ty.ty()))
+                    .filter_map(|&arm| arm_signatures[arm].parameters.get(slot).and_then(|parameter| parameter.ty.ty()))
                     .collect::<Vec<_>>();
                 let ty = ctx.store.union(&types);
                 *parameter = CallableParameter {
@@ -4748,7 +4771,7 @@ fn apply_route_call(
                     ..parameter.clone()
                 };
             }
-            let result_types = results.iter().filter_map(|&arm| route.arms[arm].result.ty()).collect::<Vec<_>>();
+            let result_types = results.iter().filter_map(|&arm| arm_signatures[arm].return_type.ty()).collect::<Vec<_>>();
             residual.return_type = if result_types.len() == results.len() && !result_types.is_empty() {
                 TypeKnowledge::assumed(ctx.store.union(&result_types), EvidenceOrigin::CallableSignature)
             } else {

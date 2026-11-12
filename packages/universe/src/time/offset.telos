@@ -62,8 +62,8 @@ impl UtcOffset {
 
   private Self.parseField(_ text: String) -> Int {
     if text.size != 2 { ArgumentError("UtcOffset.parse: fields must have two digits").raise() }
-    let first = text.codePointAt(0)
-    let second = text.codePointAt(1)
+    let first = text.codePointAt(0).unwrapOr(-1)
+    let second = text.codePointAt(1).unwrapOr(-1)
     if first < 48 or first > 57 or second < 48 or second > 57 { ArgumentError("UtcOffset.parse: invalid digit").raise() }
     ((first - 48) * 10) + second - 48
   }

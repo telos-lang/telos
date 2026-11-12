@@ -850,6 +850,16 @@ pub struct ModuleLoweringSemantics {
     pub route_arms: BTreeMap<CallableId, RouteArmLoweringSpec>,
 }
 
+/// Semantic expected-type atoms for one route slot, projected to runtime handles.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteExpectedSlotLoweringSpec {
+    pub slot: u16,
+    pub atoms: Box<[RuntimeTypeRef]>,
+    pub subtype_of: Box<[Box<[u16]>]>,
+    pub arm_atoms: Box<[Box<[u16]>]>,
+    pub arm_always: Box<[bool]>,
+}
+
 /// Executable projection of one certified typed route arm.
 ///
 /// The compiler attaches it to the arm's method object; the runtime assembles
@@ -865,6 +875,8 @@ pub struct RouteArmLoweringSpec {
     /// Discriminating slots with the runtime classes admitted by this arm.
     /// An empty class list admits every value.
     pub slots: Box<[(u16, Box<[DeclarationId]>)]>,
+    /// Shared certified diagnostic data in canonical slot and arm order.
+    pub expected: Arc<[RouteExpectedSlotLoweringSpec]>,
 }
 
 /// Certified lowering of one `is` / `is not` expression
@@ -2245,12 +2257,16 @@ pub(crate) fn project_module_lowering_with_source(
         unreachable_statements,
         detached_methods,
         resolved_invocations,
-        route_arms: project_route_arms(snapshot, module),
+        route_arms: project_route_arms(snapshot, module, runtime_data_type_roots)?,
     })
 }
 
 /// Projects every certified declared route arm owned by `module`.
-fn project_route_arms(snapshot: &telos_semantic::snapshot::SemanticSnapshot, module: &ModuleId) -> BTreeMap<CallableId, RouteArmLoweringSpec> {
+fn project_route_arms(
+    snapshot: &telos_semantic::snapshot::SemanticSnapshot,
+    module: &ModuleId,
+    runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<BTreeMap<CallableId, RouteArmLoweringSpec>, ProjectionError> {
     let mut arms = BTreeMap::new();
     for (declaration, surface) in snapshot.surfaces.iter() {
         if &declaration.module != module {
@@ -2262,21 +2278,36 @@ fn project_route_arms(snapshot: &telos_semantic::snapshot::SemanticSnapshot, mod
                 if route.entry.module() != module {
                     continue;
                 }
-                project_route_set(route, &mut arms);
+                project_route_set(route, &mut arms, runtime_type_roots)?;
             }
         }
     }
     for (entry, route) in snapshot.module_routes.iter() {
         if entry.module() == module {
-            project_route_set(route, &mut arms);
+            project_route_set(route, &mut arms, runtime_type_roots)?;
         }
     }
-    arms
+    Ok(arms)
 }
 
 /// Projects every arm of one certified route set into its lowering spec.
-fn project_route_set(route: &telos_semantic::routes::DeclaredRouteSet, arms: &mut BTreeMap<CallableId, RouteArmLoweringSpec>) {
+fn project_route_set(
+    route: &telos_semantic::routes::DeclaredRouteSet,
+    arms: &mut BTreeMap<CallableId, RouteArmLoweringSpec>,
+    roots: &BTreeMap<TypeId, RuntimeTypeRef>,
+) -> Result<(), ProjectionError> {
     use telos_semantic::routes::RouteSlotPredicate;
+    let expected: Arc<[RouteExpectedSlotLoweringSpec]> = route.expected_slots.iter().map(|slot| {
+        let atoms = slot.atoms.iter().map(|atom| roots.get(&atom.ty).copied().ok_or_else(|| ProjectionError::MissingRuntimeDataTypeRoot {
+            module: route.entry.module().clone(), key: "typed-route expected atom".into(),
+        })).collect::<Result<Vec<_>, _>>()?.into_boxed_slice();
+        Ok(RouteExpectedSlotLoweringSpec {
+            slot: slot.slot, atoms,
+            subtype_of: slot.atoms.iter().map(|atom| atom.subtype_of.clone()).collect(),
+            arm_atoms: slot.arm_atoms.clone(),
+            arm_always: slot.arm_always.clone(),
+        })
+    }).collect::<Result<Vec<_>, ProjectionError>>()?.into();
     let arm_count = u16::try_from(route.arms.len()).unwrap_or(u16::MAX);
     for (rank, arm) in route.arms.iter().enumerate() {
         let slots = route
@@ -2284,8 +2315,11 @@ fn project_route_set(route: &telos_semantic::routes::DeclaredRouteSet, arms: &mu
             .iter()
             .map(|&slot| {
                 let classes = match arm.predicates.get(usize::from(slot)) {
-                    Some(RouteSlotPredicate::NominalAncestry { classes }) => classes.clone(),
-                    Some(RouteSlotPredicate::Always) | None => Box::default(),
+                    Some(RouteSlotPredicate::NominalAncestry { first, rest }) => {
+                        std::iter::once(first.clone()).chain(rest.iter().cloned()).collect()
+                    }
+                    Some(RouteSlotPredicate::Always) => Box::default(),
+                    None => unreachable!("certified route predicate missing for discriminating slot"),
                 };
                 (slot, classes)
             })
@@ -2297,9 +2331,11 @@ fn project_route_set(route: &telos_semantic::routes::DeclaredRouteSet, arms: &mu
                 rank: u16::try_from(rank).unwrap_or(u16::MAX),
                 arm_count,
                 slots,
+                expected: Arc::clone(&expected),
             },
         );
     }
+    Ok(())
 }
 
 /// Projects a certified type-test product into its executable operation.
@@ -3781,6 +3817,37 @@ fn collect_associated_data_construction_roots(
         _ => {}
     }
     Ok(())
+}
+
+/// Canonical nominal atoms needed by this module's route-miss diagnostics.
+/// Ordering is based on declaration identity, never store-local type IDs.
+pub fn route_expected_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot) -> Vec<TypeId> {
+    let mut atoms = BTreeMap::<DeclarationId, TypeId>::new();
+    let mut collect = |route: &telos_semantic::routes::DeclaredRouteSet| {
+        if route.entry.module() != module { return; }
+        for slot in route.expected_slots.iter() {
+            for atom in slot.atoms.iter() {
+                if let TypeData::Nominal { declaration } = snapshot.store.get(atom.ty) {
+                    atoms.insert(declaration.clone(), atom.ty);
+                }
+            }
+        }
+    };
+    for (declaration, surface) in snapshot.surfaces.iter() {
+        if &declaration.module != module { continue; }
+        for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
+            for signature in surface.surface(side).callable_signatures.values() {
+                if let Some(route) = signature.route.as_ref() { collect(route); }
+            }
+        }
+    }
+    for route in snapshot.module_routes.values() { collect(route); }
+    atoms.into_values().collect()
+}
+
+/// Stable module-local key for a certified route expected-type atom.
+pub(crate) fn route_expected_runtime_root_key(ordinal: usize) -> String {
+    format!("route-expected-{ordinal}")
 }
 
 /// Returns every exact data-construction result type that executable lowering

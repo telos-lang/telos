@@ -1,9 +1,19 @@
-//! Reified decorator and attribute objects.
-//!
-//! Provides first-class runtime representations of attached decorators
-//! and compile-time attributes.
+//! Reified decorator and attribute metadata.
+
+from universe.pack import PositionalPack
+from universe.reflection.metadata_target import MetadataTarget
+from universe.reflection.metadata_value import MetadataValue
 
 /// Reified decorator or attribute attached to a declaration or member.
-native class Attribute is Object {}
+native data Attribute(
+  /// The declaration category targeted by this attribute.
+  target: MetadataTarget,
+
+  /// The attribute's source name.
+  name: Symbol,
+
+  /// Literal arguments retained in source order.
+  arguments: PositionalPack<MetadataValue>
+)
 
 export Attribute

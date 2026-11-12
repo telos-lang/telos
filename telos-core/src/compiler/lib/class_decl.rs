@@ -18,6 +18,20 @@ use super::checked_send_arity;
 use super::error::{CompilerError, RestDeclarationErrorKind};
 use super::{Compiler, UnitKind};
 
+/// One certified typed route arm whose implementation is a native catalog row.
+struct NativeRouteArm {
+    /// Whether the arm dispatches on the class side.
+    class_side: bool,
+    /// Encoded selector of the arm's entry.
+    selector: String,
+    /// Source-callable ordinal within the entry.
+    local: u32,
+    /// Runtime route contract of the arm.
+    spec: crate::modules::semantic_lowering::RouteArmLoweringSpec,
+    /// Exact native catalog row, when semantic analysis bound one.
+    key: Option<telos_native_meta::PrimitiveKey>,
+}
+
 /// Whether a bodyless class member creates no runtime Method.
 ///
 /// A Telos member's absent body is by design. A bodyless `intrinsic` member of
@@ -417,6 +431,7 @@ impl<'vm> Compiler<'vm> {
         let name_idx = self.add_constant(Value::symbol(name_sym), range)?;
         let storage_fields = storage_fields_for_class(&class_def, stored_property_products.as_deref().unwrap_or_default())?;
 
+        let mut native_route_arms: Vec<NativeRouteArm> = Vec::new();
         let mut route_arm_by_member: std::collections::HashMap<usize, crate::modules::semantic_lowering::RouteArmLoweringSpec> = std::collections::HashMap::new();
         // Pass -1: duplicate-member scan (U-CTOR §3.2).
         // - Duplicate field declarations -> `class.duplicate_field`
@@ -451,6 +466,28 @@ impl<'vm> Compiler<'vm> {
                             )
                         })
                         .collect::<std::collections::HashMap<_, _>>()
+                })
+                .unwrap_or_default();
+            // Native arms have no member in this unit (they were removed
+            // above) but still hold source-callable ordinals of their entry.
+            native_route_arms = self
+                .lowering()
+                .map(|lowering| {
+                    lowering
+                        .route_arms
+                        .iter()
+                        .filter(|(callable, _)| callable.try_declaration_owner() == Some(&class_declaration))
+                        .filter_map(|(callable, spec)| {
+                            let signature = lowering.callable_signatures.get(callable)?;
+                            (signature.implementation == ImplementationKind::Native).then(|| NativeRouteArm {
+                                class_side: callable.side == telos_semantic::identity::DispatchSide::Class,
+                                selector: callable.selector.encode(),
+                                local: callable.local.0,
+                                spec: spec.clone(),
+                                key: signature.native_id.map(|id| id.0),
+                            })
+                        })
+                        .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
             let mut route_ordinals: std::collections::HashMap<(bool, String), u32> = std::collections::HashMap::new();
@@ -515,6 +552,12 @@ impl<'vm> Compiler<'vm> {
                 let mut certified_arm = false;
                 if let (Some(route_side), MemberKey::Selector(_, selector)) = (route_side, &key) {
                     let ordinal = route_ordinals.entry((route_side, selector.clone())).or_insert(0);
+                    while native_route_arms
+                        .iter()
+                        .any(|arm| arm.class_side == route_side && arm.selector == *selector && arm.local == *ordinal)
+                    {
+                        *ordinal += 1;
+                    }
                     if let Some(spec) = route_specs.get(&(route_side, selector.clone(), *ordinal)) {
                         route_arm_by_member.insert(member_index, spec.clone());
                         certified_arm = true;
@@ -964,7 +1007,24 @@ impl<'vm> Compiler<'vm> {
             self.emit(Bytecode::Class(name_idx), range);
         }
 
-        // The class object is now on top of the stack. Iterate through members.
+        // The class object is now on top of the stack. Certified native arms
+        // join their route head first: each is the exact catalog row the
+        // semantic layer bound, never a selector-level binding.
+        for arm in std::mem::take(&mut native_route_arms) {
+            let key = arm
+                .key
+                .ok_or_else(|| CompilerError::Message(format!("typed native arm `{}` has no native surface identity", arm.selector)))?;
+            let method_obj = crate::native::install::typed_arm_method(self.vm, key)
+                .map_err(|error| CompilerError::Message(format!("typed native arm `{}` cannot be installed: {error:?}", arm.selector)))?;
+            let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
+            self.emit(Bytecode::Constant(method_obj_idx), range);
+            self.emit_route_arm_marker(Some(&arm.spec), method_obj, method_obj_idx, range)?;
+            let selector_sym = self.vm.interner.intern(&arm.selector);
+            let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
+            self.emit(Bytecode::Method(selector_idx, arm.class_side), range);
+        }
+
+        // Iterate through members.
         for (member_index, member) in class_def.members.into_iter().enumerate() {
             match member {
                 ClassMember::Method(method_def) if !initializer_by_member.contains_key(&member_index) => {
@@ -1029,7 +1089,7 @@ impl<'vm> Compiler<'vm> {
 
                     let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
                     self.emit(Bytecode::Constant(method_obj_idx), range);
-                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj_idx, range)?;
+                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj, method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                     self.emit(Bytecode::Method(selector_idx, method_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
@@ -1127,7 +1187,7 @@ impl<'vm> Compiler<'vm> {
 
                     let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
                     self.emit(Bytecode::Constant(method_obj_idx), range);
-                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj_idx, range)?;
+                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj, method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                     self.emit(Bytecode::Method(selector_idx, setter_def.side == telos_ast::ast::MemberSideSyntax::Class), range);
@@ -1300,7 +1360,7 @@ impl<'vm> Compiler<'vm> {
 
                     let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
                     self.emit(Bytecode::Constant(method_obj_idx), range);
-                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj_idx, range)?;
+                    self.emit_route_arm_marker(route_arm_by_member.get(&member_index), method_obj, method_obj_idx, range)?;
 
                     let selector_idx = self.add_constant(Value::symbol(selector_sym), range)?;
                     self.emit(Bytecode::Method(selector_idx, false), range);
@@ -1399,11 +1459,19 @@ impl<'vm> Compiler<'vm> {
     fn emit_route_arm_marker(
         &mut self,
         spec: Option<&crate::modules::semantic_lowering::RouteArmLoweringSpec>,
+        method: crate::heap::ObjRef,
         method_constant: u16,
         range: SourceRange,
     ) -> Result<(), CompilerError> {
         let Some(spec) = spec else { return Ok(()) };
         let slots = u16::try_from(spec.slots.len()).map_err(|_| CompilerError::Message("typed route arm has too many discriminating slots".into()))?;
+        self.vm.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: spec.rank,
+            arm_count: spec.arm_count,
+            expected_slots: slots,
+            slots: Vec::new(),
+            expected: Some(spec.expected.clone()),
+        })));
         self.emit(
             Bytecode::RouteArm {
                 rank: spec.rank,

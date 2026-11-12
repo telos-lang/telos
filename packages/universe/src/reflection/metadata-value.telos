@@ -1,0 +1,41 @@
+//! Source-owned values retained in module and declaration metadata.
+
+from universe.pack import PositionalPack
+
+/// A named field in a record-valued metadata literal.
+data MetadataField(
+  /// The field name in source order.
+  name: String,
+
+  /// The field's recursively represented metadata value.
+  value: MetadataValue
+)
+
+/// A literal value retained by source metadata reflection.
+data MetadataValue {
+  /// A unit literal.
+  Unit
+
+  /// A Boolean literal.
+  Bool(_ value: Bool)
+
+  /// An integer literal's decimal text, preserved without narrowing.
+  Int(_ literal: String)
+
+  /// A floating-point literal value.
+  Float(_ value: Float)
+
+  /// A string literal.
+  String(_ value: String)
+
+  /// A symbol literal.
+  Symbol(_ value: Symbol)
+
+  /// A tuple literal whose elements retain source order.
+  Tuple(_ values: PositionalPack<MetadataValue>)
+
+  /// A record literal whose named fields retain source order.
+  Record(_ fields: PositionalPack<MetadataField>)
+}
+
+export MetadataValue, MetadataField

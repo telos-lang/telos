@@ -114,11 +114,25 @@ pub struct PrimitiveKey {
     pub owner: UniverseKey,
     pub side: NativeDispatch,
     pub selector: &'static str,
+    /// Exact typed-arm label within the dispatch entry named by
+    /// `owner`/`side`/`selector`.
+    ///
+    /// Empty for the sole native binding of an entry. A non-empty label
+    /// names one exact source callable of a multi-arm typed route; several
+    /// rows may then share an entry, each carrying its own exact signature,
+    /// result and effect contract. The label is identity only: a source arm
+    /// binds to a row by exact signature, never by label spelling.
+    pub arm: &'static str,
 }
 
 impl PrimitiveKey {
-    pub const fn sort_key(&self) -> (UniverseKey, NativeDispatch, &'static str) {
-        (self.owner, self.side, self.selector)
+    pub const fn sort_key(&self) -> (UniverseKey, NativeDispatch, &'static str, &'static str) {
+        (self.owner, self.side, self.selector, self.arm)
+    }
+
+    /// Whether this row binds one exact arm of a typed route entry.
+    pub const fn is_typed_arm(&self) -> bool {
+        !self.arm.is_empty()
     }
 }
 

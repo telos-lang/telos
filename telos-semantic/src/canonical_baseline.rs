@@ -505,7 +505,26 @@ impl CanonicalUniverseSemanticBaseline {
                     if signature.implementation == telos_common::modifier::ImplementationKind::Native {
                         let range = signature.source.as_ref().map(|source| source.range).unwrap_or(class_def.range);
                         let native = base_callable_signatures.get(&signature.callable);
+                        let typed_arm = match native {
+                            None => crate::types::native::bind_native_typed_arm(&mut store, &base_declarations, &signature),
+                            Some(_) => Ok(None),
+                        };
                         let mismatch = match native {
+                            None if !matches!(typed_arm, Ok(None)) => match typed_arm {
+                                // The arm's own row supplies its effect and
+                                // flow contract; nothing is inherited from a
+                                // broader sibling.
+                                Ok(Some(record)) => {
+                                    signature.native_id = Some(record.id());
+                                    signature.effects = record.effects();
+                                    signature.raises = record.raises();
+                                    signature.flow = record.flow();
+                                    signature.lifecycle = record.lifecycle();
+                                    None
+                                }
+                                Ok(None) => None,
+                                Err(reason) => Some(reason),
+                            },
                             None => {
                                 let abi_erased = telos_native_surface::NATIVE_SURFACES
                                     .iter()

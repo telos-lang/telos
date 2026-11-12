@@ -4,6 +4,8 @@ use telos_native_meta::{NativeAnchorPolicy, NativeDispatch, NativeSignatureMode,
 pub struct PrimitiveDeclKey {
     pub owner: UniverseKey,
     pub selector: String,
+    /// Exact typed-arm label; empty for the sole binding of an entry.
+    pub arm: String,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

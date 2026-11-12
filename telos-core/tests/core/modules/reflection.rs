@@ -79,8 +79,10 @@ fn test_module_reflection_contract() {
     assert!(root_pkg_val.is_some());
 
     let pkg_info_val = vm.send_dynamic(mod_val, pkg_info_sym, &[]).expect("packageInfo send succeeds");
-    let pkg_info_obj = pkg_info_val.gc_obj_ref().expect("PackageInfo object");
-    assert_eq!(vm.heap.package_info(pkg_info_obj).name, "Geometry Toolkit");
+    let pkg_info = pkg_info_val.unwrap_some().expect("PackageInfo exists");
+    let name_selector = vm.interner.intern("name");
+    let name = vm.send_dynamic(pkg_info, name_selector, &[]).expect("PackageInfo.name succeeds");
+    assert_eq!(vm.heap.string(name.as_obj().expect("name is a String")).as_str(), "Geometry Toolkit");
 
     // 4. exports and ExportTable
     let exports_sym = vm.interner.intern("exports");
@@ -123,4 +125,45 @@ fn test_module_reflection_contract() {
     let dunder_deps_sym = vm.interner.intern("__dependencies__");
     let dunder_deps_val = vm.send_dynamic(mod_val, dunder_deps_sym, &[]).expect("__dependencies__ succeeds");
     assert!(dunder_deps_val.is_obj());
+}
+
+#[test]
+fn export_descriptor_live_value() {
+    use telos_core::heap::RuntimeExportRef;
+
+    let mut vm = VM::new();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_path("project_hierarchy")))
+        .expect("project compiles");
+    vm.run_compiled(&program).expect("project runs");
+
+    let name = vm.interner.intern("pkg_a_var");
+    let module = vm
+        .module_registry
+        .iter()
+        .map(|(_, record)| record.object)
+        .find(|module| vm.heap.module(*module).exports.contains_key(&name))
+        .expect("mutable exported binding exists");
+    let binding = match vm.heap.module(module).exports.get(&name).copied() {
+        Some(RuntimeExportRef::Binding(binding)) => binding,
+        other => panic!("expected live binding export, found {other:?}"),
+    };
+
+    let exports_selector = vm.interner.intern("exports");
+    let descriptor_selector = vm.interner.intern("descriptor(_)");
+    let value_selector = vm.interner.intern("value");
+    let table = vm.send_dynamic(Value::obj(module), exports_selector, &[]).expect("exports succeeds");
+    let descriptor = vm
+        .send_dynamic(table, descriptor_selector, &[Value::symbol(name)])
+        .expect("descriptor lookup succeeds")
+        .unwrap_some()
+        .expect("descriptor exists");
+    let before = vm.send_dynamic(descriptor, value_selector, &[]).expect("first value succeeds");
+    assert_eq!(before.as_int(), Some(100));
+
+    vm.heap
+        .module_mut(binding.module)
+        .set_global(binding.slot as usize, Value::int(211))
+        .expect("mutable binding updates");
+    let after = vm.send_dynamic(descriptor, value_selector, &[]).expect("second value succeeds");
+    assert_eq!(after.as_int(), Some(211));
 }

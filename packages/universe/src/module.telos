@@ -8,6 +8,7 @@ from .reflection.package_info import PackageInfo
 from .reflection.uri import Uri
 from .reflection.module_identity import ModuleIdentity
 from .reflection.module_dependency import ModuleDependency
+from .reflection.module_metadata import ModuleMetadata
 from .reflection.export_table import ExportTable
 from .package import Package
 
@@ -25,8 +26,10 @@ native primitive class Module is Object {
   /// The unqualified logical name of this module.
   native name -> Symbol
 
-  /// The root namespace symbol owning this module.
-  native namespace -> Symbol
+  /// The root namespace symbol owning this module, if it belongs to a package.
+  ///
+  /// @returns The module's package namespace, or `None` for a standalone module.
+  native namespace -> Option<Symbol>
 
   /// The immediate parent [`Package`] enclosing this module, if any.
   native package -> Option<Package>
@@ -40,8 +43,10 @@ native primitive class Module is Object {
   /// The public export table exposed by this module.
   native exports -> ExportTable
 
-  /// The compile-time metadata dictionary attached to this module.
-  native metadata -> Map<Dynamic, Dynamic>
+  /// The structured source metadata attached to this module.
+  ///
+  /// @returns The module's complete metadata attribute sequence.
+  native metadata -> ModuleMetadata
 
   /// Stream of runtime module dependencies declared by this module.
   native dependencies -> (*: ModuleDependency)
@@ -65,8 +70,8 @@ native primitive class Module is Object {
   /// @param selector — The selector to inspect.
   native __understands__(_ selector: Selector) -> Bool
 
-  /// Internal access to module metadata.
-  native __metadata__ -> Map<Dynamic, Dynamic>
+  /// Internal access to the structured module metadata.
+  native __metadata__ -> ModuleMetadata
 
   /// Internal stream of module dependencies.
   native __dependencies__ -> (*: ModuleDependency)

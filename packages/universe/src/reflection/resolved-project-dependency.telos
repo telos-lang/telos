@@ -9,21 +9,21 @@ from .package_origin import PackageOrigin
 from ..package import Package
 
 /// Concrete resolved dependency in a project.
-native class ResolvedProjectDependency is Object {
+native data ResolvedProjectDependency(
   /// Local alias bound to this dependency.
-  native alias -> Symbol
+  alias: Symbol,
 
   /// The declarative package requirement that resulted in this resolution.
-  native requirement -> Option<PackageRequirement>
+  requirement: Option<PackageRequirement>,
 
   /// Package manifest information for the resolved artifact.
-  native packageInfo -> PackageInfo
+  packageInfo: PackageInfo,
 
   /// Root package namespace object for the resolved artifact.
-  native rootPackage -> Package
+  rootPackage: Package,
 
   /// Provenance of the resolved package artifact.
-  native origin -> PackageOrigin
-}
+  origin: PackageOrigin
+)
 
 export ResolvedProjectDependency

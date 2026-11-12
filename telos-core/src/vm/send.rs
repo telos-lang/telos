@@ -454,7 +454,30 @@ impl VM {
     ) -> VmDriveResult<()> {
         let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
             self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
-            self.select_route_arm(method, arity)?
+            match self.select_route_arm(method, arity)? {
+                super::dispatch::RouteSelection::Selected(arm) => arm,
+                super::dispatch::RouteSelection::NoAdmittingArm(_) if self.native_candidate_boundary == Some(self.native_activation_depth + 1) => {
+                    // TryInvokeExact consumes this private outcome at the
+                    // candidate boundary, before any member has been entered.
+                    return Err(crate::error::PhError::NativeDecline.into());
+                }
+                super::dispatch::RouteSelection::NoAdmittingArm(_) if self.pending_candidate_probe.is_some_and(|pending| pending.frames_before == self.frames.len()) => {
+                    // Evidence-bearing invocations arm their continuation
+                    // before entry. An admission miss has no frame to unwind.
+                    let pending = self.pending_candidate_probe.take().expect("pending candidate checked above");
+                    self.stack.truncate(pending.stack_base);
+                    self.frames.last_mut().ok_or_else(|| RuntimeError::Internal("candidate continuation has no frame".into()))?.ip = pending.decline_ip;
+                    return Ok(());
+                }
+                super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
+                    let signature = &self.heap.method(method).signature;
+                    let selector = signature.selector;
+                    let assigned = matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_))
+                        && usize::from(frontier.slot) + 1 == arity;
+                    let expected = self.route_miss_expected_type(method, &frontier)?;
+                    return Err(self.route_type_error(selector, frontier.slot, assigned, frontier.actual, expected)?.into());
+                }
+            }
         } else {
             method
         };

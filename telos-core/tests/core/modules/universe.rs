@@ -356,8 +356,9 @@ fn universe_source_analyzes_without_error_diagnostics() {
             .filter(|diagnostic| diagnostic.severity == DiagnosticSeverity::Error)
         {
             *census.entry((module.to_string(), diagnostic.code.as_str().to_owned())).or_default() += 1;
+            let labels = diagnostic.labels.iter().map(|label| format!(" [{}]", label.message)).collect::<String>();
             errors.push(format!(
-                "{module} {:?} {}: {}",
+                "{module} {:?} {}: {}{labels}",
                 diagnostic.primary_range,
                 diagnostic.code.as_str(),
                 diagnostic.message
@@ -731,6 +732,123 @@ fn unit_metadata_attaches_to_packages_and_modules() {
     let mod_a_meta = vm.heap.module(mod_a_obj).metadata.as_ref().unwrap();
     assert_eq!(mod_a_meta.attributes[0].name, "documentation");
     assert_eq!(mod_a_meta.attributes[0].target, telos_modules::MetadataTarget::Module);
+}
+
+fn metadata_send(vm: &mut VM, receiver: Value, selector: &str, arguments: &[Value]) -> Value {
+    let selector_symbol = vm.interner.intern(selector);
+    vm.send_dynamic(receiver, selector_symbol, arguments)
+        .unwrap_or_else(|error| panic!("Module metadata send `{selector}` succeeds: {error}"))
+}
+
+fn metadata_pack_at(vm: &mut VM, pack: Value, index: i64) -> Value {
+    metadata_send(vm, pack, "at", &[Value::int(index)])
+        .unwrap_some()
+        .expect("metadata pack index is present")
+}
+
+fn metadata_pack_size(vm: &mut VM, pack: Value) -> i64 {
+    metadata_send(vm, pack, "size", &[])
+        .as_int()
+        .expect("metadata pack size is an Int")
+}
+
+fn metadata_variant(vm: &VM, value: Value) -> (String, Vec<Value>) {
+    let object = value.as_obj();
+    let variant = if let Some(variant) = value.as_adt_singleton() {
+        variant
+    } else {
+        let object = object.expect("metadata enum value has a heap object");
+        match vm.heap.get(object) {
+            telos_core::heap::Object::AdtCase(case) => case.variant,
+            _ => panic!("metadata enum value is not an ADT case"),
+        }
+    };
+    let descriptor = vm.adt_registry.variant_descriptor(variant).expect("metadata enum variant is registered");
+    let name = match &descriptor.semantic_id.selector.base {
+        telos_common::selector::SelectorBase::Named(name) => name.to_string(),
+        telos_common::selector::SelectorBase::Subscript => panic!("metadata enum variant has a named selector"),
+    };
+    let payload = if descriptor.payload_arity == 0 {
+        Vec::new()
+    } else {
+        let object = object.expect("payload metadata enum value has a heap object");
+        let telos_core::heap::Object::AdtCase(case) = vm.heap.get(object) else {
+            panic!("payload metadata enum value is not an ADT case")
+        };
+        let layout_id = descriptor.layout.expect("metadata enum payload has a layout");
+        let layout = vm.heap.product_layouts.get(layout_id).expect("metadata enum payload layout exists");
+        (0..descriptor.payload_arity)
+            .map(|index| case.storage.load_component(layout, u32::from(index)).expect("metadata enum payload is readable"))
+            .collect()
+    };
+    (name, payload)
+}
+
+fn metadata_variant_at(vm: &mut VM, pack: Value, index: i64) -> (String, Vec<Value>) {
+    let value = metadata_pack_at(vm, pack, index);
+    metadata_variant(vm, value)
+}
+
+#[test]
+fn module_metadata_materializes_typed_attributes_and_literals() {
+    let fixture_dir = fixture_path("unit_metadata");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(fixture_dir)).expect("unit_metadata compiles");
+
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("unit_metadata runs");
+
+    let module_id = program.modules.keys().find(|id| id.path.to_string() == "child.module_a").expect("metadata module is compiled");
+    let module = Value::obj(vm.module_registry.get(module_id).expect("metadata module is materialized").object);
+    let metadata = metadata_send(&mut vm, module, "metadata", &[]);
+    let attributes = metadata_send(&mut vm, metadata, "attributes", &[]);
+    assert_eq!(metadata_pack_size(&mut vm, attributes), 2, "documentation and typed metadata are retained in source order");
+
+    let typed_attribute = metadata_pack_at(&mut vm, attributes, 1);
+    let name = metadata_send(&mut vm, typed_attribute, "name", &[]);
+    assert_eq!(name.as_symbol().expect("metadata name is a Symbol"), vm.interner.intern("typed_metadata"));
+    let target = metadata_send(&mut vm, typed_attribute, "target", &[]);
+    let (target_variant, _) = metadata_variant(&vm, target);
+    assert_eq!(target_variant, "Module");
+    let arguments = metadata_send(&mut vm, typed_attribute, "arguments", &[]);
+    assert_eq!(metadata_pack_size(&mut vm, arguments), 6);
+
+    let (variant, payload) = metadata_variant_at(&mut vm, arguments, 0);
+    assert_eq!(variant, "Bool");
+    assert_eq!(payload[0].as_bool(), Some(true));
+
+    let (variant, payload) = metadata_variant_at(&mut vm, arguments, 1);
+    assert_eq!(variant, "Int");
+    assert_eq!(vm.heap.string(payload[0].as_obj().expect("integer literal is retained as a String")).as_str(), "23");
+
+    let (variant, payload) = metadata_variant_at(&mut vm, arguments, 2);
+    assert_eq!(variant, "Float");
+    assert_eq!(payload[0], Value::float(1.25));
+
+    let (variant, payload) = metadata_variant_at(&mut vm, arguments, 3);
+    assert_eq!(variant, "Symbol");
+    assert_eq!(payload[0].as_symbol().expect("symbol literal is a Symbol"), vm.interner.intern("fast"));
+
+    let (variant, payload) = metadata_variant_at(&mut vm, arguments, 4);
+    assert_eq!(variant, "Tuple");
+    let nested = payload[0];
+    let (variant, nested_payload) = metadata_variant_at(&mut vm, nested, 0);
+    assert_eq!(variant, "Bool");
+    assert_eq!(nested_payload[0].as_bool(), Some(false));
+    let (variant, nested_payload) = metadata_variant_at(&mut vm, nested, 1);
+    assert_eq!(variant, "String");
+    assert_eq!(vm.heap.string(nested_payload[0].as_obj().expect("nested string literal is retained")).as_str(), "nested");
+
+    let (variant, payload) = metadata_variant_at(&mut vm, arguments, 5);
+    assert_eq!(variant, "Record");
+    let fields = payload[0];
+    assert_eq!(metadata_pack_size(&mut vm, fields), 2);
+    let first_field = metadata_pack_at(&mut vm, fields, 0);
+    let field_name = metadata_send(&mut vm, first_field, "name", &[]);
+    assert_eq!(vm.heap.string(field_name.as_obj().expect("field name is a String")).as_str(), "enabled");
+    let field_value = metadata_send(&mut vm, first_field, "value", &[]);
+    let (variant, field_payload) = metadata_variant(&vm, field_value);
+    assert_eq!(variant, "Bool");
+    assert_eq!(field_payload[0].as_bool(), Some(true));
 }
 
 #[test]

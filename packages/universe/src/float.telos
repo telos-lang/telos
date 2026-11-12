@@ -25,10 +25,41 @@ native primitive class Float is Number {
   native Self.maxFinite -> Float
 
 
+  /// Constructs floating-point zero.
+  ///
+  /// @returns The binary64 value `0.0`.
   native Self.call() -> Float
 
 
+  /// Converts a dynamic value to binary64.
+  ///
+  /// @param value — Value converted to Float.
+  /// @returns The corresponding Float value.
   native Self.call(_ value: Dynamic) -> Float
+
+  /// Raises a Float to an exact integer exponent.
+  ///
+  /// @param exponent — Integer exponent.
+  /// @returns The binary64 power.
+  native **(_ exponent: Int) -> Float
+
+  /// Raises a Float to a binary64 exponent.
+  ///
+  /// @param exponent — Binary64 exponent.
+  /// @returns The binary64 power.
+  native **(_ exponent: Float) -> Float
+
+  /// Declines an Int base when Float is the exponent in a reflected attempt.
+  ///
+  /// @param left — Exact integer base.
+  /// @returns The binary64 power when a direct candidate supports the pair.
+  **(from left: Int) -> Float { unsupported() }
+
+  /// Declines an unsupported Number base in a reflected power attempt.
+  ///
+  /// @param left — Numeric base without a concrete Int or Float route.
+  /// @returns The binary64 power when a more-specific candidate supports the pair.
+  **(from left: Number) -> Float { unsupported() }
 
 
   internal native Self.rawParse(_ text: String) -> Option<Float>
@@ -36,6 +67,7 @@ native primitive class Float is Number {
   /// Parses a floating-point number from text.
   ///
   /// @param text — String representation of float to parse.
+  /// @returns The parsed Float or a `FloatParseError`.
 
   Self.parse(_ text: Dynamic) -> Result<Float, FloatParseError> {
     let s = text.toString
