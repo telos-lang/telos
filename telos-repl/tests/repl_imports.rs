@@ -38,12 +38,12 @@ fn repl_mi_01_whole_module_import_succeeds_and_binds_module() {
     assert!(val.is_obj(), "expected module object");
 }
 
-/// REPL-MI-02 — import universe.reflection succeeds
+/// REPL-MI-02 — import universe.reflect succeeds
 #[test]
 fn repl_mi_02_package_module_import_succeeds() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection");
-    let out = assert_cell_ok(&mut s, "reflection");
+    assert_cell_ok(&mut s, "import universe.reflect");
+    let out = assert_cell_ok(&mut s, "reflect");
     let val = assert_value_non_none(out);
     assert!(val.is_obj(), "expected package module object");
 }
@@ -70,11 +70,11 @@ fn repl_mi_04_module_import_alias_binds_under_alias() {
     assert_cell_fails(&mut s, "selector");
 }
 
-/// REPL-MI-05 — import universe.reflection.package_info succeeds (bug 3 regression)
+/// REPL-MI-05 — import universe.reflect.package_info succeeds (bug 3 regression)
 #[test]
 fn repl_mi_05_package_info_import_resolves() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection.package_info");
+    assert_cell_ok(&mut s, "import universe.reflect.package_info");
     let val = assert_value_non_none(assert_cell_ok(&mut s, "package_info"));
     assert!(val.is_obj());
 }
@@ -106,7 +106,7 @@ fn repl_mi_06_all_reflection_children_importable() {
         } else {
             (child, child)
         };
-        let cmd = format!("import universe.reflection.{import_name}");
+        let cmd = format!("import universe.reflect.{import_name}");
         assert_cell_ok(&mut s, &cmd);
         let out = assert_cell_ok(&mut s, eval_name);
         let val = assert_value_non_none(out);
@@ -233,8 +233,8 @@ fn repl_bs_02_builtin_classes_are_executable_class_objects() {
 #[test]
 fn repl_bs_03_builtin_package_import_does_not_crash() {
     let mut s = repl();
-    assert_cell_ok(&mut s, "import universe.reflection");
-    let val = assert_value_non_none(assert_cell_ok(&mut s, "reflection"));
+    assert_cell_ok(&mut s, "import universe.reflect");
+    let val = assert_value_non_none(assert_cell_ok(&mut s, "reflect"));
     assert!(val.is_obj());
 }
 

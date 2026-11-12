@@ -524,7 +524,7 @@ impl NativeSourceIndex {
         data_def: &telos_ast::ast::DataDef,
         source_identity: SourceUniverseIdentity,
     ) -> Result<(), String> {
-        let Some(key @ (UniverseKey::Tuple | UniverseKey::Record | UniverseKey::Pack)) = source_identity.canonical_key() else {
+        let Some(key @ (UniverseKey::Tuple | UniverseKey::Record | UniverseKey::Pack | UniverseKey::Message | UniverseKey::Selector | UniverseKey::RouteSetDescriptor | UniverseKey::SurfaceDescriptor | UniverseKey::TypeDescriptor)) = source_identity.canonical_key() else {
             if source_identity == SourceUniverseIdentity::NotUniverseName {
                 if data_def.is_sum() {
                     return self.index_enum(module, data_def, source_identity);
@@ -551,7 +551,8 @@ impl NativeSourceIndex {
             .iter()
             .find(|relation| relation.class == key)
             .and_then(|relation| relation.superclass)
-            .map(|superclass| superclass.name().to_owned());
+            .map(|superclass| superclass.name().to_owned())
+            .or_else(|| Some("Data".to_owned()));
         let row = UniverseClassRow {
             module: module.clone(),
             name: data_def.name.clone(),
@@ -1052,7 +1053,7 @@ mod tests {
     fn non_facade_intrinsic_runtime_data_stays_source_owned() {
         let program = parse_program("intrinsic data ProductKind {\n  Ordered\n  Unordered\n}\nintrinsic data OrderedShape(_ entries: Int)\n");
         let module = ModuleId::universe(ModulePath::from_components(
-            ["reflection", "structural"]
+            ["reflect", "structural"]
                 .into_iter()
                 .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
                 .collect::<Vec<_>>(),

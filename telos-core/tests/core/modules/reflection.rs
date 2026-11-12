@@ -42,8 +42,10 @@ fn test_module_reflection_contract() {
     assert_eq!(namespace_val, Value::symbol(vm.interner.intern("geometry_toolkit")).wrap_some().unwrap());
 
     let uri_val = vm.send_dynamic(mod_val, uri_sym, &[]).expect("uri send succeeds");
-    let uri_obj = uri_val.as_obj().expect("uri object");
-    assert!(vm.heap.uri(uri_obj).uri_str.starts_with("file://"));
+    let to_string_sym = vm.interner.intern("toString");
+    let uri_text = vm.send_dynamic(uri_val, to_string_sym, &[]).expect("uri toString succeeds");
+    let uri_text_obj = uri_text.as_obj().expect("uri text is String");
+    assert!(vm.heap.string(uri_text_obj).as_str().starts_with("file://"));
 
     let id_val = vm.send_dynamic(mod_val, id_sym, &[]).expect("identity send succeeds");
     let id_obj = id_val.as_obj().expect("identity object");

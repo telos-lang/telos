@@ -5,7 +5,7 @@
 //! and Unicode scalar decoding.
 
 from universe.value import Value
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
+from universe.iteration import Iter, Iterate
 from universe.diagnostic.argument import ArgumentError, IndexError
 from universe.string_index import StringIndex
 from universe.text.errors import Utf8Error
@@ -1040,11 +1040,11 @@ export class StringCharIter {
   }
 }
 
-impl CanonicalIter for StringCharIter {
+impl Iter for StringCharIter {
   type Item = Char
 }
 
-impl CanonicalIterate for StringChars {
+impl Iterate for StringChars {
   type Item = Char
   type Cursor = StringCharIter
   /// Creates a character iterator for this sequence.
@@ -1143,11 +1143,11 @@ export class StringByteIter {
   }
 }
 
-impl CanonicalIter for StringByteIter {
+impl Iter for StringByteIter {
   type Item = Int
 }
 
-impl CanonicalIterate for StringByteSequence {
+impl Iterate for StringByteSequence {
   type Item = Int
   type Cursor = StringByteIter
   /// Creates an iterator over UTF-8 byte values.
@@ -1284,11 +1284,11 @@ export class StringCodePointIter {
   }
 }
 
-impl CanonicalIter for StringCodePointIter {
+impl Iter for StringCodePointIter {
   type Item = Int
 }
 
-impl CanonicalIterate for StringCodePointSequence {
+impl Iterate for StringCodePointSequence {
   type Item = Int
   type Cursor = StringCodePointIter
   /// Creates an iterator over this sequence's code points.

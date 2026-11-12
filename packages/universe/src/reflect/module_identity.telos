@@ -6,9 +6,12 @@
 from .uri import Uri
 
 /// Opaque logical identity of a module.
-native data ModuleIdentity internal(uri: Uri)
+native data ModuleIdentity internal()
 
 impl ModuleIdentity {
+  /// The canonical URI of the identified module.
+  native uri -> Uri
+
   /// Formats this module identity as a string.
   native toString -> String
 }

@@ -24,6 +24,8 @@ expose .metadata_value
 expose .module_metadata
 expose .export
 expose .export_kind
+expose .export_table
+expose .child_module_table
 expose .module_identity
 expose .package_identity
 expose .project_identity
@@ -34,26 +36,8 @@ export ReflectionCapability from .evidence
 export GenericSignature from .generic_signature
 export (
   TypingResult,
-  TypingKnown,
-  TypingUnknown,
-  TypingInvalid,
-  TypingUnavailable,
-  TypingCancelled,
-  TypingBudgetExceeded,
   TypeRelationResult,
-  RelationSatisfied,
-  RelationRejected,
-  RelationDynamicBoundary,
-  RelationBlocked,
-  RelationCancelled,
-  RelationBudgetExceeded,
-  MemberLookupResult,
-  MemberFound,
-  MemberMissing,
-  MemberDynamicBoundary,
-  MemberBlocked,
-  MemberCancelled,
-  MemberBudgetExceeded
+  MemberLookupResult
 ) from .result
 export (CallableParameter, CallableDeclarationSignature, FieldSignature) from .signature
 export (TypeParameter, Variance, GenericConstraint) from .type_parameter
@@ -138,7 +122,9 @@ export MetadataValue, MetadataField from .metadata_value
 export ModuleMetadata from .module_metadata
 export Export from .export
 export ExportKind from .export_kind
+export ExportTable from .export_table
+export ChildModuleTable from .child_module_table
 export ModuleIdentity from .module_identity
 export PackageIdentity from .package_identity
 export StableProjectIdentity, ProjectSessionToken, ProjectIdentity from .project_identity
-export Uri, UriSyntaxError from .uri
+export Uri, UriScheme, UriAuthority, UriPath, UriOpaquePart, UriSyntaxError from .uri

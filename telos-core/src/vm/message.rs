@@ -12,7 +12,6 @@
 
 use crate::error::RuntimeError;
 use crate::heap::Object;
-use crate::heap::selector::SelectorObject;
 use crate::interner::Symbol;
 use crate::method::decode_selector;
 use crate::modules::semantic_lowering::DataConstructionLoweringSpec;
@@ -123,16 +122,9 @@ impl VM {
         self.construct_data_value(descriptor, components)
     }
 
-    /// Allocates the first-class `Selector` for an interned exact selector.
+    /// Builds the first-class `Selector` data for an interned exact selector.
     fn selector_value(&mut self, selector: Symbol) -> Result<Value, RuntimeError> {
-        let text = self.resolve_symbol(selector).to_string();
-        let decoded = telos_common::selector::Selector::try_decode_exact(&text)
-            .map_err(|_| RuntimeError::Internal(format!("sent selector `{text}` is not an exact selector")))?;
-        let object = SelectorObject {
-            selector: decoded,
-            symbol: selector,
-        };
-        Ok(Value::obj(self.heap.alloc(Object::Selector(Box::new(object)))))
+        self.selector_data_value_for_symbol(selector)
     }
 
     /// Builds the argument pack `A` value in selector slot order.
@@ -179,8 +171,8 @@ impl VM {
     }
 
     /// The exact selector symbol carried by a reified `Message<A, R>`.
-    pub(crate) fn message_selector_symbol(&self, message: Value) -> Option<Symbol> {
+    pub(crate) fn message_selector_symbol(&mut self, message: Value) -> Option<Symbol> {
         let selector = self.message_component(message, MESSAGE_SELECTOR_COMPONENT)?;
-        selector.as_obj().and_then(|id| self.heap.as_selector(id)).map(|selector| selector.symbol)
+        self.selector_value_symbol(selector)
     }
 }

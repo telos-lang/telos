@@ -379,7 +379,7 @@ fn float_families_preserve_ieee_edges_and_function_domains() {
 fn float_module_function_descriptors_are_pure() {
     let descriptors = MODULE_FUNCTION_PRIMITIVES
         .iter()
-        .filter(|descriptor| descriptor.key.module_path == "math.float_kernel")
+        .filter(|descriptor| descriptor.key.module_path == "math.float")
         .collect::<Vec<_>>();
     assert_eq!(descriptors.len(), 24, "all declared Float kernels must be registered");
     let mut vm = VM::new_native();

@@ -24,16 +24,17 @@ Read this handoff before continuing. The packet’s [`CURRENT-SOURCE-MAP.md`](CU
 - `telos-core/src/primitive/message.rs` currently implements only `assigned` and `sendTo(_)`. `Self.of`, `argumentTypes`, `expects`, and `decode` are declared in the Universe but do not yet have their runtime implementations. `sendTo(_)` also lacks the required result check against reified `R` (DSP-RESULT-EXPECTS).
 - Send-site contracts are not portable yet: `telos-core/src/artifact/project.rs` explicitly drops `send_site_contracts`. Do not assume artifact round-trips preserve caller contracts.
 - DNU fixtures now use the new Message accessors; `dispatch_dnu_proxy_forwards.telos` forwards through `Message.sendTo(_)`. The `caller_contract` test-initializer changes were included in the source boundary. A subagent compile-checked the semantic test target, but no fixtures or tests were executed; recheck these after the source bootstrap becomes available.
+- The temporary loaded-publication allocation-census module in `telos-core/src/modules/canonical_artifact.rs` was adapted to the current nested module-world DTO. Its core test target was compile-checked, not executed.
 
 ### Route dispatch state
 
 - `VM::select_route_arm` now exposes structured `RouteSelection` / `NoAdmittingArm` information, and ordinary route misses can pass contracts from their source bytecode sites.
-- The static semantic `apply_route` operation and VM selection remain separate implementations; the proposed shared semantic/runtime/reflection planner is not complete. The larger `CallKey`, route-arm evidence, interception runtime, frozen route reflection, and portable route-artifact work remains open and is owned by the external advanced implementer where previously assigned.
+- The canonical arm-selection core now lives in `telos-semantic/src/route_kernel.rs`; VM dispatch and route reflection both call `select_least_arm` for ordered arm choice and miss-frontier reporting. Static semantic `routes::apply_route` remains a separate implementation, so full semantic/runtime convergence is not complete. The larger `CallKey`, route-arm evidence, interception runtime, frozen route reflection, and portable route-artifact work remains open and is owned by the external advanced implementer where previously assigned.
 - Contract forwarding has been wired at the visible `SuperSend` and pack-send miss branches in `telos-core/src/vm/dispatch.rs`. Audit every other miss path before claiming coverage. In particular, `dispatch_selector_window_as` delegates with `None`; its site-aware sibling accepts a contract. Preserve and pass a source-site contract wherever that call has one.
 
 ## Immediate source blocker
 
-`packages/universe/src/module.telos` now imports `PackageInfo`, `Uri`, `ModuleIdentity`, `ModuleDependency`, and `ModuleMetadata` from `.reflect.*`. Its `ExportTable` import was retargeted to `.reflect.export_table`, but that module and type do not exist: `reflect/export.telos` defines `Export`, which is not automatically equivalent to the previous table API. Resolve the module export surface against current module/reflection semantics before replacing the missing type. `packages/universe/docs/module-map.md` still records the `ExportTable` import; its declaration totals (`512` type-like declarations, `111` values) were retained and not recounted. The dependency graph and map are documentation inventories, not compiler evidence.
+The missing `ExportTable` source surface is now present in `packages/universe/src/reflect/export_table.telos` and exposed from `reflect/.telos`; `packages/universe/src/module.telos` imports it from `.reflect.export_table`. This closes the absent-source blocker at the tree level only. Universe source compilation/bootstrap and runtime behavior remain unverified. `packages/universe/docs/module-map.md` still records pre-migration `.reflection.*` paths and the retained declaration totals (`512` type-like declarations, `111` values), so the inventory remains stale. The dependency graph and map are documentation inventories, not compiler evidence.
 
 ## Ownership and coordination
 
@@ -44,8 +45,10 @@ The in-chat work remaining is the mechanical Universe/source-organization closur
 ## Current verification evidence
 
 - **PASS:** `RUSTFLAGS='' cargo check -j 2 -p telos-semantic -p telos-native-surface -p telos-modules -p telos-core` at `7763a9f84`. It completed with existing compiler warnings and no errors.
+- **PASS:** `RUSTFLAGS='' cargo check -j 2 -p telos-core --test core` after the allocation-census DTO adjustment. It compiled the test target with warnings and did not run tests.
 - **PASS (compile only):** a subagent reported `RUSTFLAGS='' cargo check -j 2 -p telos-semantic --test semantic`. This compiled the integration-test target; it did not run tests.
 - **PASS:** `git diff --cached --check` was clean for the migration snapshot before it was committed. No tests were run for this snapshot, and no Universe bootstrap/source compilation was performed.
+- **PASS:** `git diff --cached --check` is clean for the current delivery snapshot. No additional compilation or tests were run for the current full change set.
 
 ## Current specification owners
 
@@ -60,7 +63,7 @@ Use these accepted owners for semantics; the proposal packet here is sequencing/
 
 ## Next boundary
 
-1. Resolve the missing `ExportTable` surface from the accepted module/reflection semantics; update the source inventories in the same slice.
+1. Verify the new `ExportTable` surface against accepted module/reflection semantics and refresh the stale source inventories and declaration totals.
 2. Continue the remaining mechanical Universe migration without undoing the explicit user-preserved changes listed above. Use only focused checks that can run without Universe bootstrap.
 3. Coordinate the Message/TypeDescriptor runtime and route-contract gaps with the external implementer; do not add a competing native-class representation for `TypeDescriptor` or `Message`.
 4. At the next coherent boundary, update this handoff’s evidence and outstanding items, then commit/push the work unit. Keep `next` clean after delivery.

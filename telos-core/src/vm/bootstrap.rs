@@ -718,7 +718,6 @@ impl VM {
         add_class!(false_class);
         add_class!(method_class);
         add_class!(symbol_class);
-        add_class!(selector_class);
         add_class!(selector_pattern_class);
         add_class!(system_class);
         add_class!(function_class);

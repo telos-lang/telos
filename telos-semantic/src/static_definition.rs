@@ -675,9 +675,20 @@ pub fn resolve_static_definition(
     let alias_info = if let StaticValueDomain::Kind(expected_kind) = result_domain {
         if let StaticDefinitionBodyRepr::TypeForm(ref ann) = body_repr {
             if kinded_params.len() == parameters.len() {
-                let form_outcome = match generic_signature.as_ref() {
-                    Some(sig) => lower_scoped_type_alias_form(store, declarations, resolver, site, sig, ann, diagnostics),
-                    None => resolve_type_form(store, declarations, resolver, site, ann, diagnostics),
+                // Tier-0 knot: the canonical `Type` alias is recognized by identity and
+                // maps to the store's proper-type classifier, so `TypeForm<Kind::Type>`
+                // (which needs `Kind`'s static cases) is never evaluated during bootstrap.
+                let is_canonical_type_alias = generic_signature.is_none()
+                    && crate::typing_builtins::TypingBuiltins::shared()
+                        .and_then(|builtins| builtins.classify(&declaration_id))
+                        == Some(crate::typing_builtins::TypingBuiltin::TypeAlias);
+                let form_outcome = if is_canonical_type_alias {
+                    TypeFormationOutcome::Ready(store.type_classifier())
+                } else {
+                    match generic_signature.as_ref() {
+                        Some(sig) => lower_scoped_type_alias_form(store, declarations, resolver, site, sig, ann, diagnostics),
+                        None => resolve_type_form(store, declarations, resolver, site, ann, diagnostics),
+                    }
                 };
                 match form_outcome {
                     TypeFormationOutcome::Ready(form_type_id) => {

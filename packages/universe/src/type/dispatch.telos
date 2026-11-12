@@ -42,7 +42,7 @@ export trait Accepts<Sel: Selector, G: PositionalPack<Type>> {
 /// argument pack `A`.
 export trait Applies<Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>> {
   /// The covered route, which has one monomorphic call shape.
-  type Route |= CallShape
+  type Route
 }
 
 /// Opaque identity for one valid application of surface `S` at exact selector
@@ -127,7 +127,7 @@ export native primitive class Invocation<S, Site, Arm> is Object
   native arguments -> Arm::Arguments
 
   /// Exact selector of the initiating call site.
-  const selector -> Selector { Site::Sel }
+  selector -> Selector { Site::Sel }
 
   /// Already-fixed generic arguments from the initiating call site.
   native typeArguments -> TypeArgumentView

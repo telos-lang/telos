@@ -128,15 +128,16 @@ fn behavior_extract_as(
             }
         }
         Ok(vm.none_value())
+    } else if let Some(selector) = vm.selector_value_symbol(*rhs) {
+        match lookup_method_in_hierarchy(&vm.heap, behavior, selector) {
+            Some(method) => {
+                vm.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
+                Ok(Value::obj(method))
+            }
+            None => Ok(vm.none_value()),
+        }
     } else if let Some(id) = rhs.as_obj() {
         match vm.heap.get(id) {
-            Object::Selector(sel) => match lookup_method_in_hierarchy(&vm.heap, behavior, sel.symbol) {
-                Some(method) => {
-                    vm.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
-                    Ok(Value::obj(method))
-                }
-                None => Ok(vm.none_value()),
-            },
             Object::SelectorPattern(_) => {
                 let family = vm.capture_method_family(behavior, id, caller_authority)?;
                 Ok(Value::obj(vm.heap.alloc(Object::MethodFamily(Box::new(family)))))
@@ -154,22 +155,6 @@ fn behavior_extract_as(
         }
         .into())
     }
-}
-
-/// Signature: `Class::+(_)` — concatenates the two classes' names into a string.
-#[telos_native_macros::primitive(
-    Class,
-    "+(_)",
-    params = [Object],
-    returns = String,
-    types = "(Object) -> String",
-    effects = pure
-)]
-pub fn class_add(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let this = expect_class(vm, receiver)?;
-    let other = expect_class(vm, &args[0])?;
-    let name = format!("{}{}", vm.heap.class(this).name, vm.heap.class(other).name);
-    Ok(vm.alloc_string_value(name))
 }
 
 /// Signature: `Class::allocate()` — allocates a bare instance of the receiver class.

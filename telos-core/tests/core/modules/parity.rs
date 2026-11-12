@@ -502,7 +502,7 @@ fn static_const_sequence_imports_and_reexports_keep_canonical_owner() {
 
 #[test]
 fn universe_math_implementation_children_are_not_exposed() {
-    for path in ["universe.math.float_kernel", "universe.math.integer"] {
+    for path in ["universe.math.float", "universe.math.integer"] {
         let temp = TempDir::new().unwrap();
         fs::write(temp.path().join(".telos"), "expose .main\n").unwrap();
         fs::write(temp.path().join("main.telos"), format!("import {path}\n")).unwrap();

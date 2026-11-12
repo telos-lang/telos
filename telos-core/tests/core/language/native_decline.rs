@@ -184,8 +184,8 @@ let result = || { Receiver().f(Opaque.pass(Wrong())) }.on(TypeError) |e| { e }
     assert_eq!(descriptor.semantic_id.owner.name.as_ref(), "TypeCheckSite");
     assert_eq!(descriptor.semantic_id.family().unwrap().base_name.as_ref(), "Argument");
     let selector = vm.case_payload_at(site, 0).expect("site selector");
-    let telos_core::heap::Object::Selector(selector) = vm.heap.get(selector.as_obj().unwrap()) else { panic!("expected a selector") };
-    assert_eq!(selector.selector.to_string(), "f(_)");
+    let selector = vm.decode_selector_value(selector).expect("expected a selector");
+    assert_eq!(selector.to_string(), "f(_)");
     assert_eq!(vm.case_payload_at(site, 1).expect("site slot").as_int(), Some(0));
 }
 
@@ -239,10 +239,10 @@ fn assert_unsupported_member(vm: &telos_core::vm::VM, value: Value, expected_sel
     assert_eq!(descriptor.semantic_id.owner.name.as_ref(), "Unsupported");
     assert_eq!(descriptor.semantic_id.family().unwrap().base_name.as_ref(), "Member");
     let selector = vm.case_payload_at(value, 1).expect("member selector payload");
-    let telos_core::heap::Object::Selector(selector) = vm.heap.get(selector.as_obj().unwrap()) else {
+    let Some(selector) = vm.decode_selector_value(selector) else {
         panic!("expected a selector payload")
     };
-    assert_eq!(selector.selector.to_string(), expected_selector);
+    assert_eq!(selector.to_string(), expected_selector);
 }
 
 #[test]
@@ -371,10 +371,10 @@ let result = || { Left() + Right() }.on(Unimplemented) |e| { e }
     let descriptor = vm.data_registry.descriptor(data.descriptor).unwrap();
     assert_eq!(descriptor.semantic_owner.name.as_ref(), "Unimplemented");
     let selector = vm.get_data_component(result, 1).expect("selector payload");
-    let telos_core::heap::Object::Selector(selector) = vm.heap.get(selector.as_obj().unwrap()) else {
+    let Some(selector) = vm.decode_selector_value(selector) else {
         panic!("expected a selector payload")
     };
-    assert_eq!(selector.selector.to_string(), "+(_)");
+    assert_eq!(selector.to_string(), "+(_)");
 }
 
 #[test]

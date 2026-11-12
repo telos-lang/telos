@@ -163,7 +163,7 @@ fn builtin_universe_reflection_children_load() {
 
     for child in children {
         let path = ModulePath::from_components(vec![
-            telos_modules::ModuleComponent::from_identifier("reflection").unwrap(),
+            telos_modules::ModuleComponent::from_identifier("reflect").unwrap(),
             telos_modules::ModuleComponent::from_identifier(child).unwrap(),
         ]);
         let id = ModuleId::universe(path);

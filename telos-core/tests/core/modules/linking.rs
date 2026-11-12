@@ -1005,7 +1005,6 @@ fn mat_06_module_import_binding_resolves_to_module() {
     match linked_read {
         RuntimeLinkedRead::Module(m) => {
             let expected = ModuleId::universe(ModulePath::from_components(vec![
-                ModuleComponent::from_identifier("reflection").unwrap(),
                 ModuleComponent::from_identifier("selector").unwrap(),
             ]));
             assert_eq!(vm.heap.module(m).id, expected);

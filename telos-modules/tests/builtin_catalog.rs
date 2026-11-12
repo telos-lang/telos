@@ -25,16 +25,16 @@ fn bcat_01_universe_nodes_source_parity() {
     }
 }
 
-/// BCAT-02 — Every path exposed in reflection/.telos has a node in UNIVERSE_NODES
+/// BCAT-02 — Every path exposed in reflect/.telos has a node in UNIVERSE_NODES
 #[test]
 fn bcat_02_reflection_exposed_children_in_nodes() {
     let provider = UniverseSourceProvider::new();
-    let reflection_pkg_id = make_universe_id(&["reflection"]);
+    let reflection_pkg_id = make_universe_id(&["reflect"]);
     let src = provider.source_text(&reflection_pkg_id).expect("reflection package source");
     let parse_result = parse(&src, 0);
     assert!(
         parse_result.errors.is_empty(),
-        "parse errors in reflection/.telos: {:?}",
+        "parse errors in reflect/.telos: {:?}",
         parse_result.errors
     );
 
@@ -45,10 +45,10 @@ fn bcat_02_reflection_exposed_children_in_nodes() {
         }
     }
 
-    assert_eq!(exposed.len(), 23, "expected 23 expose declarations in reflection/.telos");
+    assert_eq!(exposed.len(), 30, "expected 30 expose declarations in reflect/.telos");
 
     for child in &exposed {
-        let path = &["reflection", child.as_str()];
+        let path = &["reflect", child.as_str()];
         let node = UNIVERSE_NODES.iter().find(|n| n.path == path);
         assert!(
             node.is_some(),
@@ -66,7 +66,7 @@ fn bcat_02_reflection_exposed_children_in_nodes() {
 fn bcat_03_contains_false_for_missing_path() {
     let provider = UniverseSourceProvider::new();
     let path = ModulePath::from_components(vec![
-        ModuleComponent::from_identifier("reflection").unwrap(),
+        ModuleComponent::from_identifier("reflect").unwrap(),
         ModuleComponent::from_identifier("nonexistent").unwrap(),
     ]);
     assert!(!provider.contains(&path));
@@ -76,7 +76,7 @@ fn bcat_03_contains_false_for_missing_path() {
 #[test]
 fn bcat_04_load_interface_missing_path_returns_module_not_found() {
     let provider = UniverseSourceProvider::new();
-    let id = make_universe_id(&["reflection", "nonexistent"]);
+    let id = make_universe_id(&["reflect", "nonexistent"]);
     let result = provider.load_interface(&id);
     assert!(
         matches!(result, Err(ModuleLoadError::Resolution(ModuleResolutionError::ModuleNotFound(_)))),

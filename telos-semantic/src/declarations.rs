@@ -745,15 +745,47 @@ fn source_module_id(path: &[&str]) -> ModuleId {
     ModuleId::universe(ModulePath::from_components(components))
 }
 
+thread_local! {
+    /// Nominal declarations visible to bootstrap generic-parameter classifiers.
+    static BOOTSTRAP_VALUE_DOMAINS: std::cell::RefCell<std::collections::HashMap<String, DeclarationId>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// Pack kind of a rest generic parameter; the annotation classifies each member.
+pub(crate) fn rest_parameter_pack_kind(mode: ExpansionMode) -> KindId {
+    match mode {
+        ExpansionMode::Positional => KindId::TYPE_PACK,
+        ExpansionMode::Labeled => KindId::RECORD_ROW,
+        ExpansionMode::Complete => KindId::COMPLETE_TYPE_PACK,
+    }
+}
+
 fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSyntax) -> (KindId, Option<TypeId>) {
     if let Some(syntax) = parameter.kind.as_ref() {
+        // `*Ps: C`, `**Ls: C`, `***Cs: C`: `C` classifies each member, not the pack.
+        let pack_kind = parameter.mode.map(rest_parameter_pack_kind);
         if let telos_ast::ast::ClassifierSyntax::Form(form) = syntax
-            && matches!(&form.expr, telos_ast::ast::TypeAnnotationExpr::Reference(reference) if reference.root == "Int" && reference.members.is_empty())
+            && let telos_ast::ast::TypeAnnotationExpr::Reference(reference) = &form.expr
+            && reference.members.is_empty()
+            && !matches!(reference.root.as_str(), "Type" | "RecordRow" | "RecordFields" | "TypePack" | "LabeledTypePack" | "CompleteTypePack")
         {
-            let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
-            return (KindId::TYPE, Some(store.nominal(int)));
+            // Value-typed generic parameters (`N: Int`, `Sel: Selector`, `K: Kind`).
+            // Bootstrap has no declaration resolver, so names resolve against the
+            // nominal declarations collected from canonical Universe source. Names
+            // that are not nominal (aliases such as `FieldKey`) are classified by
+            // `Any`; full resolution happens in ordinary contextual elaboration.
+            let declaration = BOOTSTRAP_VALUE_DOMAINS.with(|names| names.borrow().get(reference.root.as_str()).cloned());
+            let classifier = match declaration {
+                Some(declaration) => store.nominal(declaration),
+                None => store.any(),
+            };
+            return (pack_kind.unwrap_or(KindId::TYPE), Some(classifier));
         }
         match resolve_kind_syntax(store, syntax) {
+            KindResolution::Ready(kind) if pack_kind.is_some() && kind == KindId::TYPE => return (pack_kind.unwrap(), None),
+            KindResolution::Ready(kind) if pack_kind.is_some() => panic!(
+                "canonical Universe rest parameter {} annotates members with a non-Type kind {kind:?}",
+                parameter.name
+            ),
             KindResolution::Ready(kind) => return (kind, None),
             other => panic!(
                 "canonical Universe generic parameter {} has non-ready kind during bootstrap: {other:?}",
@@ -866,6 +898,25 @@ pub fn bootstrap_universe_declarations_with_provider(
     let mut table = DeclarationTypeTable::new();
     let mut source_nominals = HashSet::<(ModuleId, String)>::new();
 
+    let mut value_domains = std::collections::HashMap::<String, DeclarationId>::new();
+    for node in provider.nodes() {
+        let module = source_module_id(node.path);
+        let parsed = provider
+            .load_parsed(&module)
+            .unwrap_or_else(|error| panic!("failed to load canonical Universe source module {module}: {error}"));
+        for statement in &parsed.program.statements {
+            let name = match statement {
+                Statement::Class(class_def) => &class_def.name,
+                Statement::Data(data_def) => &data_def.name,
+                _ => continue,
+            };
+            value_domains
+                .entry(name.clone())
+                .or_insert_with(|| source_declaration_identity(&module, name, universe_resolver));
+        }
+    }
+    BOOTSTRAP_VALUE_DOMAINS.with(|names| *names.borrow_mut() = value_domains);
+
     for node in provider.nodes() {
         let module = source_module_id(node.path);
         let parsed = provider
@@ -910,7 +961,7 @@ pub fn bootstrap_universe_declarations_with_provider(
                         } else {
                             source_nominals.insert((module.clone(), data_def.name.clone()));
                             insert_source_nominal(&mut table, store, declaration.clone(), &data_def.generic_parameters);
-                            let structural_module = source_module_id(&["reflection", "structural"]);
+                            let structural_module = source_module_id(&["reflect", "structural"]);
                             if module.eq(&structural_module) && data_def.name == "UnorderedShape" {
                                 table.register_intrinsic_type_owner(declaration.clone(), IntrinsicTypeOwner::UnorderedShape);
                             }

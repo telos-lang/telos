@@ -65,24 +65,6 @@ native data MemberLookupResult {
 
 export (
   TypingResult,
-  TypingKnown,
-  TypingUnknown,
-  TypingInvalid,
-  TypingUnavailable,
-  TypingCancelled,
-  TypingBudgetExceeded,
   TypeRelationResult,
-  RelationSatisfied,
-  RelationRejected,
-  RelationDynamicBoundary,
-  RelationBlocked,
-  RelationCancelled,
-  RelationBudgetExceeded,
-  MemberLookupResult,
-  MemberFound,
-  MemberMissing,
-  MemberDynamicBoundary,
-  MemberBlocked,
-  MemberCancelled,
-  MemberBudgetExceeded
+  MemberLookupResult
 )

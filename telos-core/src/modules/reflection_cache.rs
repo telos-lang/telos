@@ -28,7 +28,6 @@ fn optional_object(value: Option<ObjRef>) -> Result<Value, RuntimeError> {
 /// Cache for canonical, immutable reflection descriptors.
 #[derive(Debug, Default)]
 pub struct ReflectionCache {
-    uris: HashMap<String, ObjRef>,
     module_identities: HashMap<String, ObjRef>,
     package_identities: HashMap<PackageArtifactIdentity, ObjRef>,
     project_identities: HashMap<String, ObjRef>,
@@ -99,7 +98,7 @@ impl ReflectionCache {
     fn materialize_metadata_value(vm: &mut VM, literal: &telos_ast::ast::MetadataLiteral) -> Result<Value, RuntimeError> {
         use telos_ast::ast::MetadataLiteral;
 
-        let owner = Self::source_universe_declaration(&["reflection", "metadata_value"], "MetadataValue");
+        let owner = Self::source_universe_declaration(&["reflect", "metadata_value"], "MetadataValue");
         match literal {
             MetadataLiteral::Unit => Self::construct_source_variant(vm, &owner, "Unit", Vec::new()),
             MetadataLiteral::Bool(value) => Self::construct_source_variant(vm, &owner, "Bool", vec![Value::bool(*value)]),
@@ -125,7 +124,7 @@ impl ReflectionCache {
                 Self::construct_source_variant(vm, &owner, "Tuple", vec![values])
             }
             MetadataLiteral::Record(fields) => {
-                let field_owner = Self::source_universe_declaration(&["reflection", "metadata_value"], "MetadataField");
+                let field_owner = Self::source_universe_declaration(&["reflect", "metadata_value"], "MetadataField");
                 let mut values = Vec::with_capacity(fields.len());
                 for (name, value) in fields {
                     let name = vm.alloc_string_value(name.clone());
@@ -143,7 +142,7 @@ impl ReflectionCache {
         vm: &mut VM,
         metadata: Option<&telos_modules::metadata::ModuleMetadata>,
     ) -> Result<Value, RuntimeError> {
-        let metadata_target_owner = Self::source_universe_declaration(&["reflection", "metadata_target"], "MetadataTarget");
+        let metadata_target_owner = Self::source_universe_declaration(&["reflect", "metadata_target"], "MetadataTarget");
         let attribute_owner = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Attribute);
         let mut attributes = Vec::new();
         if let Some(metadata) = metadata {
@@ -169,7 +168,7 @@ impl ReflectionCache {
             }
         }
         let attributes = Self::tuple_value(vm, attributes);
-        let owner = Self::source_universe_declaration(&["reflection", "module_metadata"], "ModuleMetadata");
+        let owner = Self::source_universe_declaration(&["reflect", "module_metadata"], "ModuleMetadata");
         vm.construct_registered_data_named(&owner, [("attributes", attributes)])
     }
 
@@ -276,9 +275,6 @@ impl ReflectionCache {
 
     /// Traces all cached object references during garbage collection.
     pub fn trace(&self, push: &mut impl FnMut(ObjRef)) {
-        for obj in self.uris.values() {
-            push(*obj);
-        }
         for obj in self.module_identities.values() {
             push(*obj);
         }
@@ -304,14 +300,86 @@ impl ReflectionCache {
         }
     }
 
-    /// Gets or creates a canonical [`UriObject`].
-    pub fn get_or_create_uri(vm: &mut VM, uri_str: &str) -> ObjRef {
-        if let Some(obj) = vm.reflection_cache.uris.get(uri_str) {
-            return *obj;
+    /// Builds the structured `Uri` data value for already-parsed URI text.
+    pub(crate) fn construct_parsed_uri(vm: &mut VM, parsed: crate::primitive::uri::ParsedUri) -> Result<Value, RuntimeError> {
+        use crate::primitive::uri::ParsedUri;
+        let module = &["reflect", "uri"];
+        let scheme_owner = Self::source_universe_declaration(module, "UriScheme");
+        let path_owner = Self::source_universe_declaration(module, "UriPath");
+        let uri_owner = Self::source_universe_declaration(module, "Uri");
+        let scheme_value = |vm: &mut VM, scheme: String| -> Result<Value, RuntimeError> {
+            let text = vm.alloc_string_value(scheme);
+            vm.construct_registered_data_named(&scheme_owner, [("text", text)])
+        };
+        let path_value = |vm: &mut VM, path: String| -> Result<Value, RuntimeError> {
+            let text = vm.alloc_string_value(path);
+            vm.construct_registered_data_named(&path_owner, [("text", text)])
+        };
+        match parsed {
+            ParsedUri::WithAuthority { scheme, authority, path, query, fragment } => {
+                let scheme = scheme_value(vm, scheme)?;
+                let user_info = optional_string(vm, authority.user_info.as_deref())?;
+                let host = vm.alloc_string_value(authority.host);
+                let port = match authority.port {
+                    Some(port) => Value::int(i64::from(port)).wrap_some()?,
+                    None => Value::none(),
+                };
+                let authority_owner = Self::source_universe_declaration(module, "UriAuthority");
+                let authority = vm.construct_registered_data_named(&authority_owner, [("userInfo", user_info), ("host", host), ("port", port)])?;
+                let path = path_value(vm, path)?;
+                let query = optional_string(vm, query.as_deref())?;
+                let fragment = optional_string(vm, fragment.as_deref())?;
+                Self::construct_source_variant(vm, &uri_owner, "WithAuthority", vec![scheme, authority, path, query, fragment])
+            }
+            ParsedUri::Absolute { scheme, path, query, fragment } => {
+                let scheme = scheme_value(vm, scheme)?;
+                let path = path_value(vm, path)?;
+                let query = optional_string(vm, query.as_deref())?;
+                let fragment = optional_string(vm, fragment.as_deref())?;
+                Self::construct_source_variant(vm, &uri_owner, "Absolute", vec![scheme, path, query, fragment])
+            }
+            ParsedUri::Opaque { scheme, part, fragment } => {
+                let scheme = scheme_value(vm, scheme)?;
+                let part_owner = Self::source_universe_declaration(module, "UriOpaquePart");
+                let text = vm.alloc_string_value(part);
+                let part = vm.construct_registered_data_named(&part_owner, [("text", text)])?;
+                let fragment = optional_string(vm, fragment.as_deref())?;
+                Self::construct_source_variant(vm, &uri_owner, "Opaque", vec![scheme, part, fragment])
+            }
         }
-        let obj = vm.heap.alloc(Object::Uri(Box::new(UriObject { uri_str: uri_str.to_string() })));
-        vm.reflection_cache.uris.insert(uri_str.to_string(), obj);
-        obj
+    }
+
+    /// Parses `text` and builds the structured `Uri`; invalid text is a runtime error.
+    ///
+    /// Used for URIs the runtime itself synthesizes, which are always valid.
+    pub(crate) fn construct_uri(vm: &mut VM, text: &str) -> Result<Value, RuntimeError> {
+        let parsed = crate::primitive::uri::parse_uri(text).map_err(|reason| RuntimeError::Internal(format!("runtime-built URI `{text}` is invalid: {reason}")))?;
+        Self::construct_parsed_uri(vm, parsed)
+    }
+
+    /// Optional `Uri` for an optional descriptor string.
+    fn optional_uri(vm: &mut VM, text: Option<&str>) -> Result<Value, RuntimeError> {
+        match text {
+            Some(text) => Self::construct_uri(vm, text)?.wrap_some(),
+            None => Ok(Value::none()),
+        }
+    }
+
+    /// `Result<Uri, UriSyntaxError>` for the `Uri.parse(_)` native.
+    pub(crate) fn parse_uri_result(vm: &mut VM, text: &str) -> Result<Value, RuntimeError> {
+        let result_owner = Self::source_universe_declaration(&["result"], "Result");
+        match crate::primitive::uri::parse_uri(text) {
+            Ok(parsed) => {
+                let uri = Self::construct_parsed_uri(vm, parsed)?;
+                Self::construct_source_variant(vm, &result_owner, "Ok", vec![uri])
+            }
+            Err(reason) => {
+                let error_owner = Self::source_universe_declaration(&["reflect", "uri"], "UriSyntaxError");
+                let reason = vm.alloc_string_value(reason);
+                let error = vm.construct_registered_data_named(&error_owner, [("reason", reason)])?;
+                Self::construct_source_variant(vm, &result_owner, "Err", vec![error])
+            }
+        }
     }
 
     /// Gets or creates a canonical [`ModuleIdentityObject`].
@@ -320,10 +388,9 @@ impl ReflectionCache {
         if let Some(obj) = vm.reflection_cache.module_identities.get(&key) {
             return *obj;
         }
-        let uri = Self::get_or_create_uri(vm, &key);
         let obj = vm
             .heap
-            .alloc(Object::ModuleIdentity(Box::new(ModuleIdentityObject { id_str: key.clone(), uri })));
+            .alloc(Object::ModuleIdentity(Box::new(ModuleIdentityObject { id_str: key.clone(), uri_text: key.clone() })));
         vm.reflection_cache.module_identities.insert(key, obj);
         obj
     }
@@ -360,7 +427,7 @@ impl ReflectionCache {
             None => Value::none(),
         };
         let url = match &author.url {
-            Some(url) => Value::obj(Self::get_or_create_uri(vm, url)).wrap_some()?,
+            Some(url) => Self::construct_uri(vm, url)?.wrap_some()?,
             None => Value::none(),
         };
 
@@ -400,8 +467,8 @@ impl ReflectionCache {
         }
         let authors = Self::tuple_value(vm, author_refs);
 
-        let homepage = desc.homepage.as_ref().map(|u| Self::get_or_create_uri(vm, u));
-        let repository = desc.repository.as_ref().map(|u| Self::get_or_create_uri(vm, u));
+        let homepage = Self::optional_uri(vm, desc.homepage.as_deref())?;
+        let repository = Self::optional_uri(vm, desc.repository.as_deref())?;
 
         let mut req_refs = Vec::with_capacity(desc.requirements.len());
         for requirement in &desc.requirements {
@@ -416,8 +483,6 @@ impl ReflectionCache {
         let description = optional_string(vm, desc.description.as_deref())?;
         let license = optional_string(vm, desc.license.as_deref())?;
         let default_entry = optional_string(vm, desc.default_entry.as_deref())?;
-        let homepage = optional_object(homepage)?;
-        let repository = optional_object(repository)?;
         let value = vm.construct_registered_data_named(
             &telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::PackageInfo),
             [
@@ -460,8 +525,8 @@ impl ReflectionCache {
                     let path = project.root_dir.join(path).canonicalize().map_err(|error| {
                         RuntimeError::Internal(format!("resolved path dependency is unavailable: {error}"))
                     })?;
-                    let uri = Self::get_or_create_uri(vm, &format!("file://{}", path.display()));
-                    ("Path", vec!["alias", "source"], vec![alias, Value::obj(uri)])
+                    let uri = Self::construct_uri(vm, &crate::primitive::uri::file_uri(&path.display().to_string()))?;
+                    ("Path", vec!["alias", "source"], vec![alias, uri])
                 }
             };
             let selector = telos_common::selector::Selector::method(name, labels.into_iter().map(|label| telos_common::selector::SelectorSlot::Label(label.to_owned())).collect::<Vec<_>>())
@@ -477,11 +542,9 @@ impl ReflectionCache {
         let version = optional_string(vm, manifest.version.as_deref())?;
         let description = optional_string(vm, manifest.description.as_deref())?;
         let license = optional_string(vm, manifest.license.as_deref())?;
-        let homepage = manifest.homepage.as_ref().map(|value| Self::get_or_create_uri(vm, value));
-        let repository = manifest.repository.as_ref().map(|value| Self::get_or_create_uri(vm, value));
-        let homepage = optional_object(homepage)?;
-        let repository = optional_object(repository)?;
-        let source = Value::obj(Self::get_or_create_uri(vm, &format!("file://{}", project.source_root.display())));
+        let homepage = Self::optional_uri(vm, manifest.homepage.as_deref())?;
+        let repository = Self::optional_uri(vm, manifest.repository.as_deref())?;
+        let source = Self::construct_uri(vm, &crate::primitive::uri::file_uri(&project.source_root.display().to_string()))?;
         let entry = optional_string(vm, manifest.entry.as_deref())?;
         let default_entry = optional_string(vm, manifest.default_entry.as_deref())?;
         vm.construct_registered_data_named(

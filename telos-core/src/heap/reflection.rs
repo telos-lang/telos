@@ -40,7 +40,8 @@ pub struct ChildModuleTableObject {
 #[derive(Debug, Clone)]
 pub struct ModuleIdentityObject {
     pub id_str: String,
-    pub uri: ObjRef,
+    /// Text of the module's `mod:` URI, parsed into `Uri` data on demand.
+    pub uri_text: String,
 }
 
 /// Opaque package artifact identity (`PackageIdentity`).
@@ -53,10 +54,4 @@ pub struct PackageIdentityObject {
 #[derive(Debug, Clone)]
 pub struct ProjectIdentityObject {
     pub identity_str: String,
-}
-
-/// Canonical logical URI (`Uri`).
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
-pub struct UriObject {
-    pub uri_str: String,
 }

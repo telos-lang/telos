@@ -1,0 +1,1237 @@
+//! Shared route-resolution kernel (DSP-ROUTE-KERNEL).
+//!
+//! One semantic authority picks the arm of a typed route set. Ordinary sends,
+//! proxy stubs, reflective `DynamicRoute.resolve` and equivalent tooling queries
+//! project it; none of them may keep an independent arm loop
+//! (DSP-REFLECTION-NO-SIGNATURE-LOOP).
+//!
+//! # Layers
+//!
+//! The kernel has two layers so that runtime and semantic consumers cannot
+//! disagree about *which* arm wins even though they test admission differently.
+//!
+//! 1. **Selection core** ([`select_least_arm`]): the arm-choice algorithm over
+//!    an abstract admission oracle. Arms are in canonical order, a linear
+//!    extension of specificity; coherence guarantees a unique least admitting
+//!    arm, so the first arm that admits every discriminating slot *is* the least
+//!    arm. A miss reports the *frontier*: the first slot at which the arms that
+//!    survived every earlier slot stop admitting. The core is allocation-free on
+//!    a hit. The VM adapts runtime class-ancestry predicates to this core; it
+//!    needs no [`TypeStore`](crate::types::store::TypeStore).
+//! 2. **Typed resolution** ([`select_route_arm`], [`resolve_dynamic_route`]):
+//!    exact argument [`TypeId`]s against a [`DeclaredRouteSet`], with the route's
+//!    generic arguments `G` either supplied (fixed-`G`) or inferred once
+//!    (Dynamic-`G`). This layer is pure: it builds no `Message`, performs no
+//!    dNU and invokes nothing, so reflection can share dispatch semantics
+//!    without pretending to be a send.
+//!
+//! # Phases
+//!
+//! The result types keep the failure phases distinct and never collapse them
+//! into one "not found" (DSP-FAILURE-PHASES, DSP-NO-ARM-NOT-MISS):
+//!
+//! ```text
+//! selector/declaration absent      -> before the kernel (not representable here)
+//! invalid supplied fixed G         -> GenericInstantiationFailure
+//! Dynamic G cannot be inferred     -> GenericInferenceFailure
+//! G established, no arm admits     -> NoAdmittingArm(RouteMismatch)
+//! arm chosen                       -> Selected
+//! ```
+//!
+//! Selected-result checking against the caller's contract stays at the send
+//! boundary (DSP-RESULT-EXPECTS) and is deliberately outside the kernel.
+//!
+//! # Boundary
+//!
+//! The kernel receives an already-resolved exact-selector route instantiation.
+//! Exact-before-rest declaration lookup, access checking, conditional-arm
+//! filtering and handler invocation all happen outside it. Every call is
+//! evaluated against the single world snapshot the caller captured; the kernel
+//! never fetches a "latest" world.
+//!
+//! # Generic phase
+//!
+//! Dynamic inference follows DSP-DYNAMIC-GENERIC-INFER: observe each parameter
+//! through matching outer constructors of every arm template, aggregate across
+//! the whole set (order independent), take the unique observation or else the
+//! declared bound (`Any` when unbounded, `any Tr` for a trait bound), validate
+//! the bounds once, and fix `G`. Arm selection then runs on the instantiated
+//! arms and never retries a different `G` (DSP-DYNAMIC-G-ONCE).
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use telos_ast::ast::RestMode;
+use telos_common::selector::Selector;
+
+use crate::identity::DispatchEntryId;
+use crate::routes::{DeclaredRouteSet, ROUTE_ARM_LIMIT, RouteArm, RouteArmId, RouteRelationEnv, SubOutcome};
+use crate::traits::TraitRef;
+use crate::types::id::{TypeId, TypeParameterId};
+use crate::types::parameter::{GenericConstraint, GenericSignature, TypeTerm};
+use crate::types::store::{StaticArgument, TypeData};
+use crate::types::substitution::{TypeSubstitution, TypeSubstitutionError};
+
+// ---------------------------------------------------------------------------
+// Selection core
+// ---------------------------------------------------------------------------
+
+/// Verdict of one arm on one discriminating slot.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Admission {
+    /// The arm admits the argument at this slot.
+    Admits,
+    /// The arm provably rejects the argument at this slot.
+    Rejects,
+    /// The relation could not be decided; selection stops without a verdict.
+    Undecided,
+}
+
+/// Admission oracle consulted by [`select_least_arm`].
+///
+/// Implementations close over the actual arguments, the instantiated route and
+/// any world context. The core only asks about discriminating slots.
+pub trait ArmAdmission {
+    /// Whether the arm at canonical `rank` admits the argument at `slot`.
+    fn admits(&mut self, rank: u16, slot: u16) -> Admission;
+}
+
+impl<F: FnMut(u16, u16) -> Admission> ArmAdmission for F {
+    fn admits(&mut self, rank: u16, slot: u16) -> Admission {
+        self(rank, slot)
+    }
+}
+
+/// First slot at which the arms viable so far stop admitting the call.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FrontierMiss {
+    /// Selector slot that emptied the viable set.
+    pub slot: u16,
+    /// Canonical ranks of the arms that admitted every preceding slot, ascending.
+    pub viable_ranks: Vec<u16>,
+}
+
+/// A route whose shape the core cannot select over.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RouteShapeError {
+    /// The route has no arms.
+    NoArms,
+    /// The route exceeds [`ROUTE_ARM_LIMIT`].
+    TooManyArms {
+        /// Number of arms supplied.
+        count: usize,
+    },
+}
+
+/// Outcome of [`select_least_arm`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum LeastArm {
+    /// Canonical rank of the least admitting arm.
+    Selected(u16),
+    /// No arm admits the call; the frontier explains where selection stopped.
+    Miss(FrontierMiss),
+    /// The oracle could not decide `rank` at `slot`.
+    Undecided {
+        /// Arm whose admission was undecided.
+        rank: u16,
+        /// Slot at which it was undecided.
+        slot: u16,
+    },
+    /// The route shape is not selectable.
+    Invalid(RouteShapeError),
+}
+
+const RANK_WORDS: usize = ROUTE_ARM_LIMIT.div_ceil(64);
+
+/// Fixed-capacity set of canonical arm ranks; keeps selection allocation-free.
+#[derive(Clone, Copy)]
+struct RankSet([u64; RANK_WORDS]);
+
+impl RankSet {
+    fn full(count: usize) -> Self {
+        let mut words = [0u64; RANK_WORDS];
+        for rank in 0..count {
+            words[rank / 64] |= 1 << (rank % 64);
+        }
+        Self(words)
+    }
+
+    fn contains(&self, rank: usize) -> bool {
+        self.0[rank / 64] & (1 << (rank % 64)) != 0
+    }
+
+    fn remove(&mut self, rank: usize) {
+        self.0[rank / 64] &= !(1 << (rank % 64));
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.iter().all(|word| *word == 0)
+    }
+
+    fn first(&self) -> Option<u16> {
+        self.0.iter().enumerate().find(|(_, word)| **word != 0).map(|(index, word)| (index * 64) as u16 + word.trailing_zeros() as u16)
+    }
+
+    fn ranks(&self, count: usize) -> Vec<u16> {
+        (0..count).filter(|rank| self.contains(*rank)).map(|rank| rank as u16).collect()
+    }
+}
+
+/// Selects the least admitting arm of a canonically ordered route.
+///
+/// `discriminating_slots` lists, in ascending order and without repeats, the
+/// slots whose types differ between arms; nondiscriminating slots are never
+/// tested. Slots are narrowed one at a time so the first slot that empties the
+/// viable set is reported as the miss frontier. Because canonical order is a
+/// linear extension of specificity and coherence makes the least admitting arm
+/// unique, the lowest surviving rank is the semantic selection.
+///
+/// A hit allocates nothing; a miss allocates only the frontier's rank list.
+pub fn select_least_arm(arm_count: usize, discriminating_slots: &[u16], oracle: &mut impl ArmAdmission) -> LeastArm {
+    if arm_count == 0 {
+        return LeastArm::Invalid(RouteShapeError::NoArms);
+    }
+    if arm_count > ROUTE_ARM_LIMIT {
+        return LeastArm::Invalid(RouteShapeError::TooManyArms { count: arm_count });
+    }
+    debug_assert!(discriminating_slots.windows(2).all(|pair| pair[0] < pair[1]), "discriminating slots must be strictly ascending");
+    let mut viable = RankSet::full(arm_count);
+    for &slot in discriminating_slots {
+        let before = viable;
+        for rank in 0..arm_count {
+            if !viable.contains(rank) {
+                continue;
+            }
+            match oracle.admits(rank as u16, slot) {
+                Admission::Admits => {}
+                Admission::Rejects => viable.remove(rank),
+                Admission::Undecided => return LeastArm::Undecided { rank: rank as u16, slot },
+            }
+        }
+        if viable.is_empty() {
+            return LeastArm::Miss(FrontierMiss { slot, viable_ranks: before.ranks(arm_count) });
+        }
+    }
+    match viable.first() {
+        Some(rank) => LeastArm::Selected(rank),
+        None => LeastArm::Invalid(RouteShapeError::NoArms),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Typed resolution: inputs
+// ---------------------------------------------------------------------------
+
+/// Effective route instantiation handed to the kernel.
+///
+/// The route is already resolved to the exact selector: exact-versus-rest
+/// declaration selection and conditional filtering happened earlier.
+#[derive(Clone, Copy)]
+pub struct RouteInstantiation<'a> {
+    /// Canonical route set; arms are in canonical order.
+    pub route: &'a DeclaredRouteSet,
+    /// Exact selector the route was specialized to. For a rest-backed
+    /// declaration this is the requested selector, not the declared pattern.
+    pub exact_selector: &'a Selector,
+    /// The route's shared generic binder, or `None` for a monomorphic route.
+    ///
+    /// Arm parameter templates mention exactly these parameters
+    /// (ROUTE-GENERIC-UNIFORM); alpha-normalization is the formation layer's job.
+    pub generics: Option<&'a GenericSignature>,
+}
+
+/// Trait-bound authority consulted for generic bounds the kernel cannot decide
+/// from the type relations alone.
+pub trait RouteTraitAuthority {
+    /// Whether `subject` conforms to `bound`; `None` when it cannot be decided.
+    fn conforms(&mut self, env: &mut RouteRelationEnv<'_>, subject: TypeId, bound: &TraitRef) -> Option<bool>;
+
+    /// The existential type `any Tr` for `bound` (GEN-INFER-ANY), when dispatchable.
+    fn existential(&mut self, env: &mut RouteRelationEnv<'_>, bound: &TraitRef) -> Option<TypeId>;
+}
+
+/// Authority with no trait knowledge: every trait bound is undecidable.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoTraitAuthority;
+
+impl RouteTraitAuthority for NoTraitAuthority {
+    fn conforms(&mut self, _env: &mut RouteRelationEnv<'_>, _subject: TypeId, _bound: &TraitRef) -> Option<bool> {
+        None
+    }
+
+    fn existential(&mut self, _env: &mut RouteRelationEnv<'_>, _bound: &TraitRef) -> Option<TypeId> {
+        None
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Typed resolution: outputs
+// ---------------------------------------------------------------------------
+
+/// Stable declaration identity plus exact selector specialization.
+///
+/// The declared arm id stays finite for rest declarations; every resolved exact
+/// selector still has its own semantic arm key. Fixed `G` is carried separately.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct ResolvedRouteArmKey {
+    /// Declaration-level arm identity (`DeclaredRouteArmId`).
+    pub declared: RouteArmId,
+    /// Exact selector the arm was specialized to.
+    pub selector: Selector,
+}
+
+/// The arm chosen by the kernel.
+#[derive(Clone, Debug)]
+pub struct SelectedRouteArm {
+    /// Canonical rank of the arm in the route; maps directly to the captured
+    /// implementation binding without a second signature search.
+    pub rank: u16,
+    /// Resolved semantic arm key.
+    pub key: ResolvedRouteArmKey,
+    /// The selected arm record.
+    pub arm: Arc<RouteArm>,
+}
+
+/// Structured evidence for a route that no arm admits.
+///
+/// Carries ids and types only; rendering is the consumer's business.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RouteMismatch {
+    /// Dispatch entry of the route, for provenance.
+    pub entry: DispatchEntryId,
+    /// Exact selector the route was specialized to.
+    pub selector: Selector,
+    /// Fixed (or inferred) route generic arguments, empty for monomorphic routes.
+    pub generics: Box<[TypeId]>,
+    /// Exact argument types in selector slot order.
+    pub arguments: Box<[TypeId]>,
+    /// First discriminating slot at which the viable arms stopped admitting.
+    pub slot: u16,
+    /// The exact argument type at that slot.
+    pub actual: TypeId,
+    /// Canonical ranks of the arms that admitted every earlier slot.
+    pub viable_ranks: Box<[u16]>,
+    /// Instantiated slot domains of the viable arms, distinct, in canonical
+    /// arm order: the admitted domain the argument failed to satisfy.
+    pub expected: Box<[TypeId]>,
+}
+
+/// Why supplied generic arguments could not instantiate the route.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GenericInstantiationFailure {
+    /// Wrong number of generic arguments.
+    Arity {
+        /// Binder arity of the route.
+        expected: usize,
+        /// Number of arguments supplied.
+        actual: usize,
+    },
+    /// An argument's kind differs from its parameter's kind.
+    KindMismatch {
+        /// Parameter position.
+        index: usize,
+    },
+    /// Substituting the arguments into the route failed.
+    Substitution(TypeSubstitutionError),
+    /// A declared bound is provably violated.
+    BoundViolated {
+        /// Index into the binder's constraint list.
+        constraint: usize,
+    },
+    /// A declared bound could not be decided.
+    BoundUndecided {
+        /// Index into the binder's constraint list.
+        constraint: usize,
+    },
+    /// A constraint mentions a term the kernel cannot instantiate (`Self`, inference variable).
+    UnsupportedConstraint {
+        /// Index into the binder's constraint list.
+        constraint: usize,
+    },
+}
+
+/// Why Dynamic generic inference could not fix `G`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GenericInferenceFailure {
+    /// A parameter has no unique observation and its bound cannot stand in for it.
+    UnresolvableBound {
+        /// Parameter position.
+        index: usize,
+    },
+    /// The inferred arguments violate or cannot satisfy the uniform bounds.
+    Instantiation(GenericInstantiationFailure),
+}
+
+/// Result of fixed-`G` route resolution.
+#[derive(Clone, Debug)]
+pub enum FixedRouteResolution {
+    /// An arm was selected.
+    Selected(SelectedRouteArm),
+    /// The supplied `G` could not instantiate the route; no arm was tested.
+    GenericInstantiationFailure(GenericInstantiationFailure),
+    /// `G` is valid but no arm admits the arguments.
+    NoAdmittingArm(RouteMismatch),
+}
+
+/// Result of Dynamic-`G` route resolution.
+#[derive(Clone, Debug)]
+pub enum DynamicRouteSelection {
+    /// `G` was inferred once and an arm was selected under it.
+    Selected {
+        /// The inferred route generic arguments.
+        generics: Box<[TypeId]>,
+        /// The selected arm.
+        arm: SelectedRouteArm,
+    },
+    /// `G` could not be inferred; no arm was tested.
+    GenericInferenceFailure(GenericInferenceFailure),
+    /// `G` was inferred but no arm admits the arguments. The mismatch carries `G`.
+    NoAdmittingArm(RouteMismatch),
+}
+
+/// Kernel invocation that cannot produce a semantic verdict.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RouteKernelError {
+    /// The route shape is not selectable.
+    Shape(RouteShapeError),
+    /// The argument list does not match the route's slot count.
+    ArgumentCount {
+        /// Slots in the route's parameter pack.
+        expected: usize,
+        /// Argument types supplied.
+        actual: usize,
+    },
+    /// A relation query could not be decided within budget.
+    Undecided {
+        /// Arm whose admission was undecided.
+        rank: u16,
+        /// Slot at which it was undecided.
+        slot: u16,
+    },
+    /// The route's generic binder is inconsistent with its arms.
+    MalformedGenerics,
+}
+
+// ---------------------------------------------------------------------------
+// Typed resolution: generics
+// ---------------------------------------------------------------------------
+
+fn substitution_for(generics: &GenericSignature, arguments: &[TypeId]) -> TypeSubstitution {
+    let bindings = generics.parameters.iter().copied().zip(arguments.iter().copied()).collect::<HashMap<_, _>>();
+    TypeSubstitution::from_bindings(bindings)
+}
+
+fn substitute_term(env: &mut RouteRelationEnv<'_>, substitution: &TypeSubstitution, term: &TypeTerm) -> Option<Result<TypeId, TypeSubstitutionError>> {
+    match term {
+        TypeTerm::Canonical(ty) => Some(substitution.try_apply(env.store, *ty)),
+        TypeTerm::SelfType(_) | TypeTerm::Infer(_) => None,
+    }
+}
+
+fn sub_to_option(outcome: SubOutcome) -> Option<bool> {
+    match outcome {
+        SubOutcome::Proven => Some(true),
+        SubOutcome::Refuted => Some(false),
+        SubOutcome::Undecided => None,
+    }
+}
+
+/// Validates fixed generic arguments against the route's uniform binder: arity,
+/// kinds, then every declared bound with `G` substituted.
+pub fn instantiate_route_generics(
+    env: &mut RouteRelationEnv<'_>,
+    traits: &mut dyn RouteTraitAuthority,
+    generics: Option<&GenericSignature>,
+    arguments: &[TypeId],
+) -> Result<(), GenericInstantiationFailure> {
+    let Some(generics) = generics else {
+        return if arguments.is_empty() { Ok(()) } else { Err(GenericInstantiationFailure::Arity { expected: 0, actual: arguments.len() }) };
+    };
+    if generics.parameters.len() != arguments.len() {
+        return Err(GenericInstantiationFailure::Arity { expected: generics.parameters.len(), actual: arguments.len() });
+    }
+    for (index, argument) in arguments.iter().enumerate() {
+        if let Some(kind) = generics.parameter_kinds.get(index)
+            && env.store.kind_of(*argument) != *kind
+        {
+            return Err(GenericInstantiationFailure::KindMismatch { index });
+        }
+    }
+    let substitution = substitution_for(generics, arguments);
+    for (index, constraint) in generics.constraints.iter().enumerate() {
+        let unsupported = GenericInstantiationFailure::UnsupportedConstraint { constraint: index };
+        let verdict = match constraint {
+            GenericConstraint::Subtype { lower, upper } => {
+                let lower = substitute_term(env, &substitution, lower).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
+                let upper = substitute_term(env, &substitution, upper).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
+                sub_to_option(env.subtype(lower, upper))
+            }
+            GenericConstraint::Equivalent { left, right } => {
+                let left = substitute_term(env, &substitution, left).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
+                let right = substitute_term(env, &substitution, right).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
+                match (sub_to_option(env.subtype(left, right)), sub_to_option(env.subtype(right, left))) {
+                    (Some(true), Some(true)) => Some(true),
+                    (Some(false), _) | (_, Some(false)) => Some(false),
+                    _ => None,
+                }
+            }
+            GenericConstraint::Conforms { subject, trait_ref } => {
+                let subject = substitute_term(env, &substitution, subject).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
+                let mut arguments = Vec::with_capacity(trait_ref.arguments.len());
+                for argument in trait_ref.arguments.iter() {
+                    arguments.push(substitution.try_apply(env.store, *argument).map_err(GenericInstantiationFailure::Substitution)?);
+                }
+                traits.conforms(env, subject, &TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice()))
+            }
+        };
+        match verdict {
+            Some(true) => {}
+            Some(false) => return Err(GenericInstantiationFailure::BoundViolated { constraint: index }),
+            None => return Err(GenericInstantiationFailure::BoundUndecided { constraint: index }),
+        }
+    }
+    Ok(())
+}
+
+/// Structural observation of the binder's parameters through matching outer
+/// constructors (DYN-G-OBSERVE). A bare parameter observes the whole argument
+/// type; `List<T>` against `List<Int>` observes `T = Int`; `Set<T>` against
+/// `List<Int>` observes nothing.
+fn observe(env: &RouteRelationEnv<'_>, parameters: &[TypeParameterId], template: TypeId, actual: TypeId, observations: &mut [Vec<TypeId>]) {
+    match (env.store.get(template), env.store.get(actual)) {
+        (TypeData::Parameter(parameter), _) => {
+            if let Some(index) = parameters.iter().position(|candidate| candidate == parameter)
+                && !observations[index].contains(&actual)
+            {
+                observations[index].push(actual);
+            }
+        }
+        (TypeData::Applied { origin: template_origin, arguments: template_arguments }, TypeData::Applied { origin: actual_origin, arguments: actual_arguments })
+            if template_origin == actual_origin && template_arguments.len() == actual_arguments.len() =>
+        {
+            for (template_argument, actual_argument) in template_arguments.iter().zip(actual_arguments.iter()) {
+                if let (StaticArgument::Term(template_term), StaticArgument::Term(actual_term)) = (template_argument, actual_argument) {
+                    observe(env, parameters, *template_term, *actual_term, observations);
+                }
+            }
+        }
+        (TypeData::Tuple(template_tuple), TypeData::Tuple(actual_tuple))
+            if template_tuple.elements.len() == actual_tuple.elements.len()
+                && template_tuple.positional_remainder == actual_tuple.positional_remainder
+                && template_tuple.labeled_remainder == actual_tuple.labeled_remainder
+                && template_tuple.elements.iter().zip(actual_tuple.elements.iter()).all(|(left, right)| left.label == right.label) =>
+        {
+            for (template_element, actual_element) in template_tuple.elements.iter().zip(actual_tuple.elements.iter()) {
+                observe(env, parameters, template_element.ty, actual_element.ty, observations);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Type standing in for a parameter that has no unique observation: its declared
+/// bound, `Any` when unbounded, `any Tr` for a trait bound. Never a union.
+fn bound_fallback(
+    env: &mut RouteRelationEnv<'_>,
+    traits: &mut dyn RouteTraitAuthority,
+    generics: &GenericSignature,
+    index: usize,
+) -> Result<TypeId, GenericInferenceFailure> {
+    let failure = GenericInferenceFailure::UnresolvableBound { index };
+    let parameter = generics.parameters[index];
+    let Some(form) = env.store.find_parameter_form(parameter) else {
+        return Ok(env.store.any());
+    };
+    let mut bounds = generics.constraints.iter().filter(|constraint| match constraint {
+        GenericConstraint::Subtype { lower: TypeTerm::Canonical(lower), .. } => *lower == form,
+        GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), .. } => *subject == form,
+        _ => false,
+    });
+    match (bounds.next(), bounds.next()) {
+        (None, _) => Ok(env.store.any()),
+        (Some(GenericConstraint::Subtype { upper: TypeTerm::Canonical(upper), .. }), None) => {
+            if env.store.contains_any_type_parameter(*upper) { Err(failure) } else { Ok(*upper) }
+        }
+        (Some(GenericConstraint::Conforms { trait_ref, .. }), None) => {
+            if trait_ref.arguments.iter().any(|argument| env.store.contains_any_type_parameter(*argument)) {
+                return Err(failure);
+            }
+            traits.existential(env, trait_ref).ok_or(failure)
+        }
+        _ => Err(failure),
+    }
+}
+
+/// Fixes one `G` for the whole effective route (DSP-DYNAMIC-GENERIC-INFER).
+///
+/// Observations aggregate across every arm, so source and canonical order
+/// cannot change the result (DYN-G-ORDER-INDEPENDENT). One distinct observation
+/// is the argument; none or conflicting observations use the parameter's bound.
+/// The uniform bounds are validated once and a failure is final: no other `G`
+/// is tried (DYN-G-NO-BACKTRACK). Rest slots never discriminate and contribute
+/// no observations.
+pub fn infer_route_generics(
+    env: &mut RouteRelationEnv<'_>,
+    traits: &mut dyn RouteTraitAuthority,
+    instantiation: &RouteInstantiation<'_>,
+    arguments: &[TypeId],
+) -> Result<Box<[TypeId]>, GenericInferenceFailure> {
+    let Some(generics) = instantiation.generics else {
+        return Ok(Box::default());
+    };
+    let mut observations = vec![Vec::<TypeId>::new(); generics.parameters.len()];
+    for arm in instantiation.route.arms.iter() {
+        for (slot, parameter) in arm.id.domain.parameters.iter().enumerate() {
+            if parameter.rest != RestMode::None {
+                continue;
+            }
+            if let Some(actual) = arguments.get(slot) {
+                observe(env, &generics.parameters, parameter.ty, *actual, &mut observations);
+            }
+        }
+    }
+    let mut inferred = Vec::with_capacity(observations.len());
+    for (index, observed) in observations.iter().enumerate() {
+        match observed.as_slice() {
+            [only] => inferred.push(*only),
+            _ => inferred.push(bound_fallback(env, traits, generics, index)?),
+        }
+    }
+    instantiate_route_generics(env, traits, Some(generics), &inferred).map_err(GenericInferenceFailure::Instantiation)?;
+    Ok(inferred.into_boxed_slice())
+}
+
+// ---------------------------------------------------------------------------
+// Typed resolution: selection
+// ---------------------------------------------------------------------------
+
+/// Slot domains of every arm, with `G` substituted when the route is generic.
+enum SlotDomains<'a> {
+    Declared(&'a DeclaredRouteSet),
+    Instantiated(Vec<Box<[TypeId]>>),
+}
+
+impl SlotDomains<'_> {
+    fn ty(&self, rank: usize, slot: usize) -> TypeId {
+        match self {
+            Self::Declared(route) => route.arms[rank].id.domain.parameters[slot].ty,
+            Self::Instantiated(domains) => domains[rank][slot],
+        }
+    }
+}
+
+fn instantiate_domains<'a>(
+    env: &mut RouteRelationEnv<'_>,
+    instantiation: &RouteInstantiation<'a>,
+    generics: &[TypeId],
+) -> Result<SlotDomains<'a>, GenericInstantiationFailure> {
+    let Some(signature) = instantiation.generics.filter(|signature| !signature.parameters.is_empty()) else {
+        return Ok(SlotDomains::Declared(instantiation.route));
+    };
+    let substitution = substitution_for(signature, generics);
+    let mut domains = Vec::with_capacity(instantiation.route.arms.len());
+    for arm in instantiation.route.arms.iter() {
+        let mut slots = Vec::with_capacity(arm.id.domain.parameters.len());
+        for parameter in arm.id.domain.parameters.iter() {
+            slots.push(substitution.try_apply(env.store, parameter.ty).map_err(GenericInstantiationFailure::Substitution)?);
+        }
+        domains.push(slots.into_boxed_slice());
+    }
+    Ok(SlotDomains::Instantiated(domains))
+}
+
+fn select_under_generics(
+    env: &mut RouteRelationEnv<'_>,
+    instantiation: &RouteInstantiation<'_>,
+    generics: &[TypeId],
+    domains: &SlotDomains<'_>,
+    arguments: &[TypeId],
+) -> Result<Result<SelectedRouteArm, RouteMismatch>, RouteKernelError> {
+    let route = instantiation.route;
+    let outcome = {
+        let mut oracle = |rank: u16, slot: u16| match env.subtype(arguments[usize::from(slot)], domains.ty(usize::from(rank), usize::from(slot))) {
+            SubOutcome::Proven => Admission::Admits,
+            SubOutcome::Refuted => Admission::Rejects,
+            SubOutcome::Undecided => Admission::Undecided,
+        };
+        select_least_arm(route.arms.len(), &route.discriminating_slots, &mut oracle)
+    };
+    match outcome {
+        LeastArm::Selected(rank) => {
+            let arm = Arc::clone(&route.arms[usize::from(rank)]);
+            Ok(Ok(SelectedRouteArm {
+                rank,
+                key: ResolvedRouteArmKey { declared: arm.id.clone(), selector: instantiation.exact_selector.clone() },
+                arm,
+            }))
+        }
+        LeastArm::Miss(frontier) => {
+            let slot = usize::from(frontier.slot);
+            let mut expected = Vec::new();
+            for rank in &frontier.viable_ranks {
+                let ty = domains.ty(usize::from(*rank), slot);
+                if !expected.contains(&ty) {
+                    expected.push(ty);
+                }
+            }
+            Ok(Err(RouteMismatch {
+                entry: route.entry.clone(),
+                selector: instantiation.exact_selector.clone(),
+                generics: generics.into(),
+                arguments: arguments.into(),
+                slot: frontier.slot,
+                actual: arguments[slot],
+                viable_ranks: frontier.viable_ranks.into_boxed_slice(),
+                expected: expected.into_boxed_slice(),
+            }))
+        }
+        LeastArm::Undecided { rank, slot } => Err(RouteKernelError::Undecided { rank, slot }),
+        LeastArm::Invalid(shape) => Err(RouteKernelError::Shape(shape)),
+    }
+}
+
+fn check_arguments(instantiation: &RouteInstantiation<'_>, arguments: &[TypeId]) -> Result<(), RouteKernelError> {
+    let Some(first) = instantiation.route.arms.first() else {
+        return Err(RouteKernelError::Shape(RouteShapeError::NoArms));
+    };
+    let expected = first.id.domain.parameters.len();
+    if expected != arguments.len() || instantiation.route.arms.iter().any(|arm| arm.id.domain.parameters.len() != expected) {
+        return Err(RouteKernelError::ArgumentCount { expected, actual: arguments.len() });
+    }
+    if instantiation.route.discriminating_slots.iter().any(|slot| usize::from(*slot) >= expected) {
+        return Err(RouteKernelError::MalformedGenerics);
+    }
+    Ok(())
+}
+
+/// Fixed-`G` arm selection.
+///
+/// Validates the supplied `generic_arguments` against the route's binder, then
+/// selects the least admitting arm for the exact `arguments` (one type per
+/// selector slot, in slot order). Argument absence, the receiver and the
+/// expected result type never participate (TD-RESULT-NEVER-SELECT).
+pub fn select_route_arm(
+    env: &mut RouteRelationEnv<'_>,
+    traits: &mut dyn RouteTraitAuthority,
+    instantiation: &RouteInstantiation<'_>,
+    generic_arguments: &[TypeId],
+    arguments: &[TypeId],
+) -> Result<FixedRouteResolution, RouteKernelError> {
+    check_arguments(instantiation, arguments)?;
+    if let Err(failure) = instantiate_route_generics(env, traits, instantiation.generics, generic_arguments) {
+        return Ok(FixedRouteResolution::GenericInstantiationFailure(failure));
+    }
+    let domains = match instantiate_domains(env, instantiation, generic_arguments) {
+        Ok(domains) => domains,
+        Err(failure) => return Ok(FixedRouteResolution::GenericInstantiationFailure(failure)),
+    };
+    Ok(match select_under_generics(env, instantiation, generic_arguments, &domains, arguments)? {
+        Ok(selected) => FixedRouteResolution::Selected(selected),
+        Err(mismatch) => FixedRouteResolution::NoAdmittingArm(mismatch),
+    })
+}
+
+/// Dynamic-`G` resolution: infer `G` once, then select under that fixed `G`.
+///
+/// A failed selection never retries another `G` (DSP-DYNAMIC-G-ONCE), and the
+/// inferred `G` is returned with the selected arm so dispatch and reflection
+/// report equivalent results (DSP-DYNAMIC-G-SHARED).
+pub fn resolve_dynamic_route(
+    env: &mut RouteRelationEnv<'_>,
+    traits: &mut dyn RouteTraitAuthority,
+    instantiation: &RouteInstantiation<'_>,
+    arguments: &[TypeId],
+) -> Result<DynamicRouteSelection, RouteKernelError> {
+    check_arguments(instantiation, arguments)?;
+    let generics = match infer_route_generics(env, traits, instantiation, arguments) {
+        Ok(generics) => generics,
+        Err(failure) => return Ok(DynamicRouteSelection::GenericInferenceFailure(failure)),
+    };
+    let domains = match instantiate_domains(env, instantiation, &generics) {
+        Ok(domains) => domains,
+        Err(failure) => return Ok(DynamicRouteSelection::GenericInferenceFailure(GenericInferenceFailure::Instantiation(failure))),
+    };
+    Ok(match select_under_generics(env, instantiation, &generics, &domains, arguments)? {
+        Ok(arm) => DynamicRouteSelection::Selected { generics, arm },
+        Err(mismatch) => DynamicRouteSelection::NoAdmittingArm(mismatch),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run(arm_count: usize, slots: &[u16], table: &[&[bool]]) -> LeastArm {
+        // table[rank][position in `slots`] == admits
+        let mut oracle = |rank: u16, slot: u16| {
+            let position = slots.iter().position(|candidate| *candidate == slot).unwrap();
+            if table[usize::from(rank)][position] { Admission::Admits } else { Admission::Rejects }
+        };
+        select_least_arm(arm_count, slots, &mut oracle)
+    }
+
+    #[test]
+    fn single_arm_without_discriminating_slots_selects_rank_zero() {
+        assert_eq!(run(1, &[], &[&[]]), LeastArm::Selected(0));
+    }
+
+    #[test]
+    fn first_admitting_arm_in_canonical_order_wins() {
+        // ranks 1 and 2 both admit; canonical order makes rank 1 the least arm.
+        assert_eq!(run(3, &[0], &[&[false], &[true], &[true]]), LeastArm::Selected(1));
+    }
+
+    #[test]
+    fn miss_reports_the_first_emptying_slot_and_prior_survivors() {
+        // slot 0 keeps ranks 0 and 2; slot 2 then rejects both.
+        let outcome = run(3, &[0, 2], &[&[true, false], &[false, true], &[true, false]]);
+        assert_eq!(outcome, LeastArm::Miss(FrontierMiss { slot: 2, viable_ranks: vec![0, 2] }));
+    }
+
+    #[test]
+    fn undecided_admission_stops_without_a_verdict() {
+        let mut oracle = |rank: u16, _slot: u16| if rank == 0 { Admission::Rejects } else { Admission::Undecided };
+        assert_eq!(select_least_arm(2, &[0], &mut oracle), LeastArm::Undecided { rank: 1, slot: 0 });
+    }
+
+    #[test]
+    fn invalid_shapes_are_reported() {
+        let mut oracle = |_: u16, _: u16| Admission::Admits;
+        assert_eq!(select_least_arm(0, &[], &mut oracle), LeastArm::Invalid(RouteShapeError::NoArms));
+        assert_eq!(
+            select_least_arm(ROUTE_ARM_LIMIT + 1, &[], &mut oracle),
+            LeastArm::Invalid(RouteShapeError::TooManyArms { count: ROUTE_ARM_LIMIT + 1 })
+        );
+    }
+
+    #[test]
+    fn nondiscriminating_slots_are_never_tested() {
+        let mut tested = Vec::new();
+        let mut oracle = |rank: u16, slot: u16| {
+            tested.push((rank, slot));
+            Admission::Admits
+        };
+        assert_eq!(select_least_arm(2, &[1], &mut oracle), LeastArm::Selected(0));
+        assert!(tested.iter().all(|(_, slot)| *slot == 1));
+    }
+
+    #[test]
+    fn arms_beyond_the_first_word_are_ranked_correctly() {
+        let count = 200;
+        let mut oracle = |rank: u16, _: u16| if rank >= 150 { Admission::Admits } else { Admission::Rejects };
+        assert_eq!(select_least_arm(count, &[0], &mut oracle), LeastArm::Selected(150));
+    }
+}
+
+#[cfg(test)]
+mod typed_tests {
+    use super::*;
+    use crate::core_surface::CoreDeclarationIds;
+    use crate::dispatch::{CallableParameter, CallableSignature};
+    use crate::identity::{CallableLocalId, DeclarationId, DispatchSide, ModuleId};
+    use crate::routes::{RouteArmProvenance, RouteBinder, RouteCandidate, RouteDomainId, RouteSlot, RouteSlotPredicate, form_declared_route_set};
+    use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
+    use crate::types::id::KindId;
+    use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
+    use crate::types::relation::MapTypeHierarchy;
+    use crate::types::store::{TupleType, TupleTypeElement, TypeStore};
+    use telos_common::selector::SelectorSlot;
+
+    struct World {
+        store: TypeStore,
+        hierarchy: MapTypeHierarchy,
+        any: TypeId,
+        animal: TypeId,
+        dog: TypeId,
+        cat: TypeId,
+        rock: TypeId,
+        owner: DeclarationId,
+    }
+
+    fn decl(name: &str) -> DeclarationId {
+        DeclarationId::new(ModuleId::universe_root(), name.into())
+    }
+
+    fn world() -> World {
+        let mut store = TypeStore::new();
+        let mut hierarchy = MapTypeHierarchy::new();
+        let any_decl = CoreDeclarationIds::default().any;
+        let (animal_decl, dog_decl, cat_decl, rock_decl) = (decl("KAnimal"), decl("KDog"), decl("KCat"), decl("KRock"));
+        hierarchy.insert(animal_decl.clone(), any_decl.clone());
+        hierarchy.insert(dog_decl.clone(), animal_decl.clone());
+        hierarchy.insert(cat_decl.clone(), animal_decl.clone());
+        hierarchy.insert(rock_decl.clone(), any_decl.clone());
+        World {
+            any: store.nominal(any_decl),
+            animal: store.nominal(animal_decl),
+            dog: store.nominal(dog_decl),
+            cat: store.nominal(cat_decl),
+            rock: store.nominal(rock_decl),
+            owner: decl("KReceiver"),
+            store,
+            hierarchy,
+        }
+    }
+
+    fn known(ty: TypeId) -> TypeKnowledge {
+        TypeKnowledge::established(ty, EvidenceOrigin::Syntax)
+    }
+
+    fn selector(slots: usize) -> Selector {
+        Selector::method("f", vec![SelectorSlot::Positional; slots]).unwrap()
+    }
+
+    fn entry(world: &World, slots: usize) -> DispatchEntryId {
+        DispatchEntryId::new(world.owner.clone(), selector(slots), DispatchSide::Instance)
+    }
+
+    /// Formed (certified, canonically ordered) route over the given per-arm slot types.
+    fn formed(world: &mut World, domains: &[Vec<TypeId>]) -> DeclaredRouteSet {
+        let slots = domains[0].len();
+        let entry = entry(world, slots);
+        let selector = selector(slots);
+        let any = world.any;
+        let candidates = domains
+            .iter()
+            .enumerate()
+            .map(|(ordinal, slots)| RouteCandidate {
+                callable: entry.source_callable(CallableLocalId(ordinal as u32)),
+                signature: CallableSignature::new(
+                    selector.clone(),
+                    slots.iter().map(|ty| CallableParameter::new("x", known(*ty))).collect(),
+                    known(any),
+                ),
+                is_final: false,
+                is_intrinsic: false,
+                declared_result: true,
+                range: None,
+            })
+            .collect::<Vec<_>>();
+        let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+        form_declared_route_set(&mut env, entry, &candidates).expect("route forms")
+    }
+
+    /// Hand-built route in the given order; used for generic binders, which formation does not yet admit.
+    fn manual(world: &World, binder: u32, domains: &[Vec<TypeId>]) -> DeclaredRouteSet {
+        let slots = domains[0].len();
+        let entry = entry(world, slots);
+        let selector = selector(slots);
+        let arms = domains
+            .iter()
+            .enumerate()
+            .map(|(ordinal, types)| {
+                Arc::new(RouteArm {
+                    id: RouteArmId {
+                        entry: entry.clone(),
+                        domain: RouteDomainId {
+                            binder: RouteBinder { arity: binder },
+                            parameters: types.iter().map(|ty| RouteSlot { label: None, rest: RestMode::None, ty: *ty }).collect(),
+                        },
+                    },
+                    source_callable: entry.source_callable(CallableLocalId(ordinal as u32)),
+                    signature: CallableSignature::new(
+                        selector.clone(),
+                        types.iter().map(|ty| CallableParameter::new("x", known(*ty))).collect(),
+                        known(world.any),
+                    ),
+                    result: known(world.any),
+                    predicates: vec![RouteSlotPredicate::Always; slots].into_boxed_slice(),
+                    provenance: RouteArmProvenance { declaration_range: None },
+                })
+            })
+            .collect::<Vec<_>>();
+        let discriminating = (0..slots).filter(|slot| domains.iter().any(|domain| domain[*slot] != domains[0][*slot])).map(|slot| slot as u16).collect::<Vec<_>>();
+        DeclaredRouteSet {
+            entry,
+            binder: RouteBinder { arity: binder },
+            arms: arms.into_boxed_slice(),
+            discriminating_slots: discriminating.into_boxed_slice(),
+            expected_slots: Box::default(),
+        }
+    }
+
+    fn fixed(world: &mut World, route: &DeclaredRouteSet, generics: Option<&GenericSignature>, g: &[TypeId], args: &[TypeId]) -> FixedRouteResolution {
+        let selector = selector(args.len());
+        let instantiation = RouteInstantiation { route, exact_selector: &selector, generics };
+        let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+        select_route_arm(&mut env, &mut NoTraitAuthority, &instantiation, g, args).expect("kernel verdict")
+    }
+
+    fn dynamic(world: &mut World, route: &DeclaredRouteSet, generics: Option<&GenericSignature>, args: &[TypeId]) -> DynamicRouteSelection {
+        let selector = selector(args.len());
+        let instantiation = RouteInstantiation { route, exact_selector: &selector, generics };
+        let mut env = RouteRelationEnv { store: &mut world.store, hierarchy: &world.hierarchy };
+        resolve_dynamic_route(&mut env, &mut NoTraitAuthority, &instantiation, args).expect("kernel verdict")
+    }
+
+    fn selected_rank(resolution: &FixedRouteResolution) -> u16 {
+        match resolution {
+            FixedRouteResolution::Selected(arm) => arm.rank,
+            other => panic!("expected a selected arm, got {other:?}"),
+        }
+    }
+
+    fn arm_domain(route: &DeclaredRouteSet, rank: u16) -> TypeId {
+        route.arms[usize::from(rank)].id.domain.parameters[0].ty
+    }
+
+    #[test]
+    fn fixed_g_selects_the_least_admitting_arm() {
+        let mut w = world();
+        let (any, animal, dog, cat, rock) = (w.any, w.animal, w.dog, w.cat, w.rock);
+        let route = formed(&mut w, &[vec![any], vec![animal], vec![dog]]);
+        // Canonical order is most specific first.
+        assert_eq!([arm_domain(&route, 0), arm_domain(&route, 1), arm_domain(&route, 2)], [dog, animal, any]);
+        for (argument, expected) in [(dog, dog), (cat, animal), (animal, animal), (rock, any), (any, any)] {
+            let rank = selected_rank(&fixed(&mut w, &route, None, &[], &[argument]));
+            assert_eq!(arm_domain(&route, rank), expected);
+        }
+    }
+
+    #[test]
+    fn selection_is_independent_of_candidate_order() {
+        let mut w = world();
+        let (any, animal, dog, cat) = (w.any, w.animal, w.dog, w.cat);
+        let forward = formed(&mut w, &[vec![dog], vec![animal], vec![any]]);
+        let reverse = formed(&mut w, &[vec![any], vec![animal], vec![dog]]);
+        let ids = |route: &DeclaredRouteSet| route.arms.iter().map(|arm| arm.id.domain.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&forward), ids(&reverse), "canonical order must not depend on candidate order");
+        for argument in [dog, cat, animal] {
+            let left = fixed(&mut w, &forward, None, &[], &[argument]);
+            let right = fixed(&mut w, &reverse, None, &[], &[argument]);
+            assert_eq!(selected_rank(&left), selected_rank(&right));
+        }
+    }
+
+    #[test]
+    fn selected_arm_key_carries_declared_identity_and_exact_selector() {
+        let mut w = world();
+        let (any, dog) = (w.any, w.dog);
+        let route = formed(&mut w, &[vec![dog], vec![any]]);
+        let FixedRouteResolution::Selected(selected) = fixed(&mut w, &route, None, &[], &[dog]) else { panic!("selected") };
+        assert_eq!(selected.key.declared, route.arms[0].id);
+        assert_eq!(selected.key.selector, selector(1));
+        assert!(Arc::ptr_eq(&selected.arm, &route.arms[0]));
+    }
+
+    #[test]
+    fn disjoint_arms_admit_exactly_their_own_domain() {
+        let mut w = world();
+        let (dog, cat, rock) = (w.dog, w.cat, w.rock);
+        let route = formed(&mut w, &[vec![dog], vec![cat]]);
+        assert_eq!(arm_domain(&route, selected_rank(&fixed(&mut w, &route, None, &[], &[dog]))), dog);
+        assert_eq!(arm_domain(&route, selected_rank(&fixed(&mut w, &route, None, &[], &[cat]))), cat);
+        assert!(matches!(fixed(&mut w, &route, None, &[], &[rock]), FixedRouteResolution::NoAdmittingArm(_)));
+    }
+
+    #[test]
+    fn no_admitting_arm_reports_slot_viable_arms_and_expected_domains() {
+        let mut w = world();
+        let (animal, dog, cat, rock) = (w.animal, w.dog, w.cat, w.rock);
+        // f(Dog, Dog) / f(Cat, Cat) with an unrelated second argument: slot 0 narrows, slot 1 empties.
+        let route = formed(&mut w, &[vec![dog, dog], vec![cat, cat]]);
+        let FixedRouteResolution::NoAdmittingArm(mismatch) = fixed(&mut w, &route, None, &[], &[dog, rock]) else { panic!("mismatch") };
+        assert_eq!(mismatch.slot, 1);
+        assert_eq!(mismatch.actual, rock);
+        assert_eq!(&*mismatch.arguments, &[dog, rock]);
+        assert_eq!(mismatch.viable_ranks.len(), 1);
+        assert_eq!(&*mismatch.expected, &[dog]);
+        assert_eq!(mismatch.entry, route.entry);
+        assert!(mismatch.generics.is_empty());
+        // The first slot rejecting everything reports slot 0 with every arm viable.
+        let FixedRouteResolution::NoAdmittingArm(first) = fixed(&mut w, &route, None, &[], &[rock, dog]) else { panic!("mismatch") };
+        assert_eq!(first.slot, 0);
+        assert_eq!(&*first.viable_ranks, &[0, 1]);
+        assert_eq!(first.expected.len(), 2);
+        assert!(first.expected.contains(&dog) && first.expected.contains(&cat));
+        let _ = animal;
+    }
+
+    #[test]
+    fn argument_count_must_match_the_route() {
+        let mut w = world();
+        let (dog, cat) = (w.dog, w.cat);
+        let route = formed(&mut w, &[vec![dog], vec![cat]]);
+        let selector = selector(2);
+        let instantiation = RouteInstantiation { route: &route, exact_selector: &selector, generics: None };
+        let mut env = RouteRelationEnv { store: &mut w.store, hierarchy: &w.hierarchy };
+        let error = select_route_arm(&mut env, &mut NoTraitAuthority, &instantiation, &[], &[dog, dog]).unwrap_err();
+        assert_eq!(error, RouteKernelError::ArgumentCount { expected: 1, actual: 2 });
+    }
+
+    #[test]
+    fn supplied_generics_on_a_monomorphic_route_fail_instantiation_not_selection() {
+        let mut w = world();
+        let (dog, cat) = (w.dog, w.cat);
+        let route = formed(&mut w, &[vec![dog], vec![cat]]);
+        // Arguments that no arm admits: the failure must still be the generic phase.
+        let rock = w.rock;
+        match fixed(&mut w, &route, None, &[dog], &[rock]) {
+            FixedRouteResolution::GenericInstantiationFailure(GenericInstantiationFailure::Arity { expected: 0, actual: 1 }) => {}
+            other => panic!("expected an arity failure, got {other:?}"),
+        }
+    }
+
+    struct Generic {
+        signature: GenericSignature,
+        param: TypeId,
+        id: TypeParameterId,
+    }
+
+    fn generic(w: &mut World, bound: Option<TypeId>) -> Generic {
+        let owner = TypeParameterOwner::Declaration(decl("KGenericOwner"));
+        let id = w.store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let param = w.store.parameter_form(id);
+        let constraints = bound
+            .map(|upper| vec![GenericConstraint::Subtype { lower: TypeTerm::Canonical(param), upper: TypeTerm::Canonical(upper) }])
+            .unwrap_or_default();
+        let signature = GenericSignature::with_constraints(owner, vec![id].into_boxed_slice(), constraints.into_boxed_slice());
+        Generic { signature, param, id }
+    }
+
+    #[test]
+    fn fixed_g_substitutes_before_testing_arguments() {
+        let mut w = world();
+        let (animal, dog, cat, rock) = (w.animal, w.dog, w.cat, w.rock);
+        let g = generic(&mut w, None);
+        // f(Cat) | f(T): T = Animal makes the second arm admit every Animal; Rock stays rejected.
+        let route = manual(&w, 1, &[vec![cat], vec![g.param]]);
+        let selected = |w: &mut World, generics: &[TypeId], args: &[TypeId]| fixed(w, &route, Some(&g.signature), generics, args);
+        assert_eq!(selected_rank(&selected(&mut w, &[animal], &[cat])), 0);
+        assert_eq!(selected_rank(&selected(&mut w, &[animal], &[dog])), 1);
+        let FixedRouteResolution::NoAdmittingArm(mismatch) = selected(&mut w, &[animal], &[rock]) else { panic!("rock is not an Animal") };
+        assert_eq!(mismatch.slot, 0);
+        assert_eq!(&*mismatch.generics, &[animal]);
+        assert_eq!(&*mismatch.expected, &[cat, animal], "expected domains are the instantiated slot types of the viable arms");
+        // The same arguments select differently under another G: T = Dog rejects Cat's sibling Animal, T = Any admits Rock.
+        assert!(matches!(selected(&mut w, &[dog], &[animal]), FixedRouteResolution::NoAdmittingArm(_)));
+        let any = w.any;
+        assert_eq!(selected_rank(&selected(&mut w, &[any], &[rock])), 1);
+    }
+
+    #[test]
+    fn fixed_g_failures_are_distinct_from_no_admitting_arm() {
+        let mut w = world();
+        let (animal, dog, cat, rock) = (w.animal, w.dog, w.cat, w.rock);
+        let g = generic(&mut w, Some(animal));
+        let route = manual(&w, 1, &[vec![g.param, dog], vec![g.param, cat]]);
+        // Wrong arity.
+        assert!(matches!(
+            fixed(&mut w, &route, Some(&g.signature), &[], &[dog, dog]),
+            FixedRouteResolution::GenericInstantiationFailure(GenericInstantiationFailure::Arity { expected: 1, actual: 0 })
+        ));
+        // Bound `T <: Animal` violated by Rock.
+        assert!(matches!(
+            fixed(&mut w, &route, Some(&g.signature), &[rock], &[dog, dog]),
+            FixedRouteResolution::GenericInstantiationFailure(GenericInstantiationFailure::BoundViolated { constraint: 0 })
+        ));
+        // Valid G, arguments rejected by every arm: the arm phase.
+        assert!(matches!(fixed(&mut w, &route, Some(&g.signature), &[animal], &[dog, rock]), FixedRouteResolution::NoAdmittingArm(_)));
+    }
+
+    #[test]
+    fn dynamic_g_infers_the_unique_observation_then_selects() {
+        let mut w = world();
+        let (dog, cat) = (w.dog, w.cat);
+        let g = generic(&mut w, None);
+        // f(T, Dog) | f(T, Cat); T is observed only through the bare parameter.
+        let route = manual(&w, 1, &[vec![g.param, dog], vec![g.param, cat]]);
+        let DynamicRouteSelection::Selected { generics, arm } = dynamic(&mut w, &route, Some(&g.signature), &[cat, cat]) else { panic!("selected") };
+        assert_eq!(&*generics, &[cat]);
+        assert_eq!(arm.rank, 1);
+    }
+
+    #[test]
+    fn dynamic_g_conflicting_observations_use_the_bound_once_without_backtracking() {
+        let mut w = world();
+        let (any, animal, dog, cat) = (w.any, w.animal, w.dog, w.cat);
+        let tuple = |w: &mut World, left: TypeId, right: TypeId| {
+            w.store.tuple(vec![TupleTypeElement::unlabeled(left), TupleTypeElement::unlabeled(right)].into_boxed_slice())
+        };
+        for (bound, expected) in [(None, any), (Some(animal), animal)] {
+            let g = generic(&mut w, bound);
+            let (first, second, actual) = (tuple(&mut w, g.param, cat), tuple(&mut w, dog, g.param), tuple(&mut w, dog, cat));
+            // Arm one observes T = Dog, arm two observes T = Cat: conflict, so the bound is used.
+            let route = manual(&w, 1, &[vec![first], vec![second]]);
+            let reversed = manual(&w, 1, &[vec![second], vec![first]]);
+            for route in [&route, &reversed] {
+                let DynamicRouteSelection::Selected { generics, .. } = dynamic(&mut w, route, Some(&g.signature), &[actual]) else { panic!("selected") };
+                assert_eq!(&*generics, &[expected], "G is fixed by the bound, whatever the arm order");
+            }
+        }
+    }
+
+    #[test]
+    fn dynamic_g_failures_carry_their_own_phase() {
+        let mut w = world();
+        let (animal, dog, cat, rock) = (w.animal, w.dog, w.cat, w.rock);
+        let g = generic(&mut w, Some(animal));
+        let route = manual(&w, 1, &[vec![g.param, dog], vec![g.param, cat]]);
+        // The unique observation Rock violates `T <: Animal`: inference failure, no arm tested.
+        assert!(matches!(
+            dynamic(&mut w, &route, Some(&g.signature), &[rock, dog]),
+            DynamicRouteSelection::GenericInferenceFailure(GenericInferenceFailure::Instantiation(GenericInstantiationFailure::BoundViolated { constraint: 0 }))
+        ));
+        // A trait bound with no authority cannot stand in for a missing observation.
+        let owner = TypeParameterOwner::Declaration(decl("KGenericOwner"));
+        let conforming = GenericSignature::with_constraints(
+            owner,
+            vec![g.id].into_boxed_slice(),
+            vec![GenericConstraint::Conforms { subject: TypeTerm::Canonical(g.param), trait_ref: TraitRef::new(decl("KTrait"), Vec::<TypeId>::new()) }].into_boxed_slice(),
+        );
+        let unobserved = manual(&w, 1, &[vec![dog, dog]]);
+        assert!(matches!(
+            dynamic(&mut w, &unobserved, Some(&conforming), &[dog, dog]),
+            DynamicRouteSelection::GenericInferenceFailure(GenericInferenceFailure::UnresolvableBound { index: 0 })
+        ));
+        // G inferred, arguments rejected: the arm phase, and the mismatch carries G.
+        let DynamicRouteSelection::NoAdmittingArm(mismatch) = dynamic(&mut w, &route, Some(&g.signature), &[dog, rock]) else { panic!("no arm") };
+        assert_eq!(&*mismatch.generics, &[dog]);
+        assert_eq!(mismatch.slot, 1);
+    }
+
+    #[test]
+    fn dynamic_resolution_agrees_with_fixed_resolution_under_the_inferred_g() {
+        let mut w = world();
+        let (dog, cat) = (w.dog, w.cat);
+        let g = generic(&mut w, None);
+        let route = manual(&w, 1, &[vec![g.param, dog], vec![g.param, cat]]);
+        for args in [[dog, dog], [cat, cat], [cat, dog], [dog, cat]] {
+            let DynamicRouteSelection::Selected { generics, arm } = dynamic(&mut w, &route, Some(&g.signature), &args) else { panic!("selected") };
+            let fixed = fixed(&mut w, &route, Some(&g.signature), &generics, &args);
+            assert_eq!(selected_rank(&fixed), arm.rank);
+        }
+    }
+
+    #[test]
+    fn dynamic_resolution_of_a_monomorphic_route_has_empty_g() {
+        let mut w = world();
+        let (dog, cat) = (w.dog, w.cat);
+        let route = formed(&mut w, &[vec![dog], vec![cat]]);
+        let DynamicRouteSelection::Selected { generics, arm } = dynamic(&mut w, &route, None, &[cat]) else { panic!("selected") };
+        assert!(generics.is_empty());
+        assert_eq!(arm_domain(&route, arm.rank), cat);
+    }
+
+    #[test]
+    fn structural_observation_matches_only_equal_outer_constructors() {
+        let mut w = world();
+        let (any, dog) = (w.any, w.dog);
+        let kind = w.store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
+        let list = w.store.nominal_form(decl("KList"), kind);
+        let set = w.store.nominal_form(decl("KSet"), kind);
+        let g = generic(&mut w, None);
+        let list_t = w.store.apply_type_form(list, &[g.param]).expect("List<T>");
+        let list_dog = w.store.apply_type_form(list, &[dog]).expect("List<Dog>");
+        let set_t = w.store.apply_type_form(set, &[g.param]).expect("Set<T>");
+        let observed = |w: &mut World, template: TypeId, actual: TypeId| {
+            let route = manual(w, 1, &[vec![template]]);
+            let selector = selector(1);
+            let instantiation = RouteInstantiation { route: &route, exact_selector: &selector, generics: Some(&g.signature) };
+            let mut env = RouteRelationEnv { store: &mut w.store, hierarchy: &w.hierarchy };
+            infer_route_generics(&mut env, &mut NoTraitAuthority, &instantiation, &[actual]).expect("inference")
+        };
+        assert_eq!(&*observed(&mut w, list_t, list_dog), &[dog], "List<T> against List<Dog> observes Dog");
+        assert_eq!(&*observed(&mut w, set_t, list_dog), &[any], "Set<T> against List<Dog> observes nothing, so the bound (Any) is used");
+    }
+}

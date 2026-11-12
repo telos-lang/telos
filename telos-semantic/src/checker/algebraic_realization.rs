@@ -341,10 +341,10 @@ pub(crate) fn is_canonical_algebra_type(ctx: &CheckingContext<'_>, ty: crate::id
     let Some((declaration, arguments)) = ctx.store.applied_nominal_parts(ty) else {
         return false;
     };
-    let Some(complex) = standard_math_declaration(&["numbers", "complex"], "Complex") else {
+    let Some(complex) = standard_math_declaration(&["numeric", "complex"], "Complex") else {
         return false;
     };
-    let Some(quaternion) = standard_math_declaration(&["numbers", "quaternion"], "Quaternion") else {
+    let Some(quaternion) = standard_math_declaration(&["numeric", "quaternion"], "Quaternion") else {
         return false;
     };
     arguments.len() == 1 && (declaration == complex || declaration == quaternion)
@@ -566,8 +566,8 @@ pub(crate) fn realize_scalar_basis_product(
     };
     if !is_explicit {
         let (target_declaration, target_arguments) = ctx.store.applied_nominal_parts(target_type)?;
-        let complex_declaration = standard_math_declaration(&["numbers", "complex"], "Complex")?;
-        let quaternion_declaration = standard_math_declaration(&["numbers", "quaternion"], "Quaternion")?;
+        let complex_declaration = standard_math_declaration(&["numeric", "complex"], "Complex")?;
+        let quaternion_declaration = standard_math_declaration(&["numeric", "quaternion"], "Quaternion")?;
         if target_arguments.len() != 1
             || (target_declaration != complex_declaration && target_declaration != quaternion_declaration)
             || target_arguments[0] != scalar_type
@@ -655,7 +655,7 @@ fn realization_source(ctx: &mut CheckingContext<'_>, expression: &Expr, typed: &
         _ => {
             let source_type = typed.knowledge.ty()?;
             let (declaration, arguments) = ctx.store.applied_nominal_parts(source_type)?;
-            if declaration != standard_math_declaration(&["numbers", "algebra"], "Basis")? || arguments.len() != 1 {
+            if declaration != standard_math_declaration(&["numeric", "algebra"], "Basis")? || arguments.len() != 1 {
                 return None;
             }
             let axis = canonical_axis_for_type(ctx, arguments[0])?;
@@ -667,16 +667,16 @@ fn realization_source(ctx: &mut CheckingContext<'_>, expression: &Expr, typed: &
 fn canonical_basis_type(ctx: &mut CheckingContext<'_>, axis: AlgebraicBasisAxis) -> Option<crate::identity::TypeId> {
     let axis_decl = axis_declaration(axis)?;
     let axis_type = ctx.instance_type_of(&axis_decl)?;
-    let basis_decl = standard_math_declaration(&["numbers", "algebra"], "Basis")?;
+    let basis_decl = standard_math_declaration(&["numeric", "algebra"], "Basis")?;
     let basis_form = ctx.nominal_type_of(&basis_decl)?;
     ctx.store.apply_type_form(basis_form, &[axis_type]).ok()
 }
 
 fn canonical_algebra_type(ctx: &mut CheckingContext<'_>, scalar: crate::identity::TypeId, axis: AlgebraicBasisAxis) -> Option<crate::identity::TypeId> {
     let (path, name) = if axis == AlgebraicBasisAxis::I {
-        (&["numbers", "complex"][..], "Complex")
+        (&["numeric", "complex"][..], "Complex")
     } else {
-        (&["numbers", "quaternion"][..], "Quaternion")
+        (&["numeric", "quaternion"][..], "Quaternion")
     };
     let declaration = standard_math_declaration(path, name)?;
     let form = ctx.nominal_type_of(&declaration)?;
@@ -700,7 +700,7 @@ fn axis_declaration(axis: AlgebraicBasisAxis) -> Option<DeclarationId> {
         AlgebraicBasisAxis::J => "J",
         AlgebraicBasisAxis::K => "K",
     };
-    standard_math_declaration(&["numbers", "algebra"], name)
+    standard_math_declaration(&["numeric", "algebra"], name)
 }
 
 fn standard_math_declaration(path: &[&str], name: &str) -> Option<DeclarationId> {
@@ -722,9 +722,9 @@ fn resolve_capability(
         ctx.record_semantic_dependency(crate::checker::analysis::SemanticDependency::DeclarationShell(declaration));
     }
     let (trait_name, trait_path): (&str, &[&str]) = match member_name {
-        "one" => ("One", &["numbers", "capabilities"]),
-        "fromReal" => ("EmbedReal", &["numbers", "algebra"]),
-        _ => ("RealizeBasis", &["numbers", "algebra"]),
+        "one" => ("One", &["operators"]),
+        "fromReal" => ("EmbedReal", &["numeric", "algebra"]),
+        _ => ("RealizeBasis", &["numeric", "algebra"]),
     };
     let trait_declaration = standard_math_declaration(trait_path, trait_name)?;
     let view = ctx.conformance_semantics?;

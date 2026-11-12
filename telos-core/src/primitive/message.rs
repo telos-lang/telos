@@ -25,15 +25,14 @@ struct MessageParts {
     ordered_arguments: Vec<Value>,
 }
 
-fn message_parts(vm: &VM, receiver: &Value) -> PhResult<MessageParts> {
+fn message_parts(vm: &mut VM, receiver: &Value) -> PhResult<MessageParts> {
     let not_message = || RuntimeError::Type {
         expected: "Message",
         found: receiver.type_name(),
     };
     let selector_value = vm.message_component(*receiver, MESSAGE_SELECTOR_COMPONENT).ok_or_else(not_message)?;
-    let selector_object = selector_value
-        .as_obj()
-        .and_then(|id| vm.heap.as_selector(id))
+    let selector = vm
+        .decode_selector_value(selector_value)
         .ok_or_else(|| RuntimeError::Internal("Message.selector is not a Selector".into()))?;
     let arguments = vm.message_component(*receiver, MESSAGE_ARGUMENTS_COMPONENT).ok_or_else(not_message)?;
     let pack = vm
@@ -43,7 +42,7 @@ fn message_parts(vm: &VM, receiver: &Value) -> PhResult<MessageParts> {
     let labels = pack.labeled_entries();
     let mut positionals = pack.positionals().into_iter();
     let mut ordered_arguments = Vec::with_capacity(pack.len());
-    for slot in selector_object.selector.slots.iter() {
+    for slot in selector.slots.iter() {
         match slot {
             SelectorSlot::Positional => ordered_arguments.push(
                 positionals
@@ -62,9 +61,10 @@ fn message_parts(vm: &VM, receiver: &Value) -> PhResult<MessageParts> {
     }
     // MSG-ASSIGNED-IN-PACK: a setter's assigned value has no slot and stays last.
     ordered_arguments.extend(positionals);
+    let symbol = vm.get_or_intern(&selector.encode());
     Ok(MessageParts {
-        symbol: selector_object.symbol,
-        kind: selector_object.selector.kind.clone(),
+        symbol,
+        kind: selector.kind.clone(),
         ordered_arguments,
     })
 }
@@ -92,4 +92,34 @@ pub fn message_send_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::
     let parts = message_parts(vm, receiver)?;
     // DSP-RESULT-EXPECTS: the result is not yet checked against the reified `R`.
     vm.send_dynamic(target, parts.symbol, &parts.ordered_arguments)
+}
+
+fn unimplemented_member(signature: &'static str) -> RuntimeError {
+    RuntimeError::Message(format!(
+        "{signature} is not implemented yet: it needs the data-based TypeDescriptor reflection of the reified A and R"
+    ))
+}
+
+/// Signature: `Message.argumentTypes`
+#[telos_native_macros::primitive(Message, "argumentTypes")]
+pub fn message_argument_types(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(unimplemented_member("Message.argumentTypes").into())
+}
+
+/// Signature: `Message.expects`
+#[telos_native_macros::primitive(Message, "expects")]
+pub fn message_expects(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(unimplemented_member("Message.expects").into())
+}
+
+/// Signature: `Message.decode()`
+#[telos_native_macros::primitive(Message, "decode()")]
+pub fn message_decode(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(unimplemented_member("Message.decode").into())
+}
+
+/// Signature: `Message.class::of(_,***)`
+#[telos_native_macros::primitive(Message, "of(_,***)", side = class)]
+pub fn message_of(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(unimplemented_member("Message.of").into())
 }

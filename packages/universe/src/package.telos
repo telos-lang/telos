@@ -23,6 +23,9 @@ export native primitive class Package is Module {
   /// Child modules exposed by this package.
   native children -> Map<Symbol, Module>
 
+  /// Internal access to the child module table.
+  native __children__ -> Map<Symbol, Module>
+
   /// Indicates whether this package is the root package of its artifact.
   native isRoot -> Bool
 

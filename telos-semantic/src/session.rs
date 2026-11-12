@@ -598,7 +598,17 @@ pub(crate) fn ready_kind_for_predeclaration(
         && matches!(&form.expr, telos_ast::ast::TypeAnnotationExpr::Reference(reference) if reference.root == "Int" && reference.members.is_empty())
     {
         let int = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
-        return Some((KindId::TYPE, Some(store.nominal(int))));
+        let kind = parameter.mode.map_or(KindId::TYPE, crate::declarations::rest_parameter_pack_kind);
+        return Some((kind, Some(store.nominal(int))));
+    }
+    // Rest annotations classify each member; `Type` members give the plain pack kind.
+    if let (Some(mode), Some(annotation)) = (parameter.mode, parameter.kind.as_ref()) {
+        return match resolve_kind_syntax(store, annotation) {
+            crate::types::annotation::KindResolution::Ready(kind) if kind == KindId::TYPE => {
+                Some((crate::declarations::rest_parameter_pack_kind(mode), None))
+            }
+            _ => None,
+        };
     }
     let kind_resolution = parameter.kind.as_ref().map_or_else(
         || {

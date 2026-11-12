@@ -48,10 +48,7 @@ impl VM {
 
     /// Allocates the guest `Selector` value for an encoded selector symbol.
     fn selector_error_value(&mut self, selector: crate::interner::Symbol) -> crate::error::PhResult<Value> {
-        let selector_text = self.resolve_symbol(selector).to_owned();
-        let parsed = telos_common::selector::Selector::try_decode_exact(&selector_text)
-            .map_err(|error| RuntimeError::Internal(format!("invalid member selector: {error}")))?;
-        Ok(Value::obj(self.heap.alloc(Object::Selector(Box::new(crate::heap::SelectorObject { selector: parsed, symbol: selector })))))
+        Ok(self.selector_data_value_for_symbol(selector)?)
     }
 
     /// Human-readable selector text for native diagnostics. Never sends guest messages.

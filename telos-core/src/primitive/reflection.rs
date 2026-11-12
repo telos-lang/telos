@@ -202,15 +202,12 @@ pub fn module_uri(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Va
         found: receiver.type_name(),
     })?;
     let path = vm.heap.module(id).path.clone();
-    let uri_str = if path.starts_with('/') {
-        format!("file://{path}")
-    } else if path.starts_with("file:") || path.contains("://") {
+    let uri_str = if path.starts_with("file:") || path.contains("://") {
         path
     } else {
-        format!("file:///{path}")
+        crate::primitive::uri::file_uri(&path)
     };
-    let uri_obj = ReflectionCache::get_or_create_uri(vm, &uri_str);
-    Ok(Value::obj(uri_obj))
+    Ok(ReflectionCache::construct_uri(vm, &uri_str)?)
 }
 
 #[telos_native_macros::primitive(Module, "__uri__")]
@@ -734,43 +731,14 @@ pub fn child_module_table_get(vm: &mut VM, receiver: &Value, args: &[Value]) -> 
 // Uri, Identity, Author, Requirement, Dependency
 // ==========================================
 
-#[telos_native_macros::primitive(Uri, "toString")]
-pub fn uri_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Uri",
-        found: receiver.type_name(),
-    })?;
-    let uri_str = vm.heap.uri(id).uri_str.clone();
-    Ok(vm.alloc_string_value(uri_str))
-}
-
-#[telos_native_macros::primitive(Uri, "==(_)")]
-pub fn uri_eq(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
-        expected: "Uri",
-        found: receiver.type_name(),
-    })?;
-    if args.is_empty() {
-        return Ok(Value::bool(false));
-    }
-    if let Some(other_id) = args[0].as_obj() {
-        if matches!(vm.heap.get(other_id), Object::Uri(_)) {
-            let a = vm.heap.uri(id).uri_str.clone();
-            let b = vm.heap.uri(other_id).uri_str.clone();
-            return Ok(Value::bool(a == b));
-        }
-    }
-    Ok(Value::bool(false))
-}
-
 #[telos_native_macros::primitive(ModuleIdentity, "uri")]
 pub fn module_identity_uri(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let id = receiver.as_obj().ok_or_else(|| RuntimeError::Type {
         expected: "ModuleIdentity",
         found: receiver.type_name(),
     })?;
-    let uri = vm.heap.module_identity(id).uri;
-    Ok(Value::obj(uri))
+    let uri_text = vm.heap.module_identity(id).uri_text.clone();
+    Ok(ReflectionCache::construct_uri(vm, &uri_text)?)
 }
 
 #[telos_native_macros::primitive(ModuleIdentity, "toString")]

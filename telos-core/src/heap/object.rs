@@ -31,7 +31,7 @@ use std::sync::Arc;
 
 use super::ArgumentPackBuilderObject;
 use super::reflection::{
-    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject, ProjectObject, UriObject,
+    ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject, ProjectObject,
 };
 use super::{ClassId, FiberObject, ObjRef, RecordLiteralBuilderObject};
 
@@ -169,8 +169,6 @@ pub enum Object {
     ///
     /// [ADR-0047]: ../../../docs/adr/accepted/0047-amend-floor-admit-family-call-router.md
     Family(FamilyObject),
-    /// An exact selector object materialized on demand from an interned symbol.
-    Selector(Box<SelectorObject>),
     /// An immutable structural selector pattern compiled from a first-class
     /// selector-spec literal. It is boxed so selector metadata does not grow
     /// every arena slot.
@@ -201,10 +199,10 @@ pub enum Object {
     PackageIdentity(Box<PackageIdentityObject>),
     /// Opaque project identity ([`ProjectIdentityObject`]).
     ProjectIdentity(Box<ProjectIdentityObject>),
-    /// Logical URI ([`UriObject`]).
-    Uri(Box<UriObject>),
     /// Boxed typing context or descriptor object ([`super::typing::TypingObject`]).
     Typing(Box<super::typing::TypingObject>),
+    /// Route-reflection view, executable route or method table ([`super::route_reflection::RouteReflectionObject`]).
+    RouteReflection(Box<super::route_reflection::RouteReflectionObject>),
     /// ADT case object with immutable payload values.
     AdtCase(Box<super::adt::AdtCaseObject>),
     /// Materialized positive-arity data instance.
@@ -254,7 +252,6 @@ pub struct ConditionalFamilyDispatchEntry {
     pub conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
 }
 
-pub use super::selector::SelectorObject;
 pub use super::selector_pattern::SelectorPatternObject;
 
 /// The immutable result of extracting a structural selector pattern from a

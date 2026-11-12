@@ -212,5 +212,3 @@ impl<T> Mul<Quaternion<T>> for Quaternion<T> where T |= Add<T, Output = T>, T |=
 impl<T> RMul<T> for Quaternion<T> where T |= Mul<T, Output = T> {
   type Output = Quaternion<T>
 }
-
-export Quaternion

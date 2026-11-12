@@ -4,43 +4,90 @@
 //! method dictionaries, and reflective calls. [`SelectorPattern`] enables pattern-matching
 //! and filtering over selector families.
 
-/// First-class dispatch selector representation.
-native class Selector is Object {
-  /// Constructs a selector from a string or symbol.
-  ///
-  /// @param value — The selector representation to parse.
-  /// @returns The canonical selector for `value`.
-  native Self.call(_ value: Dynamic) -> Selector
+from universe.pack import PositionalPack
 
-  /// Coerces `value` into a canonical [`Selector`].
-  ///
-  /// @param value — The selector representation to coerce.
-  /// @returns The canonical selector for `value`.
-  native Self.from(_ value: Dynamic) -> Selector
+/// Raised when selector text is not valid exact-selector syntax.
+export class SelectorSyntaxError is Error {}
 
-  /// The base identifier of this selector without parameter slots.
-  native base -> Symbol
+/// Raised when selector components do not form a valid exact selector.
+export class SelectorFormationError is Error {}
 
-  /// The kind or category of selector (e.g. unary, binary, keyword).
-  native kind -> Symbol
+/// Base of a selector: a named member or the subscript base.
+export native data SelectorBase {
+  Named(_ name: Symbol)
+  Subscript
+}
 
-  /// Parameter slots or keyword labels comprising this selector.
-  native slots -> List<Symbol>
+/// The five exact selector kinds.
+export native data SelectorKind {
+  Getter
+  Setter
+  Method
+  SubscriptGet
+  SubscriptSet
+}
 
-  /// String representation of this selector.
+/// One structural slot. Positional slots precede labeled ones.
+export native data SelectorSlot {
+  Positional
+  Label(_ name: Symbol)
+}
+
+/// Exact selector identity: base + kind + ordered slots.
+/// A setter's assigned value is not a slot. The constructor is internal: values
+/// come from literals, `parse` or `make`, which enforce slot order and that the
+/// kind fits the base.
+export intrinsic data Selector internal(
+  base: SelectorBase,
+  kind: SelectorKind,
+  slots: PositionalPack<SelectorSlot>,
+)
+
+impl Selector {
+  /// Canonical text: `render(_,debug)`, `name=(_)`, `[_]=(_)`. Inverse of `parse`.
   native toString -> String
 
-  /// Equality check against another selector or value.
+  /// Parses canonical exact-selector text.
   ///
-  /// @param other — The value to compare against.
-  native ==(_ other: Dynamic) -> Bool
+  /// @param text — Canonical selector text.
+  /// @returns The selector, or a [`SelectorSyntaxError`] for invalid text.
+  native Self.parse(_ text: String) -> Result<Selector, SelectorSyntaxError>
 
-  /// Hash code for this selector.
-  native hash -> Int
+  /// Builds a selector from components, enforcing slot order and kind/base fit.
+  native Self.make(
+    base: SelectorBase,
+    kind: SelectorKind,
+    slots: PositionalPack<SelectorSlot>,
+  ) -> Result<Selector, SelectorFormationError>
+
+  /// Canonical interned dictionary symbol for this exact selector.
+  native symbol -> Symbol
+
+  /// Named base, or None for subscript selectors.
+  const baseName -> Option<Symbol> {
+    match base {
+      SelectorBase::Named(name) => Some(name)
+      SelectorBase::Subscript => None
+    }
+  }
+
+  /// Number of structural slots.
+  const arity -> Int { slots.count }
+
+  /// Number of positional slots in this exact selector.
+  const native positionalCount -> Int
+
+  /// Ordered labels in this exact selector.
+  const native labels -> PositionalPack<Symbol>
 }
 
 /// Pattern for matching selectors by name, arity, or slot structure.
-native class SelectorPattern is Object {
+export native data SelectorPattern internal()
+
+impl SelectorPattern {
+  /// Base symbol pattern.
+  native base -> Symbol
+
   /// Constructs a selector pattern from `value`.
   ///
   /// @param value — Pattern specification.
@@ -52,9 +99,6 @@ native class SelectorPattern is Object {
   /// @param value — Pattern specification.
   /// @returns The canonical selector pattern for `value`.
   native Self.from(_ value: Dynamic) -> SelectorPattern
-
-  /// Base symbol pattern.
-  native base -> Symbol
 
   /// Matches `other` selector against this pattern.
   ///
@@ -73,6 +117,3 @@ native class SelectorPattern is Object {
   /// Hash code for this pattern.
   native hash -> Int
 }
-
-export Selector
-export SelectorPattern

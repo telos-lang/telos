@@ -33,6 +33,7 @@ pub mod persistent_hash;
 pub mod random;
 pub mod range;
 pub mod record;
+pub mod route_reflection;
 pub mod reflection;
 pub mod resource;
 pub mod selector;
@@ -44,6 +45,7 @@ pub mod symbol;
 pub mod system;
 pub mod time;
 pub mod tuple;
+pub mod uri;
 pub mod typing;
 pub mod vector;
 

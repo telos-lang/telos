@@ -3157,8 +3157,7 @@ mod tests {
     fn canonical_compiler_image_retains_executable_numeric_trait_requirements() {
         let image = canonical_universe_formal_image().unwrap();
         let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
-            telos_modules::ModuleComponent::from_identifier("numbers").unwrap(),
-            telos_modules::ModuleComponent::from_identifier("capabilities").unwrap(),
+            telos_modules::ModuleComponent::from_identifier("operators").unwrap(),
         ]));
         for trait_name in ["Zero", "One"] {
             let declaration = crate::identity::DeclarationId::new(module.clone(), trait_name.into());

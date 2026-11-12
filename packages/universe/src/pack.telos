@@ -25,13 +25,8 @@ export data LabeledPackView<T> {
 export type PositionalTypePackView = PositionalPackView<Dynamic>
 export type LabeledTypePackView = LabeledPackView<Dynamic>
 
-export PositionalPackView
-export LabeledPackView
-export PositionalTypePackView
-export LabeledTypePackView
-export Pack, PositionalPack, LabeledPack, CompletePack
 
-impl<***Es: CompleteTypePack> Pack<***Es> {
+impl<***Es> Pack<***Es> {
   internal native rawPositionalSize -> Int
   internal native rawLabeledSize -> Int
   internal native rawPositionalAt(_ index: Int) -> Dynamic

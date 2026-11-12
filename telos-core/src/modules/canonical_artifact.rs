@@ -1520,7 +1520,7 @@ mod temporary_loaded_publication_allocation_census {
         let query_dto = query_dto_result.expect("QUERY_IMAGE DTO decode must succeed");
         query_dto.validate(&limits).expect("query_dto validate must succeed");
         query_dto
-            .validate_product_references(&module_dto, &semantic_dto)
+            .validate_product_references(&module_dto.module_world.module_world, &semantic_dto)
             .expect("query_dto product references must succeed");
         query_dto
             .validate_portable_structural_fingerprints_v4(&semantic_dto)
@@ -1529,7 +1529,7 @@ mod temporary_loaded_publication_allocation_census {
         let (semantic_result, observed, signed) = measure_stage("E semantic native import", &mut allocations, |budget| {
             validate_and_import_semantic_world_with_module_world_and_project_universe_and_allocation_budget(
                 semantic_dto,
-                &module_dto,
+                &module_dto.module_world.module_world,
                 modules.linked().universe.as_ref(),
                 &limits,
                 budget,

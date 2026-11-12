@@ -19,7 +19,7 @@ use crate::heap::TupleObject;
 use crate::heap::Upvalue;
 use crate::method::MethodObject;
 
-use super::object::{BoundMethodFamilyObject, BoundMethodObject, FamilyObject, MethodFamilyObject, SelectorObject, SelectorPatternObject};
+use super::object::{BoundMethodFamilyObject, BoundMethodObject, FamilyObject, MethodFamilyObject, SelectorPatternObject};
 use super::{ClassId, FiberObject, Heap, ObjRef, Object};
 
 impl Heap {
@@ -719,20 +719,6 @@ impl Heap {
         }
     }
 
-    pub fn selector(&self, id: ObjRef) -> &SelectorObject {
-        match self.get(id) {
-            Object::Selector(selector) => selector,
-            _ => panic!("ObjRef {id:?} is not an Object::Selector"),
-        }
-    }
-
-    pub fn as_selector(&self, id: ObjRef) -> Option<&SelectorObject> {
-        match self.objects.get(id) {
-            Some(Object::Selector(selector)) => Some(selector),
-            _ => None,
-        }
-    }
-
     pub fn selector_pattern(&self, id: ObjRef) -> &SelectorPatternObject {
         match self.get(id) {
             Object::SelectorPattern(pat) => pat,
@@ -912,13 +898,6 @@ impl Heap {
         match self.get(id) {
             Object::ProjectIdentity(pid) => pid,
             _ => panic!("ObjRef {id:?} is not a ProjectIdentityObject"),
-        }
-    }
-
-    pub fn uri(&self, id: ObjRef) -> &crate::heap::reflection::UriObject {
-        match self.get(id) {
-            Object::Uri(u) => u,
-            _ => panic!("ObjRef {id:?} is not a UriObject"),
         }
     }
 

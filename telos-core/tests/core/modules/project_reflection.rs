@@ -192,9 +192,10 @@ fn path_dependency_reflection_uses_the_resolved_project_snapshot() {
         .storage
         .load_component(declaration_layout, 1)
         .expect("path source component");
-    let source_uri_ref = source_uri.as_obj().expect("path source is a Uri");
+    let source_uri_text = send(&mut vm, source_uri, "toString", &[]);
+    let source_uri_text_ref = source_uri_text.as_obj().expect("Uri text is a String");
     let expected_uri = format!("file://{}", dependency.canonicalize().expect("canonical dependency path").display());
-    assert_eq!(vm.heap.uri(source_uri_ref).uri_str, expected_uri);
+    assert_eq!(vm.heap.string(source_uri_text_ref).as_str(), expected_uri);
 
     let dependencies = send(&mut vm, project, "dependencies", &[]);
     let resolved_dependency = tuple_at(&mut vm, dependencies, 0);

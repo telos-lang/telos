@@ -18,6 +18,11 @@ native data Export(
 )
 
 impl Export {
+  /// The runtime value currently bound to this export.
+  ///
+  /// @returns the exported binding value or child module.
+  native value -> Dynamic
+
   /// Indicates whether this export represents an exposed submodule.
   ///
   /// @returns `true` when this export represents a submodule; otherwise `false`.

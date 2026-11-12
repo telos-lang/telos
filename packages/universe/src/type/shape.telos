@@ -24,19 +24,19 @@ intrinsic data CallableRestContract {
   Unconstrained
 
   /// Each positional rest element has the supplied type.
-  Element(_ type: Type)
+  Element(_ typeForm: Type)
 
   /// Each labeled rest lane has the supplied type.
-  Lane(_ type: Type)
+  Lane(_ typeForm: Type)
 }
 
 /// One parameter in a callable type's complete shape.
 intrinsic data CallableParameterShape {
   /// An unlabeled positional parameter.
-  Positional(_ type: Type)
+  Positional(_ typeForm: Type)
 
   /// A labeled parameter.
-  Labeled(_ label: Symbol, _ type: Type)
+  Labeled(_ label: Symbol, _ typeForm: Type)
 
   /// A rest parameter with its mode and element contract.
   Rest(_ mode: CallableRestMode, _ contract: CallableRestContract)
@@ -107,7 +107,7 @@ impl<K: Kind> TypeForm<K> {
   const native hash -> Int
 
   /// Applies an arrow-kinded type-level entity to its arguments.
-  const native apply(*_ arguments: Any) -> Any
+  const native apply(***arguments: Any) -> Any
 }
 
 impl Type {

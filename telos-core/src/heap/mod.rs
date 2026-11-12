@@ -56,12 +56,12 @@ mod range;
 mod record;
 mod record_literal_builder;
 pub mod reflection;
-pub(crate) mod selector;
 pub(crate) mod selector_pattern;
 pub mod slice;
 mod string;
 mod trace;
 mod tuple;
+pub mod route_reflection;
 pub mod typing;
 mod upvalue;
 mod vector;
@@ -95,14 +95,14 @@ pub use record::RecordObject;
 pub use record_literal_builder::RecordLiteralBuilderObject;
 pub use reflection::{
     ChildModuleTableObject, ExportTableObject, ModuleIdentityObject, PackageIdentityObject, ProjectIdentityObject,
-    ProjectObject, UriObject,
+    ProjectObject,
 };
-pub use selector::SelectorObject;
 pub use selector_pattern::SelectorPatternObject;
 pub use slice::{SliceError, SliceObject};
 pub use string::StringObject;
 pub use trace::{trace_frame, trace_object};
 pub use tuple::TupleObject;
+pub use route_reflection::{DynamicRouteSnapshot, MethodTableSnapshot, RouteReflectionObject, RouteReflectionPayload, RouteView};
 pub use typing::{TypingObject, TypingPayload};
 pub use upvalue::Upvalue;
 pub use vector::VectorObject;
@@ -563,7 +563,6 @@ impl Heap {
             Some(Object::Pack(_)) => "Pack",
             Some(Object::Range(_)) => "Range",
             Some(Object::Family(_)) => "Family",
-            Some(Object::Selector(_)) => "Selector",
             Some(Object::SelectorPattern(_)) => "SelectorPattern",
             Some(Object::MethodFamily(_)) => "MethodFamily",
             Some(Object::BoundMethodFamily(_)) => "BoundMethodFamily",
@@ -576,8 +575,8 @@ impl Heap {
             Some(Object::ModuleIdentity(_)) => "ModuleIdentity",
             Some(Object::PackageIdentity(_)) => "PackageIdentity",
             Some(Object::ProjectIdentity(_)) => "ProjectIdentity",
-            Some(Object::Uri(_)) => "Uri",
             Some(Object::Typing(_)) => "Typing",
+            Some(Object::RouteReflection(_)) => "RouteReflection",
             Some(Object::AdtCase(_)) => "AdtCase",
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",
             Some(Object::Data(_)) => "Data",

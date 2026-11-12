@@ -126,8 +126,7 @@ impl Universe {
         let bound_method_family_class = make_core_class(heap, "BoundMethodFamily", function_class, metaclass_class);
         let method_class = make_core_class(heap, "Method", object_class, metaclass_class);
         let symbol_class = make_core_class(heap, "Symbol", value_class, metaclass_class);
-        let selector_class = make_core_class(heap, "Selector", object_class, metaclass_class);
-        let selector_pattern_class = make_core_class(heap, "SelectorPattern", object_class, metaclass_class);
+        let selector_pattern_class = make_core_class(heap, "SelectorPattern", data_class, metaclass_class);
         let module_class = make_core_class(heap, "Module", object_class, metaclass_class);
         let system_class = make_core_class(heap, "System", object_class, metaclass_class);
 
@@ -216,7 +215,17 @@ impl Universe {
         let module_identity_class = make_core_class(heap, "ModuleIdentity", object_class, metaclass_class);
         let package_identity_class = make_core_class(heap, "PackageIdentity", object_class, metaclass_class);
         let project_identity_class = make_core_class(heap, "ProjectIdentity", object_class, metaclass_class);
-        let uri_class = make_core_class(heap, "Uri", object_class, metaclass_class);
+        let route_arm_view_class = make_core_class(heap, "RouteArmView", object_class, metaclass_class);
+        let dynamic_method_view_class = make_core_class(heap, "DynamicMethodView", object_class, metaclass_class);
+        let type_argument_view_class = make_core_class(heap, "TypeArgumentView", object_class, metaclass_class);
+        let type_descriptor_view_class = make_core_class(heap, "TypeDescriptorView", object_class, metaclass_class);
+        let callable_signature_view_class = make_core_class(heap, "CallableSignatureView", object_class, metaclass_class);
+        let surface_entry_view_class = make_core_class(heap, "SurfaceEntryView", object_class, metaclass_class);
+        let rest_surface_entry_view_class = make_core_class(heap, "RestSurfaceEntryView", object_class, metaclass_class);
+        let route_origin_view_class = make_core_class(heap, "RouteOriginView", object_class, metaclass_class);
+        let dynamic_method_class = make_core_class(heap, "DynamicMethod", object_class, metaclass_class);
+        let dynamic_route_class = make_core_class(heap, "DynamicRoute", object_class, metaclass_class);
+        let method_table_class = make_core_class(heap, "MethodTable", object_class, metaclass_class);
 
         let res = CoreClasses {
             any_class,
@@ -243,7 +252,6 @@ impl Universe {
             method_family_class,
             bound_method_family_class,
             symbol_class,
-            selector_class,
             selector_pattern_class,
             module_class,
             package_class,
@@ -292,7 +300,17 @@ impl Universe {
             module_identity_class,
             package_identity_class,
             project_identity_class,
-            uri_class,
+            route_arm_view_class,
+            dynamic_method_view_class,
+            type_argument_view_class,
+            type_descriptor_view_class,
+            callable_signature_view_class,
+            surface_entry_view_class,
+            rest_surface_entry_view_class,
+            route_origin_view_class,
+            dynamic_method_class,
+            dynamic_route_class,
+            method_table_class,
         };
 
         // Apply canonical instance-side relations after allocation. The
@@ -321,7 +339,6 @@ impl Universe {
             res.true_class,
             res.false_class,
             res.symbol_class,
-            res.selector_class,
             res.selector_pattern_class,
             res.list_class,
             res.array_class,
@@ -373,7 +390,17 @@ impl Universe {
             res.module_identity_class,
             res.package_identity_class,
             res.project_identity_class,
-            res.uri_class,
+            res.route_arm_view_class,
+            res.dynamic_method_view_class,
+            res.type_argument_view_class,
+            res.type_descriptor_view_class,
+            res.callable_signature_view_class,
+            res.surface_entry_view_class,
+            res.rest_surface_entry_view_class,
+            res.route_origin_view_class,
+            res.dynamic_method_class,
+            res.dynamic_route_class,
+            res.method_table_class,
         ];
         for cid in native_repr_classes {
             heap.class_mut(cid).native_repr = true;
@@ -487,8 +514,6 @@ pub struct CoreClasses {
     pub bound_method_family_class: ClassId,
     /// `Symbol`.
     pub symbol_class: ClassId,
-    /// `Selector`, the runtime class of materialized exact selectors.
-    pub selector_class: ClassId,
     /// `SelectorPattern`, the runtime class of structural selector patterns.
     pub selector_pattern_class: ClassId,
     /// `Module`.
@@ -630,8 +655,28 @@ pub struct CoreClasses {
     pub package_identity_class: ClassId,
     /// `ProjectIdentity`.
     pub project_identity_class: ClassId,
-    /// `Uri`.
-    pub uri_class: ClassId,
+    /// `RouteArmView` (native route-reflection class).
+    pub route_arm_view_class: ClassId,
+    /// `DynamicMethodView` (native route-reflection class).
+    pub dynamic_method_view_class: ClassId,
+    /// `TypeArgumentView` (native route-reflection class).
+    pub type_argument_view_class: ClassId,
+    /// `TypeDescriptorView` (native route-reflection class).
+    pub type_descriptor_view_class: ClassId,
+    /// `CallableSignatureView` (native route-reflection class).
+    pub callable_signature_view_class: ClassId,
+    /// `SurfaceEntryView` (native route-reflection class).
+    pub surface_entry_view_class: ClassId,
+    /// `RestSurfaceEntryView` (native route-reflection class).
+    pub rest_surface_entry_view_class: ClassId,
+    /// `RouteOriginView` (native route-reflection class).
+    pub route_origin_view_class: ClassId,
+    /// `DynamicMethod` (native route-reflection class).
+    pub dynamic_method_class: ClassId,
+    /// `DynamicRoute` (native route-reflection class).
+    pub dynamic_route_class: ClassId,
+    /// `MethodTable` (native route-reflection class).
+    pub method_table_class: ClassId,
     /// `Attribute`.
     pub attribute_class: ClassId,
 }
@@ -659,7 +704,10 @@ impl CoreClasses {
             UniverseKey::True => self.true_class,
             UniverseKey::False => self.false_class,
             UniverseKey::Symbol => self.symbol_class,
-            UniverseKey::Selector => self.selector_class,
+            UniverseKey::Selector => panic!("source-owned Universe data Selector has no primordial class slot"),
+            UniverseKey::SelectorBase => panic!("source-owned Universe data SelectorBase has no primordial class slot"),
+            UniverseKey::SelectorKind => panic!("source-owned Universe data SelectorKind has no primordial class slot"),
+            UniverseKey::SelectorSlot => panic!("source-owned Universe data SelectorSlot has no primordial class slot"),
             UniverseKey::SelectorPattern => self.selector_pattern_class,
             UniverseKey::Function => self.function_class,
             UniverseKey::Closure => self.closure_class,
@@ -724,7 +772,21 @@ impl CoreClasses {
             UniverseKey::ModuleIdentity => self.module_identity_class,
             UniverseKey::PackageIdentity => self.package_identity_class,
             UniverseKey::ProjectIdentity => self.project_identity_class,
-            UniverseKey::Uri => self.uri_class,
+            UniverseKey::RouteArmView => self.route_arm_view_class,
+            UniverseKey::DynamicMethodView => self.dynamic_method_view_class,
+            UniverseKey::TypeArgumentView => self.type_argument_view_class,
+            UniverseKey::TypeDescriptorView => self.type_descriptor_view_class,
+            UniverseKey::CallableSignatureView => self.callable_signature_view_class,
+            UniverseKey::SurfaceEntryView => self.surface_entry_view_class,
+            UniverseKey::RestSurfaceEntryView => self.rest_surface_entry_view_class,
+            UniverseKey::RouteOriginView => self.route_origin_view_class,
+            UniverseKey::DynamicMethod => self.dynamic_method_class,
+            UniverseKey::DynamicRoute => self.dynamic_route_class,
+            UniverseKey::MethodTable => self.method_table_class,
+            UniverseKey::RouteSetDescriptor => panic!("source-owned Universe data RouteSetDescriptor has no primordial class slot"),
+            UniverseKey::SurfaceDescriptor => panic!("source-owned Universe data SurfaceDescriptor has no primordial class slot"),
+            UniverseKey::TypeDescriptor => panic!("source-owned Universe data TypeDescriptor has no primordial class slot"),
+            UniverseKey::Uri => panic!("source-owned Universe data Uri has no primordial class slot"),
         }
     }
 
@@ -769,7 +831,6 @@ impl CoreClasses {
             method_family_class,
             bound_method_family_class,
             symbol_class,
-            selector_class,
             selector_pattern_class,
             module_class,
             package_class,
@@ -817,7 +878,17 @@ impl CoreClasses {
             module_identity_class,
             package_identity_class,
             project_identity_class,
-            uri_class,
+            route_arm_view_class,
+            dynamic_method_view_class,
+            type_argument_view_class,
+            type_descriptor_view_class,
+            callable_signature_view_class,
+            surface_entry_view_class,
+            rest_surface_entry_view_class,
+            route_origin_view_class,
+            dynamic_method_class,
+            dynamic_route_class,
+            method_table_class,
             attribute_class,
         } = self;
 
@@ -846,7 +917,6 @@ impl CoreClasses {
             method_family_class,
             bound_method_family_class,
             symbol_class,
-            selector_class,
             selector_pattern_class,
             module_class,
             package_class,
@@ -895,7 +965,17 @@ impl CoreClasses {
             module_identity_class,
             package_identity_class,
             project_identity_class,
-            uri_class,
+            route_arm_view_class,
+            dynamic_method_view_class,
+            type_argument_view_class,
+            type_descriptor_view_class,
+            callable_signature_view_class,
+            surface_entry_view_class,
+            rest_surface_entry_view_class,
+            route_origin_view_class,
+            dynamic_method_class,
+            dynamic_route_class,
+            method_table_class,
         ] {
             push(*handle);
         }

@@ -273,7 +273,6 @@ impl Value {
                 Object::Pack(_) => "<pack>".to_string(),
                 Object::Range(_) => "<range>".to_string(),
                 Object::Family(_) => "<family>".to_string(),
-                Object::Selector(sel) => format!("Selector(#{})", sel.selector.encode()),
                 Object::SelectorPattern(pat) => format!("SelectorPattern(#{})", pat.pattern.encode()),
                 Object::MethodFamily(_) => "<method family>".to_string(),
                 Object::BoundMethodFamily(_) => "<bound method family>".to_string(),
@@ -286,8 +285,8 @@ impl Value {
                 Object::ModuleIdentity(id) => format!("<ModuleIdentity {}>", id.id_str),
                 Object::PackageIdentity(id) => format!("<PackageIdentity {}>", id.identity_str),
                 Object::ProjectIdentity(id) => format!("<ProjectIdentity {}>", id.identity_str),
-                Object::Uri(u) => format!("<Uri {}>", u.uri_str),
                 Object::Typing(_) => "<typing>".to_string(),
+                Object::RouteReflection(_) => "<route reflection>".to_string(),
                 Object::AdtCase(_) => "<case>".to_string(),
                 Object::AssociatedFamily(_) => "<associated family>".to_string(),
                 Object::Data(data) => {

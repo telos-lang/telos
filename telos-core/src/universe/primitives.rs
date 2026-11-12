@@ -18,7 +18,7 @@ use crate::primitive::char::{
     char_is_ascii_hex_digit, char_is_ascii_lowercase, char_is_ascii_uppercase, char_is_control, char_is_whitespace, char_simple_lowercase,
     char_simple_uppercase, char_to_string, char_utf8_length,
 };
-use crate::primitive::class::{behavior_extract_shape, behavior_methods, behavior_name, class_add, class_new_, class_set_superclass, class_superclass};
+use crate::primitive::class::{behavior_extract_shape, behavior_methods, behavior_name, class_new_, class_set_superclass, class_superclass};
 use crate::primitive::error::{error_message, error_raise};
 use crate::primitive::family::{
     family_get, family_get_shape, family_is_exact, family_pattern, family_receiver, family_selector, family_set, family_set_shape, family_value,
@@ -53,7 +53,7 @@ use crate::primitive::mutable_bag::{
     mutable_bag_raw_distinct_count, mutable_bag_raw_remove, mutable_bag_raw_size,
 };
 use crate::primitive::number::{
-    number_add, number_class_new, number_compare, number_div, number_floor_div, number_ge, number_gt, number_hash, number_le, number_lt,
+    number_add, number_compare, number_div, number_floor_div, number_ge, number_gt, number_hash, number_le, number_lt,
     number_mod, number_mul, number_negate, number_pow, number_sub, number_to_string, number_unary_plus,
 };
 use crate::primitive::object::{
@@ -165,7 +165,6 @@ impl Universe {
         primitive_shape!(vm, behavior_cls, ">>", SignatureKind::Method(1), behavior_extract_shape);
 
         let class_cls = vm.universe.classes.class_class;
-        primitive!(vm, class_cls, "+", SignatureKind::Method(1), class_add);
         primitive_internal!(vm, class_cls, "allocate", SignatureKind::Method(0), class_new_);
 
         let number_cls = vm.universe.classes.number_class;
@@ -195,8 +194,6 @@ impl Universe {
         // from `.telos` (no number->string path), so it earns the one new floor
         // binding this unit adds. Delegates to `Value::to_string`.
         primitive!(vm, number_cls, "toString", SignatureKind::Getter, number_to_string);
-        primitive_static!(vm, number_cls, "call", SignatureKind::Method(0), number_class_new);
-        primitive_static!(vm, number_cls, "call", SignatureKind::Method(1), number_class_new);
 
         let int_cls = vm.universe.classes.int_class;
         primitive!(vm, int_cls, "&", SignatureKind::Method(1), int_and);
@@ -324,16 +321,6 @@ impl Universe {
         primitive!(vm, symbol_cls, "isSelector", SignatureKind::Getter, symbol_is_selector);
         primitive!(vm, symbol_cls, "isSelectorPattern", SignatureKind::Getter, symbol_is_selector_pattern);
         primitive_static!(vm, symbol_cls, "call", SignatureKind::Method(1), symbol_class_new);
-
-        let selector_cls = vm.universe.classes.selector_class;
-        primitive_static!(vm, selector_cls, "call", SignatureKind::Method(1), selector_class_call);
-        primitive_static!(vm, selector_cls, "from", SignatureKind::Method(1), selector_class_from);
-        primitive!(vm, selector_cls, "base", SignatureKind::Getter, selector_base);
-        primitive!(vm, selector_cls, "kind", SignatureKind::Getter, selector_kind);
-        primitive!(vm, selector_cls, "slots", SignatureKind::Getter, selector_slots);
-        primitive!(vm, selector_cls, "toString", SignatureKind::Getter, selector_to_string);
-        primitive!(vm, selector_cls, "==", SignatureKind::Method(1), selector_equals);
-        primitive!(vm, selector_cls, "hash", SignatureKind::Getter, selector_hash);
 
         let selector_pattern_cls = vm.universe.classes.selector_pattern_class;
         primitive_static!(vm, selector_pattern_cls, "call", SignatureKind::Method(1), selector_pattern_class_call);
@@ -540,10 +527,6 @@ impl Universe {
         primitive!(vm, child_module_table_cls, "size", SignatureKind::Getter, child_module_table_size);
         primitive!(vm, child_module_table_cls, "contains", SignatureKind::Method(1), child_module_table_contains);
         primitive!(vm, child_module_table_cls, "get", SignatureKind::Method(1), child_module_table_get);
-
-        let uri_cls = vm.universe.classes.uri_class;
-        primitive!(vm, uri_cls, "toString", SignatureKind::Getter, uri_to_string);
-        primitive!(vm, uri_cls, "==", SignatureKind::Method(1), uri_eq);
 
         let module_identity_cls = vm.universe.classes.module_identity_class;
         primitive!(vm, module_identity_cls, "uri", SignatureKind::Getter, module_identity_uri);
@@ -851,7 +834,6 @@ fn validate_native_surface(vm: &VM) {
         classes.method_family_class,
         classes.bound_method_family_class,
         classes.symbol_class,
-        classes.selector_class,
         classes.selector_pattern_class,
         classes.module_class,
         classes.system_class,
@@ -889,7 +871,6 @@ fn validate_native_surface(vm: &VM) {
         classes.export_table_class,
         classes.export_class,
         classes.child_module_table_class,
-        classes.uri_class,
         classes.module_identity_class,
         classes.package_identity_class,
         classes.project_identity_class,

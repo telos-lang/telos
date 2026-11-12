@@ -6,8 +6,7 @@
 // Numerical algorithms adapted from CPython v3.13.9, cmathmodule.c.
 // Copyright (c) 2001-2024 Python Software Foundation; All Rights Reserved.
 // See CPYTHON-LICENSE.txt and README.md for the adaptation and changes.
-from ...numeric.complex import Complex
-from ...numeric.float_complex import FloatComplex as H
+from ..numeric.complex import Complex
 from .float import (
   sqrt(_) as floatSqrt,
   hypot(_, _) as floatHypot,
@@ -57,21 +56,21 @@ export fn sqrt(_ z: Complex<Float>) -> Complex<Float> {
   let nan = 0.0 / 0.0
   if y.isInfinite { return Complex<Float>(inf, y) }
   if x.isInfinite {
-    if x > 0.0 { return Complex<Float>(inf, if y.isNaN { nan } else { H.copySign(0.0, y) }) }
-    return Complex<Float>(if y.isNaN { nan } else { 0.0 }, H.copySign(inf, y))
+    if x > 0.0 { return Complex<Float>(inf, if y.isNaN { nan } else { 0.0.copySign(y) }) }
+    return Complex<Float>(if y.isNaN { nan } else { 0.0 }, inf.copySign(y))
   }
   if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
   if x == 0.0 and y == 0.0 { return Complex<Float>(0.0, y) }
   let ax = x.abs
   let ay = y.abs
   let s = if ax < 2.2250738585072014e-308 and ay < 2.2250738585072014e-308 {
-    H.scale(floatSqrt(H.scale(ax, 53) + floatHypot(H.scale(ax, 53), H.scale(ay, 53))), -27)
+    (floatSqrt(ax.scalePow2(53) + floatHypot(ax.scalePow2(53), ay.scalePow2(53)))).scalePow2(-27)
   } else {
     2.0 * floatSqrt(ax / 8.0 + floatHypot(ax / 8.0, ay / 8.0))
   }
   let d = ay / (2.0 * s)
-  if x >= 0.0 { return Complex<Float>(s, H.copySign(d, y)) }
-  return Complex<Float>(d, H.copySign(s, y))
+  if x >= 0.0 { return Complex<Float>(s, d.copySign(y)) }
+  return Complex<Float>(d, s.copySign(y))
 }
 
 /// Computes the principal natural logarithm of a binary64 complex value.
@@ -91,7 +90,7 @@ export fn log(_ z: Complex<Float>) -> Complex<Float> {
     floatLn(floatHypot(ax / 2.0, ay / 2.0)) + 0.6931471805599453
   } else if ax < 2.2250738585072014e-308 and ay < 2.2250738585072014e-308 {
     if ax == 0.0 and ay == 0.0 { -inf } else {
-      floatLn(floatHypot(H.scale(ax, 53), H.scale(ay, 53))) - 36.7368005696771
+      floatLn(floatHypot(ax.scalePow2(53), ay.scalePow2(53))) - 36.7368005696771
     }
   } else {
     let h = floatHypot(ax, ay)
@@ -129,7 +128,7 @@ fn expTimes(_ x: Float, _ factor: Float) -> Float {
   if factor == 0.0 { return factor }
   if x <= 700.0 { return floatExp(x) * factor }
   if x < 1400.0 { return (floatExp(x - 700.0) * factor) * 1.0142320547350045e304 }
-  return H.copySign(floatExp(x + floatLn(factor.abs)), factor)
+  return (floatExp(x + floatLn(factor.abs))).copySign(factor)
 }
 
 
@@ -143,12 +142,12 @@ export fn exp(_ z: Complex<Float>) -> Complex<Float> {
   let inf = 1.0 / 0.0
   let nan = 0.0 / 0.0
   if x == -inf {
-    if y.isFinite { return Complex<Float>(H.copySign(0.0, floatCos(y)), H.copySign(0.0, floatSin(y))) }
+    if y.isFinite { return Complex<Float>(0.0.copySign(floatCos(y)), 0.0.copySign(floatSin(y))) }
     return Complex<Float>(0.0, 0.0)
   }
   if x == inf {
     if y == 0.0 { return Complex<Float>(inf, y) }
-    if y.isFinite { return Complex<Float>(H.copySign(inf, floatCos(y)), H.copySign(inf, floatSin(y))) }
+    if y.isFinite { return Complex<Float>(inf.copySign(floatCos(y)), inf.copySign(floatSin(y))) }
     return Complex<Float>(inf, nan)
   }
   if x.isNaN and y == 0.0 { return Complex<Float>(nan, y) }
@@ -167,8 +166,8 @@ export fn cosh(_ z: Complex<Float>) -> Complex<Float> {
   let inf = 1.0 / 0.0
   let nan = 0.0 / 0.0
   if x.isInfinite {
-    if y == 0.0 { return Complex<Float>(inf, H.copySign(0.0, if x < 0.0 { -y } else { y })) }
-    if y.isFinite { return Complex<Float>(H.copySign(inf, floatCos(y)), H.copySign(inf, floatSin(y)) * H.copySign(1.0, x)) }
+    if y == 0.0 { return Complex<Float>(inf, 0.0.copySign(if x < 0.0 { -y } else { y })) }
+    if y.isFinite { return Complex<Float>(inf.copySign(floatCos(y)), inf.copySign(floatSin(y)) * 1.0.copySign(x)) }
     return Complex<Float>(inf, nan)
   }
   if not x.isFinite or not y.isFinite {
@@ -178,7 +177,7 @@ export fn cosh(_ z: Complex<Float>) -> Complex<Float> {
   }
   if x.abs > 700.0 {
     return Complex<Float>(expTimes(x.abs, 0.5 * floatCos(y)),
-                          expTimes(x.abs, 0.5 * floatSin(y)) * H.copySign(1.0, x))
+                          expTimes(x.abs, 0.5 * floatSin(y)) * 1.0.copySign(x))
   }
   return Complex<Float>(floatCosh(x) * floatCos(y), floatSinh(x) * floatSin(y))
 }
@@ -195,7 +194,7 @@ export fn sinh(_ z: Complex<Float>) -> Complex<Float> {
   let nan = 0.0 / 0.0
   if x.isInfinite {
     if y == 0.0 { return Complex<Float>(x, y) }
-    if y.isFinite { return Complex<Float>(H.copySign(inf, floatCos(y)) * H.copySign(1.0, x), H.copySign(inf, floatSin(y))) }
+    if y.isFinite { return Complex<Float>(inf.copySign(floatCos(y)) * 1.0.copySign(x), inf.copySign(floatSin(y))) }
     return Complex<Float>(inf, nan)
   }
   if not x.isFinite or not y.isFinite {
@@ -204,7 +203,7 @@ export fn sinh(_ z: Complex<Float>) -> Complex<Float> {
     return Complex<Float>(nan, nan)
   }
   if x.abs > 700.0 {
-    return Complex<Float>(expTimes(x.abs, 0.5 * floatCos(y)) * H.copySign(1.0, x),
+    return Complex<Float>(expTimes(x.abs, 0.5 * floatCos(y)) * 1.0.copySign(x),
                           expTimes(x.abs, 0.5 * floatSin(y)))
   }
   return Complex<Float>(floatSinh(x) * floatCos(y), floatCosh(x) * floatSin(y))
@@ -220,16 +219,16 @@ export fn tanh(_ z: Complex<Float>) -> Complex<Float> {
   let y = z.imag
   let nan = 0.0 / 0.0
   if x.isInfinite {
-    if y == 0.0 { return Complex<Float>(H.copySign(1.0, x), y) }
-    if y.isFinite { return Complex<Float>(H.copySign(1.0, x), H.copySign(0.0, floatSin(y) * floatCos(y))) }
-    return Complex<Float>(H.copySign(1.0, x), 0.0)
+    if y == 0.0 { return Complex<Float>(1.0.copySign(x), y) }
+    if y.isFinite { return Complex<Float>(1.0.copySign(x), 0.0.copySign(floatSin(y) * floatCos(y))) }
+    return Complex<Float>(1.0.copySign(x), 0.0)
   }
   if not x.isFinite or not y.isFinite {
     if y == 0.0 { return Complex<Float>(nan, y) }
     if x == 0.0 and y.isNaN { return Complex<Float>(x, nan) }
     return Complex<Float>(nan, nan)
   }
-  if x.abs > 350.0 { return Complex<Float>(H.copySign(1.0, x), 4.0 * floatSin(y) * floatCos(y) * floatExp(-2.0 * x.abs)) }
+  if x.abs > 350.0 { return Complex<Float>(1.0.copySign(x), 4.0 * floatSin(y) * floatCos(y) * floatExp(-2.0 * x.abs)) }
   let tx = floatTanh(x)
   let ty = floatTan(y)
   let cx = 1.0 / floatCosh(x)
@@ -272,14 +271,14 @@ export fn acos(_ z: Complex<Float>) -> Complex<Float> {
   let y = z.imag
   let inf = 1.0 / 0.0
   let nan = 0.0 / 0.0
-  if y.isInfinite { return Complex<Float>(if x.isNaN { nan } else { floatAtan2(y.abs, x) }, -H.copySign(inf, y)) }
+  if y.isInfinite { return Complex<Float>(if x.isNaN { nan } else { floatAtan2(y.abs, x) }, -inf.copySign(y)) }
   if x.isInfinite {
     if y.isNaN { return Complex<Float>(nan, inf) }
-    return Complex<Float>(if x > 0.0 { 0.0 } else { 3.141592653589793 }, -H.copySign(inf, y))
+    return Complex<Float>(if x > 0.0 { 0.0 } else { 3.141592653589793 }, -inf.copySign(y))
   }
   if x.isNaN or y.isNaN { return Complex<Float>(if x == 0.0 { 1.5707963267948966 } else { nan }, nan) }
   if x.abs > 4.4942328371557893e307 or y.abs > 4.4942328371557893e307 {
-    return Complex<Float>(floatAtan2(y.abs, x), -H.copySign(floatLn(floatHypot(x / 2.0, y / 2.0)) + 1.3862943611198906, y))
+    return Complex<Float>(floatAtan2(y.abs, x), -(floatLn(floatHypot(x / 2.0, y / 2.0)) + 1.3862943611198906).copySign(y))
   }
   let s1 = sqrt(Complex<Float>(1.0 - x, -y))
   let s2 = sqrt(Complex<Float>(1.0 + x, y))
@@ -318,11 +317,11 @@ export fn asinh(_ z: Complex<Float>) -> Complex<Float> {
   let inf = 1.0 / 0.0
   let nan = 0.0 / 0.0
   if x.isInfinite { return Complex<Float>(x, floatAtan2(y, x.abs)) }
-  if y.isInfinite { return Complex<Float>(if x.isNaN { inf } else { H.copySign(inf, x) }, if x.isNaN { nan } else { H.copySign(1.5707963267948966, y) }) }
+  if y.isInfinite { return Complex<Float>(if x.isNaN { inf } else { inf.copySign(x) }, if x.isNaN { nan } else { 1.5707963267948966.copySign(y) }) }
   if x.isNaN and y == 0.0 { return Complex<Float>(nan, y) }
   if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
   if x.abs > 4.4942328371557893e307 or y.abs > 4.4942328371557893e307 {
-    return Complex<Float>(H.copySign(floatLn(floatHypot(x / 2.0, y / 2.0)) + 1.3862943611198906, x), floatAtan2(y, x.abs))
+    return Complex<Float>((floatLn(floatHypot(x / 2.0, y / 2.0)) + 1.3862943611198906).copySign(x), floatAtan2(y, x.abs))
   }
   let s1 = sqrt(Complex<Float>(1.0 + y, -x))
   let s2 = sqrt(Complex<Float>(1.0 - y, x))
@@ -339,8 +338,8 @@ export fn atanh(_ z: Complex<Float>) -> Complex<Float> {
   let y = z.imag
   let inf = 1.0 / 0.0
   let nan = 0.0 / 0.0
-  if x.isInfinite { return Complex<Float>(H.copySign(0.0, x), if y.isNaN { nan } else { H.copySign(1.5707963267948966, y) }) }
-  if y.isInfinite { return Complex<Float>(if x.isNaN { 0.0 } else { H.copySign(0.0, x) }, H.copySign(1.5707963267948966, y)) }
+  if x.isInfinite { return Complex<Float>(0.0.copySign(x), if y.isNaN { nan } else { 1.5707963267948966.copySign(y) }) }
+  if y.isInfinite { return Complex<Float>(if x.isNaN { 0.0 } else { 0.0.copySign(x) }, 1.5707963267948966.copySign(y)) }
   if x == 0.0 and y.isNaN { return Complex<Float>(x, nan) }
   if x.isNaN or y.isNaN { return Complex<Float>(nan, nan) }
   if x < 0.0 {
@@ -350,11 +349,11 @@ export fn atanh(_ z: Complex<Float>) -> Complex<Float> {
   let ay = y.abs
   if x > 6.703903964971298e153 or ay > 6.703903964971298e153 {
     let h = floatHypot(x / 2.0, y / 2.0)
-    return Complex<Float>(x / 4.0 / h / h, H.copySign(1.5707963267948966, y))
+    return Complex<Float>(x / 4.0 / h / h, 1.5707963267948966.copySign(y))
   }
   if x == 1.0 and ay < 1.4916681462400413e-154 {
     if ay == 0.0 { return Complex<Float>(inf, y) }
-    return Complex<Float>(-floatLn(floatSqrt(ay) / floatSqrt(floatHypot(ay, 2.0))), H.copySign(floatAtan2(2.0, -ay) / 2.0, y))
+    return Complex<Float>(-floatLn(floatSqrt(ay) / floatSqrt(floatHypot(ay, 2.0))), (floatAtan2(2.0, -ay) / 2.0).copySign(y))
   }
   return Complex<Float>(floatLn1p(4.0 * x / ((1.0 - x) * (1.0 - x) + ay * ay)) / 4.0,
                         -floatAtan2(-2.0 * y, (1.0 - x) * (1.0 + x) - ay * ay) / 2.0)

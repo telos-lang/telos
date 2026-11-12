@@ -7,10 +7,6 @@ export intrinsic type data RecordFields
 
 export type FieldKey = Symbol | String | Int | Bool
 
-export FieldKey
-export RecordFields
-export Record
-export EmptyRecord
 
 impl RecordFields {
   intrinsic type Map<F: Type -> Type>: RecordFields
@@ -23,7 +19,7 @@ export intrinsic data Record<**Fs> {
 export intrinsic type EmptyRecord = Record<>
 
 /// Immutable labeled collection with insertion-ordered fields.
-impl<**Fs: RecordFields> Record<**Fs> {
+impl<**Fs> Record<**Fs> {
   /// Returns the number of fields in this record.
   ///
   /// @returns The field count.
@@ -125,7 +121,7 @@ impl<**Fs: RecordFields> Record<**Fs> {
   }
 }
 
-impl<**Fs: RecordFields> Record<**Fs> {
+impl<**Fs> Record<**Fs> {
   intrinsic type Fields: RecordFields
   intrinsic type Value: Type
   intrinsic type Map<F: Type -> Type>: Type

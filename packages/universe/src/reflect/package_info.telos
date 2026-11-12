@@ -49,7 +49,7 @@ impl PackageInfo {
   ///
   /// @returns A display string containing the package name.
   toString -> String {
-    "<PackageInfo " + name + ">"
+    "PackageInfo(name: \(name), version: \(version), authors: \(authors), ...)"
   }
 }
 

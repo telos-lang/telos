@@ -96,13 +96,7 @@ pub enum TypingBuiltinsError {
 
 fn typing_module(leaf: &str) -> ModuleId {
     let component = |name: &str| ModuleComponent::from_identifier(name).expect("canonical Universe component");
-    if leaf == "boundary" {
-        ModuleId::universe(ModulePath::from_components(vec![component("boundary")]))
-    } else if leaf == "any" {
-        ModuleId::universe(ModulePath::from_components(vec![component("any")]))
-    } else {
-        ModuleId::universe(ModulePath::from_components(vec![component("type"), component(leaf)]))
-    }
+    ModuleId::universe(ModulePath::from_components(vec![component("type"), component(leaf)]))
 }
 
 impl TypingBuiltins {
@@ -127,18 +121,18 @@ impl TypingBuiltins {
             }
         };
         Ok(Self {
-            any: find("any", "Any")?,
-            never: find("types", "Never")?,
-            type_alias: find("types", "Type")?,
-            type_form: find("types", "TypeForm")?,
-            any_form: find("types", "AnyForm")?,
+            any: find("type", "Any")?,
+            never: find("type", "Never")?,
+            type_alias: find("type", "Type")?,
+            type_form: find("type", "TypeForm")?,
+            any_form: find("type", "AnyForm")?,
             kind: find("domain", "Kind")?,
             parameter: find("domain", "Parameter")?,
             binder_mode: find("domain", "BinderMode")?,
             bound_type: find("domain", "BoundType")?,
-            subtype_of: find("types", "SubtypeOf")?,
-            test_of: find("types", "TestOf")?,
-            meta: find("types", "Meta")?,
+            subtype_of: find("type", "SubtypeOf")?,
+            test_of: find("type", "TestOf")?,
+            meta: find("type", "Meta")?,
             boundary: find("boundary", "Boundary")?,
             dynamic: find("boundary", "Dynamic")?,
         })
@@ -208,7 +202,18 @@ impl TypingBuiltins {
         if let Some(existing) = CANONICAL_TYPING_BUILTINS.get() {
             return Some(existing.clone());
         }
-        Self::build_source_canonical().ok()
+        // A failed source build is deterministic; do not repeat the full catalog build per call.
+        static SOURCE_BUILD_FAILED: OnceLock<TypingBuiltinsError> = OnceLock::new();
+        if SOURCE_BUILD_FAILED.get().is_some() {
+            return None;
+        }
+        match Self::build_source_canonical() {
+            Ok(builtins) => Some(builtins),
+            Err(error) => {
+                let _ = SOURCE_BUILD_FAILED.set(error);
+                None
+            }
+        }
     }
 
     /// Builds the canonical table by parsing the Universe source files.

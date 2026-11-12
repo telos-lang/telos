@@ -181,7 +181,7 @@ impl Default for StructuralUniverseIds {
 
 impl StructuralUniverseIds {
     pub fn new() -> Self {
-        let structural = universe_module(&["reflection", "structural"]);
+        let structural = universe_module(&["reflect", "structural"]);
         Self {
             product: DeclarationId::new(structural.clone(), "Product".into()),
             ordered_product: DeclarationId::new(structural.clone(), "OrderedProduct".into()),

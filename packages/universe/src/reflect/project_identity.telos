@@ -7,10 +7,10 @@
 native data StableProjectIdentity internal(key: String)
 
 /// Session authority token for project identities that are local to one VM.
-native primitive class ProjectSessionToken internal {}
+native primitive class ProjectSessionToken is Value {}
 
 /// Opaque project identity. Session-local identities are not portable.
-native data ProjectIdentity internal {
+native data ProjectIdentity {
   /// Portable, canonical project identity.
   Stable(_ key: StableProjectIdentity)
 
@@ -19,8 +19,16 @@ native data ProjectIdentity internal {
 }
 
 impl ProjectIdentity {
+  /// Canonical text form of this project identity.
+  native toString -> String
+
   /// True only for stable, cross-session project identities.
-  native isStable -> Bool
+  isStable -> Bool {
+    match self {
+      ProjectIdentity::Stable(_) => true
+      ProjectIdentity::Session(_, _) => false
+    }
+  }
 }
 
 export StableProjectIdentity, ProjectSessionToken, ProjectIdentity

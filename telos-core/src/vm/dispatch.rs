@@ -800,23 +800,31 @@ impl VM {
                 }
             }
         }
-        for slot in slots {
-            let actual = self.stack[base + usize::from(slot)];
-            let prior_ranks = viable.iter().map(|(_, runtime)| runtime.rank).collect::<Vec<_>>();
-            viable.retain(|(_, runtime)| {
-                let predicate = &runtime.slots.iter().find(|(candidate, _)| *candidate == slot).expect("slot sets validated").1;
-                match predicate {
-                    crate::method::RuntimeRoutePredicate::Always => true,
-                    crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(first)
-                        .chain(rest.iter())
-                        .any(|class| crate::typing::membership::value_in_class_ancestry(self, actual, *class)),
-                }
-            });
-            if viable.is_empty() {
-                return Ok(RouteSelection::NoAdmittingArm(RouteMissFrontier { slot, actual, viable_ranks: prior_ranks }));
-            }
+        // Arm choice is owned by the shared route kernel (DSP-ROUTE-KERNEL); this
+        // adapter only answers "does arm `rank` admit the runtime value in `slot`"
+        // with the certified class-ancestry predicates. `viable` is indexed by
+        // canonical rank (validated above) and `slots` is ascending and distinct.
+        let mut oracle = |rank: u16, slot: u16| {
+            let (_, runtime) = &viable[usize::from(rank)];
+            let predicate = &runtime.slots.iter().find(|(candidate, _)| *candidate == slot).expect("slot sets validated").1;
+            let admits = match predicate {
+                crate::method::RuntimeRoutePredicate::Always => true,
+                crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(first)
+                    .chain(rest.iter())
+                    .any(|class| crate::typing::membership::value_in_class_ancestry(self, self.stack[base + usize::from(slot)], *class)),
+            };
+            if admits { telos_semantic::route_kernel::Admission::Admits } else { telos_semantic::route_kernel::Admission::Rejects }
+        };
+        match telos_semantic::route_kernel::select_least_arm(viable.len(), &slots, &mut oracle) {
+            telos_semantic::route_kernel::LeastArm::Selected(rank) => Ok(RouteSelection::Selected(viable[usize::from(rank)].0)),
+            telos_semantic::route_kernel::LeastArm::Miss(frontier) => Ok(RouteSelection::NoAdmittingArm(RouteMissFrontier {
+                slot: frontier.slot,
+                actual: self.stack[base + usize::from(frontier.slot)],
+                viable_ranks: frontier.viable_ranks,
+            })),
+            telos_semantic::route_kernel::LeastArm::Undecided { .. } => Err(RuntimeError::Internal("typed route predicate admission is undecidable".into())),
+            telos_semantic::route_kernel::LeastArm::Invalid(_) => Err(RuntimeError::Internal("typed route head has an unselectable shape".into())),
         }
-        Ok(RouteSelection::Selected(viable[0].0))
     }
 
     /// Composes the frontier's expected type from semantic atoms and certified relations.

@@ -1698,7 +1698,7 @@ impl<'source> Parser<'source> {
         }
         let target = self.peek_at(offset);
         let is_target = matches!(target, Token::Fn | Token::Class | Token::Data | Token::Trait | Token::Let | Token::Const)
-            || (matches!(target, Token::TypeKw) && !matches!(self.peek_at(offset + 1), Token::Data))
+            || (matches!(target, Token::TypeKw) && (offset > export_count || !matches!(self.peek_at(offset + 1), Token::Data)))
             || (offset > export_count && matches!(target, Token::Identifier(_)) && matches!(self.peek_at(offset + 1), Token::LParen | Token::Arrow));
         if !is_target {
             return Ok(None);

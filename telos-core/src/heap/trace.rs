@@ -387,7 +387,6 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(entry.fallback_method);
             }
         }
-        Object::Selector(_) => {}
         Object::SelectorPattern(_) => {}
         Object::MethodFamily(family) => {
             push(family.source_behavior);
@@ -438,12 +437,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(*child);
             }
         }
-        Object::ModuleIdentity(id) => {
-            push(id.uri);
-        }
+        Object::ModuleIdentity(_) => {}
         Object::PackageIdentity(_) => {}
         Object::ProjectIdentity(_) => {}
-        Object::Uri(_) => {}
         Object::Typing(t) => {
             push(t.class);
             match &t.payload {
@@ -454,6 +450,41 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                     push(*context);
                 }
                 super::TypingPayload::RuntimeDescriptor { .. } => {}
+            }
+        }
+        Object::RouteReflection(object) => {
+            push(object.class);
+            match &object.payload {
+                super::RouteReflectionPayload::View(view) => {
+                    for value in view.iter() {
+                        trace_value(value, push);
+                    }
+                }
+                super::RouteReflectionPayload::DynamicMethod { method, declaration_route } => {
+                    push(*method);
+                    if let Some(route) = declaration_route {
+                        trace_value(*route, push);
+                    }
+                }
+                super::RouteReflectionPayload::DynamicRoute(route) => {
+                    trace_value(route.selector, push);
+                    if let Some(descriptor) = route.descriptor {
+                        trace_value(descriptor, push);
+                    }
+                    for method in route.methods.iter() {
+                        push(*method);
+                    }
+                    trace_value(route.methods_view, push);
+                    if let Some(declaration) = route.declaration_route {
+                        trace_value(declaration, push);
+                    }
+                }
+                super::RouteReflectionPayload::MethodTable(table) => {
+                    push(table.behavior);
+                    if let Some(viewer) = table.authority.0 {
+                        push(viewer);
+                    }
+                }
             }
         }
         Object::AdtCase(_) | Object::Data(_) => {

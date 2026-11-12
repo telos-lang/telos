@@ -119,10 +119,8 @@ pub fn selector_pattern_matches(vm: &mut VM, receiver: &Value, args: &[Value]) -
         let selector = Selector::decode(vm.resolve_symbol(sym));
         return Ok(Value::bool(pattern.pattern.matches(&selector)));
     }
-    if let Some(id) = arg.as_obj() {
-        if let Some(sel) = vm.heap.as_selector(id) {
-            return Ok(Value::bool(pattern.pattern.matches(&sel.selector)));
-        }
+    if let Some(selector) = vm.decode_selector_value(*arg) {
+        return Ok(Value::bool(pattern.pattern.matches(&selector)));
     }
     Ok(Value::bool(false))
 }

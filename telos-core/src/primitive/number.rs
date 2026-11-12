@@ -238,39 +238,6 @@ fn pow_bigint(base: &BigInt, exp: &BigInt, limit: usize, vm: &mut VM) -> PhResul
     Ok(res)
 }
 
-/// Signature: `Number.class::call(_)` — raises `#abstractClass`.
-#[telos_native_macros::primitive(
-    Number,
-    "call(_)",
-    params = [Object],
-    returns = Never,
-    types = "(Object) -> Never",
-    side = class,
-    flow = never
-)]
-pub fn number_class_new(vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let error_cls = vm.universe.classes.error_class;
-    let field_count = vm.heap.class(error_cls).field_count;
-    let mut inst = crate::heap::InstanceObject::new(error_cls, field_count);
-    let msg = "cannot instantiate abstract class Number".to_string();
-    inst.slots[0] = vm.alloc_string_value(msg.clone());
-    let kind_sym = vm.get_or_intern("abstractClass");
-    inst.slots[1] = Value::symbol(kind_sym);
-    let err_obj = vm.heap.alloc(crate::heap::Object::Instance(inst));
-    Err(RuntimeError::Raise {
-        error: Value::obj(err_obj),
-        rendered: msg,
-        traceback: None,
-        help: None,
-    }
-    .into())
-}
-
-#[telos_native_macros::primitive(Number, "call()", side = class)]
-pub fn number_class_new_default(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    number_class_new(vm, receiver, &[])
-}
-
 /// Signature: `Float.class::call(_)` — coerces/constructs a `Float`.
 #[telos_native_macros::primitive(
     Float,

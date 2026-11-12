@@ -1,220 +1,129 @@
-//! Native primitives for `Selector` objects.
+//! Native members of the data-based `Selector`.
+//!
+//! A `Selector` is ordinary source-owned data (`base`, `kind`, `slots`;
+//! `docs/buildwork/ratified/selectors.md`). These natives cover only what data
+//! cannot derive: text parsing and rendering, checked formation, the canonical
+//! dictionary symbol, and the positional and label views. Equality and hashing
+//! are derived from the data fields (SEL-DERIVED-EQ).
 
+use crate::adt::RuntimeVariantId;
 use crate::error::{PhResult, RuntimeError};
-use crate::heap::Object;
-use crate::heap::selector::SelectorObject;
 use crate::value::Value;
 use crate::vm::VM;
-use telos_common::selector::{Selector, SelectorBase, SelectorKind, SelectorSlot, is_selector_pattern_syntax};
+use telos_common::selector::{Selector, SelectorSlot, is_selector_pattern_syntax};
 
-fn extract_symbol_or_string(vm: &VM, arg: &Value) -> PhResult<String> {
-    if let Some(sym) = arg.symbol_value() {
-        Ok(vm.resolve_symbol(sym).to_string())
-    } else if let Some(id) = arg.as_obj() {
-        if let Some(s) = vm.heap.as_string(id) {
-            Ok(s.value())
-        } else {
-            Err(RuntimeError::Type {
-                expected: "Symbol or String",
+fn string_argument(vm: &VM, arg: &Value) -> PhResult<String> {
+    arg.as_obj()
+        .and_then(|id| vm.heap.as_string(id))
+        .map(|string| string.value())
+        .ok_or_else(|| {
+            RuntimeError::Type {
+                expected: "String",
                 found: arg.type_name(),
             }
-            .into())
-        }
-    } else {
-        Err(RuntimeError::Type {
-            expected: "Symbol or String",
-            found: arg.type_name(),
-        }
-        .into())
-    }
+            .into()
+        })
 }
 
-fn construct_selector(vm: &mut VM, args: &[Value]) -> PhResult<Value> {
+fn receiver_selector(vm: &VM, receiver: &Value) -> PhResult<Selector> {
+    vm.decode_selector_value(*receiver).ok_or_else(|| {
+        RuntimeError::Type {
+            expected: "Selector",
+            found: receiver.type_name(),
+        }
+        .into()
+    })
+}
+
+fn result_variant(vm: &VM, name: &str) -> Result<RuntimeVariantId, RuntimeError> {
+    crate::modules::reflection_cache::ReflectionCache::universe_variant_id(vm, telos_native_meta::UniverseKey::Result, name)
+}
+
+/// Signature: `Selector.parse(_)`
+///
+/// Parse failures raise; the typed `SelectorSyntaxError` payload is not built natively yet.
+#[telos_native_macros::primitive(Selector, "parse(_)", side = class)]
+pub fn selector_parse(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let Some(arg) = args.first() else {
         return Err(RuntimeError::Arity {
-            signature: "Selector.call(_)",
-            found: args.len(),
+            signature: "Selector.parse(_)",
+            found: 0,
             expected: 1,
         }
         .into());
     };
-
-    if let Some(id) = arg.as_obj() {
-        if let Some(_sel_obj) = vm.heap.as_selector(id) {
-            return Ok(Value::obj(id));
-        }
-    }
-
-    let text = extract_symbol_or_string(vm, arg)?;
+    let text = string_argument(vm, arg)?;
     if is_selector_pattern_syntax(&text) || text.contains("...") {
-        return Err(RuntimeError::Message("Cannot construct Selector from selector pattern symbol. Use SelectorPattern instead.".into()).into());
+        return Err(RuntimeError::Message("Cannot parse a selector pattern as a Selector. Use SelectorPattern.parse.".into()).into());
     }
-
-    let selector = Selector::try_decode_exact(&text).map_err(|_| RuntimeError::Message("Invalid selector syntax".into()))?;
-
-    let canonical = selector.encode();
-    let sym = vm.get_or_intern(&canonical);
-
-    let selector_obj = SelectorObject { selector, symbol: sym };
-    let obj = vm.heap.alloc(Object::Selector(Box::new(selector_obj)));
-    Ok(Value::obj(obj))
+    let selector = Selector::try_decode_exact(&text).map_err(|error| RuntimeError::Message(format!("Invalid selector syntax: {error}")))?;
+    let value = vm.selector_data_value(&selector)?;
+    vm.stack.push(value);
+    let ok = result_variant(vm, "Ok").and_then(|variant| vm.construct_variant_value(variant, vec![value]));
+    vm.stack.pop();
+    Ok(ok?)
 }
 
-/// Signature: `Selector.class::call(_)`
-#[telos_native_macros::primitive(
-    Selector,
-    "call(_)",
-    params = [Object],
-    returns = Selector,
-    types = "(Object) -> Selector",
-    side = class
-)]
-pub fn selector_class_call(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    construct_selector(vm, args)
-}
-
-/// Signature: `Selector.class::from(_)`
-#[telos_native_macros::primitive(
-    Selector,
-    "from(_)",
-    params = [Object],
-    returns = Selector,
-    types = "(Object) -> Selector",
-    side = class
-)]
-pub fn selector_class_from(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    construct_selector(vm, args)
-}
-
-fn expect_selector(vm: &VM, receiver: &Value) -> PhResult<SelectorObject> {
-    let Some(id) = receiver.as_obj() else {
-        return Err(RuntimeError::Type {
-            expected: "Selector",
-            found: receiver.type_name(),
+/// Signature: `Selector.make(base:kind:slots:)`
+///
+/// Formation failures raise; the typed `SelectorFormationError` payload is not built natively yet.
+#[telos_native_macros::primitive(Selector, "make(base,kind,slots)", side = class)]
+pub fn selector_make(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [base, kind, slots] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "Selector.make(base:kind:slots:)",
+            found: args.len(),
+            expected: 3,
         }
         .into());
     };
-    let Some(selector) = vm.heap.as_selector(id) else {
-        return Err(RuntimeError::Type {
-            expected: "Selector",
-            found: receiver.type_name(),
-        }
-        .into());
-    };
-    Ok(selector.clone())
+    let selector = vm
+        .decode_selector_parts(*base, *kind, *slots)
+        .ok_or_else(|| RuntimeError::Message("selector components do not form a valid exact selector".into()))?;
+    let value = vm.selector_data_value(&selector)?;
+    vm.stack.push(value);
+    let ok = result_variant(vm, "Ok").and_then(|variant| vm.construct_variant_value(variant, vec![value]));
+    vm.stack.pop();
+    Ok(ok?)
 }
 
-/// Signature: `Selector::toString`
-#[telos_native_macros::primitive(
-    Selector,
-    "toString",
-    params = [],
-    returns = String,
-    types = "() -> String",
-    effects = pure
-)]
+/// Signature: `Selector.toString`
+#[telos_native_macros::primitive(Selector, "toString")]
 pub fn selector_to_string(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let selector = expect_selector(vm, receiver)?;
-    Ok(vm.alloc_string_value(format!("Selector(#{})", selector.selector.encode())))
+    let selector = receiver_selector(vm, receiver)?;
+    Ok(vm.alloc_string_value(selector.encode()))
 }
 
-/// Signature: `Selector::==(_)`
-#[telos_native_macros::primitive(
-    Selector,
-    "==(_)",
-    params = [Object],
-    returns = Bool,
-    types = "(Object) -> Bool",
-    effects = pure
-)]
-pub fn selector_equals(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let selector = expect_selector(vm, receiver)?;
-    let Some(arg) = args.first() else {
-        return Ok(Value::bool(false));
-    };
-    if let Some(sym) = arg.symbol_value() {
-        return Ok(Value::bool(selector.symbol == sym || selector.selector.encode() == vm.resolve_symbol(sym)));
-    }
-    if let Some(id) = arg.as_obj() {
-        if let Some(other) = vm.heap.as_selector(id) {
-            return Ok(Value::bool(selector.selector == other.selector));
-        }
-    }
-    Ok(Value::bool(false))
+/// Signature: `Selector.symbol`
+#[telos_native_macros::primitive(Selector, "symbol")]
+pub fn selector_symbol(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let symbol = vm.selector_value_symbol(*receiver).ok_or_else(|| RuntimeError::Type {
+        expected: "Selector",
+        found: receiver.type_name(),
+    })?;
+    Ok(Value::symbol(symbol))
 }
 
-/// Signature: `Selector::hash`
-#[telos_native_macros::primitive(
-    Selector,
-    "hash",
-    params = [],
-    returns = Int,
-    types = "() -> Int",
-    effects = pure
-)]
-pub fn selector_hash(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let selector = expect_selector(vm, receiver)?;
-    Ok(crate::primitive::hash_code(u64::from(selector.symbol.0)))
+/// Signature: `Selector.positionalCount`
+#[telos_native_macros::primitive(Selector, "positionalCount")]
+pub fn selector_positional_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let selector = receiver_selector(vm, receiver)?;
+    let count = selector.slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count();
+    Ok(Value::int(count as i64))
 }
 
-/// Signature: `Selector::base`
-#[telos_native_macros::primitive(
-    Selector,
-    "base",
-    params = [],
-    returns = Symbol,
-    types = "() -> Symbol",
-    effects = pure
-)]
-pub fn selector_base(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let selector = expect_selector(vm, receiver)?;
-    let base_str = match &selector.selector.base {
-        SelectorBase::Named(name) => name.as_str(),
-        SelectorBase::Subscript => "[]",
-    };
-    Ok(Value::symbol(vm.get_or_intern(base_str)))
-}
-
-/// Signature: `Selector::kind`
-#[telos_native_macros::primitive(
-    Selector,
-    "kind",
-    params = [],
-    returns = Symbol,
-    types = "() -> Symbol",
-    effects = pure
-)]
-pub fn selector_kind(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let selector = expect_selector(vm, receiver)?;
-    let kind_str = match selector.selector.kind {
-        SelectorKind::Getter => "getter",
-        SelectorKind::Setter => "setter",
-        SelectorKind::Method => "method",
-        SelectorKind::SubscriptGet => "[_]",
-        SelectorKind::SubscriptSet => "[_]=(_)",
-    };
-    Ok(Value::symbol(vm.get_or_intern(kind_str)))
-}
-
-/// Signature: `Selector::slots`
-#[telos_native_macros::primitive(
-    Selector,
-    "slots",
-    params = [],
-    returns = "List<Symbol>",
-    types = "() -> List<Symbol>",
-    effects = pure
-)]
-pub fn selector_slots(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    let selector = expect_selector(vm, receiver)?;
-    let slots: Vec<Value> = selector
-        .selector
+/// Signature: `Selector.labels`
+#[telos_native_macros::primitive(Selector, "labels")]
+pub fn selector_labels(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let selector = receiver_selector(vm, receiver)?;
+    let labels = selector
         .slots
         .iter()
-        .map(|slot| match slot {
-            SelectorSlot::Positional => Value::symbol(vm.get_or_intern("_")),
-            SelectorSlot::Label(label) => Value::symbol(vm.get_or_intern(label)),
+        .filter_map(|slot| match slot {
+            SelectorSlot::Label(label) => Some(label.clone()),
+            SelectorSlot::Positional => None,
         })
-        .collect();
-    Ok(Value::obj(vm.heap.alloc_list(slots)))
+        .map(|label| Value::symbol(vm.get_or_intern(&label)))
+        .collect::<Vec<_>>();
+    Ok(crate::product::finish_pack_value(vm, labels, Vec::new())?)
 }

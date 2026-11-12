@@ -69,7 +69,6 @@ fn core_class_rows(vm: &VM) -> Vec<(&'static str, ClassId)> {
         ("MethodFamily", c.method_family_class),
         ("BoundMethodFamily", c.bound_method_family_class),
         ("Symbol", c.symbol_class),
-        ("Selector", c.selector_class),
         ("SelectorPattern", c.selector_pattern_class),
         ("Module", c.module_class),
         ("System", c.system_class),
@@ -959,15 +958,6 @@ fn floor_census_matches_installed_bindings() {
         (c.symbol_class, false, "isSelector"),
         (c.symbol_class, false, "isSelectorPattern"),
         (c.symbol_class, true, "call(_)"),
-        // §2.7.1 Selector
-        (c.selector_class, true, "call(_)"),
-        (c.selector_class, true, "from(_)"),
-        (c.selector_class, false, "base"),
-        (c.selector_class, false, "kind"),
-        (c.selector_class, false, "slots"),
-        (c.selector_class, false, "toString"),
-        (c.selector_class, false, "==(_)"),
-        (c.selector_class, false, "hash"),
         // §2.7.2 SelectorPattern
         (c.selector_pattern_class, true, "call(_)"),
         (c.selector_pattern_class, true, "from(_)"),

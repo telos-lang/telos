@@ -5292,7 +5292,24 @@ pub fn resolve_generic_binder_header_with_context(
             GenericParameterMode::LabeledPack => KindId::RECORD_ROW,
             GenericParameterMode::CompletePack => KindId::COMPLETE_TYPE_PACK,
         };
-        let (declared_kind, declared_value_classifier) = binder_classifier.unwrap_or((default_kind, None));
+        // A rest binder's annotation classifies each member (`**R: Int` means every
+        // value is `Int`), never the pack itself; the pack kind follows the mode.
+        let (declared_kind, declared_value_classifier) = match (mode, binder_classifier) {
+            (GenericParameterMode::Single, classifier) => classifier.unwrap_or((default_kind, None)),
+            (_, None) => (default_kind, None),
+            (_, Some((member_kind, member_value_classifier))) => {
+                if member_kind != KindId::TYPE {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::AnnotationUnsupported,
+                        "rest generic parameter annotations classify each member and must be `Type` or a value type",
+                        p.kind.as_ref().map_or(p.range, ClassifierSyntax::range),
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+                }
+                (default_kind, member_value_classifier)
+            }
+        };
 
         if !super::parameter::expansion_mode_accepts_kind(mode, declared_kind) {
             diagnostics.push(SemanticDiagnostic::error_in(
@@ -5331,11 +5348,10 @@ pub fn resolve_generic_binder_header_with_context(
             ));
             return TypeFormationOutcome::Invalid(TypeFormationInvalid::UnsupportedRecordRowBinderSite);
         }
-        let int_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Int);
         let uses_user_static_domain = matches!(store.get_kind(kind), KindData::StaticDomain(domain)
             if matches!(store.static_domain(*domain),
                 Some(super::store::StaticDomainData::Nominal { .. } | super::store::StaticDomainData::Associated { .. })))
-            || value_classifier.is_some_and(|ty| !matches!(store.get(ty), TypeData::Nominal { declaration } if declaration == &int_decl));
+            || value_classifier.is_some_and(|ty| !matches!(store.get(ty), TypeData::Nominal { .. }));
         if binder_site == GenericBinderSite::Trait && uses_user_static_domain {
             diagnostics.push(SemanticDiagnostic::error_in(
                 current_module.clone(),
