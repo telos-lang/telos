@@ -49,3 +49,12 @@ The bridge also defines `ProjectedCallCert`, whose exact domain is generated fro
 Publication now fails unless the candidate carries exactly the same finite type/runtime/subtype environment as the current world, matching the theorem's fixed-universe scope. The executable equality gate is `finite_types_eqb`; its exactness theorem is an explicit open obligation in `FiniteDispatchCore.v`.
 
 The operational outline still uses `Nat.le` for toy value/environment typing. That relation is now clearly separate from dispatch-result subtyping and must be migrated before claiming an end-to-end nominal value-typing theorem.
+
+
+## Operational exact-tag migration
+
+`MixedWorldMachineOutline.v` now uses the same finite nominal type identities as the dispatch/checker layers. A runtime `Value` carries `value_type : TypeId` plus an opaque payload; `ValueTyped`, `OperandTyped`, `ExprTyped`, body parameter/result bounds, continuation return bounds, and the final mixed-world safety target are stated with `subtypeb`.
+
+Send capture no longer depends on an abstract `encode_key` variable. It constructs an `ExactCall` from the captured receiver type, argument exact types, certificate selector, and certificate generic descriptor, then computes `lease_key := encode_exact_call exact`. `LeaseCertified` additionally requires that the stored exact call is precisely the tuple reconstructed from the captured values and certificate.
+
+This removes the previous split where dispatch/certificates used nominal subtyping but machine values used `Nat.le`. The next proof obligations are now genuinely semantic rather than representational: evaluation soundness, generated-domain membership at capture, selected binding/body admission, and concrete configuration typing.
