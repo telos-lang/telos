@@ -94,3 +94,12 @@ No preservation case is proved. The source only fixes the statements that later 
 This gate is intentionally below the full preservation theorem. If the files compile and the examples reduce as stated, the paper may report those finite-model results as checked experimental evidence while still marking general projection, preservation, progress, and implementation correspondence as open.
 
 The same slice also authors actual proof scripts for finite type-environment equality reflection, exact `CallCert` equality, expression-inference soundness, body-checker soundness, current-registry extraction of `CallSatisfied`, and publication body retention. None is counted as checked until Rocq/Coq runs.
+
+
+## General soundness beyond the closed first-results examples
+
+The semantic kernel now authors `generate_call_domain_sound`: membership in the generated finite call domain implies an exact runtime receiver and exact runtime arguments, each below its declared static bound, with the requested selector/generic identity. The reverse completeness direction remains open.
+
+`semantic_call_okb_sound` now lifts executable `semantic_call_okb = true` into `SemanticCallSatisfied`: every generated call is within bounds, resolves to `Selected winner`, and that winner's result is below the promised result bound.
+
+The projection bridge now authors domain-transfer, resolved-checker soundness, and row-provenance lemmas. In particular, `project_call_row_sound` and `project_rows_sound` connect every successfully projected row back to an actually selected semantic arm and its input/result metadata. These proofs remain unexecuted until the Rocq/Coq gate is run.
