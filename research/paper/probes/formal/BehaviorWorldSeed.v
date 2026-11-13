@@ -26,12 +26,17 @@ Record Binding := {
   binding_body_id : nat;
   binding_body_digest : nat;
   binding_inline_digest : option nat;
+  binding_receiver_bound : TypeId;
+  binding_argument_bounds : list TypeId;
   binding_result : TypeId
 }.
 
 (* Each table row is the result of dispatch-plan construction for one finite
-   exact call key. Multiple rows for one key are malformed. Proving that this
-   table equals Telos's unique least-admitting-arm semantics remains open. *)
+   exact call key. Besides executable identity and result, the row retains the
+   selected route's input-domain metadata so the code/body linker can prove
+   invocation admission without decoding the opaque key. Multiple rows for one
+   key are malformed. Proving that this table equals Telos's unique
+   least-admitting-arm semantics remains open. *)
 Record DispatchWorld := {
   world_id : nat;
   world_types : FiniteTypes;
