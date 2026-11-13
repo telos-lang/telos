@@ -115,7 +115,7 @@ After a pinned Rocq/Coq toolchain and actual proof sources exist:
 
 1. Check every source file with the pinned kernel. Preserve compiler output and revision hashes.
 2. Print assumptions for each top-level theorem: call-check soundness, certificate-generation soundness, candidate-check soundness, registry invariant, preservation, progress, mixed-world safety, exact direct-binding soundness, and locality.
-3. Reject unreviewed `Axiom`, `Parameter`, `Admitted`, `admit`, `Abort`, opaque proof escapes, or external assumptions. Inspect generated dependencies rather than relying on text search alone.
+3. Reject unreviewed `Axiom`, `Admitted`, `admit`, `Abort`, opaque proof escapes, or external assumptions. Treat section `Variable`/`Parameter` declarations separately: they are acceptable only as explicit theorem parameters during scaffolding, must appear in the theorem's assumptions, and must be instantiated or carried honestly into the final statement. In particular, the current key encoder, body checker, and code/world link checker may not silently remain abstract in an end-to-end safety claim. Inspect generated dependencies rather than relying on text search alone.
 4. Run the kernel's independent checking command for the built proof objects where supported. Record its trust base.
 5. Execute finite positive/negative examples and mutation controls. A proof assistant success does not establish that examples cover implementation correspondence.
 6. Audit extraction or cross-language refinement separately. Record every unverified parser, codec, runtime, synchronization, hash, GC, and native-code component.
@@ -133,4 +133,4 @@ Expected audit artifacts: toolchain pin, build transcript, theorem/assumption ma
 
 ## Falsifiers and limits
 
-The formal story fails if the accepted checker result cannot be refined to actual runtime dispatch; if publication races can commit against a stale dependency set; if route addition needs a theorem premise equivalent to the desired result; or if exact body changes escape direct-binding invalidation. A successful seed proof would establish only a finite list-checker and abstract state update. It would not establish the manuscript's type-safety theorem without the omitted metatheory and correspondence proofs.
+The formal story fails if a top-level progress theorem can advance solely by publication while program execution is stuck; if the accepted checker result cannot be refined to actual runtime dispatch; if publication races can commit against a stale dependency set; if route addition needs a theorem premise equivalent to the desired result; or if exact body changes escape direct-binding invalidation. A successful seed proof would establish only a finite list-checker and abstract state update. It would not establish the manuscript's type-safety theorem without the omitted metatheory and correspondence proofs.
