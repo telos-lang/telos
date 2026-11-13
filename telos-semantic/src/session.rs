@@ -16386,6 +16386,56 @@ mod tests {
     }
 
     #[test]
+    fn module_route_delta_separates_provenance_from_typed_arm_cardinality() {
+        use super::contribution_delta;
+        use crate::semantic_shard::ModuleSemanticStructureShard;
+        use std::collections::BTreeMap;
+
+        let module = ModuleId::universe_root();
+        let shards = |text: &str| {
+            let parsed = telos_ast::parse(text, 0);
+            assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+            let source = Arc::new(crate::source::ParsedModuleUnit::new(
+                module.clone(),
+                ModuleKind::Module,
+                None,
+                Arc::from(text),
+                Arc::new(parsed.program),
+            ));
+            BTreeMap::from([(module.clone(), ModuleSemanticStructureShard::from_source(source))])
+        };
+        let selector = Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+        let original = shards("fn parse(_ value: Int) -> Int = value\n");
+        let moved = shards("\nfn parse(_ value: Int) -> Int = value\n");
+        let moved_delta = contribution_delta(&moved, &original);
+        assert!(
+            moved_delta.module_behavior_provenance.contains(&(module.clone(), selector.clone())),
+            "range-only movement must refresh route provenance"
+        );
+        assert!(
+            !moved_delta.module_behavior_routes.contains(&(module.clone(), selector.clone())),
+            "range-only movement must not invalidate exact route semantics"
+        );
+
+        let added_arm = shards(
+            "fn parse(_ value: Int) -> Int = value\nfn parse(_ value: String) -> String = value\n",
+        );
+        let arm_delta = contribution_delta(&added_arm, &original);
+        assert!(
+            arm_delta.module_behavior_routes.contains(&(module.clone(), selector.clone())),
+            "typed-arm cardinality changes exact route semantics even when target identity is unchanged"
+        );
+        assert!(
+            arm_delta.module_behavior_catalogs.contains(&module),
+            "typed-arm cardinality must invalidate the module behavior catalog"
+        );
+        assert!(
+            !arm_delta.module_behavior_provenance.contains(&(module, selector)),
+            "semantic route changes must not be misclassified as provenance-only"
+        );
+    }
+
+    #[test]
     fn canonical_module_diagnostic_mapping_preserves_owner_range_and_code() {
         let module = ModuleId::universe_root();
         let cases = [
