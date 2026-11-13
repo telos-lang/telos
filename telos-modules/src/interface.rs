@@ -1308,6 +1308,7 @@ mod tests {
     use super::*;
     use crate::identity::ModulePath;
     use telos_ast::parser::parse;
+    use telos_common::selector::SelectorSlot;
 
     #[test]
     fn module_surface_distinguishes_runtime_immutable_mutable_static() {
