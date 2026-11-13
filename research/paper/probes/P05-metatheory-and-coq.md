@@ -160,3 +160,12 @@ The two principal semantic stress points are:
 
 1. **Capture:** expression typing + environment evaluation + active registry satisfaction must construct a certified historical lease, including exact-domain membership.
 2. **Invoke:** historical `WorldLinked` must yield the exact retained body and orient parameter/result subtyping correctly; the operational rule itself supplies only resolution and body lookup.
+
+
+### First useful mechanization gate
+
+Before attempting full preservation, check the closed `FirstResults.v` corpus after its dependencies. Its positive and negative controls directly exercise the paper's motivating refinement claim and the semantic-to-resolved checker path.
+
+A passing first gate is sufficient to report a **bounded checked finite-model result**: covariant specialization preserves the old call contract in the instantiated model, while result widening and ambiguity are rejected. It is not sufficient to report the general refinement theorem or mixed-world safety.
+
+This slice also moves several prerequisites from “named obligation” to “authored proof script.” Their status remains unchecked until kernel execution and assumption inspection.
