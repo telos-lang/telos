@@ -91,7 +91,7 @@ A frozen method value stores exact code/binding identity. Invoking it uses that 
 
 | Theorem | Claim | Main dependencies |
 |---|---|---|
-| `checkCall_sound` | If the executable checker accepts `Call(T,s,A,G,R)` in `W`, every tuple in the computed call domain is a runtime tuple within the static bounds and resolves to a selected arm whose result is below `R`. Unique-least characterization of that selected arm remains a separate selector theorem. | Finite-domain membership soundness, executable selector, subtype decision soundness. |
+| `checkCall_sound` | If the executable checker accepts `Call(T,s,A,G,R)` in `W`, the computed domain is exactly the runtime tuples under the static bounds, and every such tuple resolves to a selected arm whose result is below `R`. The forward selector theorem establishes that any returned winner is the unique least admitting candidate. | Exact finite-domain theorem, executable selector soundness, subtype decision soundness. |
 | `validateCandidate_sound` | If `publish(W')` is accepted, `W'` satisfies every dependency registered in the pre-state. | Executable certificate checker soundness, world well-formedness checker soundness. |
 | `registerCode_sound` | A code image is never in a reachable state without all its certified dependencies registered and satisfied by the current world. | Atomic state transition definition; image/certificate pairing. |
 | `preservation_step` | A configuration satisfying the concrete `TypedConfiguration` judgment remains well typed after expression, dispatch, activation, or accepted publication steps. | `checkCall_sound`, exact-binding correctness, active-dependency invariant. |
@@ -219,3 +219,6 @@ Only after that milestone is green should proof effort move into capture/invoke/
 
 
 The current source now authors the checker-soundness half of this row as `semantic_call_okb_sound`. Do not strengthen the prose to “unique least” until `select_arms_unique_least` is separately proved.
+
+
+The current source authors `generate_call_domain_exact`, `select_arms_selected_least`, and `route_result_monotoneb_sound`. The next general semantic milestone is `semantic_world_validb_sound`, followed by encoded-key injectivity and resolved lookup correspondence for general projection soundness.
