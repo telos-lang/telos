@@ -150,7 +150,20 @@ Definition RegistryCodeAgreement (c : Configuration) : Prop :=
 Definition CurrentWorldInvariant (c : Configuration) : Prop :=
   RegistrySatisfied (state_world (runtime c)) (state_loaded_code (runtime c)).
 
+Definition exact_call_of
+    (cert : CallCert) (receiver : Value) (arguments : list Value) : ExactCall :=
+  {| call_receiver := value_type receiver;
+     call_selector := cert_selector cert;
+     call_arguments := map value_type arguments;
+     call_generic := cert_generic cert |}.
+
+
 Definition LeaseCertified (lease : Lease) : Prop :=
+  lease_exact_call lease =
+    exact_call_of
+      (lease_certificate lease)
+      (lease_receiver lease)
+      (lease_arguments lease) /\
   lease_key lease = encode_exact_call (lease_exact_call lease) /\
   In (lease_key lease) (cert_finite_domain (lease_certificate lease)) /\
   CallSatisfied (lease_world lease) (lease_certificate lease).
@@ -170,13 +183,6 @@ Definition BodyCheckerSound : Prop :=
     finite_types_validb g = true ->
     check_body g body = true ->
     BodyTyped g body.
-
-Definition exact_call_of
-    (cert : CallCert) (receiver : Value) (arguments : list Value) : ExactCall :=
-  {| call_receiver := value_type receiver;
-     call_selector := cert_selector cert;
-     call_arguments := map value_type arguments;
-     call_generic := cert_generic cert |}.
 
 Definition EncodingDomainComplete : Prop :=
   forall world cert receiver arguments,
