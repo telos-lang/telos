@@ -2960,6 +2960,8 @@ impl<'a> MetadataExporter<'a> {
                         crate::signature::StaticCallContract::RuntimeOrdinary => telos_type_meta::declaration::StaticCallContractRef::RuntimeOrdinary,
                         crate::signature::StaticCallContract::DeclaredConst => telos_type_meta::declaration::StaticCallContractRef::DeclaredConst,
                     }),
+                    is_final: Some(sig.is_final),
+                    is_intrinsic: Some(sig.is_intrinsic),
                     source: None,
                 });
             }
