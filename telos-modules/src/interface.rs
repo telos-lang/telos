@@ -1335,6 +1335,39 @@ class Foo {}
     }
 
     #[test]
+    fn linked_route_semantic_identity_excludes_source_range() {
+        let module = ModuleId::universe(ModulePath::root());
+        let selector = Selector::method("parse", [SelectorSlot::Positional]).unwrap();
+        let target = LinkedModuleRouteTarget::Function {
+            module: module.clone(),
+            selector: selector.clone(),
+        };
+        let original = LinkedModuleRoute {
+            public_selector: selector.clone(),
+            target: target.clone(),
+            range: SourceRange::new(10, 20),
+        };
+        let moved = LinkedModuleRoute {
+            public_selector: selector.clone(),
+            target: target.clone(),
+            range: SourceRange::new(30, 40),
+        };
+        assert!(original.semantically_eq(&moved), "source range is provenance, not authorization identity");
+
+        let retargeted = LinkedModuleRoute {
+            public_selector: selector.clone(),
+            target: LinkedModuleRouteTarget::Function {
+                module: ModuleId::universe(ModulePath::from_components(vec![
+                    crate::identity::ModuleComponent::from_identifier("other").unwrap(),
+                ])),
+                selector,
+            },
+            range: moved.range,
+        };
+        assert!(!original.semantically_eq(&retargeted), "retargeting changes public authorization identity");
+    }
+
+    #[test]
     fn field_declaration_not_mislabeled_const() {
         let source = r#"
 class Entity {
