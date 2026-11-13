@@ -23,3 +23,20 @@ This repair is **unchecked source only**. It does not establish preservation or 
 The kernel deliberately permits a route-level `Miss`: world formation rejects ambiguity and malformed metadata, while an active `Call` obligation separately requires total coverage for its generated exact domain. This separation matches the paper's distinction between a coherent world and a caller-specific coverage contract.
 
 No theorem in `FiniteDispatchCore.v` is reported as checked. The file contains only one small local soundness lemma plus explicit open obligations for subtype validity, exact domain generation, least-arm selection, world validity, call checking, and projection into the older resolved-row seed.
+
+
+## Semantic-to-resolved-row projection
+
+`SemanticProjection.v` is the newly authored, unchecked representation bridge between `FiniteDispatchCore.v` and `BehaviorWorldSeed.v`. Projection is intentionally relative to a finite list of exact calls, normally the union of active generated call domains. For each exact call it:
+
+1. encodes the structural call tuple into a canonical natural-number key;
+2. resolves the semantic world to one selected arm;
+3. obtains executable body metadata from an explicit binding-metadata table;
+4. emits one resolved seed row keyed by the encoded exact call;
+5. rejects projection on semantic miss/ambiguity, missing/duplicate binding metadata, invalid semantic world, or duplicate encoded keys.
+
+The binding metadata table is deliberate. A semantic arm carries stable arm/binding identity and its declared result, but not body identity or inline digest. Projecting those fields from arm identity would collapse live-call compatibility into exact-body compatibility and make the Direct-certificate story unsound.
+
+The bridge also defines `ProjectedCallCert`, whose exact domain is generated from semantic type bounds and whose encoded domain is the key projection of those exact calls. `projected_call_okb` checks resolved rows using `FiniteDispatchCore.subtypeb`, not the old seed's `Nat.leb`.
+
+A full refinement into `BehaviorWorldSeed.call_cert_okb` is intentionally blocked until that seed's toy `Nat.le` result relation is replaced or parameterized. Numeric ordering of TypeId values is not nominal subtyping.
