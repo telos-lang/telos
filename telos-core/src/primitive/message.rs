@@ -4,10 +4,12 @@
 //! `arguments`). These natives only read those components back and re-send the
 //! operation; none of them mutates the message.
 //!
-//! Still unimplemented (blocked on the `TypeDescriptor` data migration, which
-//! owns descriptor construction): `argumentTypes`, `expects`, `decode`, and
-//! `Self.of`. The result check of `sendTo` against the reified `R`
-//! (DSP-RESULT-EXPECTS) is likewise pending.
+//! `expects` reads the caller-retained `R` directly from the exact
+//! `Message<A, R>` runtime specialization and materializes it through the
+//! source-owned descriptor reifier. Remaining work is `argumentTypes`,
+//! `decode`, and `Self.of`; these require exact complete-pack projection.
+//! The result check of `sendTo` against reified `R` (DSP-RESULT-EXPECTS)
+//! remains coupled to that checked-message path.
 
 use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
@@ -108,8 +110,13 @@ pub fn message_argument_types(_vm: &mut VM, _receiver: &Value, _args: &[Value]) 
 
 /// Signature: `Message.expects`
 #[telos_native_macros::primitive(Message, "expects")]
-pub fn message_expects(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unimplemented_member("Message.expects").into())
+pub fn message_expects(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    match vm.message_runtime_type_arguments(*receiver)? {
+        Some((_, result)) => crate::typing::descriptor_materialize::reify_runtime_type(vm, result)
+            .map_err(|error| RuntimeError::Message(format!("Message expected result type cannot be reified exactly: {error:?}")).into()),
+        None => crate::typing::descriptor_materialize::reify_top_descriptor(vm)
+            .map_err(|error| RuntimeError::Message(format!("unparameterized Message expected result type cannot be reified: {error:?}")).into()),
+    }
 }
 
 /// Signature: `Message.decode()`
