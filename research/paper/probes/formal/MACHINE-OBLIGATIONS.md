@@ -17,7 +17,8 @@ One body may execute a send, survive publication, and execute another send. Each
 3. **Semantic projection.** `SemanticProjection.v` authors a domain-relative projection from exact semantic calls to resolved seed rows. It requires an explicit binding metadata table for body/digest fields, rejects duplicate encoded keys, and defines route-resolution soundness/completeness targets. `BehaviorWorldSeed` now shares the same `subtypeb` result relation, so the old numeric-result-order blocker is gone. Still open: prove exact-call key injectivity, generated-domain exactness, projection soundness/completeness, and lift call correspondence through dependency/registry validation.
 4. **Body checker.** Implement `check_body` using `ExprTyped`, including dependency membership and local-variable bounds. Prove `BodyCheckerSound`; add completeness only if it is needed. Code typing must reject a declared `Description` body returning a disjoint value.
 5. **Link checker.** Implement `code_world_linkb`. Require unique, non-reused immutable code/body identities; every world binding references an existing typed body; each admitted exact receiver/argument tuple satisfies that body's parameter environment; and body return bounds fit binding-declared results. Check old plus new code. Do not use equal names or a stable arm ID as evidence of equal bodies.
-6. **Configuration typing.** Replace the higher-order placeholder in the target propositions with a concrete inductive relation. It must type active control, environments, and the whole continuation, and include registry/code agreement, current-world satisfaction, captured lease evidence, and retained-world/body linkage.
+6. **Operational exact-tag typing.** `MixedWorldMachineOutline.v` now represents each runtime value as an exact `TypeId` plus opaque payload, types operands/environments with `subtypeb`, constructs `ExactCall` directly from captured runtime tags plus selector/generic identity, and uses `encode_exact_call` instead of an abstract runtime key encoder. `LeaseCertified` now binds the stored exact call to the captured receiver/arguments as well as to the encoded key and active certificate. Still open: prove operand/environment evaluation soundness, derive encoded-domain membership from projected certificate generation, and prove that invoke/linkage starts a body under parameter bounds compatible with the selected binding.
+7. **Configuration typing.** Replace the higher-order placeholder in the target propositions with a concrete inductive relation. It must type active control, environments, and the whole continuation, and include registry/code agreement, current-world satisfaction, captured lease evidence, and retained-world/body linkage.
 
 ## Configuration typing to write next
 
@@ -31,12 +32,12 @@ The first implementation may retain every body and certificate forever. The outl
 
 ## Lemma order and actual proof work
 
-1. `eval_operand_sound` and `eval_operands_sound`: typed environments/operands yield values within bounds and do not fail on well-typed locals.
-2. `generated_domain_exact`: connect those actual values to certificate key enumeration, with sound and complete encoding.
+1. `value/operand/environment soundness`: exact runtime tags inhabit their declared nominal bounds under `subtypeb`; typed local lookup and operand evaluation do not fail.
+2. `generated_domain_exact` and `capture_domain_member`: connect captured exact value tags to `generate_call_domain`, `project_call_cert`, and encoded certificate membership. This should use `ExactCallEncodingInjective` rather than an abstract `encode_key` premise.
 3. `resolve_least_correct` and `link_body_admission`: connect the selected target to the checked body's input/output types.
 4. `body_checker_sound` and `world_link_checker_sound`: derive the preceding properties from executable checks, not a caller-provided assertion of validity.
 5. `publication_registry_union`: accepted publication validates old and new dependencies together and extends immutable body identity without replacing old records.
-6. `capture_typed`: preserve the original call proof inside a lease. This proof depends on current-world registry satisfaction at capture.
+6. `capture_typed`: preserve the original call proof inside a lease and prove the lease's `ExactCall` is exactly reconstructed from captured receiver/argument tags plus certificate selector/generic identity. This proof depends on current-world registry satisfaction and projected-domain completeness at capture.
 7. `invoke_typed`: use the lease's world, obtain argument admission, start the retained selected body, and compose its return bound with the old caller's continuation.
 8. `publication_preserves_control_typing`: preserve active old control and lease evidence while replacing only current-world obligations and adding code.
 9. `program_step_preservation` and `publication_step_preservation`: prove each relation separately, including `S_ReturnToCaller` without assuming the desired bound; derive combined `step_preservation` for `Step`.
