@@ -901,22 +901,26 @@ pub fn validate_metadata_bundle_with_budget(
         && bundle.callables.iter().any(|callable| {
             callable.declared_return_type.is_some()
                 || callable.static_call_contract.is_some()
+                || callable.is_final.is_some()
+                || callable.is_intrinsic.is_some()
                 || callable.parameters.iter().any(|parameter| parameter.rest.requires_schema_18() || parameter.role.is_some())
         })
     {
         return Err(MetadataValidationError::Malformed(
-            "exact callable parameter roles, rest contracts, declared returns and static-call contracts require metadata schema 18 or newer".to_string(),
+            "exact callable parameter roles, rest contracts, declared returns, static-call contracts and callable modifiers require metadata schema 18 or newer".to_string(),
         ));
     }
     if bundle.header.schema_version >= 18
         && bundle.callables.iter().any(|callable| {
             callable.declared_return_type.is_none()
                 || callable.static_call_contract.is_none()
+                || callable.is_final.is_none()
+                || callable.is_intrinsic.is_none()
                 || callable.parameters.iter().any(|parameter| parameter.role.is_none())
         })
     {
         return Err(MetadataValidationError::Malformed(
-            "schema 18 callable records require parameter roles, declared returns and static-call contracts".to_string(),
+            "schema 18 callable records require parameter roles, declared returns, static-call contracts and callable modifiers".to_string(),
         ));
     }
     if bundle.header.schema_version < 13 && pre_v13_has_heterogeneous_record_key(bundle) {
