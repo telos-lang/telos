@@ -346,14 +346,37 @@ Definition BindingLinked
     subtypeb g (return_bound body) (binding_result binding) = true /\
     BodyTyped g body.
 
+Definition BindingIdentityConsistent
+    (routes : list (nat * Binding)) : Prop :=
+  forall left_key left right_key right,
+    In (left_key, left) routes ->
+    In (right_key, right) routes ->
+    binding_id left = binding_id right ->
+    binding_body_id left = binding_body_id right /\
+    binding_body_digest left = binding_body_digest right /\
+    binding_inline_digest left = binding_inline_digest right /\
+    binding_argument_bounds left = binding_argument_bounds right /\
+    binding_result left = binding_result right.
+
 Definition WorldLinked
     (world : DispatchWorld) (bodies : list Body) : Prop :=
   NoDup (map body_identity bodies) /\
   NoDup (map code_identity bodies) /\
   Forall (BodyTyped (world_types world)) bodies /\
+  BindingIdentityConsistent (world_routes world) /\
   (forall key binding,
      In (key, binding) (world_routes world) ->
      BindingLinked (world_types world) bodies binding).
+
+Definition CallCertEqbExact : Prop :=
+  forall left right,
+    call_cert_eqb left right = true <-> left = right.
+
+Definition ExprInferenceSound : Prop :=
+  forall g deps gamma expr result,
+    finite_types_validb g = true ->
+    infer_expr_typeb g deps gamma expr = Some result ->
+    ExprTyped g deps gamma expr result.
 
 Definition BodyCheckerSound : Prop :=
   forall g body,
