@@ -174,3 +174,15 @@ The new executable linker reduces an important proof gap but creates concrete au
 - body return covariance must be derived as `body.return <: binding.result`, never the reverse;
 - repeated rows with one binding identity may vary by exact receiver row, but may not silently change body/digest, argument domain, or result type;
 - projection of binding input-domain metadata must be proved to come from the actual selected semantic arm, not artifact-supplied replacement metadata.
+
+
+### Configuration-typing circularity audit
+
+The concrete machine judgment closes a previous vacuity hole, but audit the following carefully:
+
+- `CT_Captured` must retain historical world validity and historical `WorldLinked`; current-world validity cannot substitute for either;
+- publication preservation must prove old bodies are retained and historical bindings still find the same immutable body/digest metadata;
+- `KT_ReturnBound` may use subtyping, but `S_ReturnToCaller` itself must not assume the returned value already satisfies the caller bound;
+- `CT_Evaluate` must recover the executing owner's retained dependencies through `OwnerBody` plus registry/code agreement; do not grant arbitrary dependency sets to expressions;
+- the empty continuation's subtype premise must ultimately compose with finite-subtype transitivity to derive `MixedWorldSafetyObligation`;
+- no theorem may replace `TypedConfiguration` with a weaker ad hoc predicate solely to make preservation provable.
