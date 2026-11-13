@@ -226,6 +226,14 @@ pub struct CallableSemanticRecord {
     /// Declaration-owned static-call contract (schema 18). `None` means unavailable.
     #[serde(default)]
     pub static_call_contract: Option<StaticCallContractRef>,
+    /// Exact final-member declaration flag (schema 18). `None` means unavailable
+    /// on older bundles; consumers must not silently default unavailable to false.
+    #[serde(default)]
+    pub is_final: Option<bool>,
+    /// Exact compiler-owned intrinsic declaration flag (schema 18). `None` means
+    /// unavailable on older bundles.
+    #[serde(default)]
+    pub is_intrinsic: Option<bool>,
     pub source: Option<SourceSpanRef>,
 }
 
