@@ -82,6 +82,28 @@ Definition finite_types_validb (g : FiniteTypes) : bool :=
   reflexive_subtypingb g &&
   transitive_subtypingb g.
 
+Fixpoint nat_list_eqb (left right : list nat) : bool :=
+  match left, right with
+  | [], [] => true
+  | l :: left_tail, r :: right_tail =>
+      Nat.eqb l r && nat_list_eqb left_tail right_tail
+  | _, _ => false
+  end.
+
+Fixpoint nat_pair_list_eqb
+    (left right : list (nat * nat)) : bool :=
+  match left, right with
+  | [], [] => true
+  | l :: left_tail, r :: right_tail =>
+      nat_pair_eqb l r && nat_pair_list_eqb left_tail right_tail
+  | _, _ => false
+  end.
+
+Definition finite_types_eqb (left right : FiniteTypes) : bool :=
+  nat_list_eqb (finite_types left) (finite_types right) &&
+  nat_list_eqb (runtime_types left) (runtime_types right) &&
+  nat_pair_list_eqb (subtype_pairs left) (subtype_pairs right).
+
 Fixpoint vector_subtypeb
     (g : FiniteTypes) (actual expected : list TypeId) : bool :=
   match actual, expected with
