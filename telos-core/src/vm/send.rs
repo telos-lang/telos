@@ -156,6 +156,36 @@ impl VM {
         (self.current_access_class(), self.current_access_origin())
     }
 
+    /// Returns the exact runtime type bound to generic parameter `index` of
+    /// the currently executing native callable.
+    ///
+    /// Native source declarations participate in the same call-environment
+    /// machinery as bytecode methods. This accessor follows the active
+    /// MethodObject to its retained callable metadata, then resolves that
+    /// callable's stable parameter identity through the call-edge environment.
+    /// It never reconstructs generic identity from selector text.
+    pub(crate) fn current_native_generic_type(&self, index: usize) -> Option<crate::typing::RuntimeTypeRef> {
+        let context = self.native_method_contexts.last()?;
+        let callable = self.typing_registry.method_semantics.get(context.method)?;
+        let loaded = self.typing_registry.get_pool(callable.pool)?;
+        let record = loaded.bundle.callables.get(callable.record.0 as usize)?;
+        let generic_signature = record.generic_signature?;
+        let signature = loaded.bundle.generic_signatures.get(generic_signature.0 as usize)?;
+        let parameter = signature.parameters.get(index)?;
+        self.runtime_type_environments.get(context.type_environment)?.get(parameter)
+    }
+
+    /// Exact type/conformance environment carried by the active native call.
+    pub(crate) fn current_native_environments(
+        &self,
+    ) -> Option<(
+        crate::typing::RuntimeTypeEnvironmentId,
+        crate::typing::RuntimeConformanceEnvironmentId,
+    )> {
+        let context = self.native_method_contexts.last()?;
+        Some((context.type_environment, context.conformance_environment))
+    }
+
     /// A nested bytecode drive is identified by the native activation that
     /// entered it, never by the current VM frame-vector length. Non-local
     /// returns can truncate that vector while the Rust native body remains live.
