@@ -69,3 +69,12 @@ The body checker infers a principal static result for the small ANF expression l
 The world-link checker validates all retained bodies together. It rejects duplicate body/code identities, incompatible reuse of the same binding identity, unresolved body references, body/digest/inline mismatches, parameter-domain mismatch, and body returns wider than the selected binding's declared result. Resolved `Binding` rows now retain receiver and argument-domain bounds specifically so this validation does not depend on decoding the opaque call key.
 
 The definitions are still **unchecked**. Their main proof targets are `CallCertEqbExact`, `ExprInferenceSound`, `BodyCheckerSound`, and `WorldLinkCheckerSound`.
+
+
+## Concrete configuration typing
+
+The operational outline now fixes the configuration-typing predicate instead of parameterizing preservation/progress over an arbitrary proposition. `ContinuationTyped` is indexed by continuation input-hole and final-result bounds; `ControlTyped` covers `Evaluate`, `Returned`, and `Captured`; `TypedConfiguration` combines control typing with current-world validity, registry/code agreement, dependency satisfaction, and code/body linkage.
+
+Captured-control typing explicitly retains the historical lease world's validity and `WorldLinked` evidence, in addition to exact-call/certificate evidence and fixed finite-type-environment equality. This is necessary because publication validates the new current world, but `S_Invoke` still resolves and invokes through the world captured before publication.
+
+The outline also names source-level obligations for publication body extension, historical-link retention, and captured-control typing preservation. None has been machine checked.
