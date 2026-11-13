@@ -11,9 +11,10 @@
 //! Limits, all reported as an explicit [`MaterializeError`] and never
 //! approximated:
 //!
-//! * `TypeConstructor` handles are shared inside one reification call but are
-//!   not yet interned across calls;
-//! * only Universe-owned declaration modules resolve to a module object;
+//! * `TypeConstructor` handles are weakly interned across reflection calls and
+//!   rebuilt only after the cached heap generation is collected;
+//! * declaration modules resolve through the stable-module runtime index, with
+//!   a Universe-path fallback for primordial bootstrap;
 //! * a constructor that is reached again while its own bounds are being built
 //!   (an F-bounded parameter) is [`MaterializeError::CyclicConstructor`].
 
