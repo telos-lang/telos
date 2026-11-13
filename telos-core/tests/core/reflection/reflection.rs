@@ -254,6 +254,8 @@ fn build_test_bundle() -> SemanticMetadataBundle {
             form: TypeNodeId(2), // returns T
             authority: PublishedTypeAuthority::DeclaredAnnotation,
         },
+        declared_return_type: None,
+        static_call_contract: None,
         source: None,
     };
 

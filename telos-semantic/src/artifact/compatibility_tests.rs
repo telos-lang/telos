@@ -226,6 +226,7 @@ fn sample_image() -> CompilerArtifactImage {
         static_case_signatures: vec![],
         associated_surfaces: vec![],
         static_callable_bodies: vec![],
+        class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: module_world
                 .modules

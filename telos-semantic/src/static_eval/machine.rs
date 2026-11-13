@@ -534,6 +534,23 @@ fn charge_variable_work(budget: &mut StaticEvalBudget, cancellation: &Cancellati
     budget.charge_fuel(u64::try_from(work_units).unwrap_or(u64::MAX)).map_err(Stop::Budget)
 }
 
+fn charge_selector_slot_copy(
+    values: &StaticValueStore,
+    budget: &mut StaticEvalBudget,
+    cancellation: &CancellationToken,
+    owner: &DeclarationId,
+    components: &[(crate::identity::DataComponentId, StaticValueRef)],
+) -> Result<(), Stop> {
+    if let Some((_, pack)) = values.selector_slots_to_flatten(owner, components).map_err(Stop::from)? {
+        let count = values.pack_positionals(pack).map_err(Stop::from)?.len();
+        charge_variable_work(budget, cancellation, count)?;
+        let bytes = u64::try_from(count).unwrap_or(u64::MAX)
+            .saturating_mul(crate::static_eval::value_cost::REFERENCE_BYTES);
+        budget.charge_semantic_bytes(bytes).map_err(Stop::Budget)?;
+    }
+    Ok(())
+}
+
 fn canonical_definition_layout_error(
     definition: &crate::static_definition::StaticDefinition,
     program: &crate::static_definition::CanonicalStaticProgram,
@@ -1965,6 +1982,7 @@ impl<'a> StaticEvaluator<'a> {
         components: Vec<(crate::identity::DataComponentId, StaticValueRef)>,
     ) -> Result<StaticValueRef, Stop> {
         self.charge_value_size(crate::static_eval::value_cost::data_shallow_bytes(components.len()))?;
+        charge_selector_slot_copy(self.values, &mut self.static_budget, self.cancellation, owner, &components)?;
         let (data, _) = self.semantic_tables.ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         let info = data.get(owner).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
         if info.constructor.constructor != *constructor {
@@ -2219,6 +2237,7 @@ impl<'a> StaticEvaluator<'a> {
                             _ => Err(Stop::invalid(StaticEvalError::UnsupportedExpression)),
                         })
                         .collect::<Result<Vec<_>, Stop>>()?;
+                    charge_selector_slot_copy(self.values, &mut self.static_budget, self.cancellation, &constructor.owner, &values)?;
                     self.values
                         .intern_data(info, construction.result_type, values, types)
                         .map(StaticEvalTerm::Value)
@@ -5200,7 +5219,8 @@ impl<'a> StaticEvaluator<'a> {
                     let value = match target {
                         OperationalTarget::DataConstructor(owner) => {
                             let info = data.get(&owner).ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
-                            let components = info.components.iter().zip(values).map(|(c, v)| (c.id.clone(), v)).collect();
+                            let components: Vec<_> = info.components.iter().zip(values).map(|(c, v)| (c.id.clone(), v)).collect();
+                            charge_selector_slot_copy(self.values, &mut self.static_budget, self.cancellation, &owner, &components)?;
                             self.values.intern_data(info, result_type, components, types).map_err(Stop::from)?
                         }
                         OperationalTarget::VariantConstructor(variant_id) => {
@@ -5212,7 +5232,8 @@ impl<'a> StaticEvaluator<'a> {
                         }
                         OperationalTarget::Declaration(decl) => {
                             if let Some(info) = data.get(&decl) {
-                                let components = info.components.iter().zip(values).map(|(c, v)| (c.id.clone(), v)).collect();
+                                let components: Vec<_> = info.components.iter().zip(values).map(|(c, v)| (c.id.clone(), v)).collect();
+                                charge_selector_slot_copy(self.values, &mut self.static_budget, self.cancellation, &decl, &components)?;
                                 self.values.intern_data(info, result_type, components, types).map_err(Stop::from)?
                             } else {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -7434,6 +7455,26 @@ impl From<crate::static_eval::application::StaticSpecializationEnvironmentError>
 #[cfg(test)]
 mod terminal_outcome_tests {
     use super::*;
+
+    #[test]
+    fn selector_slot_copy_is_charged_only_for_a_view() {
+        let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+        let mut values = StaticValueStore::new();
+        let item = values.intern_int(1);
+        let flat = values.intern_pack(vec![item], vec![]).unwrap();
+        let backing = values.intern_pack(vec![item, item], vec![]).unwrap();
+        let view = values.intern_pack_slice(backing, 1, 1, 0, 0).unwrap();
+        let components = |slots| (0..3).map(|index| (crate::identity::DataComponentId::new(owner.clone(), index), if index == 2 { slots } else { item })).collect::<Vec<_>>();
+        let cancel = CancellationToken::new();
+        let mut budget = StaticEvalBudget::default();
+        assert!(charge_selector_slot_copy(&values, &mut budget, &cancel, &owner, &components(flat)).is_ok());
+        assert_eq!(budget.usage().semantic_bytes, 0);
+        assert!(charge_selector_slot_copy(&values, &mut budget, &cancel, &owner, &components(view)).is_ok());
+        assert_eq!(budget.usage().semantic_bytes, crate::static_eval::value_cost::REFERENCE_BYTES);
+        assert_eq!(budget.usage().fuel, 1);
+        let mut bounded = StaticEvalBudget::new(StaticEvalLimits { max_semantic_bytes: 0, ..StaticEvalLimits::default() });
+        assert!(matches!(charge_selector_slot_copy(&values, &mut bounded, &cancel, &owner, &components(view)), Err(Stop::Budget(_))));
+    }
 
     #[test]
     fn unknown_blocked_and_dynamic_projection_states_remain_distinct() {

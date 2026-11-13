@@ -5,4 +5,4 @@
 
 from universe.any import Any
 
-export native primitive class Value is Any {}
+export abstract base native primitive class Value is Any {}

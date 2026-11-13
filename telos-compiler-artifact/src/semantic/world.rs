@@ -227,6 +227,27 @@ record!(NativeSurfaceIdV1 {
     selector: Box<str>,
 });
 
+// V1 remains the frozen owner/side/selector wire identity used through V15.
+record!(NativeSurfaceIdV2 {
+    owner: Box<str>,
+    side: u8,
+    selector: Box<str>,
+    arm: Box<str>,
+});
+
+fn read_native_surface_id(input: &mut Decode<'_>) -> Result<Option<NativeSurfaceIdV2>, ArtifactError> {
+    if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V16) {
+        Ok(Option::<NativeSurfaceIdV1>::read(input)?.map(|legacy| NativeSurfaceIdV2 {
+            owner: legacy.owner,
+            side: legacy.side,
+            selector: legacy.selector,
+            arm: Box::default(),
+        }))
+    } else {
+        Option::<NativeSurfaceIdV2>::read(input)
+    }
+}
+
 record!(NativeLifecycleSpecV1 {
     since: Option<Box<str>>,
     deprecated_since: Option<Box<str>>,
@@ -253,7 +274,7 @@ pub struct CallableSignatureRecordV1 {
     pub inferred_return: Option<TypeKnowledgeV1>,
     pub source: Option<EnumRequirementSourceV1>,
     pub implementation: ImplementationKindV1,
-    pub native_id: Option<NativeSurfaceIdV1>,
+    pub native_id: Option<NativeSurfaceIdV2>,
     pub effects: EffectSpecV1,
     pub raises: RaisesSpecV1,
     pub flow: ReturnFlowV1,
@@ -278,7 +299,22 @@ impl Wire for CallableSignatureRecordV1 {
         self.inferred_return.write(out)?;
         self.source.write(out)?;
         self.implementation.write(out)?;
-        self.native_id.write(out)?;
+        if out.legacy_native_identity {
+            match &self.native_id {
+                None => 0u8.write(out)?,
+                Some(native) => {
+                    if !native.arm.is_empty() && !out.allow_legacy_typed_native {
+                        return Err(invalid("typed native arms require semantic world schema V16"));
+                    }
+                    1u8.write(out)?;
+                    native.owner.write(out)?;
+                    native.side.write(out)?;
+                    native.selector.write(out)?;
+                }
+            }
+        } else {
+            self.native_id.write(out)?;
+        }
         self.effects.write(out)?;
         self.raises.write(out)?;
         self.flow.write(out)?;
@@ -301,7 +337,7 @@ impl Wire for CallableSignatureRecordV1 {
             let inferred_return = Option::<TypeKnowledgeV1>::read(input)?;
             let source = Option::<EnumRequirementSourceV1>::read(input)?;
             let implementation = ImplementationKindV1::read(input)?;
-            let native_id = Option::<NativeSurfaceIdV1>::read(input)?;
+            let native_id = read_native_surface_id(input)?;
             let effects = EffectSpecV1::read(input)?;
             let raises = RaisesSpecV1::read(input)?;
             let flow = ReturnFlowV1::read(input)?;
@@ -458,9 +494,9 @@ impl Wire for CallableBudgetKindV1 {
                 3 => Self::TypeDepth,
                 4 => Self::DiagnosticNotes,
                 5 => Self::ResidualNodes,
-                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) => Self::StaticFuel,
-                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) => Self::StaticSemanticBytes,
-                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) => Self::StaticCallDepth,
+                6 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) => Self::StaticFuel,
+                7 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) => Self::StaticSemanticBytes,
+                8 if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V9 | SEMANTIC_WORLD_SCHEMA_V10 | SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) => Self::StaticCallDepth,
                 _ => {
                     return Err(crate::CodecError::CorruptedData("invalid CallableBudgetKindV1 tag for semantic-world schema".into()).into());
                 }
@@ -1839,7 +1875,7 @@ impl Wire for DeclarationSurfaceRecordV1 {
             let instance_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let class_callables = Vec::<DispatchCallableFactV1>::read(input)?;
             let fields = Vec::<FieldSignatureV1>::read(input)?;
-            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15)) {
+            let stored_properties = if matches!(input.semantic_world_schema, Some(SEMANTIC_WORLD_SCHEMA_V11 | SEMANTIC_WORLD_SCHEMA_V12 | SEMANTIC_WORLD_SCHEMA_V13 | SEMANTIC_WORLD_SCHEMA_V14 | SEMANTIC_WORLD_SCHEMA_V15 | SEMANTIC_WORLD_SCHEMA_V16 | SEMANTIC_WORLD_SCHEMA_V17 | SEMANTIC_WORLD_SCHEMA_V18)) {
                 Vec::<StoredPropertyFactV1>::read(input)?
             } else {
                 Vec::new()
@@ -2672,6 +2708,7 @@ impl SemanticWorldV3 {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
         out.write_u32(SEMANTIC_WORLD_SCHEMA_V3);
+        out.legacy_native_identity = true;
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -3618,7 +3655,11 @@ impl SemanticWorldValidationView<'_> {
     }
 
     fn validate_declaration_reference(&self, owner: &StableDeclarationRef) -> Result<(), ArtifactError> {
-        if self.structural.has_declaration_or_upstream(owner)
+        // Module functions are held by the synthetic module-behavior owner,
+        // which has no declaration row of its own.
+        let synthetic_module_behavior = owner.path.len() == 1 && owner.path[0].as_ref() == "<module-behavior>";
+        if synthetic_module_behavior
+            || self.structural.has_declaration_or_upstream(owner)
             || self.trait_surfaces.iter().any(|row| &row.declaration == owner)
             || self.dispatch_surfaces.iter().any(|row| &row.declaration == owner)
             || self.associated_surfaces.iter().any(|row| &row.owner == owner)
@@ -4079,6 +4120,64 @@ pub const SEMANTIC_WORLD_SCHEMA_V13: u32 = 13;
 pub const SEMANTIC_WORLD_SCHEMA_V14: u32 = 14;
 /// Schema V15 preserves the full 128-bit constructor input fingerprint.
 pub const SEMANTIC_WORLD_SCHEMA_V15: u32 = 15;
+/// Schema V16 preserves the exact typed arm of a native surface identity.
+pub const SEMANTIC_WORLD_SCHEMA_V16: u32 = 16;
+/// Schema V17 transports closed-by-default class hierarchy policy.
+pub const SEMANTIC_WORLD_SCHEMA_V17: u32 = 17;
+/// Schema V18 transports canonical class instantiation facts: declared
+/// abstractness and unresolved abstract-member requirements.
+pub const SEMANTIC_WORLD_SCHEMA_V18: u32 = 18;
+
+record!(
+    /// Canonical instantiation facts of one class declaration: declared
+    /// abstractness plus the stable identities of every unresolved abstract
+    /// member requirement, in canonical callable order.
+    ClassInstantiationRecordV1 {
+        declaration: StableDeclarationRef,
+        declared_abstract: bool,
+        requirements: Vec<StableCallableRef>,
+    }
+);
+
+/// Class-instantiation rows of a semantic world.
+///
+/// Worlds before schema V18 carry no such facts. That absence is
+/// [`Self::Unavailable`]; it must never be read as `declared_abstract = false`
+/// with an empty requirement set, because that would relabel an unknown class
+/// as concrete. Current worlds always carry [`Self::Available`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ClassInstantiationRowsV1 {
+    /// A legacy world that never recorded class instantiation facts.
+    Unavailable,
+    /// Complete rows, sorted by declaration.
+    Available(Vec<ClassInstantiationRecordV1>),
+}
+
+impl ClassInstantiationRowsV1 {
+    /// Rows when available.
+    pub fn rows(&self) -> Option<&[ClassInstantiationRecordV1]> {
+        match self {
+            Self::Unavailable => None,
+            Self::Available(rows) => Some(rows),
+        }
+    }
+}
+
+impl Wire for ClassInstantiationRowsV1 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        match self {
+            Self::Unavailable => Err(invalid("current semantic worlds require class instantiation rows")),
+            Self::Available(rows) => rows.write(out),
+        }
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        if input.semantic_world_schema.is_some_and(|schema| schema < SEMANTIC_WORLD_SCHEMA_V18) {
+            return Ok(Self::Unavailable);
+        }
+        Ok(Self::Available(Vec::<ClassInstantiationRecordV1>::read(input)?))
+    }
+}
 
 record!(SemanticWorldV4 {
     type_graph: TypeGraphV1,
@@ -4105,6 +4204,7 @@ record!(SemanticWorldV4 {
     associated_surfaces: Vec<AssociatedSurfaceRecordV1>,
     module_execution_authority: ModuleExecutionAuthorityV1,
     static_callable_bodies: Vec<StaticCallableBodyRecordV1>,
+    class_instantiations: ClassInstantiationRowsV1,
 });
 
 impl<'a> From<&'a SemanticWorldV4> for SemanticWorldValidationView<'a> {
@@ -4140,7 +4240,8 @@ impl SemanticWorldV4 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V15);
+        self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V18);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -4150,7 +4251,8 @@ impl SemanticWorldV4 {
     pub fn encode_with_project_inventory(&self) -> Result<(Vec<u8>, std::collections::BTreeSet<StableProjectRef>), ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::collecting_project_refs();
-        out.write_u32(SEMANTIC_WORLD_SCHEMA_V15);
+        self.structural_contracts.validate_current_hierarchy_policy_coverage()?;
+        out.write_u32(SEMANTIC_WORLD_SCHEMA_V18);
         self.write(&mut out)?;
         Ok(out.into_vec_and_project_refs())
     }
@@ -4184,13 +4286,23 @@ impl SemanticWorldV4 {
                     | SEMANTIC_WORLD_SCHEMA_V13
                     | SEMANTIC_WORLD_SCHEMA_V14
                     | SEMANTIC_WORLD_SCHEMA_V15
+                    | SEMANTIC_WORLD_SCHEMA_V16
+                    | SEMANTIC_WORLD_SCHEMA_V17
+                    | SEMANTIC_WORLD_SCHEMA_V18
             ) {
                 return Err(invalid("unsupported semantic world schema"));
             }
             input.semantic_world_schema = Some(schema);
-            let world = Self::read(&mut input)?;
+            let mut world = Self::read(&mut input)?;
             if input.reader.has_remaining() {
                 return Err(invalid("trailing semantic world bytes"));
+            }
+            if schema < SEMANTIC_WORLD_SCHEMA_V17 {
+                world
+                    .structural_contracts
+                    .normalize_legacy_hierarchy_policy_rows(input.allocations)?;
+            } else {
+                world.structural_contracts.validate_current_hierarchy_policy_coverage()?;
             }
             // The tag decoders accept every variant regardless of schema, so
             // forms introduced in V14 are rejected here for older schemas.
@@ -4238,7 +4350,35 @@ impl SemanticWorldV4 {
             }
         }
         SemanticWorldValidationView::from(self).validate_inner(limits, &mut allocations)?;
+        self.validate_class_instantiations(limits)?;
         transaction.commit_child(allocations).map_err(allocation_error)
+    }
+
+    /// Validates class-instantiation rows: canonical order, uniqueness, and
+    /// that every row names a declaration with a hierarchy policy row.
+    fn validate_class_instantiations(&self, limits: &ValidationLimits) -> Result<(), ArtifactError> {
+        let Some(rows) = self.class_instantiations.rows() else {
+            return Ok(());
+        };
+        if rows.len() > limits.max_semantic_entries_per_family {
+            return Err(invalid("class instantiation row count exceeds the semantic entry limit"));
+        }
+        if rows.windows(2).any(|pair| pair[0].declaration >= pair[1].declaration) {
+            return Err(invalid("class instantiation rows must be unique and sorted by declaration"));
+        }
+        let owners: std::collections::BTreeSet<_> = self.structural_contracts.hierarchy_edges.iter().map(|edge| &edge.declaration).collect();
+        for row in rows {
+            if !owners.contains(&row.declaration) {
+                return Err(invalid("class instantiation row has no hierarchy policy row"));
+            }
+            if row.requirements.len() > limits.max_semantic_entries_per_family {
+                return Err(invalid("class instantiation requirement count exceeds the semantic entry limit"));
+            }
+            if row.requirements.windows(2).any(|pair| pair[0] >= pair[1]) {
+                return Err(invalid("class instantiation requirements must be unique and sorted"));
+            }
+        }
+        Ok(())
     }
 
     /// Whether the world mentions an existential type or dispatches through an
@@ -5282,7 +5422,7 @@ fn validate_callable_signature(signature: &CallableSignatureRecordV1, limits: &V
     if signature.side != callable_side
         || signature.selector.is_empty()
         || signature.selector.len() > limits.max_string_bytes
-        || signature.selector != signature.callable.selector
+        || *signature.selector != *signature.callable.selector.split('\u{1f}').next().unwrap_or_default()
         || signature.parameters.len() > limits.max_semantic_entries_per_family
     {
         return Err(invalid("callable signature identity or parameter count is invalid"));
@@ -5352,6 +5492,7 @@ fn validate_callable_signature(signature: &CallableSignatureRecordV1, limits: &V
             || native_id.owner.len() > limits.max_string_bytes
             || native_id.selector.is_empty()
             || native_id.selector.len() > limits.max_string_bytes
+            || native_id.arm.len() > limits.max_string_bytes
             || native_id.side > 1
         {
             return Err(invalid("native surface identity is invalid"));
@@ -6086,7 +6227,7 @@ fn validate_witness_selection(
         return Err(invalid("witness selection fallback exceeds its depth limit"));
     }
     let callable_valid = |callable: &StableCallableRef| {
-        callable.selector == requirement.selector
+        callable.selector.split('\u{1f}').next().unwrap_or_default() == &*requirement.selector
             && callable.side == member.callable.side
             && context
                 .callable_signatures
@@ -7798,5 +7939,50 @@ mod constructor_initialization_fingerprint_wire_tests {
             Fingerprint128::from_u128(legacy_value as u128)
         );
         assert!(!legacy_input.reader.has_remaining());
+    }
+}
+
+#[cfg(test)]
+mod native_surface_identity_wire_tests {
+    use super::*;
+
+    #[test]
+    fn v16_preserves_typed_arm_and_v15_defaults_to_mono_arm() {
+        let legacy = Some(NativeSurfaceIdV1 {
+            owner: "Int".into(),
+            side: 0,
+            selector: "~/(_)".into(),
+        });
+        let mut legacy_writer = BinaryWriter::new();
+        legacy.write(&mut legacy_writer).unwrap();
+        let legacy_bytes = legacy_writer.into_vec();
+        let mut legacy_allocations = AllocationBudget::new(4096);
+        let mut legacy_input = Decode {
+            reader: BinaryReader::new(&legacy_bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut legacy_allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V15),
+        };
+        let mono = read_native_surface_id(&mut legacy_input).unwrap().unwrap();
+        assert_eq!((&*mono.owner, mono.side, &*mono.selector, &*mono.arm), ("Int", 0, "~/(_)", ""));
+        assert!(!legacy_input.reader.has_remaining());
+
+        let typed = Some(NativeSurfaceIdV2 { arm: "Float".into(), ..mono });
+        let mut writer = BinaryWriter::new();
+        typed.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        let mut allocations = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(&bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(SEMANTIC_WORLD_SCHEMA_V16),
+        };
+        assert_eq!(read_native_surface_id(&mut input).unwrap(), typed);
+        assert!(!input.reader.has_remaining());
     }
 }

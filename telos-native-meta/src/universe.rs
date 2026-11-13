@@ -118,34 +118,32 @@ pub enum UniverseKey {
     PackageIdentity,
     ProjectIdentity,
     Uri,
-    /// Native route-reflection class `RouteArmView`.
-    RouteArmView,
     /// Native route-reflection class `DynamicMethodView`.
     DynamicMethodView,
     /// Native route-reflection class `TypeArgumentView`.
     TypeArgumentView,
     /// Native route-reflection class `TypeDescriptorView`.
     TypeDescriptorView,
-    /// Native route-reflection class `CallableSignatureView`.
-    CallableSignatureView,
-    /// Native route-reflection class `SurfaceEntryView`.
-    SurfaceEntryView,
-    /// Native route-reflection class `RestSurfaceEntryView`.
-    RestSurfaceEntryView,
-    /// Native route-reflection class `RouteOriginView`.
-    RouteOriginView,
     /// Native route-reflection class `DynamicMethod`.
     DynamicMethod,
     /// Native route-reflection class `DynamicRoute`.
     DynamicRoute,
-    /// Native route-reflection class `MethodTable`.
+    /// Source-owned reflection data `MethodTable` carrying native members.
     MethodTable,
+    /// Source-owned reflection data `DispatchRoute` used by route metadata.
+    DispatchRoute,
+    /// Source-owned reflection data `ImplementationKind` used by route metadata.
+    ImplementationKind,
     /// Source-owned reflection data `RouteSetDescriptor` carrying native members.
     RouteSetDescriptor,
     /// Source-owned reflection data `SurfaceDescriptor` carrying native members.
     SurfaceDescriptor,
     /// Source-owned reflection data `TypeDescriptor` carrying native members.
     TypeDescriptor,
+    /// Native typed interception context `Invocation`.
+    Invocation,
+    /// Native typed interception continuation capability `Proceed`.
+    Proceed,
 }
 
 /// Canonical relations for classes whose existence is owned by the runtime.
@@ -440,10 +438,6 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
-        class: UniverseKey::RouteArmView,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
         class: UniverseKey::DynamicMethodView,
         superclass: Some(UniverseKey::Object),
     },
@@ -456,31 +450,11 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
-        class: UniverseKey::CallableSignatureView,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
-        class: UniverseKey::SurfaceEntryView,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
-        class: UniverseKey::RestSurfaceEntryView,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
-        class: UniverseKey::RouteOriginView,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
         class: UniverseKey::DynamicMethod,
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::DynamicRoute,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
-        class: UniverseKey::MethodTable,
         superclass: Some(UniverseKey::Object),
     },
 ];
@@ -561,20 +535,19 @@ impl UniverseKey {
             Self::PackageIdentity => &["reflect", "package_identity"],
             Self::ProjectIdentity => &["reflect", "project_identity"],
             Self::Uri => &["reflect", "uri"],
-            Self::RouteArmView => &["reflect", "routes"],
             Self::DynamicMethodView => &["reflect", "routes"],
             Self::TypeArgumentView => &["reflect", "routes"],
             Self::TypeDescriptorView => &["reflect", "routes"],
-            Self::CallableSignatureView => &["reflect", "routes"],
-            Self::SurfaceEntryView => &["reflect", "routes"],
-            Self::RestSurfaceEntryView => &["reflect", "routes"],
-            Self::RouteOriginView => &["reflect", "routes"],
             Self::DynamicMethod => &["reflect", "routes"],
             Self::DynamicRoute => &["reflect", "dynamic_route"],
             Self::MethodTable => &["reflect", "dynamic_route"],
+            Self::DispatchRoute => &["reflect", "routes"],
+            Self::ImplementationKind => &["reflect", "routes"],
             Self::RouteSetDescriptor => &["reflect", "routes"],
             Self::SurfaceDescriptor => &["reflect", "routes"],
             Self::TypeDescriptor => &["reflect", "type_descriptor"],
+            Self::Invocation => &["type", "dispatch"],
+            Self::Proceed => &["callable", "function"],
         }
     }
 
@@ -667,20 +640,19 @@ impl UniverseKey {
             Self::PackageIdentity => "PackageIdentity",
             Self::ProjectIdentity => "ProjectIdentity",
             Self::Uri => "Uri",
-            Self::RouteArmView => "RouteArmView",
             Self::DynamicMethodView => "DynamicMethodView",
             Self::TypeArgumentView => "TypeArgumentView",
             Self::TypeDescriptorView => "TypeDescriptorView",
-            Self::CallableSignatureView => "CallableSignatureView",
-            Self::SurfaceEntryView => "SurfaceEntryView",
-            Self::RestSurfaceEntryView => "RestSurfaceEntryView",
-            Self::RouteOriginView => "RouteOriginView",
             Self::DynamicMethod => "DynamicMethod",
             Self::DynamicRoute => "DynamicRoute",
             Self::MethodTable => "MethodTable",
+            Self::DispatchRoute => "DispatchRoute",
+            Self::ImplementationKind => "ImplementationKind",
             Self::RouteSetDescriptor => "RouteSetDescriptor",
             Self::SurfaceDescriptor => "SurfaceDescriptor",
             Self::TypeDescriptor => "TypeDescriptor",
+            Self::Invocation => "Invocation",
+            Self::Proceed => "Proceed",
         }
     }
 
@@ -773,20 +745,19 @@ impl UniverseKey {
             "PackageIdentity" => Some(Self::PackageIdentity),
             "ProjectIdentity" => Some(Self::ProjectIdentity),
             "Uri" => Some(Self::Uri),
-            "RouteArmView" => Some(Self::RouteArmView),
             "DynamicMethodView" => Some(Self::DynamicMethodView),
             "TypeArgumentView" => Some(Self::TypeArgumentView),
             "TypeDescriptorView" => Some(Self::TypeDescriptorView),
-            "CallableSignatureView" => Some(Self::CallableSignatureView),
-            "SurfaceEntryView" => Some(Self::SurfaceEntryView),
-            "RestSurfaceEntryView" => Some(Self::RestSurfaceEntryView),
-            "RouteOriginView" => Some(Self::RouteOriginView),
             "DynamicMethod" => Some(Self::DynamicMethod),
             "DynamicRoute" => Some(Self::DynamicRoute),
             "MethodTable" => Some(Self::MethodTable),
+            "DispatchRoute" => Some(Self::DispatchRoute),
+            "ImplementationKind" => Some(Self::ImplementationKind),
             "RouteSetDescriptor" => Some(Self::RouteSetDescriptor),
             "SurfaceDescriptor" => Some(Self::SurfaceDescriptor),
             "TypeDescriptor" => Some(Self::TypeDescriptor),
+            "Invocation" => Some(Self::Invocation),
+            "Proceed" => Some(Self::Proceed),
             _ => None,
         }
     }
@@ -1318,13 +1289,6 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         prelude: false,
     },
     UniverseBindingSpec {
-        key: UniverseKey::RouteArmView,
-        name: "RouteArmView",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: false,
-    },
-    UniverseBindingSpec {
         key: UniverseKey::DynamicMethodView,
         name: "DynamicMethodView",
         kind: UniverseBindingKind::Class,
@@ -1346,34 +1310,6 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         prelude: false,
     },
     UniverseBindingSpec {
-        key: UniverseKey::CallableSignatureView,
-        name: "CallableSignatureView",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: false,
-    },
-    UniverseBindingSpec {
-        key: UniverseKey::SurfaceEntryView,
-        name: "SurfaceEntryView",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: false,
-    },
-    UniverseBindingSpec {
-        key: UniverseKey::RestSurfaceEntryView,
-        name: "RestSurfaceEntryView",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: false,
-    },
-    UniverseBindingSpec {
-        key: UniverseKey::RouteOriginView,
-        name: "RouteOriginView",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: false,
-    },
-    UniverseBindingSpec {
         key: UniverseKey::DynamicMethod,
         name: "DynamicMethod",
         kind: UniverseBindingKind::Class,
@@ -1383,13 +1319,6 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
     UniverseBindingSpec {
         key: UniverseKey::DynamicRoute,
         name: "DynamicRoute",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: false,
-    },
-    UniverseBindingSpec {
-        key: UniverseKey::MethodTable,
-        name: "MethodTable",
         kind: UniverseBindingKind::Class,
         exported: true,
         prelude: false,
@@ -1570,6 +1499,15 @@ mod collection_tests {
             assert_eq!(form.parameters[0].name, "T");
             assert_eq!(form.parameters[0].kind, KindSpec::Type);
         }
+    }
+
+    #[test]
+    fn proceed_key_uses_the_canonical_function_source_owner() {
+        assert_eq!(UniverseKey::Proceed.name(), "Proceed");
+        assert_eq!(UniverseKey::from_name("Proceed"), Some(UniverseKey::Proceed));
+        assert_eq!(UniverseKey::Proceed.source_path(), &["callable", "function"][..]);
+        assert!(!UNIVERSE_BINDINGS.iter().any(|binding| binding.key == UniverseKey::Proceed));
+        assert!(!UNIVERSE_CLASS_RELATIONS.iter().any(|relation| relation.class == UniverseKey::Proceed));
     }
 
     #[test]

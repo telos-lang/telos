@@ -764,6 +764,7 @@ pub fn build_source_scope_index(module: ModuleId, program: &Program, context: &S
         next_scope: 1,
         next_site: BTreeMap::new(),
         current_owner: SourceOwner::Module(module.clone()),
+        next_arm_local: BTreeMap::new(),
     };
 
     for ((_, range), name) in context.type_parameter_declarations.iter().filter(|((owner, _), _)| owner == &module) {
@@ -808,6 +809,9 @@ struct SourceScopeBuilder<'a> {
     next_scope: u32,
     next_site: BTreeMap<SourceOwner, u32>,
     current_owner: SourceOwner,
+    /// Next source ordinal per primary callable identity: repeated declarations of
+    /// one exact selector are typed route arms whose local ids follow source order.
+    next_arm_local: BTreeMap<CallableId, u32>,
 }
 
 impl SourceScopeBuilder<'_> {
@@ -1872,6 +1876,14 @@ impl SourceScopeBuilder<'_> {
             kind,
             has_explicit_return_annotation,
         } = visit;
+        let callable = if kind == SourceCallableKind::Constructor {
+            callable
+        } else {
+            let ordinal = self.next_arm_local.entry(callable.clone()).or_insert(0);
+            let arm = callable.with_local(crate::identity::CallableLocalId(*ordinal));
+            *ordinal += 1;
+            arm
+        };
         let declaration_site = self.allocate_site(
             SourceOwner::Module(self.index.module.clone()),
             name_range,

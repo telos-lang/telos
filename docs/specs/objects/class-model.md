@@ -2,7 +2,7 @@
 
 - **Status:** Normative
 - **Semantic ownership:** class declarations, class objects, metaclasses, inheritance, hierarchy stability, subclassability, and non-inheritable classes
-- **Primary decisions:** TDR-0002, TDR-0035, TDR-0053, TDR-0054, TDR-0074, TDR-0101, TDR-0104
+- **Primary decisions:** TDR-0002, TDR-0035, TDR-0053, TDR-0054, TDR-0074, TDR-0101, TDR-0104, TDR-0110
 
 ---
 
@@ -517,25 +517,37 @@ These are separate properties.
 
 # Part V — Subclassability
 
-## 17. Subclassability is an explicit semantic property
+## 17. Subclassability is opt-in
 
-The class model recognizes whether a class is legal as the superclass of a new class.
+An ordinary class declaration is non-inheritable unless it carries the class-only
+`base` modifier:
 
-Conceptually:
-
-```text
-subclassable(C)
+```telos
+class LocalValue {}                 // cannot be used as a superclass
+base class ExtensibleValue {}        // may be used as a superclass
+sealed base class ModuleValue {}    // direct subclasses must be in this module
 ```
 
-or:
+`base` makes the class eligible to be selected as a direct superclass. Without
+`base`, the declaration is non-inheritable:
 
 ```text
-nonInheritable(C)
+class C without base  ⇒ nonInheritable(C)
+class C with base     ⇒ subclassable(C)
 ```
 
-is a property of the class declaration/class identity.
+This policy belongs to the class declaration identity. It is not inferred from
+the presence of a constructor, the class's implementation origin, whether the
+class is abstract, or whether its declaration is closed against reopening.
+TDR-0053's closed declaration rule and this subclassability rule are separate.
 
-This property is not inferred from whether the implementation happens to expose or hide a constructor.
+Every operation that establishes a direct superclass edge MUST check the
+superclass's policy before publishing the new class. The source checker,
+bootstrap, runtime class creation, and executable-artifact loading MUST agree
+on the same policy. A source diagnostic alone is not authority to create an
+otherwise forbidden runtime class.
+
+Under the parallel metaclass rule ([TDR-0002](../../decisions/accepted/0002-metaclass-tower-parallel-rule.md)), a generated metaclass carries the same `base` and `sealed` policy as its source class so the corresponding class-side edge can be established consistently. The source class's `abstract` policy is not copied to its metaclass.
 
 ---
 
@@ -611,7 +623,10 @@ abstract class Number {}
 ```
 
 This explicit property applies even when the class has no unresolved abstract
-members. An abstract class may be extended. A subclass is instantiable when it
+members. Abstractness is independent from subclassability: `abstract` does not
+make a class `base`, and `base` does not make a class concrete. An abstract
+class may be extended when it is also declared `base` and any `sealed` module
+restriction permits the direct subclass. A subclass is instantiable when it
 provides every inherited abstract member requirement and does not declare
 `abstract` itself. Explicit abstractness does not propagate to a subclass;
 unresolved member requirements do.
@@ -623,18 +638,20 @@ factories that would allocate it directly.
 
 ## 21. Sealed classes
 
-The declaration modifier `sealed` restricts direct subclass declarations to
-the sealed class's module:
+The class-only modifier `sealed` is valid only with `base`. It restricts direct
+subclass declarations to the sealed class's declaring module:
 
 ```telos
-sealed class Token {}
+sealed base class Token {}
 class Word is Token {} // legal in Token's module
 ```
 
 A direct subclass declared in another module is rejected. Same-module
-subclasses remain legal, so `sealed` does not mean non-inheritable. The rule
-applies to the direct superclass relationship represented by the subclass's
-`is` clause.
+subclasses remain legal, so `sealed base` does not mean non-inheritable. The
+restriction is checked against module identity and applies only to the direct
+superclass relationship represented by the subclass's `is` clause. It does not
+propagate to descendants: a same-module subclass that is itself `base` may
+have direct subclasses in other modules. `sealed` without `base` is invalid.
 
 ---
 

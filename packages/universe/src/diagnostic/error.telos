@@ -7,7 +7,7 @@
 ///
 /// `Error` instances carry a message string, an optional diagnostic error kind, an optional
 /// causal error chain, and an optional displaced payload.
-native class Error is Object {
+base native class Error is Object {
   native message -> String
   native raise() -> Dynamic
 

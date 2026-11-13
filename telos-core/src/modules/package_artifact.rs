@@ -15,7 +15,7 @@ use telos_compiler_artifact::module_world_v8::MODULE_WORLD_SCHEMA_V8;
 use telos_compiler_artifact::presentation::{DocumentationCoverageV1, DocumentationRetentionV1, PRESENTATION_SCHEMA_V2, PresentationSectionV1};
 use telos_compiler_artifact::query::QUERY_IMAGE_SCHEMA_V4;
 use telos_compiler_artifact::section::{SectionFlags, SectionKind};
-use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V8;
+use telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V18;
 use telos_modules::compiler_artifact::project_package_module_world_v8;
 use telos_semantic::artifact::documentation::{owner_declaration_name, owner_module, project_documentation_records};
 use telos_semantic::artifact::export::{export_query_image_v4_scoped, export_semantic_world_v4_scoped};
@@ -386,7 +386,7 @@ fn build_container(
     );
     builder.add_section(
         SectionKind::SemanticWorld,
-        SEMANTIC_WORLD_SCHEMA_V8,
+        SEMANTIC_WORLD_SCHEMA_V18,
         SectionFlags::REQUIRED,
         projection.semantic_world_bytes,
     );

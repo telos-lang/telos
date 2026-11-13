@@ -15,7 +15,7 @@ use crate::semantic::type_store::{
 };
 use crate::{ArtifactError, BinaryReader, BinaryWriter, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, AllocationError};
-use telos_type_meta::identity::{StableDeclarationRef, StableVariantRef};
+use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef, StableVariantRef};
 
 pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V1: u32 = 1;
 
@@ -107,6 +107,9 @@ impl Wire for DeclarationShellV2 {
                         | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V13
                         | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V14
                         | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V15
+                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V16
+                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17
+                        | crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V18
                 )
             ) {
                 Option::<ArtifactTypeId>::read(input)?
@@ -143,6 +146,56 @@ record!(HierarchyEdgeRecordV1 {
     superclass: Option<StableDeclarationRef>,
     supertype_template: Option<GenericSupertypeTemplateV1>,
 });
+
+/// Schema 2 hierarchy row carries the canonical class-subclassing policy.
+/// The V1 wire shape remains frozen for semantic-world schemas through V16.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct HierarchyEdgeRecordV2 {
+    pub declaration: StableDeclarationRef,
+    pub superclass: Option<StableDeclarationRef>,
+    pub supertype_template: Option<GenericSupertypeTemplateV1>,
+    pub is_base: bool,
+    pub is_sealed: bool,
+}
+
+impl Wire for HierarchyEdgeRecordV2 {
+    fn write(&self, out: &mut BinaryWriter) -> Result<(), ArtifactError> {
+        self.declaration.write(out)?;
+        self.superclass.write(out)?;
+        self.supertype_template.write(out)?;
+        self.is_base.write(out)?;
+        self.is_sealed.write(out)
+    }
+
+    fn read(input: &mut Decode<'_>) -> Result<Self, ArtifactError> {
+        input.nested(|input| {
+            let declaration = StableDeclarationRef::read(input)?;
+            let superclass = Option::<StableDeclarationRef>::read(input)?;
+            let supertype_template = Option::<GenericSupertypeTemplateV1>::read(input)?;
+            if input
+                .semantic_world_schema
+                .is_some_and(|schema| schema < crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17)
+            {
+                Ok(Self {
+                    declaration,
+                    superclass,
+                    supertype_template,
+                    // Schemas before V17 predate closed-by-default class policy.
+                    is_base: true,
+                    is_sealed: false,
+                })
+            } else {
+                Ok(Self {
+                    declaration,
+                    superclass,
+                    supertype_template,
+                    is_base: bool::read(input)?,
+                    is_sealed: bool::read(input)?,
+                })
+            }
+        })
+    }
+}
 
 record!(TypeAliasRecordV1 {
     declaration: StableDeclarationRef,
@@ -506,12 +559,14 @@ impl StructuralPrimaryContractsV1 {
 
 pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2: u32 = 2;
 pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3: u32 = 3;
+/// Schema V4 carries hierarchy policy rows using `HierarchyEdgeRecordV2`.
+pub const STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4: u32 = 4;
 
 record!(StructuralPrimaryContractsV2 {
     declaration_shells: Vec<DeclarationShellV2>,
     intrinsic_static_domains: Vec<IntrinsicStaticDomainRecordV1>,
     intrinsic_type_owners: Vec<IntrinsicTypeOwnerRecordV1>,
-    hierarchy_edges: Vec<HierarchyEdgeRecordV1>,
+    hierarchy_edges: Vec<HierarchyEdgeRecordV2>,
     type_aliases: Vec<TypeAliasRecordV1>,
     generic_signatures: Vec<GenericSignatureV1>,
     data_contracts: Vec<DataInfoV1>,
@@ -524,7 +579,8 @@ impl StructuralPrimaryContractsV2 {
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
         self.validate(&ValidationLimits::default())?;
         let mut out = BinaryWriter::new();
-        out.write_u32(STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3);
+        self.validate_current_hierarchy_policy_coverage()?;
+        out.write_u32(STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4);
         self.write(&mut out)?;
         Ok(out.into_vec())
     }
@@ -546,19 +602,30 @@ impl StructuralPrimaryContractsV2 {
             semantic_world_schema: None,
         };
         let schema = input.reader.read_u32()?;
-        if !matches!(schema, STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2 | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3) {
+        if !matches!(
+            schema,
+            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V2
+                | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3
+                | STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4
+        ) {
             return Err(invalid("unsupported structural contract schema"));
         }
-        input.semantic_world_schema = Some(if schema == STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3 {
-            crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12
-        } else {
-            crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V11
+        input.semantic_world_schema = Some(match schema {
+            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4 => crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17,
+            STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V3 => crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V12,
+            _ => crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V11,
         });
-        let contracts = Self::read(&mut input)?;
+        let mut contracts = Self::read(&mut input)?;
         if input.reader.has_remaining() {
             return Err(invalid("trailing structural contract bytes"));
         }
+        if schema < STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4 {
+            contracts.normalize_legacy_hierarchy_policy_rows(input.allocations)?;
+        }
         contracts.validate(limits)?;
+        if schema == STRUCTURAL_PRIMARY_CONTRACTS_SCHEMA_V4 {
+            contracts.validate_current_hierarchy_policy_coverage()?;
+        }
         Ok(contracts)
     }
 
@@ -626,6 +693,13 @@ impl StructuralPrimaryContractsV2 {
             if let Some(template) = &hierarchy.supertype_template {
                 validate_owner(&template.declaration, limits)?;
             }
+            if hierarchy.is_sealed && !hierarchy.is_base {
+                return Err(invalid("sealed hierarchy rows must be eligible base classes"));
+            }
+        }
+        let mut hierarchy_owners = std::collections::BTreeSet::new();
+        if !self.hierarchy_edges.iter().all(|edge| hierarchy_owners.insert(&edge.declaration)) {
+            return Err(invalid("hierarchy edges must have unique owners"));
         }
         for alias in &self.type_aliases {
             validate_owner(&alias.declaration, limits)?;
@@ -744,11 +818,102 @@ impl StructuralPrimaryContractsV2 {
         }
         Ok(())
     }
+
+    /// Requires an explicit policy row for every runtime declaration shell.
+    /// Legacy schemas are normalized during import and remain readable without
+    /// this current-schema completeness requirement.
+    pub fn validate_current_hierarchy_policy_coverage(&self) -> Result<(), ArtifactError> {
+        let owners: std::collections::BTreeSet<_> = self.hierarchy_edges.iter().map(|edge| &edge.declaration).collect();
+        for shell in self.declaration_shells.iter().filter(|shell| shell.class_object_type.is_some()) {
+            if !owners.contains(&shell.declaration) {
+                return Err(invalid("runtime declaration shell is missing its hierarchy policy row"));
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds open-by-default policy rows for runtime class shells omitted by
+    /// legacy schemas. Existing V1 hierarchy rows are already decoded with the
+    /// same legacy-open policy.
+    pub(crate) fn normalize_legacy_hierarchy_policy_rows(
+        &mut self,
+        allocations: &mut AllocationBudget,
+    ) -> Result<(), ArtifactError> {
+        let capacity = self
+            .hierarchy_edges
+            .len()
+            .checked_add(self.declaration_shells.len())
+            .ok_or_else(|| invalid("legacy hierarchy policy row count overflow"))?;
+        let existing = std::mem::take(&mut self.hierarchy_edges);
+        let mut hierarchy_edges = allocations.vector(capacity).map_err(structural_allocation_error)?;
+        hierarchy_edges.extend(existing);
+        for shell in self.declaration_shells.iter().filter(|shell| shell.class_object_type.is_some()) {
+            if hierarchy_edges.iter().any(|edge| edge.declaration == shell.declaration) {
+                continue;
+            }
+            hierarchy_edges.push(HierarchyEdgeRecordV2 {
+                declaration: clone_stable_declaration_with_allocation_budget(&shell.declaration, allocations)?,
+                superclass: None,
+                supertype_template: None,
+                is_base: true,
+                is_sealed: false,
+            });
+        }
+        hierarchy_edges.sort_by(|left, right| left.declaration.cmp(&right.declaration));
+        self.hierarchy_edges = hierarchy_edges;
+        Ok(())
+    }
+}
+
+fn clone_stable_declaration_with_allocation_budget(
+    declaration: &StableDeclarationRef,
+    allocations: &mut AllocationBudget,
+) -> Result<StableDeclarationRef, ArtifactError> {
+    fn clone_path(path: &[Box<str>], allocations: &mut AllocationBudget) -> Result<Box<[Box<str>]>, ArtifactError> {
+        let mut segments = allocations.vector(path.len()).map_err(structural_allocation_error)?;
+        for segment in path {
+            segments.push(allocations.boxed_str(segment).map_err(structural_allocation_error)?);
+        }
+        allocations.boxed_slice(segments).map_err(structural_allocation_error)
+    }
+
+    let project = match &declaration.module.project {
+        StableProjectRef::Builtin { namespace, version } => StableProjectRef::Builtin {
+            namespace: allocations.boxed_str(namespace).map_err(structural_allocation_error)?,
+            version: allocations.boxed_str(version).map_err(structural_allocation_error)?,
+        },
+        StableProjectRef::Package {
+            package,
+            version,
+            artifact_fingerprint,
+        } => StableProjectRef::Package {
+            package: allocations.boxed_str(package).map_err(structural_allocation_error)?,
+            version: allocations.boxed_str(version).map_err(structural_allocation_error)?,
+            artifact_fingerprint: *artifact_fingerprint,
+        },
+        StableProjectRef::SourceArtifact {
+            logical_uri,
+            source_fingerprint,
+        } => StableProjectRef::SourceArtifact {
+            logical_uri: allocations.boxed_str(logical_uri).map_err(structural_allocation_error)?,
+            source_fingerprint: *source_fingerprint,
+        },
+        StableProjectRef::Session { session_fingerprint } => StableProjectRef::Session {
+            session_fingerprint: *session_fingerprint,
+        },
+    };
+    Ok(StableDeclarationRef {
+        module: telos_type_meta::identity::StableModuleRef {
+            project,
+            path: clone_path(&declaration.module.path, allocations)?,
+        },
+        path: clone_path(&declaration.path, allocations)?,
+    })
 }
 
 impl From<StructuralPrimaryContractsV1> for StructuralPrimaryContractsV2 {
     fn from(v1: StructuralPrimaryContractsV1) -> Self {
-        let declaration_shells = v1
+        let declaration_shells: Vec<DeclarationShellV2> = v1
             .declaration_shells
             .into_iter()
             .map(|s| DeclarationShellV2 {
@@ -769,12 +934,27 @@ impl From<StructuralPrimaryContractsV1> for StructuralPrimaryContractsV2 {
         let hierarchy_edges = v1
             .hierarchy_and_aliases
             .into_iter()
-            .map(|h| HierarchyEdgeRecordV1 {
+            .map(|h| HierarchyEdgeRecordV2 {
                 declaration: h.declaration,
                 superclass: h.superclass,
                 supertype_template: None,
+                is_base: true,
+                is_sealed: false,
             })
-            .collect();
+            .collect::<Vec<_>>();
+        let mut hierarchy_edges = hierarchy_edges;
+        for shell in &declaration_shells {
+            if shell.class_object_type.is_some() && !hierarchy_edges.iter().any(|edge| edge.declaration == shell.declaration) {
+                hierarchy_edges.push(HierarchyEdgeRecordV2 {
+                    declaration: shell.declaration.clone(),
+                    superclass: None,
+                    supertype_template: None,
+                    is_base: true,
+                    is_sealed: false,
+                });
+            }
+        }
+        hierarchy_edges.sort_by(|left, right| left.declaration.cmp(&right.declaration));
         Self {
             declaration_shells,
             intrinsic_static_domains: Vec::new(),
@@ -983,5 +1163,90 @@ mod owner_validation_tests {
             contracts(session).validate(&ValidationLimits::default()),
             Err(ArtifactError::Validation(ValidationError::ReferentialIntegrity(message))) if message.contains("not persistent")
         ));
+    }
+}
+
+#[cfg(test)]
+mod hierarchy_policy_wire_tests {
+    use super::*;
+    use telos_type_meta::identity::{StableModuleRef, StableProjectRef};
+
+    fn owner() -> StableDeclarationRef {
+        StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: "universe".into(),
+                    version: "0.1.0".into(),
+                },
+                path: Box::new(["example".into()]),
+            },
+            path: Box::new(["Base".into()]),
+        }
+    }
+
+    #[test]
+    fn legacy_hierarchy_row_decodes_as_open_and_unsealed() {
+        let legacy = Some(HierarchyEdgeRecordV1 {
+            declaration: owner(),
+            superclass: None,
+            supertype_template: None,
+        });
+        let mut writer = BinaryWriter::new();
+        legacy.write(&mut writer).unwrap();
+        let bytes = writer.into_vec();
+        let mut allocations = AllocationBudget::new(4096);
+        let mut input = Decode {
+            reader: BinaryReader::new(&bytes),
+            limits: ValidationLimits::default(),
+            allocations: &mut allocations,
+            items_left: 100,
+            depth: 0,
+            semantic_world_schema: Some(crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V16),
+        };
+
+        let decoded = Option::<HierarchyEdgeRecordV2>::read(&mut input).unwrap().unwrap();
+        assert!(decoded.is_base);
+        assert!(!decoded.is_sealed);
+        assert!(!input.reader.has_remaining());
+    }
+
+    #[test]
+    fn v4_structural_contracts_round_trip_class_policy_rows() {
+        let declaration = owner();
+        let contracts = StructuralPrimaryContractsV2 {
+            declaration_shells: vec![DeclarationShellV2 {
+                declaration: declaration.clone(),
+                self_type: ArtifactTypeId(0),
+                class_object_type: Some(ArtifactTypeId(0)),
+                kind: ArtifactKindId(0),
+                binding: DeclarationTypeBindingV1 {
+                    semantic_form: DeclarationSemanticFormV1::Ordinary,
+                    runtime_owner: None,
+                },
+                parameters: vec![],
+                generic_signature: None,
+                supertype_template: None,
+                intrinsic_type_owner: None,
+            }],
+            intrinsic_static_domains: vec![],
+            intrinsic_type_owners: vec![],
+            hierarchy_edges: vec![HierarchyEdgeRecordV2 {
+                declaration,
+                superclass: None,
+                supertype_template: None,
+                is_base: true,
+                is_sealed: true,
+            }],
+            type_aliases: vec![],
+            generic_signatures: vec![],
+            data_contracts: vec![],
+            enum_contracts: vec![],
+            variant_contracts: vec![],
+        };
+
+        let bytes = contracts.encode().unwrap();
+        let decoded = StructuralPrimaryContractsV2::decode(&bytes, &ValidationLimits::default()).unwrap();
+        assert!(decoded.hierarchy_edges[0].is_base);
+        assert!(decoded.hierarchy_edges[0].is_sealed);
     }
 }

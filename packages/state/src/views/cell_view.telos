@@ -38,13 +38,13 @@ class CellView<S, T> {
 
   /// Replaces the projected part and returns its previous value.
   replace(_ value: T) -> T {
-    _guard.run(|| {
+    _guard.run {
       let current = _source.value
       let previous = _lens.get(current)
       let next = _lens.set(current, value)
       _source.set(next)
       previous
-    })
+    }
   }
 }
 

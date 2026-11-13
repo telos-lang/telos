@@ -39,7 +39,7 @@ export (
   TypeRelationResult,
   MemberLookupResult
 ) from .result
-export (CallableParameter, CallableDeclarationSignature, FieldSignature) from .signature
+export FieldSignature from .signature
 export (TypeParameter, Variance, GenericConstraint) from .type_parameter
 export (
   GeneratedTypeIdentity,
@@ -61,17 +61,14 @@ export (
   LaneTail,
   ParameterShape,
   DispatchRoute,
-  RouteArmView,
+  BehaviorOrigin,
+  ImplementationKind,
+  ModuleProjectionKind,
   DynamicMethodView,
   TypeArgumentView,
   TypeDescriptorView,
-  CallableSignatureView,
-  SurfaceEntryView,
-  RestSurfaceEntryView,
-  RouteOriginView,
-  CallableOriginDescriptor,
   CallKeyDescriptor,
-  RouteArmDescriptor,
+  RouteDescriptor,
   RouteSetDescriptor,
   SurfaceEntry,
   RestSurfaceEntry,
@@ -84,7 +81,7 @@ export (
   DynamicRouteResolution,
   DynamicMethod
 ) from .routes
-export (DynamicRoute, MethodTable) from .dynamic_route
+export (DynamicRoute, MethodTable, MethodResolution) from .dynamic_route
 export (
   Product,
   OrderedProduct,

@@ -141,6 +141,7 @@ Closure
 BoundMethod
 Family
 BoundMethodFamily
+Proceed
 ```
 
 Each is complete for a different reason:
@@ -157,6 +158,9 @@ Family
 
 BoundMethodFamily
     immutable MethodFamily snapshot + stored receiver
+
+Proceed
+    opaque interception continuation + selected call-arm contract
 ```
 
 `Function` itself is abstract and cannot be directly instantiated.
@@ -175,12 +179,13 @@ Object
     ├── Closure
     ├── BoundMethod
     ├── Family
-    └── BoundMethodFamily
+    ├── BoundMethodFamily
+    └── Proceed
 ```
 
 `Function` is abstract.
 
-`Closure`, `BoundMethod`, `Family`, and `BoundMethodFamily` are the concrete core Function categories.
+`Closure`, `BoundMethod`, `Family`, `BoundMethodFamily`, and `Proceed` are the concrete core Function categories.
 
 `Method` and `MethodFamily` deliberately remain outside `Function`.
 
@@ -309,6 +314,12 @@ and is therefore a complete Function.
 Unlike a live `Family`, it routes only among the concrete Methods represented by its captured MethodFamily snapshot. Later receiver method-table changes do not turn the snapshot into a different reflected family.
 
 The MethodFamily/BoundMethodFamily reflection surface belongs to the Method/reflection specifications; this document establishes why the bound form belongs to `Function`.
+
+## Proceed
+
+`Proceed` is a VM-created `Function` for one selected interception arm. It carries an opaque target continuation and its call contract; source code cannot create it or choose its type indices.
+
+Its `callWith` operation accepts the selected arm's complete `Arguments` pack and returns its `Result`. Each activation starts a fresh target send.
 
 ## The common Function call gateway
 
@@ -550,9 +561,12 @@ Closure
 BoundMethod
 Family
 BoundMethodFamily
+Proceed
 ```
 
 are the language-defined complete Function representations.
+
+All five are VM-owned classes within the sealed Function hierarchy. Typed interception creates `Proceed`; user code cannot add another representation by subclassing `Function`.
 
 This closure of the representation hierarchy does not make callability closed.
 

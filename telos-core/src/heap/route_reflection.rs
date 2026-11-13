@@ -1,10 +1,9 @@
 //! Heap representation of route-reflection views and frozen route snapshots.
 //!
-//! The Telos classes `RouteArmView`, `DynamicMethodView`, `TypeArgumentView`,
-//! `TypeDescriptorView`, `CallableSignatureView`, `SurfaceEntryView`,
-//! `RestSurfaceEntryView`, `RouteOriginView`, `DynamicMethod`, `DynamicRoute`
-//! and `MethodTable` (`packages/universe/src/reflect/routes.telos` and
-//! `dynamic_route.telos`) all share one heap object, [`RouteReflectionObject`].
+//! The Telos classes `DynamicMethodView`, `TypeArgumentView`,
+//! `TypeDescriptorView`, `DynamicMethod`, and `DynamicRoute`
+//! (`packages/universe/src/reflect/routes.telos` and `dynamic_route.telos`)
+//! share one heap object, [`RouteReflectionObject`].
 //! The object records which Universe class it is an instance of and a payload
 //! that is frozen at acquisition: nothing here is mutated after allocation, so
 //! sharing a payload never amplifies authority.
@@ -16,7 +15,6 @@
 use std::sync::Arc;
 
 use crate::heap::{ClassId, ObjRef};
-use crate::method::RuntimeAccessOrigin;
 use crate::value::Value;
 
 /// Immutable `(backing, start, length)` window over shared reflection values.
@@ -99,21 +97,6 @@ pub struct DynamicRouteSnapshot {
     pub world_version: u64,
 }
 
-/// Captured acquisition state of a `MethodTable`.
-///
-/// A table binds one behavior, the viewer authority that acquired it and the
-/// world version, and resolves selectors against the behavior's effective
-/// (inherited) methods. It never selects among arms.
-#[derive(Clone, Debug)]
-pub struct MethodTableSnapshot {
-    /// Behavior whose effective methods the table reflects.
-    pub behavior: ClassId,
-    /// Viewer class and access origin used to authorize every method.
-    pub authority: (Option<ClassId>, RuntimeAccessOrigin),
-    /// VM world version at acquisition.
-    pub world_version: u64,
-}
-
 /// What a [`RouteReflectionObject`] holds.
 #[derive(Clone, Debug)]
 pub enum RouteReflectionPayload {
@@ -123,13 +106,11 @@ pub enum RouteReflectionPayload {
     DynamicMethod {
         /// The captured `Method` object.
         method: ObjRef,
-        /// Original `DispatchRoute` for a rest-backed declaration, else `None`.
-        declaration_route: Option<Value>,
+        /// Exact or symbolic declaration route retained by this handle.
+        route: Value,
     },
     /// A frozen executable `DynamicRoute`.
     DynamicRoute(Box<DynamicRouteSnapshot>),
-    /// A `MethodTable` acquisition.
-    MethodTable(MethodTableSnapshot),
 }
 
 /// Heap object shared by every route-reflection class.

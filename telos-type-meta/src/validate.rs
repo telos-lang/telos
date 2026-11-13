@@ -897,6 +897,17 @@ pub fn validate_metadata_bundle_with_budget(
             "static type applications require metadata schema 17 or newer".to_string(),
         ));
     }
+    if bundle.header.schema_version < 18
+        && bundle.callables.iter().any(|callable| {
+            callable.declared_return_type.is_some()
+                || callable.static_call_contract.is_some()
+                || callable.parameters.iter().any(|parameter| parameter.rest.requires_schema_18())
+        })
+    {
+        return Err(MetadataValidationError::Malformed(
+            "exact callable rest lanes, declared returns and static-call contracts require metadata schema 18 or newer".to_string(),
+        ));
+    }
     if bundle.header.schema_version < 13 && pre_v13_has_heterogeneous_record_key(bundle) {
         return Err(MetadataValidationError::Malformed(
             "schema before v13 cannot contain heterogeneous Record field keys".into(),
@@ -928,7 +939,7 @@ pub fn validate_metadata_bundle_with_budget(
             validate_schema_v5_feature_floor(bundle)?;
             validate_pre_v8_catalog_floor(bundle)?;
         }
-        8..=17 => validate_schema_v5_feature_floor(bundle)?,
+        8..=18 => validate_schema_v5_feature_floor(bundle)?,
         _ => unreachable!("version range checked above"),
     }
 

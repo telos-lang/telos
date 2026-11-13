@@ -384,6 +384,9 @@ pub struct SemanticSnapshot {
     pub data_semantics: Arc<DataSemanticTable>,
     pub enum_semantics: Arc<EnumSemanticTable>,
     pub enum_requirements: Arc<EnumRequirementTable>,
+    /// Canonical class abstractness: declared modifier plus unresolved
+    /// abstract-member requirements. A missing row is unavailable, never concrete.
+    pub class_instantiation: Arc<crate::class_instantiation::ClassInstantiationTable>,
     pub associated_surfaces: Arc<AssociatedFamilyTable>,
     /// Checked source type-member contracts keyed by stable declaration identity.
     /// Associated namespace selection remains exclusively in `associated_surfaces`.
@@ -526,6 +529,7 @@ impl SemanticSnapshot {
             data_semantics: Arc::new(DataSemanticTable::new()),
             enum_semantics: Arc::new(EnumSemanticTable::new()),
             enum_requirements: Arc::new(EnumRequirementTable::new()),
+            class_instantiation: Arc::new(crate::class_instantiation::ClassInstantiationTable::new()),
             associated_surfaces: Arc::new(AssociatedFamilyTable::new()),
             type_member_declarations: Arc::new(crate::parent_map::ParentMap::default()),
             associated_static_domains: Arc::new(crate::ordered_map::OrderedMap::default()),
@@ -599,6 +603,7 @@ impl SemanticSnapshot {
             data_semantics: Arc::new(DataSemanticTable::new()),
             enum_semantics: Arc::new(EnumSemanticTable::new()),
             enum_requirements: Arc::new(EnumRequirementTable::new()),
+            class_instantiation: Arc::new(crate::class_instantiation::ClassInstantiationTable::new()),
             associated_surfaces: Arc::new(AssociatedFamilyTable::new()),
             type_member_declarations: Arc::new(crate::parent_map::ParentMap::default()),
             associated_static_domains: Arc::new(crate::ordered_map::OrderedMap::default()),
@@ -635,6 +640,11 @@ impl SemanticSnapshot {
 
     pub fn with_enum_requirements(mut self, enum_requirements: Arc<EnumRequirementTable>) -> Self {
         self.enum_requirements = enum_requirements;
+        self
+    }
+
+    pub fn with_class_instantiation(mut self, class_instantiation: Arc<crate::class_instantiation::ClassInstantiationTable>) -> Self {
+        self.class_instantiation = class_instantiation;
         self
     }
 

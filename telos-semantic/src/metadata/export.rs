@@ -183,6 +183,7 @@ pub struct MetadataExporter<'a> {
     associated_static_domains:
         Option<&'a OrderedMap<AssociatedStaticDomainDeclarationId, std::sync::Arc<crate::db::product::AssociatedStaticDomainDeclarationProduct>>>,
     aliases: Option<&'a TypeAliasTable>,
+    class_instantiation: Option<&'a crate::class_instantiation::ClassInstantiationTable>,
     callables: Option<&'a CallableSignatureTable>,
     fields: Option<&'a FieldSignatureTable>,
     profile: MetadataProfile,
@@ -282,6 +283,7 @@ impl<'a> MetadataExporter<'a> {
             algebraic_enums: None,
             associated_static_domains: None,
             aliases: None,
+            class_instantiation: None,
             callables,
             fields,
             profile,
@@ -377,6 +379,14 @@ impl<'a> MetadataExporter<'a> {
     }
 
     /// Attaches the canonical transparent-alias table for durable export.
+    /// Attaches the canonical class-instantiation facts that populate the
+    /// runtime `is_abstract` declaration flag. Without them the flag keeps its
+    /// historical `false` default, which is not evidence of a concrete class.
+    pub fn with_class_instantiation(mut self, class_instantiation: &'a crate::class_instantiation::ClassInstantiationTable) -> Self {
+        self.class_instantiation = Some(class_instantiation);
+        self
+    }
+
     pub fn with_aliases(mut self, aliases: &'a TypeAliasTable) -> Self {
         self.aliases = Some(aliases);
         self
@@ -2839,7 +2849,13 @@ impl<'a> MetadataExporter<'a> {
                     class_callables: class_callables.into_boxed_slice(),
                     instance_fields: Box::new([]),
                     class_fields: Box::new([]),
-                    flags: DeclarationTypeFlags::default(),
+                    flags: DeclarationTypeFlags {
+                        is_abstract: self
+                            .class_instantiation
+                            .and_then(|table| table.get(decl_id))
+                            .is_some_and(|product| product.is_effectively_abstract()),
+                        ..DeclarationTypeFlags::default()
+                    },
                     algebraic: self.algebraic_shape(decl_id).map(|shape| AlgebraicDeclarationRecord {
                         phase: self.algebraic_phase(info.kind),
                         shape,
@@ -2889,8 +2905,9 @@ impl<'a> MetadataExporter<'a> {
                         external_label: p.external_label.clone(),
                         rest: match p.rest {
                             telos_ast::ast::RestMode::None => RestModeRef::None,
-                            telos_ast::ast::RestMode::Positional => RestModeRef::Anonymous,
-                            telos_ast::ast::RestMode::Labeled | telos_ast::ast::RestMode::Complete => RestModeRef::Named,
+                            telos_ast::ast::RestMode::Positional => RestModeRef::Positional,
+                            telos_ast::ast::RestMode::Labeled => RestModeRef::Labeled,
+                            telos_ast::ast::RestMode::Complete => RestModeRef::Complete,
                         },
                         ty: ty_slot,
                         source: None,
@@ -2912,6 +2929,11 @@ impl<'a> MetadataExporter<'a> {
                     generic_signature: sig_id,
                     parameters: params.into_boxed_slice(),
                     return_type: return_slot,
+                    declared_return_type: Some(self.export_declared_type_fact(&sig.declared_return)),
+                    static_call_contract: Some(match sig.static_call_contract {
+                        crate::signature::StaticCallContract::RuntimeOrdinary => telos_type_meta::declaration::StaticCallContractRef::RuntimeOrdinary,
+                        crate::signature::StaticCallContract::DeclaredConst => telos_type_meta::declaration::StaticCallContractRef::DeclaredConst,
+                    }),
                     source: None,
                 });
             }

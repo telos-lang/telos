@@ -1156,6 +1156,130 @@ impl VM {
         Ok(())
     }
 
+    /// Binds callable metadata to the exact executable methods of a typed
+    /// route. The class dictionary contains only the route head, so arm
+    /// identity comes from the source `CallableId` plus its canonical lowering
+    /// rank, checked against the rank retained on each runtime arm.
+    fn bind_route_arm_metadata_for_class(
+        &mut self,
+        class_id: crate::heap::ClassId,
+        stable_declaration: &telos_type_meta::identity::StableDeclarationRef,
+        route_arms: &std::collections::BTreeMap<
+            telos_semantic::identity::CallableId,
+            crate::modules::semantic_lowering::RouteArmLoweringSpec,
+        >,
+        identity_context: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+        callable_signatures: &telos_semantic::signature::CallableSignatureTable,
+    ) -> PhResult<()> {
+        use telos_semantic::identity::DispatchSide;
+
+        for (callable, spec) in route_arms {
+            let Some(owner) = callable.try_declaration_owner() else {
+                // Conformance and detached module callables are bound at their
+                // exact compilation site, where their MethodObject is known.
+                continue;
+            };
+            if telos_semantic::metadata::stable_identity::to_stable_declaration_with_context(owner, identity_context) != *stable_declaration {
+                continue;
+            }
+            let signature = callable_signatures.get(callable).ok_or_else(|| {
+                RuntimeError::Internal(format!("typed route lowering has no callable signature for {callable:?}"))
+            })?;
+            if signature.implementation == telos_common::modifier::ImplementationKind::Native {
+                continue;
+            }
+
+            let target_class = match callable.side {
+                DispatchSide::Instance => class_id,
+                DispatchSide::Class => self.heap.class(class_id).class,
+            };
+            let selector_text = callable.selector.encode();
+            let selector = self.interner.intern(&selector_text);
+            let head = self.heap.class(target_class).get_method(selector).ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "typed route callable {callable:?} has no runtime route head for declaration {stable_declaration:?}"
+                ))
+            })?;
+            let arms = match self.heap.method(head).route.as_deref() {
+                Some(crate::method::MethodRoute::Head { arms }) => arms,
+                _ => {
+                    return Err(RuntimeError::Internal(format!(
+                        "typed route callable {callable:?} resolves to a non-route method head"
+                    ))
+                    .into());
+                }
+            };
+            if arms.len() != usize::from(spec.arm_count) {
+                return Err(RuntimeError::Internal(format!(
+                    "typed route callable {callable:?} expects {} runtime arms, found {}",
+                    spec.arm_count,
+                    arms.len()
+                ))
+                .into());
+            }
+
+            let mut exact_arm = None;
+            for arm in arms.iter().flatten().copied() {
+                let Some(crate::method::MethodRoute::Arm(runtime_arm)) = self.heap.method(arm).route.as_deref() else {
+                    continue;
+                };
+                if runtime_arm.rank == spec.rank && runtime_arm.arm_count == spec.arm_count {
+                    if exact_arm.replace(arm).is_some() {
+                        return Err(RuntimeError::Internal(format!(
+                            "typed route callable {callable:?} has multiple runtime arms at canonical rank {}",
+                            spec.rank
+                        ))
+                        .into());
+                    }
+                }
+            }
+            let method = exact_arm.ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "typed route callable {callable:?} has no runtime arm at canonical rank {}",
+                    spec.rank
+                ))
+            })?;
+            if self.resolve_symbol(self.heap.method(method).signature.selector) != selector_text.as_str() {
+                return Err(RuntimeError::Internal(format!(
+                    "typed route callable {callable:?} resolved to a runtime method with a different selector"
+                ))
+                .into());
+            }
+
+            let stable_callable = telos_semantic::metadata::stable_identity::to_stable_callable_with_context(callable, identity_context);
+            let metadata_ref = self.typing_registry.lookup_callable_metadata(&stable_callable).ok_or_else(|| {
+                RuntimeError::Internal(format!("typed route callable metadata is missing for {stable_callable:?}"))
+            })?;
+            let metadata = self
+                .typing_registry
+                .get_pool(metadata_ref.pool)
+                .and_then(|pool| pool.bundle.callables.get(metadata_ref.record.0 as usize))
+                .ok_or_else(|| RuntimeError::Internal(format!("typed route callable metadata is unavailable for {stable_callable:?}")))?;
+            if metadata.callable != stable_callable {
+                return Err(RuntimeError::Internal(format!(
+                    "typed route callable metadata identity mismatch: record {:?} vs requested {:?}",
+                    metadata.callable, stable_callable
+                ))
+                .into());
+            }
+
+            let runtime_callable = crate::typing::side_table::RuntimeCallableRef {
+                pool: metadata_ref.pool,
+                record: metadata_ref.record,
+            };
+            self.typing_registry
+                .method_semantics
+                .insert_if_consistent(method, runtime_callable)
+                .map_err(|existing| {
+                    RuntimeError::Internal(format!(
+                        "typed route arm {method:?} at rank {} already has conflicting callable metadata {existing:?}; requested {runtime_callable:?}",
+                        spec.rank
+                    ))
+                })?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn bind_non_universe_metadata_callables(&mut self, program: &CompiledProgram) -> PhResult<()> {
         let Some(ref metadata_bundle) = program.semantic_metadata else {
             return Ok(());
@@ -1169,6 +1293,9 @@ impl VM {
             if module_id.project.is_universe() {
                 continue;
             }
+            let Some(compiled_module) = program.modules.get(module_id) else {
+                continue;
+            };
             let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(module_id, &identity_context);
             for declaration in metadata_bundle.declarations.iter().filter(|record| record.declaration.module == stable_module) {
                 let Some(name) = declaration.declaration.path.last() else {
@@ -1188,6 +1315,13 @@ impl VM {
                 }
 
                 self.bind_metadata_for_class(class_id)?;
+                self.bind_route_arm_metadata_for_class(
+                    class_id,
+                    &declaration.declaration,
+                    &compiled_module.lowering.route_arms,
+                    &identity_context,
+                    &compiled_module.lowering.callable_signatures,
+                )?;
             }
         }
         Ok(())
@@ -1298,5 +1432,97 @@ mod tests {
             .install_semantic_metadata_bundle(test_bundle(SEMANTIC_MODEL_VERSION + 1))
             .expect_err("incompatible pool must fail");
         assert!(err.to_string().contains("semantic model version"));
+    }
+
+    #[test]
+    fn typed_route_arm_reflection_resolves_its_exact_callable_metadata() {
+        use crate::modules::compile::{EntrySelection, ProgramCompiler};
+        use crate::typing::side_table::RuntimeCallableRef;
+        use telos_semantic::identity::DeclarationId;
+        use telos_semantic::metadata::stable_identity::{to_stable_callable_with_context, StableIdentityContext};
+
+        let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(
+            "class Base {}\n\
+             class Specific is Base {}\n\
+             class Router {\n\
+               choose(_ value: Base) -> Int { 1 }\n\
+               choose(_ value: Specific) -> Int { 2 }\n\
+             }\n",
+        )))
+        .expect("typed route source compiles");
+        let entry_module = program.entry.clone();
+        let compiled_module = program.modules.get(&entry_module).expect("entry module exists");
+        let router_declaration = DeclarationId::new(entry_module.clone(), "Router".into());
+        let mut route_callables = compiled_module
+            .lowering
+            .route_arms
+            .iter()
+            .filter(|(callable, _)| {
+                callable.try_declaration_owner() == Some(&router_declaration) && callable.selector.encode() == "choose(_)"
+            })
+            .map(|(callable, route)| (callable.clone(), route.rank))
+            .collect::<Vec<_>>();
+        route_callables.sort_by_key(|(callable, _)| callable.local.0);
+        assert_eq!(route_callables.len(), 2, "both source declarations are typed route arms");
+        assert_eq!(
+            route_callables.iter().map(|(callable, rank)| (callable.local.0, *rank)).collect::<Vec<_>>(),
+            vec![(0, 1), (1, 0)],
+            "specificity rank differs from source declaration order"
+        );
+
+        let mut vm = VM::new();
+        vm.run_compiled(&program).expect("typed route module initializes");
+        let module_object = vm.module_registry.get(&entry_module).expect("entry module is registered").object;
+        let router_symbol = vm.interner.find("Router").expect("Router symbol exists");
+        let router_class = vm
+            .heap
+            .module(module_object)
+            .get(router_symbol)
+            .and_then(|value| value.as_obj())
+            .expect("Router class is initialized");
+        let selector_symbol = vm.interner.find("choose(_)").expect("route selector exists");
+        let route_head = vm
+            .heap
+            .class(router_class)
+            .get_method(selector_symbol)
+            .expect("Router has one route head");
+        let arms = match vm.heap.method(route_head).route.as_deref() {
+            Some(crate::method::MethodRoute::Head { arms }) => arms,
+            _ => panic!("choose(_) resolves to a route head"),
+        };
+        let identity_context = StableIdentityContext::new(&program.project_universe);
+
+        for (callable, expected_rank) in route_callables {
+            let method = arms
+                .iter()
+                .flatten()
+                .copied()
+                .find(|method| {
+                    matches!(
+                        vm.heap.method(*method).route.as_deref(),
+                        Some(crate::method::MethodRoute::Arm(route)) if route.rank == expected_rank
+                    )
+                })
+                .expect("runtime route arm retains its canonical rank");
+            let stable_callable = to_stable_callable_with_context(&callable, &identity_context);
+            let expected = vm
+                .typing_registry
+                .lookup_callable_metadata(&stable_callable)
+                .expect("compiled callable metadata exists");
+            assert_eq!(
+                vm.typing_registry.method_semantics.get(method),
+                Some(RuntimeCallableRef {
+                    pool: expected.pool,
+                    record: expected.record,
+                }),
+                "route arm rank {expected_rank} resolves its own callable metadata"
+            );
+            let record = vm
+                .typing_registry
+                .get_pool(expected.pool)
+                .and_then(|pool| pool.bundle.callables.get(expected.record.0 as usize))
+                .expect("route arm callable record exists");
+            assert_eq!(record.callable, stable_callable);
+        }
     }
 }

@@ -51,7 +51,7 @@ pub(crate) enum ExecutableValidationError {
     UnsupportedProfile(CompilationProfileV1),
     #[error("package executable authority violation: {0}")]
     PackageAuthority(String),
-    #[error("executable image schema {0} is not executable; schema 4 is required")]
+    #[error("executable image schema {0} is not executable; schema 5 is required")]
     UnsupportedExecutableSchema(u32),
     #[error("prototype {prototype} instruction {instruction} has malformed bilateral probe control: {detail}")]
     MalformedProbeControl {
@@ -456,11 +456,10 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
-/// Executable images must be schema 4: older schemas decode for inspection only.
-/// Their `JumpIfUnsupported` and singleton-constant decline protocol is never
-/// reinterpreted as private probe control.
+/// Executable images must be schema 5: older schemas decode for inspection only.
+/// Schema 5 preserves probe-control behavior while carrying explicit class policy.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
-    if image.compatibility.executable_schema != telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V4 {
+    if image.compatibility.executable_schema != telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V5 {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
     Ok(())
@@ -520,10 +519,12 @@ pub(crate) fn validate_package_executable_image(
     scope: &BTreeSet<StableModuleRef>,
     prefixes: &[&ExecutableImageV1],
     admitted_conformance: &BTreeSet<StableImplRef>,
+    snapshot: &telos_semantic::SemanticSnapshot,
     limits: &ExecutableImageLimitsV1,
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
     image.validate_structure(limits)?;
     require_executable_schema(&image)?;
+    validate_class_policy_authority(&image, snapshot)?;
     image.validate_upstream_over(prefixes)?;
     image.validate_conformance_owners_over(admitted_conformance)?;
     image.validate_native_abi_digest()?;
@@ -593,6 +594,9 @@ pub(crate) fn validate_executable_image(
     validate_native_anchors(&image)?;
     validate_primordial_roles(&image)?;
     validate_classes(&image, &context)?;
+    if let Some(snapshot) = context.snapshot {
+        validate_class_policy_authority(&image, snapshot)?;
+    }
     validate_prototype_owners(&image, &context)?;
     validate_prototypes(&image, &context)?;
     validate_method_recipes(&image)?;
@@ -743,18 +747,7 @@ fn expected_native_anchor(
     use telos_compiler_artifact::executable::constant::MethodSignatureKindV1;
 
     let key = descriptor.surface.key;
-    let side_name = match key.side {
-        telos_native_meta::NativeDispatch::Instance => "instance",
-        telos_native_meta::NativeDispatch::Class => "class",
-    };
-    let binding_key = format!(
-        "universe:{}:{}/{}/{}:{}",
-        key.owner.name().len(),
-        key.owner.name(),
-        side_name,
-        key.selector.len(),
-        key.selector
-    );
+    let binding_key = crate::native::primitive_binding_key(key);
     let selector = Selector::try_decode_exact(key.selector).map_err(|error| ExecutableValidationError::InvalidHostNativeDescriptor {
         binding_key: binding_key.clone(),
         reason: error.to_string(),
@@ -885,6 +878,7 @@ fn validate_primordial_roles(image: &ExecutableImageV1) -> Result<(), Executable
 
 fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
     let mut class_index = BTreeMap::new();
+    let carries_class_policy = image.compatibility.executable_schema >= telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V5;
     for (index, row) in image.classes.iter().enumerate() {
         if class_index.insert((row.class.declaration.clone(), row.class.side), index).is_some() {
             return Err(ExecutableValidationError::InvalidClassLayout {
@@ -895,6 +889,23 @@ fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationCon
     }
 
     for row in &image.classes {
+        if carries_class_policy && row.sealed && !row.is_base {
+            return Err(ExecutableValidationError::InvalidClassLayout {
+                class: row.class.clone(),
+                detail: "sealed class must also be marked as a base class".to_owned(),
+            });
+        }
+        if carries_class_policy && row.class.side == StableDispatchSide::Instance {
+            if let Some(&class_side_index) = class_index.get(&(row.class.declaration.clone(), StableDispatchSide::Class)) {
+                let class_side = &image.classes[class_side_index];
+                if class_side.is_base != row.is_base || class_side.sealed != row.sealed || class_side.is_abstract {
+                    return Err(ExecutableValidationError::InvalidClassLayout {
+                        class: row.class.clone(),
+                        detail: "generated metaclass policy must mirror its instance class, with abstractness kept off the class object".to_owned(),
+                    });
+                }
+            }
+        }
         if !context.has_p7_module(&row.class.declaration.module) {
             return Err(ExecutableValidationError::UnknownClassModule(row.class.declaration.module.clone()));
         }
@@ -920,9 +931,30 @@ fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationCon
                 detail: format!("metaclass reference is not on the expected {expected_metaclass_side:?} dispatch side"),
             });
         }
+        if carries_class_policy && row.superclass.as_ref().is_some_and(|superclass| superclass.side != row.class.side) {
+            return Err(ExecutableValidationError::InvalidClassLayout {
+                class: row.class.clone(),
+                detail: "superclass edge must remain on the class recipe's dispatch side".to_owned(),
+            });
+        }
         for reference in row.superclass.iter().chain(row.metaclass.iter()) {
-            if !class_index.contains_key(&(reference.declaration.clone(), reference.side)) {
+            let Some(&parent_index) = class_index.get(&(reference.declaration.clone(), reference.side)) else {
                 return Err(ExecutableValidationError::MissingClassRecipe(reference.clone()));
+            };
+            let parent = &image.classes[parent_index];
+            if carries_class_policy && row.class.side == reference.side {
+                if !parent.is_base {
+                    return Err(ExecutableValidationError::InvalidClassLayout {
+                        class: row.class.clone(),
+                        detail: format!("superclass {:?} is not marked as a base class", reference.declaration),
+                    });
+                }
+                if parent.sealed && parent.class.declaration.module != row.class.declaration.module {
+                    return Err(ExecutableValidationError::InvalidClassLayout {
+                        class: row.class.clone(),
+                        detail: format!("superclass {:?} is sealed to its declaring module", reference.declaration),
+                    });
+                }
             }
         }
         if row.field_count > u32::from(u16::MAX) + 1 {
@@ -987,6 +1019,150 @@ fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationCon
         }
         for index in path {
             state[index] = 2;
+        }
+    }
+    Ok(())
+}
+
+/// Ensures executable class recipes project canonical semantic inheritance
+/// policy rather than establishing a second source of truth.
+///
+/// Current (schema 5+) source-declared instance-side recipes must have a
+/// canonical policy row: a missing row is an error, never "skip", "closed" or
+/// "concrete". Primordial recipes are checked by the primordial publication
+/// boundary, which installs the validated policy onto the provisional kernel
+/// objects.
+fn validate_class_policy_authority(
+    image: &ExecutableImageV1,
+    snapshot: &telos_semantic::SemanticSnapshot,
+) -> Result<(), ExecutableValidationError> {
+    if image.compatibility.executable_schema < telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V5 {
+        return Ok(());
+    }
+
+    for row in &image.classes {
+        if row.sealed && !row.is_base {
+            return Err(ExecutableValidationError::InvalidClassLayout {
+                class: row.class.clone(),
+                detail: "executable class recipe is sealed but not a base class".to_owned(),
+            });
+        }
+        let source_declared = matches!(row.allocation, telos_compiler_artifact::executable::module::PortableClassAllocationV1::SourceDeclared);
+        if row.class.side == StableDispatchSide::Instance && source_declared {
+            let declaration = telos_semantic::metadata::stable_identity::from_stable_declaration(&row.class.declaration).map_err(|error| {
+                ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!("class identity cannot be resolved for hierarchy policy: {error}"),
+                }
+            })?;
+            let policy = snapshot
+                .hierarchy
+                .inheritance_policy(&declaration)
+                .ok_or_else(|| ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: "canonical inheritance policy is missing for a current source-declared class".to_owned(),
+                })?;
+            if row.is_base != policy.is_base || row.sealed != policy.is_sealed {
+                return Err(ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!(
+                        "executable inheritance policy (base={}, sealed={}) disagrees with semantic policy (base={}, sealed={})",
+                        row.is_base, row.sealed, policy.is_base, policy.is_sealed
+                    ),
+                });
+            }
+            let instantiation = snapshot
+                .class_instantiation
+                .get(&declaration)
+                .ok_or_else(|| ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: "canonical class instantiation facts are missing for a current source-declared class".to_owned(),
+                })?;
+            if row.is_abstract != instantiation.is_effectively_abstract() {
+                return Err(ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!(
+                        "executable abstractness ({}) disagrees with canonical class instantiation (declared={}, unresolved requirements={})",
+                        row.is_abstract,
+                        instantiation.declared_abstract,
+                        instantiation.unresolved.len()
+                    ),
+                });
+            }
+        }
+
+        // Primordial instance rows are kernel objects seeded by bootstrap; the
+        // seed is not an independent authority. Wherever the snapshot carries
+        // canonical facts for the declaration they must agree. Runtime-only
+        // case classes (`True`, `Some`, ...) have no declaration row and are
+        // governed by their parent's policy instead.
+        if row.class.side == StableDispatchSide::Instance && matches!(row.allocation, telos_compiler_artifact::executable::module::PortableClassAllocationV1::Primordial { .. }) {
+            let declaration = telos_semantic::metadata::stable_identity::from_stable_declaration(&row.class.declaration).map_err(|error| {
+                ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!("primordial class identity cannot be resolved for hierarchy policy: {error}"),
+                }
+            })?;
+            if let Some(policy) = snapshot.hierarchy.inheritance_policy(&declaration)
+                && (row.is_base != policy.is_base || row.sealed != policy.is_sealed)
+            {
+                return Err(ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!(
+                        "primordial inheritance policy (base={}, sealed={}) disagrees with semantic policy (base={}, sealed={})",
+                        row.is_base, row.sealed, policy.is_base, policy.is_sealed
+                    ),
+                });
+            }
+            if let Some(instantiation) = snapshot.class_instantiation.get(&declaration) {
+                // Source data sums have no `abstract` modifier: their lack of
+                // direct allocation is derived ADT policy, so the seed may be
+                // abstract even when the modifier product is concrete. A
+                // canonically abstract class must still be abstract.
+                let derived_sum = snapshot.enum_semantics.enum_info(&declaration).is_some();
+                let expected = instantiation.is_effectively_abstract();
+                let agrees = if derived_sum { row.is_abstract || !expected } else { row.is_abstract == expected };
+                if !agrees {
+                    return Err(ExecutableValidationError::InvalidClassLayout {
+                        class: row.class.clone(),
+                        detail: format!(
+                            "primordial abstractness ({}) disagrees with canonical class instantiation (effectively abstract={expected}, derived sum={derived_sum})",
+                            row.is_abstract
+                        ),
+                    });
+                }
+            }
+        }
+
+        if let Some(superclass) = &row.superclass
+            && row.class.side == StableDispatchSide::Instance
+            && superclass.side == StableDispatchSide::Instance
+        {
+            let declaration = telos_semantic::metadata::stable_identity::from_stable_declaration(&superclass.declaration).map_err(|error| {
+                ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!("superclass identity cannot be resolved for hierarchy policy: {error}"),
+                }
+            })?;
+            let policy = snapshot
+                .hierarchy
+                .inheritance_policy(&declaration)
+                .ok_or_else(|| ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!("canonical inheritance policy is missing for superclass {:?}", superclass.declaration),
+                })?;
+            if !policy.is_base {
+                return Err(ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!("semantic superclass {:?} is not marked as a base class", superclass.declaration),
+                });
+            }
+            if policy.is_sealed && superclass.declaration.module != row.class.declaration.module {
+                return Err(ExecutableValidationError::InvalidClassLayout {
+                    class: row.class.clone(),
+                    detail: format!("semantic superclass {:?} is sealed to its declaring module", superclass.declaration),
+                });
+            }
         }
     }
     Ok(())
@@ -4786,7 +4962,7 @@ mod tests {
             MethodBodyV1, MethodOriginV1, MethodRecipeV1, MethodSignatureKindV1, MethodSignatureV1, VisibilityV1,
         };
         use telos_compiler_artifact::executable::instruction::PortableInstructionV1 as I;
-        use telos_compiler_artifact::executable::module::{PortableClassRecipeV1, PortableFieldLayoutV1};
+        use telos_compiler_artifact::executable::module::{PortableClassRecipeV2, PortableFieldLayoutV1};
         use telos_compiler_artifact::executable::prototype::{ConstantId, ParameterShapeV1, PrototypeId, PrototypeOwnerV1, SemanticPoolId, SourceMapId};
 
         let module = test_module();
@@ -4937,7 +5113,7 @@ mod tests {
             context.class_declarations.insert(declaration.clone());
             for side in [StableDispatchSide::Instance, StableDispatchSide::Class] {
                 let count = if (side == StableDispatchSide::Class) == is_static { field_count } else { 0 };
-                image.classes.push(PortableClassRecipeV1 {
+                image.classes.push(PortableClassRecipeV2 {
                     class: StableClassRefV1 {
                         declaration: declaration.clone(),
                         side,
@@ -4958,6 +5134,7 @@ mod tests {
                     native_repr: false,
                     sealed: false,
                     is_abstract: false,
+                    is_base: false,
                 });
             }
         }
@@ -5373,6 +5550,163 @@ mod tests {
         ));
     }
 
+    /// One source-declared instance class `Shape` with the given recipe policy,
+    /// against a snapshot carrying `hierarchy_policy` and `instantiation`.
+    fn class_policy_fixture(
+        recipe: (bool, bool, bool),
+        hierarchy_policy: Option<telos_semantic::types::relation::ClassInheritancePolicy>,
+        instantiation: Option<telos_semantic::ClassInstantiationProduct>,
+    ) -> Result<(), ExecutableValidationError> {
+        class_policy_fixture_with(
+            telos_compiler_artifact::executable::module::PortableClassAllocationV1::SourceDeclared,
+            recipe,
+            hierarchy_policy,
+            instantiation,
+        )
+    }
+
+    fn class_policy_fixture_with(
+        allocation: telos_compiler_artifact::executable::module::PortableClassAllocationV1,
+        recipe: (bool, bool, bool),
+        hierarchy_policy: Option<telos_semantic::types::relation::ClassInheritancePolicy>,
+        instantiation: Option<telos_semantic::ClassInstantiationProduct>,
+    ) -> Result<(), ExecutableValidationError> {
+        use std::sync::Arc;
+        use telos_compiler_artifact::executable::module::PortableClassRecipeV2;
+        use telos_semantic::identity::{DeclarationId, ModuleId};
+
+        let declaration = DeclarationId::new(ModuleId::universe_root(), "Shape".into());
+        let class = StableClassRefV1 {
+            declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&declaration),
+            side: StableDispatchSide::Instance,
+        };
+        let (is_base, sealed, is_abstract) = recipe;
+        let mut image = empty_image();
+        image.compatibility = telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        image.classes.push(PortableClassRecipeV2 {
+            class,
+            allocation,
+            superclass: None,
+            metaclass: None,
+            fields: vec![],
+            field_count: 0,
+            immutable_slots: vec![],
+            native_repr: false,
+            sealed,
+            is_abstract,
+            is_base,
+        });
+
+        let mut hierarchy = telos_semantic::MapTypeHierarchy::new();
+        if let Some(policy) = hierarchy_policy {
+            hierarchy.insert_inheritance_policy(declaration.clone(), policy);
+        }
+        let mut table = telos_semantic::ClassInstantiationTable::new();
+        if let Some(product) = instantiation {
+            table.insert(declaration, product);
+        }
+        let snapshot = telos_semantic::SemanticSnapshot::new(
+            telos_semantic::WorkspaceId::from_raw(1),
+            telos_semantic::SemanticRevision::from_raw(1),
+            1,
+            Arc::new(telos_semantic::TypeStore::new()),
+            Arc::new(Default::default()),
+            Arc::new(Default::default()),
+            Arc::new(telos_semantic::SurfaceDispatchResolver::new()),
+            Arc::new(telos_semantic::CallableSignatureTable::new()),
+            Arc::new(telos_semantic::DeclarationTypeTable::new()),
+            Arc::new(hierarchy),
+            Arc::new(Default::default()),
+            Arc::new(telos_modules::graph::SemanticGraph::default()),
+        )
+        .with_class_instantiation(Arc::new(table));
+        validate_class_policy_authority(&image, &snapshot)
+    }
+
+    fn open_policy() -> Option<telos_semantic::types::relation::ClassInheritancePolicy> {
+        Some(telos_semantic::types::relation::ClassInheritancePolicy {
+            is_base: true,
+            is_sealed: false,
+        })
+    }
+
+    fn product(declared_abstract: bool) -> Option<telos_semantic::ClassInstantiationProduct> {
+        Some(telos_semantic::ClassInstantiationProduct {
+            declared_abstract,
+            unresolved: Default::default(),
+        })
+    }
+
+    #[test]
+    fn class_policy_authority_accepts_a_recipe_matching_canonical_policy_and_abstractness() {
+        class_policy_fixture((true, false, false), open_policy(), product(false)).expect("matching concrete recipe");
+        class_policy_fixture((true, false, true), open_policy(), product(true)).expect("matching declared-abstract recipe");
+    }
+
+    #[test]
+    fn class_policy_authority_rejects_missing_rows_instead_of_skipping() {
+        assert!(class_policy_fixture((true, false, false), None, product(false)).is_err(), "missing inheritance policy");
+        assert!(class_policy_fixture((true, false, false), open_policy(), None).is_err(), "missing instantiation facts");
+    }
+
+    #[test]
+    fn class_policy_authority_rejects_each_independently_mutated_recipe_flag() {
+        assert!(class_policy_fixture((false, false, false), open_policy(), product(false)).is_err(), "is_base");
+        assert!(class_policy_fixture((true, true, false), open_policy(), product(false)).is_err(), "sealed");
+        assert!(class_policy_fixture((true, false, true), open_policy(), product(false)).is_err(), "abstract flipped on");
+        assert!(class_policy_fixture((true, false, false), open_policy(), product(true)).is_err(), "abstract flipped off");
+    }
+
+    #[test]
+    fn class_policy_authority_rejects_sealed_without_base() {
+        let policy = Some(telos_semantic::types::relation::ClassInheritancePolicy {
+            is_base: false,
+            is_sealed: true,
+        });
+        assert!(class_policy_fixture((false, true, false), policy, product(false)).is_err());
+    }
+
+    #[test]
+    fn class_policy_authority_treats_unresolved_requirements_as_abstract() {
+        use telos_semantic::identity::{CallableId, CallableOwnerId, DeclarationId, DispatchSide, ModuleId};
+        let owner = DeclarationId::new(ModuleId::universe_root(), "Shape".into());
+        let requirement = telos_semantic::ClassAbstractRequirement {
+            callable: CallableId::new(
+                CallableOwnerId::Declaration(owner),
+                telos_common::selector::Selector::decode("area"),
+                DispatchSide::Instance,
+            ),
+        };
+        let inherited = Some(telos_semantic::ClassInstantiationProduct {
+            declared_abstract: false,
+            unresolved: [requirement].into_iter().collect(),
+        });
+        class_policy_fixture((true, false, true), open_policy(), inherited.clone()).expect("unresolved requirement makes the recipe abstract");
+        assert!(class_policy_fixture((true, false, false), open_policy(), inherited).is_err());
+    }
+
+    #[test]
+    fn class_policy_authority_checks_primordial_rows_against_canonical_policy() {
+        use telos_compiler_artifact::executable::module::PortableClassAllocationV1;
+        let primordial = || PortableClassAllocationV1::Primordial {
+            role: "universe:function".to_owned(),
+        };
+        class_policy_fixture_with(primordial(), (true, false, true), open_policy(), product(true)).expect("abstract seed matches abstract source");
+        assert!(
+            class_policy_fixture_with(primordial(), (true, false, false), open_policy(), product(true)).is_err(),
+            "seed concrete while source declares abstract"
+        );
+        assert!(
+            class_policy_fixture_with(primordial(), (true, false, true), open_policy(), product(false)).is_err(),
+            "seed abstract while source is concrete and not a data sum"
+        );
+        assert!(
+            class_policy_fixture_with(primordial(), (false, false, false), open_policy(), product(false)).is_err(),
+            "seed base flag disagrees"
+        );
+        class_policy_fixture_with(primordial(), (true, false, true), None, None).expect("runtime-only primordial rows have no declaration facts");
+    }
+
     fn empty_image() -> ExecutableImageV1 {
         use telos_compiler_artifact::executable::{compatibility::ExecutableCompatibilityV1, module::PortableBootstrapPlanV1};
         ExecutableImageV1 {
@@ -5573,7 +5907,7 @@ mod tests {
 
     #[test]
     fn class_tower_accepts_metaclass_instances_and_object_class_superclass() {
-        use telos_compiler_artifact::executable::module::PortableClassRecipeV1;
+        use telos_compiler_artifact::executable::module::PortableClassRecipeV2;
         use telos_modules::{interface::LinkedModuleInterface, linker::ModuleBindingLayout, source::ModuleKind};
         let module = test_module();
         let linked = LinkedModule {
@@ -5613,7 +5947,7 @@ mod tests {
         ] {
             context.declarations.insert(class_ref.declaration.clone());
             context.class_declarations.insert(class_ref.declaration.clone());
-            image.classes.push(PortableClassRecipeV1 {
+            image.classes.push(PortableClassRecipeV2 {
                 class: class_ref,
                 allocation: PortableClassAllocationV1::SourceDeclared,
                 superclass,
@@ -5624,6 +5958,7 @@ mod tests {
                 native_repr: false,
                 sealed: false,
                 is_abstract: false,
+                is_base: true,
             });
         }
         validate_classes(&image, &context).unwrap();
@@ -5919,7 +6254,7 @@ mod tests {
     }
 
     #[test]
-    fn executable_images_below_schema_four_are_not_executable() {
+    fn executable_images_below_schema_five_are_not_executable() {
         use telos_compiler_artifact::executable::compatibility::ExecutableCompatibilityV1;
         let (mut image, _) = field_method_fixture(&["Box"], false, 0, 1);
         image.compatibility = ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap();
@@ -5928,7 +6263,12 @@ mod tests {
             Err(ExecutableValidationError::UnsupportedExecutableSchema(3))
         ));
         image.compatibility = ExecutableCompatibilityV1::current_v4(CompilationProfileV1::Debug, &[], &[]).unwrap();
-        require_executable_schema(&image).expect("schema 4 is executable");
+        assert!(matches!(
+            require_executable_schema(&image),
+            Err(ExecutableValidationError::UnsupportedExecutableSchema(4))
+        ));
+        image.compatibility = ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap();
+        require_executable_schema(&image).expect("schema 5 is executable");
     }
 
 }

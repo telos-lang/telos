@@ -81,6 +81,10 @@ pub struct ClassObject {
     /// Refusal flag for native representation classes that cannot be allocated
     /// via standard `InstanceObject::new` generic allocator (`new_`).
     pub native_repr: bool,
+    /// Whether source declarations may use this class as a superclass.
+    /// Ordinary source classes are closed to subclassing unless their
+    /// declaration explicitly opts into the base-class policy.
+    pub is_base: bool,
     /// Refusal flag for abstract classes (e.g. Number, Bool, Function, Option, Behavior)
     /// that cannot be allocated via generic InstanceObject::new (new_).
     pub is_abstract: bool,
@@ -151,6 +155,7 @@ impl ClassObject {
             attributes: Vec::new(),
             attributes_frozen: false,
             native_repr: false,
+            is_base: false,
             is_abstract: false,
             stratum: InstanceStratum::Object,
         }

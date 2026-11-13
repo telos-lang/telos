@@ -6,12 +6,12 @@ use std::collections::BTreeSet;
 use super::compatibility::{ExecutableCompatibilityV1, PortableNativeAnchorV1, PrimordialRoleV1, native_executable_abi_digest};
 use super::constant::ConstantRecipeV1;
 use super::instruction::PortableInstructionV1;
-use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableDetachedMethodV1, PortableModuleV1, PortableSourceMapV1};
+use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableClassRecipeV2, PortableDetachedMethodV1, PortableModuleV1, PortableSourceMapV1};
 use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, PrototypeOwnerV1};
 use super::semantic::*;
 use super::{
-    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
-    PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, VM_OPERAND_FRAME_ABI_V1,
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, NATIVE_RUNTIME_ABI_V1,
+    PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
@@ -62,7 +62,7 @@ pub struct ExecutableImageV1 {
     pub prototypes: Vec<PortablePrototypeV1>,
     pub constants: Vec<ConstantRecipeV1>,
     pub semantic_pools: Vec<PortableSemanticPoolV1>,
-    pub classes: Vec<PortableClassRecipeV1>,
+    pub classes: Vec<PortableClassRecipeV2>,
     pub native_anchors: Vec<PortableNativeAnchorV1>,
     pub primordial_roles: Vec<PrimordialRoleV1>,
     pub source_maps: Vec<PortableSourceMapV1>,
@@ -98,6 +98,12 @@ impl ExecutableImageV1 {
                     | PortableInstructionV1::RouteArmSlot { .. }
             )
         })
+    }
+
+    /// Reports whether a class recipe closes a class to subclassing, which
+    /// requires the schema 5 class-policy field.
+    pub fn requires_executable_schema_v5(&self) -> bool {
+        self.classes.iter().any(|class| !class.is_base)
     }
 
     /// Reports whether the retired `JumpIfUnsupported` instruction is present.
@@ -147,7 +153,12 @@ impl ExecutableImageV1 {
         } else {
             semantic_pools.write(&mut out)?;
         }
-        classes.write(&mut out)?;
+        if compatibility.executable_schema >= EXECUTABLE_SCHEMA_V5 {
+            classes.write(&mut out)?;
+        } else {
+            let legacy = classes.iter().map(PortableClassRecipeV1::from).collect::<Vec<_>>();
+            legacy.write(&mut out)?;
+        }
         native_anchors.write(&mut out)?;
         primordial_roles.write(&mut out)?;
         source_maps.write(&mut out)?;
@@ -192,7 +203,7 @@ impl ExecutableImageV1 {
         let compatible_abi = match self.compatibility.executable_schema {
             EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V2,
             EXECUTABLE_SCHEMA_V3 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V3,
-            EXECUTABLE_SCHEMA_V4 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
+            EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             _ => false,
         };
         if !compatible_abi
@@ -215,6 +226,12 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V4 && self.requires_executable_schema_v4() {
             return Err(invalid("bottom-intrinsic and bilateral-probe instructions require schema 4 and portable bytecode ABI 4"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V5 && self.requires_executable_schema_v5() {
+            return Err(invalid("class recipes with a non-base policy require schema 5 class-policy metadata"));
+        }
+        if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V5 && self.classes.iter().any(|class| class.sealed && !class.is_base) {
+            return Err(invalid("sealed class recipes must also be eligible base classes"));
         }
         if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V4 && self.contains_retired_unsupported_jump() {
             return Err(invalid("JumpIfUnsupported is not valid in portable bytecode ABI 4"));
@@ -249,6 +266,31 @@ impl ExecutableImageV1 {
         require_strict_order(self.primordial_roles.iter().map(|row| &row.role), "primordial role rows")?;
         require_strict_order(self.bootstrap.deferred_modules.iter(), "deferred bootstrap modules")?;
         require_strict_order(self.bootstrap.required_declarations.iter(), "bootstrap declaration requirements")?;
+
+        if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V5 {
+            use telos_type_meta::identity::StableDispatchSide;
+
+            for row in &self.classes {
+                let counterpart_side = match row.class.side {
+                    StableDispatchSide::Instance => StableDispatchSide::Class,
+                    StableDispatchSide::Class => StableDispatchSide::Instance,
+                };
+                let counterpart_index = self
+                    .classes
+                    .binary_search_by(|candidate| (&candidate.class.declaration, candidate.class.side).cmp(&(&row.class.declaration, counterpart_side)))
+                    .map_err(|_| invalid(format!("class row {:?} has no parallel recipe", row.class)))?;
+                let counterpart = &self.classes[counterpart_index];
+                if row.class.side == StableDispatchSide::Instance {
+                    let class_side = counterpart;
+                    if class_side.is_base != row.is_base || class_side.sealed != row.sealed || class_side.is_abstract {
+                        return Err(invalid(format!("class row {:?} and its metaclass disagree on inheritance policy", row.class)));
+                    }
+                }
+                if row.superclass.as_ref().is_some_and(|superclass| superclass.side != row.class.side) {
+                    return Err(invalid(format!("class row {:?} has a superclass on the wrong dispatch side", row.class)));
+                }
+            }
+        }
 
         for (index, module) in self.modules.iter().enumerate() {
             let prototype = self.prototype(module.initializer.0, "module initializer")?;
@@ -696,7 +738,7 @@ fn decode_inner(
         semantic_world_schema: None,
     };
     let schema = input.reader.read_u32()?;
-    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3 | EXECUTABLE_SCHEMA_V4) {
+    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3 | EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
     let compatibility = ExecutableCompatibilityV1::read(&mut input)?;
@@ -748,7 +790,7 @@ fn decode_inner(
         .checked_sub(semantic_items_used)
         .ok_or_else(|| invalid("executable semantic item budget underflow"))?;
 
-    let classes = read_vec_with_cap::<PortableClassRecipeV1>(&mut input, caps.max_classes, "executable classes")?;
+    let classes = read_class_recipes(&mut input, schema, caps.max_classes)?;
     let native_anchors = read_vec_with_cap::<PortableNativeAnchorV1>(&mut input, caps.max_native_anchors, "native anchors")?;
     let primordial_roles = read_vec_with_cap::<PrimordialRoleV1>(&mut input, caps.max_primordial_roles, "primordial roles")?;
     let source_maps = read_vec_with_cap::<PortableSourceMapV1>(&mut input, caps.max_source_maps, "source maps")?;
@@ -781,6 +823,22 @@ fn read_vec_with_cap<T: Wire>(input: &mut Decode<'_>, limit: usize, item: &'stat
         let mut rows = input.allocations.vector::<T>(count)?;
         for _ in 0..count {
             rows.push(T::read(input)?);
+        }
+        Ok(rows)
+    })
+}
+
+fn read_class_recipes(input: &mut Decode<'_>, schema: u32, limit: usize) -> Result<Vec<PortableClassRecipeV2>, ArtifactError> {
+    if schema >= EXECUTABLE_SCHEMA_V5 {
+        return read_vec_with_cap::<PortableClassRecipeV2>(input, limit, "executable classes");
+    }
+
+    input.nested(|input| {
+        let count = read_count(&mut input.reader, limit, "executable classes")?;
+        debit_items(input, count, "executable classes")?;
+        let mut rows = input.allocations.vector::<PortableClassRecipeV2>(count)?;
+        for _ in 0..count {
+            rows.push(PortableClassRecipeV1::read(input)?.into());
         }
         Ok(rows)
     })

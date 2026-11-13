@@ -27,6 +27,7 @@
 //! | `enum_semantics.enums` | `DeclarationId::module` | filter | yes |
 //! | `enum_semantics.variants` | `VariantId::owner.module` | filter | yes |
 //! | `enum_requirements` | owner `DeclarationId::module` | filter | yes |
+//! | `class_instantiation` | `DeclarationId::module` | filter | yes (requirement callables) |
 //! | `callable_signatures` | `CallableId::module()` | filter | yes |
 //! | `callable_definitions` | `CallableId::module()` | filter | yes |
 //! | `callable_analyses` | `CallableId::module()` | filter | yes |

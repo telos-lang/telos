@@ -280,11 +280,11 @@ impl ExecutableImageCapture {
         }
 
         let mut descriptors = crate::native::PRIMITIVES.iter().collect::<Vec<_>>();
-        descriptors.sort_by_key(|descriptor| native_binding_key(descriptor.surface.key));
+        descriptors.sort_by_key(|descriptor| crate::native::primitive_binding_key(descriptor.surface.key));
         let catalog_fingerprint = telos_native_surface::catalog_fingerprint();
         for descriptor in descriptors {
             let key = descriptor.surface.key;
-            let binding_key = native_binding_key(key);
+            let binding_key = crate::native::primitive_binding_key(key);
             let selector = vm.interner.intern(key.selector);
             let signature = descriptor.runtime_signature(vm, selector);
             let signature = crate::artifact::project::project_method_signature(&signature, &vm.interner);
@@ -457,7 +457,7 @@ impl ExecutableImageCapture {
         metaclass_instance: &telos_compiler_artifact::executable::constant::StableClassRefV1,
     ) {
         use telos_compiler_artifact::executable::constant::StableClassRefV1;
-        use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV1};
+        use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV2};
         use telos_type_meta::identity::StableDispatchSide;
 
         let instance = StableClassRefV1 {
@@ -469,7 +469,7 @@ impl ExecutableImageCapture {
             side: StableDispatchSide::Class,
         };
         if !self.image.classes.iter().any(|row| row.class == instance) {
-            self.image.classes.push(PortableClassRecipeV1 {
+            self.image.classes.push(PortableClassRecipeV2 {
                 class: instance.clone(),
                 allocation: PortableClassAllocationV1::SourceDeclared,
                 superclass: Some(object_class.clone()),
@@ -480,10 +480,11 @@ impl ExecutableImageCapture {
                 native_repr,
                 sealed: false,
                 is_abstract: false,
+                is_base: false,
             });
         }
         if !self.image.classes.iter().any(|row| row.class == class_side) {
-            self.image.classes.push(PortableClassRecipeV1 {
+            self.image.classes.push(PortableClassRecipeV2 {
                 class: class_side,
                 allocation: PortableClassAllocationV1::SourceDeclared,
                 superclass: Some(object_class_side.clone()),
@@ -494,13 +495,14 @@ impl ExecutableImageCapture {
                 native_repr: false,
                 sealed: false,
                 is_abstract: false,
+                is_base: false,
             });
         }
     }
 
     fn capture_class_layout(&mut self, vm: &VM, key: crate::vm::ClassKey, layout: &crate::vm::ClassLayout) -> Result<(), ExecutableCaptureError> {
         use telos_compiler_artifact::executable::constant::StableClassRefV1;
-        use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV1, PortableFieldLayoutV1};
+        use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV2, PortableFieldLayoutV1};
         use telos_type_meta::identity::StableDispatchSide;
 
         let module = vm.heap.module(key.module).id.clone();
@@ -573,7 +575,7 @@ impl ExecutableImageCapture {
         class_immutable.sort_unstable();
 
         if !self.image.classes.iter().any(|row| row.class == instance) {
-            self.image.classes.push(PortableClassRecipeV1 {
+            self.image.classes.push(PortableClassRecipeV2 {
                 class: instance,
                 allocation: PortableClassAllocationV1::SourceDeclared,
                 superclass: Some(parent_instance),
@@ -584,10 +586,11 @@ impl ExecutableImageCapture {
                 native_repr: false,
                 sealed: vm.sealed_classes.contains_key(&key),
                 is_abstract: layout.is_abstract,
+                is_base: layout.is_base,
             });
         }
         if !self.image.classes.iter().any(|row| row.class == class_side) {
-            self.image.classes.push(PortableClassRecipeV1 {
+            self.image.classes.push(PortableClassRecipeV2 {
                 class: class_side,
                 allocation: PortableClassAllocationV1::SourceDeclared,
                 superclass: Some(parent_class),
@@ -596,8 +599,9 @@ impl ExecutableImageCapture {
                 field_count: u32::from(layout.static_field_count),
                 immutable_slots: class_immutable,
                 native_repr: false,
-                sealed: false,
+                sealed: vm.sealed_classes.contains_key(&key),
                 is_abstract: false,
+                is_base: layout.is_base,
             });
         }
         Ok(())
@@ -982,7 +986,7 @@ impl ExecutableImageCapture {
                         module: to_stable_module(module),
                         owner: Box::new(owner.clone()),
                         index: u32::try_from(index).unwrap_or(u32::MAX),
-                        binding_key: native_binding_key(key),
+                        binding_key: crate::native::primitive_binding_key(key),
                     });
                 };
                 MethodBodyV1::Native { anchor }
@@ -1114,6 +1118,12 @@ impl ExecutableImageCapture {
         };
         let superclass = superclass_id.map(|class| self.class_reference(vm, class)).transpose()?;
         let metaclass = self.class_reference(vm, metaclass_id)?;
+        let policy_class = runtime_class_policy_owner(vm, class, reference);
+        let sealed = vm
+            .classes
+            .iter()
+            .any(|(key, owner)| *owner == policy_class && vm.sealed_classes.contains_key(key));
+        let is_base = vm.heap.class(policy_class).is_base;
 
         let key = telos_native_meta::UNIVERSE_BINDINGS
             .iter()
@@ -1125,7 +1135,7 @@ impl ExecutableImageCapture {
         } else {
             telos_compiler_artifact::executable::module::PortableClassAllocationV1::SourceDeclared
         };
-        self.image.classes.push(telos_compiler_artifact::executable::module::PortableClassRecipeV1 {
+        self.image.classes.push(telos_compiler_artifact::executable::module::PortableClassRecipeV2 {
             class: reference.clone(),
             allocation,
             superclass,
@@ -1134,8 +1144,9 @@ impl ExecutableImageCapture {
             field_count,
             immutable_slots: std::mem::take(&mut immutable_slots),
             native_repr,
-            sealed: vm.classes.iter().any(|(key, owner)| *owner == class && vm.sealed_classes.contains_key(key)),
+            sealed,
             is_abstract,
+            is_base,
         });
         if let Some(binding) = key {
             self.image.primordial_roles.push(PrimordialRoleV1 {
@@ -1205,10 +1216,10 @@ impl ExecutableImageCapture {
         self.image.primordial_roles.sort_by(|left, right| left.role.cmp(&right.role));
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
-        // Every executable image this VM emits carries the private probe control
-        // and bottom-intrinsic semantics, so capture always publishes schema 4.
+        // Every executable image this VM emits carries the private probe control,
+        // bottom intrinsics, and explicit class policy, so capture publishes schema 5.
         self.image.compatibility =
-            ExecutableCompatibilityV1::current_v4(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+            ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
         self.release_roots(vm);
         Ok(self.image.clone())
@@ -1258,6 +1269,33 @@ impl ExecutableImageCapture {
     }
 }
 
+fn runtime_class_policy_owner(
+    vm: &VM,
+    class: crate::heap::ClassId,
+    reference: &telos_compiler_artifact::executable::constant::StableClassRefV1,
+) -> crate::heap::ClassId {
+    use telos_type_meta::identity::StableDispatchSide;
+
+    if reference.side == StableDispatchSide::Instance {
+        return class;
+    }
+    if let Some(instance) = vm.typing_registry.resolve_nominal(&reference.declaration) {
+        return instance;
+    }
+    let Some(metaclass_key) = vm.classes.iter().find_map(|(key, candidate)| (*candidate == class).then_some(*key)) else {
+        return class;
+    };
+    let Some(instance_name) = vm.interner.lookup(metaclass_key.name).strip_suffix(".class") else {
+        return class;
+    };
+    vm.classes
+        .iter()
+        .find_map(|(key, candidate)| {
+            (key.module == metaclass_key.module && vm.interner.lookup(key.name) == instance_name).then_some(*candidate)
+        })
+        .unwrap_or(class)
+}
+
 /// Produces a stable reference only when `object` is the actual canonical
 /// detached-method object registered for its callable identity. It compares
 /// `ObjRef` identity directly; equivalent method metadata is not sufficient.
@@ -1289,15 +1327,6 @@ fn foreign_canonical_detached_method_recipe(
         telos_type_meta::identity::StableCallableOwnerRef::Conformance(implementation) => &implementation.module.project,
     };
     Ok((!local_projects.contains(owner_project)).then_some(ConstantRecipeV1::DetachedMethodRef { callable: stable }))
-}
-
-fn native_binding_key(key: telos_native_meta::PrimitiveKey) -> String {
-    let owner = key.owner.name();
-    let side = match key.side {
-        telos_native_meta::NativeDispatch::Instance => "instance",
-        telos_native_meta::NativeDispatch::Class => "class",
-    };
-    format!("universe:{}:{}/{}/{}:{}", owner.len(), owner, side, key.selector.len(), key.selector)
 }
 
 #[cfg(test)]

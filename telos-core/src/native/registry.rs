@@ -33,6 +33,25 @@ pub fn primitive_keys() -> impl Iterator<Item = PrimitiveKey> {
     PRIMITIVES.iter().map(|descriptor| descriptor.surface.key)
 }
 
+/// Durable executable-artifact identity for one native primitive row.
+///
+/// Ordinary native entries retain their established key. Typed arms append
+/// their arm label, because several distinct native implementations may share
+/// one owner, dispatch side, and selector.
+pub fn primitive_binding_key(key: PrimitiveKey) -> String {
+    let owner = key.owner.name();
+    let side = match key.side {
+        telos_native_meta::NativeDispatch::Instance => "instance",
+        telos_native_meta::NativeDispatch::Class => "class",
+    };
+    let mut binding = format!("universe:{}:{}/{}/{}:{}", owner.len(), owner, side, key.selector.len(), key.selector);
+    if !key.arm.is_empty() {
+        use std::fmt::Write as _;
+        write!(binding, ":arm:{}:{}", key.arm.len(), key.arm).expect("writing to a String cannot fail");
+    }
+    binding
+}
+
 /// Returns whether descriptor installation covers the canonical native surface
 /// catalog.
 pub fn descriptor_floor_is_complete() -> bool {
@@ -85,4 +104,25 @@ pub fn module_function_primitive_for_callable(callable: &CallableId) -> Option<&
     }
 
     module_function_primitive(module, &callable.selector.encode())
+}
+
+#[cfg(test)]
+mod primitive_binding_key_tests {
+    use super::primitive_binding_key;
+    use telos_native_meta::{NativeDispatch, PrimitiveKey, UniverseKey};
+
+    #[test]
+    fn typed_arm_anchor_identity_includes_the_arm_label() {
+        let key = |arm| PrimitiveKey {
+            owner: UniverseKey::Number,
+            side: NativeDispatch::Instance,
+            selector: "~(_)",
+            arm,
+        };
+        let int = primitive_binding_key(key("Int"));
+        let float = primitive_binding_key(key("Float"));
+
+        assert_ne!(int, float);
+        assert!(float.ends_with(":arm:5:Float"));
+    }
 }

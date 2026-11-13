@@ -1,7 +1,7 @@
 //! Native members of the route-reflection classes.
 //!
 //! Covers `packages/universe/src/reflect/routes.telos` and `dynamic_route.telos`:
-//! the eight immutable count/index views, `DynamicMethod`, `DynamicRoute`,
+//! the immutable count/index views, `DynamicMethod`, `DynamicRoute`,
 //! `MethodTable`, and the native members of the source-owned data
 //! `RouteSetDescriptor`, `SurfaceDescriptor` and `TypeDescriptor.surface`.
 //!
@@ -27,13 +27,12 @@
 //!   `RouteMismatchDescriptor` are opaque `intrinsic type`s with no runtime
 //!   class, so failure phases carry a bare `Object` payload.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::adt::RuntimeVariantId;
 use crate::error::{PhResult, RuntimeError};
-use crate::heap::{
-    ClassId, DynamicRouteSnapshot, MethodTableSnapshot, ObjRef, Object, RouteReflectionObject, RouteReflectionPayload, RouteView,
-};
+use crate::heap::{ClassId, DynamicRouteSnapshot, ObjRef, Object, RouteReflectionObject, RouteReflectionPayload, RouteView};
 use crate::method::RuntimeAccessOrigin;
 use crate::value::Value;
 use crate::vm::VM;
@@ -45,7 +44,7 @@ use telos_semantic::route_kernel::{Admission, LeastArm, select_least_arm};
 /// Canonical Universe module of the route descriptor and view declarations.
 const ROUTES_MODULE: &[&str] = &["reflect", "routes"];
 
-fn universe_declaration(path: &[&str], name: &str) -> DeclarationId {
+pub(crate) fn universe_declaration(path: &[&str], name: &str) -> DeclarationId {
     let components = path
         .iter()
         .map(|component| telos_modules::ModuleComponent::from_identifier(component).expect("canonical Universe module component"))
@@ -55,6 +54,10 @@ fn universe_declaration(path: &[&str], name: &str) -> DeclarationId {
 
 fn routes_declaration(name: &str) -> DeclarationId {
     universe_declaration(ROUTES_MODULE, name)
+}
+
+fn dynamic_route_declaration(name: &str) -> DeclarationId {
+    universe_declaration(&["reflect", "dynamic_route"], name)
 }
 
 // ---------------------------------------------------------------------------
@@ -75,7 +78,7 @@ fn variant_id(vm: &VM, owner: &DeclarationId, name: &str, arity: usize) -> Resul
     Err(RuntimeError::Internal(format!("canonical Universe variant {}::{name} is not registered", owner.name)))
 }
 
-fn construct_variant(vm: &mut VM, owner: &DeclarationId, name: &str, payload: Vec<Value>) -> Result<Value, RuntimeError> {
+pub(crate) fn construct_variant(vm: &mut VM, owner: &DeclarationId, name: &str, payload: Vec<Value>) -> Result<Value, RuntimeError> {
     let variant = variant_id(vm, owner, name, payload.len())?;
     vm.construct_variant_value(variant, payload)
 }
@@ -110,10 +113,10 @@ fn alloc_object(vm: &mut VM, class: ClassId, payload: RouteReflectionPayload) ->
     Value::obj(vm.heap.alloc(Object::RouteReflection(Box::new(RouteReflectionObject { class, payload }))))
 }
 
-/// Allocates one of the eight count/index views over `elements`.
+/// Allocates one of the source-declared count/index views over `elements`.
 ///
 /// `class` selects the view class (for example
-/// `vm.universe.classes.route_arm_view_class`). Elements must already be
+/// `vm.universe.classes.dynamic_method_view_class`). Elements must already be
 /// filtered for the viewer that will receive the view.
 pub(crate) fn alloc_view(vm: &mut VM, class: ClassId, elements: Vec<Value>) -> Value {
     let backing: Arc<[Value]> = elements.into();
@@ -121,9 +124,9 @@ pub(crate) fn alloc_view(vm: &mut VM, class: ClassId, elements: Vec<Value>) -> V
 }
 
 /// Allocates a `DynamicMethod` handle for a captured arm `method`.
-pub(crate) fn alloc_dynamic_method(vm: &mut VM, method: ObjRef, declaration_route: Option<Value>) -> Value {
+pub(crate) fn alloc_dynamic_method(vm: &mut VM, method: ObjRef, route: Value) -> Value {
     let class = vm.universe.classes.dynamic_method_class;
-    alloc_object(vm, class, RouteReflectionPayload::DynamicMethod { method, declaration_route })
+    alloc_object(vm, class, RouteReflectionPayload::DynamicMethod { method, route })
 }
 
 /// Acquires a frozen `DynamicRoute` over captured arm `methods` (canonical arm
@@ -138,41 +141,211 @@ pub(crate) fn alloc_dynamic_route(
     descriptor: Option<Value>,
     methods: Vec<ObjRef>,
     declaration_route: Option<Value>,
-) -> Value {
+) -> PhResult<Value> {
     let rooted = vm.stack.len();
-    vm.stack.push(selector);
-    let mut handles = Vec::with_capacity(methods.len());
-    for method in &methods {
-        let handle = alloc_dynamic_method(vm, *method, declaration_route);
-        vm.stack.push(handle);
-        handles.push(handle);
-    }
-    let view_class = vm.universe.classes.dynamic_method_view_class;
-    let methods_view = alloc_view(vm, view_class, handles);
-    vm.stack.push(methods_view);
-    let snapshot = DynamicRouteSnapshot {
-        selector,
-        descriptor,
-        methods: methods.into(),
-        methods_view,
-        declaration_route,
-        world_version: vm.world_version,
-    };
-    let class = vm.universe.classes.dynamic_route_class;
-    let route = alloc_object(vm, class, RouteReflectionPayload::DynamicRoute(Box::new(snapshot)));
+    let result = (|| -> PhResult<Value> {
+        vm.stack.push(selector);
+        let mut handles = Vec::with_capacity(methods.len());
+        for method in &methods {
+            let method_route = match declaration_route {
+                Some(route) => route,
+                None => dispatch_route_for_method(vm, *method)?,
+            };
+            vm.stack.push(method_route);
+            let handle = alloc_dynamic_method(vm, *method, method_route);
+            vm.stack.push(handle);
+            handles.push(handle);
+        }
+        let view_class = vm.universe.classes.dynamic_method_view_class;
+        let methods_view = alloc_view(vm, view_class, handles);
+        vm.stack.push(methods_view);
+        let snapshot = DynamicRouteSnapshot {
+            selector,
+            descriptor,
+            methods: methods.into(),
+            methods_view,
+            declaration_route,
+            world_version: vm.world_version,
+        };
+        let class = vm.universe.classes.dynamic_route_class;
+        Ok(alloc_object(vm, class, RouteReflectionPayload::DynamicRoute(Box::new(snapshot))))
+    })();
     vm.stack.truncate(rooted);
-    route
+    result
 }
 
-/// Acquires a `MethodTable` over `behavior`'s effective methods for one viewer.
-pub(crate) fn alloc_method_table(vm: &mut VM, behavior: ClassId, authority: (Option<ClassId>, RuntimeAccessOrigin)) -> Value {
-    let table = MethodTableSnapshot {
-        behavior,
-        authority,
-        world_version: vm.world_version,
-    };
-    let class = vm.universe.classes.method_table_class;
-    alloc_object(vm, class, RouteReflectionPayload::MethodTable(table))
+pub(crate) fn positional_pack(vm: &mut VM, values: Vec<Value>) -> PhResult<Value> {
+    let rooted = vm.stack.len();
+    vm.stack.extend(values.iter().copied());
+    let result = crate::product::finish_pack_value(vm, values, Vec::new());
+    vm.stack.truncate(rooted);
+    result
+}
+
+fn pack_positionals(vm: &VM, value: Value, expected: &'static str) -> PhResult<Vec<Value>> {
+    let view = vm.pack_view_value(value).ok_or_else(|| RuntimeError::Type {
+        expected,
+        found: value.type_name(),
+    })?;
+    if view.labeled_len() != 0 {
+        return Err(RuntimeError::Message(format!("{expected} must not contain labeled values")).into());
+    }
+    Ok(view.positionals())
+}
+
+fn selector_value(vm: &mut VM, selector: &Selector) -> PhResult<Value> {
+    Ok(vm.selector_data_value(selector)?)
+}
+
+/// Constructs the declaration route carried by a method handle. Rest
+/// provenance comes from `RestLayout`; selector text is never parsed for `*`.
+fn dispatch_route_for_method(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    let signature = vm.heap.method(method).signature.clone();
+    let selector_text = vm.resolve_symbol(signature.selector).to_owned();
+    let route_owner = routes_declaration("DispatchRoute");
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+      if let Some(rest) = signature.rest {
+        let shape_owner = routes_declaration("ParameterShape");
+        let lane_owner = routes_declaration("LaneTail");
+        let (positional_open, labeled_open) = match rest.mode() {
+            crate::method::RestMode::Positional { .. } => (true, false),
+            crate::method::RestMode::Labeled { .. } => (false, true),
+            crate::method::RestMode::Split { .. } | crate::method::RestMode::Complete { .. } => (true, true),
+        };
+        let positional_tail = construct_variant(vm, &lane_owner, if positional_open { "Open" } else { "Closed" }, Vec::new())?;
+        vm.stack.push(positional_tail);
+        let labeled_tail = construct_variant(vm, &lane_owner, if labeled_open { "Open" } else { "Closed" }, Vec::new())?;
+        vm.stack.push(labeled_tail);
+        let labels = rest.fixed_labels().iter().copied().map(Value::symbol).collect::<Vec<_>>();
+        let labels = positional_pack(vm, labels)?;
+        vm.stack.push(labels);
+        let shape = vm.construct_registered_data_named(
+            &shape_owner,
+            [
+                ("positionalCount", Value::int(i64::from(rest.fixed_positionals()))),
+                ("positionalTail", positional_tail),
+                ("labels", labels),
+                ("labeledTail", labeled_tail),
+            ],
+        )?;
+        vm.stack.push(shape);
+        let (base, _, _) = crate::method::decode_selector(&selector_text);
+        if base.is_empty() || base == "[]" || base == "[]=" {
+            return Err(RuntimeError::Internal("rest method selector has no named base".into()).into());
+        }
+        let base = Value::symbol(vm.get_or_intern(&base));
+        vm.stack.push(base);
+        Ok(construct_variant(vm, &route_owner, "RestMethod", vec![base, shape])?)
+      } else {
+        let selector = Selector::try_decode_exact(&selector_text)
+            .map_err(|_| RuntimeError::Internal(format!("method selector `{selector_text}` is not canonical")))?;
+        let selector = selector_value(vm, &selector)?;
+        vm.stack.push(selector);
+        Ok(construct_variant(vm, &route_owner, "Exact", vec![selector])?)
+      }
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Returns direct or effective method declarations in deterministic selector
+/// and arm order, with visibility filtered at acquisition. Route heads never
+/// appear as DynamicMethod entries; their executable arms do.
+fn visible_methods(
+    vm: &VM,
+    behavior: ClassId,
+    include_inherited: bool,
+    authority: (Option<ClassId>, RuntimeAccessOrigin),
+) -> PhResult<Vec<ObjRef>> {
+    let mut exact_seen = HashSet::<String>::new();
+    let mut rest_seen = HashSet::<String>::new();
+    let mut captured = Vec::<(String, u16, ObjRef)>::new();
+    let mut current = Some(behavior);
+
+    while let Some(owner) = current {
+        let class = vm.heap.class(owner);
+        let superclass = class.superclass;
+        let mut exact = class
+            .methods
+            .iter()
+            .map(|(&selector, &method)| (vm.resolve_symbol(selector).to_owned(), method))
+            .collect::<Vec<_>>();
+        exact.sort_by(|left, right| left.0.cmp(&right.0));
+        for (selector_text, entry) in exact {
+            if include_inherited && !exact_seen.insert(selector_text.clone()) {
+                continue;
+            }
+            let arms = match vm.heap.method(entry).route.as_deref() {
+                Some(crate::method::MethodRoute::Head { arms }) => arms
+                    .iter()
+                    .copied()
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or_else(|| RuntimeError::Internal(format!("typed route `{selector_text}` has an uninstalled arm")))?,
+                _ => vec![entry],
+            };
+            for method in arms {
+                if vm.authorize_method_access_as(method, authority.0, authority.1).is_err() {
+                    continue;
+                }
+                let rank = match vm.heap.method(method).route.as_deref() {
+                    Some(crate::method::MethodRoute::Arm(route)) => route.rank,
+                    _ => 0,
+                };
+                captured.push((selector_text.clone(), rank, method));
+            }
+        }
+
+        let mut rest = class
+            .rest_methods
+            .iter()
+            .map(|(&base, &method)| (vm.resolve_symbol(base).to_owned(), method))
+            .collect::<Vec<_>>();
+        rest.sort_by(|left, right| left.0.cmp(&right.0));
+        for (base, method) in rest {
+            if include_inherited && !rest_seen.insert(base.clone()) {
+                continue;
+            }
+            if vm.authorize_method_access_as(method, authority.0, authority.1).is_ok() {
+                let encoded = vm.resolve_symbol(vm.heap.method(method).signature.selector).to_owned();
+                captured.push((encoded, u16::MAX, method));
+            }
+        }
+
+        if !include_inherited {
+            break;
+        }
+        current = superclass;
+    }
+
+    captured.sort_by(|left, right| (left.0.as_str(), left.1).cmp(&(right.0.as_str(), right.1)));
+    Ok(captured.into_iter().map(|(_, _, method)| method).collect())
+}
+
+/// Acquires a pack-backed `MethodTable` over methods visible to `authority`.
+pub(crate) fn alloc_method_table(
+    vm: &mut VM,
+    behavior: ClassId,
+    include_inherited: bool,
+    authority: (Option<ClassId>, RuntimeAccessOrigin),
+) -> PhResult<Value> {
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let methods = visible_methods(vm, behavior, include_inherited, authority)?;
+        let mut handles = Vec::with_capacity(methods.len());
+        for method in methods {
+            let route = dispatch_route_for_method(vm, method)?;
+            vm.stack.push(route);
+            let handle = alloc_dynamic_method(vm, method, route);
+            vm.stack.push(handle);
+            handles.push(handle);
+        }
+        let entries = positional_pack(vm, handles)?;
+        vm.stack.push(entries);
+        vm.construct_registered_data_named(&dynamic_route_declaration("MethodTable"), [("entries", entries)]).map_err(Into::into)
+    })();
+    vm.stack.truncate(rooted);
+    result
 }
 
 // ---------------------------------------------------------------------------
@@ -209,12 +382,83 @@ fn route_snapshot(vm: &VM, receiver: &Value) -> PhResult<DynamicRouteSnapshot> {
     }
 }
 
-fn table_snapshot(vm: &VM, receiver: &Value) -> PhResult<MethodTableSnapshot> {
-    let class = vm.universe.classes.method_table_class;
-    match &route_object(vm, receiver, "MethodTable", class)?.payload {
-        RouteReflectionPayload::MethodTable(table) => Ok(table.clone()),
-        _ => Err(RuntimeError::Internal("MethodTable object does not carry a table payload".into()).into()),
+fn method_table_entries(vm: &VM, receiver: &Value) -> PhResult<Vec<Value>> {
+    let owner = dynamic_route_declaration("MethodTable");
+    let entries = data_component(vm, *receiver, &owner, "entries").ok_or_else(|| RuntimeError::Type {
+        expected: "MethodTable",
+        found: receiver.type_name(),
+    })?;
+    pack_positionals(vm, entries, "PositionalPack<DynamicMethod>")
+}
+
+fn dynamic_method_parts(vm: &VM, value: Value) -> Option<(ObjRef, Value)> {
+    let id = value.as_obj()?;
+    let object = vm.heap.try_get(id)?;
+    let Object::RouteReflection(object) = object else { return None };
+    if object.class != vm.universe.classes.dynamic_method_class {
+        return None;
     }
+    match &object.payload {
+        RouteReflectionPayload::DynamicMethod { method, route } => Some((*method, *route)),
+        _ => None,
+    }
+}
+
+/// Reads the captured method and declaration route from a `DynamicMethod`
+/// receiver, preserving the public receiver type error for direct native calls.
+fn dynamic_method_parts_checked(vm: &VM, receiver: &Value) -> PhResult<(ObjRef, Value)> {
+    let class = vm.universe.classes.dynamic_method_class;
+    match &route_object(vm, receiver, "DynamicMethod", class)?.payload {
+        RouteReflectionPayload::DynamicMethod { method, route } => Ok((*method, *route)),
+        _ => Err(RuntimeError::Internal("DynamicMethod object does not carry a method payload".into()).into()),
+    }
+}
+
+fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    use telos_native_meta::ImplementationProvenance as Provenance;
+    match vm.heap.method(method).kind {
+        crate::method::MethodKind::ModuleProjection(projection) => {
+            let projection_kind = match projection {
+                crate::method::ModuleProjection::BindingGet(_) => "BindingGetter",
+                crate::method::ModuleProjection::BindingSet(_) => "BindingSetter",
+                crate::method::ModuleProjection::StaticConstantGet(_) => "StaticConstantGetter",
+                crate::method::ModuleProjection::ModuleGet(_) => "ChildModuleGetter",
+                crate::method::ModuleProjection::ForwardMethod { .. } => "RouteAlias",
+            };
+            let rooted = vm.stack.len();
+            let result = (|| -> PhResult<Value> {
+                let projection_kind = construct_variant(vm, &routes_declaration("ModuleProjectionKind"), projection_kind, Vec::new())?;
+                vm.stack.push(projection_kind);
+                Ok(construct_variant(vm, &routes_declaration("ImplementationKind"), "ModuleProjection", vec![projection_kind])?)
+            })();
+            vm.stack.truncate(rooted);
+            return result;
+        }
+        crate::method::MethodKind::RouteHead => {
+            return Err(RuntimeError::Internal("route heads have no DynamicMethod implementation kind".into()).into());
+        }
+        crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::Closure(_) => {}
+    }
+    let implementation = vm.typing_registry.method_implementations.get(method);
+    let variant = match implementation {
+        Some(implementation) if implementation.intrinsic.is_some() => "Intrinsic",
+        Some(implementation) => match implementation.kind {
+            Provenance::Source | Provenance::Generated | Provenance::Abstract => "Source",
+            Provenance::NativePrimitive | Provenance::External => "Native",
+        },
+        None => match vm.heap.method(method).kind {
+            crate::method::MethodKind::Primitive(_) => "Primitive",
+            _ => "Source",
+        },
+    };
+    Ok(construct_variant(vm, &routes_declaration("ImplementationKind"), variant, Vec::new())?)
+}
+
+fn exact_route_selector(vm: &VM, route: Value) -> Option<Selector> {
+    if variant_name(vm, route).as_deref() != Some("Exact") {
+        return None;
+    }
+    vm.case_payload_at(route, 0).ok().and_then(|value| vm.decode_selector_value(value))
 }
 
 fn view_count(vm: &VM, receiver: &Value, expected: &'static str, class: ClassId) -> PhResult<Value> {
@@ -257,18 +501,6 @@ fn selector_argument(vm: &VM, args: &[Value], signature: &'static str) -> PhResu
 // Views
 // ---------------------------------------------------------------------------
 
-/// Number of admitted route arms in canonical order.
-#[telos_native_macros::primitive(RouteArmView, "count")]
-pub fn route_arm_view_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    view_count(vm, receiver, "RouteArmView", vm.universe.classes.route_arm_view_class)
-}
-
-/// Returns one route arm descriptor by canonical index.
-#[telos_native_macros::primitive(RouteArmView, "at(_)")]
-pub fn route_arm_view_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    view_at(vm, receiver, args, "RouteArmView", vm.universe.classes.route_arm_view_class)
-}
-
 /// Number of executable arm methods in the captured route.
 #[telos_native_macros::primitive(DynamicMethodView, "count")]
 pub fn dynamic_method_view_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
@@ -305,71 +537,23 @@ pub fn type_descriptor_view_at(vm: &mut VM, receiver: &Value, args: &[Value]) ->
     view_at(vm, receiver, args, "TypeDescriptorView", vm.universe.classes.type_descriptor_view_class)
 }
 
-/// Number of callable signatures in the view.
-#[telos_native_macros::primitive(CallableSignatureView, "count")]
-pub fn callable_signature_view_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    view_count(vm, receiver, "CallableSignatureView", vm.universe.classes.callable_signature_view_class)
-}
-
-/// Returns one callable signature by route-arm index.
-#[telos_native_macros::primitive(CallableSignatureView, "at(_)")]
-pub fn callable_signature_view_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    view_at(vm, receiver, args, "CallableSignatureView", vm.universe.classes.callable_signature_view_class)
-}
-
-/// Number of exact surface entries visible to the viewer.
-#[telos_native_macros::primitive(SurfaceEntryView, "count")]
-pub fn surface_entry_view_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    view_count(vm, receiver, "SurfaceEntryView", vm.universe.classes.surface_entry_view_class)
-}
-
-/// Returns one exact surface entry by canonical index.
-#[telos_native_macros::primitive(SurfaceEntryView, "at(_)")]
-pub fn surface_entry_view_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    view_at(vm, receiver, args, "SurfaceEntryView", vm.universe.classes.surface_entry_view_class)
-}
-
-/// Number of symbolic rest declarations visible to the viewer.
-#[telos_native_macros::primitive(RestSurfaceEntryView, "count")]
-pub fn rest_surface_entry_view_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    view_count(vm, receiver, "RestSurfaceEntryView", vm.universe.classes.rest_surface_entry_view_class)
-}
-
-/// Returns one symbolic rest entry by dispatch precedence index.
-#[telos_native_macros::primitive(RestSurfaceEntryView, "at(_)")]
-pub fn rest_surface_entry_view_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    view_at(vm, receiver, args, "RestSurfaceEntryView", vm.universe.classes.rest_surface_entry_view_class)
-}
-
-/// Number of origin slots, aligned with the route arm count.
-#[telos_native_macros::primitive(RouteOriginView, "count")]
-pub fn route_origin_view_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    view_count(vm, receiver, "RouteOriginView", vm.universe.classes.route_origin_view_class)
-}
-
-/// Returns the visible origin for one arm, or `None` when it is hidden.
-#[telos_native_macros::primitive(RouteOriginView, "at(_)")]
-pub fn route_origin_view_at(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    view_at(vm, receiver, args, "RouteOriginView", vm.universe.classes.route_origin_view_class)
-}
-
 // ---------------------------------------------------------------------------
 // RouteSetDescriptor
 // ---------------------------------------------------------------------------
 
-fn route_set_arms(vm: &VM, receiver: &Value) -> PhResult<RouteView> {
+fn route_set_arms(vm: &VM, receiver: &Value) -> PhResult<Vec<Value>> {
     let owner = routes_declaration("RouteSetDescriptor");
     let arms = data_component(vm, *receiver, &owner, "arms").ok_or_else(|| RuntimeError::Type {
         expected: "RouteSetDescriptor",
         found: receiver.type_name(),
     })?;
-    view_of(vm, &arms, "RouteArmView", vm.universe.classes.route_arm_view_class)
+    pack_positionals(vm, arms, "PositionalPack<RouteDescriptor>")
 }
 
 /// Number of admitted route arms.
 #[telos_native_macros::primitive(RouteSetDescriptor, "count")]
 pub fn route_set_descriptor_count(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Ok(Value::int(route_set_arms(vm, receiver)?.count() as i64))
+    Ok(Value::int(route_set_arms(vm, receiver)?.len() as i64))
 }
 
 /// Callable type for a one-arm route or route-set type for multiple arms.
@@ -379,11 +563,11 @@ pub fn route_set_descriptor_count(vm: &mut VM, receiver: &Value, _args: &[Value]
 #[telos_native_macros::primitive(RouteSetDescriptor, "callableType")]
 pub fn route_set_descriptor_callable_type(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let arms = route_set_arms(vm, receiver)?;
-    let arm_owner = routes_declaration("RouteArmDescriptor");
-    let mut signatures = Vec::with_capacity(arms.count());
-    for arm in arms.iter() {
-        let signature = data_component(vm, arm, &arm_owner, "signature").ok_or_else(|| RuntimeError::Type {
-            expected: "RouteArmDescriptor",
+    let route_owner = routes_declaration("RouteDescriptor");
+    let mut signatures = Vec::with_capacity(arms.len());
+    for arm in arms {
+        let signature = data_component(vm, arm, &route_owner, "signature").ok_or_else(|| RuntimeError::Type {
+            expected: "RouteDescriptor",
             found: arm.type_name(),
         })?;
         signatures.push(signature);
@@ -409,7 +593,7 @@ pub fn route_set_descriptor_callable_type(vm: &mut VM, receiver: &Value, _args: 
 // SurfaceDescriptor
 // ---------------------------------------------------------------------------
 
-fn surface_entries(vm: &VM, receiver: &Value) -> PhResult<(RouteView, RouteView)> {
+fn surface_entries(vm: &VM, receiver: &Value) -> PhResult<(Vec<Value>, Vec<Value>)> {
     let owner = routes_declaration("SurfaceDescriptor");
     let component = |name: &str| {
         data_component(vm, *receiver, &owner, name).ok_or_else(|| RuntimeError::Type {
@@ -417,14 +601,14 @@ fn surface_entries(vm: &VM, receiver: &Value) -> PhResult<(RouteView, RouteView)
             found: receiver.type_name(),
         })
     };
-    let entries = view_of(vm, &component("entries")?, "SurfaceEntryView", vm.universe.classes.surface_entry_view_class)?;
-    let rest = view_of(vm, &component("restEntries")?, "RestSurfaceEntryView", vm.universe.classes.rest_surface_entry_view_class)?;
+    let entries = pack_positionals(vm, component("entries")?, "PositionalPack<SurfaceEntry>")?;
+    let rest = pack_positionals(vm, component("restEntries")?, "PositionalPack<RestSurfaceEntry>")?;
     Ok((entries, rest))
 }
 
-fn find_exact_entry(vm: &VM, entries: &RouteView, selector: &Selector) -> Option<Value> {
+fn find_exact_entry(vm: &VM, entries: &[Value], selector: &Selector) -> Option<Value> {
     let owner = routes_declaration("SurfaceEntry");
-    entries.iter().find(|entry| {
+    entries.iter().copied().find(|entry| {
         data_component(vm, *entry, &owner, "selector")
             .and_then(|candidate| vm.decode_selector_value(candidate))
             .is_some_and(|candidate| candidate == *selector)
@@ -502,31 +686,24 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
             return resolved.wrap_some();
         }
         let rest_owner = routes_declaration("RestSurfaceEntry");
-        for rest in rest_entries.iter() {
+        for rest in rest_entries.iter().copied() {
             let component = |name: &str| data_component(vm, rest, &rest_owner, name);
             let route = component("route").ok_or_else(|| RuntimeError::Internal("RestSurfaceEntry lost its route".into()))?;
             if rest_route_accepts(vm, route, &selector) != Some(true) {
                 continue;
             }
             let field = |name: &str| component(name).ok_or_else(|| RuntimeError::Internal(format!("RestSurfaceEntry lost its {name}")));
-            let (presence, declaration, origin, routable, is_final) =
-                (field("presence")?, field("declaration")?, field("origin")?, field("routable")?, field("isFinal")?);
-            vm.stack.extend([route, presence, declaration, origin]);
-            let arm_view_class = vm.universe.classes.route_arm_view_class;
-            let arms = alloc_view(vm, arm_view_class, vec![declaration]);
-            vm.stack.push(arms);
-            let origin_view_class = vm.universe.classes.route_origin_view_class;
-            let origins = alloc_view(vm, origin_view_class, vec![origin]);
-            vm.stack.push(origins);
-            let route_set = vm.construct_registered_data_named(&routes_declaration("RouteSetDescriptor"), [("arms", arms)])?;
-            vm.stack.push(route_set);
+            let (presence, declaration, routable, is_final) =
+                (field("presence")?, field("declaration")?, field("routable")?, field("isFinal")?);
+            vm.stack.extend([route, presence, declaration]);
+            let routes = positional_pack(vm, vec![declaration]).map_err(|error| RuntimeError::Message(format!("surface route pack failed: {error:?}")))?;
+            vm.stack.push(routes);
             let specialized = vm.construct_registered_data_named(
                 &routes_declaration("SurfaceEntry"),
                 [
                     ("selector", requested),
                     ("presence", presence),
-                    ("route", route_set),
-                    ("origins", origins),
+                    ("routes", routes),
                     ("routable", routable),
                     ("isFinal", is_final),
                 ],
@@ -542,7 +719,7 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
 }
 
 // ---------------------------------------------------------------------------
-// TypeDescriptor.surface
+// TypeDescriptor.surface, of, reflect, isSubtype
 // ---------------------------------------------------------------------------
 
 /// Behavioral surface of a type descriptor visible to `viewer`.
@@ -555,6 +732,55 @@ pub fn type_descriptor_surface(_vm: &mut VM, _receiver: &Value, _args: &[Value])
     Err(not_implemented(
         "TypeDescriptor#surface(viewedFrom:)",
         "data-based CallableSignature reification and a viewer-scoped semantic surface lookup",
+    ))
+}
+
+/// Exact reified type of a value.
+///
+/// Placeholder: constructing a source-owned `TypeDescriptor` variant from a
+/// runtime value requires data-based `TypeDescriptor` reification infrastructure
+/// that is not yet available.
+#[telos_native_macros::primitive(TypeDescriptor, "of(_)", side = class)]
+pub fn type_descriptor_of(
+    _vm: &mut VM,
+    _receiver: &Value,
+    _args: &[Value],
+) -> PhResult<Value> {
+    Err(not_implemented(
+        "TypeDescriptor.of(_)",
+        "data-based TypeDescriptor variant construction from a runtime value",
+    ))
+}
+
+/// Descriptor of a type in scope, including active generic parameters.
+///
+/// Placeholder: compiler-time generic parameter capture is not yet wired into
+/// the runtime reflection path.
+#[telos_native_macros::primitive(TypeDescriptor, "reflect()", side = class)]
+pub fn type_descriptor_reflect(
+    _vm: &mut VM,
+    _receiver: &Value,
+    _args: &[Value],
+) -> PhResult<Value> {
+    Err(not_implemented(
+        "TypeDescriptor.reflect()",
+        "compiler-time generic parameter capture wired into runtime reflection",
+    ))
+}
+
+/// Viewer-relative subtype relation through the public surface.
+///
+/// Placeholder: viewer-scoped subtype checking requires a semantic surface
+/// lookup with authority filtering, not yet available at runtime.
+#[telos_native_macros::primitive(TypeDescriptor, "isSubtype(of,viewedFrom)")]
+pub fn type_descriptor_is_subtype(
+    _vm: &mut VM,
+    _receiver: &Value,
+    _args: &[Value],
+) -> PhResult<Value> {
+    Err(not_implemented(
+        "TypeDescriptor#isSubtype(of:viewedFrom:)",
+        "viewer-scoped semantic surface lookup for subtype checking",
     ))
 }
 
@@ -576,6 +802,92 @@ pub fn dynamic_route_descriptor(vm: &mut VM, receiver: &Value, _args: &[Value]) 
     route_snapshot(vm, receiver)?
         .descriptor
         .ok_or_else(|| not_implemented("DynamicRoute#descriptor", "data-based CallableSignature reification of the arm contracts"))
+}
+
+/// Declaration route captured with this executable method handle.
+#[telos_native_macros::primitive(DynamicMethod, "route", types = "() -> DispatchRoute", effects = pure)]
+pub fn dynamic_method_route(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (_, route) = dynamic_method_parts_checked(vm, receiver)?;
+    Ok(route)
+}
+
+/// Behavior that declares the exact implementation behind this handle.
+#[telos_native_macros::primitive(DynamicMethod, "holder")]
+pub fn dynamic_method_holder(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("DynamicMethod#holder", "data-based TypeDescriptor reification of the declaring behavior"))
+}
+
+/// Source declaration signature of the exact implementation behind this handle.
+#[telos_native_macros::primitive(DynamicMethod, "signature")]
+pub fn dynamic_method_signature(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("DynamicMethod#signature", "data-based CallableSignature reification of method signatures"))
+}
+
+/// Whether the exact arm behind this handle is guarded per receiver type.
+#[telos_native_macros::primitive(DynamicMethod, "isConditional")]
+pub fn dynamic_method_is_conditional(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("DynamicMethod#isConditional", "arm guard metadata retained on captured route arms"))
+}
+
+/// Typed attribute query for the declaration behind this handle.
+#[telos_native_macros::primitive(DynamicMethod, "attributes()", types = "<T>() -> Unknown", effects = pure)]
+pub fn dynamic_method_attributes(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("DynamicMethod#attributes<T>()", "type-argument-aware attribute filtering"))
+}
+
+/// Checked erased invocation of the exact implementation behind this handle.
+#[telos_native_macros::primitive(DynamicMethod, "invoke(_,on)", types = "(Unknown, on: Any) -> Unknown", effects = [reflection])]
+pub fn dynamic_method_invoke(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("DynamicMethod#invoke(_:on:)", "message-typed checked invocation of a captured arm"))
+}
+
+// ---------------------------------------------------------------------------
+// Method declaration reflection
+// ---------------------------------------------------------------------------
+
+/// Exact declaration route of a reified method, preserving rest provenance.
+#[telos_native_macros::primitive(Method, "declarationRoute")]
+pub fn method_declaration_route(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let method = crate::primitive::expect_method(vm, receiver)?;
+    dispatch_route_for_method(vm, method)
+}
+
+/// Implementation classification of a reified method as `ImplementationKind`.
+#[telos_native_macros::primitive(Method, "kind")]
+pub fn method_kind(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let method = crate::primitive::expect_method(vm, receiver)?;
+    implementation_kind_value(vm, method)
+}
+
+/// Implementation classification of the exact arm represented by this handle.
+#[telos_native_macros::primitive(DynamicMethod, "kind", types = "() -> ImplementationKind", effects = pure)]
+pub fn dynamic_method_kind(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
+    implementation_kind_value(vm, method)
+}
+
+/// Whether a reified method is final.
+#[telos_native_macros::primitive(Method, "isFinal")]
+pub fn method_is_final(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("Method#isFinal", "finality metadata retained on runtime method objects"))
+}
+
+/// Whether a reified method is declared constant.
+#[telos_native_macros::primitive(Method, "isConst")]
+pub fn method_is_const(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("Method#isConst", "constness metadata retained on runtime method objects"))
+}
+
+/// Source declaration signature of a reified method.
+#[telos_native_macros::primitive(Method, "signature")]
+pub fn method_signature(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("Method#signature", "data-based CallableSignature reification of method signatures"))
+}
+
+/// Typed attribute query for a reified method declaration.
+#[telos_native_macros::primitive(Method, "attributes()", types = "<T>() -> Unknown", effects = pure)]
+pub fn method_attributes(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    Err(not_implemented("Method#attributes<T>()", "type-argument-aware attribute filtering"))
 }
 
 /// Exact executable arm methods, aligned with the descriptor arm order.
@@ -622,13 +934,13 @@ enum ArmChoice {
 
 /// Selects the least admitting captured arm for `arguments` through the I2
 /// selection core. The captured arm rank indexes `methods` directly.
-fn choose_arm(vm: &VM, snapshot: &DynamicRouteSnapshot, arguments: &RouteView) -> Result<ArmChoice, RuntimeError> {
-    let mut runtimes = Vec::with_capacity(snapshot.methods.len());
-    for method in snapshot.methods.iter() {
+fn choose_methods(vm: &VM, methods: &[ObjRef], arguments: &RouteView) -> Result<ArmChoice, RuntimeError> {
+    let mut runtimes = Vec::with_capacity(methods.len());
+    for method in methods {
         match vm.heap.method(*method).route.as_deref() {
             Some(crate::method::MethodRoute::Arm(runtime)) => runtimes.push(runtime),
             // A plain method is a one-arm route with nothing to discriminate.
-            _ if snapshot.methods.len() == 1 => return Ok(ArmChoice::Selected(0)),
+            _ if methods.len() == 1 => return Ok(ArmChoice::Selected(0)),
             _ => return Err(RuntimeError::Internal("captured route arm lost its predicate table".into())),
         }
     }
@@ -661,6 +973,30 @@ fn choose_arm(vm: &VM, snapshot: &DynamicRouteSnapshot, arguments: &RouteView) -
         )),
         LeastArm::Invalid(_) => Err(RuntimeError::Internal("captured route has an unselectable shape".into())),
     }
+}
+
+/// Selects the least admitting arm of one frozen DynamicRoute.
+fn choose_arm(vm: &VM, snapshot: &DynamicRouteSnapshot, arguments: &RouteView) -> Result<ArmChoice, RuntimeError> {
+    choose_methods(vm, &snapshot.methods, arguments)
+}
+
+/// Returns the already-captured `DynamicMethod` handle aligned with an arm.
+fn snapshot_method_handle(vm: &VM, snapshot: &DynamicRouteSnapshot, rank: usize) -> PhResult<Value> {
+    let class = vm.universe.classes.dynamic_method_view_class;
+    let view = view_of(vm, &snapshot.methods_view, "DynamicMethodView", class)?;
+    view.get(rank).ok_or_else(|| {
+        RuntimeError::Internal(format!("captured DynamicMethodView has no handle for arm rank {rank}")).into()
+    })
+}
+
+fn method_has_generic_binders(vm: &VM, method: ObjRef) -> bool {
+    let Some(callable) = vm.typing_registry.method_semantics.get(method) else {
+        return false;
+    };
+    vm.typing_registry
+        .get_pool(callable.pool)
+        .and_then(|pool| pool.bundle.callables.get(callable.record.0 as usize))
+        .is_some_and(|record| record.generic_signature.is_some())
 }
 
 /// Bare `Object` instance standing in for an opaque failure descriptor.
@@ -697,7 +1033,7 @@ pub fn dynamic_route_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
     }
     match choose_arm(vm, &snapshot, &arguments)? {
         ArmChoice::Selected(rank) => {
-            let method = alloc_dynamic_method(vm, snapshot.methods[rank], snapshot.declaration_route);
+            let method = snapshot_method_handle(vm, &snapshot, rank)?;
             vm.stack.push(method);
             let selected = construct_variant(vm, &owner, "Selected", vec![method]);
             vm.stack.pop();
@@ -723,7 +1059,7 @@ pub fn dynamic_route_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Valu
     match choose_arm(vm, &snapshot, &arguments)? {
         ArmChoice::Selected(rank) => {
             let rooted = vm.stack.len();
-            let method = alloc_dynamic_method(vm, snapshot.methods[rank], snapshot.declaration_route);
+            let method = snapshot_method_handle(vm, &snapshot, rank)?;
             vm.stack.push(method);
             let view_class = vm.universe.classes.type_argument_view_class;
             let inferred = alloc_view(vm, view_class, Vec::new());
@@ -739,88 +1075,164 @@ pub fn dynamic_route_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Valu
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::{alloc_dynamic_method, dispatch_route_for_method, dynamic_method_kind, dynamic_method_route, variant_name};
+    use crate::heap::{Object, lookup_method_in_hierarchy};
+    use crate::value::Value;
+    use crate::vm::VM;
+
+    #[test]
+    fn dynamic_method_reflects_its_captured_route_and_kind() {
+        let mut vm = VM::new();
+        let selector = vm.get_or_intern("toString");
+        let method = lookup_method_in_hierarchy(&vm.heap, vm.universe.classes.object_class, selector)
+            .expect("Object#toString is installed");
+        let route = dispatch_route_for_method(&mut vm, method).expect("route descriptor is constructible");
+        let dynamic_method = alloc_dynamic_method(&mut vm, method, route);
+
+        assert_eq!(dynamic_method_route(&mut vm, &dynamic_method, &[]).expect("route getter"), route);
+        let kind = dynamic_method_kind(&mut vm, &dynamic_method, &[]).expect("kind getter");
+        assert_eq!(variant_name(&vm, kind).as_deref(), Some("Primitive"));
+
+        let wrong_receiver = Value::int(1);
+        let error = dynamic_method_route(&mut vm, &wrong_receiver, &[]).expect_err("receiver is not a DynamicMethod");
+        assert!(error.to_string().contains("expected DynamicMethod"));
+
+        let module = vm.create_module("route_reflection", "module_projection_kind");
+        let projection_selector = vm.get_or_intern("child");
+        let projection_method = crate::method::MethodObject::new(
+            crate::method::Signature::positional(projection_selector, crate::method::SignatureKind::Getter),
+            crate::method::MethodKind::ModuleProjection(crate::method::ModuleProjection::ModuleGet(module)),
+            Some(vm.universe.classes.object_class),
+        );
+        let projection_method = vm.heap.alloc(Object::Method(Box::new(projection_method)));
+        let projection_method = alloc_dynamic_method(&mut vm, projection_method, route);
+        let kind = dynamic_method_kind(&mut vm, &projection_method, &[]).expect("module-projection kind getter");
+        assert_eq!(variant_name(&vm, kind).as_deref(), Some("ModuleProjection"));
+        let projection_kind = vm.case_payload_at(kind, 0).expect("module-projection kind payload");
+        assert_eq!(variant_name(&vm, projection_kind).as_deref(), Some("ChildModuleGetter"));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // MethodTable
 // ---------------------------------------------------------------------------
 
-/// Acquires the frozen route for one exact selector symbol of `table`.
-///
-/// Walks the behavior hierarchy for the first exact declaration that the
-/// table's authority may observe. A typed route head contributes its arm
-/// methods in rank order (the head itself is never a method); a plain method
-/// is a one-arm route.
-fn acquire_exact_route(vm: &mut VM, table: &MethodTableSnapshot, selector: &Selector, selector_value: Value) -> PhResult<Option<Value>> {
-    let symbol = vm.get_or_intern(&selector.encode());
-    let Some(declared) = crate::heap::lookup_method_in_hierarchy(&vm.heap, table.behavior, symbol) else {
-        return Ok(None);
-    };
-    if vm.heap.method(declared).signature.rest.is_some() || vm.authorize_method_access_as(declared, table.authority.0, table.authority.1).is_err() {
-        return Ok(None);
-    }
-    let methods = match vm.heap.method(declared).route.as_deref() {
-        Some(crate::method::MethodRoute::Head { arms }) => arms
-            .iter()
-            .copied()
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| RuntimeError::Internal("typed route arm is not installed".into()))?,
-        _ => vec![declared],
-    };
-    Ok(Some(alloc_dynamic_route(vm, selector_value, None, methods, None)))
-}
-
-/// Acquires the frozen route for the first rest declaration compatible with
-/// `selector`, recording the requested exact selector (never a pseudo-selector).
-fn acquire_rest_route(vm: &mut VM, table: &MethodTableSnapshot, selector: &Selector, selector_value: Value) -> PhResult<Option<Value>> {
-    let SelectorBase::Named(base) = &selector.base else {
-        return Ok(None);
-    };
-    if selector.kind != SelectorKind::Method {
-        return Ok(None);
-    }
-    let base = vm.get_or_intern(base);
-    let positional = selector.slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count();
-    let labels = selector
-        .slots
+fn exact_methods(entries: &[Value], vm: &VM, selector: &Selector) -> Vec<(Value, ObjRef)> {
+    entries
         .iter()
-        .filter_map(|slot| match slot {
-            SelectorSlot::Label(label) => Some(vm.get_or_intern(label)),
-            SelectorSlot::Positional => None,
+        .copied()
+        .filter_map(|handle| {
+            let (method, route) = dynamic_method_parts(vm, handle)?;
+            (exact_route_selector(vm, route).as_ref() == Some(selector)).then_some((handle, method))
         })
-        .collect::<Vec<_>>();
-    let mut class = Some(table.behavior);
-    while let Some(candidate) = class {
-        if let Some(method) = vm.heap.class(candidate).get_rest_method(base)
-            && vm.authorize_method_access_as(method, table.authority.0, table.authority.1).is_ok()
-            && crate::method::InvocationLayout::validate_signature_shape(&vm.heap.method(method).signature, positional, &labels, false).is_ok()
-        {
-            return Ok(Some(alloc_dynamic_route(vm, selector_value, None, vec![method], None)));
-        }
-        class = vm.heap.class(candidate).superclass;
-    }
-    Ok(None)
+        .collect()
 }
 
-/// Looks up an exact selector only.
-#[telos_native_macros::primitive(MethodTable, "lookup(_)")]
+fn rest_methods(entries: &[Value], vm: &VM, selector: &Selector) -> Vec<(Value, ObjRef)> {
+    entries
+        .iter()
+        .copied()
+        .filter_map(|handle| {
+            let (method, route) = dynamic_method_parts(vm, handle)?;
+            (rest_route_accepts(vm, route, selector) == Some(true)).then_some((handle, method))
+        })
+        .collect()
+}
+
+/// Returns the exact executable arms captured for `selector`.
+#[telos_native_macros::primitive(MethodTable, "lookup(_)", types = "(Selector) -> Unknown", effects = pure)]
 pub fn method_table_lookup(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let table = table_snapshot(vm, receiver)?;
     let selector = selector_argument(vm, args, "lookup(_)")?;
-    match acquire_exact_route(vm, &table, &selector, args[0])? {
-        Some(route) => Ok(route.wrap_some()?),
-        None => Ok(vm.none_value()),
-    }
+    let entries = method_table_entries(vm, receiver)?;
+    let handles = exact_methods(&entries, vm, &selector).into_iter().map(|(handle, _)| handle).collect();
+    positional_pack(vm, handles)
 }
 
-/// Looks up an exact selector first, then a compatible rest declaration.
-#[telos_native_macros::primitive(MethodTable, "resolve(_)")]
+/// Resolves a fixed-generic route over the table's captured method handles.
+#[telos_native_macros::primitive(MethodTable, "resolve(_,typeArguments,for)", types = "(Selector, typeArguments: Unknown, for: Unknown) -> Unknown", effects = [reflection])]
 pub fn method_table_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
-    let table = table_snapshot(vm, receiver)?;
-    let selector = selector_argument(vm, args, "resolve(_)")?;
-    if let Some(route) = acquire_exact_route(vm, &table, &selector, args[0])? {
-        return Ok(route.wrap_some()?);
+    let selector = selector_argument(vm, args, "resolve(_,typeArguments:for:)")?;
+    let type_arguments = pack_positionals(vm, *args.get(1).ok_or(RuntimeError::Arity {
+        signature: "resolve(_,typeArguments:for:)",
+        expected: 3,
+        found: args.len(),
+    })?, "PositionalPack<TypeDescriptor>")?;
+    let arguments = pack_positionals(vm, *args.get(2).ok_or(RuntimeError::Arity {
+        signature: "resolve(_,typeArguments:for:)",
+        expected: 3,
+        found: args.len(),
+    })?, "PositionalPack<TypeDescriptor>")?;
+    let entries = method_table_entries(vm, receiver)?;
+    let exact = exact_methods(&entries, vm, &selector);
+    let candidates = if exact.is_empty() { rest_methods(&entries, vm, &selector) } else { exact };
+    if candidates.is_empty() {
+        return Ok(vm.none_value());
     }
-    match acquire_rest_route(vm, &table, &selector, args[0])? {
-        Some(route) => Ok(route.wrap_some()?),
-        None => Ok(vm.none_value()),
+    if !type_arguments.is_empty() || candidates.iter().any(|(_, method)| method_has_generic_binders(vm, *method)) {
+        return Err(not_implemented(
+            "MethodTable#resolve(_:typeArguments:for:)",
+            "fixed generic argument substitution into the runtime method environment",
+        ));
     }
+    let methods = candidates.iter().map(|(_, method)| *method).collect::<Vec<_>>();
+    let argument_view = RouteView::new(arguments.into());
+    let selected = match choose_methods(vm, &methods, &argument_view)? {
+        ArmChoice::Selected(rank) => candidates[rank].0,
+        ArmChoice::NoAdmittingArm => return Ok(vm.none_value()),
+    };
+    let rooted = vm.stack.len();
+    vm.stack.push(selected);
+    let result = selected.wrap_some();
+    vm.stack.truncate(rooted);
+    Ok(result?)
+}
+
+/// Resolves the same monomorphic subset as `resolve`; generic inference is
+/// delegated to the shared send inference kernel when it becomes available.
+#[telos_native_macros::primitive(MethodTable, "resolveDynamic(_,for)", types = "(Selector, for: Unknown) -> Unknown", effects = [reflection])]
+pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let selector = selector_argument(vm, args, "resolveDynamic(_:for:)")?;
+    let arguments = pack_positionals(vm, *args.get(1).ok_or(RuntimeError::Arity {
+        signature: "resolveDynamic(_:for:)",
+        expected: 2,
+        found: args.len(),
+    })?, "PositionalPack<TypeDescriptor>")?;
+    let entries = method_table_entries(vm, receiver)?;
+    let exact = exact_methods(&entries, vm, &selector);
+    let candidates = if exact.is_empty() { rest_methods(&entries, vm, &selector) } else { exact };
+    if candidates.is_empty() {
+        return Ok(vm.none_value());
+    }
+    if candidates.iter().any(|(_, method)| method_has_generic_binders(vm, *method)) {
+        return Err(not_implemented(
+            "MethodTable#resolveDynamic(_:for:)",
+            "the canonical Dynamic generic-inference kernel and runtime type environment materialization",
+        ));
+    }
+    let methods = candidates.iter().map(|(_, method)| *method).collect::<Vec<_>>();
+    let argument_view = RouteView::new(arguments.into());
+    let selected = match choose_methods(vm, &methods, &argument_view)? {
+        ArmChoice::Selected(rank) => candidates[rank].0,
+        ArmChoice::NoAdmittingArm => return Ok(vm.none_value()),
+    };
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        vm.stack.push(selected);
+        let type_arguments = positional_pack(vm, Vec::new())?;
+        vm.stack.push(type_arguments);
+        let resolution = vm.construct_registered_data_named(
+            &dynamic_route_declaration("MethodResolution"),
+            [
+                ("selector", args[0]),
+                ("method", selected),
+                ("typeArguments", type_arguments),
+            ],
+        )?;
+        vm.stack.push(resolution);
+        Ok(resolution.wrap_some()?)
+    })();
+    vm.stack.truncate(rooted);
+    result
 }

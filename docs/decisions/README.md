@@ -10,7 +10,7 @@ This is Telos's single decision registry. A Telos Decision Record (TDR) records 
 - Status, supersession, amendment, and related-decision edges remain in each record's metadata and body. The legacy source identifier is listed below for lookup.
 - `docs/design/` is outside this registry. Proposals and research there cannot override the specification or an accepted TDR.
 
-The registry contains 103 accepted TDRs, 11 proposed records, and 13 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+The registry contains 104 accepted TDRs, 11 proposed records, and 13 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
 
 `accepted/` describes the current design. When a later decision supersedes an accepted record's central ruling, the record moves to `retired/` and keeps its former number as provenance (`Former number: TDR-NNNN`); accepted numbers are never reused, so the accepted sequence may have gaps. A record whose central ruling survives stays accepted; the amending record names it under `Amends`.
 
@@ -123,6 +123,9 @@ A `*` date was inferred because the source lacked an explicit ratification date.
 | [TDR-0105](./accepted/0105-bounded-syntax-and-construction-model.md) | 2026-11-02 | Declaration syntax records member placement and construction intent | LANG009 | Accepted |
 | [TDR-0106](./accepted/0106-proof-predicates-are-proof-refining-conditions.md) | 2026-11-02 | Proof predicates are proof-refining conditions | - | Accepted |
 | [TDR-0107](./accepted/0107-module-functions-use-a-hidden-module-receiver-and-exact-selector-contributions.md) | 2026-11-10 | Module functions use a hidden module receiver and exact selector contributions | LANG014 | Accepted |
+| [TDR-0108](./accepted/0108-type-descriptor-is-the-public-runtime-reification.md) | 2026-11-13 | Source-owned `TypeDescriptor` is the public runtime reification model | Type-system design 2026-11 | Accepted |
+| [TDR-0109](./accepted/0109-callable-reflection-preserves-declaration-shape.md) | 2026-11-13 | Callable reflection preserves declaration shape, rest contracts, and constness | Typed reflection 2026-11 | Accepted |
+| [TDR-0110](./accepted/0110-class-subclassability-is-opt-in.md) | 2026-11-13 | Class subclassability is opt-in | Class policy 2026-11 | Accepted |
 
 ## Proposed registry
 

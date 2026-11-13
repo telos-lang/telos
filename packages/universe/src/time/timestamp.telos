@@ -7,7 +7,7 @@
 from universe.time.duration import Duration
 
 /// Abstract wall-clock time source providing current physical timestamps.
-class WallClock {
+base class WallClock {
   /// Returns the current wall-clock [`Timestamp`].
   now -> Timestamp
 }
@@ -19,7 +19,7 @@ class SystemWallClock is WallClock {
   /// Returns the shared singleton instance of [`SystemWallClock`].
 
   Self.instance -> SystemWallClock {
-    if (_instance == Option<Dynamic>::None) {
+    if (_instance === Option<Dynamic>::None) {
       _instance = SystemWallClock.create()
     }
     _instance

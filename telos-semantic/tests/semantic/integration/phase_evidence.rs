@@ -1100,6 +1100,78 @@ fn class_signature_interface_import_keeps_complete_coverage() {
 }
 
 #[test]
+fn unrelated_callable_closure_does_not_retain_type_only_import_at_runtime() {
+    let fixture = phase_fixture(
+        "class Imported {}\nexport Imported\n",
+        "from .provider import Imported\nclass Consumer { read(value: Imported) -> Imported { let callback = || { 1 }\nvalue } }\n",
+        "class Unchanged {}\n",
+    );
+    let (products, requirements) = aggregate(&fixture, &HashMap::new());
+
+    assert_eq!(
+        imported_phase(&fixture, &products),
+        ImportPhaseSummary {
+            phase: DependencyPhase::InterfaceOnly,
+            observed: true,
+        },
+        "the signature annotation is observed as interface-only despite the unrelated closure"
+    );
+    assert_eq!(
+        products[&fixture.consumer].coverage,
+        telos_modules::linker::PhaseEvidenceCoverage::Complete,
+        "callable-body generated-read scanning must not poison import-phase coverage"
+    );
+
+    let linker = ModuleLinker::new(
+        Arc::new(ProjectUniverse::new()),
+        fixture
+            .sources
+            .iter()
+            .map(|(id, source)| {
+                (
+                    id.clone(),
+                    InterfaceBuilder::build(id.clone(), ModuleKind::Module, &source.program).expect("fixture interface"),
+                )
+            })
+            .collect(),
+    );
+    let executable = linker
+        .finalize_executable_with_requirements((*fixture.semantic).clone(), &products, &requirements)
+        .expect("interface-only import can be omitted from the executable layout");
+    assert!(
+        !executable.modules[&fixture.consumer].bindings.imports.contains_key("Imported"),
+        "the type-only import must not create a runtime binding slot"
+    );
+}
+
+#[test]
+fn runtime_import_observed_inside_closure_remains_runtime() {
+    let fixture = phase_fixture(
+        "class Imported {}\nclass RuntimeImported {}\nexport Imported, RuntimeImported\n",
+        "from .provider import Imported\nfrom .provider import RuntimeImported\nclass Consumer { typed(value: Imported) -> Imported { let callback = || { 1 }\nvalue }\nrun() -> Dynamic { let callback = || { RuntimeImported }\ncallback() } }\n",
+        "class Unchanged {}\n",
+    );
+    let mut session = session_with_canonical_universe(telos_semantic::identity::WorkspaceId::from_raw(936));
+    let snapshot = session
+        .update_with_budget_and_cancel(
+            SemanticWorkspaceInput::new(fixture.semantic.to_unfinalized_program(), fixture.sources.clone(), 1)
+                .with_semantic_linked(fixture.semantic.clone()),
+            QueryBudget::default(),
+            &CancellationToken::new(),
+        )
+        .expect("closure body is analyzed with its imported runtime binding")
+        .snapshot;
+
+    let product = &snapshot.import_phase_products[&fixture.consumer];
+    let type_import = imported_getter_binding(&fixture.semantic, &fixture.consumer, "Imported");
+    let runtime_import = imported_getter_binding(&fixture.semantic, &fixture.consumer, "RuntimeImported");
+    assert_eq!(product.bindings[&type_import].phase, DependencyPhase::InterfaceOnly);
+    assert!(product.bindings[&type_import].observed);
+    assert_eq!(product.bindings[&runtime_import].phase, DependencyPhase::Runtime);
+    assert!(product.bindings[&runtime_import].observed);
+}
+
+#[test]
 fn cv_07_incremental_phase_change_matches_cold_analysis() {
     let first_fixture = phase_fixture(
         "class Imported {}\nexport Imported\n",

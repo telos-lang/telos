@@ -356,6 +356,12 @@ pub const SNAPSHOT_FIELD_MANIFEST: &[SnapshotFieldManifestRow] = &[
         compiler_readers: &["TraitSolver", "PatternExhaustiveness"],
     },
     SnapshotFieldManifestRow {
+        field_name: "class_instantiation",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        section_or_source: "SEMANTIC_WORLD::class_instantiations",
+        compiler_readers: &["ClassLayout", "ExecutableClassRecipe", "RuntimeTypeMetadata"],
+    },
+    SnapshotFieldManifestRow {
         field_name: "associated_surfaces",
         disposition: ArtifactAuthorityDisposition::Wire,
         section_or_source: "SEMANTIC_WORLD::associated_surfaces",
@@ -531,6 +537,11 @@ pub const SESSION_BASE_FAMILY_MANIFEST: &[SessionBaseFamilyManifestRow] = &[
         field_name: "base_enum_requirements",
         disposition: ArtifactAuthorityDisposition::Wire,
         description: "Reconstructed native EnumRequirementTable",
+    },
+    SessionBaseFamilyManifestRow {
+        field_name: "base_class_instantiation",
+        disposition: ArtifactAuthorityDisposition::Wire,
+        description: "Reconstructed canonical ClassInstantiationTable",
     },
     SessionBaseFamilyManifestRow {
         field_name: "base_enum_requirement_products",
@@ -1005,8 +1016,8 @@ mod tests {
 
     #[test]
     fn artifact_manifest_covers_every_snapshot_field() {
-        // Exactly 45 fields in SemanticSnapshot
-        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), 45);
+        // Exactly 46 fields in SemanticSnapshot
+        assert_eq!(SNAPSHOT_FIELD_MANIFEST.len(), 46);
 
         let expected_fields = [
             "id",
@@ -1041,6 +1052,7 @@ mod tests {
             "data_semantics",
             "enum_semantics",
             "enum_requirements",
+            "class_instantiation",
             "associated_surfaces",
             "type_member_declarations",
             "associated_static_domains",

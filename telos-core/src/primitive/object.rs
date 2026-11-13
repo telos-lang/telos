@@ -322,8 +322,8 @@ pub fn object_responds_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
     Any,
     "methodFor(_)",
     params = [Symbol],
-    returns = "Option<Method>",
-    types = "(Symbol) -> Option<Method>",
+    returns = "Option<Object>",
+    types = "(Symbol) -> Option<Object>",
     effects = pure
 )]
 pub fn object_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {

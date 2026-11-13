@@ -1356,24 +1356,30 @@ fn add_lowering_runtime_requirements(
             _ => collect_statement_roots(std::slice::from_ref(statement), &mut roots, &mut ignored_complete),
         }
     }
+    // This second walk gathers canonical reads introduced by lowering inside
+    // callable bodies. Its syntax coverage is independent of import-phase
+    // evidence, which comes from the checked CallableAnalysis products above.
+    // Keep the collector's uncertainty local so an unrelated closure or
+    // control-flow expression cannot make every selective import Runtime.
+    let mut _generated_body_roots_complete = true;
     for statement in &parsed.statements {
         match statement {
             Statement::Class(class) => {
                 for member in &class.members {
                     match member {
-                        ClassMember::Method(method) => collect_body(&method.body, &mut roots, &mut ignored_complete),
-                        ClassMember::Initializer(initializer) => collect_body(&initializer.body, &mut roots, &mut ignored_complete),
-                        ClassMember::Getter(getter) => collect_body(&getter.body, &mut roots, &mut ignored_complete),
-                        ClassMember::Setter(setter) => collect_body(&setter.body, &mut roots, &mut ignored_complete),
-                        ClassMember::Index(index) => collect_body(&index.body, &mut roots, &mut ignored_complete),
+                        ClassMember::Method(method) => collect_body(&method.body, &mut roots, &mut _generated_body_roots_complete),
+                        ClassMember::Initializer(initializer) => collect_body(&initializer.body, &mut roots, &mut _generated_body_roots_complete),
+                        ClassMember::Getter(getter) => collect_body(&getter.body, &mut roots, &mut _generated_body_roots_complete),
+                        ClassMember::Setter(setter) => collect_body(&setter.body, &mut roots, &mut _generated_body_roots_complete),
+                        ClassMember::Index(index) => collect_body(&index.body, &mut roots, &mut _generated_body_roots_complete),
                         ClassMember::Field(field) => {
                             if let Some(default) = &field.default {
-                                collect_field_default(default, &mut roots, &mut ignored_complete);
+                                collect_field_default(default, &mut roots, &mut _generated_body_roots_complete);
                             }
                         }
                         ClassMember::StoredProperty(property) => {
                             if let Some(default) = &property.default {
-                                collect_field_default(default, &mut roots, &mut ignored_complete);
+                                collect_field_default(default, &mut roots, &mut _generated_body_roots_complete);
                             }
                         }
                         ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {}
@@ -1381,7 +1387,7 @@ fn add_lowering_runtime_requirements(
                 }
             }
             Statement::Function(function) => {
-                collect_body(function.behavior.body(), &mut roots, &mut ignored_complete);
+                collect_body(function.behavior.body(), &mut roots, &mut _generated_body_roots_complete);
                 // P3.2 owns the canonical module-function callable and runtime
                 // body dependency products. Keep source evidence incomplete
                 // until those products exist.
@@ -1391,10 +1397,10 @@ fn add_lowering_runtime_requirements(
                 for member in &trait_def.members {
                     if let TraitMember::Behavior(behavior) = member {
                         match behavior {
-                            telos_ast::ast::BehaviorMember::Method(method) => collect_body(&method.body, &mut roots, &mut ignored_complete),
-                            telos_ast::ast::BehaviorMember::Getter(getter) => collect_body(&getter.body, &mut roots, &mut ignored_complete),
-                            telos_ast::ast::BehaviorMember::Setter(setter) => collect_body(&setter.body, &mut roots, &mut ignored_complete),
-                            telos_ast::ast::BehaviorMember::Index(index) => collect_body(&index.body, &mut roots, &mut ignored_complete),
+                            telos_ast::ast::BehaviorMember::Method(method) => collect_body(&method.body, &mut roots, &mut _generated_body_roots_complete),
+                            telos_ast::ast::BehaviorMember::Getter(getter) => collect_body(&getter.body, &mut roots, &mut _generated_body_roots_complete),
+                            telos_ast::ast::BehaviorMember::Setter(setter) => collect_body(&setter.body, &mut roots, &mut _generated_body_roots_complete),
+                            telos_ast::ast::BehaviorMember::Index(index) => collect_body(&index.body, &mut roots, &mut _generated_body_roots_complete),
                         }
                     }
                 }
@@ -1403,10 +1409,10 @@ fn add_lowering_runtime_requirements(
                 for member in &implementation.members {
                     if let ImplMember::Behavior(behavior) = member {
                         match behavior {
-                            telos_ast::ast::BehaviorMember::Method(method) => collect_body(&method.body, &mut roots, &mut ignored_complete),
-                            telos_ast::ast::BehaviorMember::Getter(getter) => collect_body(&getter.body, &mut roots, &mut ignored_complete),
-                            telos_ast::ast::BehaviorMember::Setter(setter) => collect_body(&setter.body, &mut roots, &mut ignored_complete),
-                            telos_ast::ast::BehaviorMember::Index(index) => collect_body(&index.body, &mut roots, &mut ignored_complete),
+                            telos_ast::ast::BehaviorMember::Method(method) => collect_body(&method.body, &mut roots, &mut _generated_body_roots_complete),
+                            telos_ast::ast::BehaviorMember::Getter(getter) => collect_body(&getter.body, &mut roots, &mut _generated_body_roots_complete),
+                            telos_ast::ast::BehaviorMember::Setter(setter) => collect_body(&setter.body, &mut roots, &mut _generated_body_roots_complete),
+                            telos_ast::ast::BehaviorMember::Index(index) => collect_body(&index.body, &mut roots, &mut _generated_body_roots_complete),
                         }
                     }
                 }
@@ -1422,7 +1428,9 @@ fn add_lowering_runtime_requirements(
     }
     // Break/continue lowered through materialized blocks can emit an Error
     // trap. The semantic product does not currently distinguish that boundary.
-    // We project Error conservatively above and retain incomplete coverage.
+    // We project Error conservatively above. Incompleteness in the callable
+    // body syntax scan does not imply import-phase incompleteness; checked
+    // callable analyses own those observations.
     if !ignored_complete {
         *module_complete = false;
     }

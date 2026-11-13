@@ -24,6 +24,8 @@ pub struct BinaryWriter<'a> {
     project_inventory: Option<BTreeSet<StableProjectRef>>,
     project_admission: Option<&'a dyn Fn(&StableProjectRef) -> bool>,
     rejected_project: bool,
+    pub(crate) legacy_native_identity: bool,
+    pub(crate) allow_legacy_typed_native: bool,
 }
 
 impl std::fmt::Debug for BinaryWriter<'_> {
@@ -53,6 +55,8 @@ impl<'a> BinaryWriter<'a> {
             project_inventory: None,
             project_admission: None,
             rejected_project: false,
+            legacy_native_identity: false,
+            allow_legacy_typed_native: false,
         }
     }
 
@@ -65,6 +69,8 @@ impl<'a> BinaryWriter<'a> {
             project_inventory: Some(BTreeSet::new()),
             project_admission: None,
             rejected_project: false,
+            legacy_native_identity: false,
+            allow_legacy_typed_native: false,
         }
     }
 
@@ -75,6 +81,8 @@ impl<'a> BinaryWriter<'a> {
             project_inventory: None,
             project_admission: None,
             rejected_project: false,
+            legacy_native_identity: false,
+            allow_legacy_typed_native: false,
         }
     }
 
@@ -87,6 +95,8 @@ impl<'a> BinaryWriter<'a> {
             project_inventory: None,
             project_admission: None,
             rejected_project: false,
+            legacy_native_identity: false,
+            allow_legacy_typed_native: false,
         }
     }
 
@@ -98,6 +108,8 @@ impl<'a> BinaryWriter<'a> {
             project_inventory: Some(BTreeSet::new()),
             project_admission: None,
             rejected_project: false,
+            legacy_native_identity: false,
+            allow_legacy_typed_native: false,
         }
     }
 
@@ -113,6 +125,8 @@ impl<'a> BinaryWriter<'a> {
             project_inventory: None,
             project_admission: Some(admit),
             rejected_project: false,
+            legacy_native_identity: false,
+            allow_legacy_typed_native: false,
         }
     }
 

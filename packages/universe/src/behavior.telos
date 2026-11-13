@@ -3,11 +3,13 @@
 //! [`Behavior`] provides introspection capabilities for class hierarchy, methods,
 //! selector binding, and attached attributes.
 
+from universe.reflect.dynamic_route import MethodTable
+
 /// Abstract root class for class behaviors and metaclasses.
 ///
 /// Implemented by [`Class`] and [`Metaclass`]. Supplies reflection for methods,
 /// superclass navigation, and decorator attribute inspection.
-export native primitive class Behavior is Object {
+export abstract base native primitive class Behavior is Object {
   /// Returns the superclass of this behavior.
   native superclass -> Dynamic
 
@@ -19,8 +21,11 @@ export native primitive class Behavior is Object {
   /// Returns the name of this behavior.
   native name -> String
 
-  /// Returns the dictionary of methods defined on this behavior.
-  native methods -> Dynamic
+  /// Returns this behavior's declared methods, with each rest arm listed once.
+  native methods -> MethodTable
+
+  /// Returns declared, inherited, trait-provided, and forwarded methods.
+  native effectiveMethods -> MethodTable
 
   /// Binds or looks up the method family for `selector`.
   ///

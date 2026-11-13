@@ -145,9 +145,10 @@ fn artifact_anchor_for_descriptor<'a>(
             NativeDispatch::Class => StableDispatchSide::Class,
         },
     };
+    let expected_binding_key = super::registry::primitive_binding_key(desc.surface.key);
     anchors
         .iter()
-        .find(|anchor| anchor.owner == expected_owner && anchor.signature.selector == desc.surface.key.selector)
+        .find(|anchor| anchor.owner == expected_owner && anchor.binding_key == expected_binding_key)
         .ok_or_else(|| {
             crate::error::PhError::StringError(format!(
                 "validated artifact native anchor is missing for {} {}",
@@ -566,7 +567,7 @@ mod tests {
         let selector = vm.interner.intern(key.selector);
         let signature = crate::artifact::project::project_method_signature(&descriptor.runtime_signature(vm, selector), &vm.interner);
         telos_compiler_artifact::executable::compatibility::PortableNativeAnchorV1 {
-            binding_key: format!("test:{}:{:?}:{}", key.owner.name(), key.side, key.selector),
+            binding_key: crate::native::registry::primitive_binding_key(key),
             owner,
             signature,
             contract_identity: None,

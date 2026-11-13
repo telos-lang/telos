@@ -3,15 +3,16 @@
 **Status:** Normative  
 **Semantic ownership:** reified type values; the proper types `TypeForm<K>`, `AnyForm`,
 `Type`, `SubtypeOf<B>`, `Testable<B>`, `Meta<C>`, `Any`, and `Never`; class objects as
-type values; the `TypeTest<B>` trait capability; the type-value protocol and its sealed selectors; `TypeShape` and
-`Argument`; type-value identity and hashing; type-valued expressions; and generic
-witnesses.
+type values; the `TypeTest<B>` trait capability; the type-value protocol and its sealed
+selectors; type-value identity and hashing; type-valued expressions; and generic
+witnesses. Public runtime type descriptors are owned by [Runtime Typing Reflection](runtime-reflection.md).
 
 **Decisions:** [TDR-0095](../../decisions/accepted/0095-domains-classify-static-entities-kinds-are-data-packs-are-values.md),
 [TDR-0096](../../decisions/accepted/0096-types-are-lazily-reified-runtime-values.md),
 [TDR-0097](../../decisions/accepted/0097-one-membership-kernel-and-runtime-type-values-in-is.md),
 [TDR-0101](../../decisions/accepted/0101-classifiers-are-proper-types.md),
-[TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md).
+[TDR-0103](../../decisions/accepted/0103-compiler-owned-type-tests-retain-testable-refinement.md),
+[TDR-0108](../../decisions/accepted/0108-type-descriptor-is-the-public-runtime-reification.md).
 **Registry:** [`type.type-value`](type/type.type-value.md).
 
 Classifiers and kinds are owned by [Type-Level and Static Domains](../type-level-domains.md).
@@ -177,11 +178,11 @@ projection, or `Self`; those forms exist only in static evaluation and residual 
 
 | Form | Reified value | Static type of the value |
 |---|---|---|
-| `Any` | intrinsic descriptor | `exact(Any) <: Testable<Any>`; `admits` is constant `true` |
-| `Never` | intrinsic descriptor | `exact(Never) <: Testable<Never>`; `admits` is constant `false` |
-| `Unit` | `Tuple<>` value | `exact(Unit)` |
-| `A \| B`, `A & B` | normalized union/intersection | `exact(A \| B)` |
-| `exact(v)` | exact descriptor | `exact(exact(v))` |
+| `Any` | `TypeDescriptor::Top` | `exact(Any) <: Testable<Any>`; `admits` is constant `true` |
+| `Never` | `TypeDescriptor::Bottom` | `exact(Never) <: Testable<Never>`; `admits` is constant `false` |
+| `Unit` | empty tuple descriptor | `exact(Unit)` |
+| `A \| B`, `A & B` | normalized union/intersection descriptor | `exact(A \| B)` |
+| `exact(v)` | singleton descriptor | `exact(exact(v))` |
 | `Self` | resolved before reification | — |
 | generic parameters, projections | never at runtime | — |
 | `Dynamic` | **not a type value** | `exact(Boundary::Dynamic)`, a `Boundary` |
@@ -191,7 +192,6 @@ projection, or `Self`; those forms exist only in static evaluation and residual 
 ```telos
 impl<K: Kind> TypeForm<K> {
     const native kind -> Kind
-    const native shape -> TypeShape
     const native display -> String
     const native ==(_ other: AnyForm) -> Bool
     const native hash -> Int
@@ -240,64 +240,40 @@ Rules:
    ([TDR-0089](../../decisions/accepted/0089-intrinsic-is-a-first-class-implementation-keyword.md) §7).
 2. **Construction is capability-free.** Building `a | b`, `a & b`, or an application from type
    values already held reveals nothing and needs no capability.
-3. **Observation is gated.** `shape` on a type whose structure is not visible to the caller
-   returns only what the caller's access permits. Inspecting private structure requires a
-   `TypingContext` grant ([Runtime Typing Reflection](runtime-reflection.md)). Observation
-   authority is checked for each request. Interning, memoization, or an earlier observation
-   under stronger authority must not cause a later observation under weaker authority to
-   expose additional structure. Cached state is never itself authority.
+3. **Observation is gated.** Runtime structural metadata is exposed through
+   `TypeDescriptor` and the queries defined by [Runtime Typing Reflection](runtime-reflection.md).
+   Inspecting private structure requires a `TypingContext` grant. Observation authority is
+   checked for each request. Interning, memoization, or an earlier observation under stronger
+   authority must not cause a later observation under weaker authority to expose additional
+   structure. Cached state is never itself authority.
 4. **`admits`, not `contains`.** `x in t` is collection containment and never a type test.
 5. **`display` is not identity.** Display strings never decide identity or relations.
-6. **Sealed selectors.** On `Behavior`, the protocol selectors `kind`, `shape`, `display`,
+6. **Sealed selectors.** On `Behavior`, the protocol selectors `kind`, `display`,
    `apply`, `constructor`, `testable`, `admits`, `narrow`, `isSubtype`, `isEquivalent`,
    `|`, `&`, `==`, and `hash` are sealed. A class-side declaration of one of them is
    `declaration.sealed-type-protocol`, so no class object can shadow the shared algebra.
 
-## 7. `TypeShape` and `Argument`
+## 7. Runtime type descriptors
 
-`shape` returns a one-level structural view of a closed form. Recursive positions hold
-`Type` references and are never expanded ([Static Evaluation §11](../static-evaluation.md)).
+`TypeDescriptor` is the source-owned intrinsic-data representation of a reified semantic
+type and the public runtime structure description. It preserves canonical declaration
+identity and exact generic arguments, including phantom arguments. Its generic metadata
+retains parameter identity, kind, variance, and normalized bounds. The descriptor forms
+and their reflection rules are specified in [Runtime Typing Reflection](runtime-reflection.md).
 
-```telos
-intrinsic data TypeShape {
-    Top
-    Bottom
-    Nominal(_ declaration: DeclarationRef)
-    Applied(_ origin: AnyForm, _ arguments: PositionalPack<Argument>)
-    Union(_ members: PositionalPack<Type>)
-    Intersection(_ members: PositionalPack<Type>)
-    Exact(_ value: Any)
-    Product(_ shape: ProductShape)
-    Callable(_ signature: CallableShape)
-}
+This runtime representation does not replace `Type`, `TypeForm<K>`, their classifiers, or
+their static type-level operations. Those semantics remain as specified in §§1–6 and
+[Type-Level and Static Domains](../type-level-domains.md). `TypeShape`, `Argument`, and
+`CallableShape` are not public runtime reification forms, and the type-value protocol has
+no `shape` member. Static evaluation continues to use canonical type terms and substitutions;
+it does not expose a competing runtime shape hierarchy.
 
-intrinsic data Argument {
-    Static(_ value: Any)
-    Dynamic
-}
-```
-
-`TypeShape` has only closed cases. In static evaluation, `shape` on a symbolic form (a
-generic parameter, an unresolved projection) stays residual until the form is concrete.
-Tooling that must inspect symbolic structure does so through `TypingContext`, behind a
-capability ([Runtime Typing Reflection](runtime-reflection.md)). `Applied` carries one
-`Argument` per arrow parameter, after `BinderMode` collection; whether an argument is a
-type-level entity or a static value follows from the origin's kind.
-`Argument::Dynamic` records a `Dynamic` generic argument. Kinds are reflected as `Kind`
-data values. A class object's shape is `Nominal` of its declaration.
-
-`TypeShape` is an authority-filtered observation of canonical type structure, not the
-canonical internal structure itself. Callers holding the same type value may receive
-different permitted observations when their reflection authority differs, while both
-observations still denote the same semantic type. An implementation may cache an internal
-canonical shape skeleton, but every public `TypeShape` result must be projected through
-the current caller or context authority.
-
-Possessing a reified type value proves only possession of that semantic type value. It
-does not grant private reflection authority over the declaration or structure from which
-the value was formed. Membership evidence carried by `Testable<B>` authorizes its
-certified membership operation; it does not authorize inspection of private structure.
-Thus `t.admits(v)` may be available while `t.shape` remains redacted.
+Closed runtime type values still contain no unresolved generic parameter, projection, or
+`Self` (§5). Reflection of a generic declaration may expose its canonical parameter
+identities and bounds as metadata without materializing a symbolic type value. Possessing
+a type value or descriptor does not grant private reflection authority. Membership
+evidence carried by `Testable<B>` authorizes its certified membership operation, not
+inspection of private declaration structure.
 
 ## 8. Identity and hashing
 
@@ -351,7 +327,7 @@ parameter and preserves selector identity and override agreement.
 | `universe.type.domain` | `Kind`, `Parameter`, `BinderMode`, `BoundType` |
 | `universe.type.type` | `TypeForm`, `AnyForm`, `Type`, `SubtypeOf`, `Testable`, `Meta`, `Any`, `Never`, `TypeTest` trait, protocol |
 | `universe.type.boundary` | `Boundary` (`Dynamic`) |
-| `universe.type.shape` | `TypeShape`, `Argument`, callable type shapes |
+| `universe.reflect.type_descriptor` | `TypeDescriptor` and canonical generic, callable, and record descriptors |
 | `universe.reflect` | `TypingContext`, results, evidence, capabilities, and runtime metadata |
 
 The prelude exports `Type`, `Kind`, `Any`, `Never`, `Dynamic`, `SubtypeOf`, `Testable`,

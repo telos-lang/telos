@@ -233,6 +233,7 @@ impl<'a> StaticValueImporter<'a> {
                 for component in &row.components {
                     components.push((DataComponentId::new(owner.clone(), component.index), self.value_ref(component.value)?));
                 }
+                crate::static_value::artifact::normalize_selector_slots_budgeted(&mut self.store, &owner, &mut components, self.allocations)?;
                 self.store
                     .intern_data_reconstructed(owner.clone(), DataConstructorId::new(owner), result_type, components)
                     .map_err(|error| referential(error.to_string()))?

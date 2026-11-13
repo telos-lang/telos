@@ -102,7 +102,7 @@ pub use slice::{SliceError, SliceObject};
 pub use string::StringObject;
 pub use trace::{trace_frame, trace_object};
 pub use tuple::TupleObject;
-pub use route_reflection::{DynamicRouteSnapshot, MethodTableSnapshot, RouteReflectionObject, RouteReflectionPayload, RouteView};
+pub use route_reflection::{DynamicRouteSnapshot, RouteReflectionObject, RouteReflectionPayload, RouteView};
 pub use typing::{TypingObject, TypingPayload};
 pub use upvalue::Upvalue;
 pub use vector::VectorObject;

@@ -27,11 +27,10 @@ export (
   Applies,
   CallKey,
   Call,
-  RouteArm,
   Intercepted,
   Rekey,
+  Interceptor,
+  Transformer,
   Proceed,
-  Intercept,
-  Transform,
   Invocation
 ) from .dispatch

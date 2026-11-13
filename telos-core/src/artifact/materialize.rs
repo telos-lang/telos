@@ -289,6 +289,9 @@ impl<'a> ExecutableMaterializer<'a> {
                     StableDispatchSide::Class => self.vm.heap.class(class).class,
                 };
                 self.vm.typing_registry.register_nominal_binding(declaration, target);
+                if recipe.class.side == StableDispatchSide::Instance {
+                    self.install_primordial_policy(recipe, &declaration_id, class)?;
+                }
                 continue;
             }
 
@@ -347,6 +350,7 @@ impl<'a> ExecutableMaterializer<'a> {
                     immutable_instance_slots,
                     immutable_static_slots,
                     abstract_members: HashSet::new(),
+                    is_base: recipe.is_base,
                     is_abstract: recipe.is_abstract,
                     declared_at: SourceRange::default(),
                 },
@@ -357,6 +361,46 @@ impl<'a> ExecutableMaterializer<'a> {
         // before any module initializer executes. Preallocate every validated
         // source-owned nominal now so those recipes resolve exact ClassIds.
         self.preallocate_source_classes()?;
+        Ok(())
+    }
+
+    /// Publishes the validated class policy of one primordial recipe onto its
+    /// kernel object and metaclass.
+    ///
+    /// Bootstrap flags only seed these objects so they can act as parents
+    /// before guest code runs. The image recipe has already been validated
+    /// against canonical semantic policy, so it is the authority here: the
+    /// seed is overwritten, never trusted. Metaclasses inherit base and
+    /// sealed policy and stay non-abstract.
+    fn install_primordial_policy(
+        &mut self,
+        recipe: &telos_compiler_artifact::executable::module::PortableClassRecipeV2,
+        declaration_id: &telos_semantic::identity::DeclarationId,
+        class: crate::heap::ClassId,
+    ) -> PhResult<()> {
+        if recipe.sealed && !recipe.is_base {
+            return Err(internal(format!("primordial class {} is sealed but not a base class", declaration_id.name)).into());
+        }
+        let metaclass = self.vm.heap.class(class).class;
+        {
+            let runtime = self.vm.heap.class_mut(class);
+            runtime.is_abstract = recipe.is_abstract;
+            runtime.is_base = recipe.is_base;
+        }
+        {
+            let runtime = self.vm.heap.class_mut(metaclass);
+            runtime.is_abstract = false;
+            runtime.is_base = recipe.is_base;
+        }
+        if recipe.sealed
+            && let Some(module) = self.vm.module_registry.get(&declaration_id.module).map(|entry| entry.object)
+        {
+            let key = ClassKey {
+                module,
+                name: self.vm.interner.intern(&declaration_id.name),
+            };
+            self.vm.sealed_classes.insert(key, module);
+        }
         Ok(())
     }
 
@@ -420,6 +464,7 @@ impl<'a> ExecutableMaterializer<'a> {
             let runtime = self.vm.heap.class_mut(class);
             runtime.native_repr = recipe.native_repr;
             runtime.is_abstract = recipe.is_abstract;
+            runtime.is_base = recipe.is_base;
         }
 
         let key = ClassKey {

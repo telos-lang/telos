@@ -941,10 +941,18 @@ pub fn query_hierarchy_edge(
     } else {
         2
     };
+    let inheritance_policy = class_def.map_or_else(
+        crate::types::relation::ClassInheritancePolicy::default,
+        |class_def| crate::types::relation::ClassInheritancePolicy {
+            is_base: class_def.is_base,
+            is_sealed: class_def.is_sealed,
+        },
+    );
     let input_fingerprint = crate::db::fingerprint::hierarchy_edge_direct_input_fingerprint(
         &class_decl,
         form,
         superclass_syntax,
+        inheritance_policy,
         db.ready_product_fingerprint(&QueryKey::LinkedInterface(class_decl.module.clone())),
         db.ready_product_fingerprint(&QueryKey::ResolvedImports(class_decl.module.clone())),
     );
@@ -1026,6 +1034,22 @@ pub fn query_hierarchy_edge(
         false
     };
 
+    let superclass_policy = super_decl.as_ref().and_then(|super_decl| {
+        if super_decl == &class_decl {
+            Some(inheritance_policy)
+        } else {
+            db.product(&QueryKey::HierarchyEdge(super_decl.clone()))
+                .and_then(|product| product.as_hierarchy_edge())
+                .map(|product| product.inheritance_policy())
+        }
+    });
+    let is_rejected_class_policy = class_def.is_some()
+        && !is_rejected_data
+        && super_decl.as_ref().is_some_and(|super_decl| {
+            superclass_policy.is_none_or(|policy| !policy.is_base)
+                || superclass_policy.is_some_and(|policy| policy.is_sealed && super_decl.module != class_decl.module)
+        });
+
     let (effective_super_decl, diagnostics) = if is_rejected_data {
         let id = super_decl.as_ref().unwrap();
         let range = class_def
@@ -1034,16 +1058,39 @@ pub fn query_hierarchy_edge(
             .unwrap_or(SourceRange::new(0, 0));
         let diag = SemanticDiagnostic::data_used_as_superclass(id.clone(), range);
         (None, vec![diag])
+    } else if is_rejected_class_policy {
+        if let Some(id) = super_decl.as_ref() {
+            let range = class_def
+                .and_then(|class| class.superclass.as_ref())
+                .map(|superclass| superclass.range)
+                .or_else(|| class_def.map(|class| class.name_range))
+                .unwrap_or(SourceRange::new(0, 0));
+            let policy = superclass_policy.unwrap_or_default();
+            let diagnostic = if !policy.is_base {
+                SemanticDiagnostic::superclass_not_base(class_decl.clone(), id.clone(), range)
+            } else {
+                SemanticDiagnostic::sealed_superclass_outside_module(class_decl.clone(), id.clone(), range)
+            };
+            (None, vec![diagnostic])
+        } else {
+            (None, Vec::new())
+        }
     } else {
         (super_decl, Vec::new())
     };
 
-    let product = Arc::new(if is_rejected_data {
-        HierarchyEdgeProduct::new_rejected(class_decl.clone(), diagnostics.into_iter().next().unwrap())
+    let product = Arc::new(if let Some(diagnostic) = diagnostics.into_iter().next() {
+        HierarchyEdgeProduct::new_rejected_with_policy(class_decl.clone(), diagnostic, inheritance_policy)
     } else {
-        HierarchyEdgeProduct::new(class_decl.clone(), effective_super_decl)
+        HierarchyEdgeProduct::new_with_policy(class_decl.clone(), effective_super_decl, inheritance_policy)
     });
-    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, form, product.super_decl.as_ref(), superclass_syntax);
+    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(
+        &class_decl,
+        form,
+        product.super_decl.as_ref(),
+        superclass_syntax,
+        inheritance_policy,
+    );
     let dependencies = recorder.finish();
     if let Err(error) = publish_current_product(
         db,
@@ -1064,10 +1111,11 @@ pub fn query_bootstrap_hierarchy_edge(
     db: &mut SemanticDb,
     class_decl: DeclarationId,
     super_decl: Option<DeclarationId>,
+    inheritance_policy: crate::types::relation::ClassInheritancePolicy,
 ) -> QueryOutcome<Arc<HierarchyEdgeProduct>> {
     let query_start = Instant::now();
     let key = QueryKey::HierarchyEdge(class_decl.clone());
-    let input_fingerprint = crate::db::fingerprint::hierarchy_edge_input_fingerprint(&class_decl, None, &super_decl);
+    let input_fingerprint = crate::db::fingerprint::hierarchy_edge_input_fingerprint(&class_decl, None, &super_decl, inheritance_policy);
     if validate_reuse_timed(db, &key, input_fingerprint, query_start) {
         if let Some(product) = db.product(&key).and_then(|product| product.as_hierarchy_edge()) {
             db.metrics().record_hit();
@@ -1082,8 +1130,14 @@ pub fn query_bootstrap_hierarchy_edge(
     }
     db.metrics().record_miss();
 
-    let product = Arc::new(HierarchyEdgeProduct::new(class_decl.clone(), super_decl.clone()));
-    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(&class_decl, 0, super_decl.as_ref(), None);
+    let product = Arc::new(HierarchyEdgeProduct::new_with_policy(class_decl.clone(), super_decl.clone(), inheritance_policy));
+    let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(
+        &class_decl,
+        0,
+        super_decl.as_ref(),
+        None,
+        inheritance_policy,
+    );
     if let Err(error) = publish_current_product(
         db,
         key.clone(),

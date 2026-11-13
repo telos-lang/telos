@@ -349,7 +349,6 @@ export (
   TypeRelationResult,
   MemberLookupResult,
   CallableSignature,
-  CallableParameter,
   FieldSignature,
   TypeParameter,
   Variance,

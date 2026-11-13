@@ -1,13 +1,16 @@
 //! Canonical route contracts, surface observations, and route-resolution values.
 //!
 //! Route descriptors describe semantic contracts. They do not identify
-//! executable method bodies or a mutable dispatch world. Callable origins are
-//! projected separately through viewer-scoped values.
+//! executable method bodies or a mutable dispatch world. Optional declaration
+//! origins are retained on each reflected route descriptor.
 
-from universe.pack import PositionalPack
+from universe.message import Message
+from universe.pack import CompletePack, PositionalPack
 from universe.reflect.structural import Presence
 from universe.selector import Selector
-from .type_descriptor import CallableSignature, RowTail, TypeDescriptor
+from universe.type.type import Type
+from .module_identity import ModuleIdentity
+from .type_descriptor import CallableSignature, RowTail, TypeConstructor, TypeDescriptor
 
 /// Whether a declaration accepts only its fixed argument lanes or an open tail.
 intrinsic data LaneTail {
@@ -42,13 +45,14 @@ intrinsic data DispatchRoute {
   RestMethod(_ base: Symbol, _ shape: ParameterShape)
 }
 
-/// Immutable count and index view over canonical route-arm descriptors.
-native primitive class RouteArmView is Object {
-  /// Number of admitted route arms in canonical order.
-  native count -> Int
-
-  /// Returns one route arm by canonical index.
-  native at(_ index: Int) -> RouteArmDescriptor
+impl DispatchRoute {
+  /// Exact selector for an exact declaration; rest declarations have none.
+  exact -> Option<Selector> {
+    match self {
+      DispatchRoute::Exact(selector) => Some(selector)
+      DispatchRoute::RestMethod(_, _) => None
+    }
+  }
 }
 
 /// Immutable count and index view over executable methods in one route snapshot.
@@ -78,46 +82,6 @@ native primitive class TypeDescriptorView is Object {
   native at(_ index: Int) -> TypeDescriptor
 }
 
-/// Immutable view over callable signatures in canonical route order.
-native primitive class CallableSignatureView is Object {
-  /// Number of callable signatures in the view.
-  native count -> Int
-
-  /// Returns one callable signature by route-arm index.
-  native at(_ index: Int) -> CallableSignature
-}
-
-/// Immutable view over exact surface entries in canonical selector order.
-native primitive class SurfaceEntryView is Object {
-  /// Number of exact surface entries visible to the viewer.
-  native count -> Int
-
-  /// Returns one exact surface entry by canonical index.
-  native at(_ index: Int) -> SurfaceEntry
-}
-
-/// Immutable view over symbolic rest entries in dispatch precedence order.
-native primitive class RestSurfaceEntryView is Object {
-  /// Number of symbolic rest declarations visible to the viewer.
-  native count -> Int
-
-  /// Returns one symbolic rest entry by dispatch precedence index.
-  native at(_ index: Int) -> RestSurfaceEntry
-}
-
-/// Immutable viewer-scoped origins aligned with a route's arm indices.
-native primitive class RouteOriginView is Object {
-  /// Number of origin slots, aligned with the route arm count.
-  native count -> Int
-
-  /// Returns the visible origin for one arm, or `None` when it is hidden.
-  native at(_ index: Int) -> Option<CallableOriginDescriptor>
-}
-
-/// Opaque viewer-scoped callable provenance. Its public cases remain open
-/// pending the callable-origin inventory and API freeze.
-intrinsic type CallableOriginDescriptor
-
 /// Canonical reified identity of one ground call key.
 intrinsic data CallKeyDescriptor(
   /// Canonical descriptor of the receiver surface.
@@ -127,34 +91,64 @@ intrinsic data CallKeyDescriptor(
   selector: Selector,
 
   /// Fixed generic arguments in canonical declaration order.
-  typeArguments: TypeArgumentView,
+  typeArguments: PositionalPack<TypeDescriptor>,
 
   /// Monomorphic callable contract after applying those generic arguments.
   call: CallableSignature,
 )
 
-/// One canonical semantic route-arm contract, without executable identity or
-/// viewer-sensitive callable origin.
-intrinsic data RouteArmDescriptor(
+/// One reflected route arm with a canonical signature and optional origin.
+intrinsic data RouteDescriptor(
   /// Canonical instantiated signature for one admitted route arm.
   signature: CallableSignature,
+
+  /// The declaration the arm comes from; absent for protocol forms.
+  origin: Option<BehaviorOrigin>,
 )
+
+/// Source declaration origin of one reflected behavior arm.
+intrinsic data BehaviorOrigin {
+  Type(_ declaration: TypeConstructor)
+  Module(_ identity: ModuleIdentity)
+}
+
+/// Classification of one concrete method implementation.
+intrinsic data ImplementationKind {
+  Source
+  Native
+  Intrinsic
+  Primitive
+  ForwardStub(_ target: Selector)
+  ProxyStub
+  TraitProvided(_ provider: TypeConstructor)
+  ModuleProjection(_ kind: ModuleProjectionKind)
+}
+
+/// Classification of a generated module behavior projection.
+intrinsic data ModuleProjectionKind {
+  BindingGetter
+  BindingSetter
+  StaticConstantGetter
+  DeclarationGetter
+  ChildModuleGetter
+  RouteAlias
+}
 
 /// Canonical admitted route set for one exact selector.
 intrinsic data RouteSetDescriptor internal(
   /// Route arms in canonical dispatch order.
-  arms: RouteArmView,
+  arms: PositionalPack<RouteDescriptor>,
 )
 
 impl RouteSetDescriptor {
   /// Number of admitted route arms.
-  const native count -> Int
+  native count -> Int
 
   /// Callable type for a one-arm route or route-set type for multiple arms.
-  const native callableType -> TypeDescriptor
+  native callableType -> TypeDescriptor
 
   /// Reports whether the descriptor contains multiple route arms.
-  const isMultiArm -> Bool { count > 1 }
+  isMultiArm -> Bool { count > 1 }
 }
 
 /// One exact-selector entry of a viewer-scoped surface.
@@ -165,11 +159,8 @@ intrinsic data SurfaceEntry(
   /// Whether the entry is required or optional in the surface.
   presence: Presence,
 
-  /// Canonical admitted route set for the selector.
-  route: RouteSetDescriptor,
-
-  /// Viewer-scoped origin slots aligned with `route.arms`.
-  origins: RouteOriginView,
+  /// Canonical admitted routes for the selector.
+  routes: PositionalPack<RouteDescriptor>,
 
   /// Whether this selector may receive a proxy stub.
   routable: Bool,
@@ -188,10 +179,7 @@ intrinsic data RestSurfaceEntry(
   presence: Presence,
 
   /// Canonical contract for the declared rest arm.
-  declaration: RouteArmDescriptor,
-
-  /// Viewer-visible origin of the declaration, when authorized.
-  origin: Option<CallableOriginDescriptor>,
+  declaration: RouteDescriptor,
 
   /// Whether this declaration may receive a proxy stub.
   routable: Bool,
@@ -212,10 +200,10 @@ intrinsic data SurfaceResolution(
 /// A surface view with authority-filtered exact and symbolic entries.
 intrinsic data SurfaceDescriptor(
   /// Exact entries in canonical selector order.
-  entries: SurfaceEntryView,
+  entries: PositionalPack<SurfaceEntry>,
 
   /// Rest entries in dispatch precedence order.
-  restEntries: RestSurfaceEntryView,
+  restEntries: PositionalPack<RestSurfaceEntry>,
 
   /// Whether the reflected surface has a closed or open tail.
   tail: RowTail,
@@ -223,10 +211,10 @@ intrinsic data SurfaceDescriptor(
 
 impl SurfaceDescriptor {
   /// Looks up an exact selector entry without considering rest declarations.
-  const native lookup(_ selector: Selector) -> Option<SurfaceEntry>
+  native lookup(_ selector: Selector) -> Option<SurfaceEntry>
 
   /// Resolves an exact selector first, then a compatible rest declaration.
-  const native resolve(_ selector: Selector) -> Option<SurfaceResolution>
+  native resolve(_ selector: Selector) -> Option<SurfaceResolution>
 }
 
 /// Opaque details for a rejected fixed generic instantiation.
@@ -263,24 +251,50 @@ intrinsic data DynamicRouteResolution {
 }
 
 /// One executable method implementation captured from a route snapshot.
-/// This handle is distinct from its canonical `RouteArmDescriptor` contract.
-native primitive class DynamicMethod is Object {}
+/// This handle is distinct from its reflected `RouteDescriptor` contract.
+native primitive class DynamicMethod is Object {
+  /// Classification of this concrete implementation.
+  native kind -> ImplementationKind
+}
+
+impl DynamicMethod {
+  /// Declaration route. Rest declarations appear once in a MethodTable.
+  native route -> DispatchRoute
+
+  /// Exact selector when this handle came from an exact declaration.
+  selector -> Option<Selector> { route.exact }
+
+  /// Behavior that declares this implementation.
+  native holder -> TypeDescriptor
+
+  /// Source declaration signature, including any rest descriptors.
+  native signature -> CallableSignature
+
+  /// Whether this arm is guarded per receiver type.
+  native isConditional -> Bool
+
+  /// Typed attributes attached to this declaration.
+  native attributes<T>() -> PositionalPack<T>
+
+  /// Checked erased invocation of this exact method implementation.
+  native invoke<A: CompletePack<Type>, R>(
+    _ message: Message<A, R>,
+    on receiver: Any,
+  ) -> R
+}
 
 export (
   LaneTail,
   ParameterShape,
   DispatchRoute,
-  RouteArmView,
+  BehaviorOrigin,
+  ImplementationKind,
+  ModuleProjectionKind,
   DynamicMethodView,
   TypeArgumentView,
   TypeDescriptorView,
-  CallableSignatureView,
-  SurfaceEntryView,
-  RestSurfaceEntryView,
-  RouteOriginView,
-  CallableOriginDescriptor,
   CallKeyDescriptor,
-  RouteArmDescriptor,
+  RouteDescriptor,
   RouteSetDescriptor,
   SurfaceEntry,
   RestSurfaceEntry,

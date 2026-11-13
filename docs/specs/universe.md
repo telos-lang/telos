@@ -65,6 +65,7 @@ The obsolete source package at `telos-core/core/universe/` has been retired and 
 | `Package` | `universe.package::Package` | `universe.package::Package` | Reached |
 | `Project` | `universe.project::Project` | `universe.project::Project` | Reached |
 | `Message` | `universe.message::Message` | `universe.message::Message` | Reached |
+| `Proceed` | `universe.callable.function::Proceed` | `universe.callable.function::Proceed` | Reached; re-exported by `universe.type.dispatch` |
 | `Attribute` | `universe.attribute::Attribute` | `universe.attribute::Attribute` | Reached |
 | `Tuple` | `universe.tuple::Tuple` | `universe.tuple::Tuple` | Reached |
 | `Pack` | `universe.pack::Pack` | `universe.pack::Pack` | Reached |
@@ -239,6 +240,8 @@ universe.ordering::Ordering
 universe.collection.list::List
 universe.collection.map::Map
 ```
+
+`Proceed` is part of the sealed Function family and is canonically owned by `universe.callable.function`. Its export from `universe.type.dispatch` re-exports the same declaration; it does not create a second identity. This is an identity migration from `universe.type.dispatch` to `universe.callable.function`. The re-export chain preserves the public `universe.type::Proceed` binding.
 
 The compiler must not flatten these declarations into the Universe root and must not reconstruct
 them under a synthetic builtin module merely because they have native implementations.

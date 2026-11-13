@@ -55,19 +55,20 @@ pub fn behavior_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
     Ok(vm.alloc_string_value(name))
 }
 
-/// Signature: `Behavior::methods` — a fresh [`List`](crate::heap::ListObject)
-#[telos_native_macros::primitive(
-    Behavior,
-    "methods",
-    params = [],
-    returns = List,
-    types = "() -> List",
-    effects = pure
-)]
+/// `Behavior.methods` captures the behavior's declared method handles.
+#[telos_native_macros::primitive(Behavior, "methods", types = "() -> MethodTable", effects = [reflection])]
 pub fn behavior_methods(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let class_id = expect_class(vm, receiver)?;
-    let selectors: Vec<Value> = vm.heap.class(class_id).methods.keys().map(|selector| Value::symbol(*selector)).collect();
-    Ok(Value::obj(vm.heap.alloc_list(selectors)))
+    let authority = vm.current_caller_authority();
+    crate::primitive::route_reflection::alloc_method_table(vm, class_id, false, authority)
+}
+
+/// `Behavior.effectiveMethods` captures declared and inherited implementations.
+#[telos_native_macros::primitive(Behavior, "effectiveMethods", types = "() -> MethodTable", effects = [reflection])]
+pub fn behavior_effective_methods(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let class_id = expect_class(vm, receiver)?;
+    let authority = vm.current_caller_authority();
+    crate::primitive::route_reflection::alloc_method_table(vm, class_id, true, authority)
 }
 
 /// Signature: `Behavior#>>(_)` — extracts either one effective exact `Method`

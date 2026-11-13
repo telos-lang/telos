@@ -225,7 +225,9 @@ pub(crate) fn reconstruct_callable_signature(
     if callable.side != side {
         return Err(referential("callable signature side disagrees with its stable callable identity"));
     }
-    if record.selector.as_ref() != record.callable.selector.as_ref() {
+    let (callable_selector, _) = crate::identity::split_source_callable_selector(&record.callable.selector)
+        .ok_or_else(|| referential("callable source disambiguator is malformed"))?;
+    if record.selector.as_ref() != callable_selector {
         return Err(referential("callable signature selector disagrees with its stable callable identity"));
     }
 
@@ -308,7 +310,7 @@ pub(crate) fn reconstruct_callable_signature(
         callable,
         owner,
         side,
-        selector: super::type_import::parse_selector(&record.callable.selector)?,
+        selector: super::type_import::parse_selector(callable_selector)?,
         generics,
         parameters: allocations.boxed_slice(parameters).map_err(ArtifactError::Allocation)?,
         declared_return,
@@ -576,7 +578,7 @@ fn matches_native_lifecycle(spec: telos_native_meta::NativeLifecycleSpec, wire: 
     spec.since == wire.since.as_deref() && spec.deprecated_since == wire.deprecated_since.as_deref() && spec.replacement == wire.replacement.as_deref()
 }
 
-fn import_native_metadata(
+pub(super) fn import_native_metadata(
     signature: &CallableSignatureRecordV1,
 ) -> Result<
     (
@@ -596,10 +598,15 @@ fn import_native_metadata(
             1 => telos_native_meta::NativeDispatch::Class,
             _ => return Err(referential("native surface dispatch side is invalid")),
         };
-        let record = telos_native_surface::find_native_surface(owner, side, &native_id.selector)
-            .ok_or_else(|| referential("native surface identity is absent from the trusted catalog"))?;
+        let record = if native_id.arm.is_empty() {
+            telos_native_surface::find_native_surface(owner, side, &native_id.selector)
+        } else {
+            telos_native_surface::native_typed_arms(owner, side, &native_id.selector)
+                .find(|record| record.id().0.arm == native_id.arm.as_ref())
+        }
+        .ok_or_else(|| referential("native surface identity is absent from the trusted catalog"))?;
         let expected_key = record.id().0;
-        if expected_key.owner != owner || expected_key.side != side || expected_key.selector != native_id.selector.as_ref() {
+        if expected_key.owner != owner || expected_key.side != side || expected_key.selector != native_id.selector.as_ref() || expected_key.arm != native_id.arm.as_ref() {
             return Err(referential("native surface identity does not match its trusted catalog row"));
         }
         if !matches_native_effects(record.effects(), &signature.effects)

@@ -522,8 +522,18 @@ impl StaticValueStore {
     ///
     /// Both stores must classify their `TypeId`s against the same `TypeStore` lineage; this
     /// is how a value evaluated in a scratch store becomes a type argument of its paired
-    /// store (P2 §5.1). Collections, records, and packs are not type arguments yet.
+    /// store (P2 §5.1). Collections, records, and packs are not top-level type
+    /// arguments yet; packs can occur inside structural data and variants.
     pub fn import_value(&mut self, source: &StaticValueStore, reference: StaticValueRef) -> Result<StaticValueRef, StaticValueStoreError> {
+        self.import_value_nested(source, reference, false)
+    }
+
+    fn import_value_nested(
+        &mut self,
+        source: &StaticValueStore,
+        reference: StaticValueRef,
+        allow_pack: bool,
+    ) -> Result<StaticValueRef, StaticValueStoreError> {
         if reference.store == self.id {
             self.get(reference)?;
             return Ok(reference);
@@ -542,7 +552,7 @@ impl StaticValueStore {
                     .get_tuple(id)?
                     .to_vec()
                     .into_iter()
-                    .map(|element| self.import_value(source, element))
+                    .map(|element| self.import_value_nested(source, element, allow_pack))
                     .collect::<Result<Vec<_>, _>>()?;
                 self.intern_tuple(elements)?
             }
@@ -551,7 +561,7 @@ impl StaticValueStore {
                 let components = data
                     .components
                     .iter()
-                    .map(|(component, value)| Ok((component.clone(), self.import_value(source, *value)?)))
+                    .map(|(component, value)| Ok((component.clone(), self.import_value_nested(source, *value, true)?)))
                     .collect::<Result<Vec<_>, StaticValueStoreError>>()?;
                 self.intern_data_reconstructed(data.owner, data.constructor, data.result_type, components)?
             }
@@ -560,9 +570,27 @@ impl StaticValueStore {
                 let fields = variant
                     .fields
                     .iter()
-                    .map(|(field, value)| Ok((field.clone(), self.import_value(source, *value)?)))
+                    .map(|(field, value)| Ok((field.clone(), self.import_value_nested(source, *value, true)?)))
                     .collect::<Result<Vec<_>, StaticValueStoreError>>()?;
                 self.intern_variant_reconstructed(variant.variant, variant.result_type, fields)?
+            }
+            StaticValueData::Pack(id) if allow_pack => {
+                let (slice, backing) = source.get_pack(id)?;
+                let slice = *slice;
+                let positionals = backing
+                    .positionals
+                    .iter()
+                    .map(|value| self.import_value_nested(source, *value, true))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let mut labeled = Vec::with_capacity(backing.labels.len());
+                for (label, value) in backing.labels.iter().zip(backing.labeled_values.iter()) {
+                    let spelling = source.get_symbol(*label).ok_or(StaticValueStoreError::UnknownValue(label.0))?;
+                    let label = self.intern_symbol_id(spelling);
+                    let value = self.import_value_nested(source, *value, true)?;
+                    labeled.push((label, value));
+                }
+                let root = self.intern_pack(positionals, labeled)?;
+                self.intern_pack_slice(root, slice.positional_start, slice.positional_len, slice.labeled_start, slice.labeled_len)?
             }
             StaticValueData::Sequence(_) | StaticValueData::Record(_) | StaticValueData::Pack(_) => {
                 return Err(StaticValueStoreError::NotATypeArgument);
@@ -1266,6 +1294,7 @@ impl StaticValueStore {
         if !by_id.is_empty() {
             return Err(StaticValueStoreError::InvalidDataComponents);
         }
+        self.normalize_selector_slots(&info.owner, &mut ordered)?;
         let node = StaticDataValue {
             owner: info.owner.clone(),
             constructor: info.constructor.constructor.clone(),
@@ -1416,9 +1445,10 @@ impl StaticValueStore {
         owner: crate::identity::DeclarationId,
         constructor: crate::identity::DataConstructorId,
         result_type: TypeId,
-        components: Vec<(crate::identity::DataComponentId, StaticValueRef)>,
+        mut components: Vec<(crate::identity::DataComponentId, StaticValueRef)>,
     ) -> Result<StaticValueRef, StaticValueStoreError> {
         self.check_children(components.iter().map(|(_, value)| *value))?;
+        self.normalize_selector_slots(&owner, &mut components)?;
         let node = StaticDataValue {
             owner,
             constructor,
@@ -1437,6 +1467,51 @@ impl StaticValueStore {
             id
         };
         Ok(self.intern(StaticValueData::Data(id)))
+    }
+
+    /// Returns the Selector component and Pack needing a visible-lane copy.
+    /// The canonical Universe declaration has three components: base, kind, slots.
+    pub(crate) fn selector_slots_to_flatten(
+        &self,
+        owner: &crate::identity::DeclarationId,
+        components: &[(DataComponentId, StaticValueRef)],
+    ) -> Result<Option<(usize, StaticPackId)>, StaticValueStoreError> {
+        if owner.name.as_ref() != "Selector" || *owner != crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector) {
+            return Ok(None);
+        }
+        let mut slots = components.iter().enumerate().filter(|(_, (id, _))| id.owner == *owner && id.index == 2);
+        let (index, (_, value)) = slots.next().ok_or(StaticValueStoreError::InvalidDataComponents)?;
+        if slots.next().is_some() || components.len() != 3 {
+            return Err(StaticValueStoreError::InvalidDataComponents);
+        }
+        let StaticValueData::Pack(pack) = *self.get(*value)? else {
+            return Err(StaticValueStoreError::InvalidDataComponents);
+        };
+        let (view, backing) = self.get_pack(pack)?;
+        if view.labeled_len != 0 {
+            return Err(StaticValueStoreError::InvalidDataComponents);
+        }
+        let _ = self.pack_positionals(pack)?;
+        if view.positional_start == 0
+            && view.positional_len as usize == backing.positionals.len()
+            && view.labeled_start == 0
+            && backing.labels.is_empty()
+        {
+            return Ok(None);
+        }
+        Ok(Some((index, pack)))
+    }
+
+    fn normalize_selector_slots(
+        &mut self,
+        owner: &crate::identity::DeclarationId,
+        components: &mut [(DataComponentId, StaticValueRef)],
+    ) -> Result<(), StaticValueStoreError> {
+        if let Some((index, pack)) = self.selector_slots_to_flatten(owner, components)? {
+            let visible = self.pack_positionals(pack)?.to_vec();
+            components[index].1 = self.intern_pack(visible, Vec::new())?;
+        }
+        Ok(())
     }
 
     /// Interns a variant value reconstructed from durable metadata without re-checking declaration tables.

@@ -209,6 +209,9 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V13
                         || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V14
                         || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V15
+                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V16
+                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V17
+                        || schema_version == crate::semantic::world::SEMANTIC_WORLD_SCHEMA_V18
                 }
                 SectionKind::QueryImage => {
                     schema_version == crate::query::QUERY_IMAGE_SCHEMA_V4 || schema_version == crate::query::QUERY_IMAGE_SCHEMA_V5
@@ -220,6 +223,7 @@ impl<'a> TeloscContainerView<'a> {
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V2
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V3
                         || schema_version == crate::executable::EXECUTABLE_SCHEMA_V4
+                        || schema_version == crate::executable::EXECUTABLE_SCHEMA_V5
                 }
                 SectionKind::Unknown(_) => true,
                 _ => schema_version == 1,

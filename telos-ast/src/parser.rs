@@ -372,6 +372,8 @@ pub struct ParsedModifiers {
     pub primitive_range: Option<SourceRange>,
     pub is_abstract: bool,
     pub abstract_range: Option<SourceRange>,
+    pub is_base: bool,
+    pub base_range: Option<SourceRange>,
     pub is_sealed: bool,
     pub sealed_range: Option<SourceRange>,
 }
@@ -394,6 +396,8 @@ impl Default for ParsedModifiers {
             primitive_range: None,
             is_abstract: false,
             abstract_range: None,
+            is_base: false,
+            base_range: None,
             is_sealed: false,
             sealed_range: None,
         }
@@ -1528,6 +1532,9 @@ impl<'source> Parser<'source> {
             if let Some(range) = modifiers.abstract_range {
                 return Err(self.class_only_modifier_error("abstract", range));
             }
+            if let Some(range) = modifiers.base_range {
+                return Err(self.class_only_modifier_error("base", range));
+            }
             if let Some(range) = modifiers.sealed_range {
                 return Err(self.class_only_modifier_error("sealed", range));
             }
@@ -1684,7 +1691,7 @@ impl<'source> Parser<'source> {
             export_count += 1;
         }
         let mut offset = export_count;
-        while Self::is_declaration_modifier_token(self.peek_at(offset)) {
+        while Self::is_declaration_modifier_token(self.peek_at(offset)) || self.is_class_base_modifier_at(offset) {
             if matches!(self.peek_at(offset), Token::Const) {
                 let mut lookahead = offset + 1;
                 while Self::is_declaration_modifier_token(self.peek_at(lookahead)) {
@@ -1812,6 +1819,9 @@ impl<'source> Parser<'source> {
     fn validate_module_function_modifiers(&self, modifiers: &ParsedModifiers) -> ParserResult<()> {
         if let Some(range) = modifiers.abstract_range {
             return Err(self.class_only_modifier_error("abstract", range));
+        }
+        if let Some(range) = modifiers.base_range {
+            return Err(self.class_only_modifier_error("base", range));
         }
         if let Some(range) = modifiers.sealed_range {
             return Err(self.class_only_modifier_error("sealed", range));
@@ -4812,7 +4822,21 @@ impl<'source> Parser<'source> {
                 | Token::Module
                 | Token::Package
                 | Token::Internal
-        )
+        ) || self.is_class_base_modifier_at(0)
+    }
+
+    /// Recognizes contextual `base` only when it participates in a class
+    /// declaration prefix. This leaves ordinary identifiers and qualified
+    /// module roots such as `base.Shape` unchanged.
+    fn is_class_base_modifier_at(&self, offset: usize) -> bool {
+        if !matches!(self.peek_at(offset), Token::Identifier(name) if name == "base") {
+            return false;
+        }
+        let mut lookahead = offset + 1;
+        while Self::is_declaration_modifier_token(self.peek_at(lookahead)) {
+            lookahead += 1;
+        }
+        matches!(self.peek_at(lookahead), Token::Class)
     }
 
     /// Recognizes a `const` that opens a member callable declaration (Static
@@ -4888,7 +4912,7 @@ impl<'source> Parser<'source> {
             return false;
         }
         let mut lookahead = 0;
-        while Self::is_declaration_modifier_token(self.peek_at(lookahead)) {
+        while Self::is_declaration_modifier_token(self.peek_at(lookahead)) || self.is_class_base_modifier_at(lookahead) {
             lookahead += 1;
         }
         !matches!(
@@ -5136,6 +5160,19 @@ impl<'source> Parser<'source> {
                     modifiers.is_sealed = true;
                     modifiers.sealed_range = Some(range);
                 }
+                Token::Identifier(name) if name == "base" && self.is_class_base_modifier_at(0) => {
+                    let start = self.cur_start();
+                    self.advance();
+                    let range = (start..self.prev_end).into();
+                    if modifiers.base_range.is_some() {
+                        return Err(SyntaxError {
+                            kind: SyntaxErrorKind::Message("modifier.duplicate_base: duplicate 'base' modifier".to_string()),
+                            range: start..self.prev_end,
+                        });
+                    }
+                    modifiers.is_base = true;
+                    modifiers.base_range = Some(range);
+                }
                 Token::Const => {
                     let start = self.cur_start();
                     self.advance();
@@ -5355,6 +5392,13 @@ impl<'source> Parser<'source> {
     }
 
     fn parse_class(&mut self, mut header_attrs: Vec<Attribute>, modifiers: ParsedModifiers) -> ParserResult<Statement> {
+        if modifiers.is_sealed && !modifiers.is_base {
+            let range = modifiers.sealed_range.unwrap_or_else(|| (self.cur_start()..self.tokens[self.pos].end).into());
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("modifier.sealed_requires_base: 'sealed' is only valid with 'base'".to_string()),
+                range: range.start..range.end,
+            });
+        }
         while matches!(self.peek(), Token::At) {
             self.parse_attribute_into(&mut header_attrs)?;
             self.skip_newlines();
@@ -5362,6 +5406,7 @@ impl<'source> Parser<'source> {
         let start = [
             modifiers.export_range,
             modifiers.abstract_range,
+            modifiers.base_range,
             modifiers.sealed_range,
             modifiers.implementation_range,
             modifiers.primitive_range,
@@ -5438,6 +5483,8 @@ impl<'source> Parser<'source> {
             is_primitive: modifiers.is_primitive,
             is_abstract: modifiers.is_abstract,
             abstract_range: modifiers.abstract_range,
+            is_base: modifiers.is_base,
+            base_range: modifiers.base_range,
             is_sealed: modifiers.is_sealed,
             sealed_range: modifiers.sealed_range,
             range,
@@ -6879,6 +6926,9 @@ impl<'source> Parser<'source> {
         if let Some(range) = modifiers.abstract_range {
             return Err(self.class_only_modifier_error("abstract", range));
         }
+        if let Some(range) = modifiers.base_range {
+            return Err(self.class_only_modifier_error("base", range));
+        }
         if let Some(range) = modifiers.sealed_range {
             return Err(self.class_only_modifier_error("sealed", range));
         }
@@ -7650,6 +7700,9 @@ impl<'source> Parser<'source> {
         };
         if let Some(range) = modifiers.abstract_range {
             return Err(self.class_only_modifier_error("abstract", range));
+        }
+        if let Some(range) = modifiers.base_range {
+            return Err(self.class_only_modifier_error("base", range));
         }
         if let Some(range) = modifiers.sealed_range {
             return Err(self.class_only_modifier_error("sealed", range));

@@ -901,7 +901,12 @@ fn product_and_fingerprints(
         }
         QueryKey::HierarchyEdge(class_decl) => {
             let super_decl = snapshot.hierarchy.superclass(class_decl).cloned();
-            let product = Arc::new(crate::hierarchy_product::HierarchyEdgeProduct::new(class_decl.clone(), super_decl.clone()));
+            let policy = snapshot.hierarchy.inheritance_policy(class_decl).unwrap_or_default();
+            let product = Arc::new(crate::hierarchy_product::HierarchyEdgeProduct::new_with_policy(
+                class_decl.clone(),
+                super_decl.clone(),
+                policy,
+            ));
             let form = if snapshot.data_semantics.data_info(class_decl).is_some() {
                 2
             } else if snapshot.enum_semantics.enum_info(class_decl).is_some() {
@@ -909,8 +914,8 @@ fn product_and_fingerprints(
             } else {
                 0
             };
-            let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(class_decl, form, super_decl.as_ref(), None);
-            let input_fingerprint = crate::db::fingerprint::hierarchy_edge_input_fingerprint(class_decl, None, &super_decl);
+            let product_fingerprint = crate::db::fingerprint::hierarchy_edge_product_fingerprint(class_decl, form, super_decl.as_ref(), None, policy);
+            let input_fingerprint = crate::db::fingerprint::hierarchy_edge_input_fingerprint(class_decl, None, &super_decl, policy);
             (SemanticProduct::HierarchyEdge(product), product_fingerprint, input_fingerprint)
         }
         _ => return Err(incomplete("query kind has no loaded semantic owner adapter")),

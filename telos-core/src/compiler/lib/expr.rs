@@ -3479,6 +3479,8 @@ mod finalized_runtime_read_tests {
                 form: telos_type_meta::type_node::TypeNodeId(0),
                 authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
             },
+            declared_return_type: None,
+            static_call_contract: None,
             source: None,
         }
     }

@@ -955,7 +955,13 @@ impl<'vm> Compiler<'vm> {
                     abstract_members.remove(&key);
                 }
             }
-            let is_abstract = class_def.is_abstract || !abstract_members.is_empty();
+            // The snapshot's class-instantiation product is the authority; the
+            // local member scan above is only the fallback for units analyzed
+            // without a product (the artifact validator rejects disagreement).
+            let is_abstract = self
+                .lowering()
+                .and_then(|lowering| lowering.abstract_classes.get(&target_decl).copied())
+                .unwrap_or_else(|| class_def.is_abstract || !abstract_members.is_empty());
 
             crate::vm::ClassLayout {
                 name: name_sym,
@@ -968,6 +974,7 @@ impl<'vm> Compiler<'vm> {
                 immutable_instance_slots,
                 immutable_static_slots,
                 abstract_members,
+                is_base: class_def.is_base,
                 is_abstract,
                 declared_at: class_def.range,
             }

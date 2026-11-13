@@ -37,6 +37,17 @@ pub trait TypeHierarchy {
     }
 }
 
+/// Subclassing policy attached to a canonical class hierarchy declaration.
+///
+/// `is_base` is independent from openness/reopening and from abstractness:
+/// it controls whether the declaration may be selected as a superclass.
+/// `is_sealed` further restricts direct subclasses to the declaring module.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub struct ClassInheritancePolicy {
+    pub is_base: bool,
+    pub is_sealed: bool,
+}
+
 /// Borrowed immutable trait and conformance products consulted by existential
 /// relations (`any C <: any P` and `T <: any Tr`).
 ///
@@ -63,8 +74,10 @@ pub struct MapTypeHierarchy {
     parent: Option<Arc<MapTypeHierarchy>>,
     pub superclasses: std::collections::HashMap<DeclarationId, DeclarationId>,
     pub templates: std::collections::HashMap<DeclarationId, GenericSupertypeTemplate>,
+    inheritance_policies: HashMap<DeclarationId, ClassInheritancePolicy>,
     frozen_superclasses: Option<Arc<BudgetedSortedMap<DeclarationId, DeclarationId>>>,
     frozen_templates: Option<Arc<BudgetedSortedMap<DeclarationId, GenericSupertypeTemplate>>>,
+    frozen_inheritance_policies: Option<Arc<BudgetedSortedMap<DeclarationId, ClassInheritancePolicy>>>,
     frozen_declaration_count: usize,
     module_declarations: HashMap<ModuleId, BTreeSet<DeclarationId>>,
 }
@@ -80,8 +93,10 @@ impl MapTypeHierarchy {
             parent: Some(parent),
             superclasses: HashMap::new(),
             templates: HashMap::new(),
+            inheritance_policies: HashMap::new(),
             frozen_superclasses: None,
             frozen_templates: None,
+            frozen_inheritance_policies: None,
             frozen_declaration_count: 0,
             module_declarations: HashMap::new(),
         }
@@ -90,11 +105,13 @@ impl MapTypeHierarchy {
     pub(crate) fn from_frozen_entries_with_allocation_budget(
         mut superclasses: Vec<(DeclarationId, DeclarationId)>,
         mut templates: Vec<(DeclarationId, GenericSupertypeTemplate)>,
+        mut inheritance_policies: Vec<(DeclarationId, ClassInheritancePolicy)>,
         declaration_count: usize,
         allocations: &mut AllocationBudget,
     ) -> Result<Self, FrozenTypeHierarchyError> {
         superclasses.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         templates.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+        inheritance_policies.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         let superclasses = BudgetedSortedMap::from_sorted_entries(superclasses).map_err(|error| match error {
             SortedMapEntriesError::DuplicateKey => FrozenTypeHierarchyError::DuplicateSuperclass,
             SortedMapEntriesError::OutOfOrder => unreachable!("entries were sorted before frozen construction"),
@@ -103,12 +120,18 @@ impl MapTypeHierarchy {
             SortedMapEntriesError::DuplicateKey => FrozenTypeHierarchyError::DuplicateTemplate,
             SortedMapEntriesError::OutOfOrder => unreachable!("entries were sorted before frozen construction"),
         })?;
+        let inheritance_policies = BudgetedSortedMap::from_sorted_entries(inheritance_policies).map_err(|error| match error {
+            SortedMapEntriesError::DuplicateKey => FrozenTypeHierarchyError::DuplicateInheritancePolicy,
+            SortedMapEntriesError::OutOfOrder => unreachable!("entries were sorted before frozen construction"),
+        })?;
         Ok(Self {
             parent: None,
             superclasses: HashMap::new(),
             templates: HashMap::new(),
+            inheritance_policies: HashMap::new(),
             frozen_superclasses: Some(allocations.arc(superclasses).map_err(FrozenTypeHierarchyError::Allocation)?),
             frozen_templates: Some(allocations.arc(templates).map_err(FrozenTypeHierarchyError::Allocation)?),
+            frozen_inheritance_policies: Some(allocations.arc(inheritance_policies).map_err(FrozenTypeHierarchyError::Allocation)?),
             frozen_declaration_count: declaration_count,
             module_declarations: HashMap::new(),
         })
@@ -144,6 +167,34 @@ impl MapTypeHierarchy {
             .or_else(|| self.parent.as_ref().and_then(|parent| parent.supertype_template(declaration)))
     }
 
+    /// Returns the exact class-subclassing policy contributed by this
+    /// declaration or inherited from an immutable parent hierarchy.
+    pub fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<ClassInheritancePolicy> {
+        self.inheritance_policies
+            .get(declaration)
+            .copied()
+            .or_else(|| self.frozen_inheritance_policies.as_ref().and_then(|entries| entries.get(declaration).copied()))
+            .or_else(|| self.parent.as_ref().and_then(|parent| parent.inheritance_policy(declaration)))
+    }
+
+    /// Iterates every policy contribution in the full hierarchy authority.
+    pub fn iter_inheritance_policies(&self) -> Box<dyn Iterator<Item = (&DeclarationId, &ClassInheritancePolicy)> + '_> {
+        let mut hierarchies = Vec::new();
+        let mut current = Some(self);
+        while let Some(hierarchy) = current {
+            hierarchies.push(hierarchy);
+            current = hierarchy.parent.as_deref();
+        }
+        Box::new(hierarchies.into_iter().rev().flat_map(|hierarchy| {
+            let local = hierarchy.inheritance_policies.iter();
+            let frozen = hierarchy
+                .frozen_inheritance_policies
+                .iter()
+                .flat_map(|entries| entries.iter());
+            local.chain(frozen)
+        }))
+    }
+
     pub fn iter_superclasses(&self) -> Box<dyn Iterator<Item = (&DeclarationId, &DeclarationId)> + '_> {
         let mut hierarchies = Vec::new();
         let mut current = Some(self);
@@ -166,7 +217,7 @@ impl MapTypeHierarchy {
     }
 
     fn maybe_untrack_declaration(&mut self, declaration: &DeclarationId) {
-        if self.superclasses.contains_key(declaration) || self.templates.contains_key(declaration) {
+        if self.superclasses.contains_key(declaration) || self.templates.contains_key(declaration) || self.inheritance_policies.contains_key(declaration) {
             return;
         }
 
@@ -187,6 +238,32 @@ impl MapTypeHierarchy {
         );
         self.track_declaration(&class);
         self.superclasses.insert(class, superclass);
+    }
+
+    /// Registers a source or bootstrap declaration's subclassing policy.
+    pub fn insert_inheritance_policy(&mut self, declaration: DeclarationId, policy: ClassInheritancePolicy) {
+        debug_assert!(
+            self.parent.as_ref().is_none_or(|parent| parent.inheritance_policy(&declaration).is_none())
+                && self
+                    .frozen_inheritance_policies
+                    .as_ref()
+                    .is_none_or(|entries| !entries.contains_key(&declaration)),
+            "local mutation cannot overwrite canonical parent inheritance policy: {declaration:?}"
+        );
+        self.track_declaration(&declaration);
+        self.inheritance_policies.insert(declaration, policy);
+    }
+
+    /// Registers a direct superclass edge and its declaration-owned policy.
+    pub fn insert_with_inheritance_policy(
+        &mut self,
+        class: DeclarationId,
+        superclass: DeclarationId,
+        policy: ClassInheritancePolicy,
+    ) {
+        let policy_owner = class.clone();
+        self.insert(class, superclass);
+        self.insert_inheritance_policy(policy_owner, policy);
     }
 
     /// Registers the declaration-shell-owned generic supertype template.
@@ -230,6 +307,7 @@ impl MapTypeHierarchy {
     pub fn remove(&mut self, declaration: &DeclarationId) {
         self.superclasses.remove(declaration);
         self.templates.remove(declaration);
+        self.inheritance_policies.remove(declaration);
         if let Some(declarations) = self.module_declarations.get_mut(&declaration.module) {
             declarations.remove(declaration);
             if declarations.is_empty() {
@@ -244,6 +322,7 @@ pub(crate) enum FrozenTypeHierarchyError {
     Allocation(AllocationError),
     DuplicateSuperclass,
     DuplicateTemplate,
+    DuplicateInheritancePolicy,
 }
 
 impl TypeHierarchy for MapTypeHierarchy {

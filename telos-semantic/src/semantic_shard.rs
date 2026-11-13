@@ -109,7 +109,14 @@ impl ModuleSemanticStructureShard {
                     declaration_header_fingerprints.insert(declaration.clone(), declaration_header_fingerprint(&source, class_def.range));
                     hierarchy_edge_fingerprints.insert(
                         declaration.clone(),
-                        hierarchy_fingerprint(&source, class_def.superclass.as_ref().map(|superclass| superclass.range)),
+                        hierarchy_fingerprint(
+                            &source,
+                            class_def.superclass.as_ref().map(|superclass| superclass.range),
+                            crate::types::relation::ClassInheritancePolicy {
+                                is_base: class_def.is_base,
+                                is_sealed: class_def.is_sealed,
+                            },
+                        ),
                     );
                     collect_class_member_fingerprints(
                         &source,
@@ -122,7 +129,10 @@ impl ModuleSemanticStructureShard {
                 }
                 Statement::Data(data_def) => {
                     declaration_header_fingerprints.insert(declaration.clone(), declaration_header_fingerprint(&source, data_def.range));
-                    hierarchy_edge_fingerprints.insert(declaration.clone(), hierarchy_fingerprint(&source, None));
+                    hierarchy_edge_fingerprints.insert(
+                        declaration.clone(),
+                        hierarchy_fingerprint(&source, None, crate::types::relation::ClassInheritancePolicy::default()),
+                    );
                 }
                 Statement::Trait(trait_def) => {
                     declaration_header_fingerprints.insert(declaration.clone(), declaration_header_fingerprint(&source, trait_def.range));
@@ -549,10 +559,15 @@ fn declaration_header_fingerprint(source: &ParsedModuleUnit, range: telos_common
     hash_range_without_bodies(source, range, body_ranges)
 }
 
-fn hierarchy_fingerprint(source: &ParsedModuleUnit, range: Option<telos_common::range::SourceRange>) -> u64 {
+fn hierarchy_fingerprint(
+    source: &ParsedModuleUnit,
+    range: Option<telos_common::range::SourceRange>,
+    policy: crate::types::relation::ClassInheritancePolicy,
+) -> u64 {
     let mut hasher = StableHasher::new();
     source.id.hash(&mut hasher);
     range.and_then(|range| source.text.get(range.start..range.end)).hash(&mut hasher);
+    policy.hash(&mut hasher);
     hasher.finish()
 }
 

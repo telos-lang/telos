@@ -2494,6 +2494,9 @@ pub fn build_api_surface(
             // A trait's requirements are its methods, documented or not.
             if let Some(trait_surface) = snapshot.trait_surfaces.get(decl_id) {
                 for (_, requirement) in trait_surface.members.iter() {
+                    if !requirement.origin.is_declared() {
+                        continue;
+                    }
                     let member_name = match &requirement.callable.selector.base {
                         telos_common::selector::SelectorBase::Named(name) => name.clone(),
                         telos_common::selector::SelectorBase::Subscript => "[]".to_string(),
@@ -3729,6 +3732,9 @@ pub fn build_api_declaration_type_graph(
             }
             if let Some(trait_surface) = snapshot.trait_surfaces.get(declaration) {
                 for (_, requirement) in trait_surface.members.iter() {
+                    if !requirement.origin.is_declared() {
+                        continue;
+                    }
                     let callable = crate::metadata::stable_identity::to_stable_callable_with_context(&requirement.callable, identity_context);
                     let member = PortableApiEntityRefV1::Callable(callable.clone());
                     if !retained.contains(&member) {

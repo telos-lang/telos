@@ -307,6 +307,10 @@ pub struct ClassDef {
     pub is_abstract: bool,
     /// Exact range of the class-level `abstract` modifier, if present.
     pub abstract_range: Option<SourceRange>,
+    /// Marks this class as explicitly eligible to be used as a superclass.
+    pub is_base: bool,
+    /// Exact range of the class-level `base` modifier, if present.
+    pub base_range: Option<SourceRange>,
     /// Restricts direct subclasses to the declaring module.
     pub is_sealed: bool,
     /// Exact range of the class-level `sealed` modifier, if present.

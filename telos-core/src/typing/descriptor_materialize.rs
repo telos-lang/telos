@@ -1,0 +1,374 @@
+//! Builds source-owned `TypeDescriptor` data from a [`DescriptorPlan`].
+//!
+//! This is the VM stage of the shared reifier; the Universe-free stage is
+//! [`crate::typing::descriptor_plan`]. Method and route signature reification
+//! call [`reify_published_slot`] for parameter and return types.
+//!
+//! Every value is a Universe `intrinsic data` instance constructed through the
+//! registered data and variant declarations. No runtime class is created for a
+//! generic application, and no argument is inferred from a runtime class.
+//!
+//! Limits, all reported as an explicit [`MaterializeError`] and never
+//! approximated:
+//!
+//! * `TypeConstructor` handles are shared inside one reification call but are
+//!   not yet interned across calls;
+//! * only Universe-owned declaration modules resolve to a module object;
+//! * a constructor that is reached again while its own bounds are being built
+//!   (an F-bounded parameter) is [`MaterializeError::CyclicConstructor`].
+
+use std::collections::{HashMap, HashSet};
+
+use crate::error::RuntimeError;
+use crate::primitive::route_reflection::{construct_variant, positional_pack, universe_declaration};
+use crate::typing::descriptor_plan::{
+    BinderPlan, BoundPlan, CallablePlan, ConstructorPlan, DescriptorPlan, FormPlan, KindPlan, ParameterPlan, PresencePlan, RecordFieldPlan, ReifyBlock,
+    RowTailPlan, TypeParameterPlan, VariancePlan, plan_constructor, plan_published_slot,
+};
+use crate::typing::handle::{RuntimeCallableParameterRef, RuntimeCallableSignatureRef};
+use crate::value::Value;
+use crate::vm::VM;
+use telos_semantic::identity::DeclarationId;
+use telos_type_meta::bundle::SemanticMetadataBundle;
+use telos_type_meta::declaration::PublishedTypeSlot;
+use telos_type_meta::field_key::FieldKeyRef;
+use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef};
+use telos_type_meta::scalar::StaticInt;
+
+/// Why a published type could not become a `TypeDescriptor` value.
+#[derive(Debug)]
+pub enum MaterializeError {
+    /// The published slot has no exact descriptor; see [`ReifyBlock`].
+    Blocked(Box<ReifyBlock>),
+    /// The metadata handle names a pool or record that is not loaded.
+    MissingMetadata,
+    /// The handle carries a receiver specialization, which is not applied to descriptors yet.
+    SpecializedReceiver,
+    /// A declaration's module has no live module object this stage can find.
+    ModuleNotResolved(Box<StableDeclarationRef>),
+    /// A constructor was reached while its own bounds were being built.
+    CyclicConstructor(Box<StableDeclarationRef>),
+    /// A singleton integer does not fit a runtime small integer.
+    LargeSingleton,
+    /// A field key kind that has no runtime value form here.
+    UnsupportedFieldKey,
+    /// A Universe declaration or runtime operation failed.
+    Runtime(RuntimeError),
+}
+
+impl From<RuntimeError> for MaterializeError {
+    fn from(error: RuntimeError) -> Self {
+        Self::Runtime(error)
+    }
+}
+
+impl From<ReifyBlock> for MaterializeError {
+    fn from(block: ReifyBlock) -> Self {
+        Self::Blocked(Box::new(block))
+    }
+}
+
+type Outcome<T> = Result<T, MaterializeError>;
+
+/// Reifies one published slot of `bundle` into a `TypeDescriptor` value.
+///
+/// Intermediate values are rooted on the VM stack for the duration of the call.
+pub fn reify_published_slot(vm: &mut VM, bundle: &SemanticMetadataBundle, slot: &PublishedTypeSlot) -> Outcome<Value> {
+    let plan = plan_published_slot(bundle, slot)?;
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .descriptor(&plan);
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Reifies the declared type of one callable parameter.
+pub fn reify_callable_parameter_type(vm: &mut VM, handle: RuntimeCallableParameterRef) -> Outcome<Value> {
+    let (loaded, slot) = {
+        let callable = reject_specialization(handle.callable)?;
+        let loaded = vm.typing_registry.get_pool(callable.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+        let record = loaded.bundle.callables.get(callable.record.0 as usize).ok_or(MaterializeError::MissingMetadata)?;
+        let parameter = record.parameters.get(handle.index as usize).ok_or(MaterializeError::MissingMetadata)?;
+        let slot = parameter.ty.clone();
+        (loaded, slot)
+    };
+    reify_published_slot(vm, &loaded.bundle, &slot)
+}
+
+/// Reifies the return type of one callable signature.
+pub fn reify_callable_return_type(vm: &mut VM, handle: RuntimeCallableSignatureRef) -> Outcome<Value> {
+    let callable = reject_specialization(handle)?;
+    let loaded = vm.typing_registry.get_pool(callable.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+    let slot = loaded
+        .bundle
+        .callables
+        .get(callable.record.0 as usize)
+        .ok_or(MaterializeError::MissingMetadata)?
+        .return_type
+        .clone();
+    reify_published_slot(vm, &loaded.bundle, &slot)
+}
+
+/// Descriptors of specialized handles need receiver substitution, which the
+/// plan does not do; report it instead of returning the unspecialized type.
+fn reject_specialization(handle: RuntimeCallableSignatureRef) -> Outcome<RuntimeCallableSignatureRef> {
+    if handle.specialization_receiver.is_some() {
+        Err(MaterializeError::SpecializedReceiver)
+    } else {
+        Ok(handle)
+    }
+}
+
+struct Materializer<'a> {
+    vm: &'a mut VM,
+    bundle: &'a SemanticMetadataBundle,
+    constructors: HashMap<StableDeclarationRef, Value>,
+    in_progress: HashSet<StableDeclarationRef>,
+}
+
+fn descriptor_owner(name: &str) -> DeclarationId {
+    universe_declaration(&["reflect", "type_descriptor"], name)
+}
+
+impl Materializer<'_> {
+    /// Roots `value` until the entry point returns.
+    fn root(&mut self, value: Value) -> Value {
+        self.vm.stack.push(value);
+        value
+    }
+
+    fn variant(&mut self, owner: DeclarationId, name: &str, payload: Vec<Value>) -> Outcome<Value> {
+        let value = construct_variant(self.vm, &owner, name, payload)?;
+        Ok(self.root(value))
+    }
+
+    fn data(&mut self, name: &str, fields: Vec<(&str, Value)>) -> Outcome<Value> {
+        let value = self.vm.construct_registered_data_named(&descriptor_owner(name), fields)?;
+        Ok(self.root(value))
+    }
+
+    fn pack(&mut self, values: Vec<Value>) -> Outcome<Value> {
+        let pack = positional_pack(self.vm, values).map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("pack construction failed: {error:?}"))))?;
+        Ok(self.root(pack))
+    }
+
+    fn descriptors(&mut self, plans: &[DescriptorPlan]) -> Outcome<Value> {
+        let values = plans.iter().map(|plan| self.descriptor(plan)).collect::<Outcome<Vec<_>>>()?;
+        self.pack(values)
+    }
+
+    fn descriptor(&mut self, plan: &DescriptorPlan) -> Outcome<Value> {
+        let owner = descriptor_owner("TypeDescriptor");
+        match plan {
+            DescriptorPlan::Top => self.variant(owner, "Top", vec![]),
+            DescriptorPlan::Bottom => self.variant(owner, "Bottom", vec![]),
+            DescriptorPlan::Applied { head, arguments } => {
+                let constructor = self.constructor(head)?;
+                let arguments = self.descriptors(arguments)?;
+                self.variant(owner, "Applied", vec![constructor, arguments])
+            }
+            DescriptorPlan::Existential { head, arguments } => {
+                let constructor = self.constructor(head)?;
+                let arguments = self.descriptors(arguments)?;
+                self.variant(owner, "Existential", vec![constructor, arguments])
+            }
+            DescriptorPlan::Tuple(elements) => {
+                let elements = self.descriptors(elements)?;
+                self.variant(owner, "Tuple", vec![elements])
+            }
+            DescriptorPlan::Union(members) => {
+                let members = self.descriptors(members)?;
+                self.variant(owner, "Union", vec![members])
+            }
+            DescriptorPlan::Record { fields, tail } => {
+                let row = self.record_row(fields, *tail)?;
+                self.variant(owner, "Record", vec![row])
+            }
+            DescriptorPlan::Callable(callable) => {
+                let signature = self.callable_signature(callable)?;
+                self.variant(owner, "Callable", vec![signature])
+            }
+            DescriptorPlan::Singleton(value) => {
+                let StaticInt::Small(small) = value else { return Err(MaterializeError::LargeSingleton) };
+                self.variant(owner, "Singleton", vec![Value::int(*small)])
+            }
+            DescriptorPlan::Meta(instance) => {
+                let instance = self.descriptor(instance)?;
+                self.variant(owner, "Meta", vec![instance])
+            }
+            DescriptorPlan::Parameter { owner: declaration, index } => {
+                let constructor = self.constructor(declaration)?;
+                let identity = self.variant(descriptor_owner("ParameterIdentity"), "Declaration", vec![constructor, Value::int(i64::from(*index))])?;
+                self.variant(owner, "Parameter", vec![identity])
+            }
+        }
+    }
+
+    fn field_key(&mut self, key: &FieldKeyRef) -> Outcome<Value> {
+        Ok(match key {
+            FieldKeyRef::Symbol(name) => Value::symbol(self.vm.get_or_intern(name)),
+            FieldKeyRef::String(text) => {
+                let value = self.vm.alloc_string_value(text.to_string());
+                self.root(value)
+            }
+            FieldKeyRef::Int(StaticInt::Small(small)) => Value::int(*small),
+            FieldKeyRef::Bool(flag) => Value::bool(*flag),
+            FieldKeyRef::Int(_) => return Err(MaterializeError::UnsupportedFieldKey),
+        })
+    }
+
+    fn record_row(&mut self, fields: &[RecordFieldPlan], tail: RowTailPlan) -> Outcome<Value> {
+        let mut values = Vec::with_capacity(fields.len());
+        for field in fields {
+            let key = self.field_key(&field.key)?;
+            let ty = self.descriptor(&field.ty)?;
+            let presence_name = match field.presence {
+                PresencePlan::Required => "Required",
+                PresencePlan::Optional => "Optional",
+            };
+            let presence = self.variant(universe_declaration(&["reflect", "structural"], "Presence"), presence_name, vec![])?;
+            values.push(self.data("RecordFieldDescriptor", vec![("key", key), ("type", ty), ("presence", presence)])?);
+        }
+        let fields = self.pack(values)?;
+        let tail = self.variant(descriptor_owner("RowTail"), if tail == RowTailPlan::Open { "Open" } else { "Closed" }, vec![])?;
+        self.data("RecordRowDescriptor", vec![("fields", fields), ("tail", tail)])
+    }
+
+    fn callable_signature(&mut self, callable: &CallablePlan) -> Outcome<Value> {
+        let owner = descriptor_owner("ParameterDescriptor");
+        let mut parameters = Vec::with_capacity(callable.parameters.len());
+        for parameter in &callable.parameters {
+            parameters.push(match parameter {
+                ParameterPlan::Positional(ty) => {
+                    let ty = self.descriptor(ty)?;
+                    self.variant(owner.clone(), "Positional", vec![ty])?
+                }
+                ParameterPlan::Labeled { label, ty } => {
+                    let label = Value::symbol(self.vm.get_or_intern(label));
+                    let ty = self.descriptor(ty)?;
+                    self.variant(owner.clone(), "Labeled", vec![label, ty])?
+                }
+            });
+        }
+        let parameters = self.pack(parameters)?;
+        let generics = self.pack(Vec::new())?;
+        let result = self.descriptor(&callable.result)?;
+        self.data(
+            "CallableSignature",
+            vec![("generics", generics), ("parameters", parameters), ("result", result), ("isConst", Value::bool(false))],
+        )
+    }
+
+    /// Resolves, or builds once per call, the `TypeConstructor` of `declaration`.
+    fn constructor(&mut self, declaration: &StableDeclarationRef) -> Outcome<Value> {
+        if let Some(cached) = self.constructors.get(declaration) {
+            return Ok(*cached);
+        }
+        if !self.in_progress.insert(declaration.clone()) {
+            return Err(MaterializeError::CyclicConstructor(Box::new(declaration.clone())));
+        }
+        let built = self.build_constructor(declaration);
+        self.in_progress.remove(declaration);
+        let value = built?;
+        self.constructors.insert(declaration.clone(), value);
+        Ok(value)
+    }
+
+    fn build_constructor(&mut self, declaration: &StableDeclarationRef) -> Outcome<Value> {
+        let plan = plan_constructor(self.bundle, declaration)?;
+        let module = self.module_of(&plan)?;
+        let name = Value::symbol(self.vm.get_or_intern(&plan.name));
+        let form = match plan.form {
+            FormPlan::Class { inheritable } => self.variant(descriptor_owner("DeclarationForm"), "Class", vec![Value::bool(inheritable)])?,
+            FormPlan::Data => self.variant(descriptor_owner("DeclarationForm"), "Data", vec![])?,
+        };
+        let parameters = plan.parameters.iter().map(|parameter| self.type_parameter(parameter)).collect::<Outcome<Vec<_>>>()?;
+        let parameters = self.pack(parameters)?;
+        self.data("TypeConstructor", vec![("name", name), ("module", module), ("form", form), ("parameters", parameters)])
+    }
+
+    /// Finds the live module object of a Universe-owned declaration.
+    fn module_of(&mut self, plan: &ConstructorPlan) -> Outcome<Value> {
+        let unresolved = || MaterializeError::ModuleNotResolved(Box::new(plan.declaration.clone()));
+        let module = &plan.declaration.module;
+        let StableProjectRef::Builtin { namespace, .. } = &module.project else { return Err(unresolved()) };
+        if namespace.as_ref() != "universe" {
+            return Err(unresolved());
+        }
+        let components = module
+            .path
+            .iter()
+            .map(|component| telos_modules::ModuleComponent::from_identifier(component).map_err(|_| unresolved()))
+            .collect::<Result<Vec<_>, _>>()?;
+        let id = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(components));
+        let object = self.vm.module_registry.get(&id).ok_or_else(unresolved)?.object;
+        Ok(Value::obj(object))
+    }
+
+    fn type_parameter(&mut self, parameter: &TypeParameterPlan) -> Outcome<Value> {
+        let name = Value::symbol(self.vm.get_or_intern(&parameter.name));
+        let kind = self.kind(&parameter.kind)?;
+        let variance_name = match parameter.variance {
+            VariancePlan::Covariant => "Covariant",
+            VariancePlan::Contravariant => "Contravariant",
+            VariancePlan::Invariant => "Invariant",
+        };
+        let variance = self.variant(universe_declaration(&["reflect", "type_parameter"], "Variance"), variance_name, vec![])?;
+        let bounds = parameter.bounds.iter().map(|bound| self.bound(bound)).collect::<Outcome<Vec<_>>>()?;
+        let bounds = self.pack(bounds)?;
+        self.data("TypeParameterDescriptor", vec![("name", name), ("kind", kind), ("variance", variance), ("bounds", bounds)])
+    }
+
+    fn bound(&mut self, bound: &BoundPlan) -> Outcome<Value> {
+        let owner = descriptor_owner("BoundDescriptor");
+        match bound {
+            BoundPlan::Conforms { head, arguments } => {
+                let constructor = self.constructor(head)?;
+                let arguments = self.descriptors(arguments)?;
+                self.variant(owner, "Conforms", vec![constructor, arguments])
+            }
+            BoundPlan::Subtype(upper) => {
+                let upper = self.descriptor(upper)?;
+                self.variant(owner, "Subtype", vec![upper])
+            }
+        }
+    }
+
+    fn kind(&mut self, kind: &KindPlan) -> Outcome<Value> {
+        let owner = universe_declaration(&["type", "domain"], "Kind");
+        match kind {
+            KindPlan::Type => self.variant(owner, "Type", vec![]),
+            KindPlan::Bound(level) => self.variant(owner, "Bound", vec![Value::int(i64::from(*level))]),
+            KindPlan::Row(field) => {
+                let field = self.kind(field)?;
+                self.variant(owner, "Row", vec![field])
+            }
+            KindPlan::Arrow { parameters, result } => {
+                let mut values = Vec::with_capacity(parameters.len());
+                for (mode, element) in parameters {
+                    let mode_name = match mode {
+                        BinderPlan::Single => "Single",
+                        BinderPlan::Positional => "Positional",
+                        BinderPlan::Labeled => "Labeled",
+                        BinderPlan::Complete => "Complete",
+                        BinderPlan::Fields => "Fields",
+                    };
+                    let mode = self.variant(universe_declaration(&["type", "domain"], "BinderMode"), mode_name, vec![])?;
+                    let element = self.kind(element)?;
+                    let parameter = self
+                        .vm
+                        .construct_registered_data_named(&universe_declaration(&["type", "domain"], "Parameter"), vec![("mode", mode), ("element", element)])?;
+                    values.push(self.root(parameter));
+                }
+                let parameters = self.pack(values)?;
+                let result = self.kind(result)?;
+                self.variant(owner, "Arrow", vec![parameters, result])
+            }
+        }
+    }
+}

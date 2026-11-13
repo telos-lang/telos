@@ -460,11 +460,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                         trace_value(value, push);
                     }
                 }
-                super::RouteReflectionPayload::DynamicMethod { method, declaration_route } => {
+                super::RouteReflectionPayload::DynamicMethod { method, route } => {
                     push(*method);
-                    if let Some(route) = declaration_route {
-                        trace_value(*route, push);
-                    }
+                    trace_value(*route, push);
                 }
                 super::RouteReflectionPayload::DynamicRoute(route) => {
                     trace_value(route.selector, push);
@@ -477,12 +475,6 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                     trace_value(route.methods_view, push);
                     if let Some(declaration) = route.declaration_route {
                         trace_value(declaration, push);
-                    }
-                }
-                super::RouteReflectionPayload::MethodTable(table) => {
-                    push(table.behavior);
-                    if let Some(viewer) = table.authority.0 {
-                        push(viewer);
                     }
                 }
             }

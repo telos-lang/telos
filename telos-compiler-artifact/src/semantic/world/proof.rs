@@ -169,7 +169,7 @@ impl Wire for CallablePatternV1 {
                 },
                 7 => Self::Record { fields: Vec::<CallableRecordPatternV1>::read(input)? },
                 8 => Self::Map { entries: Vec::<CallableMapPatternV1>::read(input)? },
-                9 if matches!(input.semantic_world_schema, Some(super::SEMANTIC_WORLD_SCHEMA_V10 | super::SEMANTIC_WORLD_SCHEMA_V11 | super::SEMANTIC_WORLD_SCHEMA_V12 | super::SEMANTIC_WORLD_SCHEMA_V13 | super::SEMANTIC_WORLD_SCHEMA_V14 | super::SEMANTIC_WORLD_SCHEMA_V15)) => Self::TupleCoordinates {
+                9 if matches!(input.semantic_world_schema, Some(super::SEMANTIC_WORLD_SCHEMA_V10 | super::SEMANTIC_WORLD_SCHEMA_V11 | super::SEMANTIC_WORLD_SCHEMA_V12 | super::SEMANTIC_WORLD_SCHEMA_V13 | super::SEMANTIC_WORLD_SCHEMA_V14 | super::SEMANTIC_WORLD_SCHEMA_V15 | super::SEMANTIC_WORLD_SCHEMA_V16 | super::SEMANTIC_WORLD_SCHEMA_V17 | super::SEMANTIC_WORLD_SCHEMA_V18)) => Self::TupleCoordinates {
                     entries: Vec::<CallableTuplePatternEntryV1>::read(input)?,
                 },
                 _ => return Err(crate::CodecError::CorruptedData("invalid CallablePatternV1 tag for semantic-world schema".into()).into()),

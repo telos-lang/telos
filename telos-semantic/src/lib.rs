@@ -34,6 +34,7 @@ pub mod dispatch;
 pub mod documentation;
 pub mod editor;
 pub mod effects;
+pub mod class_instantiation;
 pub mod enum_requirements;
 pub mod enum_semantics;
 pub mod explain;
@@ -142,6 +143,7 @@ pub use effects::{
     EffectAtom, EffectKnowledge, EffectOpaqueReason, EffectSet, adapt_effect_atom, adapt_effect_spec, infer_interprocedural_effects_scc,
     infer_intraprocedural_effects,
 };
+pub use class_instantiation::{ClassAbstractRequirement, ClassInstantiationProduct, ClassInstantiationTable};
 pub use enum_requirements::{CaseRequirementResult, CaseRequirementStatus, EnumRequirement, EnumRequirementId, EnumRequirementTable};
 pub use enum_semantics::{
     EnumInfo, EnumSemanticTable, VariantConstructorParameter, VariantConstructorSignature, VariantFieldSemantic, VariantInfo, VariantShape, VariantVisibility,

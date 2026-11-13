@@ -1400,6 +1400,14 @@ impl PairedValueSource for TypeGraphImporter<'_> {
         self.allocations
     }
 
+    fn paired_normalize_selector_slots(
+        &mut self,
+        owner: &DeclarationId,
+        components: &mut [(crate::identity::DataComponentId, StaticValueRef)],
+    ) -> Result<(), ArtifactError> {
+        crate::static_value::artifact::normalize_selector_slots_budgeted(self.store.values_mut(), owner, components, self.allocations)
+    }
+
     fn paired_store(&mut self) -> &mut StaticValueStore {
         self.store.values_mut()
     }

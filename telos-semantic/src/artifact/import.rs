@@ -1413,8 +1413,21 @@ fn import_structural_primary_contracts_with_owner_catalog(
     record_callable_import_allocation_diagnostic_stage(52, allocations, &mut diagnostic_previous_observed, &mut diagnostic_previous_ledger);
     let mut superclass_entries = allocations.vector(contracts.hierarchy_edges.len()).map_err(allocation_error)?;
     let mut template_entries = allocations.vector(contracts.hierarchy_edges.len()).map_err(allocation_error)?;
+    let policy_capacity = contracts
+        .hierarchy_edges
+        .len()
+        .checked_add(contracts.declaration_shells.len())
+        .ok_or_else(|| referential("hierarchy policy row count overflow"))?;
+    let mut inheritance_policy_entries = allocations.vector(policy_capacity).map_err(allocation_error)?;
     for edge in &contracts.hierarchy_edges {
         let declaration = import_stable_declaration_with_allocation_budget(&edge.declaration, allocations)?;
+        inheritance_policy_entries.push((
+            declaration.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
+            crate::types::relation::ClassInheritancePolicy {
+                is_base: edge.is_base,
+                is_sealed: edge.is_sealed,
+            },
+        ));
         if let Some(superclass) = &edge.superclass {
             superclass_entries.push((
                 declaration.clone_with_allocation_budget(allocations).map_err(allocation_error)?,
@@ -1440,8 +1453,35 @@ fn import_structural_primary_contracts_with_owner_catalog(
             ));
         }
     }
+    // Earlier semantic worlds omitted policy for root classes without a
+    // superclass edge. Treat those legacy declarations as base classes, as
+    // they were open by default before schema V17.
+    let mut legacy_policy_count = 0usize;
+    let hierarchy_owners: std::collections::BTreeSet<_> = contracts.hierarchy_edges.iter().map(|edge| &edge.declaration).collect();
+    for shell in contracts.declaration_shells.iter().filter(|shell| shell.class_object_type.is_some()) {
+        if hierarchy_owners.contains(&shell.declaration) {
+            continue;
+        }
+        let declaration = import_stable_declaration_with_allocation_budget(&shell.declaration, allocations)?;
+        inheritance_policy_entries.push((
+            declaration,
+            crate::types::relation::ClassInheritancePolicy {
+                is_base: true,
+                is_sealed: false,
+            },
+        ));
+        legacy_policy_count = legacy_policy_count
+            .checked_add(1)
+            .ok_or_else(|| referential("legacy hierarchy policy row count overflow"))?;
+    }
     let hierarchy =
-        MapTypeHierarchy::from_frozen_entries_with_allocation_budget(superclass_entries, template_entries, contracts.hierarchy_edges.len(), allocations)
+        MapTypeHierarchy::from_frozen_entries_with_allocation_budget(
+            superclass_entries,
+            template_entries,
+            inheritance_policy_entries,
+            contracts.hierarchy_edges.len().saturating_add(legacy_policy_count),
+            allocations,
+        )
             .map_err(|error| match error {
                 crate::types::relation::FrozenTypeHierarchyError::Allocation(error) => allocation_error(error),
                 crate::types::relation::FrozenTypeHierarchyError::DuplicateSuperclass => {
@@ -1449,6 +1489,9 @@ fn import_structural_primary_contracts_with_owner_catalog(
                 }
                 crate::types::relation::FrozenTypeHierarchyError::DuplicateTemplate => {
                     referential("supertype template owner is duplicated after identity relocation")
+                }
+                crate::types::relation::FrozenTypeHierarchyError::DuplicateInheritancePolicy => {
+                    referential("hierarchy policy declaration is duplicated after identity relocation")
                 }
             })?;
     #[cfg(feature = "allocation-diagnostics")]
@@ -3629,10 +3672,15 @@ fn import_native_metadata(
             1 => telos_native_meta::NativeDispatch::Class,
             _ => return Err(referential("native surface dispatch side is invalid")),
         };
-        let record = telos_native_surface::find_native_surface(owner, side, &native_id.selector)
-            .ok_or_else(|| referential("native surface identity is absent from the trusted catalog"))?;
+        let record = if native_id.arm.is_empty() {
+            telos_native_surface::find_native_surface(owner, side, &native_id.selector)
+        } else {
+            telos_native_surface::native_typed_arms(owner, side, &native_id.selector)
+                .find(|record| record.id().0.arm == native_id.arm.as_ref())
+        }
+        .ok_or_else(|| referential("native surface identity is absent from the trusted catalog"))?;
         let expected_key = record.id().0;
-        if expected_key.owner != owner || expected_key.side != side || expected_key.selector != native_id.selector.as_ref() {
+        if expected_key.owner != owner || expected_key.side != side || expected_key.selector != native_id.selector.as_ref() || expected_key.arm != native_id.arm.as_ref() {
             return Err(referential("native surface identity does not match its trusted catalog row"));
         }
         if !matches_native_effects(record.effects(), &signature.effects)
@@ -3838,7 +3886,9 @@ fn import_callable_signature(
         ImplementationKindV1::Intrinsic => telos_common::modifier::ImplementationKind::Intrinsic,
     };
     let (native_id, effects, raises, flow, lifecycle) = import_native_metadata(record)?;
-    let selector = import_stable_selector_with_allocation_budget(&record.callable.selector, allocations)?;
+    let (callable_selector, _) = crate::identity::split_source_callable_selector(&record.callable.selector)
+        .ok_or_else(|| referential("callable source disambiguator is malformed"))?;
+    let selector = import_stable_selector_with_allocation_budget(callable_selector, allocations)?;
     let parameters_boxed = allocations.boxed_slice(parameters).map_err(allocation_error)?;
     Ok(crate::signature::CallableSemanticSignature {
         callable,
@@ -6925,6 +6975,37 @@ pub struct ValidatedSemanticParts {
     pub snapshot: Arc<crate::snapshot::SemanticSnapshot>,
 }
 
+/// Restores canonical class-instantiation facts. A legacy world that never
+/// recorded them restores an empty table: the facts are unavailable, never
+/// concrete.
+pub(crate) fn import_class_instantiations(
+    rows: &telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1,
+    allocations: &mut AllocationBudget,
+) -> Result<crate::class_instantiation::ClassInstantiationTable, ArtifactError> {
+    let mut table = crate::class_instantiation::ClassInstantiationTable::new();
+    let Some(rows) = rows.rows() else {
+        return Ok(table);
+    };
+    for row in rows {
+        let declaration = import_stable_declaration_with_allocation_budget(&row.declaration, allocations)?;
+        let mut unresolved = std::collections::BTreeSet::new();
+        for requirement in &row.requirements {
+            let callable = import_stable_callable_with_allocation_budget(requirement, allocations)?;
+            if !unresolved.insert(crate::class_instantiation::ClassAbstractRequirement { callable }) {
+                return Err(referential("class instantiation requirement is duplicated"));
+            }
+        }
+        table.insert(
+            declaration,
+            crate::class_instantiation::ClassInstantiationProduct {
+                declared_abstract: row.declared_abstract,
+                unresolved,
+            },
+        );
+    }
+    Ok(table)
+}
+
 /// Executes stages 3–7 of the P7 loader construction order (`T4/T5` -> `T7.A` -> `T6` -> `T7.B` -> `T8`).
 pub fn validate_and_import_semantic_world(world: SemanticWorldV4, limits: &ValidationLimits) -> Result<ValidatedSemanticParts, ArtifactError> {
     let budget_limit = usize::try_from(limits.max_decoded_section_bytes).map_err(|_| allocation_error(AllocationError::Overflow))?;
@@ -7291,6 +7372,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         &type_store,
         allocations,
     )?;
+    let class_instantiation = import_class_instantiations(&world.class_instantiations, allocations)?;
     #[cfg(feature = "allocation-diagnostics")]
     record_callable_import_allocation_diagnostic_stage(58, allocations, &mut callable_table_previous_observed, &mut callable_table_previous_ledger);
     record_import_allocation_diagnostic_stage(6, allocations);
@@ -7502,6 +7584,7 @@ fn validate_and_import_semantic_world_inner_scoped(
     let mut type_declaration_entries = allocations
         .vector::<(crate::types::id::TypeId, DeclarationId)>(world.structural_contracts.declaration_shells.len())
         .map_err(allocation_error)?;
+    let route_rows = recertify_declaration_routes(&mut type_store, structural_contracts.hierarchy.as_ref(), &callable_signatures);
     for rec in &world.dispatch_surfaces {
         let decl = import_stable_declaration_with_allocation_budget(&rec.declaration, allocations)?;
         let mut surface = crate::surface::DeclarationSurface::new(Some(decl.clone_with_allocation_budget(allocations).map_err(allocation_error)?));
@@ -7525,6 +7608,11 @@ fn validate_and_import_semantic_world_inner_scoped(
                 let mut projected = crate::checker::declaration_signature::project_semantic_signature_with_allocation_budget(semantic, allocations)
                     .map_err(allocation_error)?;
                 projected.return_type = import_type_knowledge_with_allocation_budget(&fact.knowledge, &type_relocation, allocations)?;
+                if let Some(route_row) = route_rows.get(&cid.entry()) {
+                    let mut routed = route_row.clone();
+                    routed.return_type = projected.return_type.clone();
+                    projected = routed;
+                }
                 members
                     .add_callable(cid, projected, import_visibility(&fact.visibility), allocations)
                     .map_err(allocation_error)?;
@@ -8253,6 +8341,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         data_semantics: Arc::clone(&structural_contracts.data_table),
         enum_semantics: Arc::clone(&structural_contracts.enum_table),
         enum_requirements: snap_enum_requirements,
+        class_instantiation: allocations.arc(class_instantiation).map_err(allocation_error)?,
         associated_surfaces: snap_associated_surfaces,
         type_member_declarations: snap_type_member_declarations,
         associated_static_domains: snap_associated_static_domains,
@@ -9832,6 +9921,42 @@ mod tests {
         );
     }
 
+    #[test]
+    fn typed_native_arm_export_and_both_importers_use_the_exact_catalog_row() {
+        let native = telos_native_surface::NATIVE_SURFACES
+            .iter()
+            .find(|row| row.id().0.selector == "~/(_)" && row.id().0.arm == "Float")
+            .expect("catalog contains the typed Float division arm");
+        let owner = owner();
+        let callable = crate::identity::CallableId::new(
+            CallableOwnerId::Declaration(owner.clone()),
+            Selector::method("native", []).unwrap(),
+            crate::identity::DispatchSide::Instance,
+        );
+        let mut signature = signature(callable, &owner);
+        signature.implementation = ImplementationKind::Native;
+        signature.native_id = Some(native.id());
+        signature.effects = native.effects();
+        signature.raises = native.raises();
+        signature.flow = native.flow();
+        signature.lifecycle = native.lifecycle();
+        let store = TypeStore::new();
+        let projects = telos_modules::ProjectUniverse::new();
+        let types = TypeExportContext::new(&store, crate::metadata::stable_identity::StableIdentityContext::new(&projects));
+        let portable = crate::artifact::export::export_callable_signature(&signature, &types).unwrap();
+        assert_eq!(portable.native_id.as_ref().unwrap().arm.as_ref(), "Float");
+        assert_eq!(import_native_metadata(&portable).unwrap().0, Some(native.id()));
+        assert_eq!(
+            crate::artifact::callable_import::import_native_metadata(&portable).unwrap().0,
+            Some(native.id())
+        );
+
+        let mut invalid = portable;
+        invalid.native_id.as_mut().unwrap().arm = "MissingArm".into();
+        assert!(import_native_metadata(&invalid).is_err());
+        assert!(crate::artifact::callable_import::import_native_metadata(&invalid).is_err());
+    }
+
     fn minimal_callable_analysis_record() -> telos_compiler_artifact::semantic::world::CallableAnalysisRecordV2 {
         let callable = StableCallableRef {
             owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
@@ -10556,6 +10681,7 @@ mod tests {
                 runtime_requirements: vec![],
             },
             static_callable_bodies: vec![],
+            class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
         }
     }
 
@@ -10667,4 +10793,37 @@ mod tests {
             "the complete same-span obligation multiset must survive transport"
         );
     }
+}
+
+/// Recertifies typed route sets for declaration entries with several arms.
+///
+/// Route sets are derived products of the arm signatures and the type
+/// relation, so the artifact carries only the arms; the consuming import
+/// forms the same canonical sets and republishes the route-aware entry rows.
+/// An entry that does not certify keeps its primary-arm row.
+fn recertify_declaration_routes(
+    store: &mut crate::types::store::TypeStore,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    signatures: &crate::signature::CallableSignatureTable,
+) -> BTreeMap<crate::identity::DispatchEntryId, crate::dispatch::CallableSignature> {
+    let mut groups = BTreeMap::<crate::identity::DispatchEntryId, Vec<&crate::signature::CallableSemanticSignature>>::new();
+    for (callable, signature) in signatures.iter() {
+        if callable.try_declaration_owner().is_some() {
+            groups.entry(callable.entry()).or_default().push(signature);
+        }
+    }
+    let mut rows = BTreeMap::new();
+    for (entry, group) in groups {
+        if group.len() < 2 {
+            continue;
+        }
+        let candidates = crate::checker::route_formation::candidates_for(&group);
+        let formed = {
+            let mut env = crate::routes::RouteRelationEnv { store, hierarchy };
+            crate::routes::form_declared_route_set(&mut env, entry.clone(), &candidates)
+        };
+        let Ok(route) = formed else { continue };
+        rows.insert(entry, crate::routes::route_entry_signature(store, &Arc::new(route)));
+    }
+    rows
 }

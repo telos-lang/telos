@@ -18,7 +18,7 @@ use crate::value::Value;
 use crate::vm::VM;
 
 /// `Method.class::call(_)`
-#[telos_native_macros::primitive(Method, "call(_)" , side = class)]
+#[telos_native_macros::primitive(Method, "call(_)" , side = class, anchor = hidden)]
 pub fn method_class_new(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Err(RuntimeError::NotAllowed("Method instances cannot be created directly".to_string()).into())
 }
@@ -37,7 +37,7 @@ pub fn method_name(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 /// validated before the stack window is rewritten; the remaining values then
 /// enter the exact reified method directly, without selector redispatch or a
 /// packed `List` intermediary.
-#[telos_native_macros::primitive(Method, "invokeOn(_,***)", abi = shape)]
+#[telos_native_macros::primitive(Method, "invokeOn(_,***)", abi = shape, anchor = hidden)]
 pub fn method_invoke_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     let method_id = expect_method(vm, &receiver)?;
     let target = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
@@ -102,7 +102,7 @@ pub fn method_bind(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Va
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if `self` is not a `Method`.
-#[telos_native_macros::primitive(Method, "selector")]
+#[telos_native_macros::primitive(Method, "selector", anchor = hidden)]
 pub fn method_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let method_id = expect_method(vm, receiver)?;
     Ok(Value::symbol(vm.heap.method(method_id).signature.selector))
@@ -129,6 +129,7 @@ pub fn method_holder(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
 #[telos_native_macros::primitive(
     Method,
     "isNative",
+    anchor = hidden,
     params = [],
     returns = Bool,
     types = "() -> Bool",
@@ -149,6 +150,7 @@ pub fn method_is_native(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 #[telos_native_macros::primitive(
     Method,
     "isIntrinsic",
+    anchor = hidden,
     params = [],
     returns = Bool,
     types = "() -> Bool",
@@ -164,6 +166,7 @@ pub fn method_is_intrinsic(vm: &mut VM, receiver: &Value, _args: &[Value]) -> Ph
 #[telos_native_macros::primitive(
     Method,
     "implementationKind",
+    anchor = hidden,
     params = [],
     returns = Symbol,
     types = "() -> Symbol",

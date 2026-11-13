@@ -34,6 +34,8 @@ tagged!(PortableClassAllocationV1 {
 
 record!(PortableFieldLayoutV1 { name: String, slot: u32 });
 
+// Schema 1 class-recipe wire shape. Kept unchanged so executable schemas 1–4
+// remain decodable after runtime class-policy metadata is added.
 record!(PortableClassRecipeV1 {
     class: StableClassRefV1,
     allocation: PortableClassAllocationV1,
@@ -46,6 +48,58 @@ record!(PortableClassRecipeV1 {
     sealed: bool,
     is_abstract: bool,
 });
+
+// Schema 5 class recipe with explicit runtime subclass eligibility.
+record!(PortableClassRecipeV2 {
+    class: StableClassRefV1,
+    allocation: PortableClassAllocationV1,
+    superclass: Option<StableClassRefV1>,
+    metaclass: Option<StableClassRefV1>,
+    fields: Vec<PortableFieldLayoutV1>,
+    field_count: u32,
+    immutable_slots: Vec<u32>,
+    native_repr: bool,
+    sealed: bool,
+    is_abstract: bool,
+    is_base: bool,
+});
+
+impl From<PortableClassRecipeV1> for PortableClassRecipeV2 {
+    fn from(value: PortableClassRecipeV1) -> Self {
+        Self {
+            class: value.class,
+            allocation: value.allocation,
+            superclass: value.superclass,
+            metaclass: value.metaclass,
+            fields: value.fields,
+            field_count: value.field_count,
+            immutable_slots: value.immutable_slots,
+            native_repr: value.native_repr,
+            sealed: value.sealed,
+            is_abstract: value.is_abstract,
+            // Schemas 1–4 had no explicit class restriction, so preserve their
+            // prior openness when those images are decoded for inspection.
+            is_base: true,
+        }
+    }
+}
+
+impl From<&PortableClassRecipeV2> for PortableClassRecipeV1 {
+    fn from(value: &PortableClassRecipeV2) -> Self {
+        Self {
+            class: value.class.clone(),
+            allocation: value.allocation.clone(),
+            superclass: value.superclass.clone(),
+            metaclass: value.metaclass.clone(),
+            fields: value.fields.clone(),
+            field_count: value.field_count,
+            immutable_slots: value.immutable_slots.clone(),
+            native_repr: value.native_repr,
+            sealed: value.sealed,
+            is_abstract: value.is_abstract,
+        }
+    }
+}
 
 record!(PortableDetachedMethodV1 {
     callable: telos_type_meta::identity::StableCallableRef,

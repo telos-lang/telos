@@ -410,3 +410,52 @@ fn enum_requirement_rows_reject_invalid_ranges_owners_and_requirement_indices() 
     duplicate_selector.enum_requirements[0].requirements[1].requirement.selector = "area()".into();
     assert!(duplicate_selector.validate(&Default::default()).is_err());
 }
+
+#[test]
+fn native_arm_participates_in_callable_query_fingerprint() {
+    use telos_compiler_artifact::query::{
+        PortableQueryKeyV1, PortableQueryKindV1, PortableQueryOwnerKeyV1, PortableQueryProductFamilyV1, QueryProductRefV3, QueryRootEntryV4,
+        portable_structural_root_fingerprints,
+    };
+    use telos_compiler_artifact::semantic::world::NativeSurfaceIdV2;
+
+    let mut world = callable_definition_test_world();
+    let callable = root_requirement("method");
+    let mut signature = callable_signature(callable.clone());
+    signature.native_id = Some(NativeSurfaceIdV2 {
+        owner: "Int".into(),
+        side: 0,
+        selector: "~/(_)".into(),
+        arm: "".into(),
+    });
+    world.callable_definitions.push(CallableDefinitionRecordV1 {
+        callable: callable.clone(),
+        origin: CallableDefinitionOriginV1::PrimaryDeclaration,
+        source_member_index: 0,
+        signature,
+        body_provenance: CallableDefinitionBodyProvenanceV1::SourceBody,
+        inherent_body_context: None,
+    });
+    let root = QueryRootEntryV4 {
+        key: PortableQueryKeyV1 {
+            kind: PortableQueryKindV1::CallableDefinition,
+            owner: PortableQueryOwnerKeyV1::Callable(callable),
+        },
+        product: QueryProductRefV3 {
+            family: PortableQueryProductFamilyV1::CallableDefinition,
+            row_index: 0,
+        },
+        input_fingerprint: 0,
+        product_fingerprint: 0,
+        dependency_indices: vec![],
+    };
+    let mono = portable_structural_root_fingerprints(&root, &world).unwrap().unwrap();
+    world.callable_definitions[0].signature.native_id.as_mut().unwrap().arm = "Float".into();
+    let float = portable_structural_root_fingerprints(&root, &world).unwrap().unwrap();
+    world.callable_definitions[0].signature.native_id.as_mut().unwrap().arm = "Int".into();
+    let int = portable_structural_root_fingerprints(&root, &world).unwrap().unwrap();
+    assert_ne!(mono, float);
+    assert_ne!(float, int);
+    world.callable_definitions[0].signature.native_id.as_mut().unwrap().arm = "".into();
+    assert_eq!(portable_structural_root_fingerprints(&root, &world).unwrap().unwrap(), mono);
+}

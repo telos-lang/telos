@@ -51,6 +51,7 @@ pub struct CanonicalUniverseSemanticBaseline {
     /// its first update.
     pub(crate) canonical_pending_type_members: BTreeMap<TypeMemberDeclarationId, (ModuleId, telos_ast::ast::TypeMemberDef)>,
     pub(crate) base_enum_requirements: EnumRequirementTable,
+    pub(crate) base_class_instantiation: crate::class_instantiation::ClassInstantiationTable,
     pub(crate) base_enum_requirement_products: Vec<(DeclarationId, Arc<EnumRequirementsProduct>)>,
     pub(crate) canonical_alias_sources: BTreeMap<DeclarationId, (ModuleId, telos_ast::ast::TypeAliasDef)>,
     pub(crate) canonical_native_diagnostics: BTreeMap<ModuleId, Vec<SemanticDiagnostic>>,
@@ -133,11 +134,13 @@ impl CanonicalUniverseSemanticBaseline {
 
         let mut base_hierarchy = MapTypeHierarchy::new();
         for relation in telos_native_meta::UNIVERSE_CLASS_RELATIONS {
+            let declaration = crate::core_surface::universe_declaration(relation.class);
+            base_hierarchy.insert_inheritance_policy(
+                declaration.clone(),
+                crate::types::relation::ClassInheritancePolicy::default(),
+            );
             if let Some(superclass) = relation.superclass {
-                base_hierarchy.insert(
-                    crate::core_surface::universe_declaration(relation.class),
-                    crate::core_surface::universe_declaration(superclass),
-                );
+                base_hierarchy.insert(declaration, crate::core_surface::universe_declaration(superclass));
             }
         }
 
@@ -333,7 +336,8 @@ impl CanonicalUniverseSemanticBaseline {
                     } else {
                         telos_native_meta::UniverseKey::Data
                     };
-                    base_hierarchy.insert(decl_id, crate::core_surface::universe_declaration(super_key));
+                    base_hierarchy.insert(decl_id.clone(), crate::core_surface::universe_declaration(super_key));
+                    base_hierarchy.insert_inheritance_policy(decl_id, crate::types::relation::ClassInheritancePolicy::default());
                 }
             }
         }
@@ -413,6 +417,13 @@ impl CanonicalUniverseSemanticBaseline {
                     // surface with canonical superclass authority.
                     continue;
                 };
+                base_hierarchy.insert_inheritance_policy(
+                    declaration.clone(),
+                    crate::types::relation::ClassInheritancePolicy {
+                        is_base: class_def.is_base,
+                        is_sealed: class_def.is_sealed,
+                    },
+                );
                 let (resolved_super_decl, _) = crate::checker::context::resolve_source_class_superclass(&declaration, class_def, &resolver);
                 let source_super_decl = resolved_super_decl.or_else(|| {
                     // A few runtime-owned source classes spell a parent that
@@ -973,6 +984,30 @@ impl CanonicalUniverseSemanticBaseline {
             .collect::<crate::parent_map::ParentMap<_, _>>();
         resolver.update_associated_type_members(&base_associated_surfaces, &base_type_member_declarations_index);
 
+        let base_class_instantiation = {
+            let mut parsed_modules = Vec::new();
+            for node in provider.nodes() {
+                let path = telos_modules::ModulePath::from_components(
+                    node.path
+                        .iter()
+                        .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                        .collect::<Vec<_>>(),
+                );
+                let module_id = telos_modules::ModuleId::universe(path);
+                let parsed = provider
+                    .load_parsed(&module_id)
+                    .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+                parsed_modules.push((module_id, parsed));
+            }
+            let classes = crate::class_instantiation::collect_source_classes(parsed_modules.iter().map(|(module, parsed)| (module, &*parsed.program)));
+            crate::class_instantiation::build_class_instantiation_table(
+                &crate::class_instantiation::ClassInstantiationTable::new(),
+                &classes,
+                &base_hierarchy,
+                &base_dispatch,
+            )
+        };
+
         Self {
             provider,
             linked: canonical_linked,
@@ -991,6 +1026,7 @@ impl CanonicalUniverseSemanticBaseline {
             base_type_member_products,
             canonical_pending_type_members,
             base_enum_requirements,
+            base_class_instantiation,
             base_enum_requirement_products,
             canonical_alias_sources,
             canonical_native_diagnostics,

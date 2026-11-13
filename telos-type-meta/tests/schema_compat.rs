@@ -84,6 +84,8 @@ fn callable_owner_v11_roundtrips_and_v10_declaration_owner_decodes() {
                 form: TypeNodeId(0),
                 authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
             },
+            declared_return_type: None,
+            static_call_contract: None,
             source: None,
         }]);
         let json = encode_metadata_json(&bundle).unwrap();
@@ -1944,4 +1946,75 @@ fn schema_v15_kinds_and_type_forms_roundtrip_and_validate() {
         err,
         MetadataValidationError::Malformed(msg) if msg.contains("PackRepr is not allowed inside an arrow parameter")
     ));
+}
+
+#[test]
+fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them() {
+    use telos_type_meta::declaration::{CallableParameterRecord, CallableSemanticRecord, PublishedTypeAuthority, PublishedTypeSlot, RestModeRef, StaticCallContractRef};
+    use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide};
+
+    let module = StableModuleRef {
+        project: StableProjectRef::Builtin {
+            namespace: "universe".into(),
+            version: "0.1.0".into(),
+        },
+        path: Box::new([]),
+    };
+    let callable = StableCallableRef {
+        owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+            module,
+            path: Box::new(["Shape".into()]),
+        }),
+        side: StableDispatchSide::Instance,
+        selector: "scale(_)".into(),
+    };
+    let known = || PublishedTypeSlot::Known {
+        form: TypeNodeId(0),
+        authority: PublishedTypeAuthority::DeclaredAnnotation,
+    };
+    let record = |rest: RestModeRef, contract: Option<StaticCallContractRef>, declared: Option<PublishedTypeSlot>| CallableSemanticRecord {
+        callable: callable.clone(),
+        generic_signature: None,
+        parameters: Box::new([CallableParameterRecord {
+            index: 0,
+            local_name: "factor".into(),
+            external_label: None,
+            rest,
+            ty: known(),
+            source: None,
+        }]),
+        return_type: known(),
+        declared_return_type: declared,
+        static_call_contract: contract,
+        source: None,
+    };
+
+    for rest in [RestModeRef::Positional, RestModeRef::Labeled, RestModeRef::Complete] {
+        let mut bundle = sample_bundle(TYPE_METADATA_SCHEMA_VERSION, false);
+        bundle.callables = Box::new([record(rest, Some(StaticCallContractRef::DeclaredConst), Some(known()))]);
+        let json = encode_metadata_json(&bundle).unwrap();
+        assert_eq!(decode_metadata_json(&json, &ValidationLimits::default()).unwrap(), bundle, "{rest:?} round-trips at the current schema");
+
+        let mut older = serde_json::to_value(&bundle).unwrap();
+        older["header"]["schema_version"] = serde_json::json!(17);
+        assert!(
+            decode_metadata_json(&serde_json::to_string(&older).unwrap(), &ValidationLimits::default()).is_err(),
+            "{rest:?} cannot appear in a schema 17 bundle"
+        );
+    }
+
+    // A legacy bundle carries none of the new fields; they decode as unavailable.
+    let mut legacy = sample_bundle(17, false);
+    legacy.callables = Box::new([record(RestModeRef::Anonymous, None, None)]);
+    let mut value = serde_json::to_value(&legacy).unwrap();
+    value["callables"][0].as_object_mut().unwrap().remove("declared_return_type");
+    value["callables"][0].as_object_mut().unwrap().remove("static_call_contract");
+    let decoded = decode_metadata_json(&serde_json::to_string(&value).unwrap(), &ValidationLimits::default()).unwrap();
+    assert_eq!(decoded.callables[0].declared_return_type, None);
+    assert_eq!(decoded.callables[0].static_call_contract, None);
+
+    // A pre-18 bundle must not claim a static-call contract or declared return.
+    let mut claimed = sample_bundle(17, false);
+    claimed.callables = Box::new([record(RestModeRef::None, Some(StaticCallContractRef::RuntimeOrdinary), None)]);
+    assert!(decode_metadata_json(&encode_metadata_json(&claimed).unwrap(), &ValidationLimits::default()).is_err());
 }

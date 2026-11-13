@@ -143,6 +143,8 @@ pub struct ClassLayout {
     /// The boolean is `true` for class-side members and `false` for instance
     /// members.
     pub abstract_members: std::collections::HashSet<(bool, Symbol)>,
+    /// Whether this class declaration permits source subclasses.
+    pub is_base: bool,
     /// Whether the source class carries declaration-only Telos members.
     /// Such a class is an abstract contract and cannot be allocated directly.
     pub is_abstract: bool,

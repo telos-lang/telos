@@ -116,7 +116,7 @@ class Instant {
 }
 
 /// Abstract monotonic clock source for measuring elapsed time.
-class Clock {
+base class Clock {
   /// Returns the current monotonic [`Instant`].
   now -> Instant
 

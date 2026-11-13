@@ -2,44 +2,44 @@
 
 **Status:** Normative platform specification
 
-**Semantic owner:** the public runtime typing-reflection API and its authority boundary
+**Semantic owner:** source-owned runtime type reification, the public typing-reflection API, and its authority boundary
 
-**Related specifications:** [Type Values](type-values.md), [Type Algebra reflection laws](type/type.reflection-pattern.md), [type-level domains](../type-level-domains.md), [type members](../type-members.md), [callable reflection](../callables/reflection.md), and [the Universe package](../universe.md)
+**Related specifications:** [Type Values](type-values.md) for canonical type forms, [Type Algebra reflection laws](type/type.reflection-pattern.md), [type-level domains](../type-level-domains.md), [type members](../type-members.md), [callable reflection](../callables/reflection.md), and [the Universe package](../universe.md)
 
 ## 1. Scope and authority
 
-This specification owns the runtime API exposed by `universe.reflect`: metadata-query contexts, capability checks, declaration and signature metadata, and explicit query outcomes. Type values themselves, their protocol, and `TypeShape` are owned by [Type Values](type-values.md); kinds and domains are the intrinsic data of [Type-Level and Static Domains](../type-level-domains.md).
+This specification owns the public runtime reification and query API exposed by `universe.reflect`: source-owned type descriptors, metadata-query contexts, capability checks, declaration and signature metadata, and explicit query outcomes. `TypeDescriptor` is the public intrinsic-data representation of a reified semantic type, including its exact generic arguments. Kinds and domains are intrinsic data defined by [Type-Level and Static Domains](../type-level-domains.md).
 
 It does not define the canonical type, kind, identity, subtype, conformance, or projection calculus. Those meanings are owned by the language specifications linked above. Runtime reflection projects those meanings; it is not a second semantic authority. The Type Algebra registry states cross-system coherence requirements and must agree with this API contract.
 
-Reflection of a live value's runtime class, a compiler's static type judgment, and a reified type form are distinct facts:
+Reflection of a live value's runtime class, a compiler's static type judgment, and its reified type descriptor are distinct facts:
 
 ```text
-value.class       live runtime class used for dispatch
-value : T         static semantic judgment
-t : Type          reified type value of a semantic type form
+value.class        live runtime class used for dispatch
+value : T          static semantic judgment
+d : TypeDescriptor reified description of the canonical semantic type
 ```
 
 An implementation must not infer erased generic arguments from a runtime class, and reflection must not change allocation, dispatch, selector identity, or object identity.
 
 ## 2. Universe package and descriptor families
 
-The package is `universe.reflect`. It consumes the type values of `universe.type` and defines these public families:
+The package is `universe.reflect`. It defines these public families:
 
 | Family | Public forms |
 |---|---|
 | Kinds | `Kind`, `Parameter`, and `BinderMode` intrinsic data values and `BoundType` references (owned by `universe.type.domain`) |
-| Type forms | type values of `TypeForm<K>` and `Type`, observed through `TypeShape` and `Argument` (owned by `universe.type`) |
-| Generic declarations | `TypeParameter`, `GenericSignature`, and `GenericConstraint` |
-| Callable and field metadata | `CallableSignature`, `CallableParameter`, and `FieldSignature` |
+| Reified types | `TypeDescriptor`, a source-owned intrinsic-data value describing a canonical type form |
+| Generic metadata | `TypeConstructor`, `GenericSignature`, `TypeParameterDescriptor`, `GenericParameterDescriptor`, `ParameterIdentity`, and `BoundDescriptor` |
+| Callable and field metadata | `CallableSignature`, `ParameterDescriptor`, and `FieldSignature` |
 | Source type occurrences | `TypeUse` |
 | Query outcomes | `TypingResult`, `TypeRelationResult`, and `MemberLookupResult` variants |
 | Evidence and authority metadata | `RelationEvidence`, `RelationFailure`, `DynamicBoundary`, and `ReflectionCapability` |
 | Query entry point | `Typing` and `TypingContext` |
 
-A nominal type declaration is represented by its existing class object. Other forms are type values whose physical representation is not observable ([Type Values §9](type-values.md)); `TypeDescriptor` is the internal runtime class in `universe.reflect.type_descriptor` used by the current VM bridge and is not part of the public ontology. The former marker classes (`AppliedType`, `UnionType`, `TupleType`, `RecordType`, `CallableType`, `TypeLambda`, `SpecialType`, `SelfType`) and kind classes (`KindDescriptor`, `AtomicKind`, `FunctionKind`) are retired in favor of `TypeShape` and `Kind` values. Reifying a type form must preserve its canonical declaration and specialization identity; it must not create a new runtime class for a generic application.
+A `TypeDescriptor` is the public runtime reification value and is declared in Universe source as intrinsic data. It preserves canonical declaration and specialization identity, together with every exact generic argument in declaration order, including phantom arguments. Generic metadata preserves parameter identity, kind, variance, and normalized bounds. Reification must not infer erased generic arguments from the runtime class or create a new runtime class for a generic application. There is no competing public `Type`/`TypeShape` hierarchy for runtime reification.
 
-Descriptors are observations of canonical semantic handles, not user-constructed numeric IDs. Where the API supports constructing a type form, it must validate the input forms and preserve the kind and domain rules owned by the type system.
+Descriptors are source-owned intrinsic-data values. They expose neither raw semantic handles nor user-constructed numeric IDs. Where the API supports constructing a descriptor, it must validate its inputs and preserve the kind and domain rules owned by the type system.
 
 ## 3. `TypingContext`
 
@@ -47,7 +47,7 @@ Descriptors are observations of canonical semantic handles, not user-constructed
 
 A context is an explicit authority boundary. Query methods must check the capability required for the operation. `restrictTo(_)` is attenuating: the result context may retain only capabilities already held by the original context. A request expressed as a symbol or other ordinary source value is not, by itself, authority to inspect private declarations, invoke methods reflectively, inspect proofs, or validate arbitrary runtime values. Granting privileged capabilities remains subject to the runtime's trusted profile or host policy.
 
-Authority is checked at observation time. Cached descriptor state, cached type shapes,
+Authority is checked at observation time. Cached descriptor state,
 prior queries, or possession of a canonical runtime type handle do not carry forward the
 authority of the context that first computed them.
 
@@ -55,12 +55,12 @@ The standard profile names have these authority ceilings:
 
 | Profile | Maximum standard capability set |
 |---|---|
-| `RuntimeMinimal` | No general declaration discovery; only information required by explicitly materialized runtime type forms |
+| `RuntimeMinimal` | No general declaration discovery; only information required by explicitly materialized `TypeDescriptor` values |
 | `RuntimePublic` | `OBSERVE_PUBLIC_TYPES`, `OBSERVE_SIGNATURES`, `CONSTRUCT_TYPE_FORMS`, and bounded `EVALUATE_RELATIONS` |
 | `ToolingDebug` | `RuntimePublic` plus `OBSERVE_SOURCE_USES`; implementation-provenance or private information remains policy-controlled |
 | `Proof` | `ToolingDebug` plus `INSPECT_PROOFS`, subject to the proof trust policy |
 
-Constructing type forms from type values the caller already holds (`a | b`, `a & b`, `F.apply(t)`) is capability-free ([Type Values §6](type-values.md)). `CONSTRUCT_TYPE_FORMS` gates construction through a context from declaration references, symbols, or other metadata the caller does not already hold as type values.
+Constructing descriptors from forms the caller already holds (such as a union, intersection, or generic application) is capability-free. `CONSTRUCT_TYPE_FORMS` gates context-driven construction from declaration references, symbols, or metadata that the caller does not already hold in a descriptor.
 
 Runtime-value validation and reflective invocation require their own explicit grants. Profile names are not proof that every underlying metadata record is present. The capability vocabulary is:
 
@@ -86,7 +86,7 @@ The API must not expose raw semantic handles or let a descriptor act as proof of
 | Operation family | Entry points |
 |---|---|
 | Declaration and generic metadata | `typeOfDeclaration(_)`, `genericSignatureOf(_)`, `declaredSupertypeOf(_)`, `signatureOf(_)` |
-| Type-form construction | `apply(_, _)`, `unionOf(_)`, `tupleOf(_)`, `recordOf(_)`, `callable(_, _)` |
+| Descriptor construction | `apply(_, _)`, `unionOf(_)`, `tupleOf(_)`, `recordOf(_)`, `callable(_, _)` |
 | Type relations | `equivalent(_, _)`, `subtype(_, _)`, `assignable(_, _)`, `consistent(_, _)`, `conforms(_, _)` |
 | Member lookup | `member(_, _, _, _)` |
 | Source occurrences | `typeUseAt(_, _)`, `typeUsesOf(_)` |
@@ -98,44 +98,69 @@ Descriptor accessors are demand-oriented. For example, a caller can request an a
 The public descriptor families provide the following observation groups:
 
 - `Kind` values: ordinary data observation (`Kind::Arrow(parameters, result)` and so on); kind equivalence is data equality.
-- Type values: the protocol of [Type Values §6](type-values.md) (kind, domain, `shape`, display, relations, testability, application), plus context queries for remaining parameters, field signatures, and definition bodies where the context's capabilities permit.
-- `TypeParameter` and `GenericSignature`: owner, parameter order, kind/variance, and declared constraints.
-- `CallableSignature`, `CallableParameter`, and `FieldSignature`: callable/field type information and parameter labels as provided by their semantic signature.
+- `TypeDescriptor` values: canonical form, declaration identity, exact generic arguments, and the structural members available under the current context; relation and member queries remain explicit `TypingContext` operations.
+- Generic metadata: declaration or binder owner, parameter order, kind, variance, identity, and normalized bounds.
+- `CallableSignature`, `ParameterDescriptor`, and `FieldSignature`: callable/field type information, generic binders, parameter labels, and rest contracts as provided by their semantic signature.
 - `TypeUse`: the denoted/value type, written spelling, and any source/evidence/inference/constant facts available to the context.
 
 An absent fact is represented by an explicit unavailable or optional result according to the accessor's declared result type; an accessor must not synthesize source or proof facts from a display string.
 
-The immutable callable and field records expose the minimum semantic signature:
+The immutable callable and field records expose the canonical declaration shape:
 
 ```telos
-intrinsic data CallableParameter(
-    label: Option<Symbol>,
-    type: Type,
-    restMode: Option<CallableRestMode>,
+intrinsic data CallableSignature(
+    generics: PositionalPack<GenericParameterDescriptor>,
+    parameters: PositionalPack<ParameterDescriptor>,
+    result: TypeDescriptor,
+    isConst: Bool,
 )
 
-intrinsic data CallableSignature(
-    selector: Selector,
-    parameters: PositionalPack<CallableParameter>,
-    result: Type,
-    genericSignature: Option<GenericSignature>,
-)
+intrinsic data ParameterDescriptor {
+    Positional(_ type: TypeDescriptor)
+    Labeled(_ label: Symbol, _ type: TypeDescriptor)
+    Rest(_ kind: RestKind, _ contract: RestContractDescriptor)
+    Assigned(_ type: TypeDescriptor)
+}
+
+intrinsic data RestKind {
+    Positional
+    Labeled
+    Complete
+}
+
+intrinsic data RestContractDescriptor {
+    Unconstrained
+    Element(_ type: TypeDescriptor)
+    Lane(_ type: TypeDescriptor)
+}
 
 intrinsic data FieldSignature(
     name: Symbol,
-    type: Type,
+    type: TypeDescriptor,
 )
 ```
 
-`CallableSignature` is declaration metadata. `CallableShape` is the separate
-one-level callable form carried by `TypeShape`. These records expose no compiler
-IDs, local parameter names, source spans, effects, or visibility facts.
+`CallableSignature` is immutable callable metadata and retains its generic binders,
+parameter and rest distinctions, result type, and declared static-call classification.
+`isConst` is the declaration fact defined by [Source Declarations](../source-declarations.md)
+and TDR-0100; it does not introduce a general effect description. These records expose
+no compiler IDs, local parameter names, source spans, general effects, or visibility facts.
 
-Type-form relations use semantic identity and subtype semantics. Runtime descriptor object identity is not semantic type identity. Relation operations must distinguish a proved relation, a disproved relation, a dynamic boundary, and a blocked or otherwise unresolved query.
+The exact selector is not a field of `CallableSignature`. A rest declaration can accept
+multiple exact selectors; route and method-handle records carry the selector separately.
+Declaration reflection preserves the declared generic binders and parameter/rest shape.
+When a route descriptor carries a specialized signature, generic substitution changes the
+descriptor types while the route's call key retains the exact selector.
+
+The older selector-bearing `CallableDeclarationSignature` and its `CallableParameter`
+record are retired. They are not alternate runtime signature products; use
+`CallableSignature` and `ParameterDescriptor`.
+
+Type-descriptor relations use semantic identity and subtype semantics. Runtime descriptor object identity is not semantic type identity. Relation operations must distinguish a proved relation, a disproved relation, a dynamic boundary, and a blocked or otherwise unresolved query.
 
 Reflective membership must use the same value-membership kernel as compiled `is`, type patterns, `catch` handler matching, and `Testable.admits` (`telos-core` `typing::membership`, [type-tests.md](type-tests.md) §37, `TT-ONE-MEMBERSHIP-KERNEL`). Reflection keeps its own capability check but must not re-implement membership.
 
-`matches` is a runtime observation against the supplied value and reified form. `validate` is an explicit, capability-checked operation that may perform bounded validation. Neither operation installs a permanent type token, changes the value's runtime class, or changes later dispatch. `construct` is explicit type-directed construction; it must preserve ordinary construction and access rules.
+`matches` is a runtime observation against the supplied value and reified descriptor. `validate` is an explicit, capability-checked operation that may perform bounded validation. Neither operation installs a permanent type token, changes the value's runtime class, or changes later dispatch. `construct` is explicit descriptor-directed construction; it must preserve ordinary construction and access rules.
 
 ## 5. Result algebra
 
@@ -171,7 +196,7 @@ Only `TypingKnown`, `RelationSatisfied`, `RelationRejected`, `MemberFound`, and 
 
 ## 6. Coherence, access, and lifetime
 
-For fully reified operands, descriptor identity, kind, subtype, union, intersection, exact-type, projection, and normalization observations must satisfy the laws in [the reflection registry](type/type.reflection-pattern.md). Incomplete reification must remain conservative: reflection must not invent a definitive relation.
+For fully reified `TypeDescriptor` operands, identity, kind, subtype, union, intersection, exact-type, projection, and normalization observations must satisfy the laws in [the reflection registry](type/type.reflection-pattern.md). Incomplete reification must remain conservative: reflection must not invent a definitive relation.
 
 Static semantic queries and live runtime operations remain separate. Source declarations, generic signatures, and source type occurrences describe the metadata snapshot represented by the context. Live invocation or construction crosses into the current runtime and must apply ordinary access checks and runtime rules at that boundary.
 
@@ -182,7 +207,7 @@ Descriptor caching or object reuse is not observable semantic identity. Collecti
 Caches shared across contexts must be authority-neutral or keyed by every authority input
 that affects the result. A structural observation computed with full privilege must not
 be returned to a `RuntimeMinimal` or `RuntimePublic` caller without applying that caller's
-access filtering again. This rule covers shapes, private declaration details, signatures,
+access filtering again. This rule covers descriptors, private declaration details, signatures,
 source uses, proof information, and implementation provenance where those observations
 are capability-gated. It does not require separate semantic type identities per context.
 

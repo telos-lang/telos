@@ -524,7 +524,7 @@ impl NativeSourceIndex {
         data_def: &telos_ast::ast::DataDef,
         source_identity: SourceUniverseIdentity,
     ) -> Result<(), String> {
-        let Some(key @ (UniverseKey::Tuple | UniverseKey::Record | UniverseKey::Pack | UniverseKey::Message | UniverseKey::Selector | UniverseKey::RouteSetDescriptor | UniverseKey::SurfaceDescriptor | UniverseKey::TypeDescriptor)) = source_identity.canonical_key() else {
+        let Some(key @ (UniverseKey::Tuple | UniverseKey::Record | UniverseKey::Pack | UniverseKey::Message | UniverseKey::Selector | UniverseKey::MethodTable | UniverseKey::DispatchRoute | UniverseKey::ImplementationKind | UniverseKey::RouteSetDescriptor | UniverseKey::SurfaceDescriptor | UniverseKey::TypeDescriptor)) = source_identity.canonical_key() else {
             if source_identity == SourceUniverseIdentity::NotUniverseName {
                 if data_def.is_sum() {
                     return self.index_enum(module, data_def, source_identity);
@@ -543,7 +543,7 @@ impl NativeSourceIndex {
             }
 
             return Err(format!(
-                "intrinsic runtime data {} is not a canonical Tuple/Record/Pack source declaration",
+                "intrinsic runtime data {} is not an accepted canonical Universe source declaration",
                 data_def.name
             ));
         };
@@ -1047,6 +1047,30 @@ mod tests {
                 .iter()
                 .any(|row| row.universe_key == Some(UniverseKey::Tuple) && !row.native)
         );
+    }
+
+    #[test]
+    fn source_owned_method_table_indexes_native_members_by_canonical_key() {
+        let program = parse_program(
+            "intrinsic data MethodTable internal(entries: PositionalPack<DynamicMethod>)\n\
+             impl MethodTable {\n\
+               native lookup(_ selector: Selector) -> PositionalPack<DynamicMethod>\n\
+             }\n",
+        );
+        let module = ModuleId::universe(ModulePath::from_components(
+            ["reflect", "dynamic_route"]
+                .into_iter()
+                .map(|part| telos_modules::ModuleComponent::from_identifier(part).unwrap())
+                .collect::<Vec<_>>(),
+        ));
+
+        let index = NativeSourceIndex::from_program_at(&module, &program).expect("MethodTable source identity indexes");
+        let key = NativeMemberKey {
+            owner: UniverseKey::MethodTable,
+            side: NativeDispatch::Instance,
+            selector: "lookup(_)".to_owned(),
+        };
+        assert!(index.members.contains_key(&key), "native MethodTable member retains its canonical source owner");
     }
 
     #[test]

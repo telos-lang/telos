@@ -270,7 +270,7 @@ fn freeze_full_package(
     let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
     let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
     let prefixes = prefix.executable_prefixes(universe, None)?;
-    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &executable_limits)
+    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &image.snapshot, &executable_limits)
         .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
 
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
@@ -570,12 +570,25 @@ fn admit_package_set(blobs: &[Vec<u8>], universe: &LoadedUniverseArtifact, limit
                             .filter_map(|(_, (_, image))| image.as_deref()),
                     )
                     .collect::<Vec<_>>();
+                let snapshot = base
+                    .generations()
+                    .iter()
+                    .find(|generation| {
+                        generation
+                            .modules
+                            .interfaces()
+                            .keys()
+                            .any(|module| module.project == telos_modules::ProjectIdentity::Resolved(claim.project))
+                    })
+                    .map(|generation| generation.snapshot.as_ref())
+                    .ok_or(TeloscArtifactError::Capability("composed base has no package semantic snapshot"))?;
                 Some(
                     crate::artifact::validate::validate_package_executable_image(
                         Arc::clone(image),
                         &claim.scope,
                         &prefixes,
                         &admitted,
+                        snapshot,
                         &ExecutableImageLimitsV1::default(),
                     )
                     .map_err(|error| TeloscArtifactError::ExecutableValidation(error.into()))?,

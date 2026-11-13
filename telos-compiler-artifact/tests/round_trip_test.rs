@@ -223,6 +223,7 @@ fn sample_semantic_world() -> SemanticWorldV4 {
         static_case_signatures: vec![],
         associated_surfaces: vec![],
         static_callable_bodies: vec![],
+        class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: vec![
                 ModuleImportPhaseProductV1 {
@@ -637,7 +638,7 @@ fn complete_compiler_artifact_round_trips_through_binary_container() {
             .find(|entry| entry.kind == telos_compiler_artifact::section::SectionKind::SemanticWorld)
             .expect("semantic world section")
             .schema_version,
-        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V15
+        telos_compiler_artifact::semantic::world::SEMANTIC_WORLD_SCHEMA_V18
     );
 
     let limits = ValidationLimits::default();
@@ -1088,7 +1089,7 @@ fn semantic_world_v4_only_authority_rejections_are_not_projected_to_v3() {
 
 fn semantic_world_with_static_alias(structural_alias_name: Option<&str>, with_hierarchy: bool) -> (SemanticWorldV4, StableDeclarationRef) {
     use telos_compiler_artifact::module_world::SpanV1;
-    use telos_compiler_artifact::semantic::aggregates::{HierarchyEdgeRecordV1, TypeAliasRecordV1};
+    use telos_compiler_artifact::semantic::aggregates::{HierarchyEdgeRecordV2, TypeAliasRecordV1};
     use telos_compiler_artifact::semantic::operational::OperationalOpV1;
     use telos_compiler_artifact::semantic::static_value::ArtifactStaticValueId;
     use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
@@ -1117,13 +1118,15 @@ fn semantic_world_with_static_alias(structural_alias_name: Option<&str>, with_hi
         });
     }
     if with_hierarchy {
-        world.structural_contracts.hierarchy_edges.push(HierarchyEdgeRecordV1 {
+        world.structural_contracts.hierarchy_edges.push(HierarchyEdgeRecordV2 {
             declaration: alias_owner.clone(),
             superclass: Some(StableDeclarationRef {
                 module,
                 path: vec!["Base".into()].into_boxed_slice(),
             }),
             supertype_template: None,
+            is_base: true,
+            is_sealed: false,
         });
     }
 
@@ -1311,7 +1314,7 @@ fn v4_static_definition_rejects_missing_or_foreign_alias_authority() {
 #[test]
 fn v4_static_alias_projection_handles_out_of_order_and_duplicate_rows() {
     use telos_compiler_artifact::module_world::SpanV1;
-    use telos_compiler_artifact::semantic::aggregates::{HierarchyAndAliasV1, HierarchyEdgeRecordV1, TypeAliasRecordV1};
+    use telos_compiler_artifact::semantic::aggregates::{HierarchyAndAliasV1, HierarchyEdgeRecordV2, TypeAliasRecordV1};
     use telos_compiler_artifact::semantic::type_store::ArtifactTypeId;
 
     let limits = ValidationLimits::default();
@@ -1321,13 +1324,15 @@ fn v4_static_alias_projection_handles_out_of_order_and_duplicate_rows() {
         module: module.clone(),
         path: vec!["Aardvark".into()].into_boxed_slice(),
     };
-    world.structural_contracts.hierarchy_edges.push(HierarchyEdgeRecordV1 {
+    world.structural_contracts.hierarchy_edges.push(HierarchyEdgeRecordV2 {
         declaration: earlier_owner.clone(),
         superclass: Some(StableDeclarationRef {
             module: module.clone(),
             path: vec!["EarlierBase".into()].into_boxed_slice(),
         }),
         supertype_template: None,
+        is_base: true,
+        is_sealed: false,
     });
     let earlier_alias = TypeAliasRecordV1 {
         declaration: earlier_owner.clone(),
@@ -1415,4 +1420,87 @@ fn compatibility_identity_verifies_matching_and_rejects_foreign() {
     let mut budget2 = AllocationBudget::new(32 * 1024 * 1024);
     let err = CompilerArtifactPayload::decode_and_validate(&encoded, &limits, Some(&foreign_identity), &mut budget2);
     assert!(err.is_err());
+}
+
+fn class_instantiation_requirement(owner: &StableDeclarationRef, selector: &str) -> telos_type_meta::identity::StableCallableRef {
+    telos_type_meta::identity::StableCallableRef {
+        owner: telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner.clone()),
+        side: telos_type_meta::identity::StableDispatchSide::Instance,
+        selector: selector.into(),
+    }
+}
+
+#[test]
+fn class_instantiation_rows_round_trip_declared_abstractness_and_requirements() {
+    use telos_compiler_artifact::semantic::world::{ClassInstantiationRecordV1, ClassInstantiationRowsV1};
+
+    let limits = ValidationLimits::default();
+    let (mut world, owner) = semantic_world_with_static_alias(Some("Alias"), true);
+    world.class_instantiations = ClassInstantiationRowsV1::Available(vec![ClassInstantiationRecordV1 {
+        declaration: owner.clone(),
+        declared_abstract: false,
+        requirements: vec![class_instantiation_requirement(&owner, "area()")],
+    }]);
+    let decoded = SemanticWorldV4::decode(&world.encode().expect("rows encode"), &limits).expect("rows decode");
+    assert_eq!(decoded.class_instantiations, world.class_instantiations);
+}
+
+#[test]
+fn current_worlds_refuse_to_encode_unavailable_class_instantiation() {
+    use telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1;
+
+    let mut world = sample_semantic_world();
+    world.class_instantiations = ClassInstantiationRowsV1::Unavailable;
+    assert!(world.encode().is_err(), "unavailable class facts must not be relabeled as a complete current world");
+}
+
+#[test]
+fn legacy_world_decodes_class_instantiation_as_unavailable_not_concrete() {
+    use telos_compiler_artifact::semantic::world::{ClassInstantiationRowsV1, SEMANTIC_WORLD_SCHEMA_V17};
+
+    let world = sample_semantic_world();
+    let mut bytes = world.encode().expect("current world encodes");
+    // `Available(vec![])` is a trailing zero u32; a V17 payload has no such field.
+    assert_eq!(&bytes[bytes.len() - 4..], &[0, 0, 0, 0]);
+    bytes.truncate(bytes.len() - 4);
+    bytes[..4].copy_from_slice(&SEMANTIC_WORLD_SCHEMA_V17.to_le_bytes());
+    let decoded = SemanticWorldV4::decode(&bytes, &ValidationLimits::default()).expect("V17 world stays decodable");
+    assert_eq!(decoded.class_instantiations, ClassInstantiationRowsV1::Unavailable);
+}
+
+#[test]
+fn class_instantiation_rows_reject_disorder_unknown_declarations_and_duplicate_requirements() {
+    use telos_compiler_artifact::semantic::world::{ClassInstantiationRecordV1, ClassInstantiationRowsV1};
+
+    let limits = ValidationLimits::default();
+    let (world, owner) = semantic_world_with_static_alias(Some("Alias"), true);
+
+    let mut unknown = world.clone();
+    unknown.class_instantiations = ClassInstantiationRowsV1::Available(vec![ClassInstantiationRecordV1 {
+        declaration: StableDeclarationRef {
+            module: owner.module.clone(),
+            path: vec!["NoHierarchyRow".into()].into_boxed_slice(),
+        },
+        declared_abstract: true,
+        requirements: vec![],
+    }]);
+    assert!(unknown.validate(&limits).is_err(), "a row needs a hierarchy policy row");
+
+    let mut duplicate = world.clone();
+    let requirement = class_instantiation_requirement(&owner, "area()");
+    duplicate.class_instantiations = ClassInstantiationRowsV1::Available(vec![ClassInstantiationRecordV1 {
+        declaration: owner.clone(),
+        declared_abstract: false,
+        requirements: vec![requirement.clone(), requirement],
+    }]);
+    assert!(duplicate.validate(&limits).is_err(), "requirements must be unique");
+
+    let mut repeated_owner = world;
+    let row = ClassInstantiationRecordV1 {
+        declaration: owner,
+        declared_abstract: false,
+        requirements: vec![],
+    };
+    repeated_owner.class_instantiations = ClassInstantiationRowsV1::Available(vec![row.clone(), row]);
+    assert!(repeated_owner.validate(&limits).is_err(), "rows must be unique");
 }

@@ -1,7 +1,10 @@
 //! Reflection over one selector's frozen executable route snapshot.
 
+from universe.pack import PositionalPack
 from universe.selector import Selector
+from .type_descriptor import TypeDescriptor
 from .routes import (
+  DynamicMethod,
   DynamicMethodView,
   DynamicRouteResolution,
   RouteMethodSelection,
@@ -34,13 +37,43 @@ native primitive class DynamicRoute is Object {
   ) -> DynamicRouteResolution
 }
 
-/// Method-table snapshot used to resolve exact and symbolic rest routes.
-native primitive class MethodTable is Object {
-  /// Looks up an exact selector only.
-  native lookup(_ selector: Selector) -> Option<DynamicRoute>
+/// Result of resolving a method table with inferred generic arguments.
+intrinsic data MethodResolution(
+  /// Exact selector that was resolved, even when the method has a rest route.
+  selector: Selector,
 
-  /// Looks up an exact selector first, then a compatible rest declaration.
-  native resolve(_ selector: Selector) -> Option<DynamicRoute>
+  /// The executable method selected from the table.
+  method: DynamicMethod,
+
+  /// Generic arguments used for selection and invocation.
+  typeArguments: PositionalPack<TypeDescriptor>,
+)
+
+/// Declared implementations of one behavior, with each rest arm listed once.
+intrinsic data MethodTable internal(
+  entries: PositionalPack<DynamicMethod>,
+)
+
+impl MethodTable {
+  /// Exact declared arms only, in canonical order; rest declarations are omitted.
+  native lookup(_ selector: Selector) -> PositionalPack<DynamicMethod>
+
+  /// Exact lookup first, then compatible rest declaration, with generic
+  /// arguments already fixed before route selection.
+  native resolve(
+    _ selector: Selector,
+    typeArguments: PositionalPack<TypeDescriptor>,
+    for arguments: PositionalPack<TypeDescriptor>,
+  ) -> Option<DynamicMethod>
+
+  /// Uses Dynamic-send inference, then resolves with the inferred type arguments.
+  native resolveDynamic(
+    _ selector: Selector,
+    for arguments: PositionalPack<TypeDescriptor>,
+  ) -> Option<MethodResolution>
+
+  /// Number of executable declarations in this table.
+  count -> Int { entries.count }
 }
 
-export DynamicRoute, MethodTable
+export DynamicRoute, MethodTable, MethodResolution

@@ -138,8 +138,34 @@ pub struct CallableRecordId(pub u32);
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
 pub enum RestModeRef {
     None,
+    /// Legacy (schema < 18) positional lane. Current exports use [`RestModeRef::Positional`].
     Anonymous,
+    /// Legacy (schema < 18) labeled-or-complete lane. Current exports use the exact lane.
     Named,
+    /// Schema 18: positional rest lane.
+    Positional,
+    /// Schema 18: labeled rest lane.
+    Labeled,
+    /// Schema 18: complete (positional and labeled) rest lane.
+    Complete,
+}
+
+impl RestModeRef {
+    /// Whether the mode is only expressible in schema 18 or newer.
+    pub const fn requires_schema_18(self) -> bool {
+        matches!(self, Self::Positional | Self::Labeled | Self::Complete)
+    }
+}
+
+/// Declaration-owned static-call contract of a callable (schema 18).
+///
+/// Records only the declared contract; static eligibility is a separate computed property.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum StaticCallContractRef {
+    /// The callable carries no `const` declaration.
+    RuntimeOrdinary,
+    /// The callable is declared `const`.
+    DeclaredConst,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
@@ -158,6 +184,14 @@ pub struct CallableSemanticRecord {
     pub generic_signature: Option<GenericSignatureRecordId>,
     pub parameters: Box<[CallableParameterRecord]>,
     pub return_type: PublishedTypeSlot,
+    /// Declaration-owned return requirement (schema 18). `None` means unavailable
+    /// on bundles older than 18; it is never reconstructed from `return_type`,
+    /// which may carry a compiler-inferred result.
+    #[serde(default)]
+    pub declared_return_type: Option<PublishedTypeSlot>,
+    /// Declaration-owned static-call contract (schema 18). `None` means unavailable.
+    #[serde(default)]
+    pub static_call_contract: Option<StaticCallContractRef>,
     pub source: Option<SourceSpanRef>,
 }
 

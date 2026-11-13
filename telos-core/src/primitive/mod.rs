@@ -14,6 +14,7 @@ pub mod fiber;
 pub mod float;
 pub mod index;
 pub mod indexed_dict;
+pub mod interception;
 pub mod int;
 pub mod list;
 pub mod map;

@@ -20,6 +20,8 @@ pub const EXECUTABLE_SCHEMA_V2: u32 = 2;
 pub const EXECUTABLE_SCHEMA_V3: u32 = 3;
 /// Executable image schema that adds private bilateral-probe control and bottom intrinsics.
 pub const EXECUTABLE_SCHEMA_V4: u32 = 4;
+/// Class-recipe schema with explicit `is_base` runtime metadata.
+pub const EXECUTABLE_SCHEMA_V5: u32 = 5;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

@@ -1,6 +1,6 @@
 # Universe migration and typed dispatch — current handoff
 
-**Date:** 2026-11-12
+**Date:** 2026-11-13
 **Branch:** `next`
 **Base migration commit:** `7763a9f84ad3a8deecb00ab8b47c69d3420041b6` (`feat(next): continue universe and typed dispatch migration`), pushed to `origin/next`. This handoff is delivered with the follow-up module import retarget described below.
 **State:** implementation remains in progress; focused Rust compilation passes; Universe source bootstrap and runtime behavior are not verified.
@@ -40,7 +40,23 @@ The missing `ExportTable` source surface is now present in `packages/universe/sr
 
 An external advanced implementer was assigned the complex work around typed `Message<A, R>` dispatch/interception, making reflected types operational, and remaining Rust fixes for primitives, objects/object model, and `telos-semantic`. Do not duplicate that implementation. Coordinate before editing overlapping Rust files, especially `telos-core/src/vm/dispatch.rs`, `telos-core/src/native/source.rs`, `telos-core/src/primitive/message.rs`, and `telos-core/src/primitive/typing.rs`.
 
-The in-chat work remaining is the mechanical Universe/source-organization closure: fix paths and exports using the current source and accepted specs, complete the remaining Universe migration, telosdoc coverage, and formatting, and keep documentation inventories aligned. User direction is to proceed with static reasoning and focused compiler-driven checks while Universe bootstrap is unavailable. Do not claim the Universe compiles or bootstraps based on Rust crate checks.
+The earlier in-chat ownership remains the mechanical Universe/source-organization closure: fix paths and exports using the current source and accepted specs, complete the remaining Universe migration, telosdoc coverage, and formatting, and keep documentation inventories aligned. The callable reflection and closed-by-default class-policy slices recorded below are additional scoped work. User direction is to proceed with static reasoning and focused compiler-driven checks while Universe bootstrap is unavailable. Do not claim the Universe compiles or bootstraps based on Rust crate checks.
+
+### Callable reflection schema amendment
+
+- TDR-0109 is accepted and amends `docs/specs/typing/runtime-reflection.md`: the source-owned `CallableSignature` contains generic binders, ordered `ParameterDescriptor` values, a result descriptor, and declared constness. Exact selector identity remains on route or method-handle metadata; the retired selector-bearing `CallableDeclarationSignature`/`CallableParameter` products are not a parallel runtime signature authority.
+- `packages/universe/src/reflect/signature.telos` now owns only `FieldSignature`, and the reflection module exports `CallableSignature` from `type_descriptor.telos`. The stale root `CallableParameter` re-export has been removed from `packages/universe/src/.telos` and the matching source inventory row in `packages/universe/docs/module-map.md`.
+- Runtime reification remains unimplemented and is paused at an architecture gate. The live `CallableSemanticRecord` omits declared constness and rest contracts, while `RestModeRef` collapses labeled and complete rest; method runtime signatures also lack these canonical facts. The source `TypeDescriptor` is not yet operational, and legacy `TypingPayload::Descriptor` values cannot stand in for source data. An adviser is deciding whether an existing canonical product already supplies the missing facts or whether the metadata/artifact transport must be widened before reification resumes.
+- Once that gate is resolved, one projection must serve both method and route reflection and preserve parameter order, labels, assigned values, rest modes/contracts, generic binder identity/kind/variance/bounds, result, and constness. Do not synthesize `Any`/`Dynamic` or reconstruct these facts from selector text.
+- No Cargo compilation or runtime tests have been run after this schema amendment. Focused guest-language proof is still required, including method and route products, rest/assigned parameters, generic alpha-renaming and bounds, constness agreement, and rooting/collection behavior.
+
+### Closed-by-default class policy
+
+- Active parallel implementation adds a separate subclassability axis: classes are closed by default; `base class` allows subclassing; `sealed base class` restricts subclassing to the existing same-module scope; `abstract` controls instantiability independently.
+- Semantic hierarchy facts remain canonical and must be carried into class metadata/executable recipes and checked before materialization. `TDR-0053` continues to mean no class reopening. The bootstrap `Any.class -> Class` edge means `Class` must be marked base unless the policy lane establishes accepted evidence for an exemption.
+- The source lane has marked the nine runtime bootstrap roots `base`; a wider Universe census found existing subclasses of `Error`, `ArgumentError`, `Resource`, `Module`, `Clock`, and `WallClock`, so those parents also need explicit base declarations. Active package/example/fixture edges are being audited for source migration.
+- `telos-core/src/compiler/lib/class_decl.rs` currently constructs a `ClassLayout` without projecting `class_def.is_base`; the source lane is correcting this mechanical gap. Cargo remains deferred until the policy paths integrate coherently.
+- A read-only V5 transport audit found that primordial materialization skips recipe-policy comparison/application, and executable validation permits missing semantic policy rows. Abstractness is in `ClassLayout` but not in the hierarchy policy; canonical authority and validation behavior are under architecture consultation. Do not patch these boundaries until the consultation is recorded.
 
 ## Current verification evidence
 
@@ -48,7 +64,8 @@ The in-chat work remaining is the mechanical Universe/source-organization closur
 - **PASS:** `RUSTFLAGS='' cargo check -j 2 -p telos-core --test core` after the allocation-census DTO adjustment. It compiled the test target with warnings and did not run tests.
 - **PASS (compile only):** a subagent reported `RUSTFLAGS='' cargo check -j 2 -p telos-semantic --test semantic`. This compiled the integration-test target; it did not run tests.
 - **PASS:** `git diff --cached --check` was clean for the migration snapshot before it was committed. No tests were run for this snapshot, and no Universe bootstrap/source compilation was performed.
-- **PASS:** `git diff --cached --check` is clean for the current delivery snapshot. No additional compilation or tests were run for the current full change set.
+- **PASS (scoped diff checks):** whitespace checks were clean for the TDR-0109 source/spec edits and the nine Universe `base` declarations. These checks cover only those files.
+- **NOT RUN:** no Cargo compilation, tests, or Universe bootstrap has been run after the callable-signature and class-policy changes now present in the worktree. The route-arm reflection test still has no passing result on this integrated state.
 
 ## Current specification owners
 
@@ -63,7 +80,9 @@ Use these accepted owners for semantics; the proposal packet here is sequencing/
 
 ## Next boundary
 
-1. Verify the new `ExportTable` surface against accepted module/reflection semantics and refresh the stale source inventories and declaration totals.
-2. Continue the remaining mechanical Universe migration without undoing the explicit user-preserved changes listed above. Use only focused checks that can run without Universe bootstrap.
-3. Coordinate the Message/TypeDescriptor runtime and route-contract gaps with the external implementer; do not add a competing native-class representation for `TypeDescriptor` or `Message`.
-4. At the next coherent boundary, update this handoff’s evidence and outstanding items, then commit/push the work unit. Keep `next` clean after delivery.
+1. Resolve the class metadata validation gate with the adviser, apply its decision, and finish the source/semantic/runtime policy slice, including all intended superclass declarations and the `ClassLayout` projection.
+2. Resolve the TDR-0109 canonical transport gate with the adviser, record the decision, and amend the implementation boundary if transport/schema work must precede reification.
+3. Verify the new `ExportTable` surface against accepted module/reflection semantics and refresh the stale source inventories and declaration totals.
+4. Continue the remaining mechanical Universe migration without undoing the explicit user-preserved changes listed above. Use only focused checks that can run without Universe bootstrap.
+5. Coordinate the Message/TypeDescriptor runtime and route-contract gaps with the external implementer; do not add a competing native-class representation for `TypeDescriptor` or `Message`.
+6. At the next coherent boundary, update this handoff’s evidence and outstanding items, then commit/push the work unit. Keep `next` clean after delivery.

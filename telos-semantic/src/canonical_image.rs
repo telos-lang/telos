@@ -1957,11 +1957,13 @@ pub(crate) fn aggregate_structural_fingerprint(snapshot: &SemanticSnapshot, key:
                 } else {
                     0
                 };
+                let policy = snapshot.hierarchy.inheritance_policy(id).unwrap_or_default();
                 Some(fingerprint::hierarchy_edge_product_fingerprint(
                     id,
                     form,
                     snapshot.hierarchy.superclass(id),
                     None,
+                    policy,
                 ))
             } else {
                 None

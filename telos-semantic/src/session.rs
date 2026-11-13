@@ -995,6 +995,7 @@ pub struct SemanticWorkspaceSession {
     base_type_member_products: Vec<Arc<crate::db::product::TypeMemberDeclarationProduct>>,
     canonical_pending_type_members: BTreeMap<crate::types::type_member::TypeMemberDeclarationId, (ModuleId, telos_ast::ast::TypeMemberDef)>,
     base_enum_requirements: EnumRequirementTable,
+    base_class_instantiation: crate::class_instantiation::ClassInstantiationTable,
     base_enum_requirement_products: Vec<(DeclarationId, Arc<crate::db::product::EnumRequirementsProduct>)>,
     sources: BTreeMap<ModuleId, Arc<ParsedModuleUnit>>,
     source_fingerprints: BTreeMap<ModuleId, u64>,
@@ -1321,6 +1322,7 @@ impl SemanticWorkspaceSession {
             base_type_member_products: Vec::new(),
             canonical_pending_type_members: BTreeMap::new(),
             base_enum_requirements: (*snapshot.enum_requirements).clone(),
+            base_class_instantiation: (*snapshot.class_instantiation).clone(),
             base_enum_requirement_products: Vec::new(),
             sources: BTreeMap::new(),
             source_fingerprints: BTreeMap::new(),
@@ -1391,6 +1393,7 @@ impl SemanticWorkspaceSession {
             base_type_member_products: Vec::new(),
             canonical_pending_type_members: BTreeMap::new(),
             base_enum_requirements: (*seed.enum_requirements).clone(),
+            base_class_instantiation: (*seed.class_instantiation).clone(),
             base_enum_requirement_products: Vec::new(),
             sources: BTreeMap::new(),
             source_fingerprints: BTreeMap::new(),
@@ -1463,6 +1466,7 @@ impl SemanticWorkspaceSession {
             base_type_member_products: baseline.base_type_member_products.clone(),
             canonical_pending_type_members: baseline.canonical_pending_type_members.clone(),
             base_enum_requirements: baseline.base_enum_requirements.clone(),
+            base_class_instantiation: baseline.base_class_instantiation.clone(),
             base_enum_requirement_products: baseline.base_enum_requirement_products.clone(),
             sources: BTreeMap::new(),
             source_fingerprints: BTreeMap::new(),
@@ -5173,7 +5177,12 @@ impl SemanticWorkspaceSession {
             if self.db.is_dependency_current(&key) {
                 continue;
             }
-            match query_bootstrap_hierarchy_edge(&mut self.db, class_decl.clone(), self.base_hierarchy.superclasses.get(class_decl).cloned()) {
+            match query_bootstrap_hierarchy_edge(
+                &mut self.db,
+                class_decl.clone(),
+                self.base_hierarchy.superclasses.get(class_decl).cloned(),
+                self.base_hierarchy.inheritance_policy(class_decl).unwrap_or_default(),
+            ) {
                 QueryOutcome::Ready(_) => {}
                 QueryOutcome::Cancelled => return Err(QueryOutcome::Cancelled),
                 QueryOutcome::BudgetExceeded(report) => return Err(QueryOutcome::BudgetExceeded(report)),
@@ -5356,6 +5365,8 @@ impl SemanticWorkspaceSession {
                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                     };
 
+                    hierarchy.insert_inheritance_policy(class_decl.clone(), edge.inheritance_policy());
+
                     if let Some(super_decl) = &edge.super_decl {
                         hierarchy.insert(class_decl.clone(), super_decl.clone());
                     } else if !edge.diagnostics.is_empty() {
@@ -5397,6 +5408,7 @@ impl SemanticWorkspaceSession {
                         }
                         QueryOutcome::Failed(error) => return Err(QueryOutcome::Failed(error)),
                     };
+                    hierarchy.insert_inheritance_policy(decl.clone(), edge.inheritance_policy());
                     if let Some(super_decl) = &edge.super_decl {
                         hierarchy.insert(decl, super_decl.clone());
                     }
@@ -7488,9 +7500,10 @@ impl SemanticWorkspaceSession {
                     .push(contribution.clone());
             }
             for (target, contributions) in contributions_by_target {
-                let Some(primary_surface) = dispatch.get_surface(&target).cloned() else {
-                    continue;
-                };
+                let primary_surface = dispatch
+                    .get_surface(&target)
+                    .cloned()
+                    .unwrap_or_else(|| crate::surface::DeclarationSurface::new(Some(target.clone())));
                 let primary_signatures = callable_signatures
                     .iter()
                     .filter(|(callable, _)| callable.try_declaration_owner() == Some(&target))
@@ -11223,6 +11236,10 @@ impl SemanticWorkspaceSession {
         let trait_dispatch_index = crate::trait_dispatch::TraitDispatchIndex::build(&conformance_index, &trait_surfaces);
         #[cfg(test)]
         self.apply_test_candidate_type_parameter();
+        let class_instantiation = {
+            let source_classes = crate::class_instantiation::collect_source_classes(retained_sources.iter().map(|(module, unit)| (module, &*unit.program)));
+            crate::class_instantiation::build_class_instantiation_table(&self.base_class_instantiation, &source_classes, &hierarchy, &dispatch)
+        };
         let mut snapshot_obj = SemanticSnapshot::new_with_callable_analyses(
             self.workspace,
             self.db.revision(),
@@ -11259,6 +11276,7 @@ impl SemanticWorkspaceSession {
         snapshot_obj = snapshot_obj.with_data_semantics(Arc::new(data_semantics));
         snapshot_obj = snapshot_obj.with_enum_semantics(Arc::new(enum_semantics));
         snapshot_obj = snapshot_obj.with_enum_requirements(Arc::new(enum_requirements_table));
+        snapshot_obj = snapshot_obj.with_class_instantiation(Arc::new(class_instantiation));
         snapshot_obj = snapshot_obj.with_associated_surfaces(Arc::new(associated_surfaces_table));
         snapshot_obj = snapshot_obj.with_type_member_declarations(Arc::new(type_member_declarations_table));
         snapshot_obj = snapshot_obj.with_associated_static_domains(Arc::new(associated_static_domains_table));
@@ -14184,6 +14202,15 @@ fn build_source_semantic_index(inputs: SourceSemanticIndexInputs<'_>) -> (Source
         }
         for analysis in &module_analyses {
             if matches!(&analysis.callable.selector.base, telos_common::selector::SelectorBase::Named(name) if name == "<main>") {
+                context.body_source_owners.insert(
+                    analysis.callable.clone(),
+                    crate::identity::SourceOwner::Module(analysis.callable.module().clone()),
+                );
+                continue;
+            }
+            // Module functions have no callable shard: their lexical declaration
+            // sites live in the module namespace, like the module entry point.
+            if analysis.callable.try_declaration_owner().is_some_and(|owner| owner.name.as_ref() == "<module-behavior>") {
                 context.body_source_owners.insert(
                     analysis.callable.clone(),
                     crate::identity::SourceOwner::Module(analysis.callable.module().clone()),

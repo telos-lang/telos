@@ -85,6 +85,7 @@ pub struct ExternalSemanticSessionSeed {
     pub(crate) data_semantics: Arc<DataSemanticTable>,
     pub(crate) enum_semantics: Arc<EnumSemanticTable>,
     pub(crate) enum_requirements: Arc<EnumRequirementTable>,
+    pub(crate) class_instantiation: Arc<crate::class_instantiation::ClassInstantiationTable>,
     pub(crate) associated_surfaces: Arc<AssociatedFamilyTable>,
     pub(crate) type_member_declarations:
         Arc<crate::parent_map::ParentMap<crate::types::type_member::TypeMemberDeclarationId, Arc<crate::db::product::TypeMemberDeclarationProduct>>>,
@@ -142,6 +143,7 @@ impl ExternalSemanticSessionSeed {
         let mut data_semantics = DataSemanticTable::new();
         let mut enum_semantics = EnumSemanticTable::new();
         let mut enum_requirements = EnumRequirementTable::new();
+        let mut class_instantiation = crate::class_instantiation::ClassInstantiationTable::new();
         let mut associated_surfaces = AssociatedFamilyTable::new();
         let mut type_member_declarations = crate::parent_map::ParentMap::default();
         let mut associated_static_domains = crate::ordered_map::OrderedMap::default();
@@ -380,6 +382,16 @@ impl ExternalSemanticSessionSeed {
                 enum_requirements.insert(owner.clone(), shared_rows(requirements), shared_rows(statuses));
             }
 
+            for (owner, product) in snapshot.class_instantiation.iter() {
+                validate_owner(&modules, generation_index, &owner.module, "class instantiation")?;
+                if class_instantiation.get(owner).is_some() {
+                    return Err(incomplete(format!(
+                        "class instantiation is owned by multiple immutable artifact generations: {owner:?}"
+                    )));
+                }
+                class_instantiation.insert(owner.clone(), product.clone());
+            }
+
             for (owner, surface) in snapshot.associated_surfaces.surfaces.iter() {
                 validate_owner(&modules, generation_index, &owner.module, "associated surface")?;
                 if associated_surfaces.surfaces.get(owner).is_some() {
@@ -523,6 +535,7 @@ impl ExternalSemanticSessionSeed {
             data_semantics: Arc::new(data_semantics),
             enum_semantics: Arc::new(enum_semantics),
             enum_requirements: Arc::new(enum_requirements),
+            class_instantiation: Arc::new(class_instantiation),
             associated_surfaces: Arc::new(associated_surfaces),
             type_member_declarations: Arc::new(type_member_declarations),
             associated_static_domains: Arc::new(associated_static_domains),

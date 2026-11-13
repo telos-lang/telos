@@ -3,6 +3,8 @@
 pub mod capability;
 pub mod conformance_environment;
 pub mod context;
+pub mod descriptor_materialize;
+pub mod descriptor_plan;
 pub mod environment;
 pub mod handle;
 pub mod identity;

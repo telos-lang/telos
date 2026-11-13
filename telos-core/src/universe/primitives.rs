@@ -18,7 +18,7 @@ use crate::primitive::char::{
     char_is_ascii_hex_digit, char_is_ascii_lowercase, char_is_ascii_uppercase, char_is_control, char_is_whitespace, char_simple_lowercase,
     char_simple_uppercase, char_to_string, char_utf8_length,
 };
-use crate::primitive::class::{behavior_extract_shape, behavior_methods, behavior_name, class_new_, class_set_superclass, class_superclass};
+use crate::primitive::class::{behavior_effective_methods, behavior_extract_shape, behavior_methods, behavior_name, class_new_, class_set_superclass, class_superclass};
 use crate::primitive::error::{error_message, error_raise};
 use crate::primitive::family::{
     family_get, family_get_shape, family_is_exact, family_pattern, family_receiver, family_selector, family_set, family_set_shape, family_value,
@@ -162,6 +162,7 @@ impl Universe {
         // `Class` and `Metaclass` both inherit them (mirrors `superclass`).
         primitive!(vm, behavior_cls, "name", SignatureKind::Getter, behavior_name);
         primitive!(vm, behavior_cls, "methods", SignatureKind::Getter, behavior_methods);
+        primitive!(vm, behavior_cls, "effectiveMethods", SignatureKind::Getter, behavior_effective_methods);
         primitive_shape!(vm, behavior_cls, ">>", SignatureKind::Method(1), behavior_extract_shape);
 
         let class_cls = vm.universe.classes.class_class;

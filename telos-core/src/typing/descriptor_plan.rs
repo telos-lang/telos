@@ -1,0 +1,1202 @@
+//! Universe-free plan for the shared source-owned `TypeDescriptor` reifier.
+//!
+//! `TypeDescriptor` is source-owned intrinsic data (`reflect/type_descriptor.telos`).
+//! Reifying a published type form therefore has two stages:
+//!
+//! 1. **Plan** (this module): a pure function from a published type slot to a
+//!    [`DescriptorPlan`] or an explicit [`ReifyBlock`]. It needs only the
+//!    metadata bundle, so it is testable without a Universe or a VM.
+//! 2. **Materialize**: build the Universe data values the plan names. That
+//!    stage needs the VM and lives next to the other source-owned data
+//!    producers.
+//!
+//! Method and route signature reification call [`plan_published_slot`] for
+//! parameter and return types instead of mapping type nodes themselves.
+//!
+//! Rules enforced here (`docs/specs/typing/runtime-reflection.md`, section 2):
+//!
+//! * every exact generic argument is kept, in declaration order, phantom ones
+//!   included; nothing is inferred from a runtime class;
+//! * no runtime class is created for a generic application;
+//! * every [`PublishedTypeSlot`] variant is mapped explicitly, and
+//!   [`PublishedTypeSlot::Unavailable`] is never a concrete type;
+//! * a form the descriptor cannot express exactly is reported as
+//!   [`ReifyBlock::Unsupported`], never approximated.
+
+use telos_type_meta::bundle::SemanticMetadataBundle;
+use telos_type_meta::declaration::{DynamicReasonRef, MetadataUnavailableReason, PublishedTypeSlot, UnknownReasonRef};
+use telos_type_meta::field_key::FieldKeyRef;
+use telos_type_meta::generic::{GenericConstraintRef, GenericParameterModeRef, StableTypeParameterOwnerRef, StableTypeParameterRef, VarianceRef};
+use telos_type_meta::kind::{BinderModeRef, KindNode, KindNodeId};
+use telos_type_meta::identity::{StableDeclarationRef, StableProjectRef};
+use telos_type_meta::scalar::StaticInt;
+use telos_type_meta::type_node::{
+    AnonymousRecordRemainderRef, CallableTypeRef, RecordFieldRef, StaticArgumentRef, StructuralMemberPresenceRef, TupleElementRef, TypeNode, TypeNodeId,
+};
+
+/// Maximum nesting the planner follows before reporting [`ReifyBlock::TooDeep`].
+///
+/// Published forms are acyclic, so this only bounds hostile or corrupt bundles.
+pub const MAX_PLAN_DEPTH: usize = 128;
+
+/// A reified type, still expressed in stable metadata identities.
+///
+/// Variants mirror the `TypeDescriptor` cases that a published type form can
+/// denote exactly. Materialization maps them one to one onto the Universe data.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum DescriptorPlan {
+    /// `TypeDescriptor.Top`.
+    Top,
+    /// `TypeDescriptor.Bottom`.
+    Bottom,
+    /// `TypeDescriptor.Applied`: a nominal head and every exact argument, in declaration order.
+    Applied {
+        /// Declaration that owns the nominal head.
+        head: StableDeclarationRef,
+        /// Exact generic arguments in declaration order, phantom arguments included.
+        arguments: Vec<DescriptorPlan>,
+    },
+    /// `TypeDescriptor.Existential`: a trait used as a type, with its exact arguments.
+    Existential {
+        /// Trait declaration.
+        head: StableDeclarationRef,
+        /// Exact trait arguments in declaration order.
+        arguments: Vec<DescriptorPlan>,
+    },
+    /// `TypeDescriptor.Tuple`; `Unit` is the empty tuple.
+    Tuple(Vec<DescriptorPlan>),
+    /// `TypeDescriptor.Record`.
+    Record {
+        /// Fields in published order.
+        fields: Vec<RecordFieldPlan>,
+        /// Whether further fields may exist.
+        tail: RowTailPlan,
+    },
+    /// `TypeDescriptor.Callable` with only plain positional and labeled parameters.
+    Callable(CallablePlan),
+    /// `TypeDescriptor.Union`, members in published order.
+    Union(Vec<DescriptorPlan>),
+    /// `TypeDescriptor.Singleton` of an exact integer.
+    Singleton(StaticInt),
+    /// `TypeDescriptor.Meta`: the metaclass type `Meta<C>` of an instance type.
+    Meta(Box<DescriptorPlan>),
+    /// `TypeDescriptor.Parameter` of a declaration-owned type parameter.
+    Parameter {
+        /// Declaration that owns the parameter.
+        owner: StableDeclarationRef,
+        /// Declaration-order index of the parameter.
+        index: u32,
+    },
+}
+
+/// One field of a [`DescriptorPlan::Record`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RecordFieldPlan {
+    /// Field key.
+    pub key: FieldKeyRef,
+    /// Field type.
+    pub ty: DescriptorPlan,
+    /// Whether the field must be present.
+    pub presence: PresencePlan,
+}
+
+/// Presence of a record field.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PresencePlan {
+    /// The field must be present.
+    Required,
+    /// The field may be absent.
+    Optional,
+}
+
+/// Row tail of a [`DescriptorPlan::Record`].
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RowTailPlan {
+    /// No further fields.
+    Closed,
+    /// Unconstrained further fields.
+    Open,
+}
+
+/// Canonical callable type with plain parameters.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallablePlan {
+    /// Parameters in declaration order.
+    pub parameters: Vec<ParameterPlan>,
+    /// Result type.
+    pub result: Box<DescriptorPlan>,
+}
+
+/// One plain callable parameter.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ParameterPlan {
+    /// A positional parameter.
+    Positional(DescriptorPlan),
+    /// A labeled parameter.
+    Labeled {
+        /// External label.
+        label: Box<str>,
+        /// Parameter type.
+        ty: DescriptorPlan,
+    },
+}
+
+/// Why a published slot or form has no exact `TypeDescriptor`.
+///
+/// This is an explicit outcome, not an error: callers surface it as an
+/// unavailable or dynamic reflection result and must not substitute `Top`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ReifyBlock {
+    /// The slot is an explicit dynamic boundary.
+    Dynamic(DynamicReasonRef),
+    /// A generic argument is the dynamic type, which has no descriptor.
+    DynamicArgument,
+    /// The slot has no known type.
+    Unknown(UnknownReasonRef),
+    /// Metadata for the slot is not available; this is never a concrete type.
+    Unavailable(MetadataUnavailableReason),
+    /// The form is well formed but the descriptor cannot express it exactly yet.
+    Unsupported(UnsupportedForm),
+    /// A type node id is outside the bundle's type table.
+    DanglingNode(TypeNodeId),
+    /// An application head is not a nominal declaration.
+    NonNominalHead(TypeNodeId),
+    /// A metaclass application does not have exactly one type argument.
+    MalformedMeta(TypeNodeId),
+    /// A head declaration has no declaration record in the bundle.
+    UndeclaredHead(Box<StableDeclarationRef>),
+    /// A generic signature names a type parameter that has no record.
+    DanglingParameter(Box<StableTypeParameterRef>),
+    /// A kind id is outside the bundle's kind table.
+    DanglingKind(KindNodeId),
+    /// Nesting exceeded [`MAX_PLAN_DEPTH`].
+    TooDeep,
+}
+
+/// The reason a well-formed form is not yet reifiable.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnsupportedForm {
+    /// A tuple element carries a label; `TypeDescriptor.Tuple` is positional only.
+    LabeledTupleElement,
+    /// A tuple element is optional.
+    OptionalTupleElement,
+    /// A record row tail that is parameterized or typed.
+    TypedRecordTail,
+    /// A rest parameter whose collection lane is not exact in this node shape.
+    RestParameterLane,
+    /// A type parameter owned by a callable or impl, which needs a binder depth.
+    NonDeclarationParameter,
+    /// A static value or general-row generic argument.
+    StaticValueArgument,
+    /// A trait head: the bundle does not publish elaborated supertraits yet.
+    TraitHead,
+    /// A pack-mode generic parameter, whose descriptor needs the pack binder mode.
+    PackParameter,
+    /// A generic constraint that is not a subtype or conformance bound on one parameter.
+    ConstraintShape,
+    /// A kind shape the `Kind` descriptor does not cover yet.
+    KindShape,
+    /// Another node shape the descriptor does not cover yet.
+    Node(&'static str),
+}
+
+/// Plans the descriptor of one published slot.
+///
+/// Every [`PublishedTypeSlot`] variant is handled explicitly.
+pub fn plan_published_slot(bundle: &SemanticMetadataBundle, slot: &PublishedTypeSlot) -> Result<DescriptorPlan, ReifyBlock> {
+    match slot {
+        PublishedTypeSlot::Known { form, .. } => plan_type_node(bundle, *form),
+        PublishedTypeSlot::Dynamic { reason } => Err(ReifyBlock::Dynamic(*reason)),
+        PublishedTypeSlot::Unknown { reason } => Err(ReifyBlock::Unknown(*reason)),
+        PublishedTypeSlot::Unavailable { reason } => Err(ReifyBlock::Unavailable(*reason)),
+    }
+}
+
+/// Plans the descriptor of one type node of `bundle`.
+pub fn plan_type_node(bundle: &SemanticMetadataBundle, node: TypeNodeId) -> Result<DescriptorPlan, ReifyBlock> {
+    Planner { bundle }.node(node, 0)
+}
+
+struct Planner<'a> {
+    bundle: &'a SemanticMetadataBundle,
+}
+
+impl Planner<'_> {
+    fn form(&self, id: TypeNodeId) -> Result<&TypeNode, ReifyBlock> {
+        self.bundle.types.get(id.0 as usize).map(|entry| &entry.form).ok_or(ReifyBlock::DanglingNode(id))
+    }
+
+    fn kind(&self, id: KindNodeId, depth: usize) -> Result<KindPlan, ReifyBlock> {
+        if depth > MAX_PLAN_DEPTH {
+            return Err(ReifyBlock::TooDeep);
+        }
+        let entry = self.bundle.kinds.get(id.0 as usize).ok_or(ReifyBlock::DanglingKind(id))?;
+        // Kind positions inside a kind are type nodes that wrap a kind.
+        let inner = |node: TypeNodeId| -> Result<KindPlan, ReifyBlock> {
+            match self.form(node)? {
+                TypeNode::TypeForm(kind) => self.kind(*kind, depth + 1),
+                _ => Err(ReifyBlock::Unsupported(UnsupportedForm::KindShape)),
+            }
+        };
+        match &entry.node {
+            KindNode::Type => Ok(KindPlan::Type),
+            KindNode::Bound { level } => Ok(KindPlan::Bound(*level)),
+            KindNode::Row { field } => Ok(KindPlan::Row(Box::new(inner(*field)?))),
+            KindNode::Arrow { parameters, result } => Ok(KindPlan::Arrow {
+                parameters: parameters
+                    .iter()
+                    .map(|parameter| {
+                        let mode = match parameter.mode {
+                            BinderModeRef::Single => BinderPlan::Single,
+                            BinderModeRef::Positional => BinderPlan::Positional,
+                            BinderModeRef::Labeled => BinderPlan::Labeled,
+                            BinderModeRef::Complete => BinderPlan::Complete,
+                            BinderModeRef::Fields => BinderPlan::Fields,
+                        };
+                        Ok((mode, inner(parameter.element)?))
+                    })
+                    .collect::<Result<Vec<_>, ReifyBlock>>()?,
+                result: Box::new(inner(*result)?),
+            }),
+            _ => Err(ReifyBlock::Unsupported(UnsupportedForm::KindShape)),
+        }
+    }
+
+    fn is_trait(&self, declaration: &StableDeclarationRef) -> bool {
+        self.bundle
+            .declarations
+            .iter()
+            .find(|record| &record.declaration == declaration)
+            .is_some_and(|record| record.flags.is_trait)
+    }
+
+    fn nominal_head(&self, declaration: &StableDeclarationRef, arguments: Vec<DescriptorPlan>) -> DescriptorPlan {
+        if self.is_trait(declaration) {
+            DescriptorPlan::Existential {
+                head: declaration.clone(),
+                arguments,
+            }
+        } else {
+            DescriptorPlan::Applied {
+                head: declaration.clone(),
+                arguments,
+            }
+        }
+    }
+
+    fn node(&self, id: TypeNodeId, depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
+        if depth > MAX_PLAN_DEPTH {
+            return Err(ReifyBlock::TooDeep);
+        }
+        let next = depth + 1;
+        match self.form(id)? {
+            TypeNode::Never => Ok(DescriptorPlan::Bottom),
+            TypeNode::Any => Ok(DescriptorPlan::Top),
+            TypeNode::Unit => Ok(DescriptorPlan::Tuple(Vec::new())),
+            TypeNode::ConstInt(value) => Ok(DescriptorPlan::Singleton(value.clone())),
+            TypeNode::Nominal { declaration } => Ok(self.nominal_head(declaration, Vec::new())),
+            TypeNode::Applied { origin, arguments } => {
+                let TypeNode::Nominal { declaration } = self.form(*origin)? else {
+                    return Err(ReifyBlock::NonNominalHead(*origin));
+                };
+                if is_meta_declaration(declaration) {
+                    return match arguments.as_ref() {
+                        [StaticArgumentRef::Term(instance)] => Ok(DescriptorPlan::Meta(Box::new(self.node(*instance, next)?))),
+                        _ => Err(ReifyBlock::MalformedMeta(id)),
+                    };
+                }
+                let arguments = arguments.iter().map(|argument| self.argument(argument, next)).collect::<Result<Vec<_>, _>>()?;
+                Ok(self.nominal_head(declaration, arguments))
+            }
+            TypeNode::Union(members) => members
+                .iter()
+                .map(|member| self.node(*member, next))
+                .collect::<Result<Vec<_>, _>>()
+                .map(DescriptorPlan::Union),
+            TypeNode::Tuple(elements) => self.tuple(elements, next),
+            TypeNode::Record(fields) => Ok(DescriptorPlan::Record {
+                fields: self.record_fields(fields, next)?,
+                tail: RowTailPlan::Closed,
+            }),
+            TypeNode::AnonymousRecord(record) => {
+                let tail = match record.remainder {
+                    AnonymousRecordRemainderRef::Unconstrained => RowTailPlan::Open,
+                    AnonymousRecordRemainderRef::Typed(_) => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)),
+                };
+                Ok(DescriptorPlan::Record {
+                    fields: self.record_fields(&record.fields, next)?,
+                    tail,
+                })
+            }
+            TypeNode::OpenRecord(_) => Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)),
+            TypeNode::Callable(callable) => self.callable(callable, next),
+            TypeNode::Parameter(parameter) => match &parameter.owner {
+                StableTypeParameterOwnerRef::Declaration(owner) => Ok(DescriptorPlan::Parameter {
+                    owner: owner.clone(),
+                    index: parameter.index,
+                }),
+                StableTypeParameterOwnerRef::Callable(_) | StableTypeParameterOwnerRef::Impl(_) => {
+                    Err(ReifyBlock::Unsupported(UnsupportedForm::NonDeclarationParameter))
+                }
+            },
+            other => Err(ReifyBlock::Unsupported(UnsupportedForm::Node(node_shape(other)))),
+        }
+    }
+
+    fn argument(&self, argument: &StaticArgumentRef, depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
+        match argument {
+            StaticArgumentRef::Term(term) => self.node(*term, depth),
+            StaticArgumentRef::DynamicType => Err(ReifyBlock::DynamicArgument),
+            StaticArgumentRef::RecordRow(row) => {
+                let tail = match (&row.tail, &row.remainder) {
+                    (None, None) => RowTailPlan::Closed,
+                    (None, Some(AnonymousRecordRemainderRef::Unconstrained)) => RowTailPlan::Open,
+                    _ => return Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)),
+                };
+                Ok(DescriptorPlan::Record {
+                    fields: self.record_fields(&row.fields, depth + 1)?,
+                    tail,
+                })
+            }
+            StaticArgumentRef::GeneralRecordRow(_) | StaticArgumentRef::Value(_) => Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument)),
+        }
+    }
+
+    fn tuple(&self, elements: &[TupleElementRef], depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
+        let mut plans = Vec::with_capacity(elements.len());
+        for element in elements {
+            if element.label.is_some() {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement));
+            }
+            if element.presence != StructuralMemberPresenceRef::Required {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement));
+            }
+            plans.push(self.node(element.ty, depth)?);
+        }
+        Ok(DescriptorPlan::Tuple(plans))
+    }
+
+    fn record_fields(&self, fields: &[RecordFieldRef], depth: usize) -> Result<Vec<RecordFieldPlan>, ReifyBlock> {
+        fields
+            .iter()
+            .map(|field| {
+                Ok(RecordFieldPlan {
+                    key: field.key.clone(),
+                    ty: self.node(field.ty, depth)?,
+                    presence: match field.presence {
+                        StructuralMemberPresenceRef::Required => PresencePlan::Required,
+                        StructuralMemberPresenceRef::Optional => PresencePlan::Optional,
+                    },
+                })
+            })
+            .collect()
+    }
+
+    fn callable(&self, callable: &CallableTypeRef, depth: usize) -> Result<DescriptorPlan, ReifyBlock> {
+        let mut parameters = Vec::with_capacity(callable.parameters.len());
+        for parameter in callable.parameters.iter() {
+            if parameter.rest {
+                // `CallableParamRef` records only that a parameter is a rest
+                // parameter, not its lane, so the exact `RestKind` is unknown.
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
+            }
+            let ty = self.node(parameter.ty, depth)?;
+            parameters.push(match &parameter.label {
+                Some(label) => ParameterPlan::Labeled { label: label.clone(), ty },
+                None => ParameterPlan::Positional(ty),
+            });
+        }
+        Ok(DescriptorPlan::Callable(CallablePlan {
+            parameters,
+            result: Box::new(self.node(callable.return_type, depth)?),
+        }))
+    }
+}
+
+/// Declaration-level handle of a nominal head (`TypeConstructor`).
+///
+/// Planned separately from [`DescriptorPlan`] because a constructor is an
+/// interned handle shared by every application of the declaration.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ConstructorPlan {
+    /// Declaration the constructor names.
+    pub declaration: StableDeclarationRef,
+    /// Declaration name, the last path component.
+    pub name: Box<str>,
+    /// Runtime-relevant declaration form.
+    pub form: FormPlan,
+    /// Declared type parameters in source order.
+    pub parameters: Vec<TypeParameterPlan>,
+}
+
+/// Runtime-relevant form of a nominal declaration. Traits are not planned yet.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FormPlan {
+    /// A class declaration.
+    Class {
+        /// Whether the class may be inherited from.
+        inheritable: bool,
+    },
+    /// An algebraic data declaration.
+    Data,
+}
+
+/// One declared type parameter with its kind, variance and bounds.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TypeParameterPlan {
+    /// Source spelling.
+    pub name: Box<str>,
+    /// Kind classifier.
+    pub kind: KindPlan,
+    /// Declared variance.
+    pub variance: VariancePlan,
+    /// Normalized upper bounds in constraint order.
+    pub bounds: Vec<BoundPlan>,
+}
+
+/// Declared variance of a type parameter.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum VariancePlan {
+    /// Preserves the subtype direction.
+    Covariant,
+    /// Reverses the subtype direction.
+    Contravariant,
+    /// No direction is implied.
+    Invariant,
+}
+
+/// How a type-level binder collects its arguments.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BinderPlan {
+    /// One argument.
+    Single,
+    /// A positional pack.
+    Positional,
+    /// A labeled pack.
+    Labeled,
+    /// A complete pack.
+    Complete,
+    /// A record field pack.
+    Fields,
+}
+
+/// Kind classifier of a type-level entity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum KindPlan {
+    /// The kind of proper types.
+    Type,
+    /// A row kind whose fields have the given classifier.
+    Row(Box<KindPlan>),
+    /// A type function.
+    Arrow {
+        /// Binder mode and element classifier of each parameter.
+        parameters: Vec<(BinderPlan, KindPlan)>,
+        /// Result classifier.
+        result: Box<KindPlan>,
+    },
+    /// An earlier arrow parameter addressed by binder level.
+    Bound(u32),
+}
+
+/// A normalized upper bound of a type parameter.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BoundPlan {
+    /// A trait conformance requirement.
+    Conforms {
+        /// Trait declaration.
+        head: StableDeclarationRef,
+        /// Exact trait arguments.
+        arguments: Vec<DescriptorPlan>,
+    },
+    /// A subtype upper bound.
+    Subtype(DescriptorPlan),
+}
+
+/// Plans the `TypeConstructor` of one nominal declaration.
+///
+/// Fails with an explicit block, never a partial constructor, when the
+/// declaration is a trait or carries a kind, parameter or constraint shape the
+/// descriptor cannot express exactly.
+pub fn plan_constructor(bundle: &SemanticMetadataBundle, declaration: &StableDeclarationRef) -> Result<ConstructorPlan, ReifyBlock> {
+    let planner = Planner { bundle };
+    let record = bundle
+        .declarations
+        .iter()
+        .find(|record| &record.declaration == declaration)
+        .ok_or_else(|| ReifyBlock::UndeclaredHead(Box::new(declaration.clone())))?;
+    if record.flags.is_trait {
+        return Err(ReifyBlock::Unsupported(UnsupportedForm::TraitHead));
+    }
+    let form = if record.algebraic.is_some() {
+        FormPlan::Data
+    } else {
+        FormPlan::Class { inheritable: !record.flags.is_final }
+    };
+    let mut parameters = Vec::new();
+    if let Some(signature) = record.generic_signature {
+        let signature = bundle
+            .generic_signatures
+            .get(signature.0 as usize)
+            .ok_or(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))?;
+        for id in signature.parameters.iter() {
+            let parameter = bundle.parameters.iter().find(|record| &record.id == id).ok_or_else(|| ReifyBlock::DanglingParameter(Box::new(id.clone())))?;
+            if parameter.mode != GenericParameterModeRef::Single {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::PackParameter));
+            }
+            parameters.push(TypeParameterPlan {
+                name: parameter.name.clone(),
+                kind: planner.kind(parameter.kind, 0)?,
+                variance: match parameter.variance {
+                    VarianceRef::Covariant => VariancePlan::Covariant,
+                    VarianceRef::Contravariant => VariancePlan::Contravariant,
+                    VarianceRef::Invariant => VariancePlan::Invariant,
+                },
+                bounds: Vec::new(),
+            });
+        }
+        for constraint in signature.constraints.iter() {
+            let (subject, bound) = match constraint {
+                GenericConstraintRef::Subtype { lower, upper } => (*lower, BoundPlan::Subtype(planner.node(*upper, 0)?)),
+                GenericConstraintRef::Conforms { subject, trait_application } => (
+                    *subject,
+                    BoundPlan::Conforms {
+                        head: trait_application.declaration.clone(),
+                        arguments: trait_application.arguments.iter().map(|argument| planner.node(*argument, 0)).collect::<Result<Vec<_>, _>>()?,
+                    },
+                ),
+                GenericConstraintRef::Equivalent { .. } => return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape)),
+            };
+            let TypeNode::Parameter(subject) = planner.form(subject)? else {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape));
+            };
+            let slot = signature
+                .parameters
+                .iter()
+                .position(|candidate| candidate == subject)
+                .ok_or(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))?;
+            parameters[slot].bounds.push(bound);
+        }
+    }
+    Ok(ConstructorPlan {
+        declaration: declaration.clone(),
+        name: declaration.path.last().cloned().unwrap_or_default(),
+        form,
+        parameters,
+    })
+}
+
+/// Whether `declaration` is the Universe metaclass type `Meta` (`universe.type.type`).
+fn is_meta_declaration(declaration: &StableDeclarationRef) -> bool {
+    matches!(&declaration.module.project, StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe")
+        && declaration.module.path.iter().map(AsRef::as_ref).eq(["type", "type"])
+        && declaration.path.iter().map(AsRef::as_ref).eq(["Meta"])
+}
+
+fn node_shape(node: &TypeNode) -> &'static str {
+    match node {
+        TypeNode::StaticData(_) => "StaticData",
+        TypeNode::TypeForm(_) => "TypeForm",
+        TypeNode::BoundType(_) => "BoundType",
+        TypeNode::GeneralRecord(_) => "GeneralRecord",
+        TypeNode::SelfType(_) => "SelfType",
+        TypeNode::TypeLambda(_) => "TypeLambda",
+        TypeNode::AssociatedProjection { .. } => "AssociatedProjection",
+        TypeNode::TypePack(_) => "TypePack",
+        TypeNode::LabeledTypePack(_) => "LabeledTypePack",
+        TypeNode::CompleteTypePack { .. } => "CompleteTypePack",
+        TypeNode::TypePackConcat(_) => "TypePackConcat",
+        TypeNode::LabeledTypePackConcat(_) => "LabeledTypePackConcat",
+        TypeNode::TupleFromPacks { .. } => "TupleFromPacks",
+        TypeNode::CallableFromPacks { .. } => "CallableFromPacks",
+        TypeNode::TypeMemberProjection(_) => "TypeMemberProjection",
+        TypeNode::OpenTuple(_) => "OpenTuple",
+        TypeNode::Pack(_) => "Pack",
+        TypeNode::PackFromPacks { .. } => "PackFromPacks",
+        TypeNode::Exact(_) => "Exact",
+        TypeNode::StaticApplication(_) => "StaticApplication",
+        // Handled by the planner before this point.
+        TypeNode::Never
+        | TypeNode::Unit
+        | TypeNode::Any
+        | TypeNode::ConstInt(_)
+        | TypeNode::Nominal { .. }
+        | TypeNode::Applied { .. }
+        | TypeNode::Union(_)
+        | TypeNode::Tuple(_)
+        | TypeNode::Record(_)
+        | TypeNode::Callable(_)
+        | TypeNode::Parameter(_)
+        | TypeNode::OpenRecord(_)
+        | TypeNode::AnonymousRecord(_) => "Handled",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use telos_type_meta::declaration::{DeclarationTypeFlags, DeclarationTypeRecord, PublishedTypeAuthority};
+    use telos_type_meta::fingerprint::Fingerprint128;
+    use telos_type_meta::generic::StableTypeParameterRef;
+    use telos_type_meta::header::*;
+    use telos_type_meta::identity::StableModuleRef;
+    use telos_type_meta::kind::KindNodeId;
+    use telos_type_meta::type_node::{AnonymousRecordTypeRef, CallableParamRef, TypeNodeEntry};
+
+    fn header() -> SemanticMetadataHeader {
+        SemanticMetadataHeader {
+            schema_version: TYPE_METADATA_SCHEMA_VERSION,
+            semantic_model_version: SEMANTIC_MODEL_VERSION,
+            producer: ProducerIdentity("test".into()),
+            producer_version: "1".into(),
+            native_surface_schema_version: NATIVE_SURFACE_SCHEMA_VERSION,
+            profile: MetadataProfile::RuntimePublic,
+            features: MetadataFeatures::default(),
+            identity_scheme: ArtifactIdentityScheme::V1Standard,
+            source_fingerprint: Fingerprint128::ZERO,
+            interface_fingerprint: Fingerprint128::ZERO,
+        }
+    }
+
+    fn declaration(module: &[&str], name: &str) -> StableDeclarationRef {
+        StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: "universe".into(),
+                    version: "0.1.0".into(),
+                },
+                path: module.iter().map(|part| (*part).into()).collect(),
+            },
+            path: Box::new([name.into()]),
+        }
+    }
+
+    fn record_for(declaration: StableDeclarationRef, is_trait: bool) -> DeclarationTypeRecord {
+        DeclarationTypeRecord {
+            declaration,
+            form: TypeNodeId(0),
+            kind: KindNodeId(0),
+            generic_signature: None,
+            superclass_template: None,
+            instance_callables: Box::new([]),
+            class_callables: Box::new([]),
+            instance_fields: Box::new([]),
+            class_fields: Box::new([]),
+            flags: DeclarationTypeFlags { is_trait, ..DeclarationTypeFlags::default() },
+            algebraic: None,
+            source: None,
+        }
+    }
+
+    /// Appends nodes in order; the returned bundle indexes them by position.
+    struct Fixture {
+        types: Vec<TypeNodeEntry>,
+        declarations: Vec<DeclarationTypeRecord>,
+        kinds: Vec<telos_type_meta::kind::KindNodeEntry>,
+        parameters: Vec<telos_type_meta::generic::TypeParameterRecord>,
+        signatures: Vec<telos_type_meta::generic::GenericSignatureRecord>,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            Self {
+                types: Vec::new(),
+                declarations: Vec::new(),
+                kinds: Vec::new(),
+                parameters: Vec::new(),
+                signatures: Vec::new(),
+            }
+        }
+
+        fn node(&mut self, form: TypeNode) -> TypeNodeId {
+            self.types.push(TypeNodeEntry {
+                kind: KindNodeId(0),
+                form,
+                structural_fingerprint: Fingerprint128::ZERO,
+            });
+            TypeNodeId(self.types.len() as u32 - 1)
+        }
+
+        fn nominal(&mut self, declaration: &StableDeclarationRef) -> TypeNodeId {
+            self.node(TypeNode::Nominal { declaration: declaration.clone() })
+        }
+
+        fn kind(&mut self, node: KindNode) -> KindNodeId {
+            self.kinds.push(telos_type_meta::kind::KindNodeEntry { node, structural_fingerprint: Fingerprint128::ZERO });
+            KindNodeId(self.kinds.len() as u32 - 1)
+        }
+
+        /// Declares `declaration` with one generic parameter per `(name, kind, variance)`; returns the parameter refs.
+        fn generic(&mut self, declaration: &StableDeclarationRef, params: &[(&str, KindNodeId, VarianceRef)]) -> Vec<StableTypeParameterRef> {
+            let refs = (0..params.len() as u32)
+                .map(|index| StableTypeParameterRef { owner: StableTypeParameterOwnerRef::Declaration(declaration.clone()), index })
+                .collect::<Vec<_>>();
+            for (id, (name, kind, variance)) in refs.iter().zip(params) {
+                self.parameters.push(telos_type_meta::generic::TypeParameterRecord {
+                    id: id.clone(),
+                    name: (*name).into(),
+                    kind: *kind,
+                    variance: *variance,
+                    mode: GenericParameterModeRef::Single,
+                    source: None,
+                });
+            }
+            refs
+        }
+
+        fn signature(&mut self, declaration: &StableDeclarationRef, parameters: Vec<StableTypeParameterRef>, constraints: Vec<GenericConstraintRef>) -> telos_type_meta::generic::GenericSignatureRecordId {
+            self.signatures.push(telos_type_meta::generic::GenericSignatureRecord {
+                owner: StableTypeParameterOwnerRef::Declaration(declaration.clone()),
+                parameters: parameters.into_boxed_slice(),
+                constraints: constraints.into_boxed_slice(),
+            });
+            telos_type_meta::generic::GenericSignatureRecordId(self.signatures.len() as u32 - 1)
+        }
+
+        fn bundle(self) -> SemanticMetadataBundle {
+            SemanticMetadataBundle {
+                header: header(),
+                kinds: self.kinds.into_boxed_slice(),
+                types: self.types.into_boxed_slice(),
+                scoped_types: Box::new([]),
+                parameters: self.parameters.into_boxed_slice(),
+                generic_signatures: self.signatures.into_boxed_slice(),
+                declarations: self.declarations.into_boxed_slice(),
+                static_domains: Box::new([]),
+                static_values: Box::new([]),
+                static_constants: Box::new([]),
+                static_definitions: Box::new([]),
+                aliases: Box::new([]),
+                callables: Box::new([]),
+                fields: Box::new([]),
+                module_roots: Box::new([]),
+                runtime_roots: Box::new([]),
+                occurrences: Box::new([]),
+                extensions: Box::new([]),
+            }
+        }
+    }
+
+    fn known(form: TypeNodeId) -> PublishedTypeSlot {
+        PublishedTypeSlot::Known {
+            form,
+            authority: PublishedTypeAuthority::DeclaredAnnotation,
+        }
+    }
+
+    fn applied(head: &StableDeclarationRef, arguments: Vec<DescriptorPlan>) -> DescriptorPlan {
+        DescriptorPlan::Applied { head: head.clone(), arguments }
+    }
+
+    #[test]
+    fn every_non_known_slot_is_an_explicit_block_never_a_type() {
+        let bundle = Fixture::new().bundle();
+        assert_eq!(
+            plan_published_slot(&bundle, &PublishedTypeSlot::Dynamic { reason: DynamicReasonRef::ExplicitEscape }),
+            Err(ReifyBlock::Dynamic(DynamicReasonRef::ExplicitEscape))
+        );
+        assert_eq!(
+            plan_published_slot(&bundle, &PublishedTypeSlot::Unknown { reason: UnknownReasonRef::InferenceFailed }),
+            Err(ReifyBlock::Unknown(UnknownReasonRef::InferenceFailed))
+        );
+        assert_eq!(
+            plan_published_slot(&bundle, &PublishedTypeSlot::Unavailable { reason: MetadataUnavailableReason::StrippedByProfile }),
+            Err(ReifyBlock::Unavailable(MetadataUnavailableReason::StrippedByProfile))
+        );
+    }
+
+    #[test]
+    fn dangling_node_is_reported_not_panicked() {
+        let bundle = Fixture::new().bundle();
+        assert_eq!(plan_published_slot(&bundle, &known(TypeNodeId(9))), Err(ReifyBlock::DanglingNode(TypeNodeId(9))));
+    }
+
+    #[test]
+    fn top_bottom_unit_and_const_int() {
+        let mut fixture = Fixture::new();
+        let any = fixture.node(TypeNode::Any);
+        let never = fixture.node(TypeNode::Never);
+        let unit = fixture.node(TypeNode::Unit);
+        let three = fixture.node(TypeNode::ConstInt(StaticInt::Small(3)));
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, any), Ok(DescriptorPlan::Top));
+        assert_eq!(plan_type_node(&bundle, never), Ok(DescriptorPlan::Bottom));
+        assert_eq!(plan_type_node(&bundle, unit), Ok(DescriptorPlan::Tuple(Vec::new())));
+        assert_eq!(plan_type_node(&bundle, three), Ok(DescriptorPlan::Singleton(StaticInt::Small(3))));
+    }
+
+    #[test]
+    fn nominal_head_without_arguments_is_applied_with_empty_arguments() {
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        let node = fixture.nominal(&int);
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Ok(applied(&int, Vec::new())));
+    }
+
+    #[test]
+    fn applied_keeps_every_argument_in_declaration_order_including_phantoms() {
+        let pair = declaration(&["pair"], "Tagged");
+        let int = declaration(&["number"], "Int");
+        let string = declaration(&["text"], "String");
+        let phantom = declaration(&["tags"], "Meters");
+        let mut fixture = Fixture::new();
+        let origin = fixture.nominal(&pair);
+        let (a, b, c) = (fixture.nominal(&int), fixture.nominal(&string), fixture.nominal(&phantom));
+        // `Tagged<Int, Meters, String>`: the middle argument is phantom.
+        let node = fixture.node(TypeNode::Applied {
+            origin,
+            arguments: Box::new([StaticArgumentRef::Term(a), StaticArgumentRef::Term(c), StaticArgumentRef::Term(b)]),
+        });
+        let bundle = fixture.bundle();
+        assert_eq!(
+            plan_type_node(&bundle, node),
+            Ok(applied(&pair, vec![applied(&int, vec![]), applied(&phantom, vec![]), applied(&string, vec![])]))
+        );
+    }
+
+    #[test]
+    fn nested_application_keeps_nested_arguments() {
+        let list = declaration(&["collection"], "List");
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        let list_origin = fixture.nominal(&list);
+        let int_node = fixture.nominal(&int);
+        let inner = fixture.node(TypeNode::Applied { origin: list_origin, arguments: Box::new([StaticArgumentRef::Term(int_node)]) });
+        let outer = fixture.node(TypeNode::Applied { origin: list_origin, arguments: Box::new([StaticArgumentRef::Term(inner)]) });
+        let bundle = fixture.bundle();
+        assert_eq!(
+            plan_type_node(&bundle, outer),
+            Ok(applied(&list, vec![applied(&list, vec![applied(&int, vec![])])]))
+        );
+    }
+
+    #[test]
+    fn application_with_a_dynamic_argument_blocks_instead_of_erasing_it() {
+        let list = declaration(&["collection"], "List");
+        let mut fixture = Fixture::new();
+        let origin = fixture.nominal(&list);
+        let node = fixture.node(TypeNode::Applied { origin, arguments: Box::new([StaticArgumentRef::DynamicType]) });
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::DynamicArgument));
+    }
+
+    #[test]
+    fn static_value_argument_is_unsupported_not_dropped() {
+        let vector = declaration(&["math"], "Vector");
+        let mut fixture = Fixture::new();
+        let origin = fixture.nominal(&vector);
+        let node = fixture.node(TypeNode::Applied {
+            origin,
+            arguments: Box::new([StaticArgumentRef::Value(telos_type_meta::static_value::StaticValueNodeId(0))]),
+        });
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::Unsupported(UnsupportedForm::StaticValueArgument)));
+    }
+
+    #[test]
+    fn application_head_must_be_nominal() {
+        let mut fixture = Fixture::new();
+        let head = fixture.node(TypeNode::Any);
+        let node = fixture.node(TypeNode::Applied { origin: head, arguments: Box::new([]) });
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::NonNominalHead(head)));
+    }
+
+    #[test]
+    fn trait_head_is_existential_and_keeps_arguments() {
+        let comparable = declaration(&["order"], "Comparable");
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        fixture.declarations.push(record_for(comparable.clone(), true));
+        let origin = fixture.nominal(&comparable);
+        let int_node = fixture.nominal(&int);
+        let node = fixture.node(TypeNode::Applied { origin, arguments: Box::new([StaticArgumentRef::Term(int_node)]) });
+        let bundle = fixture.bundle();
+        assert_eq!(
+            plan_type_node(&bundle, node),
+            Ok(DescriptorPlan::Existential { head: comparable, arguments: vec![applied(&int, vec![])] })
+        );
+    }
+
+    #[test]
+    fn union_preserves_member_order() {
+        let int = declaration(&["number"], "Int");
+        let string = declaration(&["text"], "String");
+        let mut fixture = Fixture::new();
+        let (a, b) = (fixture.nominal(&string), fixture.nominal(&int));
+        let node = fixture.node(TypeNode::Union(Box::new([a, b])));
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Ok(DescriptorPlan::Union(vec![applied(&string, vec![]), applied(&int, vec![])])));
+    }
+
+    fn element(ty: TypeNodeId, label: Option<&str>, presence: StructuralMemberPresenceRef) -> TupleElementRef {
+        TupleElementRef { label: label.map(Into::into), ty, presence }
+    }
+
+    #[test]
+    fn positional_tuple_is_reified_and_labeled_or_optional_elements_are_unsupported() {
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        let int_node = fixture.nominal(&int);
+        let plain = fixture.node(TypeNode::Tuple(Box::new([
+            element(int_node, None, StructuralMemberPresenceRef::Required),
+            element(int_node, None, StructuralMemberPresenceRef::Required),
+        ])));
+        let labeled = fixture.node(TypeNode::Tuple(Box::new([element(int_node, Some("x"), StructuralMemberPresenceRef::Required)])));
+        let optional = fixture.node(TypeNode::Tuple(Box::new([element(int_node, None, StructuralMemberPresenceRef::Optional)])));
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, plain), Ok(DescriptorPlan::Tuple(vec![applied(&int, vec![]), applied(&int, vec![])])));
+        assert_eq!(plan_type_node(&bundle, labeled), Err(ReifyBlock::Unsupported(UnsupportedForm::LabeledTupleElement)));
+        assert_eq!(plan_type_node(&bundle, optional), Err(ReifyBlock::Unsupported(UnsupportedForm::OptionalTupleElement)));
+    }
+
+    fn field(name: &str, ty: TypeNodeId, presence: StructuralMemberPresenceRef) -> RecordFieldRef {
+        RecordFieldRef { key: FieldKeyRef::Symbol(name.into()), ty, presence }
+    }
+
+    #[test]
+    fn record_rows_keep_field_order_presence_and_tail() {
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        let int_node = fixture.nominal(&int);
+        let closed = fixture.node(TypeNode::Record(Box::new([
+            field("y", int_node, StructuralMemberPresenceRef::Required),
+            field("x", int_node, StructuralMemberPresenceRef::Optional),
+        ])));
+        let open = fixture.node(TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
+            fields: Box::new([field("x", int_node, StructuralMemberPresenceRef::Required)]),
+            remainder: AnonymousRecordRemainderRef::Unconstrained,
+        }));
+        let typed = fixture.node(TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
+            fields: Box::new([]),
+            remainder: AnonymousRecordRemainderRef::Typed(int_node),
+        }));
+        let bundle = fixture.bundle();
+        assert_eq!(
+            plan_type_node(&bundle, closed),
+            Ok(DescriptorPlan::Record {
+                fields: vec![
+                    RecordFieldPlan { key: FieldKeyRef::Symbol("y".into()), ty: applied(&int, vec![]), presence: PresencePlan::Required },
+                    RecordFieldPlan { key: FieldKeyRef::Symbol("x".into()), ty: applied(&int, vec![]), presence: PresencePlan::Optional },
+                ],
+                tail: RowTailPlan::Closed,
+            })
+        );
+        assert!(matches!(plan_type_node(&bundle, open), Ok(DescriptorPlan::Record { tail: RowTailPlan::Open, .. })));
+        assert_eq!(plan_type_node(&bundle, typed), Err(ReifyBlock::Unsupported(UnsupportedForm::TypedRecordTail)));
+    }
+
+    #[test]
+    fn metaclass_application_is_meta_and_malformed_arity_is_reported() {
+        let meta = declaration(&["type", "type"], "Meta");
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        let origin = fixture.nominal(&meta);
+        let int_node = fixture.nominal(&int);
+        let good = fixture.node(TypeNode::Applied { origin, arguments: Box::new([StaticArgumentRef::Term(int_node)]) });
+        let bad = fixture.node(TypeNode::Applied { origin, arguments: Box::new([]) });
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, good), Ok(DescriptorPlan::Meta(Box::new(applied(&int, vec![])))));
+        assert_eq!(plan_type_node(&bundle, bad), Err(ReifyBlock::MalformedMeta(bad)));
+    }
+
+    #[test]
+    fn a_class_named_meta_elsewhere_is_an_ordinary_nominal() {
+        let user_meta = declaration(&["my", "module"], "Meta");
+        let mut fixture = Fixture::new();
+        let origin = fixture.nominal(&user_meta);
+        let node = fixture.node(TypeNode::Applied { origin, arguments: Box::new([]) });
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Ok(applied(&user_meta, Vec::new())));
+    }
+
+    #[test]
+    fn declaration_parameter_is_reified_and_callable_owned_parameter_is_unsupported() {
+        let owner = declaration(&["collection"], "List");
+        let mut fixture = Fixture::new();
+        let declared = fixture.node(TypeNode::Parameter(StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Declaration(owner.clone()),
+            index: 1,
+        }));
+        let callable_owned = fixture.node(TypeNode::Parameter(StableTypeParameterRef {
+            owner: StableTypeParameterOwnerRef::Callable(telos_type_meta::identity::StableCallableRef {
+                owner: telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner.clone()),
+                side: telos_type_meta::identity::StableDispatchSide::Instance,
+                selector: "map(_)".into(),
+            }),
+            index: 0,
+        }));
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, declared), Ok(DescriptorPlan::Parameter { owner, index: 1 }));
+        assert_eq!(plan_type_node(&bundle, callable_owned), Err(ReifyBlock::Unsupported(UnsupportedForm::NonDeclarationParameter)));
+    }
+
+    #[test]
+    fn callable_keeps_parameter_order_labels_and_result_and_rejects_inexact_rest() {
+        let int = declaration(&["number"], "Int");
+        let string = declaration(&["text"], "String");
+        let mut fixture = Fixture::new();
+        let (int_node, string_node) = (fixture.nominal(&int), fixture.nominal(&string));
+        let plain = fixture.node(TypeNode::Callable(CallableTypeRef {
+            parameters: Box::new([
+                CallableParamRef { label: None, ty: int_node, rest: false },
+                CallableParamRef { label: Some("name".into()), ty: string_node, rest: false },
+            ]),
+            return_type: string_node,
+        }));
+        let rest = fixture.node(TypeNode::Callable(CallableTypeRef {
+            parameters: Box::new([CallableParamRef { label: None, ty: int_node, rest: true }]),
+            return_type: int_node,
+        }));
+        let bundle = fixture.bundle();
+        assert_eq!(
+            plan_type_node(&bundle, plain),
+            Ok(DescriptorPlan::Callable(CallablePlan {
+                parameters: vec![
+                    ParameterPlan::Positional(applied(&int, vec![])),
+                    ParameterPlan::Labeled { label: "name".into(), ty: applied(&string, vec![]) },
+                ],
+                result: Box::new(applied(&string, vec![])),
+            }))
+        );
+        assert_eq!(plan_type_node(&bundle, rest), Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane)));
+    }
+
+    #[test]
+    fn unsupported_shape_names_itself() {
+        let mut fixture = Fixture::new();
+        let node = fixture.node(TypeNode::BoundType(0));
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::Unsupported(UnsupportedForm::Node("BoundType"))));
+    }
+
+    #[test]
+    fn self_referential_union_stops_at_the_depth_bound() {
+        let mut fixture = Fixture::new();
+        // Node 0 is a union whose only member is itself; published forms are
+        // acyclic, so this models a corrupt bundle.
+        let node = fixture.node(TypeNode::Union(Box::new([TypeNodeId(0)])));
+        let bundle = fixture.bundle();
+        assert_eq!(plan_type_node(&bundle, node), Err(ReifyBlock::TooDeep));
+    }
+
+    #[test]
+    fn constructor_of_a_plain_class_has_name_form_and_no_parameters() {
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        fixture.declarations.push(record_for(int.clone(), false));
+        let mut sealed = record_for(declaration(&["number"], "Float"), false);
+        sealed.flags.is_final = true;
+        let float = sealed.declaration.clone();
+        fixture.declarations.push(sealed);
+        let bundle = fixture.bundle();
+        assert_eq!(
+            plan_constructor(&bundle, &int),
+            Ok(ConstructorPlan { declaration: int, name: "Int".into(), form: FormPlan::Class { inheritable: true }, parameters: vec![] })
+        );
+        assert_eq!(plan_constructor(&bundle, &float).map(|plan| plan.form), Ok(FormPlan::Class { inheritable: false }));
+    }
+
+    #[test]
+    fn constructor_of_algebraic_declaration_is_data() {
+        let option = declaration(&["option"], "Option");
+        let mut fixture = Fixture::new();
+        let mut record = record_for(option.clone(), false);
+        record.algebraic = Some(telos_type_meta::declaration::AlgebraicDeclarationRecord {
+            phase: telos_type_meta::declaration::AlgebraicPhaseRef::Runtime,
+            shape: telos_type_meta::declaration::AlgebraicShapeRef::Sum,
+        });
+        fixture.declarations.push(record);
+        let bundle = fixture.bundle();
+        assert_eq!(plan_constructor(&bundle, &option).map(|plan| plan.form), Ok(FormPlan::Data));
+    }
+
+    #[test]
+    fn constructor_keeps_parameter_order_kind_variance_and_bounds() {
+        let map = declaration(&["collection"], "Map");
+        let hashable = declaration(&["hash"], "Hashable");
+        let int = declaration(&["number"], "Int");
+        let mut fixture = Fixture::new();
+        let type_kind = fixture.kind(KindNode::Type);
+        let refs = fixture.generic(&map, &[("K", type_kind, VarianceRef::Invariant), ("V", type_kind, VarianceRef::Covariant)]);
+        let k_node = fixture.node(TypeNode::Parameter(refs[0].clone()));
+        let v_node = fixture.node(TypeNode::Parameter(refs[1].clone()));
+        let int_node = fixture.nominal(&int);
+        let signature = fixture.signature(
+            &map,
+            refs,
+            vec![
+                GenericConstraintRef::Conforms {
+                    subject: k_node,
+                    trait_application: telos_type_meta::generic::StableTraitApplicationRef { declaration: hashable.clone(), arguments: Box::new([]) },
+                },
+                GenericConstraintRef::Subtype { lower: v_node, upper: int_node },
+            ],
+        );
+        let mut record = record_for(map.clone(), false);
+        record.generic_signature = Some(signature);
+        fixture.declarations.push(record);
+        let bundle = fixture.bundle();
+        let plan = plan_constructor(&bundle, &map).expect("constructor");
+        assert_eq!(plan.name.as_ref(), "Map");
+        assert_eq!(
+            plan.parameters,
+            vec![
+                TypeParameterPlan {
+                    name: "K".into(),
+                    kind: KindPlan::Type,
+                    variance: VariancePlan::Invariant,
+                    bounds: vec![BoundPlan::Conforms { head: hashable, arguments: vec![] }],
+                },
+                TypeParameterPlan {
+                    name: "V".into(),
+                    kind: KindPlan::Type,
+                    variance: VariancePlan::Covariant,
+                    bounds: vec![BoundPlan::Subtype(applied(&int, vec![]))],
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn constructor_plans_higher_kinded_parameter_kinds() {
+        let functor = declaration(&["functor"], "Wrap");
+        let mut fixture = Fixture::new();
+        let type_kind = fixture.kind(KindNode::Type);
+        let type_form = fixture.node(TypeNode::TypeForm(type_kind));
+        let arrow = fixture.kind(KindNode::Arrow {
+            parameters: Box::new([telos_type_meta::kind::ParameterNode { mode: BinderModeRef::Single, element: type_form }]),
+            result: type_form,
+        });
+        let refs = fixture.generic(&functor, &[("F", arrow, VarianceRef::Invariant)]);
+        let signature = fixture.signature(&functor, refs, vec![]);
+        let mut record = record_for(functor.clone(), false);
+        record.generic_signature = Some(signature);
+        fixture.declarations.push(record);
+        let bundle = fixture.bundle();
+        assert_eq!(
+            plan_constructor(&bundle, &functor).map(|plan| plan.parameters[0].kind.clone()),
+            Ok(KindPlan::Arrow { parameters: vec![(BinderPlan::Single, KindPlan::Type)], result: Box::new(KindPlan::Type) })
+        );
+    }
+
+    #[test]
+    fn constructor_blocks_traits_unknown_heads_and_inexact_constraints() {
+        let comparable = declaration(&["order"], "Comparable");
+        let missing = declaration(&["nowhere"], "Ghost");
+        let eq = declaration(&["eq"], "Same");
+        let mut fixture = Fixture::new();
+        fixture.declarations.push(record_for(comparable.clone(), true));
+        let type_kind = fixture.kind(KindNode::Type);
+        let refs = fixture.generic(&eq, &[("T", type_kind, VarianceRef::Invariant)]);
+        let t_node = fixture.node(TypeNode::Parameter(refs[0].clone()));
+        let signature = fixture.signature(&eq, refs, vec![GenericConstraintRef::Equivalent { left: t_node, right: t_node }]);
+        let mut record = record_for(eq.clone(), false);
+        record.generic_signature = Some(signature);
+        fixture.declarations.push(record);
+        let bundle = fixture.bundle();
+        assert_eq!(plan_constructor(&bundle, &comparable), Err(ReifyBlock::Unsupported(UnsupportedForm::TraitHead)));
+        assert_eq!(plan_constructor(&bundle, &missing), Err(ReifyBlock::UndeclaredHead(Box::new(missing))));
+        assert_eq!(plan_constructor(&bundle, &eq), Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape)));
+    }
+}

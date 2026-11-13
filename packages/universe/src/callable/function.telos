@@ -1,12 +1,14 @@
 //! Abstract function and callable representation.
 //!
-//! [`Function`] is the root class for invokable routines, methods, and closures.
+//! [`Function`] is the root class for first-class callable values.
+
+from universe.type.dispatch import Call
 
 /// Root abstract class for callable values in Telos.
 ///
-/// Inherited by [`Closure`] and [`Method`]. Provides dynamic invocation, arity inspection,
-/// and error-capturing helpers.
-native primitive class Function is Object {
+/// Superclass of Closure, BoundMethod, Family, BoundMethodFamily, and Proceed.
+/// Provides dynamic invocation, arity inspection, and error-capturing helpers.
+abstract base native primitive class Function is Object {
   /// Returns the number of positional parameters expected by this callable.
   native arity -> Int
 
@@ -32,6 +34,14 @@ native primitive class Function is Object {
   attempt() -> Result<Dynamic, Error> {
     return || { Result::Ok(self.call()) }.on(Error) |e| { Result::Error(e) }
   }
+}
+
+/// VM-constructed continuation for one selected call arm. Captures remain
+/// opaque; each invocation starts a fresh live target send.
+export native primitive class Proceed<S, Arm> is Function
+  where Arm |= Call<S>
+{
+  native callWith(_ arguments: Arm::Arguments) -> Arm::Result
 }
 
 export Function

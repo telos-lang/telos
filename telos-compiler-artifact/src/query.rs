@@ -675,7 +675,16 @@ fn portable_callable_definition_digest64(
     if !callable_definition_row_matches_owner(row, owner) {
         return Err(ValidationError::ReferentialIntegrity("callable-definition query product row owner differs from query owner".into()).into());
     }
+    // Keep existing mono-arm fingerprints stable across the V16 wire change.
+    // Typed arms extend the legacy digest input with their exact arm label.
+    out.legacy_native_identity = true;
+    out.allow_legacy_typed_native = true;
     row.write(&mut out)?;
+    if let Some(native) = &row.signature.native_id
+        && !native.arm.is_empty()
+    {
+        native.arm.write(&mut out)?;
+    }
     let digest = out.into_digest();
     Ok(u64::from_le_bytes(digest.0[..8].try_into().expect("digest prefix is eight bytes")))
 }

@@ -18,7 +18,7 @@ use crate::signature::CallableSemanticSignature;
 use crate::surface::{DeclarationSurface, MemberVisibility};
 
 /// Builds route candidates for one entry, ordered by source-callable local id.
-fn candidates_for(signatures: &[&CallableSemanticSignature]) -> Vec<RouteCandidate> {
+pub(crate) fn candidates_for(signatures: &[&CallableSemanticSignature]) -> Vec<RouteCandidate> {
     let mut ordered = signatures.to_vec();
     ordered.sort_by_key(|signature| signature.callable.local);
     ordered

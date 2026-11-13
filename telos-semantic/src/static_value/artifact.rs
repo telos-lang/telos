@@ -724,6 +724,26 @@ pub type VariantResolver<'a> = &'a dyn Fn(&StableVariantRef) -> Result<VariantId
 pub type BudgetedDeclarationResolver<'a> = &'a dyn Fn(&StableDeclarationRef, &mut AllocationBudget) -> Result<DeclarationId, ArtifactError>;
 pub type BudgetedVariantResolver<'a> = &'a dyn Fn(&StableVariantRef, &mut AllocationBudget) -> Result<VariantId, ArtifactError>;
 
+/// Flatten a Selector's slot view under the enclosing artifact allocation budget.
+/// Whole Selector packs take the existing allocation-free normalization path.
+pub(crate) fn normalize_selector_slots_budgeted(
+    store: &mut StaticValueStore,
+    owner: &DeclarationId,
+    components: &mut [(crate::identity::DataComponentId, StaticValueRef)],
+    allocations: &mut AllocationBudget,
+) -> Result<(), ArtifactError> {
+    if let Some((index, pack)) = store.selector_slots_to_flatten(owner, components).map_err(store_error)? {
+        let slots = store.pack_positionals(pack).map_err(store_error)?;
+        let mut visible = allocations.vector::<StaticValueRef>(slots.len()).map_err(ArtifactError::Allocation)?;
+        visible.extend_from_slice(slots);
+        // `intern_pack` clones the backing when it creates a new entry.
+        let count = visible.len();
+        allocations.reserve_array::<StaticValueRef>(count).map_err(ArtifactError::Allocation)?;
+        components[index].1 = store.intern_pack(visible, Vec::new()).map_err(store_error)?;
+    }
+    Ok(())
+}
+
 /// Reconstructs a validated static-value graph into a fresh store lineage with allocation budgeting.
 pub fn import_static_value_graph_with_allocation_budget(
     graph: &StaticValueGraphV1,
@@ -1092,6 +1112,24 @@ pub fn import_static_value_graph_with_allocation_budget_and_contract_lookup(
     }
     let values = allocations.boxed_slice(values_buf).map_err(ArtifactError::Allocation)?;
 
+    // Dense wire IDs are the IDs of the frozen prefix. A noncanonical Selector
+    // cannot be repaired here without relocating every dependent row.
+    let selector_owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+    for data in data_values.iter().filter(|data| data.owner == selector_owner) {
+        let slots = data.components.iter().find(|(id, _)| id.owner == selector_owner && id.index == 2)
+            .ok_or_else(|| referential("Selector slot component is missing"))?;
+        let Some(StaticValueData::Pack(id)) = values.get(slots.1.value_id().0 as usize) else {
+            return Err(referential("Selector slots are not a Pack"));
+        };
+        let pack = packs.get(id.0 as usize).ok_or_else(|| referential("Selector slot Pack is out of range"))?;
+        let backing = pack_backings.get(pack.backing.0 as usize).ok_or_else(|| referential("Selector slot backing is out of range"))?;
+        if pack.positional_start != 0 || pack.positional_len as usize != backing.positionals.len()
+            || pack.labeled_start != 0 || pack.labeled_len != 0 || !backing.labels.is_empty()
+        {
+            return Err(referential("noncanonical Selector slot Pack in frozen static value graph"));
+        }
+    }
+
     let mut value_to_id_vec = allocations.vector(graph.values.len()).map_err(ArtifactError::Allocation)?;
     for i in 0..graph.values.len() {
         value_to_id_vec.push(StaticValueId(i as u32));
@@ -1297,6 +1335,7 @@ pub fn import_static_value_graph_into_store_with_allocation_budget_and_contract_
                         relocated(&values, wire_component.value)?,
                     ));
                 }
+                normalize_selector_slots_budgeted(&mut candidate, &owner, &mut components, allocations)?;
                 candidate
                     .intern_data(info, type_relocation.ty(wire.result_type)?, components, types)
                     .map_err(store_error)?
@@ -1424,6 +1463,11 @@ pub(crate) trait PairedValueSource {
     fn paired_variant(&mut self, reference: &StableVariantRef) -> Result<VariantId, ArtifactError>;
     /// The allocation budget of the enclosing import.
     fn paired_budget(&mut self) -> &mut AllocationBudget;
+    fn paired_normalize_selector_slots(
+        &mut self,
+        owner: &DeclarationId,
+        components: &mut [(crate::identity::DataComponentId, StaticValueRef)],
+    ) -> Result<(), ArtifactError>;
     /// The store that receives the reconstructed values.
     fn paired_store(&mut self) -> &mut StaticValueStore;
 }
@@ -1502,13 +1546,14 @@ pub(crate) fn reconstruct_paired_value(
             }
             let owner = source.paired_declaration(&wire.owner)?;
             let values = children(source, wire.components.iter().map(|component| component.value))?;
-            let components = wire
+            let mut components: Vec<_> = wire
                 .components
                 .iter()
                 .zip(values)
                 .map(|(component, value)| (crate::identity::DataComponentId::new(owner.clone(), component.index), value))
                 .collect();
             let result_type = source.paired_type(wire.result_type)?;
+            source.paired_normalize_selector_slots(&owner, &mut components)?;
             source
                 .paired_store()
                 .intern_data_reconstructed(owner.clone(), crate::identity::DataConstructorId::new(owner), result_type, components)
@@ -1584,7 +1629,9 @@ fn store_error(error: StaticValueStoreError) -> ArtifactError {
 #[cfg(test)]
 mod shared_static_store_tests {
     use super::*;
-    use crate::data_semantics::{DataConstructorSignature, DataProductShapeTemplate, DataShape};
+    use crate::data_semantics::{DataComponentSemantic, DataConstructorParameter, DataConstructorSignature, DataProductContribution, DataProductShapeTemplate, DataShape};
+    use crate::declaration_type::{DeclaredTypeBasis, DeclaredTypeFact};
+    use crate::types::evidence::{EvidenceOrigin, TypeKnowledge};
     use crate::enum_semantics::{AlgebraicCasePayloadKind, VariantShape, VariantVisibility};
     use crate::identity::DataConstructorId;
     use crate::metadata::stable_identity::{to_stable_declaration_with_context, to_stable_variant_with_context};
@@ -1615,6 +1662,119 @@ mod shared_static_store_tests {
 
     fn no_variant(stable: &StableVariantRef, allocations: &mut AllocationBudget) -> Result<VariantId, ArtifactError> {
         crate::artifact::import::import_stable_variant_with_allocation_budget(stable, allocations)
+    }
+
+    fn selector_test_variant(
+        types: &mut TypeStore,
+        values: &mut StaticValueStore,
+        key: telos_native_meta::UniverseKey,
+        name: &str,
+    ) -> (VariantInfo, StaticValueRef) {
+        let owner = crate::core_surface::universe_declaration(key);
+        let enum_type = types.nominal_type(owner.clone());
+        let variant = VariantId::new(owner, Selector::getter(name).unwrap());
+        let exact_case = types.exact_case_type(&variant, enum_type).unwrap();
+        let info = VariantInfo {
+            id: variant.clone(), type_handle: types.intern_variant_identity(variant), family: None,
+            shape: VariantShape::Singleton, payload_kind: AlgebraicCasePayloadKind::Singleton, fields: Vec::new().into_boxed_slice(),
+            result_type_template: enum_type, exact_case_template: exact_case,
+            case_environment: crate::types::case_environment::CaseTypeEnvironment::default(), constructor: None,
+            visibility: VariantVisibility::default(), source: None,
+        };
+        let value = values.intern_variant(&info, exact_case, Vec::new(), types).unwrap();
+        (info, value)
+    }
+
+    #[test]
+    fn selector_frozen_graph_round_trips_and_rejects_a_slot_view() {
+        let limits = ValidationLimits::default();
+        let owner = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+        let mut types = TypeStore::new();
+        let ty = types.nominal_type(owner.clone());
+        let mut values = StaticValueStore::new();
+        let (base_info, base) = selector_test_variant(&mut types, &mut values, telos_native_meta::UniverseKey::SelectorBase, "Subscript");
+        let (kind_info, kind) = selector_test_variant(&mut types, &mut values, telos_native_meta::UniverseKey::SelectorKind, "SubscriptGet");
+        let (slot_info, slot) = selector_test_variant(&mut types, &mut values, telos_native_meta::UniverseKey::SelectorSlot, "Positional");
+        let slots_type = types.pack(vec![crate::types::store::TupleTypeElement::unlabeled(slot_info.result_type_template)].into_boxed_slice()).unwrap();
+        let component_types = [base_info.result_type_template, kind_info.result_type_template, slots_type];
+        let mut enums = EnumSemanticTable::new();
+        for variant in [base_info, kind_info, slot_info] {
+            enums.insert_variant(std::sync::Arc::new(variant));
+        }
+        let components: Vec<_> = ["base", "kind", "slots"].into_iter().enumerate().map(|(index, name)| DataComponentSemantic {
+            id: crate::identity::DataComponentId::new(owner.clone(), index as u32), local_name: name.into(),
+            external_label: Some(name.into()),
+            declared_type: DeclaredTypeFact::from_knowledge_with_basis(
+                &TypeKnowledge::established(component_types[index], EvidenceOrigin::DeclarationSemantics), DeclaredTypeBasis::DeclarationSemantics,
+            ), source: None,
+        }).collect();
+        let parameters = components.iter().map(|component| DataConstructorParameter {
+            component: component.id.clone(), external_label: component.external_label.clone(), local_name: component.local_name.clone(),
+            declared_type: component.declared_type.clone(),
+        }).collect::<Vec<_>>();
+        let info = DataInfo {
+            owner: owner.clone(), root_form: ty, generic_signature: None, static_data: None, shape: DataShape::Record,
+            components: components.clone().into_boxed_slice(),
+            constructor: DataConstructorSignature { constructor: DataConstructorId::new(owner.clone()), visibility: Visibility::Internal,
+                parameters: parameters.into_boxed_slice(), result_type_template: ty, source: None },
+            shape_template: DataProductShapeTemplate { shape: DataShape::Record,
+                contributions: components.iter().cloned().map(DataProductContribution::Component).collect::<Vec<_>>().into_boxed_slice() },
+            constructor_template: None, source: None,
+        };
+        let slots = values.intern_pack(vec![slot], vec![]).unwrap();
+        let selector = values.intern_data(&info, ty, vec![(components[0].id.clone(), base), (components[1].id.clone(), kind), (components[2].id.clone(), slots)], &types).unwrap();
+        let projects = telos_modules::ProjectUniverse::new();
+        let identity = StableIdentityContext::new(&projects);
+        let mut type_export = TypeExportContext::new(&types, identity);
+        let mut static_export = StaticExportContext::new(&values);
+        static_export.register_root(CanonicalTypeRootKey {
+            family_tag: CanonicalRootFamilyTag::StaticValue,
+            owner: StableOwnerRef::Declaration(to_stable_declaration_with_context(&owner, &identity)), product_subkey: 0,
+        }, selector).unwrap();
+        static_export.register_type_roots(&values, &mut type_export, &limits).unwrap();
+        type_export.close_graph(&types, &limits).unwrap();
+        static_export.close_graph(&values, &type_export, &limits).unwrap();
+        let type_graph = type_export.project_graph(&types, &limits).unwrap();
+        let graph = static_export.project_graph(&values, &type_export, &limits).unwrap();
+        let mut allocations = AllocationBudget::new(16 * 1024 * 1024);
+        let mut receiver_types = types.clone();
+        let relocation = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
+            &mut receiver_types, &type_graph, None, &limits, &mut allocations,
+        ).unwrap();
+        let lookup = TestContractLookup { data: Some((&owner, &info)), variant: None };
+        let load = |graph: &StaticValueGraphV1, budget: &mut AllocationBudget| {
+            import_static_value_graph_with_allocation_budget_and_contract_lookup(
+                graph, &receiver_types, &relocation, &DataSemanticTable::new(), &enums, &lookup,
+                &no_declaration, &no_variant, &limits, budget,
+            )
+        };
+        let (loaded, map) = load(&graph, &mut allocations).unwrap();
+        let root = graph.values.iter().position(|v| matches!(v, StaticValueV1::Data { .. })).unwrap();
+        assert!(matches!(loaded.get(map.value(ArtifactStaticValueId(root as u32)).unwrap()).unwrap(), StaticValueData::Data(_)));
+        let mut legacy = graph.clone();
+        let pack = &mut legacy.packs[0];
+        let backing = &mut legacy.pack_backings[pack.backing.0 as usize];
+        backing.positionals.insert(0, backing.positionals[0]);
+        pack.positional_start = 1;
+        let error = load(&legacy, &mut allocations).unwrap_err();
+        assert!(error.to_string().contains("noncanonical Selector slot Pack"), "{error}");
+
+        let mut receiving_values = StaticValueStore::new();
+        let mut import = |input: &StaticValueGraphV1| {
+            import_static_value_graph_into_store_with_allocation_budget_and_contract_lookup(
+                &mut receiving_values, input, &receiver_types, &relocation, &DataSemanticTable::new(), &enums, &lookup,
+                &no_declaration, &no_variant, &limits, &mut allocations,
+            ).unwrap().value(ArtifactStaticValueId(root as u32)).unwrap()
+        };
+        assert_eq!(import(&graph), import(&legacy));
+
+        let backing = values.intern_pack(vec![slot, slot], vec![]).unwrap();
+        let view = values.intern_pack_slice(backing, 1, 1, 0, 0).unwrap();
+        let mut flat_components = vec![(components[0].id.clone(), base), (components[1].id.clone(), kind), (components[2].id.clone(), slots)];
+        let mut slice_components = vec![(components[0].id.clone(), base), (components[1].id.clone(), kind), (components[2].id.clone(), view)];
+        let mut empty_budget = AllocationBudget::new(0);
+        normalize_selector_slots_budgeted(&mut values, &owner, &mut flat_components, &mut empty_budget).unwrap();
+        assert!(matches!(normalize_selector_slots_budgeted(&mut values, &owner, &mut slice_components, &mut empty_budget), Err(ArtifactError::Allocation(_))));
     }
 
     struct TestContractLookup<'a> {

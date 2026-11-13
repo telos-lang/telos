@@ -64,7 +64,7 @@ impl Selector {
   native symbol -> Symbol
 
   /// Named base, or None for subscript selectors.
-  const baseName -> Option<Symbol> {
+  baseName -> Option<Symbol> {
     match base {
       SelectorBase::Named(name) => Some(name)
       SelectorBase::Subscript => None
@@ -72,13 +72,13 @@ impl Selector {
   }
 
   /// Number of structural slots.
-  const arity -> Int { slots.count }
+  arity -> Int { slots.count }
 
   /// Number of positional slots in this exact selector.
-  const native positionalCount -> Int
+  native positionalCount -> Int
 
   /// Ordered labels in this exact selector.
-  const native labels -> PositionalPack<Symbol>
+  native labels -> PositionalPack<Symbol>
 }
 
 /// Pattern for matching selectors by name, arity, or slot structure.

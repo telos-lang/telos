@@ -2,7 +2,8 @@
 
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
 use crate::executable::{
-    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4,
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
+    PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4,
     VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire, record, tagged};
@@ -83,6 +84,22 @@ impl ExecutableCompatibilityV1 {
             native_anchors,
             primordial_roles,
             EXECUTABLE_SCHEMA_V4,
+            PORTABLE_BYTECODE_ABI_V4,
+        )
+    }
+
+    /// Builds schema 5 compatibility while retaining portable bytecode ABI 4.
+    /// Schema 5 changes class-recipe metadata but introduces no new instruction.
+    pub fn current_v5(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V5,
             PORTABLE_BYTECODE_ABI_V4,
         )
     }

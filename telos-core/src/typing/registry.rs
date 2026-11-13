@@ -200,6 +200,8 @@ mod tests {
                     form: TypeNodeId(0),
                     authority: PublishedTypeAuthority::DeclaredAnnotation,
                 },
+                declared_return_type: None,
+                static_call_contract: None,
                 source: None,
             }]),
             fields: Box::new([FieldSemanticRecord {

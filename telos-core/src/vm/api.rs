@@ -160,6 +160,8 @@ impl VM {
 
         let class_key = super::ClassKey { module, name: name_sym };
         if let Some(layout) = self.field_layouts.get(&class_key).cloned() {
+            self.heap.class_mut(class).is_base = layout.is_base;
+            self.heap.class_mut(metaclass).is_base = layout.is_base;
             self.heap.class_mut(class).field_slots = layout.field_slots;
             self.heap.class_mut(class).field_count = layout.field_count;
             self.heap.class_mut(class).immutable_instance_slots = layout.immutable_instance_slots;
@@ -174,6 +176,15 @@ impl VM {
             }
             self.heap.class_mut(class).static_slots = static_slots.into_boxed_slice();
         }
+        debug_assert_eq!(
+            self.heap.class(class).is_base,
+            self.heap.class(metaclass).is_base,
+            "a generated metaclass must mirror its instance class's inheritance policy"
+        );
+        debug_assert!(
+            !self.heap.class(metaclass).is_abstract,
+            "abstractness belongs to the instance class, not its class object"
+        );
 
         let meta_key = super::ClassKey { module, name: meta_sym };
         self.classes.insert(class_key, class);
@@ -184,6 +195,30 @@ impl VM {
         }
 
         class
+    }
+
+    /// Checks a superclass at a Telos class-declaration boundary.
+    ///
+    /// Low-level Rust class-pair builders remain available to bootstrap and
+    /// trusted runtime synthesis; source bytecode and artifact preallocation
+    /// must pass through this policy check before creating a declared class.
+    pub(crate) fn validate_declared_superclass(&self, module: ObjRef, superclass: ClassId) -> Result<(), RuntimeError> {
+        let parent = self.heap.class(superclass);
+        if !parent.is_base {
+            return Err(RuntimeError::InvalidSuperClass(format!("{} (not declared as a base class)", parent.name)));
+        }
+
+        let sealed_owner = self
+            .sealed_classes
+            .iter()
+            .find_map(|(key, owner)| (self.classes.get(key) == Some(&superclass)).then_some(*owner));
+        // Sealing closes a VM-owned hierarchy to user code. The Universe's own
+        // modules declare the concrete members of that hierarchy (`Closure`,
+        // `Family`, `Proceed`, ...) in sibling source modules.
+        if sealed_owner.is_some_and(|owner| owner != module) && !self.is_privileged_universe_module(module) {
+            return Err(RuntimeError::InvalidSuperClass(format!("{} (sealed to another module)", parent.name)));
+        }
+        Ok(())
     }
 
     /// Allocates one artifact-authorized class early enough for portable
@@ -202,6 +237,9 @@ impl VM {
             return Err(RuntimeError::Internal(format!(
                 "artifact class {name} collides with an already materialized runtime class"
             )));
+        }
+        if let Some(superclass) = superclass {
+            self.validate_declared_superclass(module, superclass)?;
         }
         let class = self.create_class(module, name, superclass);
         self.artifact_preallocated_classes.insert(key, class);

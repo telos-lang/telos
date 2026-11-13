@@ -1001,7 +1001,7 @@ use telos_compiler_artifact::semantic::world::{
     ConstructorInitializationRecordV2, ConstructorParamFieldV1, CoveringImplParameterBindingV1, CoveringImplSubstitutionV1, DeclarationSurfaceRecordV1,
     EffectSpecV1, EnumRequirementOwnerV1, EnumRequirementRecordV1, EnumRequirementSourceV1, EvidenceOriginV1, EvidenceSetV1, EvidenceStatusV1, ExactSelectorV1,
     FamilyOperationShapeV1, FieldSignatureV1, ImplementationKindV1, InherentBodyContextV1, IntrinsicTypeOperationV1, InvocationTargetV1,
-    LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV1, ParameterContractV1, ParameterTupleSpecV1, RaisesSpecV1,
+    LabeledParameterSpecV1, NativeEffectV1, NativeLifecycleSpecV1, NativeSurfaceIdV2, ParameterContractV1, ParameterTupleSpecV1, RaisesSpecV1,
     RestParameterSpecV1, RestValueContractV1, ReturnContractValidationV1, ReturnFlowV1, SelectorKindPatternV1, SelectorKindV1, SelectorPatternSpecV1,
     SelectorSlotV1, SemanticDenotationV1, SemanticWorldV3, StaticCallContractV1, StoredPropertyBackingOriginV1, StoredPropertyFactV1,
     InheritedRequirementContractV1, TraitAssociatedTypeRequirementV1, TraitRequirementOriginV1, TraitSurfaceMemberV1, TraitSurfaceRecordV1,
@@ -3590,25 +3590,16 @@ pub(super) fn export_callable_signature(
         .as_ref()
         .map(|knowledge| export_type_knowledge(knowledge, types))
         .transpose()?;
-    if let Some(native_id) = signature.native_id
-        && native_id.0.is_typed_arm()
-    {
-        // The V1 identity has no arm field: exporting would alias every arm
-        // of the selector. Fail closed until the schema carries the arm.
-        return Err(referential(format!(
-            "typed native arm `{}#{}` has no durable artifact identity",
-            native_id.0.selector, native_id.0.arm
-        )));
-    }
     let native_id = signature.native_id.map(|native_id| {
         let key = native_id.0;
-        NativeSurfaceIdV1 {
+        NativeSurfaceIdV2 {
             owner: key.owner.name().into(),
             side: match key.side {
                 telos_native_meta::NativeDispatch::Instance => 0,
                 telos_native_meta::NativeDispatch::Class => 1,
             },
             selector: key.selector.into(),
+            arm: key.arm.into(),
         }
     });
     let effects = export_native_effects(signature.effects);
@@ -5319,12 +5310,16 @@ pub fn export_semantic_world_scoped(
                         .callable_signatures
                         .get(&callable.selector)
                         .ok_or_else(|| referential("declaration dispatch callable has no final projected signature"))?;
-                    if retained.selector != callable.selector || &retained.return_type != knowledge {
+                    // A typed route head is retained for the whole selector: its
+                    // arms are validated through their own canonical semantic
+                    // signatures, not through the head projection.
+                    let primary_arm = retained.route.is_none();
+                    if retained.selector != callable.selector || (primary_arm && &retained.return_type != knowledge) {
                         return Err(referential("declaration dispatch callable knowledge disagrees with its final projection"));
                     }
                     let mut projected_with_final_return = projected;
                     projected_with_final_return.return_type = retained.return_type.clone();
-                    if projected_with_final_return != *retained {
+                    if primary_arm && projected_with_final_return != *retained {
                         return Err(referential("declaration dispatch signature differs from its canonical semantic projection"));
                     }
                     let visibility = member_surface
@@ -5734,6 +5729,36 @@ pub fn export_semantic_world_v4_with_runtime_requirements(
     )
 }
 
+/// Exports the scope's canonical class-instantiation rows in declaration order.
+///
+/// Requirements are stable callable references in canonical order; no compiler
+/// symbol, class id or selector-only set is persisted.
+pub(crate) fn export_class_instantiations(
+    snapshot: &SemanticSnapshot,
+    scope: &super::projection::ArtifactProjectionScope,
+    identity: &crate::metadata::stable_identity::StableIdentityContext<'_>,
+) -> Result<telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1, ArtifactError> {
+    use telos_compiler_artifact::semantic::world as wire;
+
+    let mut rows = Vec::new();
+    for (declaration, product) in snapshot.class_instantiation.iter().filter(|(id, _)| scope.owns_declaration(id)) {
+        let mut requirements: Vec<_> = product
+            .unresolved
+            .iter()
+            .map(|requirement| to_stable_callable_with_context(&requirement.callable, identity))
+            .collect();
+        requirements.sort();
+        requirements.dedup();
+        rows.push(wire::ClassInstantiationRecordV1 {
+            declaration: to_stable_declaration_with_context(declaration, identity),
+            declared_abstract: product.declared_abstract,
+            requirements,
+        });
+    }
+    rows.sort_by(|left, right| left.declaration.cmp(&right.declaration));
+    Ok(wire::ClassInstantiationRowsV1::Available(rows))
+}
+
 /// Exports schema-V4 semantic authority for exactly the rows the projection's scope owns.
 ///
 /// `module_world` must be the artifact's own (scope-projected) module world, and
@@ -5754,6 +5779,7 @@ pub fn export_semantic_world_v4_scoped(
     let structural_contracts = export_structural_primary_contracts_v2(snapshot, scope, types, base.structural_contracts, limits)?;
     let module_execution_authority = export_module_execution_authority(snapshot, scope, module_world, runtime_requirements, projection.identity_context())?;
     let static_callable_bodies = export_static_callable_body_records(snapshot, scope, types, statics, limits)?;
+    let class_instantiations = export_class_instantiations(snapshot, scope, projection.identity_context())?;
 
     let mut native_analyses = BTreeMap::new();
     for (callable, analysis) in snapshot.callable_analyses.iter().filter(|(id, _)| scope.owns_callable(id)) {
@@ -5838,6 +5864,7 @@ pub fn export_semantic_world_v4_scoped(
         associated_surfaces: base.associated_surfaces,
         module_execution_authority,
         static_callable_bodies,
+        class_instantiations,
     };
     world.validate(limits)?;
     Ok(world)
@@ -5958,7 +5985,7 @@ fn export_structural_primary_contracts_v2(
         hierarchy_ids.insert(declaration.clone(), Some(superclass.clone()));
     }
     for (declaration, info) in snapshot.declarations.iter().filter(|(id, _)| scope.owns_declaration(id)) {
-        if info.supertype_template.is_some() {
+        if info.supertype_template.is_some() || info.class_object_type.is_some() {
             hierarchy_ids.entry(declaration.clone()).or_insert(None);
         }
     }
@@ -5978,12 +6005,18 @@ fn export_structural_primary_contracts_v2(
                 })
             })
             .transpose()?;
-        hierarchy_edges.push(wire::HierarchyEdgeRecordV1 {
+        let policy = snapshot
+            .hierarchy
+            .inheritance_policy(&declaration)
+            .ok_or_else(|| referential("hierarchy declaration has no canonical inheritance policy"))?;
+        hierarchy_edges.push(wire::HierarchyEdgeRecordV2 {
             declaration: to_stable_declaration_with_context(&declaration, types.identity_context()),
             superclass: superclass
                 .as_ref()
                 .map(|value| to_stable_declaration_with_context(value, types.identity_context())),
             supertype_template,
+            is_base: policy.is_base,
+            is_sealed: policy.is_sealed,
         });
     }
 

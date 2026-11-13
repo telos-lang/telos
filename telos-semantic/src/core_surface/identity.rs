@@ -214,3 +214,79 @@ impl StructuralUniverseIds {
         IDS.get_or_init(StructuralUniverseIds::new).is_structural_capability(decl)
     }
 }
+
+/// Canonical Universe declarations that own typed-dispatch evidence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DispatchUniverseIds {
+    pub call_shape: DeclarationId,
+    pub responds: DeclarationId,
+    pub understands: DeclarationId,
+    pub accepts: DeclarationId,
+    pub applies: DeclarationId,
+    pub call_key: DeclarationId,
+    pub call: DeclarationId,
+    pub intercepted: DeclarationId,
+}
+
+impl Default for DispatchUniverseIds {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl DispatchUniverseIds {
+    pub fn new() -> Self {
+        let module = universe_module(&["type", "dispatch"]);
+        Self {
+            call_shape: DeclarationId::new(module.clone(), "CallShape".into()),
+            responds: DeclarationId::new(module.clone(), "Responds".into()),
+            understands: DeclarationId::new(module.clone(), "Understands".into()),
+            accepts: DeclarationId::new(module.clone(), "Accepts".into()),
+            applies: DeclarationId::new(module.clone(), "Applies".into()),
+            call_key: DeclarationId::new(module.clone(), "CallKey".into()),
+            call: DeclarationId::new(module.clone(), "Call".into()),
+            intercepted: DeclarationId::new(module, "Intercepted".into()),
+        }
+    }
+
+    pub fn is_dispatch_capability(&self, decl: &DeclarationId) -> bool {
+        decl == &self.call_shape
+            || decl == &self.responds
+            || decl == &self.understands
+            || decl == &self.accepts
+            || decl == &self.applies
+            || decl == &self.call
+            || decl == &self.intercepted
+    }
+
+    pub fn is_canonical_dispatch_capability(decl: &DeclarationId) -> bool {
+        static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
+        IDS.get_or_init(DispatchUniverseIds::new).is_dispatch_capability(decl)
+    }
+}
+
+#[cfg(test)]
+mod dispatch_identity_tests {
+    use super::{DispatchUniverseIds, universe_module};
+    use crate::identity::DeclarationId;
+    use telos_modules::identity::{ModulePath, ResolvedProjectId};
+
+    #[test]
+    fn compiler_owned_dispatch_capabilities_use_full_universe_identity() {
+        let ids = DispatchUniverseIds::new();
+        for name in ["CallShape", "Responds", "Understands", "Accepts", "Applies", "Call", "Intercepted"] {
+            let canonical = DeclarationId::new(universe_module(&["type", "dispatch"]), name.into());
+            assert!(ids.is_dispatch_capability(&canonical), "{name}");
+
+            let same_project_other_module = DeclarationId::new(universe_module(&["type", "other_dispatch"]), name.into());
+            assert!(!ids.is_dispatch_capability(&same_project_other_module), "{name} in another Universe module");
+
+            let other_project = DeclarationId::new(
+                telos_modules::identity::ModuleId::resolved(ResolvedProjectId::from_raw(9), ModulePath::root()),
+                name.into(),
+            );
+            assert!(!ids.is_dispatch_capability(&other_project), "{name} in another project");
+        }
+        assert!(!ids.is_dispatch_capability(&ids.call_key));
+    }
+}

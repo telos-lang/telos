@@ -891,6 +891,8 @@ pub(super) fn runtime_metadata_type_requirements(
         }
     }
     let metadata_type_requirements = retain_unowned_metadata_requirements(existing_requirements, metadata_type_requirements);
+    // Route predicate reads can restate a generated read of the same class.
+    let contextual_receiver_requirements = retain_unowned_metadata_requirements(existing_requirements, contextual_receiver_requirements);
     let mut requirements = contextual_receiver_requirements;
     requirements.extend(metadata_type_requirements);
     requirements
@@ -2782,6 +2784,7 @@ impl ProgramCompiler {
         .with_algebraic_semantics(&analyzed.semantic.data_semantics, &analyzed.semantic.enum_semantics)
         .with_associated_static_domains(analyzed.semantic.associated_static_domains.as_ref())
         .with_aliases(analyzed.semantic.type_aliases.as_ref())
+        .with_class_instantiation(&analyzed.semantic.class_instantiation)
         .with_static_definitions(analyzed.semantic.static_definitions());
         let mut exporter = if let Some((scope, _, source_fingerprint)) = package_projection {
             exporter

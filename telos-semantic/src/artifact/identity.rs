@@ -163,8 +163,10 @@ impl<'a> StableOwnerCatalog<'a> {
                 CallableOwnerId::Conformance(ImplId::new(module, ImplLocalId(implementation.local_id)))
             }
         };
-        let selector = crate::artifact::import::import_stable_selector_with_allocation_budget(&stable.selector, allocations)?;
-        Ok(CallableId::new(owner, selector, dispatch_side(stable.side)))
+        let (selector_text, local) = crate::identity::split_source_callable_selector(&stable.selector)
+            .ok_or_else(|| referential("callable source disambiguator is malformed"))?;
+        let selector = crate::artifact::import::import_stable_selector_with_allocation_budget(selector_text, allocations)?;
+        Ok(CallableId::new(owner, selector, dispatch_side(stable.side)).with_local(local))
     }
 }
 

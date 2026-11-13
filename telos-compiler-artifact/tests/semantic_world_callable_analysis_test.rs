@@ -717,6 +717,7 @@ fn current_world(world: SemanticWorldV3) -> SemanticWorldV4 {
         static_case_signatures: world.static_case_signatures,
         associated_surfaces: world.associated_surfaces,
         static_callable_bodies: vec![],
+        class_instantiations: telos_compiler_artifact::semantic::world::ClassInstantiationRowsV1::Available(vec![]),
         module_execution_authority: ModuleExecutionAuthorityV1 {
             import_phase_products: Vec::new(),
             runtime_requirements: Vec::new(),
@@ -2289,4 +2290,32 @@ fn proof_predicate_op_round_trips_in_schema_v10_and_validates_goal_closure() {
         diagnostics: vec![],
     });
     reject(wrong_arity, "conformance goal must match the trait surface's zero-argument arity");
+}
+
+#[test]
+fn typed_native_arm_round_trips_in_v17_semantic_world() {
+    use telos_compiler_artifact::semantic::world::{ImplementationKindV1, NativeSurfaceIdV2, SEMANTIC_WORLD_SCHEMA_V18};
+
+    let mut current = current_world(world(CallableAnalysisStatusV1::Complete));
+    current.callable_analyses.clear();
+    let mut signature = declared_const_signature();
+    signature.implementation = ImplementationKindV1::Native;
+    signature.static_call_contract = StaticCallContractV1::RuntimeOrdinary;
+    signature.native_id = Some(NativeSurfaceIdV2 {
+        owner: "Int".into(),
+        side: 0,
+        selector: "~/(_)".into(),
+        arm: "Float".into(),
+    });
+    current.callable_signatures = vec![signature];
+    let encoded = current.encode().expect("typed native signature encodes");
+    assert_eq!(&encoded[..4], &SEMANTIC_WORLD_SCHEMA_V18.to_le_bytes());
+    let restored = SemanticWorldV4::decode(&encoded, &Default::default()).expect("typed native signature decodes");
+    assert_eq!(restored.callable_signatures[0].native_id, current.callable_signatures[0].native_id);
+
+    let mut limits = telos_compiler_artifact::ValidationLimits::default();
+    limits.max_string_bytes = 12;
+    current.validate(&limits).expect("the short arm fits the bound");
+    current.callable_signatures[0].native_id.as_mut().unwrap().arm = "FloatArmTooLong".into();
+    assert!(current.validate(&limits).is_err(), "oversized native arm must be rejected");
 }

@@ -1979,6 +1979,43 @@ mod paired_value_codec_tests {
         assert_eq!(relocation.types[source_index(&source, vector, &graph)], warm_vector);
     }
 
+    #[test]
+    fn paired_selector_graph_relocates_a_legacy_slot_view() {
+        use crate::identity::{DataComponentId, DataConstructorId};
+        use crate::static_value::StaticValueStore;
+        let owner = universe_declaration(telos_native_meta::UniverseKey::Selector);
+        let mut source = TypeStore::new();
+        let ty = source.nominal_type(owner.clone());
+        let mut values = StaticValueStore::new();
+        let base = values.intern_int(1);
+        let kind = values.intern_int(2);
+        let slot = values.intern_int(3);
+        let pack = values.intern_pack(vec![slot], vec![]).unwrap();
+        let value = values.intern_data_reconstructed(owner.clone(), DataConstructorId::new(owner.clone()), ty, vec![
+            (DataComponentId::new(owner.clone(), 0), base),
+            (DataComponentId::new(owner.clone(), 1), kind),
+            (DataComponentId::new(owner.clone(), 2), pack),
+        ]).unwrap();
+        let exact = source.exact(&values, value).unwrap();
+        let graph = project(&source);
+        let mut legacy = graph.clone();
+        let wire_pack = &mut legacy.values.packs[0];
+        let backing = &mut legacy.values.pack_backings[wire_pack.backing.0 as usize];
+        backing.positionals.insert(0, backing.positionals[0]);
+        wire_pack.positional_start = 1;
+        let mut receiver = TypeStore::new();
+        let mut budget = AllocationBudget::new(1 << 24);
+        let limits = ValidationLimits::default();
+        let canonical = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
+            &mut receiver, &graph, None, &limits, &mut budget,
+        ).unwrap();
+        let viewed = TypeStore::import_type_graph_into_store_with_owner_catalog_and_allocation_budget(
+            &mut receiver, &legacy, None, &limits, &mut budget,
+        ).unwrap();
+        let index = source_index(&source, exact, &graph);
+        assert_eq!(canonical.types[index], viewed.types[index]);
+    }
+
     /// The artifact index of `ty`, located by projecting the source graph's type order.
     fn source_index(source: &TypeStore, ty: TypeId, graph: &TypeGraphV1) -> usize {
         // `new_full` exports every type in arena order.
@@ -3100,6 +3137,18 @@ impl PairedValueSource for Import<'_, '_, '_, '_> {
 
     fn paired_budget(&mut self) -> &mut AllocationBudget {
         self.allocations
+    }
+
+    fn paired_normalize_selector_slots(
+        &mut self,
+        owner: &DeclarationId,
+        components: &mut [(crate::identity::DataComponentId, StaticValueRef)],
+    ) -> Result<(), ArtifactError> {
+        let store = match self.receiver.as_deref_mut() {
+            Some(receiver) => receiver.values_mut(),
+            None => &mut self.decoded_values,
+        };
+        crate::static_value::artifact::normalize_selector_slots_budgeted(store, owner, components, self.allocations)
     }
 
     fn paired_store(&mut self) -> &mut StaticValueStore {

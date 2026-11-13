@@ -4077,12 +4077,14 @@ pub fn resolve_conformance_head(
         ));
         return Err(diagnostics);
     };
-    if crate::core_surface::identity::StructuralUniverseIds::is_canonical_structural_capability(&trait_declaration) {
+    if crate::core_surface::identity::StructuralUniverseIds::is_canonical_structural_capability(&trait_declaration)
+        || crate::core_surface::identity::DispatchUniverseIds::is_canonical_dispatch_capability(&trait_declaration)
+    {
         diagnostics.push(SemanticDiagnostic::error_in(
             ctx.current_module.clone(),
             DiagnosticCode::ConformanceCompilerDerivedTrait,
             format!(
-                "`{}` is a compiler-derived structural capability and cannot be implemented explicitly",
+                "`{}` is a compiler-derived capability and cannot be implemented explicitly",
                 trait_declaration.name
             ),
             trait_syntax.range,

@@ -8,7 +8,7 @@ use telos_compiler_artifact::executable::constant::{
 use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
 use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
 use telos_compiler_artifact::executable::module::{PortableBootstrapModuleV1, PortableBootstrapPlanV1, PortableModuleV1, PortableSourceMapV1};
-use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV1};
+use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV2};
 use telos_compiler_artifact::executable::prototype::{
     ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PrototypeId, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId,
     UpvalueCaptureV1,
@@ -234,7 +234,7 @@ fn executable_constant_recipe_tags_round_trip_with_exact_scalar_bits_and_graph_e
         },
         side: StableDispatchSide::Instance,
     };
-    original.classes.push(PortableClassRecipeV1 {
+    original.classes.push(PortableClassRecipeV2 {
         class: class.clone(),
         allocation: PortableClassAllocationV1::SourceDeclared,
         superclass: None,
@@ -245,7 +245,28 @@ fn executable_constant_recipe_tags_round_trip_with_exact_scalar_bits_and_graph_e
         native_repr: false,
         sealed: false,
         is_abstract: false,
+        is_base: false,
     });
+    original.classes.push(PortableClassRecipeV2 {
+        class: StableClassRefV1 {
+            declaration: class.declaration.clone(),
+            side: StableDispatchSide::Class,
+        },
+        allocation: PortableClassAllocationV1::SourceDeclared,
+        superclass: None,
+        metaclass: None,
+        fields: Vec::new(),
+        field_count: 0,
+        immutable_slots: Vec::new(),
+        native_repr: false,
+        sealed: false,
+        is_abstract: false,
+        is_base: false,
+    });
+    original
+        .classes
+        .sort_by(|left, right| (&left.class.declaration, left.class.side).cmp(&(&right.class.declaration, right.class.side)));
+    original.compatibility = ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap();
     original.constants = vec![
         ConstantRecipeV1::None,
         ConstantRecipeV1::Unit,
@@ -327,6 +348,88 @@ fn executable_constant_recipe_tags_round_trip_with_exact_scalar_bits_and_graph_e
     let mut budget = AllocationBudget::new(4 * 1024 * 1024);
     let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
     assert_eq!(decoded, original);
+    assert!(!decoded.classes[0].is_base, "schema 5 preserves closed-class eligibility");
+}
+
+#[test]
+fn legacy_class_recipes_keep_their_wire_shape_and_open_policy() {
+    let class = StableClassRefV1 {
+        declaration: StableDeclarationRef {
+            module: module_ref(),
+            path: vec!["LegacyFixture".into()].into_boxed_slice(),
+        },
+        side: StableDispatchSide::Instance,
+    };
+    for schema in 1..=4 {
+        let mut image = image();
+        image.compatibility = match schema {
+            1 | 2 => {
+                let mut compatibility = ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &[], &[]).unwrap();
+                compatibility.executable_schema = schema;
+                compatibility
+            }
+            3 => ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+            4 => ExecutableCompatibilityV1::current_v4(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+            _ => unreachable!(),
+        };
+        image.classes.push(PortableClassRecipeV2 {
+            class: class.clone(),
+            allocation: PortableClassAllocationV1::SourceDeclared,
+            superclass: None,
+            metaclass: None,
+            fields: Vec::new(),
+            field_count: 0,
+            immutable_slots: Vec::new(),
+            native_repr: false,
+            sealed: false,
+            is_abstract: false,
+            is_base: true,
+        });
+
+        let bytes = image.encode().expect("legacy class rows retain their old shape");
+        let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+        let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget)
+            .expect("legacy class recipes decode");
+        assert!(decoded.classes[0].is_base, "schema {schema} recipes preserve prior openness");
+    }
+}
+
+#[test]
+fn closed_class_recipes_cannot_be_downgraded_to_schemas_one_through_four() {
+    let class = StableClassRefV1 {
+        declaration: StableDeclarationRef {
+            module: module_ref(),
+            path: vec!["ClosedFixture".into()].into_boxed_slice(),
+        },
+        side: StableDispatchSide::Instance,
+    };
+    for schema in 1..=4 {
+        let mut image = image();
+        image.compatibility = match schema {
+            1 | 2 => {
+                let mut compatibility = ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &[], &[]).unwrap();
+                compatibility.executable_schema = schema;
+                compatibility
+            }
+            3 => ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+            4 => ExecutableCompatibilityV1::current_v4(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+            _ => unreachable!(),
+        };
+        image.classes.push(PortableClassRecipeV2 {
+            class: class.clone(),
+            allocation: PortableClassAllocationV1::SourceDeclared,
+            superclass: None,
+            metaclass: None,
+            fields: Vec::new(),
+            field_count: 0,
+            immutable_slots: Vec::new(),
+            native_repr: false,
+            sealed: false,
+            is_abstract: false,
+            is_base: false,
+        });
+        assert!(image.encode().is_err(), "schema {schema} cannot discard closed-class policy");
+    }
 }
 
 #[test]

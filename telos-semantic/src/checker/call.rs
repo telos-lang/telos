@@ -4745,6 +4745,8 @@ fn apply_route_call(
         Ok(RouteApplication::Static { arm }) => {
             let signature = arm_signatures[arm].clone();
             let arm = &route.arms[arm];
+            ctx.dependencies.insert(arm.source_callable.clone());
+            ctx.record_consumed_callable_signature(&arm.source_callable, &signature);
             let mut arm_target = entry_target;
             arm_target.callable = Some(arm.source_callable.clone());
             arm_target.target = Some(crate::identity::InvocationTargetId::Behavioral(arm.source_callable.clone()));
@@ -4862,6 +4864,9 @@ fn apply_resolved_callable_unnormalized(
             result.causal_invalidity = result.causal_invalidity.join(CausalInvalidity::One(cause));
         }
         return result;
+    }
+    if let Some(callable) = target.callable.as_ref() {
+        ctx.dependencies.insert(callable.clone());
     }
     ctx.begin_call_causal_capture();
     if let (Some(callable), Some(call_id), Some(specialization)) = (target.callable.clone(), ctx.current_expression_id(), target.specialization.as_ref()) {

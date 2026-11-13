@@ -1173,6 +1173,9 @@ pub fn callable_param_rest_mode(registry: &RuntimeTypingRegistry, handle: crate:
         Some(telos_type_meta::declaration::RestModeRef::None) => "none",
         Some(telos_type_meta::declaration::RestModeRef::Anonymous) => "anonymous",
         Some(telos_type_meta::declaration::RestModeRef::Named) => "named",
+        Some(telos_type_meta::declaration::RestModeRef::Positional) => "positional",
+        Some(telos_type_meta::declaration::RestModeRef::Labeled) => "labeled",
+        Some(telos_type_meta::declaration::RestModeRef::Complete) => "complete",
         None => "none",
     }
 }

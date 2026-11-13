@@ -1,7 +1,7 @@
 from universe.type.type import TestOf
 
 /// The top type and root class of the object model (B2-TOWER-01, B2-TYPE-01).
-export native primitive class Any {
+export abstract base native primitive class Any {
   /// Returns the class of this object.
   native primitive class -> Dynamic
 

@@ -523,7 +523,7 @@ pub enum RuntimeError {
     #[error("Can't convert {found} to {expected}")]
     TypeConversion { expected: &'static str, found: &'static str },
 
-    #[error("Superclass `{0}` is not a class")]
+    #[error("Superclass `{0}` is not valid")]
     InvalidSuperClass(String),
 
     #[error("{0}")]

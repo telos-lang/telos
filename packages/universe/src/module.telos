@@ -12,7 +12,7 @@ from .reflect.export_table import ExportTable
 from .package import Package
 
 /// Reflected runtime module object.
-export native primitive class Module is Object {
+export base native primitive class Module is Object {
 
   /// Allocates a new empty module instance.
   native Self() -> Module

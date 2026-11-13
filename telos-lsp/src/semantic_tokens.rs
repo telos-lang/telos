@@ -153,6 +153,8 @@ fn classify(token: &Token) -> Option<SemanticTokenKind> {
         | Token::Const
         | Token::Fn
         | Token::Class
+        | Token::Abstract
+        | Token::Sealed
         | Token::Data
         | Token::Trait
         | Token::Match

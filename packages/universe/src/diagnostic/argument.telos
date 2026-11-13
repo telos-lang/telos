@@ -4,7 +4,7 @@
 //! sequence indices, or range slices violate operational bounds.
 
 /// Raised when an invalid argument value is passed to a callable.
-class ArgumentError is Error {}
+base class ArgumentError is Error {}
 
 /// Raised by strict Map subscript lookup when no equal key is present.
 class KeyError is Error {}

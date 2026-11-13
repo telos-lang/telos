@@ -2104,11 +2104,13 @@ pub fn hierarchy_edge_input_fingerprint(
     class_decl: &DeclarationId,
     superclass_syntax: Option<&str>,
     resolved_super_decl: &Option<DeclarationId>,
+    policy: crate::types::relation::ClassInheritancePolicy,
 ) -> InputFingerprint {
     let mut hasher = StableHasher::new();
     class_decl.hash(&mut hasher);
     superclass_syntax.map(str::as_bytes).hash(&mut hasher);
     resolved_super_decl.hash(&mut hasher);
+    policy.hash(&mut hasher);
     finish_input(hasher)
 }
 
@@ -2123,6 +2125,7 @@ pub fn hierarchy_edge_direct_input_fingerprint(
     class_decl: &DeclarationId,
     form: u8,
     superclass_syntax: Option<&str>,
+    policy: crate::types::relation::ClassInheritancePolicy,
     linked_interface: Option<ProductFingerprint>,
     resolved_imports: Option<ProductFingerprint>,
 ) -> InputFingerprint {
@@ -2131,6 +2134,7 @@ pub fn hierarchy_edge_direct_input_fingerprint(
     class_decl.hash(&mut hasher);
     form.hash(&mut hasher);
     superclass_syntax.map(str::as_bytes).hash(&mut hasher);
+    policy.hash(&mut hasher);
     linked_interface.hash(&mut hasher);
     resolved_imports.hash(&mut hasher);
     finish_input(hasher)
@@ -2161,12 +2165,14 @@ pub fn hierarchy_edge_product_fingerprint(
     form: u8,
     super_decl: Option<&DeclarationId>,
     superclass_syntax: Option<&str>,
+    policy: crate::types::relation::ClassInheritancePolicy,
 ) -> ProductFingerprint {
     let mut hasher = StableHasher::new();
     class_decl.hash(&mut hasher);
     form.hash(&mut hasher);
     super_decl.hash(&mut hasher);
     superclass_syntax.map(str::as_bytes).hash(&mut hasher);
+    policy.hash(&mut hasher);
     finish_product(hasher)
 }
 

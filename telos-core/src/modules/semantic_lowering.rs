@@ -850,6 +850,11 @@ pub struct ModuleLoweringSemantics {
     /// Certified typed route arms declared by this module, keyed by the exact
     /// source callable that realizes each arm.
     pub route_arms: BTreeMap<CallableId, RouteArmLoweringSpec>,
+    /// Canonical effective abstractness of every class this module declares,
+    /// taken from the snapshot's class-instantiation product. The class
+    /// compiler consumes it instead of re-deriving abstractness from member
+    /// symbols. Absence of a class means the fact is unavailable.
+    pub abstract_classes: BTreeMap<telos_modules::DeclarationId, bool>,
     /// Caller contracts of sends the checker left unbound, keyed by send site.
     /// Each is the exact `Message<A, R>` construction for that site, so a
     /// terminal miss reifies the caller's own `A` and `R` (MSG-CALLER-TYPED).
@@ -1012,6 +1017,7 @@ impl ModuleLoweringSemantics {
             detached_methods: BTreeMap::new(),
             resolved_invocations: BTreeMap::new(),
             route_arms: BTreeMap::new(),
+            abstract_classes: BTreeMap::new(),
             send_site_contracts: BTreeMap::new(),
         }
     }
@@ -1158,6 +1164,7 @@ fn build_variant_construction_spec(
         telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
             .with_project_universe(projects)
             .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_class_instantiation(&snapshot.class_instantiation)
             .with_associated_static_domains(snapshot.associated_static_domains.as_ref());
     let metadata = exporter
         .build_bundle(&[(&variant.owner.module, "variant", result_type)])
@@ -1236,6 +1243,7 @@ fn build_data_construction_spec_with_info(
         telos_semantic::metadata::MetadataExporter::new(&snapshot.store, None, None, None, telos_type_meta::header::MetadataProfile::RuntimePublic)
             .with_project_universe(projects)
             .with_algebraic_semantics(&snapshot.data_semantics, &snapshot.enum_semantics)
+            .with_class_instantiation(&snapshot.class_instantiation)
             .with_associated_static_domains(snapshot.associated_static_domains.as_ref());
     let metadata = exporter
         .build_bundle(&[(&constructor.owner.module, "data", result_type)])
@@ -2295,6 +2303,12 @@ pub(crate) fn project_module_lowering_with_source(
         detached_methods,
         resolved_invocations,
         route_arms: project_route_arms(snapshot, module, runtime_data_type_roots)?,
+        abstract_classes: snapshot
+            .class_instantiation
+            .iter()
+            .filter(|(declaration, _)| &declaration.module == module)
+            .map(|(declaration, product)| (declaration.clone(), product.is_effectively_abstract()))
+            .collect(),
         send_site_contracts,
     })
 }

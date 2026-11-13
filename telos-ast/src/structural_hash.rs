@@ -293,7 +293,7 @@ impl StructuralHash for MetadataLiteral {
     }
 }
 
-structure!(ClassDef { name, export_range, generic_parameters, superclass, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive, is_abstract, is_sealed ; deriving_range, implementation_range, abstract_range, sealed_range, range, name_range });
+structure!(ClassDef { name, export_range, generic_parameters, superclass, derivations, where_clause, associated_type_data, members, attributes, invariants, implementation, is_primitive, is_abstract, is_base, is_sealed ; deriving_range, implementation_range, abstract_range, base_range, sealed_range, range, name_range });
 #[allow(deprecated)]
 impl StructuralHash for AlgebraicShapeSyntax {
     fn hash_structure(&self, state: &mut impl Hasher) {

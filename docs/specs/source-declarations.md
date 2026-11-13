@@ -26,10 +26,13 @@ example, `internal final const intrinsic native primitive`. Other orders,
 including `native internal primitive`, `native const`, and `primitive native`,
 are rejected.
 
-`abstract` and `sealed` are class-only modifiers, each permitted at most once.
-They combine with other applicable class modifiers, as in
-`export abstract native primitive class Number`. `abstract` prevents instances
-of the class; `sealed` limits direct subclasses to the declaring module. Their
+`abstract`, `base`, and `sealed` are class-only modifiers, each permitted at
+most once. `base` is contextual: it is a modifier only in a class declaration
+prefix and remains available as a name elsewhere. A class is non-inheritable
+unless it is declared `base`; `sealed` is valid only with `base` and limits
+direct subclasses to the declaring module. `abstract` independently prevents
+instances of the class. These modifiers combine with other applicable class
+modifiers, as in `export abstract base native primitive class Number`. Their
 semantics are specified in the [class model](objects/class-model.md). Their
 order among the other applicable class modifiers does not change their meaning.
 
@@ -248,7 +251,8 @@ categories:
 | `native`, `foreign`, `intrinsic` | corresponding implementation kind |
 | `primitive` | independent primitive classification flag |
 | `abstract` | explicit class non-instantiability |
-| `sealed` | same-module restriction for direct subclass declarations |
+| `base` | permits the class to be used as a superclass |
+| `sealed` | same-module restriction for direct subclass declarations; requires `base` |
 
 Names identify declarations. No selector, type name, or field spelling implies
 visibility, implementation origin, or runtime privilege.

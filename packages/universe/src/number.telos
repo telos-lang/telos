@@ -6,7 +6,7 @@
 from universe.value import Value
 
 /// Abstract base class for numeric scalar values.
-export abstract native primitive class Number is Value {
+export abstract base native primitive class Number is Value {
   /// Adds an Int operand, preserving the receiver's Int or Float domain.
   ///
   /// @param other — Exact integer operand.

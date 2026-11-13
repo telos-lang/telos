@@ -90,12 +90,24 @@ impl Universe {
         heap.class_mut(data_class).is_abstract = true;
         heap.class_mut(sum_data_class).is_abstract = true;
 
+        // These bootstrapped roots are used as parents before their source
+        // declarations have executed. Keep their explicit base policy active
+        // from VM construction through Universe initialization.
+        for class in [any_class, object_class, value_class, data_class, sum_data_class, behavior_class, class_class] {
+            let metaclass = heap.class(class).class;
+            heap.class_mut(class).is_base = true;
+            heap.class_mut(metaclass).is_base = true;
+        }
+
         // 5. The remaining core classes, each with its own metaclass wired by
         //    the same parallel rule (§6 step 5).
         let number_class = make_core_class(heap, "Number", value_class, metaclass_class);
         let int_class = make_core_class(heap, "Int", number_class, metaclass_class);
         let float_class = make_core_class(heap, "Float", number_class, metaclass_class);
         heap.class_mut(number_class).is_abstract = true;
+        heap.class_mut(number_class).is_base = true;
+        let number_metaclass = heap.class(number_class).class;
+        heap.class_mut(number_metaclass).is_base = true;
         heap.class_mut(behavior_class).is_abstract = true;
         let string_class = make_core_class(heap, "String", value_class, metaclass_class);
         let char_class = make_core_class(heap, "Char", value_class, metaclass_class);
@@ -119,6 +131,9 @@ impl Universe {
         // Function descendant.
         let function_class = make_core_class(heap, "Function", object_class, metaclass_class);
         heap.class_mut(function_class).is_abstract = true;
+        heap.class_mut(function_class).is_base = true;
+        let function_metaclass = heap.class(function_class).class;
+        heap.class_mut(function_metaclass).is_base = true;
         let closure_class = make_core_class(heap, "Closure", function_class, metaclass_class);
         let bound_method_class = make_core_class(heap, "BoundMethod", function_class, metaclass_class);
         let family_class = make_core_class(heap, "Family", function_class, metaclass_class);
@@ -128,6 +143,10 @@ impl Universe {
         let symbol_class = make_core_class(heap, "Symbol", value_class, metaclass_class);
         let selector_pattern_class = make_core_class(heap, "SelectorPattern", data_class, metaclass_class);
         let module_class = make_core_class(heap, "Module", object_class, metaclass_class);
+        // `Module` is a declared `base` class (`Package is Module`); seed its policy.
+        heap.class_mut(module_class).is_base = true;
+        let module_metaclass = heap.class(module_class).class;
+        heap.class_mut(module_metaclass).is_base = true;
         let system_class = make_core_class(heap, "System", object_class, metaclass_class);
 
         // Option is the language declaration/root runtime class.
@@ -181,6 +200,11 @@ impl Universe {
         // former (mirrors the `Option → Some/None` ordering above).
         let error_class = make_core_class(heap, "Error", object_class, metaclass_class);
         let message_not_understood_class = make_core_class(heap, "MessageNotUnderstood", error_class, metaclass_class);
+        // `Error` is a declared `base` root of the surface error hierarchy and
+        // parents source classes; seed its policy like the other base roots.
+        heap.class_mut(error_class).is_base = true;
+        let error_metaclass = heap.class(error_class).class;
+        heap.class_mut(error_metaclass).is_base = true;
 
         // `Fiber` (ADR-0030, U-FIBER): the sole concurrency primitive, a
         // native `Object::Fiber` heap variant (D2 — no `Value::Fiber` arm),
@@ -197,6 +221,11 @@ impl Universe {
         // variant (no `Value::Family` arm) sitting directly under `Object`,
         // mirroring `Fiber`/`List`.
         let resource_class = make_core_class(heap, "Resource", object_class, metaclass_class);
+        // `Resource` is a declared `base` class parenting source classes
+        // (`BytesReader`, `BufferedWriter`, ...); seed its policy.
+        heap.class_mut(resource_class).is_base = true;
+        let resource_metaclass = heap.class(resource_class).class;
+        heap.class_mut(resource_metaclass).is_base = true;
         let use_after_close_error_class = make_core_class(heap, "UseAfterCloseError", error_class, metaclass_class);
 
         let package_class = make_core_class(heap, "Package", module_class, metaclass_class);
@@ -215,17 +244,11 @@ impl Universe {
         let module_identity_class = make_core_class(heap, "ModuleIdentity", object_class, metaclass_class);
         let package_identity_class = make_core_class(heap, "PackageIdentity", object_class, metaclass_class);
         let project_identity_class = make_core_class(heap, "ProjectIdentity", object_class, metaclass_class);
-        let route_arm_view_class = make_core_class(heap, "RouteArmView", object_class, metaclass_class);
         let dynamic_method_view_class = make_core_class(heap, "DynamicMethodView", object_class, metaclass_class);
         let type_argument_view_class = make_core_class(heap, "TypeArgumentView", object_class, metaclass_class);
         let type_descriptor_view_class = make_core_class(heap, "TypeDescriptorView", object_class, metaclass_class);
-        let callable_signature_view_class = make_core_class(heap, "CallableSignatureView", object_class, metaclass_class);
-        let surface_entry_view_class = make_core_class(heap, "SurfaceEntryView", object_class, metaclass_class);
-        let rest_surface_entry_view_class = make_core_class(heap, "RestSurfaceEntryView", object_class, metaclass_class);
-        let route_origin_view_class = make_core_class(heap, "RouteOriginView", object_class, metaclass_class);
         let dynamic_method_class = make_core_class(heap, "DynamicMethod", object_class, metaclass_class);
         let dynamic_route_class = make_core_class(heap, "DynamicRoute", object_class, metaclass_class);
-        let method_table_class = make_core_class(heap, "MethodTable", object_class, metaclass_class);
 
         let res = CoreClasses {
             any_class,
@@ -300,17 +323,11 @@ impl Universe {
             module_identity_class,
             package_identity_class,
             project_identity_class,
-            route_arm_view_class,
             dynamic_method_view_class,
             type_argument_view_class,
             type_descriptor_view_class,
-            callable_signature_view_class,
-            surface_entry_view_class,
-            rest_surface_entry_view_class,
-            route_origin_view_class,
             dynamic_method_class,
             dynamic_route_class,
-            method_table_class,
         };
 
         // Apply canonical instance-side relations after allocation. The
@@ -390,17 +407,11 @@ impl Universe {
             res.module_identity_class,
             res.package_identity_class,
             res.project_identity_class,
-            res.route_arm_view_class,
             res.dynamic_method_view_class,
             res.type_argument_view_class,
             res.type_descriptor_view_class,
-            res.callable_signature_view_class,
-            res.surface_entry_view_class,
-            res.rest_surface_entry_view_class,
-            res.route_origin_view_class,
             res.dynamic_method_class,
             res.dynamic_route_class,
-            res.method_table_class,
         ];
         for cid in native_repr_classes {
             heap.class_mut(cid).native_repr = true;
@@ -655,28 +666,16 @@ pub struct CoreClasses {
     pub package_identity_class: ClassId,
     /// `ProjectIdentity`.
     pub project_identity_class: ClassId,
-    /// `RouteArmView` (native route-reflection class).
-    pub route_arm_view_class: ClassId,
     /// `DynamicMethodView` (native route-reflection class).
     pub dynamic_method_view_class: ClassId,
     /// `TypeArgumentView` (native route-reflection class).
     pub type_argument_view_class: ClassId,
     /// `TypeDescriptorView` (native route-reflection class).
     pub type_descriptor_view_class: ClassId,
-    /// `CallableSignatureView` (native route-reflection class).
-    pub callable_signature_view_class: ClassId,
-    /// `SurfaceEntryView` (native route-reflection class).
-    pub surface_entry_view_class: ClassId,
-    /// `RestSurfaceEntryView` (native route-reflection class).
-    pub rest_surface_entry_view_class: ClassId,
-    /// `RouteOriginView` (native route-reflection class).
-    pub route_origin_view_class: ClassId,
     /// `DynamicMethod` (native route-reflection class).
     pub dynamic_method_class: ClassId,
     /// `DynamicRoute` (native route-reflection class).
     pub dynamic_route_class: ClassId,
-    /// `MethodTable` (native route-reflection class).
-    pub method_table_class: ClassId,
     /// `Attribute`.
     pub attribute_class: ClassId,
 }
@@ -772,20 +771,19 @@ impl CoreClasses {
             UniverseKey::ModuleIdentity => self.module_identity_class,
             UniverseKey::PackageIdentity => self.package_identity_class,
             UniverseKey::ProjectIdentity => self.project_identity_class,
-            UniverseKey::RouteArmView => self.route_arm_view_class,
             UniverseKey::DynamicMethodView => self.dynamic_method_view_class,
             UniverseKey::TypeArgumentView => self.type_argument_view_class,
             UniverseKey::TypeDescriptorView => self.type_descriptor_view_class,
-            UniverseKey::CallableSignatureView => self.callable_signature_view_class,
-            UniverseKey::SurfaceEntryView => self.surface_entry_view_class,
-            UniverseKey::RestSurfaceEntryView => self.rest_surface_entry_view_class,
-            UniverseKey::RouteOriginView => self.route_origin_view_class,
             UniverseKey::DynamicMethod => self.dynamic_method_class,
             UniverseKey::DynamicRoute => self.dynamic_route_class,
-            UniverseKey::MethodTable => self.method_table_class,
             UniverseKey::RouteSetDescriptor => panic!("source-owned Universe data RouteSetDescriptor has no primordial class slot"),
             UniverseKey::SurfaceDescriptor => panic!("source-owned Universe data SurfaceDescriptor has no primordial class slot"),
             UniverseKey::TypeDescriptor => panic!("source-owned Universe data TypeDescriptor has no primordial class slot"),
+            UniverseKey::MethodTable => panic!("source-owned Universe data MethodTable has no primordial class slot"),
+            UniverseKey::DispatchRoute => panic!("source-owned Universe data DispatchRoute has no primordial class slot"),
+            UniverseKey::ImplementationKind => panic!("source-owned Universe data ImplementationKind has no primordial class slot"),
+            UniverseKey::Invocation => panic!("source-owned Universe class Invocation has no primordial class slot"),
+            UniverseKey::Proceed => panic!("source-owned Universe class Proceed has no primordial class slot"),
             UniverseKey::Uri => panic!("source-owned Universe data Uri has no primordial class slot"),
         }
     }
@@ -878,17 +876,11 @@ impl CoreClasses {
             module_identity_class,
             package_identity_class,
             project_identity_class,
-            route_arm_view_class,
             dynamic_method_view_class,
             type_argument_view_class,
             type_descriptor_view_class,
-            callable_signature_view_class,
-            surface_entry_view_class,
-            rest_surface_entry_view_class,
-            route_origin_view_class,
             dynamic_method_class,
             dynamic_route_class,
-            method_table_class,
             attribute_class,
         } = self;
 
@@ -965,17 +957,11 @@ impl CoreClasses {
             module_identity_class,
             package_identity_class,
             project_identity_class,
-            route_arm_view_class,
             dynamic_method_view_class,
             type_argument_view_class,
             type_descriptor_view_class,
-            callable_signature_view_class,
-            surface_entry_view_class,
-            rest_surface_entry_view_class,
-            route_origin_view_class,
             dynamic_method_class,
             dynamic_route_class,
-            method_table_class,
         ] {
             push(*handle);
         }

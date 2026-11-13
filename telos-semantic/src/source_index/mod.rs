@@ -223,11 +223,15 @@ impl CallableSourceAttachment {
                     formal_bindings.insert(state.binding, site);
                     continue;
                 }
-                incidents.push(SourceAttachmentError::MissingBinding {
-                    callable: callable.clone(),
-                    binding: state.binding,
-                });
-                continue;
+                // Module-function parameters have no callable shard; their
+                // declaration sites are resolved in the module namespace below.
+                if !matches!(source_owner, SourceOwner::Module(_)) {
+                    incidents.push(SourceAttachmentError::MissingBinding {
+                        callable: callable.clone(),
+                        binding: state.binding,
+                    });
+                    continue;
+                }
             }
             if let Some(binding) = current_bindings.as_ref().and_then(|bindings| bindings.get(offset)) {
                 formal_bindings.insert(state.binding, binding.declaration_site.clone());

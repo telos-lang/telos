@@ -26,6 +26,89 @@ fn declared(ty: TypeId) -> DeclaredTypeFact {
 }
 
 #[test]
+fn paired_value_import_preserves_nested_pack_slices() {
+    let owner = DeclarationId::new(ModuleId::universe_root(), "WithPack".into());
+    let mut types = TypeStore::new();
+    let result_type = types.nominal_type(owner.clone());
+    let mut source = StaticValueStore::new();
+    let one = source.intern_int(1);
+    let two = source.intern_int(2);
+    let label = source.intern_symbol_id("label");
+    let pack = source.intern_pack(vec![one, two], vec![(label, one)]).unwrap();
+    let slice = source.intern_pack_slice(pack, 1, 1, 0, 1).unwrap();
+    let data = source
+        .intern_data_reconstructed(
+            owner.clone(),
+            DataConstructorId::new(owner.clone()),
+            result_type,
+            vec![(DataComponentId::new(owner.clone(), 0), slice)],
+        )
+        .unwrap();
+
+    assert!(matches!(types.value_argument(&source, pack), Err(StaticValueStoreError::NotATypeArgument)));
+    let first = types.value_argument(&source, data).unwrap();
+    assert_eq!(types.value_argument(&source, data).unwrap(), first);
+    let telos_semantic::types::store::StaticArgument::Value(value) = first else {
+        panic!("expected a static value argument");
+    };
+    let values = types.values();
+    let StaticValueData::Data(data_id) = values.get_value(value).unwrap() else {
+        panic!("expected data");
+    };
+    let imported_data = values.get_data(*data_id).unwrap();
+    let StaticValueData::Pack(pack_id) = values.get(imported_data.components[0].1).unwrap() else {
+        panic!("expected nested pack");
+    };
+    let (descriptor, backing) = values.get_pack(*pack_id).unwrap();
+    assert_eq!((descriptor.positional_start, descriptor.positional_len), (1, 1));
+    assert_eq!((descriptor.labeled_start, descriptor.labeled_len), (0, 1));
+    assert_eq!(backing.positionals.len(), 2);
+    assert_eq!(values.get_symbol(backing.labels[0]), Some("label"));
+    assert_eq!(values.get(values.pack_positionals(*pack_id).unwrap()[0]).unwrap(), source.get(two).unwrap());
+}
+
+#[test]
+fn selector_slots_use_visible_pack_identity_at_construction() {
+    let owner = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+    let mut types = TypeStore::new();
+    let ty = types.nominal_type(owner.clone());
+    let mut values = StaticValueStore::new();
+    let base = values.intern_int(1);
+    let kind = values.intern_int(2);
+    let slot = values.intern_int(3);
+    let other = values.intern_int(4);
+    let flat = values.intern_pack(vec![slot], vec![]).unwrap();
+    let backing = values.intern_pack(vec![other, slot], vec![]).unwrap();
+    let view = values.intern_pack_slice(backing, 1, 1, 0, 0).unwrap();
+    assert_ne!(flat, view, "ordinary Pack slices retain their own IDs");
+    let make = |values: &mut StaticValueStore, base, kind, slots| {
+        values.intern_data_reconstructed(
+            owner.clone(), DataConstructorId::new(owner.clone()), ty,
+            vec![
+                (DataComponentId::new(owner.clone(), 0), base),
+                (DataComponentId::new(owner.clone(), 1), kind),
+                (DataComponentId::new(owner.clone(), 2), slots),
+            ],
+        ).unwrap()
+    };
+    let direct = make(&mut values, base, kind, flat);
+    let sliced = make(&mut values, base, kind, view);
+    assert_eq!(direct, sliced);
+    assert_eq!(types.exact(&values, direct).unwrap(), types.exact(&values, sliced).unwrap());
+    assert_eq!(types.value_argument(&values, direct).unwrap(), types.value_argument(&values, sliced).unwrap());
+    assert_ne!(direct, make(&mut values, other, kind, flat));
+    assert_ne!(direct, make(&mut values, base, other, flat));
+    let other_slots = values.intern_pack(vec![other], vec![]).unwrap();
+    assert_ne!(direct, make(&mut values, base, kind, other_slots));
+
+    let other_owner = DeclarationId::new(ModuleId::universe_root(), "Selector".into());
+    let component = DataComponentId::new(other_owner.clone(), 2);
+    let ordinary = values.intern_data_reconstructed(other_owner.clone(), DataConstructorId::new(other_owner), ty, vec![(component, view)]).unwrap();
+    let StaticValueData::Data(id) = *values.get(ordinary).unwrap() else { panic!("expected data") };
+    assert_eq!(values.get_data(id).unwrap().components[0].1, view);
+}
+
+#[test]
 fn structural_static_values_are_canonical_typed_and_acyclic() {
     let module = ModuleId::universe_root();
     let data_owner = DeclarationId::new(module.clone(), "Pair".into());

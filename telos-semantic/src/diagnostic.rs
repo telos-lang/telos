@@ -174,6 +174,10 @@ pub enum DiagnosticCode {
     DataDuplicateComponent,
     DataComponentImmutable,
     DataUsedAsSuperclass,
+    /// A class is not explicitly eligible to be used as a superclass.
+    ClassNotBase,
+    /// A sealed base class is subclassed from a different module.
+    SealedSuperclassOutsideModule,
     ImplForeignTarget,
     ImplTargetNotNominal,
     ImplTargetTypeAlias,
@@ -366,6 +370,8 @@ impl DiagnosticCode {
             Self::DataDuplicateComponent => "data.duplicate_component",
             Self::DataComponentImmutable => "data.component_immutable",
             Self::DataUsedAsSuperclass => "data.used_as_superclass",
+            Self::ClassNotBase => "class.not_base",
+            Self::SealedSuperclassOutsideModule => "class.sealed_superclass_outside_module",
             Self::ImplForeignTarget => "impl.target.foreign",
             Self::ImplTargetNotNominal => "impl.target.not_nominal",
             Self::ImplTargetTypeAlias => "impl.target.type_alias",
@@ -554,6 +560,8 @@ impl DiagnosticCode {
             "data.duplicate_component" => Self::DataDuplicateComponent,
             "data.component_immutable" => Self::DataComponentImmutable,
             "data.used_as_superclass" => Self::DataUsedAsSuperclass,
+            "class.not_base" => Self::ClassNotBase,
+            "class.sealed_superclass_outside_module" => Self::SealedSuperclassOutsideModule,
             "impl.target.foreign" => Self::ImplForeignTarget,
             "impl.target.not_nominal" => Self::ImplTargetNotNominal,
             "impl.target.type_alias" => Self::ImplTargetTypeAlias,
@@ -757,6 +765,32 @@ impl SemanticDiagnostic {
             data_decl.module.clone(),
             DiagnosticCode::DataUsedAsSuperclass,
             format!("data declaration `{}` cannot be used as a superclass", data_decl.name),
+            range,
+        )
+    }
+
+    pub fn superclass_not_base(
+        subclass: crate::identity::DeclarationId,
+        superclass: crate::identity::DeclarationId,
+        range: SourceRange,
+    ) -> Self {
+        Self::error_in(
+            subclass.module,
+            DiagnosticCode::ClassNotBase,
+            format!("class `{}` is not declared as a base class", superclass.name),
+            range,
+        )
+    }
+
+    pub fn sealed_superclass_outside_module(
+        subclass: crate::identity::DeclarationId,
+        superclass: crate::identity::DeclarationId,
+        range: SourceRange,
+    ) -> Self {
+        Self::error_in(
+            subclass.module,
+            DiagnosticCode::SealedSuperclassOutsideModule,
+            format!("sealed base class `{}` can only be subclassed in its declaring module", superclass.name),
             range,
         )
     }

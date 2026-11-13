@@ -6,7 +6,7 @@
 from universe.any import Any
 
 /// Root class for reference-identity allocated objects in Telos (object stratum).
-export native primitive class Object is Any {
+export base native primitive class Object is Any {
   /// Returns the reflection name of this object's class.
   native name -> Dynamic
 
