@@ -10,8 +10,10 @@ Import ListNotations.
 
 Module MixedWorldOutline.
 
-(* Tags are values only in this toy language. Nat.le remains the seed's chain
-   of result bounds, not the nominal Telos subtype relation. *)
+(* Tags are values only in this toy language. Operand/environment bounds still
+   use Nat.le as a toy value-typing relation; dispatch result compatibility in
+   BehaviorWorldSeed now uses FiniteDispatchCore.subtypeb. These are distinct
+   relations until value typing itself is migrated to the finite nominal model. *)
 Definition Value := nat.
 Definition Environment := list Value.
 
