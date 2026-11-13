@@ -146,7 +146,7 @@ impl VM {
 
         if let Some(module) = receiver.as_obj()
             && matches!(self.heap.try_get(module), Some(Object::Module(_)))
-            && self.heap.module(module).behavior_class() == Some(holder)
+            && self.heap.module(module).behavior_class == Some(holder)
         {
             let runtime_module = self.heap.module(module).id.clone();
             if let Some(stable_module) = self.typing_registry.stable_module_identity(&runtime_module).cloned() {
