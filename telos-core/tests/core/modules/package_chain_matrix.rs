@@ -292,6 +292,108 @@ fn p11_module_functions_execute_from_source_denied_v8_package_chain() {
 }
 
 #[test]
+fn p11_reexported_generic_module_function_keeps_provider_origin_source_free() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+
+    let provider = package(
+        &root,
+        "routeorigin",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            ("api.telos", "export fn parse<T>(_ value: T) -> T { value }\n"),
+            ("main.telos", ""),
+        ],
+    );
+    let bridge = package(
+        &root,
+        "routebridge",
+        &["routeorigin"],
+        &[
+            (".telos", "expose .relay\nexpose .main\n"),
+            ("relay.telos", "export parse(_) as decode from routeorigin.api\n"),
+            ("main.telos", ""),
+        ],
+    );
+    let consumer = package(
+        &root,
+        "routeleaf",
+        &["routebridge"],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", "from routebridge.relay import decode\nSystem.print(decode(9))\n"),
+        ],
+    );
+
+    let provider_bytes = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build module-function origin artifact")
+        .bytes;
+    let provider_authority = authority_of(&provider_bytes, &limits);
+    let api = module_named(&provider_authority, "api");
+    let canonical = telos_common::selector::Selector::method("parse", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let public = telos_common::selector::Selector::method("decode", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+
+    let bridge_bytes = build_full_package_telosc(&bridge, &universe, std::slice::from_ref(&provider_bytes), &limits)
+        .expect("build exact selector alias artifact")
+        .bytes;
+    assert_linked_function_route(
+        &bridge_bytes,
+        &limits,
+        "relay",
+        public.clone(),
+        &api,
+        canonical.clone(),
+    );
+
+    let consumer_bytes = build_full_package_telosc(
+        &consumer,
+        &universe,
+        &[provider_bytes.clone(), bridge_bytes.clone()],
+        &limits,
+    )
+    .expect("build leaf over re-exported generic module function")
+    .bytes;
+    let consumer_authority = authority_of(&consumer_bytes, &limits);
+    let provider_callable = module_function_callable(&api, &canonical.encode());
+    let environment = consumer_authority
+        .environments
+        .iter()
+        .find(|environment| environment.callable == provider_callable)
+        .unwrap_or_else(|| {
+            panic!(
+                "leaf specialization must retain the origin provider callable through the alias: {:?}",
+                consumer_authority.environments
+            )
+        });
+    assert_eq!(
+        environment.parameters,
+        vec![ParameterObservation {
+            owner: ParameterOwner::Callable(provider_callable),
+            index: 0,
+        }],
+        "alias rebasing must not re-own the provider callable's generic binder"
+    );
+
+    remove_package_source(&root);
+    let loaded = load_package_telosc_from_bytes(
+        &consumer_bytes,
+        &universe,
+        &[provider_bytes, bridge_bytes],
+        &limits,
+    )
+    .expect("load two-hop module-function artifact chain after source denial");
+    assert_eq!(loaded.modules(), consumer_authority.modules);
+    assert_eq!(
+        run_loaded(&loaded, &universe),
+        b"9\n",
+        "re-exported exact module-function route executes with canonical provider authority"
+    );
+}
+
+#[test]
 fn f04_alias_01_reexport_keeps_lexical_binding_and_origin_owner() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");
