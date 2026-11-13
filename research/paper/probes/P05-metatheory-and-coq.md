@@ -150,3 +150,13 @@ The resolved-row seed is intended to demonstrate that finite list validation can
 The machine outline no longer leaves `TypedConfiguration` as a caller-supplied predicate. Preservation and progress are now stated directly over the authored configuration judgment. This removes the vacuous instantiation risk where an arbitrary false predicate could make preservation trivial.
 
 The critical mixed-world case is `CT_Captured`: it retains the captured world's validity and code/body linkage while the configuration's current world may later change. Publication therefore needs explicit body-extension and historical-link-retention lemmas before the generic preservation theorem. Treat these as prerequisites to `publication_preserves_control_typing`, not as facts implicit in the transition rule.
+
+
+### Preservation decomposition
+
+The machine now states preservation case-by-case. The first proof pass should not begin with the combined `Step` theorem. Prove the reusable evaluation/subtype transport lemmas, then each constructor-specific proposition. Only after all six program cases and publication preservation are established should `ProgramStepPreservationObligation`, `PublicationStepPreservationObligation`, and finally `PreservationObligation` be discharged.
+
+The two principal semantic stress points are:
+
+1. **Capture:** expression typing + environment evaluation + active registry satisfaction must construct a certified historical lease, including exact-domain membership.
+2. **Invoke:** historical `WorldLinked` must yield the exact retained body and orient parameter/result subtyping correctly; the operational rule itself supplies only resolution and body lookup.
