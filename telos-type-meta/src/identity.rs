@@ -196,3 +196,40 @@ pub struct StableVariantFieldRef {
     pub variant: StableVariantRef,
     pub index: u32,
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn declaration(name: &str) -> StableDeclarationRef {
+        StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: "universe".into(),
+                    version: "0.1.0".into(),
+                },
+                path: Box::new([]),
+            },
+            path: Box::new([name.into()]),
+        }
+    }
+
+    #[test]
+    fn synthetic_module_callable_owners_are_not_nominal_enclosing_declarations() {
+        let main = declaration("<main>");
+        let behavior = declaration("<module-behavior>");
+        let nominal = declaration("Widget");
+
+        assert!(main.is_synthetic_module_owner());
+        assert!(behavior.is_synthetic_module_owner());
+        assert!(!nominal.is_synthetic_module_owner());
+
+        assert_eq!(StableCallableOwnerRef::Declaration(main).enclosing_declaration(), None);
+        assert_eq!(StableCallableOwnerRef::Declaration(behavior).enclosing_declaration(), None);
+        assert_eq!(
+            StableCallableOwnerRef::Declaration(nominal.clone()).enclosing_declaration(),
+            Some(&nominal)
+        );
+    }
+}
