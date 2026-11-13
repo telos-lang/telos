@@ -7,3 +7,10 @@
 The seed intentionally treats each integer call key as an opaque member of a finite static domain. It does not establish that a compiler's enumeration covers every value admitted by `Call(T,s,A,R)`. Its world route table already contains one resolved binding per exact call key. It therefore does not prove that this binding is the unique least admitting arm under Telos's route-subtyping relation. Those interfaces are the main proof obligations in P05 and P06.
 
 The rank-based `nat` result order is only a total-chain toy for demonstrating result-bound checking. No theorem about a general nominal subtype relation or Telos result covariance follows from it. A production model should use a finite subtype graph and prove that its Boolean relation agrees with the semantic subtype judgment. Direct certificates compare binding, body, body digest, and optional inline-body digest. The finite core avoids any cryptographic assumption by representing digests as structural identifiers; an implementation correspondence must separately justify digest collision handling.
+
+
+## Operational outline boundary
+
+`MixedWorldMachineOutline.v` now distinguishes `ProgramStep` from `PublicationStep`. The combined `Step` relation is reserved for arbitrary interleavings used by preservation and mixed-world safety; the no-stuck target quantifies only over `ProgramStep`. This prevents a publication transition from serving as fake progress for a computation whose send cannot proceed.
+
+This repair is **unchecked source only**. It does not establish preservation or progress, and the outline still has explicit parametric interfaces for key encoding, body checking, and code/world linkage that must be implemented or instantiated before an end-to-end theorem can be claimed.
