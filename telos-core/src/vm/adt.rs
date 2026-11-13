@@ -132,24 +132,58 @@ impl VM {
         result
     }
 
+    /// Reifies the exact declaring holder used by method reflection.
+    ///
+    /// Stable nominal declarations and synthetic module behavior use the
+    /// source-owned data `TypeDescriptor` model. Runtime-generated classes
+    /// without stable declaration authority retain the legacy runtime-typing
+    /// descriptor fallback rather than fabricating source identity.
+    fn reify_declaring_holder_descriptor(&mut self, holder: ClassId, receiver: Value) -> crate::error::PhResult<Value> {
+        if let Some(declaration) = self.typing_registry.declaration_for_nominal(holder).cloned() {
+            return crate::typing::descriptor_materialize::reify_declaration_type(self, &declaration)
+                .map_err(|error| RuntimeError::Message(format!("declaring holder cannot be reified exactly: {error:?}")).into());
+        }
+
+        if let Some(module) = receiver.as_obj()
+            && matches!(self.heap.try_get(module), Some(Object::Module(_)))
+            && self.heap.module(module).behavior_class() == Some(holder)
+        {
+            let runtime_module = self.heap.module(module).id.clone();
+            if let Some(stable_module) = self.typing_registry.stable_module_identity(&runtime_module).cloned() {
+                let owner = telos_type_meta::identity::StableDeclarationRef {
+                    module: stable_module,
+                    path: Box::new(["<module-behavior>".into()]),
+                };
+                return crate::typing::descriptor_materialize::reify_synthetic_module_behavior(self, &owner, module, holder)
+                    .map_err(|error| RuntimeError::Message(format!("synthetic module holder cannot be reified exactly: {error:?}")).into());
+            }
+        }
+
+        let handle = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, holder);
+        self.reify_error_type_descriptor(handle)
+    }
+
     /// Constructs the structured `Unimplemented(holder, selector)` error.
     ///
     /// `holder` is the declaring holder of the executing implementation, which
-    /// may differ from the runtime receiver's class.
-    pub(crate) fn unimplemented_error(&mut self, holder: ClassId, selector: crate::interner::Symbol) -> crate::error::PhResult<RuntimeError> {
+    /// may differ from the runtime receiver's class. `receiver` is retained so
+    /// module functions can recover the exact synthetic `Module<m>` holder
+    /// descriptor used by method reflection.
+    pub(crate) fn unimplemented_error(
+        &mut self,
+        holder: ClassId,
+        receiver: Value,
+        selector: crate::interner::Symbol,
+    ) -> crate::error::PhResult<RuntimeError> {
         let identity = CoreDeclarationIds::default().unimplemented;
         let descriptor_id = self
             .data_registry
             .descriptor_by_declaration(&identity)
             .ok_or_else(|| RuntimeError::Internal("canonical Unimplemented is not registered".into()))?;
         let original_len = self.stack.len();
-        let holder_value = Value::obj(holder);
-        self.stack.push(holder_value);
+        self.stack.push(receiver);
         let result = (|| -> crate::error::PhResult<RuntimeError> {
-            let holder_descriptor = {
-                let handle = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, holder);
-                self.reify_error_type_descriptor(handle)?
-            };
+            let holder_descriptor = self.reify_declaring_holder_descriptor(holder, receiver)?;
             self.stack.push(holder_descriptor);
             let selector_value = self.selector_error_value(selector)?;
             self.stack.push(selector_value);
@@ -966,7 +1000,7 @@ mod structured_error_tests {
         let mut vm = VM::new();
         let holder = vm.universe.classes.number_class;
         let selector = vm.interner.intern("+(_)");
-        let (error, rendered) = raised(vm.unimplemented_error(holder, selector).expect("construct"));
+        let (error, rendered) = raised(vm.unimplemented_error(holder, Value::int(1), selector).expect("construct"));
         assert!(rendered.starts_with("Number."), "{rendered}");
         assert_survives_gc(&mut vm, error);
     }
