@@ -44,7 +44,7 @@ Checker ───────────────► CheckerSoundness
 ChangedKeyIndex ───────► DependencyLocality
 ```
 
-`research/paper/probes/formal/BehaviorWorldSeed.v` sketches one bottom layer in a single file. It models finite call keys as `nat`, results by the total chain `Nat.le`, and a world table containing already-resolved bindings. The chain is only a toy ordering for checker control flow; it yields no general nominal-subtyping or Telos result-covariance theorem. The seed defines a list-based check of every certified key, checks exact direct binding/body/digest identity, and models atomic code registration and publication. It deliberately does not prove the routing planner or compiler-to-certificate bridge.
+`research/paper/probes/formal/FiniteDispatchCore.v` now sketches the semantic bottom layer for finite types, exact call-domain generation, arms, least selection, result monotonicity, and world coherence; `BehaviorWorldSeed.v` remains the higher resolved-row checker/registry seed. It models finite call keys as `nat`, results by the total chain `Nat.le`, and a world table containing already-resolved bindings. The chain is only a toy ordering for checker control flow; it yields no general nominal-subtyping or Telos result-covariance theorem. The resolved-row seed defines a list-based check of every certified key, checks exact direct binding/body/digest identity, and models atomic code registration and publication. The new semantic kernel removes two abstractions at the model level—`Nat.le` as the only dispatch/result relation and producer-supplied call tuples as the only semantic domain—but the bridge from semantic exact calls/selected arms into resolved binding rows is still open.
 
 ## Target theorem statements
 
@@ -120,7 +120,7 @@ For a nested send `k` begun after publication of `W1`, `capture(k)=W1` may hold 
 
 ## Proof strategy and controls
 
-Build one lemma at a time: finite-domain enumeration; Boolean relation reflection; unique least selection; `Call` satisfaction; direct-body identity; checker soundness; atomic registry invariant; program-step preservation; publication-step preservation; combined-step preservation; program progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
+Build one lemma at a time from `FiniteDispatchCore.v`: finite subtype-closure reflection; finite-domain enumeration exactness; unique least selection; `Call` satisfaction; direct-body identity; checker soundness; atomic registry invariant; program-step preservation; publication-step preservation; combined-step preservation; program progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
 
 Use positive controls that must pass: adding an already-known `Dog` arm returning a subtype of a `Text`-like result bound; registering a new image whose certificate is true in the current world; publishing a world that changes an unrelated key. Use negative controls that must fail: widened result, removed coverage, ambiguous overlap, changed exact direct target, changed inline body digest, unknown conditional, and publication checked against a stale registry epoch.
 
