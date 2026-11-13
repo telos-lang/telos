@@ -310,7 +310,7 @@ Lemma admitted_arm_in_source
 Proof.
   unfold admitting_arms.
   rewrite filter_In.
-  tauto.
+  intro H. exact H.
 Qed.
 
 Lemma source_admitted_in_filtered
@@ -337,7 +337,7 @@ Lemma least_arm_in_admitted
 Proof.
   unfold least_arms.
   rewrite filter_In.
-  tauto.
+  intro H. exact H.
 Qed.
 
 Lemma admitted_least_in_filtered
