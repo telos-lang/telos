@@ -103,7 +103,8 @@ Lemma call_point_okb_sound (w : DispatchWorld) (c : CallCert) (key : nat) :
   call_point_okb w c key = true ->
   exists target,
     resolve w key = Some target /\
-    (binding_result target <= cert_result_bound c)%nat.
+    subtypeb (world_types w)
+      (binding_result target) (cert_result_bound c) = true.
 Proof.
   unfold call_point_okb.
   destruct (resolve w key) as [target |] eqn:Hresolve.
