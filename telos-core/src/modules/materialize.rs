@@ -1031,6 +1031,12 @@ impl VM {
             let identity_context = telos_semantic::metadata::stable_identity::StableIdentityContext::new(&program.project_universe);
             for module_id in program.modules.keys() {
                 let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(module_id, &identity_context);
+                // Register module identity even when the module has no nominal
+                // declaration rows. Receiverless module functions use the
+                // synthetic <module-behavior> callable owner and still need an
+                // exact ModuleIdentity for route reflection.
+                self.typing_registry
+                    .register_module_identity(module_id.clone(), stable_module.clone());
                 for declaration in metadata_bundle.declarations.iter().filter(|record| record.declaration.module == stable_module) {
                     if let Some(name) = declaration.declaration.path.last() {
                         self.typing_registry
