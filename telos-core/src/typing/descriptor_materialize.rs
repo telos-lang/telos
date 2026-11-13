@@ -452,11 +452,26 @@ impl Materializer<'_> {
         }
     }
 
-    /// Resolves, or builds once per call, the `TypeConstructor` of `declaration`.
+    /// Resolves an interned `TypeConstructor` of `declaration`.
+    ///
+    /// The per-materialization map protects intermediate sharing and recursion.
+    /// The VM registry additionally keeps a weak declaration cache: a live
+    /// constructor is reused across independent reflection calls, while a
+    /// collected handle is evicted lazily and rebuilt.
     fn constructor(&mut self, declaration: &StableDeclarationRef) -> Outcome<Value> {
         if let Some(cached) = self.constructors.get(declaration) {
             return Ok(*cached);
         }
+
+        if let Some(cached) = self.vm.typing_registry.type_constructor_handle(declaration) {
+            if self.vm.heap.try_get(cached).is_some() {
+                let value = Value::obj(cached);
+                self.constructors.insert(declaration.clone(), value);
+                return Ok(value);
+            }
+            self.vm.typing_registry.evict_type_constructor(declaration);
+        }
+
         if !self.in_progress.insert(declaration.clone()) {
             return Err(MaterializeError::CyclicConstructor(Box::new(declaration.clone())));
         }
@@ -464,6 +479,9 @@ impl Materializer<'_> {
         self.in_progress.remove(declaration);
         let value = built?;
         self.constructors.insert(declaration.clone(), value);
+        if let Some(object) = value.as_obj() {
+            self.vm.typing_registry.cache_type_constructor(declaration.clone(), object);
+        }
         Ok(value)
     }
 
