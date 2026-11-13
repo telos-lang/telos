@@ -5,7 +5,13 @@
   paper probe. It has NOT been passed to coqc or any other checker. It models
   finite call-key enumerations and the already-resolved dispatch table. Its
   `nat` result order is a toy total chain, so it proves no general nominal-
-  subtyping or Telos result-covariance theorem. It does not prove Telos route
+  subtyping or Telos result-covariance theorem. In particular, semantic TypeId
+  values from FiniteDispatchCore.v must NOT be fed to this Nat.leb result check
+  as though their numeric order encoded nominal subtyping; incomparable nominal
+  types can be ordered numerically. SemanticProjection.v therefore bridges
+  route/key/binding resolution while keeping result checking on subtypeb until
+  this seed is parameterized or migrated to the finite subtype relation.
+  It does not prove Telos route
   planning, compiler certificate generation, or runtime
   correspondence.
 
