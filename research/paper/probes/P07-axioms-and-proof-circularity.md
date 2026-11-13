@@ -100,7 +100,7 @@ Stable semantic arm identity does not imply stable executable code. A `Direct` o
 
 - `FiniteDispatchCore.generate_call_domain` is now an executable semantic candidate derived from runtime exact types and static bounds, but its exactness theorem is still open. `BehaviorWorldSeed.cert_finite_domain` remains supplied data until a proved projection connects the two.
 - Call keys are natural numbers. Injectivity over receiver, selector, argument tags, generic descriptors, evidence, and access context is not proved.
-- `BehaviorWorldSeed.world_routes` is still a table with one already-resolved target per key. `FiniteDispatchCore` now computes admitting arms and a unique least candidate, but the projection theorem from that selector to resolved rows is explicitly open.
+- `BehaviorWorldSeed.world_routes` is still a table with one already-resolved target per key. `FiniteDispatchCore` computes admitting arms and a unique least candidate; `SemanticProjection.v` now defines the domain-relative row projection, but injectivity and resolve soundness/completeness remain unchecked obligations.
 - `world_validb` rejects duplicate keys in that flattened table. It is not Telos route coherence or closed-world link validation.
 - `BehaviorWorldSeed` still uses `Nat.le` as a toy result order. `FiniteDispatchCore` replaces that at the semantic layer with an explicit finite subtype closure whose validity is executable, but no checked theorem yet connects that closure to Telos's canonical subtype relation.
 - `CallDependency` checks coverage/result bound for enumerated keys. `DirectDependency` compares binding, body, digest, and inline digest identities, but the seed does not establish digest-to-bytecode correspondence.
@@ -134,3 +134,14 @@ Expected audit artifacts: toolchain pin, build transcript, theorem/assumption ma
 ## Falsifiers and limits
 
 The formal story fails if a top-level progress theorem can advance solely by publication while program execution is stuck; if the accepted checker result cannot be refined to actual runtime dispatch; if publication races can commit against a stale dependency set; if route addition needs a theorem premise equivalent to the desired result; or if exact body changes escape direct-binding invalidation. A successful seed proof would establish only a finite list-checker and abstract state update. It would not establish the manuscript's type-safety theorem without the omitted metatheory and correspondence proofs.
+
+
+### Projection-specific circularity checks
+
+The representation bridge must not hide any of the properties it is intended to prove. In particular:
+
+- key injectivity must follow from the structural encoder, not from assuming different semantic calls receive different seed keys;
+- body metadata must come from an explicit binding/body representation relation, not from equating arm identity with body identity;
+- projection success may conservatively reject a key collision, but a proof of completeness must establish that distinct certified calls do not collide;
+- result-type correspondence must use the nominal subtype decision procedure. A theorem that assumes `TypeId(a) <= TypeId(b)` whenever `a <: b` is insufficient, because the converse false positives are exactly what checker soundness must exclude;
+- projected-domain completeness must be derived from `generate_call_domain`, not from trusting `BehaviorWorldSeed.cert_finite_domain`.
