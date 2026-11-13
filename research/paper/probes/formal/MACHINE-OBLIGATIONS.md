@@ -153,3 +153,19 @@ combined Step preservation
 ```
 
 `S_Capture` must derive `LeaseCertified` from the current registry and generated certificate domain. `S_Invoke` must derive body admission/result composition from historical `WorldLinked`; neither transition may gain safety premises that are absent from the operational rule.
+
+
+## Foundational proofs authored in the first-results slice
+
+The following obligations now have concrete proof scripts in source:
+
+- `finite_types_eqb_exact`;
+- `call_cert_eqb_exact`;
+- `expr_inference_sound`;
+- `body_checker_sound`;
+- `current_call_dependency_satisfied`;
+- `publication_body_extension`.
+
+They are still unverified until the proof assistant checks them.
+
+Proof authoring also exposed and corrected one statement defect: historical-link retention across publication requires equality between the current finite type environment and the captured lease world's finite type environment. That premise is already present in `CT_Captured`; it is now explicit in `CapturedHistoricalLinkRetentionObligation`. Without it, newly added bodies could be typed under the candidate/current universe but not under an unrelated historical universe, so the prior obligation was unjustifiably strong.
