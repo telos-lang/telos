@@ -147,6 +147,125 @@ impl VM {
         crate::product::finish_pack(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Message arguments", error))
     }
 
+    /// Returns the exact `(A, R)` runtime type arguments of a typed
+    /// `Message<A, R>`.
+    ///
+    /// `Ok(None)` denotes the deliberately unparameterized message used when
+    /// no caller contract was published; by contract its generic arguments
+    /// read back as `Any`. Any other malformed specialization is an internal
+    /// error rather than an invitation to infer types from runtime values.
+    pub(crate) fn message_runtime_type_arguments(
+        &mut self,
+        message: Value,
+    ) -> Result<Option<(crate::typing::RuntimeTypeRef, crate::typing::RuntimeTypeRef)>, RuntimeError> {
+        use crate::typing::RuntimeTypeRef;
+        use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument};
+        use telos_type_meta::type_node::{StaticArgumentRef, TypeNode};
+
+        let owner = telos_semantic::caller_contract::message_declaration();
+        let behavior = self
+            .data_registry
+            .declaration(&owner)
+            .map(|declaration| declaration.behavior_class)
+            .ok_or_else(|| RuntimeError::Internal("`Message` data declaration is not registered".into()))?;
+        let exact = crate::typing::reify::runtime_type_of_value(self, message);
+
+        match exact {
+            RuntimeTypeRef::Base { pool, node } => {
+                let loaded = self
+                    .typing_registry
+                    .get_pool(pool)
+                    .ok_or_else(|| RuntimeError::Internal("Message runtime type metadata pool is not loaded".into()))?;
+                let form = loaded
+                    .bundle
+                    .types
+                    .get(node.0 as usize)
+                    .map(|entry| entry.form.clone())
+                    .ok_or_else(|| RuntimeError::Internal("Message runtime type metadata node is missing".into()))?;
+                match form {
+                    TypeNode::Nominal { declaration } => {
+                        if self.typing_registry.resolve_nominal(&declaration) != Some(behavior) {
+                            return Err(RuntimeError::Type {
+                                expected: "Message",
+                                found: message.type_name(),
+                            });
+                        }
+                        Ok(None)
+                    }
+                    TypeNode::Applied { origin, arguments } => {
+                        let origin = loaded
+                            .bundle
+                            .types
+                            .get(origin.0 as usize)
+                            .map(|entry| entry.form.clone())
+                            .ok_or_else(|| RuntimeError::Internal("Message applied origin metadata is missing".into()))?;
+                        let TypeNode::Nominal { declaration } = origin else {
+                            return Err(RuntimeError::Internal("Message specialization does not have a nominal origin".into()));
+                        };
+                        if self.typing_registry.resolve_nominal(&declaration) != Some(behavior) {
+                            return Err(RuntimeError::Type {
+                                expected: "Message",
+                                found: message.type_name(),
+                            });
+                        }
+                        let [StaticArgumentRef::Term(arguments), StaticArgumentRef::Term(result)] = arguments.as_ref() else {
+                            return Err(RuntimeError::Internal("Message specialization does not retain exact A/R type terms".into()));
+                        };
+                        Ok(Some((
+                            RuntimeTypeRef::Base { pool, node: *arguments },
+                            RuntimeTypeRef::Base { pool, node: *result },
+                        )))
+                    }
+                    _ => Err(RuntimeError::Type {
+                        expected: "Message",
+                        found: message.type_name(),
+                    }),
+                }
+            }
+            RuntimeTypeRef::Overlay(id) => {
+                let form = self
+                    .runtime_typing_context
+                    .overlay
+                    .type_node(id)
+                    .cloned()
+                    .ok_or_else(|| RuntimeError::Internal("Message runtime overlay type is missing".into()))?;
+                match form {
+                    RuntimeOverlayTypeNode::Nominal { class } if class == behavior => Ok(None),
+                    RuntimeOverlayTypeNode::Applied { origin, arguments } => {
+                        let origin_class = match origin {
+                            RuntimeTypeRef::Overlay(origin) => match self.runtime_typing_context.overlay.type_node(origin) {
+                                Some(RuntimeOverlayTypeNode::Nominal { class }) => Some(*class),
+                                _ => None,
+                            },
+                            RuntimeTypeRef::Base { pool, node } => self
+                                .typing_registry
+                                .get_pool(pool)
+                                .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+                                .and_then(|entry| match &entry.form {
+                                    TypeNode::Nominal { declaration } => self.typing_registry.resolve_nominal(declaration),
+                                    _ => None,
+                                }),
+                        };
+                        if origin_class != Some(behavior) {
+                            return Err(RuntimeError::Type {
+                                expected: "Message",
+                                found: message.type_name(),
+                            });
+                        }
+                        let [RuntimeStaticArgument::Term(arguments), RuntimeStaticArgument::Term(result)] = arguments.as_ref() else {
+                            return Err(RuntimeError::Internal("Message overlay specialization does not retain exact A/R type terms".into()));
+                        };
+                        Ok(Some((*arguments, *result)))
+                    }
+                    _ => Err(RuntimeError::Type {
+                        expected: "Message",
+                        found: message.type_name(),
+                    }),
+                }
+            }
+        }
+    }
+
     /// Reads the named component of a reified `Message<A, R>`.
     ///
     /// Returns `None` when `message` is not an instance of the registered
