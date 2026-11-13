@@ -108,21 +108,16 @@ pub fn method_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResu
     Ok(Value::symbol(vm.heap.method(method_id).signature.selector))
 }
 
-/// Signature: `Method::holder` — the defining `Class` (or metaclass, for a
-/// class-side method); immediate `None`
-/// ([ADR-0007](../../docs/adr/accepted/0007-option-some-none.md)) if the method is
-/// unbound (`MethodObject.holder`; functions.md §3, U-CORE-3).
+/// Signature: `Method::holder` — the source-owned `TypeDescriptor` of the
+/// behavior that declares this implementation.
 ///
-/// # Errors
-///
-/// Returns [`RuntimeError::Type`] if `self` is not a `Method`.
+/// Runtime installation may place class-side methods on metaclasses, so the
+/// descriptor is derived from retained semantic callable ownership rather than
+/// exposing the raw heap holder class.
 #[telos_native_macros::primitive(Method, "holder")]
 pub fn method_holder(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let method_id = expect_method(vm, receiver)?;
-    match vm.heap.method(method_id).holder {
-        Some(class_id) => Ok(Value::obj(class_id)),
-        None => Ok(vm.none_value()),
-    }
+    crate::primitive::route_reflection::reify_method_holder(vm, method_id)
 }
 
 /// Signature: `Method::isNative` — returns true if the method is implemented natively.
