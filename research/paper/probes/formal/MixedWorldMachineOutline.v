@@ -178,24 +178,29 @@ Definition publish_with_code (c : Configuration) (candidate : DispatchWorld)
 (* code_world_linkb must also reject reused code/body IDs with different
    content. This outline keeps all old code; no reclamation rule is present. *)
 
-Inductive Step : Configuration -> Configuration -> Prop :=
+(* Program execution and publication are deliberately separate relations.
+   Progress/no-stuck quantifies only over ProgramStep: an unrelated publication
+   must not count as progress for a computation that cannot dispatch. Combined
+   Step remains the interleaving relation used by preservation and mixed-world
+   safety. *)
+Inductive ProgramStep : Configuration -> Configuration -> Prop :=
 | S_Return : forall c owner env op value,
     control c = Evaluate owner env (Return op) ->
     eval_operand env op = Some value ->
-    Step c (with_control c (Returned value) (continuation c))
+    ProgramStep c (with_control c (Returned value) (continuation c))
 | S_Let : forall c owner env first next,
     control c = Evaluate owner env (Let first next) ->
-    Step c (with_control c (Evaluate owner env first)
+    ProgramStep c (with_control c (Evaluate owner env first)
       (ResumeLet owner env next :: continuation c))
 | S_ResumeLet : forall c value owner env next tail,
     control c = Returned value ->
     continuation c = ResumeLet owner env next :: tail ->
-    Step c (with_control c (Evaluate owner (value :: env) next) tail)
+    ProgramStep c (with_control c (Evaluate owner (value :: env) next) tail)
 | S_Capture : forall c owner env cert receiver arguments rv av,
     control c = Evaluate owner env (Send cert receiver arguments) ->
     eval_operand env receiver = Some rv ->
     eval_operands env arguments = Some av ->
-    Step c (with_control c (Captured
+    ProgramStep c (with_control c (Captured
       {| lease_world := state_world (runtime c);
          lease_owner := owner;
          lease_certificate := cert;
@@ -205,20 +210,27 @@ Inductive Step : Configuration -> Configuration -> Prop :=
     control c = Captured lease ->
     resolve (lease_world lease) (lease_key lease) = Some target ->
     find_body (bodies c) (binding_body_id target) = Some body ->
-    Step c (with_control c
+    ProgramStep c (with_control c
       (Evaluate (code_identity body) (lease_receiver lease :: lease_arguments lease)
         (body_expression body))
       (ReturnBound (cert_result_bound (lease_certificate lease)) :: continuation c))
 | S_ReturnToCaller : forall c value bound tail,
     control c = Returned value ->
     continuation c = ReturnBound bound :: tail ->
-    Step c (with_control c (Returned value) tail)
+    ProgramStep c (with_control c (Returned value) tail).
+
+Inductive PublicationStep : Configuration -> Configuration -> Prop :=
 | S_Publish : forall c candidate new_bodies next,
-    publish_with_code c candidate new_bodies = Some next -> Step c next.
+    publish_with_code c candidate new_bodies = Some next ->
+    PublicationStep c next.
+
+Inductive Step : Configuration -> Configuration -> Prop :=
+| Step_Program : forall c next, ProgramStep c next -> Step c next
+| Step_Publication : forall c next, PublicationStep c next -> Step c next.
 
 (* S_ReturnToCaller deliberately has no "value <= bound" premise.
    Preservation must derive that fact from checked body typing and linkage;
-   assuming it in the step rule would hide the result-safety obligation. *)
+   assuming it in the program-step rule would hide the result-safety obligation. *)
 
 Inductive Steps : Configuration -> Configuration -> Prop :=
 | Steps_refl : forall c, Steps c c
@@ -237,10 +249,10 @@ Definition PreservationObligation
     TypedConfiguration c result -> Step c next ->
     TypedConfiguration next result.
 
-Definition ProgressObligation
+Definition ProgramProgressObligation
     (TypedConfiguration : Configuration -> nat -> Prop) : Prop :=
   forall c result, TypedConfiguration c result ->
-    Terminal c \/ exists next, Step c next.
+    Terminal c \/ exists next, ProgramStep c next.
 
 Definition MixedWorldSafetyObligation
     (TypedConfiguration : Configuration -> nat -> Prop) : Prop :=
