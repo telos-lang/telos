@@ -116,7 +116,7 @@ This lemma must be tested against exhaustive small route sets before it is used 
 
 The chosen proof-assistant track for the current research artifact is Rocq/Coq, matching the checked-in seed sources under `research/paper/probes/formal/`. Do not maintain a parallel Lean specification: two proof languages would create avoidable semantic drift before the core theorem is stable. Pin one Rocq/Coq toolchain before the first run and record the exact version with every result.
 
-The current two files, `BehaviorWorldSeed.v` and `MixedWorldMachineOutline.v`, are intentionally monolithic scaffolding. Once they parse and the first seed lemmas are stable, split them along the following module boundaries without changing semantics:
+The current files `FiniteDispatchCore.v`, `BehaviorWorldSeed.v`, and `MixedWorldMachineOutline.v` are intentionally staged scaffolding. Once they parse and the first semantic/checker lemmas are stable, split them along the following module boundaries without changing semantics:
 
 ```text
 FiniteTypes.v          finite types, subtype relation, exact values
