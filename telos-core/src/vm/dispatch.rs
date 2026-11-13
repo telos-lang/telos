@@ -3503,7 +3503,7 @@ impl VM {
                                 .closure(closure_id)
                                 .lexical_class
                                 .ok_or_else(|| RuntimeError::Internal("unimplemented() has no declaring holder".into()))?;
-                            return Err(self.unimplemented_error(holder, context.selector)?.into());
+                            return Err(self.unimplemented_error(holder, context.receiver, context.selector)?.into());
                         }
                         BottomIntrinsic::Unsupported => match self.execute_unsupported_intrinsic(closure_id, stack_offset)? {
                             ControlStepOutcome::Continued => {
