@@ -144,6 +144,153 @@ fn assert_external_linked_binding_route(
     assert_eq!(name.as_str(), target_name, "linked target preserves the provider binding name");
 }
 
+/// Verifies one V8 route is an exact function route to the expected stable
+/// module-function owner and selector. Works for both local provider routes and
+/// re-exported/external targets; the wire's module reference is resolved back
+/// to stable artifact identity before comparison.
+fn assert_linked_function_route(
+    bytes: &[u8],
+    limits: &ValidationLimits,
+    owner_module: &str,
+    public_selector: telos_common::selector::Selector,
+    target_module: &StableModuleRef,
+    target_selector: telos_common::selector::Selector,
+) {
+    let container = TeloscContainerView::parse(bytes, limits).expect("parse function-route package artifact");
+    let payload = container.require_section(SectionKind::ModuleWorld).expect("module-world section");
+    let world = ModuleWorldV8::decode(payload, limits).expect("decode schema-8 module world");
+    let base = &world.module_world.module_world;
+    let owner_index = base
+        .modules
+        .iter()
+        .position(|module| module.identity.path.last().is_some_and(|part| part.as_ref() == owner_module))
+        .unwrap_or_else(|| panic!("artifact has no route-owning module `{owner_module}`"));
+    let encoded_public = public_selector.encode();
+    let route = world
+        .linked_routes
+        .iter()
+        .find(|route| route.module.0 as usize == owner_index && route.public_selector == encoded_public)
+        .unwrap_or_else(|| panic!("artifact has no linked function route `{owner_module}.{encoded_public}`"));
+    let LinkedRouteTargetV1::Function { module, selector } = &route.target else {
+        panic!("route `{owner_module}.{encoded_public}` is not a function target: {:?}", route.target);
+    };
+    let resolved_module = match module {
+        ModuleRefV1::Local { module } => base
+            .modules
+            .get(module.0 as usize)
+            .map(|module| &module.identity)
+            .expect("local function route module"),
+        ModuleRefV1::External { module } => base.external_modules.get(module.0 as usize).expect("external function route module"),
+    };
+    assert_eq!(resolved_module, target_module, "linked function target preserves stable module identity");
+    assert_eq!(selector.as_str(), target_selector.encode(), "linked function target preserves exact selector identity");
+}
+
+fn module_function_callable(module: &StableModuleRef, selector: &str) -> StableCallableRef {
+    StableCallableRef {
+        owner: StableCallableOwnerRef::Declaration(StableDeclarationRef {
+            module: module.clone(),
+            path: Box::new(["<module-behavior>".into()]),
+        }),
+        side: StableDispatchSide::Instance,
+        selector: selector.into(),
+    }
+}
+
+#[test]
+fn p11_module_functions_execute_from_source_denied_v8_package_chain() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+
+    let provider = package(
+        &root,
+        "routeprov",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            (
+                "api.telos",
+                "export fn identity<T>(_ value: T) -> T { value }\nexport fn answer -> Int { 41 }\n",
+            ),
+            ("main.telos", ""),
+        ],
+    );
+    let consumer = package(
+        &root,
+        "routecaller",
+        &["routeprov"],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                "from routeprov.api import identity, answer\nSystem.print(identity(7))\nSystem.print(answer)\n",
+            ),
+        ],
+    );
+
+    let provider_bytes = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build provider with generic Method and Getter module functions")
+        .bytes;
+    let provider_authority = authority_of(&provider_bytes, &limits);
+    let api = module_named(&provider_authority, "api");
+
+    let identity_selector =
+        telos_common::selector::Selector::method("identity", [telos_common::selector::SelectorSlot::Positional]).unwrap();
+    let answer_selector = telos_common::selector::Selector::getter("answer").unwrap();
+    assert_linked_function_route(
+        &provider_bytes,
+        &limits,
+        "api",
+        identity_selector.clone(),
+        &api,
+        identity_selector.clone(),
+    );
+    assert_linked_function_route(
+        &provider_bytes,
+        &limits,
+        "api",
+        answer_selector.clone(),
+        &api,
+        answer_selector,
+    );
+
+    let consumer_bytes = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_bytes), &limits)
+        .expect("build consumer over exact module-function routes")
+        .bytes;
+    let consumer_authority = authority_of(&consumer_bytes, &limits);
+    let identity_callable = module_function_callable(&api, &identity_selector.encode());
+    let environment = consumer_authority
+        .environments
+        .iter()
+        .find(|environment| environment.callable == identity_callable)
+        .unwrap_or_else(|| {
+            panic!(
+                "consumer artifact must retain a generic call environment for provider module function: {:?}",
+                consumer_authority.environments
+            )
+        });
+    assert_eq!(
+        environment.parameters,
+        vec![ParameterObservation {
+            owner: ParameterOwner::Callable(identity_callable),
+            index: 0,
+        }],
+        "generic module-function specialization keeps callable-owned binder identity"
+    );
+
+    remove_package_source(&root);
+    let loaded = load_package_telosc_from_bytes(&consumer_bytes, &universe, std::slice::from_ref(&provider_bytes), &limits)
+        .expect("load consumer and provider with all package source denied");
+    assert_eq!(loaded.modules(), consumer_authority.modules);
+    assert_eq!(
+        run_loaded(&loaded, &universe),
+        b"7\n41\n",
+        "V8 function routes, generic specialization and Getter/Method selector distinction survive source denial"
+    );
+}
+
 #[test]
 fn f04_alias_01_reexport_keeps_lexical_binding_and_origin_owner() {
     let limits = ValidationLimits::default();
