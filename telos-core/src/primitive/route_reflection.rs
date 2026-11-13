@@ -449,8 +449,8 @@ fn method_callable_owner(vm: &VM, method: ObjRef) -> PhResult<telos_type_meta::i
 fn method_declaration_identity(vm: &VM, method: ObjRef) -> PhResult<telos_type_meta::identity::StableDeclarationRef> {
     use telos_type_meta::identity::StableCallableOwnerRef;
     let declaration = match method_callable_owner(vm, method)? {
-        StableCallableOwnerRef::Declaration(owner) if !owner.is_synthetic_main() => Some(owner),
-        StableCallableOwnerRef::Variant(variant) if !variant.owner.is_synthetic_main() => Some(variant.owner),
+        StableCallableOwnerRef::Declaration(owner) if !owner.is_synthetic_module_owner() => Some(owner),
+        StableCallableOwnerRef::Variant(variant) if !variant.owner.is_synthetic_module_owner() => Some(variant.owner),
         StableCallableOwnerRef::Declaration(_) | StableCallableOwnerRef::Variant(_) | StableCallableOwnerRef::Conformance(_) => None,
     }
     .or_else(|| {
@@ -481,7 +481,7 @@ fn reify_method_origin(vm: &mut VM, method: ObjRef) -> PhResult<Option<Value>> {
 
     let owner = method_callable_owner(vm, method)?;
     match owner {
-        StableCallableOwnerRef::Declaration(declaration) if declaration.is_synthetic_main() => {
+        StableCallableOwnerRef::Declaration(declaration) if declaration.is_synthetic_module_owner() => {
             let module = vm
                 .typing_registry
                 .runtime_module_identity(&declaration.module)
