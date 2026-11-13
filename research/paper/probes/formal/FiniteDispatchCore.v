@@ -498,6 +498,22 @@ Proof.
     + apply IH. exact Hrest.
 Qed.
 
+
+Lemma cartesian_type_vectors_complete
+    (columns : list (list TypeId)) (values : list TypeId) :
+  Forall2 (fun value column => In value column) values columns ->
+  In values (cartesian_type_vectors columns).
+Proof.
+  intro H.
+  induction H as [|value column values columns HinColumn Htail IH].
+  - simpl. left. reflexivity.
+  - simpl.
+    apply in_flat_map.
+    exists value. split.
+    + exact HinColumn.
+    + apply in_map. exact IH.
+Qed.
+
 Lemma runtime_argument_vectors_sound
     (g : FiniteTypes)
     (bounds values : list TypeId) :
@@ -523,6 +539,28 @@ Proof.
     constructor.
     + apply runtime_subtypes_sound. exact HinColumn.
     + apply IH. exact Htail.
+Qed.
+
+
+Lemma runtime_argument_vectors_complete
+    (g : FiniteTypes)
+    (bounds values : list TypeId) :
+  Forall2
+    (fun actual bound =>
+       runtime_typeb g actual = true /\
+       subtypeb g actual bound = true)
+    values bounds ->
+  In values
+    (cartesian_type_vectors (map (runtime_subtypes g) bounds)).
+Proof.
+  intro Htyped.
+  apply cartesian_type_vectors_complete.
+  induction Htyped as
+    [|actual bound values bounds [Hruntime Hsub] Htail IH].
+  - constructor.
+  - simpl. constructor.
+    + apply runtime_subtypes_complete; assumption.
+    + exact IH.
 Qed.
 
 Definition generate_call_domain
@@ -594,6 +632,54 @@ Proof.
   - reflexivity.
   - reflexivity.
   - apply runtime_argument_vectors_sound. exact Harguments.
+Qed.
+
+
+Theorem generate_call_domain_complete
+    (g : FiniteTypes)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (call : ExactCall) :
+  ExactCallWithinBounds
+    g receiver_bound selector argument_bounds generic call ->
+  In call
+    (generate_call_domain
+       g receiver_bound selector argument_bounds generic).
+Proof.
+  destruct call as [receiver actual_selector arguments actual_generic].
+  unfold ExactCallWithinBounds. simpl.
+  intros
+    [HruntimeReceiver
+      [HsubReceiver
+        [Hselector [Hgeneric Harguments]]]].
+  subst actual_selector actual_generic.
+  unfold generate_call_domain. simpl.
+  apply in_flat_map.
+  exists receiver. split.
+  - apply runtime_subtypes_complete; assumption.
+  - apply in_map.
+    apply runtime_argument_vectors_complete.
+    exact Harguments.
+Qed.
+
+Theorem generate_call_domain_exact
+    (g : FiniteTypes)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (call : ExactCall) :
+  In call
+    (generate_call_domain
+       g receiver_bound selector argument_bounds generic) <->
+  ExactCallWithinBounds
+    g receiver_bound selector argument_bounds generic call.
+Proof.
+  split.
+  - apply generate_call_domain_sound.
+  - apply generate_call_domain_complete.
 Qed.
 
 Record SemanticWorld := {
@@ -756,8 +842,9 @@ Qed.
        structural equality of the finite type/runtime/subtype environment.
 
   2. generate_call_domain_exact:
-       PARTIAL: generate_call_domain_sound is now authored; the reverse
-       completeness direction remains open.
+       AUTHORED PROOF SCRIPT: generated membership is equivalent to exact
+       runtime receiver/arguments below the declared bounds with exact
+       selector/generic identity.
        membership in generate_call_domain iff exact receiver/arguments are
        runtime types below the declared bounds.
 
