@@ -126,6 +126,31 @@ Proof.
 Qed.
 
 
+Definition exact_dog_format_call : ExactCall :=
+  {| call_receiver := TDog;
+     call_selector := FormatSelector;
+     call_arguments := [TDog];
+     call_generic := NonGeneric |}.
+
+Example first_result_covariant_specialization_selected :
+  resolve_call safe_refined_world exact_dog_format_call =
+    Selected covariant_dog_arm.
+Proof.
+  vm_compute. reflexivity.
+Qed.
+
+Example first_result_covariant_specialization_is_unique_least :
+  SelectedLeast
+    paper_types
+    exact_dog_format_call
+    [broad_format_arm; covariant_dog_arm]
+    covariant_dog_arm.
+Proof.
+  apply select_arms_selected_least.
+  vm_compute. reflexivity.
+Qed.
+
+
 Example first_result_covariant_contract_semantically_satisfied :
   SemanticCallSatisfied
     safe_refined_world
