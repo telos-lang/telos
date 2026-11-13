@@ -15,6 +15,10 @@ pub struct RuntimeTypingRegistry {
     runtime_declarations: std::collections::HashMap<ClassId, StableDeclarationRef>,
     declaration_identities: std::collections::HashMap<(telos_modules::ModuleId, Box<str>), StableDeclarationRef>,
     stable_modules: std::collections::HashMap<StableModuleRef, telos_modules::ModuleId>,
+    /// Weak cache of source-owned `TypeConstructor` values. Entries are not
+    /// GC roots; materialization validates the handle against the heap before
+    /// reuse and discards stale generations lazily.
+    type_constructors: std::collections::HashMap<StableDeclarationRef, crate::heap::ObjRef>,
     declaration_metadata: std::collections::HashMap<StableDeclarationRef, RuntimeDeclarationMetadataRef>,
     callable_metadata: std::collections::HashMap<StableCallableRef, RuntimeCallableSignatureRef>,
     field_metadata: std::collections::HashMap<StableFieldRef, RuntimeFieldSignatureRef>,
@@ -104,6 +108,21 @@ impl RuntimeTypingRegistry {
     /// artifacts, and the builtin Universe therefore share one lookup path.
     pub fn runtime_module_identity(&self, module: &StableModuleRef) -> Option<&telos_modules::ModuleId> {
         self.stable_modules.get(module)
+    }
+
+    /// Returns the weak cached constructor handle for `declaration`, if any.
+    pub fn type_constructor_handle(&self, declaration: &StableDeclarationRef) -> Option<crate::heap::ObjRef> {
+        self.type_constructors.get(declaration).copied()
+    }
+
+    /// Publishes one live source-owned constructor into the weak cache.
+    pub fn cache_type_constructor(&mut self, declaration: StableDeclarationRef, value: crate::heap::ObjRef) {
+        self.type_constructors.insert(declaration, value);
+    }
+
+    /// Drops a stale weak constructor entry after its heap generation vanished.
+    pub fn evict_type_constructor(&mut self, declaration: &StableDeclarationRef) {
+        self.type_constructors.remove(declaration);
     }
 
     pub fn resolve_nominal(&self, decl: &StableDeclarationRef) -> Option<ClassId> {
