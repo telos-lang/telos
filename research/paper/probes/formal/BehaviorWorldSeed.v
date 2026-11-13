@@ -3,25 +3,22 @@
 
   This file is a small executable specification and proof sketch made for the
   paper probe. It has NOT been passed to coqc or any other checker. It models
-  finite call-key enumerations and the already-resolved dispatch table. Its
-  `nat` result order is a toy total chain, so it proves no general nominal-
-  subtyping or Telos result-covariance theorem. In particular, semantic TypeId
-  values from FiniteDispatchCore.v must NOT be fed to this Nat.leb result check
-  as though their numeric order encoded nominal subtyping; incomparable nominal
-  types can be ordered numerically. SemanticProjection.v therefore bridges
-  route/key/binding resolution while keeping result checking on subtypeb until
-  this seed is parameterized or migrated to the finite subtype relation.
-  It does not prove Telos route
+  finite call-key enumerations and the already-resolved dispatch table. The
+  seed now carries the same finite nominal subtype environment used by
+  FiniteDispatchCore.v and checks declared results with subtypeb rather than
+  numeric Nat.le. It still does not prove Telos route
   planning, compiler certificate generation, or runtime
   correspondence.
 
   A call key is an opaque finite encoding of one exact tuple
-  (receiver, selector, argument tags, generic descriptor, evidence). The
-  producer is responsible for enumerating the complete Call(T,s,A,R) domain;
+  (receiver, selector, argument tags, generic descriptor, evidence). CallCert
+  retains the generic descriptor explicitly, but the producer is still
+  responsible for enumerating the complete Call(T,s,A,G,R) domain;
   that bridge is an explicit open obligation in P05/P06.
 *)
 
 From Coq Require Import List Bool Arith.
+Require Import FiniteDispatchCore.
 Import ListNotations.
 
 Record Binding := {
@@ -29,7 +26,7 @@ Record Binding := {
   binding_body_id : nat;
   binding_body_digest : nat;
   binding_inline_digest : option nat;
-  binding_result : nat
+  binding_result : TypeId
 }.
 
 (* Each table row is the result of dispatch-plan construction for one finite
@@ -37,6 +34,7 @@ Record Binding := {
    table equals Telos's unique least-admitting-arm semantics remains open. *)
 Record DispatchWorld := {
   world_id : nat;
+  world_types : FiniteTypes;
   world_routes : list (nat * Binding)
 }.
 
@@ -49,6 +47,7 @@ Fixpoint route_keys_unique (routes : list (nat * Binding)) : bool :=
   end.
 
 Definition world_validb (w : DispatchWorld) : bool :=
+  finite_types_validb (world_types w) &&
   route_keys_unique (world_routes w).
 
 Definition routes_for (w : DispatchWorld) (key : nat) :=
@@ -64,16 +63,18 @@ Definition resolve (w : DispatchWorld) (key : nat) : option Binding :=
 
 Record CallCert := {
   cert_id : nat;
-  cert_receiver_bound : nat;
+  cert_receiver_bound : TypeId;
   cert_selector : nat;
-  cert_argument_bounds : list nat;
+  cert_argument_bounds : list TypeId;
+  cert_generic : GenericId;
   cert_finite_domain : list nat;
-  cert_result_bound : nat
+  cert_result_bound : TypeId
 }.
 
 Definition call_point_okb (w : DispatchWorld) (c : CallCert) (key : nat) : bool :=
   match resolve w key with
-  | Some target => Nat.leb (binding_result target) (cert_result_bound c)
+  | Some target =>
+      subtypeb (world_types w) (binding_result target) (cert_result_bound c)
   | None => false
   end.
 
@@ -84,7 +85,8 @@ Definition CallSatisfied (w : DispatchWorld) (c : CallCert) : Prop :=
   forall key, In key (cert_finite_domain c) ->
     exists target,
       resolve w key = Some target /\
-      (binding_result target <= cert_result_bound c)%nat.
+      subtypeb (world_types w)
+        (binding_result target) (cert_result_bound c) = true.
 
 Lemma forallb_true_forall {A : Type} (f : A -> bool) (xs : list A) :
   forallb f xs = true -> forall x, In x xs -> f x = true.
@@ -105,8 +107,7 @@ Lemma call_point_okb_sound (w : DispatchWorld) (c : CallCert) (key : nat) :
 Proof.
   unfold call_point_okb.
   destruct (resolve w key) as [target |] eqn:Hresolve.
-  - simpl. intro H. exists target. split; [exact Hresolve |].
-    apply Nat.leb_le. exact H.
+  - simpl. intro H. exists target. split; [exact Hresolve | exact H].
   - simpl. discriminate.
 Qed.
 
@@ -274,8 +275,9 @@ Definition frozen_identities (st : RuntimeState) :=
    the serialization epoch only after the whole retained registry validates. *)
 Definition publish (st : RuntimeState) (candidate : DispatchWorld)
   : option RuntimeState :=
-  if andb (world_validb candidate)
-          (registry_okb candidate (state_loaded_code st))
+  if andb (finite_types_eqb (world_types (state_world st)) (world_types candidate))
+       (andb (world_validb candidate)
+          (registry_okb candidate (state_loaded_code st)))
   then Some
     {| state_epoch := S (state_epoch st);
        state_world := candidate;
@@ -302,11 +304,15 @@ Theorem publish_success_world_satisfies_registry
   RegistrySatisfied (state_world next) (state_loaded_code next).
 Proof.
   unfold publish.
-  destruct (world_validb candidate && registry_okb candidate (state_loaded_code st))
+  destruct
+    (finite_types_eqb (world_types (state_world st)) (world_types candidate) &&
+     (world_validb candidate && registry_okb candidate (state_loaded_code st)))
     eqn:Haccepted; [|discriminate].
   intro Hnext. inversion Hnext; subst next.
   apply registry_okb_sound.
-  apply andb_true_iff in Haccepted as [_ Hregistry]. exact Hregistry.
+  apply andb_true_iff in Haccepted as [_ Hrest].
+  apply andb_true_iff in Hrest as [_ Hregistry].
+  exact Hregistry.
 Qed.
 
 Theorem register_success_world_satisfies_registry
@@ -332,7 +338,8 @@ Proof.
   intro Hnext. inversion Hnext; subst next. reflexivity.
 Qed.
 
-(* The following bridge is intentionally absent: a production compiler must
-   prove that its finite enumeration is exactly the denotation of (T,s,A),
-   and the route planner must prove that the resolved row is the unique least
-   admitting arm in the captured immutable world. See P05 and P06. *)
+(* SemanticProjection.v now authors the representation bridge from generated
+   exact-call domains and selected semantic arms into this resolved-row form.
+   The bridge remains unchecked: key injectivity, domain exactness, selected-row
+   correspondence, compiler certificate generation, and production runtime
+   correspondence are still open obligations. See P05 and P06. *)
