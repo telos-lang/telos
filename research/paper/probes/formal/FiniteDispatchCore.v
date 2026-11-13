@@ -192,18 +192,19 @@ Proof.
   destruct left as [left_types left_runtime left_pairs].
   destruct right as [right_types right_runtime right_pairs].
   unfold finite_types_eqb. simpl.
-  rewrite !andb_true_iff.
+  repeat rewrite andb_true_iff.
   split.
-  - intros [[Htypes Hruntime] Hpairs].
+  - intros [Htypes [Hruntime Hpairs]].
     apply nat_list_eqb_exact in Htypes.
     apply nat_list_eqb_exact in Hruntime.
     apply nat_pair_list_eqb_exact in Hpairs.
     subst. reflexivity.
   - intro H. inversion H. subst.
-    repeat split.
+    split.
     + apply nat_list_eqb_refl.
-    + apply nat_list_eqb_refl.
-    + apply nat_pair_list_eqb_refl.
+    + split.
+      * apply nat_list_eqb_refl.
+      * apply nat_pair_list_eqb_refl.
 Qed.
 
 Fixpoint vector_subtypeb
