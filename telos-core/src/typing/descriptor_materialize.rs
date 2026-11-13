@@ -578,7 +578,16 @@ impl Materializer<'_> {
     }
 
     fn build_constructor(&mut self, declaration: &StableDeclarationRef) -> Outcome<Value> {
-        let plan = plan_constructor(self.bundle, declaration)?;
+        // A type node may refer to a declaration owned by another loaded
+        // metadata pool. Constructor identity follows the stable declaration,
+        // not the bundle currently being walked.
+        let declaration_bundle = self
+            .vm
+            .typing_registry
+            .lookup_declaration_metadata(declaration)
+            .and_then(|metadata| self.vm.typing_registry.get_pool(metadata.pool).cloned());
+        let bundle = declaration_bundle.as_deref().unwrap_or(self.bundle);
+        let plan = plan_constructor(bundle, declaration)?;
         let module = self.module_of(&plan)?;
         let name = Value::symbol(self.vm.get_or_intern(&plan.name));
         let form = match plan.form {
