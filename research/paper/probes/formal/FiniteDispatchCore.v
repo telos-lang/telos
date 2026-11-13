@@ -279,6 +279,181 @@ Definition select_arms
       end
   end.
 
+
+Definition SelectedLeast
+    (g : FiniteTypes)
+    (call : ExactCall)
+    (arms : list Arm)
+    (winner : Arm) : Prop :=
+  In winner arms /\
+  arm_admitsb g call winner = true /\
+  (forall other,
+     In other arms ->
+     arm_admitsb g call other = true ->
+     arm_leqb g winner other = true) /\
+  (forall candidate,
+     In candidate arms ->
+     arm_admitsb g call candidate = true ->
+     (forall other,
+        In other arms ->
+        arm_admitsb g call other = true ->
+        arm_leqb g candidate other = true) ->
+     candidate = winner).
+
+Lemma admitted_arm_in_source
+    (g : FiniteTypes)
+    (call : ExactCall)
+    (arms : list Arm)
+    (arm : Arm) :
+  In arm (admitting_arms g call arms) ->
+  In arm arms /\ arm_admitsb g call arm = true.
+Proof.
+  unfold admitting_arms.
+  rewrite filter_In.
+  tauto.
+Qed.
+
+Lemma source_admitted_in_filtered
+    (g : FiniteTypes)
+    (call : ExactCall)
+    (arms : list Arm)
+    (arm : Arm) :
+  In arm arms ->
+  arm_admitsb g call arm = true ->
+  In arm (admitting_arms g call arms).
+Proof.
+  intros Hin Hadmits.
+  unfold admitting_arms.
+  rewrite filter_In.
+  split; assumption.
+Qed.
+
+Lemma least_arm_in_admitted
+    (g : FiniteTypes)
+    (admitted : list Arm)
+    (arm : Arm) :
+  In arm (least_arms g admitted) ->
+  In arm admitted /\ least_amongb g admitted arm = true.
+Proof.
+  unfold least_arms.
+  rewrite filter_In.
+  tauto.
+Qed.
+
+Lemma admitted_least_in_filtered
+    (g : FiniteTypes)
+    (admitted : list Arm)
+    (arm : Arm) :
+  In arm admitted ->
+  least_amongb g admitted arm = true ->
+  In arm (least_arms g admitted).
+Proof.
+  intros Hin Hleast.
+  unfold least_arms.
+  rewrite filter_In.
+  split; assumption.
+Qed.
+
+Lemma least_amongb_sound
+    (g : FiniteTypes)
+    (admitted : list Arm)
+    (candidate : Arm) :
+  least_amongb g admitted candidate = true ->
+  forall other, In other admitted ->
+    arm_leqb g candidate other = true.
+Proof.
+  unfold least_amongb.
+  intro Hleast.
+  intros other Hother.
+  eapply finite_forallb_true_forall; eauto.
+Qed.
+
+Lemma least_amongb_complete
+    (g : FiniteTypes)
+    (admitted : list Arm)
+    (candidate : Arm) :
+  (forall other, In other admitted ->
+     arm_leqb g candidate other = true) ->
+  least_amongb g admitted candidate = true.
+Proof.
+  unfold least_amongb.
+  intro Hall.
+  apply forallb_forall.
+  intros other Hother.
+  apply Hall. exact Hother.
+Qed.
+
+Theorem select_arms_selected_least
+    (g : FiniteTypes)
+    (call : ExactCall)
+    (arms : list Arm)
+    (winner : Arm) :
+  select_arms g call arms = Selected winner ->
+  SelectedLeast g call arms winner.
+Proof.
+  unfold select_arms.
+  remember (admitting_arms g call arms) as admitted eqn:Hadmitted.
+  destruct admitted as [|first admitted_tail]; try discriminate.
+  remember (least_arms g (first :: admitted_tail)) as least eqn:Hleast.
+  destruct least as [|selected least_tail]; try discriminate.
+  destruct least_tail as [|extra rest]; try discriminate.
+  intro Hselected.
+  inversion Hselected; subst selected.
+  assert (HwinnerLeast :
+    In winner (least_arms g (first :: admitted_tail))).
+  {
+    rewrite <- Hleast. simpl. left. reflexivity.
+  }
+  destruct
+    (least_arm_in_admitted
+       g (first :: admitted_tail) winner HwinnerLeast)
+    as [HwinnerAdmitted HwinnerLeastb].
+  assert (HwinnerSource :
+    In winner arms /\ arm_admitsb g call winner = true).
+  {
+    apply admitted_arm_in_source.
+    rewrite Hadmitted.
+    exact HwinnerAdmitted.
+  }
+  destruct HwinnerSource as [HwinnerIn HwinnerAdmits].
+  split; [exact HwinnerIn |].
+  split; [exact HwinnerAdmits |].
+  split.
+  - intros other HotherIn HotherAdmits.
+    apply least_amongb_sound with (admitted := first :: admitted_tail).
+    + exact HwinnerLeastb.
+    + rewrite <- Hadmitted.
+      apply source_admitted_in_filtered; assumption.
+  - intros candidate HcandidateIn HcandidateAdmits HcandidateLeast.
+    assert (HcandidateAdmitted :
+      In candidate (first :: admitted_tail)).
+    {
+      rewrite <- Hadmitted.
+      apply source_admitted_in_filtered; assumption.
+    }
+    assert (HcandidateLeastb :
+      least_amongb g (first :: admitted_tail) candidate = true).
+    {
+      apply least_amongb_complete.
+      intros other HotherAdmitted.
+      destruct
+        (admitted_arm_in_source
+           g call arms other) as [HotherIn HotherAdmits].
+      - rewrite Hadmitted. exact HotherAdmitted.
+      - apply HcandidateLeast; assumption.
+    }
+    assert (HcandidateInLeast :
+      In candidate (least_arms g (first :: admitted_tail))).
+    {
+      apply admitted_least_in_filtered; assumption.
+    }
+    rewrite <- Hleast in HcandidateInLeast.
+    simpl in HcandidateInLeast.
+    destruct HcandidateInLeast as [Heq | Hfalse].
+    + exact Heq.
+    + contradiction.
+Qed.
+
 Record RouteEntry := {
   route_receiver : TypeId;
   route_selector : SelectorId;
@@ -351,6 +526,37 @@ Definition route_result_monotoneb (g : FiniteTypes) (arms : list Arm) : bool :=
          (fun broad => arm_result_monotone_pairb g specific broad)
          arms)
     arms.
+
+
+Theorem route_result_monotoneb_sound
+    (g : FiniteTypes)
+    (arms : list Arm) :
+  route_result_monotoneb g arms = true ->
+  forall specific broad,
+    In specific arms ->
+    In broad arms ->
+    arm_id specific <> arm_id broad ->
+    arm_leqb g specific broad = true ->
+    subtypeb g (arm_result specific) (arm_result broad) = true.
+Proof.
+  unfold route_result_monotoneb.
+  intros Hcheck specific broad Hspecific Hbroad Hdistinct Hle.
+  pose proof
+    (finite_forallb_true_forall
+       (fun candidate =>
+          forallb
+            (fun target => arm_result_monotone_pairb g candidate target)
+            arms)
+       arms Hcheck specific Hspecific) as HspecificCheck.
+  pose proof
+    (finite_forallb_true_forall
+       (fun target => arm_result_monotone_pairb g specific target)
+       arms HspecificCheck broad Hbroad) as Hpair.
+  unfold arm_result_monotone_pairb in Hpair.
+  destruct (Nat.eqb (arm_id specific) (arm_id broad)) eqn:Hsame.
+  - apply Nat.eqb_eq in Hsame. contradiction.
+  - rewrite Hle in Hpair. exact Hpair.
+Qed.
 
 Definition same_parameter_domainb
     (g : FiniteTypes) (left right : Arm) : bool :=
@@ -849,7 +1055,9 @@ Qed.
        runtime types below the declared bounds.
 
   3. select_arms_unique_least:
-       Selected winner iff winner admits and is the unique least admitting arm.
+       PARTIAL/AUTHORED: select_arms_selected_least proves the forward
+       direction—Selected winner implies membership, admission, leastness, and
+       uniqueness among least admitting candidates. The converse remains open.
 
   4. semantic_world_validb_sound:
        accepted world checks establish known identities, unique exact route
@@ -858,7 +1066,8 @@ Qed.
        runtime argument vector. Miss remains legal until a Call requires it.
 
   5. route_result_monotoneb_sound:
-       comparable specific/broad domains imply result(specific) <: result(broad).
+       AUTHORED PROOF SCRIPT: for distinct arms in a checked route, comparable
+       specific/broad domains imply result(specific) <: result(broad).
 
   6. semantic_call_okb_sound:
        AUTHORED PROOF SCRIPT: acceptance implies every generated exact tuple
