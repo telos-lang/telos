@@ -419,6 +419,15 @@ impl LinkedModuleRoute {
             _ => None,
         }
     }
+
+    /// Whether two linked routes grant the same public authorization.
+    ///
+    /// `range` is retained for diagnostics and artifact provenance but is not
+    /// authorization identity. The public selector and target include all
+    /// dispatch/access information consumed by public-route queries.
+    pub fn semantically_eq(&self, other: &Self) -> bool {
+        self.public_selector == other.public_selector && self.target == other.target
+    }
 }
 
 /// Module interface after all imports and exports are linked.
