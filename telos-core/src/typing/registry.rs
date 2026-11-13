@@ -251,8 +251,13 @@ mod tests {
                     form: TypeNodeId(0),
                     authority: PublishedTypeAuthority::DeclaredAnnotation,
                 },
-                declared_return_type: None,
-                static_call_contract: None,
+                declared_return_type: Some(PublishedTypeSlot::Known {
+                    form: TypeNodeId(0),
+                    authority: PublishedTypeAuthority::DeclaredAnnotation,
+                }),
+                static_call_contract: Some(telos_type_meta::declaration::StaticCallContractRef::RuntimeOrdinary),
+                is_final: Some(false),
+                is_intrinsic: Some(false),
                 source: None,
             }]),
             fields: Box::new([FieldSemanticRecord {
