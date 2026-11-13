@@ -22,7 +22,7 @@ Publish(W') is permitted iff
 
 ### Types and values
 
-Use a finite parameter `GroundTy : FiniteType`, a decidable nominal subtype relation `sub : GroundTy → GroundTy → Bool`, and finite runtime values carrying exact ground type identities. Prove reflexivity and transitivity from the finite parent relation. Use only a fixed, sealed nominal universe in the theorem-bearing fragment. A candidate may add or replace route behavior for existing exact receiver types; it may not add a new nominal type. This keeps call domains enumerable while retaining open runtime route evolution.
+Use a finite exact type environment, a decidable nominal subtype relation, and finite runtime values carrying exact ground type identities. The current Rocq/Coq seed represents this as `FiniteTypes` plus `subtypeb`, and candidate publication checks structural equality of that environment to enforce the fixed-universe theorem scope. Prove reflexivity and transitivity from the finite parent relation. Use only a fixed, sealed nominal universe in the theorem-bearing fragment. A candidate may add or replace route behavior for existing exact receiver types; it may not add a new nominal type. This keeps call domains enumerable while retaining open runtime route evolution.
 
 Arguments are finite vectors of values. `ArgTy` is the corresponding vector of static bounds. A type environment assigns finite types to locals. Generic dispatch is limited to a finite set of exact, ground descriptors `G`; each route invocation fixes one `G` before arm selection. A separate cache-equivalence theorem checks that descriptor identity is represented in the cache key.
 
@@ -162,7 +162,7 @@ Exclude arbitrary user-defined predicates, open reflection, dynamic generic infe
 
 ## Mechanization acceptance gates
 
-1. **Model gate:** route order, admission, candidate validity, call domain, and `Call` satisfaction are executable definitions with no custom axioms.
+1. **Model gate:** finite-universe equality, route order, admission, candidate validity, call domain, and `Call` satisfaction are executable definitions with no custom axioms.
 2. **Counterexample gate:** Rocq/Coq examples reject a widened result, removed coverage, an ambiguous overlap, an unknown guard, and a changed exact inline body; they accept the covariant `HtmlExpr` specialization.
 3. **Checker gate:** prove `checkCall_sound` and `validateCandidate_sound` from the executable functions. Enumerate all small worlds up to documented bounds and compare acceptance to a separately written reference evaluator.
 4. **Transition gate:** prove `registerCode_sound`, `preservation_step`, `send_capture_coherence`, and `nested_send_freshness` by induction on the actual machine transition relation.
