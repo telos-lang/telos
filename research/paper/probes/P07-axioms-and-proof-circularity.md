@@ -96,13 +96,13 @@ Stable semantic arm identity does not imply stable executable code. A `Direct` o
 
 ## Seed-specific audit notes
 
-`BehaviorWorldSeed.v` is intentionally a finite algorithm sketch. If a proof assistant later accepts it, that result will cover only its declarations:
+`FiniteDispatchCore.v` and `BehaviorWorldSeed.v` are intentionally finite algorithm sketches. If a proof assistant later accepts them, that result will cover only their declarations:
 
-- `cert_finite_domain` is supplied data. The seed does not prove it denotes all values admitted by source types `T`, `s`, and `A`.
+- `FiniteDispatchCore.generate_call_domain` is now an executable semantic candidate derived from runtime exact types and static bounds, but its exactness theorem is still open. `BehaviorWorldSeed.cert_finite_domain` remains supplied data until a proved projection connects the two.
 - Call keys are natural numbers. Injectivity over receiver, selector, argument tags, generic descriptors, evidence, and access context is not proved.
-- `world_routes` is a table with one already-resolved target per key. The seed does not prove this target is the unique least admitting Telos arm.
+- `BehaviorWorldSeed.world_routes` is still a table with one already-resolved target per key. `FiniteDispatchCore` now computes admitting arms and a unique least candidate, but the projection theorem from that selector to resolved rows is explicitly open.
 - `world_validb` rejects duplicate keys in that flattened table. It is not Telos route coherence or closed-world link validation.
-- Results use `Nat.le` as a toy result-subtyping relation. This is not the canonical Telos subtype relation.
+- `BehaviorWorldSeed` still uses `Nat.le` as a toy result order. `FiniteDispatchCore` replaces that at the semantic layer with an explicit finite subtype closure whose validity is executable, but no checked theorem yet connects that closure to Telos's canonical subtype relation.
 - `CallDependency` checks coverage/result bound for enumerated keys. `DirectDependency` compares binding, body, digest, and inline digest identities, but the seed does not establish digest-to-bytecode correspondence.
 - `registry_okb_sound` proves the list checker implies satisfaction for the listed dependencies. `publish_success_world_satisfies_registry` proves the abstract functional transition carries that property. The seed does not model concurrent Rust code or code unload/GC roots.
 - `publish_preserves_frozen_identities` shows a record update leaves the frozen-identity list unchanged. It does not prove frozen invocation semantics or method-body typing.
