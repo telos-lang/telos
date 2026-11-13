@@ -13,16 +13,19 @@
 //! VM's `select_route_arm` calls; this module only supplies the admission
 //! oracle for descriptor arguments.
 //!
-//! # Placeholders
+//! # Explicitly unavailable surfaces
 //!
-//! Three facts are not available at runtime yet and are reported as explicit
-//! "not implemented" errors or opaque values rather than guessed:
+//! Method and route arm contracts now use the source-owned descriptor reifier;
+//! `DynamicRoute.descriptor` synthesizes exact route descriptors when a
+//! producer did not cache one. Remaining unavailable operations are kept
+//! explicit rather than approximated:
 //!
-//! * Semantic arm contracts (`RouteArmDescriptor.signature`) need data-based
-//!   `CallableSignature` reification. A `DynamicRoute` acquired without a
-//!   descriptor raises on `descriptor`.
-//! * `TypeDescriptor.surface(viewedFrom:)` needs the same reification plus a
-//!   semantic surface lookup.
+//! * `TypeDescriptor.surface(viewedFrom:)` and viewer-relative subtype checks
+//!   still need an authority-filtered semantic surface query.
+//! * `TypeDescriptor.of(_)` still needs an exact runtime-value-to-semantic-type
+//!   projection for every runtime representation.
+//! * generic MethodTable resolution still needs canonical runtime substitution
+//!   and inference environments.
 //! * `GenericInstantiationDescriptor`, `GenericInferenceDescriptor` and
 //!   `RouteMismatchDescriptor` are opaque `intrinsic type`s with no runtime
 //!   class, so failure phases carry a bare `Object` payload.
@@ -931,9 +934,8 @@ pub fn surface_descriptor_resolve(vm: &mut VM, receiver: &Value, args: &[Value])
 
 /// Behavioral surface of a type descriptor visible to `viewer`.
 ///
-/// Placeholder: building a `SurfaceDescriptor` needs semantic surface lookup
-/// and data-based `CallableSignature` reification, which the runtime does not
-/// provide yet.
+/// Callable signatures are reifiable; the remaining blocker is the
+/// authority-filtered semantic surface lookup for the requested viewer.
 #[telos_native_macros::primitive(TypeDescriptor, "surface(viewedFrom)")]
 pub fn type_descriptor_surface(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Err(not_implemented(
@@ -944,9 +946,9 @@ pub fn type_descriptor_surface(_vm: &mut VM, _receiver: &Value, _args: &[Value])
 
 /// Exact reified type of a value.
 ///
-/// Placeholder: constructing a source-owned `TypeDescriptor` variant from a
-/// runtime value requires data-based `TypeDescriptor` reification infrastructure
-/// that is not yet available.
+/// Source-owned descriptor construction exists. The remaining blocker is an
+/// exact semantic type projection for arbitrary runtime values; runtime class
+/// shape alone is not accepted as source type authority.
 #[telos_native_macros::primitive(TypeDescriptor, "of(_)", side = class)]
 pub fn type_descriptor_of(
     _vm: &mut VM,
