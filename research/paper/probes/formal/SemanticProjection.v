@@ -10,16 +10,11 @@
   domains). This avoids pretending the unconditional kernel has a global
   selector/generic universe that it does not yet model.
 
-  IMPORTANT RESULT-TYPE BOUNDARY:
-  BehaviorWorldSeed.call_cert_okb still compares result naturals with Nat.leb.
-  FiniteDispatchCore uses an arbitrary finite nominal subtype relation over
-  TypeId. There is no sound general embedding of an arbitrary nominal partial
-  order into Nat.le that both preserves and reflects subtype. Therefore this
-  file DOES NOT claim that the old seed's call-result checker corresponds to
-  semantic_call_okb. It establishes the representation needed for route/key/
-  binding projection and defines a semantic-result checker over projected
-  rows. Replacing/parameterizing the seed's toy Nat.le result check is a
-  prerequisite for a full checker-correspondence theorem.
+  RESULT-TYPE ALIGNMENT:
+  BehaviorWorldSeed now carries FiniteTypes in each resolved world and checks
+  results with the same subtypeb relation as FiniteDispatchCore. This file can
+  therefore project semantic certificates directly into the resolved-row seed
+  without introducing a numeric ranking for nominal types.
 *)
 
 From Coq Require Import List Bool Arith.
@@ -131,6 +126,7 @@ Definition project_world
         if route_keys_unique rows
         then Some
           {| world_id := projected_world_id;
+             world_types := semantic_types world;
              world_routes := rows |}
         else None
     | None => None
@@ -173,75 +169,20 @@ Definition project_call_cert
      projected_exact_domain := exact_domain;
      projected_encoded_domain := map encode_exact_call exact_domain |}.
 
-Definition projected_call_point_okb
-    (semantic_world : SemanticWorld)
-    (resolved_world : DispatchWorld)
-    (call : ExactCall)
-    (result_bound : TypeId) : bool :=
-  match resolve resolved_world (encode_exact_call call) with
-  | Some target =>
-      subtypeb
-        (semantic_types semantic_world)
-        (binding_result target)
-        result_bound
-  | None => false
-  end.
+Definition to_seed_call_cert
+    (cert : ProjectedCallCert) : CallCert :=
+  {| cert_id := projected_cert_id cert;
+     cert_receiver_bound := projected_receiver_bound cert;
+     cert_selector := projected_selector cert;
+     cert_argument_bounds := projected_argument_bounds cert;
+     cert_generic := projected_generic cert;
+     cert_finite_domain := projected_encoded_domain cert;
+     cert_result_bound := projected_result_bound cert |}.
 
-Definition projected_call_okb
-    (semantic_world : SemanticWorld)
+Definition projected_seed_call_okb
     (resolved_world : DispatchWorld)
     (cert : ProjectedCallCert) : bool :=
-  forallb
-    (fun call =>
-       projected_call_point_okb
-         semantic_world resolved_world call (projected_result_bound cert))
-    (projected_exact_domain cert).
-
-Definition ProjectedCallSatisfied
-    (semantic_world : SemanticWorld)
-    (resolved_world : DispatchWorld)
-    (cert : ProjectedCallCert) : Prop :=
-  forall call,
-    In call (projected_exact_domain cert) ->
-    exists target,
-      resolve resolved_world (encode_exact_call call) = Some target /\
-      subtypeb
-        (semantic_types semantic_world)
-        (binding_result target)
-        (projected_result_bound cert) = true.
-
-Lemma projected_call_point_okb_sound
-    (semantic_world : SemanticWorld)
-    (resolved_world : DispatchWorld)
-    (call : ExactCall)
-    (result_bound : TypeId) :
-  projected_call_point_okb semantic_world resolved_world call result_bound = true ->
-  exists target,
-    resolve resolved_world (encode_exact_call call) = Some target /\
-    subtypeb
-      (semantic_types semantic_world)
-      (binding_result target)
-      result_bound = true.
-Proof.
-  unfold projected_call_point_okb.
-  destruct (resolve resolved_world (encode_exact_call call))
-    as [target |] eqn:Hresolve.
-  - intro Hresult. exists target. split; assumption.
-  - discriminate.
-Qed.
-
-Lemma projected_call_okb_sound
-    (semantic_world : SemanticWorld)
-    (resolved_world : DispatchWorld)
-    (cert : ProjectedCallCert) :
-  projected_call_okb semantic_world resolved_world cert = true ->
-  ProjectedCallSatisfied semantic_world resolved_world cert.
-Proof.
-  unfold projected_call_okb, ProjectedCallSatisfied.
-  intros H call Hcall.
-  eapply projected_call_point_okb_sound.
-  eapply forallb_true_forall; eauto.
-Qed.
+  call_cert_okb resolved_world (to_seed_call_cert cert).
 
 (*
   The following propositions name the bridge obligations without asserting
@@ -310,7 +251,7 @@ Definition ProjectionCallCorrespondence
     (projected_generic cert)
     (projected_result_bound cert)
   =
-  projected_call_okb semantic_world resolved_world cert.
+  projected_seed_call_okb resolved_world cert.
 
 (*
   Next proof order:
@@ -321,10 +262,10 @@ Definition ProjectionCallCorrespondence
   4. project_rows preserves one row per selected exact call.
   5. project_world success -> ProjectionResolveSound/Complete.
   6. ProjectionCallCorrespondence for project_call_cert + project_world.
-  7. Only after BehaviorWorldSeed stops using Nat.le for semantic result
-     checking: refine ProjectedCallCert into BehaviorWorldSeed.CallCert and
-     prove the old registry checker consumes the same result relation.
+  7. Lift that correspondence through dependency_okb/registry_okb so accepted
+     resolved-row publication is justified by the same nominal subtype relation
+     as semantic_call_okb.
 
-  Do not prove step 7 by assigning numeric ranks to nominal types. A total
-  Nat.le ranking can introduce false subtype positives for incomparable types.
+  The old numeric-result-order blocker has been removed from BehaviorWorldSeed;
+  do not reintroduce a numeric ranking layer in later extraction work.
 *)
