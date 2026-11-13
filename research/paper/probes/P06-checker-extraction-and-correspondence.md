@@ -62,7 +62,7 @@ referenceSatisfies(W, cert) -> checker(W, cert) = Accept
 
 The second direction applies only when the finite relation is decidable and the budget is sufficient. With budgets, `Unknown` is permitted and is a completeness loss. No theorem may coerce `Unknown` to `Accept`.
 
-The resolved-row seed's `forallb` lemmas cover checking every projected key. `FiniteDispatchCore.v` authors executable candidates for the finite subtype relation, `Q(T,s,A)` generation, arm admission, unique-least selection, result monotonicity, and finite ambiguity checks. `SemanticProjection.v` now adds structural exact-call key encoding, a domain-relative semantic-world projection, explicit arm-binding-to-body metadata, projected certificate domains, and a projected checker that deliberately reuses the semantic `subtypeb` relation. Proofs are still needed for key injectivity, projection soundness/completeness, and call-check correspondence, plus receiver-first route composition, conditional guards, generic evidence, artifact relocation, and production direct-binding identity.
+The resolved-row seed's `forallb` lemmas cover checking every projected key. `FiniteDispatchCore.v` authors executable candidates for the finite subtype relation, `Q(T,s,A)` generation, arm admission, unique-least selection, result monotonicity, and finite ambiguity checks. `SemanticProjection.v` now adds structural exact-call key encoding, a domain-relative semantic-world projection, explicit arm-binding-to-body metadata, projected certificate domains, and a projected checker that deliberately reuses the semantic `subtypeb` relation. Proofs are still needed for key injectivity, fixed-universe equality exactness, projection soundness/completeness, and call-check correspondence through the registry, plus receiver-first route composition, conditional guards, generic evidence, artifact relocation, and production direct-binding identity.
 
 ### 3. Connect source typing to the portable record
 
@@ -118,11 +118,8 @@ For each probe case, retain the seed and generated worlds, source and artifact c
 Status of this packet: all procedures are planned. No checker, extraction, artifact round-trip, differential comparison, race, or implementation test has been run.
 
 
-### Result-relation migration requirement
+### Shared result relation
 
-Do not establish formal/production correspondence by assigning each nominal type a numeric rank and then reusing the original seed's `Nat.leb`. A total numeric order can classify two incomparable nominal types as ordered and therefore admit a result that is not a subtype. The acceptable paths are:
+The semantic kernel, projected resolved rows, and `BehaviorWorldSeed.call_cert_okb` now use the same executable finite nominal subtype decision procedure, `subtypeb`. This removes the earlier unsound temptation to encode nominal subtyping as numeric ranking.
 
-- parameterize/migrate the resolved-row checker to the same finite nominal subtype decision procedure; or
-- prove a representation relation whose executable comparison reflects and preserves the nominal subtype relation.
-
-For the current finite kernel, the first path is simpler and should precede any claim that `BehaviorWorldSeed.call_cert_okb` is the checker used by the semantic theorem.
+The remaining implementation-correspondence obligation is to show that the production subtype query represents the same canonical finite relation for the theorem fragment, and that candidate publication cannot swap that relation mid-history. The formal seed now enforces the latter with `finite_types_eqb`; its exactness theorem remains to be checked.
