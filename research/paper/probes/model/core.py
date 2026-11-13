@@ -299,6 +299,19 @@ class DispatchWorld:
                 for arm in entry.arms
             ):
                 return False
+            # Route result monotonicity is a world-formation law, not merely a
+            # property of whichever call certificates happen to be retained.
+            # Whenever one arm is at least as specific as another arm, its
+            # declared result must be a subtype of the broader arm's result.
+            # Equal parameter domains were rejected above, so distinct arms
+            # compared here are either strictly ordered or incomparable.
+            for specific in entry.arms:
+                for broad in entry.arms:
+                    if specific.arm_id == broad.arm_id:
+                        continue
+                    if self.graph.vector_leq(specific.parameters, broad.parameters):
+                        if not self.graph.is_subtype(specific.result, broad.result):
+                            return False
             arity = next(iter(arities), 0)
             argument_tuples: Iterable[tuple[TypeId, ...]] = product(
                 self.graph.runtime_types, repeat=arity
