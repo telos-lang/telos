@@ -397,6 +397,58 @@ Definition runtime_subtypes
     (g : FiniteTypes) (bound : TypeId) : list TypeId :=
   filter (fun exact => subtypeb g exact bound) (runtime_types g).
 
+
+Lemma runtime_typeb_sound
+    (g : FiniteTypes) (t : TypeId) :
+  runtime_typeb g t = true ->
+  In t (runtime_types g).
+Proof.
+  unfold runtime_typeb.
+  rewrite existsb_exists.
+  intros [candidate [Hin Heq]].
+  apply Nat.eqb_eq in Heq.
+  subst candidate. exact Hin.
+Qed.
+
+Lemma runtime_typeb_complete
+    (g : FiniteTypes) (t : TypeId) :
+  In t (runtime_types g) ->
+  runtime_typeb g t = true.
+Proof.
+  unfold runtime_typeb.
+  rewrite existsb_exists.
+  intro Hin.
+  exists t. split; [exact Hin | apply Nat.eqb_refl].
+Qed.
+
+Lemma runtime_subtypes_sound
+    (g : FiniteTypes) (bound exact : TypeId) :
+  In exact (runtime_subtypes g bound) ->
+  runtime_typeb g exact = true /\
+  subtypeb g exact bound = true.
+Proof.
+  unfold runtime_subtypes.
+  rewrite filter_In.
+  intros [Hin Hsub].
+  split.
+  - apply runtime_typeb_complete. exact Hin.
+  - exact Hsub.
+Qed.
+
+Lemma runtime_subtypes_complete
+    (g : FiniteTypes) (bound exact : TypeId) :
+  runtime_typeb g exact = true ->
+  subtypeb g exact bound = true ->
+  In exact (runtime_subtypes g bound).
+Proof.
+  intros Hruntime Hsub.
+  unfold runtime_subtypes.
+  rewrite filter_In.
+  split.
+  - apply runtime_typeb_sound. exact Hruntime.
+  - exact Hsub.
+Qed.
+
 Fixpoint cartesian_type_vectors
     (columns : list (list TypeId)) : list (list TypeId) :=
   match columns with
@@ -407,6 +459,55 @@ Fixpoint cartesian_type_vectors
            map (fun rest => head :: rest) (cartesian_type_vectors tail))
         column
   end.
+
+
+Lemma cartesian_type_vectors_sound
+    (columns : list (list TypeId)) (values : list TypeId) :
+  In values (cartesian_type_vectors columns) ->
+  Forall2 (fun value column => In value column) values columns.
+Proof.
+  revert values.
+  induction columns as [|column columns IH]; intros values Hin.
+  - simpl in Hin. destruct Hin as [Heq | Hfalse].
+    + subst values. constructor.
+    + contradiction.
+  - simpl in Hin.
+    apply in_flat_map in Hin.
+    destruct Hin as [head [Hhead HinMap]].
+    apply in_map_iff in HinMap.
+    destruct HinMap as [rest [Heq Hrest]].
+    subst values.
+    constructor.
+    + exact Hhead.
+    + apply IH. exact Hrest.
+Qed.
+
+Lemma runtime_argument_vectors_sound
+    (g : FiniteTypes)
+    (bounds values : list TypeId) :
+  In values
+    (cartesian_type_vectors (map (runtime_subtypes g) bounds)) ->
+  Forall2
+    (fun actual bound =>
+       runtime_typeb g actual = true /\
+       subtypeb g actual bound = true)
+    values bounds.
+Proof.
+  intro Hin.
+  pose proof
+    (cartesian_type_vectors_sound
+       (map (runtime_subtypes g) bounds) values Hin) as Hcolumns.
+  clear Hin.
+  revert values Hcolumns.
+  induction bounds as [|bound bounds IH]; intros values Hcolumns.
+  - inversion Hcolumns. constructor.
+  - simpl in Hcolumns.
+    inversion Hcolumns as [|actual column values' columns' HinColumn Htail];
+      subst.
+    constructor.
+    + apply runtime_subtypes_sound. exact HinColumn.
+    + apply IH. exact Htail.
+Qed.
 
 Definition generate_call_domain
     (g : FiniteTypes)
@@ -427,6 +528,57 @@ Definition generate_call_domain
                call_generic := generic |})
          argument_vectors)
     receivers.
+
+
+Definition ExactCallWithinBounds
+    (g : FiniteTypes)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (call : ExactCall) : Prop :=
+  runtime_typeb g (call_receiver call) = true /\
+  subtypeb g (call_receiver call) receiver_bound = true /\
+  call_selector call = selector /\
+  call_generic call = generic /\
+  Forall2
+    (fun actual bound =>
+       runtime_typeb g actual = true /\
+       subtypeb g actual bound = true)
+    (call_arguments call)
+    argument_bounds.
+
+Theorem generate_call_domain_sound
+    (g : FiniteTypes)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (call : ExactCall) :
+  In call
+    (generate_call_domain
+       g receiver_bound selector argument_bounds generic) ->
+  ExactCallWithinBounds
+    g receiver_bound selector argument_bounds generic call.
+Proof.
+  unfold generate_call_domain.
+  intro Hin.
+  apply in_flat_map in Hin.
+  destruct Hin as [receiver [Hreceiver HinMap]].
+  apply in_map_iff in HinMap.
+  destruct HinMap as [arguments [Heq Harguments]].
+  subst call.
+  unfold ExactCallWithinBounds. simpl.
+  destruct
+    (runtime_subtypes_sound g receiver_bound receiver Hreceiver)
+    as [HruntimeReceiver HsubReceiver].
+  repeat split.
+  - exact HruntimeReceiver.
+  - exact HsubReceiver.
+  - reflexivity.
+  - reflexivity.
+  - apply runtime_argument_vectors_sound. exact Harguments.
+Qed.
 
 Record SemanticWorld := {
   semantic_types : FiniteTypes;
@@ -509,6 +661,74 @@ Definition semantic_call_okb
        (semantic_types world)
        receiver_bound selector argument_bounds generic).
 
+
+Definition SemanticCallSatisfied
+    (world : SemanticWorld)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (result_bound : TypeId) : Prop :=
+  forall call,
+    In call
+      (generate_call_domain
+         (semantic_types world)
+         receiver_bound selector argument_bounds generic) ->
+    ExactCallWithinBounds
+      (semantic_types world)
+      receiver_bound selector argument_bounds generic call /\
+    exists winner,
+      resolve_call world call = Selected winner /\
+      subtypeb
+        (semantic_types world)
+        (arm_result winner)
+        result_bound = true.
+
+Lemma semantic_call_point_okb_sound
+    (world : SemanticWorld)
+    (call : ExactCall)
+    (result_bound : TypeId) :
+  semantic_call_point_okb world call result_bound = true ->
+  exists winner,
+    resolve_call world call = Selected winner /\
+    subtypeb
+      (semantic_types world)
+      (arm_result winner)
+      result_bound = true.
+Proof.
+  unfold semantic_call_point_okb, call_result_okb.
+  destruct (resolve_call world call) as [winner | |] eqn:Hresolve;
+    simpl; try discriminate.
+  intro Hresult.
+  exists winner. split; assumption.
+Qed.
+
+Theorem semantic_call_okb_sound
+    (world : SemanticWorld)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (result_bound : TypeId) :
+  semantic_call_okb
+    world receiver_bound selector argument_bounds generic result_bound = true ->
+  SemanticCallSatisfied
+    world receiver_bound selector argument_bounds generic result_bound.
+Proof.
+  unfold semantic_call_okb, SemanticCallSatisfied.
+  intros Hcheck call Hin.
+  split.
+  - eapply generate_call_domain_sound. exact Hin.
+  - pose proof
+      (forallb_true_forall
+         (fun exact => semantic_call_point_okb world exact result_bound)
+         (generate_call_domain
+            (semantic_types world)
+            receiver_bound selector argument_bounds generic)
+         Hcheck call Hin) as Hpoint.
+    eapply semantic_call_point_okb_sound. exact Hpoint.
+Qed.
+
 (*
   Deliberately open proof obligations for the next mechanization slice:
 
@@ -516,10 +736,12 @@ Definition semantic_call_okb
        executable finite closure is reflexive/transitive on known types.
 
   1a. finite_types_eqb_exact:
-       the fixed-universe equality gate accepts exactly structural equality of
-       the finite type/runtime/subtype environment.
+       AUTHORED PROOF SCRIPT: the fixed-universe equality gate accepts exactly
+       structural equality of the finite type/runtime/subtype environment.
 
   2. generate_call_domain_exact:
+       PARTIAL: generate_call_domain_sound is now authored; the reverse
+       completeness direction remains open.
        membership in generate_call_domain iff exact receiver/arguments are
        runtime types below the declared bounds.
 
@@ -536,7 +758,8 @@ Definition semantic_call_okb
        comparable specific/broad domains imply result(specific) <: result(broad).
 
   6. semantic_call_okb_sound:
-       acceptance implies every generated exact tuple resolves uniquely and
+       AUTHORED PROOF SCRIPT: acceptance implies every generated exact tuple
+       is within the declared runtime/static domain, resolves to Selected, and
        returns below the promised result bound.
 
   7. projection_to_seed_sound:
