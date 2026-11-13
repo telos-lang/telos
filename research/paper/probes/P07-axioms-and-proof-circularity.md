@@ -102,7 +102,7 @@ Stable semantic arm identity does not imply stable executable code. A `Direct` o
 - Call keys are natural numbers. Injectivity over receiver, selector, argument tags, generic descriptors, evidence, and access context is not proved.
 - `BehaviorWorldSeed.world_routes` is still a table with one already-resolved target per key. `FiniteDispatchCore` computes admitting arms and a unique least candidate; `SemanticProjection.v` now defines the domain-relative row projection, but injectivity and resolve soundness/completeness remain unchecked obligations.
 - `world_validb` rejects duplicate keys in that flattened table. It is not Telos route coherence or closed-world link validation.
-- `BehaviorWorldSeed` still uses `Nat.le` as a toy result order. `FiniteDispatchCore` replaces that at the semantic layer with an explicit finite subtype closure whose validity is executable, but no checked theorem yet connects that closure to Telos's canonical subtype relation.
+- `BehaviorWorldSeed` now uses the same `FiniteDispatchCore.subtypeb` result relation as the semantic layer and stores that finite type environment in each resolved world. The remaining trust boundary is correspondence between this finite relation and Telos's canonical subtype relation, plus proof that `finite_types_eqb` really fixes the universe across publication.
 - `CallDependency` checks coverage/result bound for enumerated keys. `DirectDependency` compares binding, body, digest, and inline digest identities, but the seed does not establish digest-to-bytecode correspondence.
 - `registry_okb_sound` proves the list checker implies satisfaction for the listed dependencies. `publish_success_world_satisfies_registry` proves the abstract functional transition carries that property. The seed does not model concurrent Rust code or code unload/GC roots.
 - `publish_preserves_frozen_identities` shows a record update leaves the frozen-identity list unchanged. It does not prove frozen invocation semantics or method-body typing.
@@ -143,5 +143,10 @@ The representation bridge must not hide any of the properties it is intended to 
 - key injectivity must follow from the structural encoder, not from assuming different semantic calls receive different seed keys;
 - body metadata must come from an explicit binding/body representation relation, not from equating arm identity with body identity;
 - projection success may conservatively reject a key collision, but a proof of completeness must establish that distinct certified calls do not collide;
-- result-type correspondence must use the nominal subtype decision procedure. A theorem that assumes `TypeId(a) <= TypeId(b)` whenever `a <: b` is insufficient, because the converse false positives are exactly what checker soundness must exclude;
+- result-type correspondence must continue to use the shared nominal subtype decision procedure; no later extraction layer may reintroduce numeric TypeId ordering as a substitute;
 - projected-domain completeness must be derived from `generate_call_domain`, not from trusting `BehaviorWorldSeed.cert_finite_domain`.
+
+
+### Fixed-universe gate audit
+
+The publication rule now checks structural equality of the finite type environment before accepting a new world. Audit this in two directions: `finite_types_eqb = true` must imply structural equality, and structurally equal environments must be accepted. A one-way or collision-prone equality test could undermine the theorem's “fixed nominal universe” premise even if route and certificate checks are otherwise correct.
