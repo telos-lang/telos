@@ -163,7 +163,7 @@ Exclude arbitrary user-defined predicates, open reflection, dynamic generic infe
 ## Mechanization acceptance gates
 
 1. **Model gate:** finite-universe equality, route order, admission, candidate validity, call domain, and `Call` satisfaction are executable definitions with no custom axioms.
-2. **Counterexample gate:** Rocq/Coq examples reject a widened result, removed coverage, an ambiguous overlap, an unknown guard, and a changed exact inline body; they accept the covariant `HtmlExpr` specialization.
+2. **Counterexample gate:** first run the closed `FirstResults.v` corpus: accept the baseline and covariant specialization, reject result widening and incomparable ambiguity, and confirm safe semantic-to-resolved projection. Then extend examples to removed coverage, unknown guards, and changed exact inline bodies.
 3. **Checker gate:** prove `checkCall_sound` and `validateCandidate_sound` from the executable functions. Enumerate all small worlds up to documented bounds and compare acceptance to a separately written reference evaluator.
 4. **Transition gate:** first prove the authored body checker and world-link checker sound; then prove `registerCode_sound`, `preservation_step`, `send_capture_coherence`, and `nested_send_freshness` by induction on the actual machine transition relation.
 5. **Safety gate:** prove subtype/value transport and operand-evaluation lemmas; prove each `ProgramStep` constructor separately; prove publication body-extension/historical-link retention and `PublicationStep` preservation; derive combined `Step` preservation; then prove `progress_no_stuck` over the program-step relation under explicit finite-value hypotheses; keep preservation over the combined program/publication relation; then derive `mixed_world_safety` over arbitrary interleavings of accepted publications and program steps.
@@ -195,3 +195,24 @@ Keep a dedicated collection of deliberately unsound variants. Removing result co
 The calculus establishes no-stuck type safety for the finite dispatch fragment under its exact operational rules. It permits an old frame to issue a new send in a newer world. A `Call` certificate guarantees coverage, a unique least arm, and a result subtype. Separate exact-binding certificates protect direct or inline assumptions. Each publication is checked against the union of active code and frozen-handle dependencies.
 
 The result says nothing about whether two executions return the same value, whether a computation terminates, whether a complete transaction sees one source version, whether heap layouts can change, or whether an arbitrary production `telos` file belongs to the formal fragment. Those claims require separate models and evidence.
+
+
+### First execution milestone
+
+The formal directory now includes `_CoqProject` with dependency order and `FIRST-RESULTS.md` with the first evidence protocol. The initial milestone is intentionally not “prove mixed-world safety.” It is:
+
+```text
+semantic kernel parses
+        ↓
+resolved-row seed parses
+        ↓
+projection bridge parses
+        ↓
+machine/checker proof scripts parse
+        ↓
+FirstResults.v computes expected positive/negative cases
+        ↓
+assumption audit on first authored theorems
+```
+
+Only after that milestone is green should proof effort move into capture/invoke/publication preservation.
