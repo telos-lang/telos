@@ -104,7 +104,7 @@ S ->* S'
   -> WellTypedState(S').
 ```
 
-`WellTypedState` must include typed locals/operand stacks, typed method bodies, exact code identities, and the registry invariant above. A subsidiary progress theorem should state that each well-typed state can step, return, or produce a specified language-level error. In particular, a `Call` certificate accepted in the captured world must not become a missing-selector, uncovered-arm, or ambiguous-arm stuck state.
+`WellTypedState` must include typed locals/operand stacks, typed method bodies, exact code identities, and the registry invariant above. A subsidiary progress theorem should state that each well-typed state can take a **program execution step**, return, or produce a specified language-level error. Publication is a separate transition class and cannot be used to witness progress. In particular, a `Call` certificate accepted in the captured world must not become a missing-selector, uncovered-arm, or ambiguous-arm stuck state.
 
 This result allows an old frame to capture a newer world at a nested send boundary. It does not establish termination, equivalence of returned values across worlds, or whole-activation version consistency.
 
@@ -120,7 +120,7 @@ For a nested send `k` begun after publication of `W1`, `capture(k)=W1` may hold 
 
 ## Proof strategy and controls
 
-Build one lemma at a time: finite-domain enumeration; Boolean relation reflection; unique least selection; `Call` satisfaction; direct-body identity; checker soundness; atomic registry invariant; call-step preservation; publication-step preservation; arbitrary-step preservation; progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
+Build one lemma at a time: finite-domain enumeration; Boolean relation reflection; unique least selection; `Call` satisfaction; direct-body identity; checker soundness; atomic registry invariant; program-step preservation; publication-step preservation; combined-step preservation; program progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
 
 Use positive controls that must pass: adding an already-known `Dog` arm returning a subtype of a `Text`-like result bound; registering a new image whose certificate is true in the current world; publishing a world that changes an unrelated key. Use negative controls that must fail: widened result, removed coverage, ambiguous overlap, changed exact direct target, changed inline body digest, unknown conditional, and publication checked against a stale registry epoch.
 
