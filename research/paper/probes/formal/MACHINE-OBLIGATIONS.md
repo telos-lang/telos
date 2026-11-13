@@ -22,13 +22,23 @@ One body may execute a send, survive publication, and execute another send. Each
 
 ## Configuration typing authored; proof obligations next
 
-Define a continuation judgment `KTyped(code, stack, holeType, resultType)`. The empty continuation relates a value type to the final result by subtyping. `ResumeLet(owner, env, next)` needs a typed saved environment, a checked continuation expression under the hole value prepended to that environment, the saved owner's retained dependencies, and a typed tail. `ReturnBound(R)` accepts a hole result below R and composes with the tail expecting R.
+The machine now contains concrete `ContinuationTyped`, `ControlTyped`, and `TypedConfiguration` judgments.
 
-For `Evaluate(owner, env, expr)`, recover an immutable retained code record, prove its dependency ownership, find a source environment typing the actual values, type the expression, and compose with the continuation. For `Returned(v)`, prove the exact value's type inhabits the continuation hole. For `Captured(lease)`, retain the original call certificate, its exact key membership, satisfaction in the captured world, and continuation result bound.
+- `ContinuationTyped g bodies stack hole final` types the continuation as a function from a value below `hole` to the final result bound. `KT_Empty` closes by subtyping; `KT_ResumeLet` restores the saved owner/environment and types the continuation expression under the hole prepended to the saved environment; `KT_ReturnBound` checks the callee result below the caller-promised bound.
+- `CT_Evaluate` requires a retained owner body, a typed environment, expression typing under that body's dependencies, and a compatible continuation.
+- `CT_Returned` requires the returned exact value to inhabit the continuation hole.
+- `CT_Captured` retains finite-type-environment equality, **historical world validity**, `LeaseCertified`, typed captured operands, historical `WorldLinked`, and a continuation expecting the certificate result.
+- `TypedConfiguration` combines current-world validity, registry/code agreement, current-world dependency satisfaction, current-world code/body linkage, and typed control.
 
-Do **not** require a historical world to satisfy dependencies introduced after its capture. It needs the old send's certificate and the selected target's immutable linkage. The current world must satisfy all still-retained bodies' dependencies, which justifies nested sends from old code. This distinction is the mixed-world proof's main invariant.
+Historical worlds do **not** need to satisfy dependencies loaded after capture. They do need to remain valid and linked to the immutable selected bodies used by the captured send. The current world separately satisfies every still-retained body's dependencies, which is what permits old bodies to make later live sends in newer worlds.
 
-The first implementation may retain every body and certificate forever. The outline does so. Prove soundness under that simple policy before introducing unload or GC. A later reclamation rule needs a root/reachability theorem covering frames, closures, exact methods, frozen families, callbacks, and escaped continuations.
+The source now names three specific publication obligations rather than burying this issue inside general preservation:
+
+- `PublicationBodyExtensionObligation`: accepted publication retains every old body;
+- `CapturedHistoricalLinkRetentionObligation`: adding code/publishing a candidate preserves linkage for a captured historical world;
+- `CapturedTypingPublicationObligation`: a captured control state remains typed after publication.
+
+These are definitions of proof targets, not proved theorems. The current no-reclamation policy is deliberately conservative; unload/GC must come later with a reachability theorem.
 
 ## Lemma order and actual proof work
 
