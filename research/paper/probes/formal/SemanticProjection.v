@@ -90,6 +90,33 @@ Definition project_arm_binding
   | None => None
   end.
 
+
+Theorem project_arm_binding_sound
+    (table : list BindingMetadata)
+    (call : ExactCall)
+    (arm : Arm)
+    (binding : Binding) :
+  project_arm_binding table call arm = Some binding ->
+  exists metadata,
+    metadata_for table (arm_binding arm) = Some metadata /\
+    binding_id binding = arm_binding arm /\
+    binding_body_id binding = metadata_body_id metadata /\
+    binding_body_digest binding = metadata_body_digest metadata /\
+    binding_inline_digest binding = metadata_inline_digest metadata /\
+    binding_receiver_bound binding = call_receiver call /\
+    binding_argument_bounds binding = arm_parameters arm /\
+    binding_result binding = arm_result arm.
+Proof.
+  unfold project_arm_binding.
+  destruct (metadata_for table (arm_binding arm))
+    as [metadata |] eqn:Hmetadata; try discriminate.
+  intro Hbinding.
+  inversion Hbinding; subst binding.
+  exists metadata.
+  repeat split; try reflexivity.
+  exact Hmetadata.
+Qed.
+
 Definition project_call_row
     (world : SemanticWorld)
     (metadata : list BindingMetadata)
@@ -104,6 +131,44 @@ Definition project_call_row
   | Ambiguous => None
   end.
 
+
+Theorem project_call_row_sound
+    (world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (call : ExactCall)
+    (key : nat)
+    (binding : Binding) :
+  project_call_row world metadata call = Some (key, binding) ->
+  exists arm,
+    resolve_call world call = Selected arm /\
+    key = encode_exact_call call /\
+    binding_id binding = arm_binding arm /\
+    binding_receiver_bound binding = call_receiver call /\
+    binding_argument_bounds binding = arm_parameters arm /\
+    binding_result binding = arm_result arm.
+Proof.
+  unfold project_call_row.
+  destruct (resolve_call world call) as [arm | |] eqn:Hresolve;
+    try discriminate.
+  destruct (project_arm_binding metadata call arm)
+    as [projected |] eqn:Hbinding; try discriminate.
+  intro Hrow.
+  inversion Hrow; subst key binding.
+  pose proof
+    (project_arm_binding_sound
+       metadata call arm projected Hbinding) as Hsound.
+  destruct Hsound as
+    [meta
+      [Hmeta
+        [Hid
+          [Hbody
+            [Hdigest
+              [Hinline
+                [Hreceiver [Harguments Hresult]]]]]]]].
+  exists arm.
+  repeat split; try assumption; reflexivity.
+Qed.
+
 Fixpoint project_rows
     (world : SemanticWorld)
     (metadata : list BindingMetadata)
@@ -117,6 +182,55 @@ Fixpoint project_rows
       | _, _ => None
       end
   end.
+
+
+Theorem project_rows_sound
+    (world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (rows : list (nat * Binding)) :
+  project_rows world metadata calls = Some rows ->
+  forall key binding,
+    In (key, binding) rows ->
+    exists call arm,
+      In call calls /\
+      resolve_call world call = Selected arm /\
+      key = encode_exact_call call /\
+      binding_id binding = arm_binding arm /\
+      binding_receiver_bound binding = call_receiver call /\
+      binding_argument_bounds binding = arm_parameters arm /\
+      binding_result binding = arm_result arm.
+Proof.
+  revert rows.
+  induction calls as [|call calls IH]; intros rows Hproject key binding Hin.
+  - simpl in Hproject. inversion Hproject; subst rows.
+    contradiction.
+  - simpl in Hproject.
+    destruct (project_call_row world metadata call)
+      as [[head_key head_binding] |] eqn:Hhead; try discriminate.
+    destruct (project_rows world metadata calls)
+      as [tail_rows |] eqn:Htail; try discriminate.
+    inversion Hproject; subst rows.
+    simpl in Hin.
+    destruct Hin as [Hhere | HtailIn].
+    + inversion Hhere; subst key binding.
+      pose proof
+        (project_call_row_sound
+           world metadata call head_key head_binding Hhead) as Hsound.
+      destruct Hsound as
+        [arm [Hresolve [Hkey [Hid [Hreceiver [Harguments Hresult]]]]]].
+      exists call, arm.
+      repeat split; try assumption.
+      left. reflexivity.
+    + specialize (IH tail_rows Htail key binding HtailIn).
+      destruct IH as
+        [source [arm
+          [HinSource
+            [Hresolve [Hkey [Hid [Hreceiver [Harguments Hresult]]]]]]]].
+      exists source, arm.
+      repeat split; try assumption.
+      right. exact HinSource.
+Qed.
 
 Definition project_world
     (projected_world_id : nat)
