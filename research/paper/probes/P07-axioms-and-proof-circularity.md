@@ -218,3 +218,13 @@ The new general proofs should be audited at three distinct boundaries:
 - projection row provenance establishes where emitted binding metadata came from, but does not by itself prove that `resolve` on the encoded key returns that row. General projection resolve soundness still requires key injectivity/uniqueness plus lookup correspondence.
 
 These distinctions should remain explicit in any first paper-results prose.
+
+
+### Exact-domain and selector proof audit
+
+The new proofs close important model-level gaps but do not erase the implementation trust boundary.
+
+- `generate_call_domain_exact` is about the formal finite runtime-type list and formal subtype closure; production correspondence still requires proving that those represent Telos runtime exact tags and canonical subtype queries.
+- `select_arms_selected_least` proves the forward property of the executable selector. Do not claim an iff characterization until the converse is checked.
+- the uniqueness clause is uniqueness among candidates satisfying the stated leastness property; it does not replace the separate world-coherence proof for all runtime tuples.
+- `route_result_monotoneb_sound` depends on the formal arm-order relation and formal result subtype relation; production route-planner correspondence remains separate.
