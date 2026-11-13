@@ -1,6 +1,7 @@
 import unittest
+from dataclasses import replace
 
-from .core import Arm, CallCert, CodeImage, MachineState, RouteEntry, RouteKey
+from .core import Arm, BindingCert, CallCert, CodeImage, MachineState, RouteKey
 from .core import SelectorAbsentCert, register_code, publish
 from .fixtures import base_world, route_with
 
@@ -19,7 +20,11 @@ class TransactionTests(unittest.TestCase):
         self.assertFalse(rejected.accepted)
         self.assertIs(rejected.state, state)
         self.assertEqual(rejected.state.current, state.current)
-        self.assertTrue(publish(state, state.current).accepted)
+        unchanged = publish(state, state.current)
+        self.assertTrue(unchanged.accepted)
+        self.assertEqual(unchanged.state.epoch, state.epoch + 1)
+        self.assertIs(unchanged.state.current, state.current)
+        self.assertEqual(unchanged.state.loaded_code, state.loaded_code)
 
     def test_newly_registered_code_dependencies_join_the_live_union(self):
         world = base_world()
@@ -36,6 +41,55 @@ class TransactionTests(unittest.TestCase):
         self.assertIn("ABSENCE_INVALIDATED", rejected.reasons)
         self.assertIs(rejected.state, second.state)
 
+    def test_direct_body_dependency_blocks_publication_atomically(self):
+        world = base_world()
+        base = world.entry("Animal", "format").arms[0]
+        direct = BindingCert(
+            RouteKey("Animal", "format"),
+            base.arm_id,
+            base.binding_id,
+            base.body_digest,
+            "direct-site",
+        )
+        loaded = register_code(
+            MachineState(7, world),
+            CodeImage("direct-client", (direct,)),
+        )
+        self.assertTrue(loaded.accepted)
+        state = loaded.state
+        changed = replace(base, body_digest="body-v2")
+        candidate = route_with(
+            state.current,
+            "Animal",
+            "format",
+            (changed,),
+        )
+        rejected = publish(state, candidate)
+        self.assertFalse(rejected.accepted)
+        self.assertIn("DIRECT_BODY_CHANGED", rejected.reasons)
+        self.assertIs(rejected.state, state)
+        self.assertEqual(rejected.state.epoch, state.epoch)
+        self.assertIs(rejected.state.current, state.current)
+        self.assertEqual(rejected.state.loaded_code, state.loaded_code)
+
+    def test_duplicate_code_registration_is_rejected_without_state_change(self):
+        world = base_world()
+        cert = CallCert("Animal", "format", ("Animal",), "Text")
+        first = register_code(
+            MachineState(2, world),
+            CodeImage("client", (cert,)),
+        )
+        self.assertTrue(first.accepted)
+        duplicate = register_code(
+            first.state,
+            CodeImage("client", ()),
+        )
+        self.assertFalse(duplicate.accepted)
+        self.assertIn("DUPLICATE_CODE_ID", duplicate.reasons)
+        self.assertIs(duplicate.state, first.state)
+        self.assertEqual(duplicate.state.epoch, first.state.epoch)
+        self.assertEqual(duplicate.state.loaded_code, first.state.loaded_code)
+
     def test_code_registration_checks_certificate_before_atomic_install(self):
         world = base_world()
         missing = CallCert("Animal", "absent", ("Animal",), "Text")
@@ -44,6 +98,8 @@ class TransactionTests(unittest.TestCase):
         self.assertFalse(result.accepted)
         self.assertIs(result.state, state)
         self.assertEqual(result.state.loaded_code, ())
+        self.assertEqual(result.state.epoch, 4)
+        self.assertIs(result.state.current, world)
 
 
 if __name__ == "__main__":
