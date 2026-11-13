@@ -150,3 +150,14 @@ The representation bridge must not hide any of the properties it is intended to 
 ### Fixed-universe gate audit
 
 The publication rule now checks structural equality of the finite type environment before accepting a new world. Audit this in two directions: `finite_types_eqb = true` must imply structural equality, and structurally equal environments must be accepted. A one-way or collision-prone equality test could undermine the theorem's “fixed nominal universe” premise even if route and certificate checks are otherwise correct.
+
+
+### Operational exact-tag audit
+
+The machine layer now removes the former abstract runtime key encoder and bare numeric value-subtyping relation. Audit the new boundary for different circularity risks:
+
+- `Value.value_type` must correspond to the exact runtime tag actually used by production dispatch; a proof over a forged or coarser tag is not sufficient;
+- `LeaseCertified` must derive the stored `ExactCall` from the captured receiver/argument values and certificate selector/generic identity, not merely assume an arbitrary exact call with the same encoded key;
+- encoded-domain membership at capture must come from generated/projected certificate completeness plus key injectivity, not from a premise that the runtime key is already in the certificate;
+- body invocation must derive parameter compatibility and result typing from checked binding/body linkage; do not add those facts as premises to `S_Invoke` or `S_ReturnToCaller`;
+- fixed-universe equality must ensure that old bodies remain typed under the same nominal relation after publication.
