@@ -433,17 +433,25 @@ fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
         .map_err(|error| RuntimeError::Message(format!("method signature cannot be reified exactly: {error:?}")).into())
 }
 
+/// Stable callable owner attached to one runtime method.
+fn method_callable_owner(vm: &VM, method: ObjRef) -> PhResult<telos_type_meta::identity::StableCallableOwnerRef> {
+    let handle = method_callable_signature_ref(vm, method)?;
+    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let record = loaded
+        .bundle
+        .callables
+        .get(handle.record.0 as usize)
+        .ok_or_else(|| RuntimeError::Message("method callable metadata record is missing".into()))?;
+    Ok(record.callable.owner.clone())
+}
+
 /// Stable nominal declaration that owns one runtime method.
 fn method_declaration_identity(vm: &VM, method: ObjRef) -> PhResult<telos_type_meta::identity::StableDeclarationRef> {
-    let handle = method_callable_signature_ref(vm, method)?;
-    let declaration = {
-        let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
-        let record = loaded
-            .bundle
-            .callables
-            .get(handle.record.0 as usize)
-            .ok_or_else(|| RuntimeError::Message("method callable metadata record is missing".into()))?;
-        record.callable.owner.try_declaration().cloned()
+    use telos_type_meta::identity::StableCallableOwnerRef;
+    let declaration = match method_callable_owner(vm, method)? {
+        StableCallableOwnerRef::Declaration(owner) if !owner.is_synthetic_main() => Some(owner),
+        StableCallableOwnerRef::Variant(variant) if !variant.owner.is_synthetic_main() => Some(variant.owner),
+        StableCallableOwnerRef::Declaration(_) | StableCallableOwnerRef::Variant(_) | StableCallableOwnerRef::Conformance(_) => None,
     }
     .or_else(|| {
         vm.heap
@@ -468,15 +476,44 @@ pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value
 }
 
 /// Builds the declaration origin carried by a reflected route arm.
-fn reify_method_origin(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
-    let declaration = method_declaration_identity(vm, method)?;
-    let constructor = crate::typing::descriptor_materialize::reify_type_constructor(vm, &declaration)
-        .map_err(|error| RuntimeError::Message(format!("route origin cannot be reified exactly: {error:?}")))?;
-    let rooted = vm.stack.len();
-    vm.stack.push(constructor);
-    let result = construct_variant(vm, &routes_declaration("BehaviorOrigin"), "Type", vec![constructor]);
-    vm.stack.truncate(rooted);
-    result.map_err(Into::into)
+fn reify_method_origin(vm: &mut VM, method: ObjRef) -> PhResult<Option<Value>> {
+    use telos_type_meta::identity::StableCallableOwnerRef;
+
+    let owner = method_callable_owner(vm, method)?;
+    match owner {
+        StableCallableOwnerRef::Declaration(declaration) if declaration.is_synthetic_main() => {
+            let module = vm
+                .typing_registry
+                .runtime_module_identity(&declaration.module)
+                .cloned()
+                .ok_or_else(|| RuntimeError::Message("module-function route origin has no live module identity".into()))?;
+            let identity = crate::modules::reflection_cache::ReflectionCache::get_or_create_module_identity(vm, &module);
+            let value = construct_variant(vm, &routes_declaration("BehaviorOrigin"), "Module", vec![Value::obj(identity)])?;
+            Ok(Some(value))
+        }
+        StableCallableOwnerRef::Declaration(declaration) => {
+            let constructor = crate::typing::descriptor_materialize::reify_type_constructor(vm, &declaration)
+                .map_err(|error| RuntimeError::Message(format!("route origin cannot be reified exactly: {error:?}")))?;
+            let rooted = vm.stack.len();
+            vm.stack.push(constructor);
+            let result = construct_variant(vm, &routes_declaration("BehaviorOrigin"), "Type", vec![constructor]);
+            vm.stack.truncate(rooted);
+            Ok(Some(result?))
+        }
+        StableCallableOwnerRef::Variant(variant) => {
+            let constructor = crate::typing::descriptor_materialize::reify_type_constructor(vm, &variant.owner)
+                .map_err(|error| RuntimeError::Message(format!("variant route origin cannot be reified exactly: {error:?}")))?;
+            let rooted = vm.stack.len();
+            vm.stack.push(constructor);
+            let result = construct_variant(vm, &routes_declaration("BehaviorOrigin"), "Type", vec![constructor]);
+            vm.stack.truncate(rooted);
+            Ok(Some(result?))
+        }
+        // Protocol/conformance-local forms intentionally have no declaration
+        // origin in RouteDescriptor. Their executable identity remains on the
+        // DynamicMethod handle.
+        StableCallableOwnerRef::Conformance(_) => Ok(None),
+    }
 }
 
 /// Reifies the canonical route-set contract of captured arm methods.
@@ -491,9 +528,13 @@ fn reify_route_set_descriptor(vm: &mut VM, methods: &[ObjRef]) -> PhResult<Value
         for method in methods {
             let signature = reify_method_signature(vm, *method)?;
             vm.stack.push(signature);
-            let origin = reify_method_origin(vm, *method)?;
-            vm.stack.push(origin);
-            let origin = origin.wrap_some()?;
+            let origin = match reify_method_origin(vm, *method)? {
+                Some(origin) => {
+                    vm.stack.push(origin);
+                    origin.wrap_some()?
+                }
+                None => vm.none_value(),
+            };
             vm.stack.push(origin);
             let arm = vm.construct_registered_data_named(
                 &routes_declaration("RouteDescriptor"),
@@ -524,6 +565,20 @@ fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
         Some(telos_type_meta::declaration::StaticCallContractRef::DeclaredConst) => Ok(true),
         None => Err(RuntimeError::Message("method constness is unavailable in pre-schema-18 metadata".into()).into()),
     }
+}
+
+/// Reads declaration-owned finality from retained callable metadata.
+fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<bool> {
+    let handle = method_callable_signature_ref(vm, method)?;
+    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let record = loaded
+        .bundle
+        .callables
+        .get(handle.record.0 as usize)
+        .ok_or_else(|| RuntimeError::Message("method callable metadata record is missing".into()))?;
+    record
+        .is_final
+        .ok_or_else(|| RuntimeError::Message("method finality is unavailable in pre-schema-18 metadata".into()).into())
 }
 
 fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
@@ -944,8 +999,9 @@ pub fn dynamic_method_signature(vm: &mut VM, receiver: &Value, _args: &[Value]) 
 
 /// Whether the exact arm behind this handle is guarded per receiver type.
 #[telos_native_macros::primitive(DynamicMethod, "isConditional")]
-pub fn dynamic_method_is_conditional(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("DynamicMethod#isConditional", "arm guard metadata retained on captured route arms"))
+pub fn dynamic_method_is_conditional(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
+    Ok(Value::bool(vm.typing_registry.method_is_conditional(method)))
 }
 
 /// Typed attribute query for the declaration behind this handle.
@@ -987,8 +1043,9 @@ pub fn dynamic_method_kind(vm: &mut VM, receiver: &Value, _args: &[Value]) -> Ph
 
 /// Whether a reified method is final.
 #[telos_native_macros::primitive(Method, "isFinal")]
-pub fn method_is_final(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("Method#isFinal", "finality metadata retained on runtime method objects"))
+pub fn method_is_final(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let method = crate::primitive::expect_method(vm, receiver)?;
+    Ok(Value::bool(reflected_method_is_final(vm, method)?))
 }
 
 /// Whether a reified method is declared constant.
