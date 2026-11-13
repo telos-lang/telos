@@ -266,6 +266,79 @@ impl VM {
         }
     }
 
+    /// Reconstructs the VM's physical invocation window from a reified
+    /// `Message<A, R>`.
+    ///
+    /// The message Pack stores structural positionals in its positional lane
+    /// and labeled arguments by label. A Setter/SubscriptSet assigned value is
+    /// the final positional entry. The returned vector is normalized to the
+    /// invocation layout expected by direct captured-method activation:
+    /// positionals, then labeled values in selector order, then setter RHS.
+    pub(crate) fn message_physical_invocation(&mut self, message: Value) -> Result<(Symbol, Vec<Value>), RuntimeError> {
+        let selector = self
+            .message_selector_symbol(message)
+            .ok_or_else(|| RuntimeError::Type {
+                expected: "Message",
+                found: message.type_name(),
+            })?;
+        let arguments = self
+            .message_component(message, MESSAGE_ARGUMENTS_COMPONENT)
+            .ok_or_else(|| RuntimeError::Type {
+                expected: "Message",
+                found: message.type_name(),
+            })?;
+        let view = self
+            .pack_view_value(arguments)
+            .ok_or_else(|| RuntimeError::Internal("Message.arguments is not a structural Pack".into()))?;
+
+        let (_, slots, kind) = decode_selector(self.resolve_symbol(selector));
+        let structural_positionals = slots.iter().filter(|slot| slot.is_none()).count();
+        let labels = slots
+            .iter()
+            .filter_map(|slot| slot.as_ref())
+            .map(|label| self.interner.intern(label))
+            .collect::<Vec<_>>();
+        let setter_value = matches!(
+            kind,
+            crate::method::SignatureKind::Setter | crate::method::SignatureKind::SubscriptSet(_)
+        );
+        let expected_positionals = structural_positionals + usize::from(setter_value);
+        if view.positional_len() != expected_positionals || view.labeled_len() != labels.len() {
+            return Err(RuntimeError::Internal(format!(
+                "Message argument Pack disagrees with selector {}: expected {expected_positionals} positional and {} labeled values, found {} and {}",
+                self.resolve_symbol(selector),
+                labels.len(),
+                view.positional_len(),
+                view.labeled_len(),
+            )));
+        }
+
+        let mut physical = Vec::with_capacity(expected_positionals + labels.len());
+        for index in 0..structural_positionals {
+            physical.push(
+                view.get_positional(index)
+                    .ok_or_else(|| RuntimeError::Internal("Message positional argument is absent".into()))?,
+            );
+        }
+        for label in labels {
+            physical.push(
+                view.get_by_label(label)
+                    .ok_or_else(|| RuntimeError::Internal(format!("Message is missing labeled argument `{}`", self.resolve_symbol(label))))?,
+            );
+        }
+        if setter_value {
+            physical.push(
+                view.get_positional(structural_positionals)
+                    .ok_or_else(|| RuntimeError::Internal("Message setter assigned value is absent".into()))?,
+            );
+        }
+
+        // Reuse the shared selector/layout validator so Message invocation and
+        // ordinary dynamic sends agree on structural lane semantics.
+        self.invocation_layout_for_selector(selector, physical.len())?;
+        Ok((selector, physical))
+    }
+
     /// Reads the named component of a reified `Message<A, R>`.
     ///
     /// Returns `None` when `message` is not an instance of the registered
