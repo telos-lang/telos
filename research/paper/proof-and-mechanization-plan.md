@@ -151,7 +151,7 @@ the current world satisfies d.
 
 For code registration, the transition checks all new obligations before inserting code and obligations together. For world publication, the transition checks the complete active registry before replacing the current world. Induct over transitions to prove the invariant. Model unload only when no active frame or frozen handle can invoke the code; otherwise the code and its obligations remain live.
 
-The implementation's atomic `(registry_epoch, world_id, registry, world)` record and CAS/retry protocol needs a separate refinement proof or linearizability review. The Lean abstract machine proves that any successful atomic history is safe. It does not itself prove the Rust synchronization implementation linearizable.
+The implementation's atomic `(registry_epoch, world_id, registry, world)` record and CAS/retry protocol needs a separate refinement proof or linearizability review. The Rocq/Coq abstract machine is intended to prove that any successful atomic history is safe. It does not itself prove the Rust synchronization implementation linearizable.
 
 ## Decidability and unknown cases
 
