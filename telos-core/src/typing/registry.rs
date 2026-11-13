@@ -99,14 +99,21 @@ impl RuntimeTypingRegistry {
 
     /// Records the stable declaration corresponding to one runtime module
     /// symbol before its class is created by module initialization.
-    pub fn register_declaration_identity(&mut self, module: telos_modules::ModuleId, name: Box<str>, declaration: StableDeclarationRef) {
-        let stable_module = declaration.module.clone();
+    /// Registers the stable metadata identity of one live runtime module.
+    ///
+    /// This is independent of nominal declarations: a module containing only
+    /// receiverless functions still needs to participate in reflection.
+    pub fn register_module_identity(&mut self, module: telos_modules::ModuleId, stable_module: StableModuleRef) {
         match self.stable_modules.get(&stable_module) {
             Some(existing) => debug_assert_eq!(existing, &module, "stable module identity remapped to a different runtime module"),
             None => {
-                self.stable_modules.insert(stable_module, module.clone());
+                self.stable_modules.insert(stable_module, module);
             }
         }
+    }
+
+    pub fn register_declaration_identity(&mut self, module: telos_modules::ModuleId, name: Box<str>, declaration: StableDeclarationRef) {
+        self.register_module_identity(module.clone(), declaration.module.clone());
         self.declaration_identities.insert((module, name), declaration);
     }
 
