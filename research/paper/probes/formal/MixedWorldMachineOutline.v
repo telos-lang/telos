@@ -562,6 +562,7 @@ Inductive ControlTyped
 | CT_Captured :
     forall lease stack final_bound,
     finite_types_eqb g (world_types (lease_world lease)) = true ->
+    world_validb (lease_world lease) = true ->
     LeaseCertified lease ->
     ValueTyped g (lease_receiver lease)
       (cert_receiver_bound (lease_certificate lease)) ->
@@ -585,9 +586,10 @@ Definition TypedConfiguration
 
 (* These are proof targets, not completed theorems. In particular,
    preservation of CT_Captured across publication requires retention of
-   historical linkage; merely validating the new current world is insufficient.
-   The exact-world equality gate is intentionally stronger than necessary
-   for a future world-extension semantics. *)
+   historical world validity and linkage; merely validating the new current
+   world is insufficient. The finite-type-environment equality gate is
+   intentionally stronger than necessary for a future world-extension
+   semantics. *)
 
 (* Named target propositions. No proof is supplied and no proposition is
    declared as an axiom. *)
