@@ -414,6 +414,70 @@ fn dynamic_method_parts_checked(vm: &VM, receiver: &Value) -> PhResult<(ObjRef, 
     }
 }
 
+/// Exact semantic callable metadata attached to a live method object.
+fn method_callable_signature_ref(vm: &VM, method: ObjRef) -> PhResult<crate::typing::handle::RuntimeCallableSignatureRef> {
+    let callable = vm.typing_registry.method_semantics.get(method).ok_or_else(|| {
+        RuntimeError::Message("method reflection requires retained semantic callable metadata".into())
+    })?;
+    Ok(crate::typing::handle::RuntimeCallableSignatureRef {
+        pool: callable.pool,
+        record: callable.record,
+        specialization_receiver: None,
+    })
+}
+
+/// Materializes the source-owned callable signature for one exact method.
+fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    let handle = method_callable_signature_ref(vm, method)?;
+    crate::typing::descriptor_materialize::reify_callable_signature(vm, handle)
+        .map_err(|error| RuntimeError::Message(format!("method signature cannot be reified exactly: {error:?}")).into())
+}
+
+/// Materializes the declaring nominal behavior for one method.
+///
+/// Callable ownership is the primary authority because a class-side method is
+/// installed on a metaclass while still being declared by the instance
+/// declaration. Runtime holder identity is only a fallback for generated
+/// implementations that do not retain a declaration-shaped callable owner.
+fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    let handle = method_callable_signature_ref(vm, method)?;
+    let declaration = {
+        let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+        let record = loaded
+            .bundle
+            .callables
+            .get(handle.record.0 as usize)
+            .ok_or_else(|| RuntimeError::Message("method callable metadata record is missing".into()))?;
+        record.callable.owner.try_declaration().cloned()
+    }
+    .or_else(|| {
+        vm.heap
+            .method(method)
+            .holder
+            .and_then(|holder| vm.typing_registry.declaration_for_nominal(holder).cloned())
+    })
+    .ok_or_else(|| RuntimeError::Message("method declaring behavior has no reifiable nominal identity".into()))?;
+
+    crate::typing::descriptor_materialize::reify_declaration_type(vm, &declaration)
+        .map_err(|error| RuntimeError::Message(format!("method holder cannot be reified exactly: {error:?}")).into())
+}
+
+/// Reads declaration-owned constness from retained callable metadata.
+fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
+    let handle = method_callable_signature_ref(vm, method)?;
+    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let record = loaded
+        .bundle
+        .callables
+        .get(handle.record.0 as usize)
+        .ok_or_else(|| RuntimeError::Message("method callable metadata record is missing".into()))?;
+    match record.static_call_contract {
+        Some(telos_type_meta::declaration::StaticCallContractRef::RuntimeOrdinary) => Ok(false),
+        Some(telos_type_meta::declaration::StaticCallContractRef::DeclaredConst) => Ok(true),
+        None => Err(RuntimeError::Message("method constness is unavailable in pre-schema-18 metadata".into()).into()),
+    }
+}
+
 fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     use telos_native_meta::ImplementationProvenance as Provenance;
     match vm.heap.method(method).kind {
@@ -813,14 +877,16 @@ pub fn dynamic_method_route(vm: &mut VM, receiver: &Value, _args: &[Value]) -> P
 
 /// Behavior that declares the exact implementation behind this handle.
 #[telos_native_macros::primitive(DynamicMethod, "holder")]
-pub fn dynamic_method_holder(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("DynamicMethod#holder", "data-based TypeDescriptor reification of the declaring behavior"))
+pub fn dynamic_method_holder(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
+    reify_method_holder(vm, method)
 }
 
 /// Source declaration signature of the exact implementation behind this handle.
 #[telos_native_macros::primitive(DynamicMethod, "signature")]
-pub fn dynamic_method_signature(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("DynamicMethod#signature", "data-based CallableSignature reification of method signatures"))
+pub fn dynamic_method_signature(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
+    reify_method_signature(vm, method)
 }
 
 /// Whether the exact arm behind this handle is guarded per receiver type.
@@ -874,14 +940,16 @@ pub fn method_is_final(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhRe
 
 /// Whether a reified method is declared constant.
 #[telos_native_macros::primitive(Method, "isConst")]
-pub fn method_is_const(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("Method#isConst", "constness metadata retained on runtime method objects"))
+pub fn method_is_const(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let method = crate::primitive::expect_method(vm, receiver)?;
+    Ok(Value::bool(reflected_method_is_const(vm, method)?))
 }
 
 /// Source declaration signature of a reified method.
 #[telos_native_macros::primitive(Method, "signature")]
-pub fn method_signature(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("Method#signature", "data-based CallableSignature reification of method signatures"))
+pub fn method_signature(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let method = crate::primitive::expect_method(vm, receiver)?;
+    reify_method_signature(vm, method)
 }
 
 /// Typed attribute query for a reified method declaration.
