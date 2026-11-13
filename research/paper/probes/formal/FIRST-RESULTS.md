@@ -30,6 +30,12 @@ The executable corpus lives in `FirstResults.v`.
 These are proof scripts, not merely executable examples:
 
 - `finite_types_eqb_exact` in `FiniteDispatchCore.v`;
+- `generate_call_domain_sound` in `FiniteDispatchCore.v`;
+- `semantic_call_okb_sound` in `FiniteDispatchCore.v`;
+- `project_call_cert_exact_domain_sound` in `SemanticProjection.v`;
+- `project_call_cert_encoded_domain_complete` in `SemanticProjection.v`;
+- `projected_seed_call_okb_sound` in `SemanticProjection.v`;
+- `project_arm_binding_sound`, `project_call_row_sound`, and `project_rows_sound` in `SemanticProjection.v`;
 - `call_cert_eqb_exact` in `MixedWorldMachineOutline.v`;
 - `expr_inference_sound` in `MixedWorldMachineOutline.v`;
 - `body_checker_sound` in `MixedWorldMachineOutline.v`;
@@ -58,6 +64,12 @@ After all five files check, inspect assumptions for the authored theorem declara
 
 ```text
 Print Assumptions finite_types_eqb_exact.
+Print Assumptions generate_call_domain_sound.
+Print Assumptions semantic_call_okb_sound.
+Print Assumptions project_call_cert_exact_domain_sound.
+Print Assumptions projected_seed_call_okb_sound.
+Print Assumptions project_call_row_sound.
+Print Assumptions project_rows_sound.
 Print Assumptions MixedWorldOutline.call_cert_eqb_exact.
 Print Assumptions MixedWorldOutline.expr_inference_sound.
 Print Assumptions MixedWorldOutline.body_checker_sound.
@@ -76,12 +88,15 @@ A successful run would support only the following bounded statements:
 3. A more-specific specialization with a disjoint/widening result is rejected by world validity and fails the old call contract.
 4. An incomparable overlap can be detected as ambiguity and rejected.
 5. For the closed example, projection into the resolved-row representation succeeds for the safe world and the resolved-row `Call` checker accepts the same old contract.
-6. The listed foundational checker/typing lemmas are accepted by the proof kernel with whatever assumptions the audit reports.
+6. The semantic Call checker is sound for every tuple it enumerates: each checked tuple is an exact runtime tuple within the declared bounds and resolves to a result below the promised bound.
+7. Projected certificate domains inherit that runtime/static-bound soundness, and resolved-row Call acceptance implies the declarative `CallSatisfied` predicate.
+8. Projected rows carry binding identity, receiver/argument-domain metadata, and result metadata originating from an actually selected semantic arm.
+9. The listed foundational checker/typing lemmas are accepted by the proof kernel with whatever assumptions the audit reports.
 
 A successful first gate does **not** establish:
 
 - the general arm-addition theorem;
-- exact-domain completeness in general;
+- the reverse direction of exact-domain completeness in general (soundness of generated membership is now authored);
 - encoder injectivity in general;
 - semantic-projection soundness/completeness in general;
 - preservation, progress, or mixed-world safety;
