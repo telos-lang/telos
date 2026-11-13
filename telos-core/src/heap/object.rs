@@ -203,6 +203,8 @@ pub enum Object {
     Typing(Box<super::typing::TypingObject>),
     /// Route-reflection view, executable route or method table ([`super::route_reflection::RouteReflectionObject`]).
     RouteReflection(Box<super::route_reflection::RouteReflectionObject>),
+    /// Opaque typed invocation or escaped continuation with GC-owned captures.
+    Interception(Box<super::interception::InterceptionObject>),
     /// ADT case object with immutable payload values.
     AdtCase(Box<super::adt::AdtCaseObject>),
     /// Materialized positive-arity data instance.

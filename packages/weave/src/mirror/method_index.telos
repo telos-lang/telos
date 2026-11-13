@@ -1,0 +1,224 @@
+//! Indexed queries over a behavior's executable method table.
+
+from universe.behavior import Behavior
+from universe.pack import PositionalPack
+from universe.reflect.dynamic_route import MethodResolution, MethodTable
+from universe.reflect.routes import DispatchRoute, DynamicMethod, ImplementationKind
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from weave.support import Packs
+
+/// A read-only index over the `DynamicMethod`s of one `MethodTable`.
+///
+/// The table lists each rest declaration once (MTH-REST-ONCE). The index keeps
+/// that property: `named` returns exact arms and rest declarations that can
+/// serve the base name, and never expands a rest arm into exact selectors.
+class MethodIndex {
+  _table: MethodTable
+  _methods: List<DynamicMethod>
+  _byBase: Map<Symbol, List<DynamicMethod>>
+
+  /// Indexes every entry of `table`.
+  init Self(_ table: MethodTable) {
+    _table = table
+    _methods = List<DynamicMethod>()
+    _byBase = Map<Symbol, List<DynamicMethod>>()
+    for method in Packs.values(table.entries) {
+      _methods.append(method)
+      let base = MethodIndex.baseOf(method)
+      match _byBase.get(base) {
+        Option::Some(existing) => {
+          existing.append(method)
+        }
+        Option::None => {
+          let created = List<DynamicMethod>()
+          created.append(method)
+          _byBase.insert(created, for: base)
+        }
+      }
+    }
+  }
+
+  /// Index of everything `behavior` answers: declared, inherited, trait-provided and forwarded.
+  Self.of(_ behavior: Behavior) -> MethodIndex {
+    MethodIndex(behavior.effectiveMethods)
+  }
+
+  /// Index of only what `behavior` itself declares.
+  Self.declared(_ behavior: Behavior) -> MethodIndex {
+    MethodIndex(behavior.methods)
+  }
+
+  /// The base symbol that a method serves, for exact and rest declarations alike.
+  Self.baseOf(_ method: DynamicMethod) -> Symbol {
+    match method.route {
+      DispatchRoute::Exact(selector) => selector.baseName.unwrapOr(Symbol("[]"))
+      DispatchRoute::RestMethod(base, _) => base
+    }
+  }
+
+  /// The underlying table.
+  table -> MethodTable {
+    _table
+  }
+
+  /// Every method, in table order.
+  all -> List<DynamicMethod> {
+    _methods
+  }
+
+  /// Number of methods.
+  count -> Int {
+    _methods.size
+  }
+
+  /// Every base symbol, in first-seen order.
+  baseNames -> List<Symbol> {
+    let out = List<Symbol>()
+    for key in _byBase.keys {
+      out.append(key)
+    }
+    out
+  }
+
+  /// Methods that serve `base`.
+  named(_ base: Symbol) -> List<DynamicMethod> {
+    _byBase.get(base).unwrapOr(List<DynamicMethod>())
+  }
+
+  /// Methods declared for one exact selector.
+  exact -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      match method.route {
+        DispatchRoute::Exact(_) => out.append(method)
+        DispatchRoute::RestMethod(_, _) => {}
+      }
+    }
+    out
+  }
+
+  /// Rest declarations, each once.
+  rest -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      match method.route {
+        DispatchRoute::Exact(_) => {}
+        DispatchRoute::RestMethod(_, _) => out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Arms guarded per receiver type.
+  conditional -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      if method.isConditional {
+        out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Methods written in Telos source.
+  fromSource -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      match method.kind {
+        ImplementationKind::Source => out.append(method)
+        _ => {}
+      }
+    }
+    out
+  }
+
+  /// Methods that are generated proxy stubs.
+  proxyStubs -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      match method.kind {
+        ImplementationKind::ProxyStub => out.append(method)
+        _ => {}
+      }
+    }
+    out
+  }
+
+  /// Methods provided by a trait.
+  traitProvided -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      match method.kind {
+        ImplementationKind::TraitProvided(_) => out.append(method)
+        _ => {}
+      }
+    }
+    out
+  }
+
+  /// Methods whose declaring behavior is `holder`.
+  declaredBy(_ holder: TypeDescriptor) -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      if method.holder == holder {
+        out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Exact methods with `arity` structural slots.
+  withArity(_ arity: Int) -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in self.exact {
+      match method.selector {
+        Option::Some(selector) => {
+          if selector.arity == arity {
+            out.append(method)
+          }
+        }
+        Option::None => {}
+      }
+    }
+    out
+  }
+
+  /// Exact methods that take a labeled argument named `label`.
+  withLabel(_ label: Symbol) -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in self.exact {
+      match method.selector {
+        Option::Some(selector) => {
+          for candidate in Packs.values(selector.labels) {
+            if candidate == label {
+              out.append(method)
+            }
+          }
+        }
+        Option::None => {}
+      }
+    }
+    out
+  }
+
+  /// Methods carrying at least one attribute of type `A` (MTH-TYPED-ATTRIBUTES).
+  /// Attributes are how a library discovers members: patterns cannot select by name prefix.
+  attributed<A>() -> List<DynamicMethod> {
+    let out = List<DynamicMethod>()
+    for method in _methods {
+      if method.attributes<A>().size > 0 {
+        out.append(method)
+      }
+    }
+    out
+  }
+
+  /// Resolves `selector` for runtime argument types exactly as a Dynamic send
+  /// would, including generic inference (MTH-RESOLVE-SAME-KERNEL).
+  resolve(_ selector: Selector, for arguments: PositionalPack<TypeDescriptor>) -> Option<MethodResolution> {
+    _table.resolveDynamic(selector, for: arguments)
+  }
+}
+
+export MethodIndex

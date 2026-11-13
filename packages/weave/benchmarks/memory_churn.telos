@@ -1,0 +1,117 @@
+// memory_churn.telos: allocation and retention behavior of weave under churn.
+//
+// Telos exposes no heap counter, so memory is measured two ways:
+//   1. Drift: each scenario runs many equal rounds with a garbage collection between them;
+//      `drift` (last round / first round, percent) above ~130 flags growth in cost, which is how a
+//      leak or an unbounded cache shows up in a steady workload.
+//   2. External RSS: `scripts/measure-memory.sh memory_churn` runs this bench under
+//      `/usr/bin/time -l` and reads "maximum resident set size". Each scenario prints a `##phase` marker so peaks can be
+//      attributed with a sampler (see the script).
+//
+// Run: archon bench --bench memory_churn
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.time.clock import SystemClock
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from weave import Bench, Histogram, Inspector, Memoize, Mirror, Timing, Tracer, Tracing, Weave
+from weave.testing import Accounts, Circle, Pure
+
+/// The cheapest possible handler: it delivers and returns.
+data Tag(_ label: String)
+
+impl<S> Interceptor<S> for Tag {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    inv.proceed()
+  }
+}
+
+/// Marks a scenario boundary for external samplers and collects garbage first.
+class Phases {
+  Self.mark(_ name: String) -> Unit {
+    System.print("##phase\t\(name)")
+    Bench.settle
+  }
+}
+
+/// A fresh key per call, so the memo store sees an unbounded key space.
+/// An object, not a captured `let mut`, so the closure mutates shared state.
+class Cursor {
+  mut _next: Int
+
+  /// Starts at zero.
+  init Self() {
+    _next = 0
+  }
+
+  /// The next key.
+  next -> Int {
+    let current = _next
+    _next = _next + 1
+    current
+  }
+}
+
+let clock = SystemClock.instance
+
+Phases.mark("proxy-churn: create, call once, drop")
+Bench.run("proxy churn", iterations: 2000, rounds: 12, warmup: 200, body: || {
+  Weave.of(Accounts()).with(Tag("t")).build.deposit("a", amount: 1)
+})
+
+Phases.mark("deep-stack churn: 16 layers per proxy")
+Bench.run("deep stack churn", iterations: 500, rounds: 12, warmup: 50, body: || {
+  let layers = List<Tag>()
+  let mut n = 0
+  while n < 16 {
+    layers.append(Tag("l"))
+    n = n + 1
+  }
+  Weave.stack(Pure(), layers).square(2)
+})
+
+Phases.mark("memoize under key churn: capacity 256, unbounded key space")
+let memo = Memoize.everything(capacity: 256, clock: clock)
+let memoized = Weave.of(Pure()).with(memo).build
+let keys = Cursor()
+Bench.run("memoize churn", iterations: 5000, rounds: 12, warmup: 500, body: || {
+  memoized.square(keys.next)
+})
+System.print("##retained\tmemo.size\t\(memo.store.size)\tcapacity\t256")
+
+Phases.mark("tracer growth is linear by design; clearing returns to flat")
+let tracer = Tracer(clock)
+let traced = Weave.of(Pure()).with(Tracing(tracer)).build
+Bench.run("tracer without clear", iterations: 2000, rounds: 8, warmup: 0, body: || { traced.square(1) })
+System.print("##retained\ttracer.count\t\(tracer.count)")
+tracer.clear
+Bench.run("tracer with clear", iterations: 2000, rounds: 8, warmup: 0, body: || {
+  traced.square(1)
+  tracer.clear
+})
+
+Phases.mark("descriptor materialization churn")
+Bench.run("TypeDescriptor.of churn", iterations: 20000, rounds: 12, warmup: 2000, body: || {
+  TypeDescriptor.of(List<Int>())
+})
+
+Phases.mark("snapshot churn")
+let circle = Circle(radius: 4)
+Bench.run("snapshot churn", iterations: 500, rounds: 12, warmup: 50, body: || {
+  Inspector.standard(depth: 2).snapshot(circle)
+})
+
+Phases.mark("mirror churn")
+let accounts = Accounts()
+Bench.run("mirror churn", iterations: 500, rounds: 12, warmup: 50, body: || {
+  Mirror.of(accounts).render
+})
+
+Phases.mark("histogram: 242000 observations into fixed buckets")
+let histogram = Histogram()
+let timed = Weave.of(Pure()).with(Timing(histogram, clock: clock)).build
+Bench.run("histogram churn", iterations: 20000, rounds: 12, warmup: 2000, body: || { timed.square(1) })
+System.print("##retained\thistogram.selectors\t\(histogram.selectors.size)")

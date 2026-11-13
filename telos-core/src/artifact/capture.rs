@@ -1495,6 +1495,7 @@ fn object_kind(object: &Object) -> &'static str {
         Object::ProjectIdentity(_) => "project identity",
         Object::Typing(_) => "typing object",
         Object::RouteReflection(_) => "route reflection object",
+        Object::Interception(_) => "interception capability",
         Object::AdtCase(_) => "ADT case",
         Object::Data(_) => "data instance",
         Object::AssociatedFamily(_) => "associated family",

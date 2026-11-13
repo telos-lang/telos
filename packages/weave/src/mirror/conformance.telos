@@ -1,0 +1,49 @@
+//! Explaining why a value does or does not satisfy a protocol.
+
+from universe.module import Module
+from universe.reflect.routes import SurfaceDescriptor
+from universe.reflect.type_descriptor import TypeDescriptor
+from weave.mirror.surface_compat import CompatReport, SurfaceCompat
+from weave.support import Viewer
+
+/// Protocol conformance with a reason.
+///
+/// `v is P` answers a yes or no. `Conformance.explain` answers the same
+/// question through surfaces and says which selectors are missing or have no
+/// admitting arm, which is what an error message needs. The two must agree
+/// (`agreesWithIs`); tests and benchmarks exercise that equivalence over many
+/// value and protocol pairs.
+class Conformance {
+  /// The surface the protocol `P` requires, from the library viewer.
+  Self.surfaceOf<P>() -> SurfaceDescriptor {
+    TypeDescriptor.reflect<P>().surface(viewedFrom: Viewer.library)
+  }
+
+  /// Why `value` does or does not satisfy `protocol`, seen from `viewer`.
+  Self.explain(_ value: Any, against required: SurfaceDescriptor, viewer: Module) -> CompatReport {
+    SurfaceCompat.check(
+      required,
+      TypeDescriptor.of(value).surface(viewedFrom: viewer),
+      viewer: viewer,
+    )
+  }
+
+  /// Why `value` does or does not satisfy the protocol `P`.
+  Self.explain<P>(_ value: Any) -> CompatReport {
+    Conformance.explain(value, against: Conformance.surfaceOf<P>(), viewer: Viewer.library)
+  }
+
+  /// True when `value` satisfies `protocol` through surfaces.
+  Self.satisfies(_ value: Any, _ required: SurfaceDescriptor, viewer: Module) -> Bool {
+    Conformance.explain(value, against: required, viewer: viewer).isCompatible
+  }
+
+  /// True when the surface-based answer equals the VM's `is` answer for protocol `P`.
+  Self.agreesWithIs<P>(_ value: Any) -> Bool {
+    let byTest = value is P
+    let bySurface = Conformance.satisfies(value, Conformance.surfaceOf<P>(), viewer: Viewer.library)
+    byTest == bySurface
+  }
+}
+
+export Conformance

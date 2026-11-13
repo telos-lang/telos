@@ -1,0 +1,160 @@
+//! Admission control: token buckets and call budgets.
+
+from universe.selector import Selector
+from universe.time.clock import Clock, Instant
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from weave.errors import RateLimitedError
+
+/// A token bucket measured in thousandths of a token so that refill stays in
+/// integer arithmetic.
+class TokenBucket {
+  _capacity: Int
+  _perSecond: Int
+  mut _milli: Int
+  mut _last: Instant
+
+  /// Holds `capacity` tokens and refills `perSecond` tokens each second.
+  init Self(capacity: Int, perSecond: Int, now: Instant) {
+    _capacity = capacity * 1000
+    _perSecond = perSecond * 1000
+    _milli = capacity * 1000
+    _last = now
+  }
+
+  /// Takes one token at `now`; false when the bucket is empty.
+  take(at now: Instant) -> Bool {
+    let elapsed = now.since(_last).nanoseconds
+    if elapsed > 0 {
+      let added = (elapsed * _perSecond) ~/ 1_000_000_000
+      if added > 0 {
+        _milli = _milli + added
+        if _milli > _capacity {
+          _milli = _capacity
+        }
+        _last = now
+      }
+    }
+    if _milli >= 1000 {
+      _milli = _milli - 1000
+      true
+    } else {
+      false
+    }
+  }
+
+  /// Whole tokens currently available.
+  available -> Int {
+    _milli ~/ 1000
+  }
+}
+
+/// Limits the call rate of each selector independently.
+class RateLimiter {
+  _capacity: Int
+  _perSecond: Int
+  _clock: Clock
+  _buckets: Map<Selector, TokenBucket>
+  mut _rejected: Int
+
+  /// Creates a limiter whose buckets hold `capacity` and refill `perSecond` per second.
+  init Self(capacity: Int, perSecond: Int, clock: Clock) {
+    _capacity = capacity
+    _perSecond = perSecond
+    _clock = clock
+    _buckets = Map<Selector, TokenBucket>()
+    _rejected = 0
+  }
+
+  /// Calls rejected so far.
+  rejected -> Int {
+    _rejected
+  }
+
+  /// Takes a token for `selector`, creating its bucket on first use.
+  admit(_ selector: Selector) -> Bool {
+    let now = _clock.now
+    let allowed = match _buckets.get(selector) {
+      Option::Some(bucket) => bucket.take(at: now)
+      Option::None => {
+        let bucket = TokenBucket(capacity: _capacity, perSecond: _perSecond, now: now)
+        _buckets.insert(bucket, for: selector)
+        bucket.take(at: now)
+      }
+    }
+    if not allowed {
+      _rejected = _rejected + 1
+    }
+    allowed
+  }
+}
+
+impl<S> Interceptor<S> for RateLimiter {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    if not self.admit(inv.selector) {
+      throw RateLimitedError("\(inv.selector) rate limited")
+    }
+    inv.proceed()
+  }
+}
+
+/// A finite number of calls that may be shared by several proxies.
+class Budget {
+  mut _remaining: Int
+  mut _spent: Int
+
+  /// Creates a budget of `calls` calls.
+  init Self(_ calls: Int) {
+    _remaining = calls
+    _spent = 0
+  }
+
+  /// Calls left.
+  remaining -> Int {
+    _remaining
+  }
+
+  /// Calls consumed.
+  spent -> Int {
+    _spent
+  }
+
+  /// Consumes one call; false when none are left.
+  take -> Bool {
+    if _remaining > 0 {
+      _remaining = _remaining - 1
+      _spent = _spent + 1
+      true
+    } else {
+      false
+    }
+  }
+
+  /// Adds `calls` calls.
+  refill(_ calls: Int) -> Unit {
+    _remaining = _remaining + calls
+  }
+}
+
+/// Spends one `Budget` call per intercepted call.
+data Metered(_ budget: Budget)
+
+impl<S> Interceptor<S> for Metered {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    if not self.budget.take {
+      throw RateLimitedError("\(inv.selector) exceeds its call budget")
+    }
+    inv.proceed()
+  }
+}
+
+export TokenBucket, RateLimiter, Budget, Metered

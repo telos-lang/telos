@@ -1,0 +1,22 @@
+{
+  "template_only": true,
+  "status": "NOT_RUN",
+  "probe_id": null,
+  "evidence_layer": null,
+  "revision": null,
+  "dirty_diff_identity": null,
+  "tool_versions": {},
+  "command": null,
+  "working_directory": null,
+  "started_at": null,
+  "finished_at": null,
+  "exit_status": null,
+  "selected_test_names": [],
+  "selected_test_count": null,
+  "seed": null,
+  "finite_bounds": null,
+  "negative_controls": [],
+  "raw_artifacts": [],
+  "scope_limitations": [],
+  "reason": "No execution has taken place."
+}

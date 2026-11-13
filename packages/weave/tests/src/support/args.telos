@@ -1,0 +1,25 @@
+from universe.pack import Pack, PositionalPackView
+
+/// Small helpers over `Pack<Int>` values, which tests need because a pack's
+/// elements are read through its positional view.
+class Args {
+  /// The first element of a one-element integer pack.
+  Self.first(_ pack: Pack<Int>) -> Int {
+    match pack.positionalView {
+      PositionalPackView::Entry(value, _) => value
+      PositionalPackView::Empty => 0
+    }
+  }
+
+  /// A one-element pack holding `value`.
+  Self.of(_ value: Int) -> Pack<Int> {
+    Pack(value)
+  }
+
+  /// A one-element pack whose element is one more than `pack`'s.
+  Self.incremented(_ pack: Pack<Int>) -> Pack<Int> {
+    Pack(Args.first(pack) + 1)
+  }
+}
+
+export Args

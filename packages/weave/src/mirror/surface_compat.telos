@@ -1,0 +1,257 @@
+//! Substitutability checking between surfaces, with an independent oracle.
+
+from universe.module import Module
+from universe.reflect.routes import RestSurfaceEntry, SurfaceDescriptor, SurfaceEntry
+from universe.reflect.structural import Presence
+from universe.reflect.type_descriptor import (
+  CallableSignature,
+  ParameterDescriptor,
+  TypeDescriptor,
+)
+from universe.selector import Selector
+from weave.mirror.type_text import TypeText
+from weave.support import Packs
+
+/// One reason a candidate surface cannot stand in for a required one.
+data CompatIssue {
+  /// The required surface has a required entry the candidate lacks.
+  Missing(_ selector: Selector)
+
+  /// The candidate has the selector, but no arm admits one of the required routes.
+  Uncovered(_ selector: Selector, _ required: CallableSignature)
+
+  /// The required surface has a rest declaration no candidate rest declaration covers.
+  MissingRest(_ description: String)
+}
+
+/// The result of one compatibility check.
+data CompatReport(
+  /// Everything that prevents substitution; empty when compatible.
+  issues: List<CompatIssue>,
+
+  /// Selectors the candidate offers beyond the required surface.
+  added: List<Selector>,
+)
+
+impl CompatReport {
+  /// True when the candidate can stand in for the required surface.
+  isCompatible -> Bool {
+    issues.size == 0
+  }
+
+  /// One line per issue.
+  render -> String {
+    let lines = List<String>()
+    for issue in issues {
+      lines.append(
+        match issue {
+          CompatIssue::Missing(selector) => "missing \(selector)"
+          CompatIssue::Uncovered(selector, required) => {
+            "\(selector) has no arm admitting \(TypeText.signature(required))"
+          }
+          CompatIssue::MissingRest(description) => "missing rest declaration \(description)"
+        }
+      )
+    }
+    lines.join("\n")
+  }
+}
+
+/// Checks that a candidate surface covers a required one.
+///
+/// A route `R` of the required surface is covered when some arm `A` of the
+/// candidate satisfies `A <: R`: parameters contravariant, result covariant
+/// (DSP-OVERRIDE-VARIANCE). `check` delegates that question to the VM's
+/// subtype relation, which is the relation the checker itself uses. `oracle`
+/// recomputes the same answer in Telos for monomorphic, positional-and-labeled
+/// signatures from component subtype queries only. Tests and benchmarks run
+/// both and require agreement, so a disagreement exposes either a VM relation
+/// bug or a reflection bug.
+class SurfaceCompat {
+  /// Whether `candidate` can replace `required`, route by route.
+  Self.check(
+    _ required: SurfaceDescriptor,
+    _ candidate: SurfaceDescriptor,
+    viewer: Module,
+  ) -> CompatReport {
+    SurfaceCompat.compare(required, candidate, viewer, false)
+  }
+
+  /// As `check`, but decides every route with the Telos-side oracle.
+  Self.oracle(
+    _ required: SurfaceDescriptor,
+    _ candidate: SurfaceDescriptor,
+    viewer: Module,
+  ) -> CompatReport {
+    SurfaceCompat.compare(required, candidate, viewer, true)
+  }
+
+  /// Compatibility of two types through their surfaces from `viewer`.
+  Self.between(
+    _ required: TypeDescriptor,
+    _ candidate: TypeDescriptor,
+    viewer: Module,
+  ) -> CompatReport {
+    SurfaceCompat.check(
+      required.surface(viewedFrom: viewer),
+      candidate.surface(viewedFrom: viewer),
+      viewer: viewer,
+    )
+  }
+
+  /// Whether `arm` admits everything `required` admits, by the VM relation.
+  Self.admits(_ arm: CallableSignature, _ required: CallableSignature, viewer: Module) -> Bool {
+    TypeDescriptor::Callable(arm).isSubtype(of: TypeDescriptor::Callable(required), viewedFrom: viewer)
+  }
+
+  /// Telos-side check of `arm <: required` for non-generic signatures.
+  ///
+  /// Parameters are compared slot by slot, contravariantly, and labels must
+  /// agree. Generic or rest-bearing signatures are outside the slot-by-slot
+  /// rule; for them the oracle admits only an identical signature (canonical
+  /// descriptors are interned, so `==` is structural identity). That is a
+  /// sound sub-case of callable subtyping and still never asks the VM's
+  /// `isSubtype`, so an inherited `echo<T>` agrees with the VM while a
+  /// changed generic signature is reported as uncovered.
+  Self.admitsByParts(_ arm: CallableSignature, _ required: CallableSignature, viewer: Module) -> Bool {
+    if not (SurfaceCompat.isOracleShape(arm) and SurfaceCompat.isOracleShape(required)) {
+      return arm == required
+    }
+    let armParams = Packs.values(arm.parameters)
+    let requiredParams = Packs.values(required.parameters)
+    if armParams.size != requiredParams.size {
+      return false
+    }
+    let mut index = 0
+    while index < armParams.size {
+      if not SurfaceCompat.parameterAdmits(armParams.at(index), requiredParams.at(index), viewer) {
+        return false
+      }
+      index = index + 1
+    }
+    arm.result.isSubtype(of: required.result, viewedFrom: viewer)
+  }
+
+  /// True when `signature` is monomorphic and has only positional and labeled parameters.
+  Self.isOracleShape(_ signature: CallableSignature) -> Bool {
+    if Packs.count(signature.generics) > 0 {
+      return false
+    }
+    for parameter in Packs.values(signature.parameters) {
+      match parameter {
+        ParameterDescriptor::Positional(_) => {}
+        ParameterDescriptor::Labeled(_, _) => {}
+        _ => {
+          return false
+        }
+      }
+    }
+    true
+  }
+
+  /// Contravariant parameter admission: the required parameter must be a subtype of the arm's.
+  Self.parameterAdmits(_ armParameter: ParameterDescriptor, _ required: ParameterDescriptor, viewer: Module) -> Bool {
+    match armParameter {
+      ParameterDescriptor::Positional(armType) => {
+        match required {
+          ParameterDescriptor::Positional(requiredType) => {
+            requiredType.isSubtype(of: armType, viewedFrom: viewer)
+          }
+          _ => false
+        }
+      }
+      ParameterDescriptor::Labeled(armLabel, armType) => {
+        match required {
+          ParameterDescriptor::Labeled(requiredLabel, requiredType) => {
+            armLabel == requiredLabel and requiredType.isSubtype(of: armType, viewedFrom: viewer)
+          }
+          _ => false
+        }
+      }
+      _ => false
+    }
+  }
+
+  /// Shared walk for `check` and `oracle`.
+  Self.compare(
+    _ required: SurfaceDescriptor,
+    _ candidate: SurfaceDescriptor,
+    _ viewer: Module,
+    _ useOracle: Bool,
+  ) -> CompatReport {
+    let candidates = Map<Selector, SurfaceEntry>()
+    for entry in Packs.values(candidate.entries) {
+      candidates.insert(entry, for: entry.selector)
+    }
+    let issues = List<CompatIssue>()
+    let wanted = Map<Selector, Bool>()
+    for entry in Packs.values(required.entries) {
+      wanted.insert(true, for: entry.selector)
+      match candidates.get(entry.selector) {
+        Option::None => {
+          if entry.presence == Presence::Required {
+            issues.append(CompatIssue::Missing(entry.selector))
+          }
+        }
+        Option::Some(offered) => {
+          for route in Packs.values(entry.routes) {
+            if not SurfaceCompat.covered(route.signature, offered, viewer, useOracle) {
+              issues.append(CompatIssue::Uncovered(entry.selector, route.signature))
+            }
+          }
+        }
+      }
+    }
+    for rest in Packs.values(required.restEntries) {
+      if not SurfaceCompat.restCovered(rest, candidate, viewer, useOracle) {
+        issues.append(CompatIssue::MissingRest("\(rest.route)"))
+      }
+    }
+    let added = List<Selector>()
+    for entry in Packs.values(candidate.entries) {
+      if not wanted.hasKey(entry.selector) {
+        added.append(entry.selector)
+      }
+    }
+    CompatReport(issues: issues, added: added)
+  }
+
+  /// Whether some arm of `offered` covers `required`.
+  Self.covered(
+    _ required: CallableSignature,
+    _ offered: SurfaceEntry,
+    _ viewer: Module,
+    _ useOracle: Bool,
+  ) -> Bool {
+    for arm in Packs.values(offered.routes) {
+      let ok = if useOracle {
+        SurfaceCompat.admitsByParts(arm.signature, required, viewer)
+      } else {
+        SurfaceCompat.admits(arm.signature, required, viewer)
+      }
+      if ok {
+        return true
+      }
+    }
+    false
+  }
+
+  /// Whether some rest entry of `candidate` covers `required`.
+  Self.restCovered(
+    _ required: RestSurfaceEntry,
+    _ candidate: SurfaceDescriptor,
+    _ viewer: Module,
+    _ useOracle: Bool,
+  ) -> Bool {
+    for offered in Packs.values(candidate.restEntries) {
+      if offered.route == required.route {
+        if SurfaceCompat.admits(offered.declaration.signature, required.declaration.signature, viewer) {
+          return true
+        }
+      }
+    }
+    false
+  }
+}
+
+export CompatIssue, CompatReport, SurfaceCompat

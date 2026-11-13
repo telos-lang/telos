@@ -51,11 +51,22 @@ impl VM {
     }
 
     fn reify_message_rooted(&mut self, selector: Symbol, args: &[Value], contract: Option<&DataConstructionLoweringSpec>) -> Result<Value, RuntimeError> {
+        self.reify_message_parts(selector, args, Value::empty_pack(), contract)
+    }
+
+    /// Reifies fixed route arguments while retaining the initiating caller contract.
+    pub(crate) fn reify_message_parts(
+        &mut self,
+        selector: Symbol,
+        args: &[Value],
+        type_arguments: Value,
+        contract: Option<&DataConstructionLoweringSpec>,
+    ) -> Result<Value, RuntimeError> {
+        self.stack.push(type_arguments);
         let selector_value = self.selector_value(selector)?;
         self.stack.push(selector_value);
         let arguments = self.message_argument_pack(selector, args)?;
         self.stack.push(arguments);
-        let type_arguments = Value::empty_pack();
         match contract {
             Some(contract) => self.construct_data_from_spec(contract, vec![selector_value, type_arguments, arguments]),
             None => self.construct_unparameterized_message([
@@ -131,7 +142,7 @@ impl VM {
     ///
     /// Labels come from the selector's slots. A setter's assigned value has no
     /// slot and stays the final positional entry (MSG-ASSIGNED-IN-PACK).
-    fn message_argument_pack(&mut self, selector: Symbol, args: &[Value]) -> Result<Value, RuntimeError> {
+    pub(crate) fn message_argument_pack(&mut self, selector: Symbol, args: &[Value]) -> Result<Value, RuntimeError> {
         let (_, slots, _) = decode_selector(self.resolve_symbol(selector));
         let mut positionals = Vec::with_capacity(args.len());
         let mut labeled = Vec::new();

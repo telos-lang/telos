@@ -1,0 +1,25 @@
+# P16 — Reflection, frozen snapshots, proxies, and live continuations
+
+**Status:** NOT RUN. Extension beyond the paper's completed core proof; runtime support is partial or pending.
+
+## Why a separate extension proof is needed
+
+“Callable” does not determine temporal semantics. An acquired exact method retains its implementation, a frozen family retains its arms, and an ordinary virtual activation is live. A proxy retains its external shape while forwarding/proceed can initiate new live sends. Collapsing these distinctions either breaks snapshots or freezes behavior that is supposed to evolve.
+
+## Scenarios
+
+Acquire an exact method and a frozen family in W0. Replace an existing body and add a compatible arm in W1. Invoke the exact handle: it must use its old body. Select through the snapshot: it must use the snapshot's arms and bindings. Activate an ordinary virtual family: it must capture W1. Inside the old body, execute a nested ordinary send: it must observe W1. Log body identity and send IDs separately.
+
+Create a proxy exposing surface S in W0. Add a member to the target in W1. The old proxy must not acquire a new exposed stub. Its existing stub may choose a new compatible target arm. Attempt an incompatible target/result update and require rejection against the old proxy's retained obligations. Test two proxy shapes sharing one target and two targets with the same selector.
+
+Capture a `Proceed` and invoke it after publication, including after its original interceptor frame exits. Preserve required captured invocation data and contract, but start the target send in its invocation-time world. Test argument rekeying, result transformation, generic parameters, repeated calls if allowed by the declared continuation policy, and errors. Do not assume multi-shot permission when the language's continuation rules forbid it.
+
+## Oracles and controls
+
+The temporal table in paper §9.2 is the oracle, refined by the actual accepted owner when implemented. Use old/new bodies with different identities and outputs. A mutant that pins every callable to W0 must fail live-activation cases; a mutant that re-resolves every callable must fail frozen cases. A result-compatible but wrong target remains a failure.
+
+## Acceptance and evidence
+
+PASS requires each operation to obey its specified temporal category, caller/result contracts to survive forwarding, and all escaped values to retain necessary code/dependencies. Save acquisition metadata, public shape before/after, world/arm/body identities, send boundaries, errors, and GC/root records. Missing source-owned reflective descriptors are BLOCKED, not permission to substitute legacy objects silently.
+
+This packet does not extend the core theorem by assertion. Add separate typing, continuation-substitution, retention, and runtime-correspondence lemmas before claiming full reflection/interception soundness.

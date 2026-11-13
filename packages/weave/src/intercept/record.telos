@@ -1,0 +1,123 @@
+//! Call observations shared by timing, tracing, and testing interceptors.
+
+from universe.pack import PositionalPack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from universe.time.duration import Duration
+
+/// How one intercepted call ended.
+data Outcome {
+  /// The target returned a value.
+  Returned
+
+  /// The target raised; `message` is the error's message.
+  Raised(_ message: String)
+}
+
+/// One completed intercepted call as seen by a handler.
+///
+/// Every field is read from the typed `Invocation`: the selector and generic
+/// arguments from the caller's call key, the argument and expected types from
+/// `Invocation.message` (caller types), and `actual` from the selected arm's
+/// reified result (`TypeDescriptor.reflect<Arm::Result>()`). `expected` and
+/// `actual` differ whenever a narrower runtime arm was selected.
+data CallRecord(
+  /// Order in which the call started within its `Tracer`.
+  sequence: Int,
+
+  /// Nesting depth; zero for calls made from outside any intercepted call.
+  depth: Int,
+
+  /// Exact caller selector (INT-SELECTOR-EXACT).
+  selector: Selector,
+
+  /// Generic arguments already fixed at the site (MSG-G-STATE).
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// Caller-static argument types, in slot order (MSG-CALLER-TYPED).
+  argumentTypes: PositionalPack<TypeDescriptor>,
+
+  /// Result type the caller expects.
+  expected: TypeDescriptor,
+
+  /// Result type of the arm that was selected.
+  actual: TypeDescriptor,
+
+  /// Whether the call returned or raised.
+  outcome: Outcome,
+
+  /// Elapsed monotonic time.
+  elapsed: Duration,
+)
+
+impl CallRecord {
+  /// True when the target raised.
+  failed -> Bool {
+    match outcome {
+      Outcome::Returned => false
+      Outcome::Raised(_) => true
+    }
+  }
+}
+
+/// Receives completed call records.
+trait CallSink {
+  /// Called once per completed intercepted call.
+  record(_ call: CallRecord) -> Unit
+}
+
+/// A `CallSink` that keeps every record in arrival order.
+class Recorder {
+  _records: List<CallRecord>
+
+  /// Creates an empty recorder.
+  init Self() {
+    _records = List<CallRecord>()
+  }
+
+  /// Appends one record.
+  record(_ call: CallRecord) -> Unit {
+    _records.append(call)
+  }
+
+  /// Every record in arrival order.
+  records -> List<CallRecord> {
+    _records
+  }
+
+  /// Number of records.
+  count -> Int {
+    _records.size
+  }
+
+  /// Number of records for `selector`.
+  countFor(_ selector: Selector) -> Int {
+    let mut total = 0
+    for record in _records {
+      if record.selector == selector {
+        total = total + 1
+      }
+    }
+    total
+  }
+
+  /// Number of failed records.
+  failures -> Int {
+    let mut total = 0
+    for record in _records {
+      if record.failed {
+        total = total + 1
+      }
+    }
+    total
+  }
+
+  /// Forgets every record.
+  clear -> Unit {
+    _records.clear
+  }
+}
+
+impl CallSink for Recorder {}
+
+export Outcome, CallRecord, CallSink, Recorder

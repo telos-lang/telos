@@ -1,0 +1,34 @@
+# P24 — Statistical analysis and evidence integrity
+
+**Status:** NOT RUN. Analysis code and controls authored, unrun. Templates contain no measurements.
+
+## Reasoning
+
+Thousands of iterations within one process are not thousands of independent experiments. A fast median does not establish a tail-latency bound. A script exiting successfully does not establish that any named test ran. Evidence discipline is part of the research claim.
+
+## Timing protocol
+
+Use pilot runs only to choose warmup, batch size, and repetition count, then freeze the confirmatory design. A reasonable starting design is 30 matched independent process pairs per scenario, but choose the final count from the desired uncertainty and workload variability, not from a significance target. Do not peek and stop once a favorable interval appears. Randomize/interleave baseline and candidate order; record hardware, OS, compiler, flags, load, affinity/power settings, and process identities.
+
+The supplied [analysis/summarize_samples.py](analysis/summarize_samples.py) reads one aggregate observation per independent process, matches variants by `pair_id`, computes the geometric mean of candidate/baseline ratios, and bootstraps matched pairs. It rejects incomplete pairs, duplicate process IDs, zero work, and nonfinite times. It does not prove independence, adjust for all multiple comparisons, or estimate per-operation tail latency.
+
+Future commands from `probes/analysis/`:
+
+```sh
+python3 -m unittest -v test_summarize_samples
+python3 summarize_samples.py /absolute/path/to/process-samples.csv --resamples 10000 --seed 20261113
+```
+
+Use [evidence/process-samples.csv](evidence/process-samples.csv) as the header-only schema. Keep raw inner-loop measurements separately. Exclude a run only under predeclared rules, retaining its data and reason. Analyze failures, timeouts, and refused candidates as outcomes, not missing fast samples.
+
+## Evidence manifest
+
+For each executed probe, record probe ID, source revision and dirty-diff identity, dependency/tool versions, exact command and working directory, start/end times, exit status, selected test names/counts, seed/bounds, stdout/stderr, raw artifact paths, and result classification. Record execution of negative controls as well as positive cases. Never populate observed fields from expected fixtures.
+
+Classifications: PASS within stated scope; FAIL with counterexample; UNAVAILABLE prerequisite absent; BLOCKED specific external requirement; INCONCLUSIVE incomplete/budget-exhausted evidence; NOT RUN. A zero-test filter is INCONCLUSIVE, not PASS. Canceled or timed-out execution is incomplete. A model PASS and a runtime PASS remain distinct rows.
+
+## Reproduction and acceptance
+
+Run a future independent reproduction from a clean isolated checkout with pinned dependencies and source-free artifacts where claimed. Compare raw-derived tables, not screenshots. Review arithmetic, units, rates/denominators, confidence intervals, and claim-to-evidence links. P25 checks novelty and prose separately.
+
+Accept a results table only if every number is reproducible from preserved raw records and every status has its corresponding evidence. The supplied analyzer is itself unverified until its controls and manual statistical review are completed. No command in this packet was run during authoring.

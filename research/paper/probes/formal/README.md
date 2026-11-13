@@ -1,0 +1,9 @@
+# Formal probe seed
+
+`BehaviorWorldSeed.v` is a proposed Rocq/Coq standard-library seed for the paper's finite model. It contains an executable Boolean validator for enumerated call domains and code registrations, soundness lemmas for those checks, an atomic state transition for registration and world publication, and a theorem that publication preserves the identities recorded by frozen methods.
+
+**Status: UNCHECKED.** The source has not been compiled, linted, or syntax-checked. Its proofs are not reported as machine checked. No package was installed and no generated output was produced.
+
+The seed intentionally treats each integer call key as an opaque member of a finite static domain. It does not establish that a compiler's enumeration covers every value admitted by `Call(T,s,A,R)`. Its world route table already contains one resolved binding per exact call key. It therefore does not prove that this binding is the unique least admitting arm under Telos's route-subtyping relation. Those interfaces are the main proof obligations in P05 and P06.
+
+The rank-based `nat` result order is only a total-chain toy for demonstrating result-bound checking. No theorem about a general nominal subtype relation or Telos result covariance follows from it. A production model should use a finite subtype graph and prove that its Boolean relation agrees with the semantic subtype judgment. Direct certificates compare binding, body, body digest, and optional inline-body digest. The finite core avoids any cryptographic assumption by representing digests as structural identifiers; an implementation correspondence must separately justify digest collision handling.

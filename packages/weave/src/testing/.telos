@@ -1,0 +1,13 @@
+//! Fixtures and doubles shared by tests, benchmarks, and examples.
+
+expose .fixtures
+expose .doubles
+expose .tape
+
+from .fixtures import InsufficientFunds, Accounts, SavingsAccounts, Ledger, Teller, Shape, Circle, Square, Text, Flaky, Counter, Pure
+from .doubles import Observed, CallLog, Spy, Stubs, Stubbing
+from .tape import Take, Tape, Recording, Divergence, Replay
+
+export InsufficientFunds, Accounts, SavingsAccounts, Ledger, Teller, Shape, Circle, Square, Text, Flaky, Counter, Pure
+export Observed, CallLog, Spy, Stubs, Stubbing
+export Take, Tape, Recording, Divergence, Replay

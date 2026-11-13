@@ -1,0 +1,204 @@
+//! Test doubles: spies and stubs written as typed interceptors.
+
+from universe.pack import PositionalPack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from weave.errors import StubMissError
+from weave.support import Attempt
+
+/// One call a `Spy` observed.
+data Observed(
+  /// Exact caller selector.
+  selector: Selector,
+
+  /// Generic arguments fixed at the site.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// The selected arm's arguments, as the pack value.
+  arguments: Any,
+
+  /// The value the call returned, or `None` when it raised.
+  result: Option<Any>,
+
+  /// The raised error's message, or `None` when it returned.
+  failure: Option<String>,
+)
+
+/// Records every call that passes through it.
+class CallLog {
+  _calls: List<Observed>
+
+  /// Creates an empty log.
+  init Self() {
+    _calls = List<Observed>()
+  }
+
+  /// Appends one observation.
+  append(_ call: Observed) -> Unit {
+    _calls.append(call)
+  }
+
+  /// Every observation, oldest first.
+  calls -> List<Observed> {
+    _calls
+  }
+
+  /// Number of observations.
+  count -> Int {
+    _calls.size
+  }
+
+  /// Observations of `selector`.
+  of(_ selector: Selector) -> List<Observed> {
+    let out = List<Observed>()
+    for call in _calls {
+      if call.selector == selector {
+        out.append(call)
+      }
+    }
+    out
+  }
+
+  /// Number of times `selector` was called.
+  timesCalled(_ selector: Selector) -> Int {
+    self.of(selector).size
+  }
+
+  /// True when `selector` was called with exactly `arguments` (structural pack equality).
+  wasCalled(_ selector: Selector, with arguments: Any) -> Bool {
+    for call in self.of(selector) {
+      if call.arguments == arguments {
+        return true
+      }
+    }
+    false
+  }
+
+  /// Forgets every observation.
+  clear -> Unit {
+    _calls.clear
+  }
+}
+
+/// Delivers every call and records it, including its result or failure.
+data Spy(_ log: CallLog)
+
+impl<S> Interceptor<S> for Spy {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    let arguments = inv.arguments
+    let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
+    match outcome {
+      Result::Ok(value) => {
+        self.log.append(
+          Observed(
+            selector: inv.selector,
+            typeArguments: inv.typeArguments,
+            arguments: arguments,
+            result: Option<Any>::Some(value),
+            failure: Option<String>::None,
+          )
+        )
+        value
+      }
+      Result::Error(error) => {
+        self.log.append(
+          Observed(
+            selector: inv.selector,
+            typeArguments: inv.typeArguments,
+            arguments: arguments,
+            result: Option<Any>::None,
+            failure: Option<String>::Some(error.message),
+          )
+        )
+        throw error
+      }
+    }
+  }
+}
+
+/// Canned answers by selector, and optional computed answers from the arguments.
+class Stubs {
+  _values: Map<Selector, Any>
+  _computed: Map<Selector, (Any) -> Any>
+  mut _served: Int
+
+  /// Creates an empty stub set.
+  init Self() {
+    _values = Map<Selector, Any>()
+    _computed = Map<Selector, (Any) -> Any>()
+    _served = 0
+  }
+
+  /// Answers `selector` with `value`.
+  returning(_ selector: Selector, _ value: Any) -> Stubs {
+    _values.insert(value, for: selector)
+    self
+  }
+
+  /// Answers `selector` with `compute(arguments)`, where `arguments` is the selected arm's pack.
+  answering(_ selector: Selector, _ compute: (Any) -> Any) -> Stubs {
+    _computed.insert(compute, for: selector)
+    self
+  }
+
+  /// Answers served so far.
+  served -> Int {
+    _served
+  }
+
+  /// The stubbed answer for `selector` and `arguments`, when one exists.
+  answer(_ selector: Selector, _ arguments: Any) -> Option<Any> {
+    match _computed.get(selector) {
+      Option::Some(compute) => {
+        _served = _served + 1
+        Option<Any>::Some(compute.call(arguments))
+      }
+      Option::None => {
+        match _values.get(selector) {
+          Option::Some(value) => {
+            _served = _served + 1
+            Option<Any>::Some(value)
+          }
+          Option::None => Option<Any>::None
+        }
+      }
+    }
+  }
+}
+
+/// Replaces stubbed selectors with canned answers and delivers the rest.
+///
+/// A canned answer reaches the caller only after a reified test proves it has
+/// the selected arm's result type. A stub of the wrong type is a
+/// `StubMissError` naming both types, never a value of the wrong type
+/// (INT-PARAMETRIC).
+data Stubbing(_ stubs: Stubs)
+
+impl<S> Interceptor<S> for Stubbing {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    match self.stubs.answer(inv.selector, inv.arguments) {
+      Option::None => inv.proceed()
+      Option::Some(answer) => {
+        if answer is Arm::Result {
+          return answer
+        }
+        throw StubMissError(
+          "\(inv.selector): stub of type \(TypeDescriptor.of(answer)) does not satisfy \(TypeDescriptor.reflect<Arm::Result>())"
+        )
+      }
+    }
+  }
+}
+
+export Observed, CallLog, Spy, Stubs, Stubbing

@@ -1,0 +1,252 @@
+//! A reflective command and event registry.
+
+from universe.attribute import Attribute
+from universe.message import Message
+from universe.module import Module
+from universe.pack import Pack
+from universe.reflect.routes import DynamicMethod
+from universe.reflect.type_descriptor import ParameterDescriptor, TypeDescriptor
+from universe.selector import Selector
+from weave.errors import AmbiguousDispatchError, NoHandlerError
+from weave.mirror.method_index import MethodIndex
+from weave.mirror.type_text import TypeText
+from weave.support import Lru, Packs, Viewer
+
+/// Attribute marking a one-argument method as a handler for the type of its parameter.
+///
+/// ```telos
+/// class AccountHandlers {
+///   @Handles
+///   deposit(_ command: Deposit) -> Int { ... }
+/// }
+/// ```
+data Handles()
+
+/// Makes `@Handles` legal: applying `@X` requires `X |= Attribute`
+/// (REFL-ATTRIBUTE-TRAIT). `DynamicMethod#attributes<Handles>()` then filters
+/// by reified type test (MTH-TYPED-ATTRIBUTES).
+impl Attribute for Handles {}
+
+/// One handler: which type it admits, which exact method runs, and on what.
+data Binding(
+  /// The declared type of the handler's single positional parameter.
+  command: TypeDescriptor,
+
+  /// The exact selector of the handler method.
+  selector: Selector,
+
+  /// The object the method runs on.
+  target: Any,
+
+  /// The exact executable method (MTH-EXACT-ENTRY: invocation never re-dispatches).
+  method: DynamicMethod,
+)
+
+/// Dispatches a command object to the most specific handler of its exact type.
+///
+/// Handlers are found by reflection. `bind` reads one method's signature from
+/// the target's effective `MethodTable`; `discover` scans the table for
+/// methods carrying a `Handles` attribute. Dispatch runs the chosen method with
+/// `DynamicMethod#invoke`, which checks the receiver, the argument against the
+/// declared parameter and the result against the caller's `R`
+/// (MTH-DYNAMIC-CHECKED). A handler's own overrides in a subclass are *not*
+/// consulted: the bound method is the exact one that was reflected.
+class Registry {
+  _viewer: Module
+  _bindings: List<Binding>
+  _choices: Lru<TypeDescriptor, Int>
+
+  /// Creates an empty registry that decides type relations from `viewer`.
+  init Self(viewer: Module) {
+    _viewer = viewer
+    _bindings = List<Binding>()
+    _choices = Lru<TypeDescriptor, Int>(512)
+  }
+
+  /// A registry viewing types from the library module.
+  Self.standard -> Registry {
+    Registry(viewer: Viewer.library)
+  }
+
+  /// Number of bindings.
+  size -> Int {
+    _bindings.size
+  }
+
+  /// Every binding, in registration order.
+  bindings -> List<Binding> {
+    _bindings
+  }
+
+  /// The cache of command type to binding index.
+  choices -> Lru<TypeDescriptor, Int> {
+    _choices
+  }
+
+  /// Registers `target`'s method `selector` as a handler.
+  ///
+  /// The method must take exactly one positional parameter; its declared type
+  /// becomes the command type. Raises `NoHandlerError` when `target` has no
+  /// such exact method or its shape is wrong.
+  bind(_ target: Any, _ selector: Selector) -> Registry {
+    let found = Packs.values(target.class.effectiveMethods.lookup(selector))
+    if found.size == 0 {
+      throw NoHandlerError("\(TypeText.render(TypeDescriptor.of(target))) has no exact method \(selector)")
+    }
+    for method in found {
+      self.register(target, selector, method)
+    }
+    self
+  }
+
+  /// Registers every method of `target` that carries a `Handles` attribute.
+  discover(_ target: Any) -> Registry {
+    let index = MethodIndex.of(target.class)
+    for method in index.attributed<Handles>() {
+      match method.selector {
+        Option::Some(selector) => self.register(target, selector, method)
+        Option::None => {}
+      }
+    }
+    self
+  }
+
+  register(_ target: Any, _ selector: Selector, _ method: DynamicMethod) -> Unit {
+    let parameters = Packs.values(method.signature.parameters)
+    if parameters.size != 1 {
+      throw NoHandlerError("\(selector): a handler takes exactly one positional parameter")
+    }
+    match parameters.at(0) {
+      ParameterDescriptor::Positional(command) => {
+        _bindings.append(Binding(command: command, selector: selector, target: target, method: method))
+        _choices.clear
+      }
+      _ => {
+        throw NoHandlerError("\(selector): a handler's parameter must be positional")
+      }
+    }
+  }
+
+  /// The binding that would handle a command of exact type `descriptor`.
+  find(_ descriptor: TypeDescriptor) -> Option<Binding> {
+    match _choices.get(descriptor) {
+      Option::Some(index) => Option<Binding>::Some(_bindings.at(index))
+      Option::None => {
+        let applicable = List<Int>()
+        let mut index = 0
+        while index < _bindings.size {
+          if descriptor.isSubtype(of: _bindings.at(index).command, viewedFrom: _viewer) {
+            applicable.append(index)
+          }
+          index = index + 1
+        }
+        if applicable.size == 0 {
+          return Option<Binding>::None
+        }
+        let best = List<Int>()
+        for candidate in applicable {
+          let mut beatsAll = true
+          for rival in applicable {
+            if candidate != rival {
+              let a = _bindings.at(candidate).command
+              let b = _bindings.at(rival).command
+              if not a.isSubtype(of: b, viewedFrom: _viewer) {
+                beatsAll = false
+              }
+            }
+          }
+          if beatsAll {
+            best.append(candidate)
+          }
+        }
+        if best.size != 1 {
+          throw AmbiguousDispatchError("\(TypeText.render(descriptor)): \(applicable.size) handlers are equally specific")
+        }
+        _choices.put(descriptor, best.at(0))
+        Option<Binding>::Some(_bindings.at(best.at(0)))
+      }
+    }
+  }
+
+  /// Runs the most specific handler of `command` and returns its result as `R`.
+  /// Raises `NoHandlerError` when none admits the command's exact type.
+  dispatch<C, R>(_ command: C) -> R {
+    match self.find(TypeDescriptor.of(command)) {
+      Option::None => {
+        throw NoHandlerError("no handler for \(TypeText.render(TypeDescriptor.of(command)))")
+      }
+      Option::Some(binding) => {
+        match Message<Pack<C>, R>.of(binding.selector, command) {
+          Result::Ok(message) => binding.method.invoke(message, on: binding.target)
+          Result::Error(error) => throw error
+        }
+      }
+    }
+  }
+
+  /// Like `dispatch`, but reports a missing handler as `None` instead of raising.
+  tryDispatch<C, R>(_ command: C) -> Option<R> {
+    match self.find(TypeDescriptor.of(command)) {
+      Option::None => Option<R>::None
+      Option::Some(_) => Option<R>::Some(self.dispatch<C, R>(command))
+    }
+  }
+
+  /// Runs every handler that admits `event`, most specific first, and returns how many ran.
+  publish<E>(_ event: E) -> Int {
+    let descriptor = TypeDescriptor.of(event)
+    let matched = List<Binding>()
+    for binding in _bindings {
+      if descriptor.isSubtype(of: binding.command, viewedFrom: _viewer) {
+        matched.append(binding)
+      }
+    }
+    let ordered = self.mostSpecificFirst(matched)
+    for binding in ordered {
+      match Message<Pack<E>, Any>.of(binding.selector, event) {
+        Result::Ok(message) => {
+          binding.method.invoke(message, on: binding.target)
+        }
+        Result::Error(error) => throw error
+      }
+    }
+    ordered.size
+  }
+
+  /// `bindings` in a stable topological order: each binding precedes every
+  /// binding whose command type is a strict supertype of its own. Unrelated
+  /// bindings keep registration order. A plain insertion sort is not enough
+  /// here, because subtyping is a partial order: an unrelated binding would
+  /// stop the scan and leave a subtype behind its supertype.
+  mostSpecificFirst(_ bindings: List<Binding>) -> List<Binding> {
+    let remaining = List<Binding>()
+    for binding in bindings {
+      remaining.append(binding)
+    }
+    let ordered = List<Binding>()
+    while remaining.size > 0 {
+      let mut pick = 0
+      let mut found = false
+      let mut index = 0
+      while index < remaining.size and not found {
+        let candidate = remaining.at(index).command
+        let mut minimal = true
+        for other in remaining {
+          if other.command != candidate and other.command.isSubtype(of: candidate, viewedFrom: _viewer) {
+            minimal = false
+          }
+        }
+        if minimal {
+          pick = index
+          found = true
+        }
+        index = index + 1
+      }
+      ordered.append(remaining.at(pick))
+      remaining.remove(at: pick)
+    }
+    ordered
+  }
+}
+
+export Handles, Binding, Registry

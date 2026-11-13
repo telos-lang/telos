@@ -26,8 +26,8 @@ They include:
 - [`bindings-and-fields.md`](bindings-and-fields.md) — runtime binding phase/mutability, uninitialized mutable storage, local initialization proof, and field initialization/mutability;
 - [`name-resolution.md`](name-resolution.md) — source-name denotation, lexical/module lookup, shadowing/collisions, unresolved-name states, implicit-receiver fallback, and final resolution certification;
 - [`static-evaluation.md`](static-evaluation.md) — compile-time constants, executable static `type` definitions, static control, static calls and the `const` contract, residualization, proof predicates, budgets, and materialization;
-- [`sequence-literals.md`](sequence-literals.md) — homogeneous bracket syntax, collection-family selection, contextual inference, and runtime/static defaults;
-- [`collection-families.md`](collection-families.md) — mutable hash-keyed collection semantics, including `MutableBag`, `IndexedDict`, and `OrderedSet`;
+- [Sequence Literals](../spec/lang/collection/sequence-literals.md) — homogeneous bracket syntax, collection-family selection, contextual inference, and runtime/static defaults;
+- [Collection Families](../spec/lang/collection/collection-families.md) — collection-family index, shared mutable hash-keyed rules, and links to each type contract;
 - [`type-level-domains.md`](type-level-domains.md) — classifiers as proper types, the `Kind` language, bound telescope references, classifier elaboration, pack binder classifiers, telescopes and kind polymorphism, and canonical static terms;
 - [`typing/type-values.md`](typing/type-values.md) — reified type values, `TypeForm`/`Type`/`SubtypeOf`/`Testable`, the `TypeTest` trait capability, and the type-value protocol; public runtime descriptors are specified in [`typing/runtime-reflection.md`](typing/runtime-reflection.md);
 - [`type-members.md`](type-members.md) — type-member declarations, ownership, identity, lookup, application, result domains, and projection normalization;
@@ -132,7 +132,7 @@ An accepted decision or implementation checkpoint that changes current language 
 | Runtime binding/field mutability and initialization | [`bindings-and-fields.md`](bindings-and-fields.md) |
 | Source-name denotation, lexical/module lookup, shadowing, unresolved states, and final resolution certification | [`name-resolution.md`](name-resolution.md) |
 | Static evaluation, constants, static `type` computation, residualization, proof predicates | [`static-evaluation.md`](static-evaluation.md) |
-| Homogeneous sequence literal syntax, contextual family selection, and runtime/static defaults | [`sequence-literals.md`](sequence-literals.md) |
+| Homogeneous sequence literal syntax, contextual family selection, and runtime/static defaults | [Sequence Literals](../spec/lang/collection/sequence-literals.md) |
 | Domains, kinds, carriers, pack binder domains, compile-time parameter domains, kind polymorphism | [`type-level-domains.md`](type-level-domains.md) |
 | Reified type values and their protocol | [`typing/type-values.md`](typing/type-values.md) |
 | Type-member declarations, ownership, identity, lookup, application, and projection normalization | [`type-members.md`](type-members.md) |
@@ -143,8 +143,8 @@ An accepted decision or implementation checkpoint that changes current language 
 | Int, Float, and Rational values, conversions, equality, ordering, and numeric collection keys | [`numeric-types.md`](numeric-types.md) |
 | `universe.math` functions, reductions, and numerical errors | [`numeric-math.md`](numeric-math.md) |
 | Closed numeric capabilities and arithmetic identities | [`numeric-capabilities.md`](numeric-capabilities.md) |
-| Complex values and principal complex mathematics | [`complex-numbers.md`](complex-numbers.md) |
-| Quaternion values, basis tags, and real/basis embeddings | [`quaternions.md`](quaternions.md) |
+| Complex values and principal complex mathematics | [Complex Numbers](../spec/lang/numeric/complex-numbers.md) |
+| Quaternion values, basis tags, and real/basis embeddings | [Quaternions](../spec/lang/numeric/quaternions.md) |
 | Optional `numerics` package index and module boundaries | [`numerics/README.md`](numerics/README.md) |
 | Optional special functions | [`numerics/special.md`](numerics/special.md) |
 | Optional descriptive statistics and online summaries | [`numerics/statistics.md`](numerics/statistics.md) |

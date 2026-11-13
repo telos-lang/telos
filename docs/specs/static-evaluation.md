@@ -93,7 +93,7 @@ Static `Array<T>` and `Vector<T, N>` values contain ordered, finite element valu
 and retain their checked ordinary result type. Static Array values materialize as
 frozen runtime Arrays; static Vector values materialize as immutable Vectors. The
 source-level family selection and literal defaults are specified by
-[`sequence-literals.md`](sequence-literals.md).
+[Sequence Literals](../spec/lang/collection/sequence-literals.md).
 
 A closed static Vector sequence requires an exact extent equal to its produced
 element count. When a Vector identity spread still has a symbolic extent,

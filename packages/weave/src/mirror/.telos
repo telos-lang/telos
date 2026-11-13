@@ -1,0 +1,22 @@
+//! Reflection mirrors: descriptors as text, method indexes, surface compatibility, snapshots.
+
+expose .type_text
+expose .mirror
+expose .method_index
+expose .surface_compat
+expose .conformance
+expose .snapshot
+
+from .type_text import TypeText
+from .mirror import Mirror
+from .method_index import MethodIndex
+from .surface_compat import CompatIssue, CompatReport, SurfaceCompat
+from .conformance import Conformance
+from .snapshot import Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
+
+export TypeText
+export Mirror
+export MethodIndex
+export CompatIssue, CompatReport, SurfaceCompat
+export Conformance
+export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff

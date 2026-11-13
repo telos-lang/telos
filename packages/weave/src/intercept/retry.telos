@@ -1,0 +1,216 @@
+//! Repeated delivery of one intercepted call.
+
+from universe.selector import Selector, SelectorPattern
+from universe.time.duration import Duration
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from weave.errors import RetryExhaustedError, WeaveError
+from weave.support import Attempt
+
+/// Delay schedule between attempts.
+data Backoff {
+  /// No delay.
+  Immediate
+
+  /// The same delay before every retry.
+  Fixed(_ delay: Duration)
+
+  /// `initial`, then multiplied by `factor` each retry, never above `cap`.
+  Exponential(_ initial: Duration, _ factor: Int, _ cap: Duration)
+}
+
+impl Backoff {
+  /// The delay to wait after failed attempt number `attempt` (one-based).
+  delay(afterAttempt attempt: Int) -> Duration {
+    match self {
+      Backoff::Immediate => Duration.nanoseconds(0)
+      Backoff::Fixed(delay) => delay
+      Backoff::Exponential(initial, factor, cap) => {
+        let mut nanoseconds = initial.nanoseconds
+        let mut step = 1
+        while step < attempt and nanoseconds < cap.nanoseconds {
+          nanoseconds = nanoseconds * factor
+          step = step + 1
+        }
+        if nanoseconds > cap.nanoseconds {
+          cap
+        } else {
+          Duration.nanoseconds(nanoseconds)
+        }
+      }
+    }
+  }
+}
+
+/// Where a `Retry` waits between attempts.
+base class Sleeper {
+  /// Waits for `duration`.
+  pause(_ duration: Duration) -> Unit
+}
+
+/// A sleeper that does not wait.
+class NoSleeper is Sleeper {
+  /// Creates the sleeper.
+  init Self() {
+    super()
+  }
+
+  /// Returns immediately.
+  pause(_ duration: Duration) -> Unit {
+    ()
+  }
+}
+
+/// A sleeper that remembers each requested pause instead of waiting.
+class RecordingSleeper is Sleeper {
+  _pauses: List<Duration>
+
+  /// Creates a sleeper with no pauses recorded.
+  init Self() {
+    super()
+    _pauses = List<Duration>()
+  }
+
+  /// Records `duration` without waiting.
+  pause(_ duration: Duration) -> Unit {
+    _pauses.append(duration)
+  }
+
+  /// Every requested pause, in order.
+  pauses -> List<Duration> {
+    _pauses
+  }
+
+  /// Sum of requested pauses.
+  total -> Duration {
+    let mut nanoseconds = 0
+    for pause in _pauses {
+      nanoseconds = nanoseconds + pause.nanoseconds
+    }
+    Duration.nanoseconds(nanoseconds)
+  }
+}
+
+/// How and when to retry.
+data RetryPolicy(
+  /// Total attempts including the first; at least one.
+  maxAttempts: Int,
+
+  /// Delay between attempts.
+  backoff: Backoff,
+
+  /// Decides whether a raised error may be retried.
+  retryable: (Error) -> Bool,
+
+  /// Selectors the policy covers; `None` covers all.
+  pattern: Option<SelectorPattern>,
+)
+
+impl RetryPolicy {
+  /// `attempts` tries, no delay, retrying every error except weave's own.
+  Self.attempts(_ attempts: Int) -> RetryPolicy {
+    RetryPolicy(
+      maxAttempts: attempts,
+      backoff: Backoff::Immediate,
+      retryable: |error| { not (error is WeaveError) },
+      pattern: Option<SelectorPattern>::None,
+    )
+  }
+
+  /// Whether the policy covers `selector`.
+  covers(_ selector: Selector) -> Bool {
+    match pattern {
+      Option::None => true
+      Option::Some(p) => p.matches(selector)
+    }
+  }
+}
+
+/// Re-delivers a failed call until it succeeds, a non-retryable error
+/// appears, or attempts run out.
+///
+/// Each attempt calls `Invocation.proceed()` again. This is the user-visible
+/// form of INT-PROCEED-REPEATABLE and INT-TARGET-RESELECTS: every attempt is a
+/// fresh ordinary send that may select a different arm if the target changed.
+class Retry {
+  _policy: RetryPolicy
+  _sleeper: Sleeper
+  mut _retries: Int
+  mut _exhausted: Int
+
+  /// Creates a retrying interceptor.
+  init Self(_ policy: RetryPolicy, sleeper: Sleeper) {
+    if policy.maxAttempts < 1 {
+      throw Error("Retry: maxAttempts must be at least 1, got \(policy.maxAttempts)")
+    }
+    _policy = policy
+    _sleeper = sleeper
+    _retries = 0
+    _exhausted = 0
+  }
+
+  /// The policy every intercepted call follows.
+  policy -> RetryPolicy {
+    _policy
+  }
+
+  /// Counts one retry and waits the policy's delay after `attempt`.
+  pauseAfter(_ attempt: Int) -> Unit {
+    _retries = _retries + 1
+    _sleeper.pause(_policy.backoff.delay(afterAttempt: attempt))
+  }
+
+  /// Counts one call whose every attempt failed.
+  noteExhausted -> Unit {
+    _exhausted = _exhausted + 1
+  }
+
+  /// Retries performed so far, across every call.
+  retries -> Int {
+    _retries
+  }
+
+  /// Calls that used every attempt and still failed.
+  exhausted -> Int {
+    _exhausted
+  }
+}
+
+impl<S> Interceptor<S> for Retry {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    let policy = self.policy
+    if not policy.covers(inv.selector) {
+      return inv.proceed()
+    }
+    let mut attempt = 1
+    let mut last: Option<Error> = Option<Error>::None
+    while attempt <= policy.maxAttempts {
+      let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
+      match outcome {
+        Result::Ok(value) => {
+          return value
+        }
+        Result::Error(error) => {
+          if not policy.retryable.call(error) {
+            throw error
+          }
+          last = Option<Error>::Some(error)
+          if attempt < policy.maxAttempts {
+            self.pauseAfter(attempt)
+          }
+        }
+      }
+      attempt = attempt + 1
+    }
+    self.noteExhausted
+    throw RetryExhaustedError(
+      "\(inv.selector) failed after \(policy.maxAttempts) attempts: \(last.unwrap.message)"
+    )
+  }
+}
+
+export Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry

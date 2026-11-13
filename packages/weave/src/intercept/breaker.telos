@@ -1,0 +1,176 @@
+//! Circuit breaking: stop calling a target that keeps failing.
+
+from universe.selector import Selector
+from universe.time.clock import Clock, Instant
+from universe.time.duration import Duration
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from weave.errors import CircuitOpenError
+from weave.support import Attempt
+
+/// Position of one breaker in its state machine.
+data BreakerState {
+  /// Calls pass through; failures are being counted.
+  Closed
+
+  /// Calls are rejected until the cooldown elapses.
+  Open(_ since: Instant)
+
+  /// One probe call is allowed; its result decides the next state.
+  HalfOpen
+}
+
+/// A single closed, open, half-open state machine.
+class Circuit {
+  _threshold: Int
+  _cooldown: Duration
+  _clock: Clock
+  mut _state: BreakerState
+  mut _failures: Int
+  mut _trips: Int
+  mut _rejected: Int
+
+  /// Opens after `threshold` consecutive failures; probes after `cooldown`.
+  init Self(threshold: Int, cooldown: Duration, clock: Clock) {
+    if threshold < 1 {
+      throw Error("Circuit: threshold must be at least 1, got \(threshold)")
+    }
+    _threshold = threshold
+    _cooldown = cooldown
+    _clock = clock
+    _state = BreakerState::Closed
+    _failures = 0
+    _trips = 0
+    _rejected = 0
+  }
+
+  /// The current state, moving `Open` to `HalfOpen` once the cooldown passed.
+  state -> BreakerState {
+    match _state {
+      BreakerState::Open(since) => {
+        if _clock.now.since(since).nanoseconds >= _cooldown.nanoseconds {
+          _state = BreakerState::HalfOpen
+        }
+      }
+      _ => {}
+    }
+    _state
+  }
+
+  /// Times the circuit moved from closed or half-open to open.
+  trips -> Int {
+    _trips
+  }
+
+  /// Calls rejected while open.
+  rejected -> Int {
+    _rejected
+  }
+
+  /// Consecutive failures since the last success.
+  failures -> Int {
+    _failures
+  }
+
+  /// Raises `CircuitOpenError` when calls must be rejected.
+  admit(_ label: String) -> Unit {
+    match self.state {
+      BreakerState::Open(_) => {
+        _rejected = _rejected + 1
+        throw CircuitOpenError("circuit open for \(label)")
+      }
+      _ => {}
+    }
+  }
+
+  /// Reports a successful call.
+  succeeded -> Unit {
+    _failures = 0
+    _state = BreakerState::Closed
+  }
+
+  /// Reports a failed call.
+  failed -> Unit {
+    _failures = _failures + 1
+    let probing = match _state {
+      BreakerState::HalfOpen => true
+      _ => false
+    }
+    if probing or _failures >= _threshold {
+      _state = BreakerState::Open(_clock.now)
+      _trips = _trips + 1
+    }
+  }
+}
+
+/// How `CircuitBreaker` partitions its circuits.
+data BreakerScope {
+  /// One circuit for the whole proxy.
+  Whole
+
+  /// One circuit for each exact selector.
+  PerSelector
+}
+
+/// Rejects calls while a circuit is open. Rejections raise `CircuitOpenError`
+/// without reaching the target. `CircuitOpenError` is a `WeaveError`, so the
+/// default `Retry` policy never retries it.
+class CircuitBreaker {
+  _scope: BreakerScope
+  _threshold: Int
+  _cooldown: Duration
+  _clock: Clock
+  _whole: Circuit
+  _each: Map<Selector, Circuit>
+
+  /// Creates a breaker; see `Circuit` for the parameters.
+  init Self(scope: BreakerScope, threshold: Int, cooldown: Duration, clock: Clock) {
+    _scope = scope
+    _threshold = threshold
+    _cooldown = cooldown
+    _clock = clock
+    _whole = Circuit(threshold: threshold, cooldown: cooldown, clock: clock)
+    _each = Map<Selector, Circuit>()
+  }
+
+  /// The circuit that serves `selector`.
+  circuitFor(_ selector: Selector) -> Circuit {
+    match _scope {
+      BreakerScope::Whole => _whole
+      BreakerScope::PerSelector => {
+        match _each.get(selector) {
+          Option::Some(circuit) => circuit
+          Option::None => {
+            let circuit = Circuit(threshold: _threshold, cooldown: _cooldown, clock: _clock)
+            _each.insert(circuit, for: selector)
+            circuit
+          }
+        }
+      }
+    }
+  }
+}
+
+impl<S> Interceptor<S> for CircuitBreaker {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    let circuit = self.circuitFor(inv.selector)
+    circuit.admit("\(inv.selector)")
+    let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
+    match outcome {
+      Result::Ok(value) => {
+        circuit.succeeded
+        value
+      }
+      Result::Error(error) => {
+        circuit.failed
+        throw error
+      }
+    }
+  }
+}
+
+export BreakerState, Circuit, BreakerScope, CircuitBreaker

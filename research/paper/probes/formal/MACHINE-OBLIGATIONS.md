@@ -1,0 +1,61 @@
+# Operational proof-assistant continuation
+
+**Status: UNCHECKED OUTLINE.** `MixedWorldMachineOutline.v` has not been parsed, compiled, or proved by Coq/Rocq. Its named `...Obligation` definitions state research targets; they are not theorems. The authoring session ran no proof assistant, test, syntax checker, or probe.
+
+## What the extension adds
+
+The [seed](BehaviorWorldSeed.v) checks a finite table of already-resolved targets. The [machine outline](MixedWorldMachineOutline.v) adds a first-order A-normal expression language, pure operand evaluation, certificate-indexed expression typing, checked-body specifications, immutable captured-send leases, continuations, body invocation, and atomic publication with new-code dependencies included.
+
+One body may execute a send, survive publication, and execute another send. Each `S_Capture` reads the current world; `S_Invoke` reads only the retained lease. Publication preserves current control and continuation, so it does not retarget an existing captured send. Bodies have no inherited world parameter. Their later sends are live.
+
+`S_ReturnToCaller` intentionally does not check or assume that the returned value satisfies the promised bound. That fact must follow from body typing, linkage, and the caller certificate. Adding it as an unproved premise would make the safety argument circular. A future runtime boundary check is a separate language rule, not a substitute for proving the typed-core theorem.
+
+## Interfaces still to implement
+
+1. **Finite types and domain generation.** Replace the seed's `nat` chain order with a finite exact-tag domain and an explicit subtype graph/denotation. Generate `cert_finite_domain` from canonical bounds. Prove membership iff the receiver and argument tuple satisfy those bounds. The current `EncodingDomainComplete` is a target for a supplied `encode_key`; it is not an assumption justified by the file. Opaque integer keys must not hide collisions.
+2. **Effective route formation and selection.** Implement receiver-first composition, guard evaluation, duplicate rejection, least-arm selection, and monotone result checking. Prove the seed's resolved rows correspond to that selector, including misses and ambiguity. A unique table row is not that proof.
+3. **Body checker.** Implement `check_body` using `ExprTyped`, including dependency membership and local-variable bounds. Prove `BodyCheckerSound`; add completeness only if it is needed. Code typing must reject a declared `Description` body returning a disjoint value.
+4. **Link checker.** Implement `code_world_linkb`. Require unique, non-reused immutable code/body identities; every world binding references an existing typed body; each admitted exact receiver/argument tuple satisfies that body's parameter environment; and body return bounds fit binding-declared results. Check old plus new code. Do not use equal names or a stable arm ID as evidence of equal bodies.
+5. **Configuration typing.** Replace the higher-order placeholder in the target propositions with a concrete inductive relation. It must type active control, environments, and the whole continuation, and include registry/code agreement, current-world satisfaction, captured lease evidence, and retained-world/body linkage.
+
+## Configuration typing to write next
+
+Define a continuation judgment `KTyped(code, stack, holeType, resultType)`. The empty continuation relates a value type to the final result by subtyping. `ResumeLet(owner, env, next)` needs a typed saved environment, a checked continuation expression under the hole value prepended to that environment, the saved owner's retained dependencies, and a typed tail. `ReturnBound(R)` accepts a hole result below R and composes with the tail expecting R.
+
+For `Evaluate(owner, env, expr)`, recover an immutable retained code record, prove its dependency ownership, find a source environment typing the actual values, type the expression, and compose with the continuation. For `Returned(v)`, prove the exact value's type inhabits the continuation hole. For `Captured(lease)`, retain the original call certificate, its exact key membership, satisfaction in the captured world, and continuation result bound.
+
+Do **not** require a historical world to satisfy dependencies introduced after its capture. It needs the old send's certificate and the selected target's immutable linkage. The current world must satisfy all still-retained bodies' dependencies, which justifies nested sends from old code. This distinction is the mixed-world proof's main invariant.
+
+The first implementation may retain every body and certificate forever. The outline does so. Prove soundness under that simple policy before introducing unload or GC. A later reclamation rule needs a root/reachability theorem covering frames, closures, exact methods, frozen families, callbacks, and escaped continuations.
+
+## Lemma order and actual proof work
+
+1. `eval_operand_sound` and `eval_operands_sound`: typed environments/operands yield values within bounds and do not fail on well-typed locals.
+2. `generated_domain_exact`: connect those actual values to certificate key enumeration, with sound and complete encoding.
+3. `resolve_least_correct` and `link_body_admission`: connect the selected target to the checked body's input/output types.
+4. `body_checker_sound` and `world_link_checker_sound`: derive the preceding properties from executable checks, not a caller-provided assertion of validity.
+5. `publication_registry_union`: accepted publication validates old and new dependencies together and extends immutable body identity without replacing old records.
+6. `capture_typed`: preserve the original call proof inside a lease. This proof depends on current-world registry satisfaction at capture.
+7. `invoke_typed`: use the lease's world, obtain argument admission, start the retained selected body, and compose its return bound with the old caller's continuation.
+8. `publication_preserves_control_typing`: preserve active old control and lease evidence while replacing only current-world obligations and adding code.
+9. `step_preservation`: cases over all actual `Step` constructors, including `S_ReturnToCaller` without assuming the desired bound.
+10. `program_progress`: prove a program step or a terminal value without using the availability of a publication step to hide stuck computation.
+11. `mixed_world_safety`: induction over finite execution prefixes, then canonical forms at normal return. No termination or fairness claim follows.
+
+**Important outline defect to resolve before progress:** the displayed `ProgressObligation` uses the combined `Step`, which includes publication. A state stuck on a bad send might still admit an unrelated publication. Split `ProgramStep` from `PublicationStep` (or classify `Step`) and state no-stuck dispatch using program steps. Keep combined preservation for arbitrary interleavings. Do not present the broad progress target as sufficient evidence.
+
+## Cases missing from the core outline
+
+The outline has no native calls, exceptions, mutable store, closures, frozen invocation syntax, direct-call syntax, proxy transformations, or user effects. They are staged proof extensions, not silently covered. A-normal-form source lowering must preserve receiver/argument evaluation order and the post-operand capture boundary. Value tags stand in for values; actual reification is a separate runtime correspondence theorem.
+
+Extend one feature at a time: exact direct binding; frozen method invocation with live nested sends; effectful source operand evaluation; store typing; explicit language errors; proxies/continuations; then reclamation and implementation concurrency. Each extension must list new observations, roots, certificates, transition cases, and additional theorem assumptions.
+
+The outline's atomic publication is not a compare-and-swap implementation proof. P10's bounded history checker covers complete concrete histories against an abstract object. A full implementation theorem still needs a simulation/linearizability argument for the actual synchronization and memory model.
+
+## Future checking and stopping conditions
+
+After execution is separately authorized, choose and record one installed Coq/Rocq toolchain compatible with the standard-library imports. From this directory, the intended initial commands are `coqc BehaviorWorldSeed.v`, then `coqc MixedWorldMachineOutline.v`; these commands have **not** been run and no version is pinned yet. A parser success establishes syntax/type formation only, not the missing preservation result.
+
+Run the axiom audit in P07 on the actual proved declarations. Never replace an open theorem by `Admitted`, insert a desired safety property into certificate constructors, or define `TypedConfiguration` to make preservation vacuous. Check that concrete positive and negative programs inhabit the intended typing/execution judgments. A proof that accepts no programs proves little.
+
+Stop and reconsider the model if preserving a live send requires freezing all nested sends, if body dependencies must disappear to admit the motivating update, or if the checker requires an unproved oracle for its own conclusion. Those outcomes contradict the paper's intended claim and require an explicit model amendment.

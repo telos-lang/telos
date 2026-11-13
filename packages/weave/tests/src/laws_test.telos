@@ -1,0 +1,145 @@
+from testkit import Suite
+from universe.time.testing import ManualClock
+from weave import Memoize, Multimethod, Recording, Replay, Tape, Weave
+from weave.testing import Accounts, Circle, Pure, Shape, Square, Text
+from .support import Lcg, Tag, Test
+
+/// Runs one random operation against `accounts` and returns a text outcome.
+/// Both the woven and the direct run use it, so a mismatch is a transparency bug.
+class Script {
+  Self.step(_ accounts: Accounts::Surface, _ rng: Lcg) -> String {
+    let id = "k\(rng.next(4))"
+    let amount = rng.next(60)
+    let kind = rng.next(5)
+    let mut outcome = ""
+    try {
+      if kind == 0 {
+        accounts.open(id, balance: amount)
+        outcome = "open"
+      } else if kind == 1 {
+        outcome = "deposit \(accounts.deposit(id, amount: amount))"
+      } else if kind == 2 {
+        outcome = "withdraw \(accounts.withdraw(id, amount: amount))"
+      } else if kind == 3 {
+        outcome = "balance \(accounts.balance(id))"
+      } else {
+        outcome = accounts.describe(id, verbose: rng.chance(50))
+      }
+    } catch error {
+      outcome = "raised \(error.message)"
+    }
+    outcome
+  }
+}
+
+let suite = Suite("weave-laws")
+
+suite.case("law: any depth of pass-through layers is transparent") || {
+  let mut depth = 0
+  while depth <= 6 {
+    let direct = Accounts()
+    let target = Accounts()
+    let trail = List<String>()
+    let layers = List<Tag>()
+    let mut layer = 0
+    while layer < depth {
+      layers.append(Tag("l\(layer)", trail))
+      layer = layer + 1
+    }
+    let woven: Accounts::Surface = Weave.stack(target, layers)
+    let left = Lcg(depth + 100)
+    let right = Lcg(depth + 100)
+    let mut round = 0
+    while round < 60 {
+      Test.expectEqual(Script.step(woven, left), Script.step(direct, right), "round \(round) at depth \(depth)")
+      round = round + 1
+    }
+    Test.expectEqual(target.total, direct.total, "final state at depth \(depth)")
+    Test.expectEqual(target.size, direct.size, "final size at depth \(depth)")
+    depth = depth + 1
+  }
+}
+
+suite.case("law: entry order is the reverse of exit order and nests properly") || {
+  let mut depth = 1
+  while depth <= 8 {
+    let trail = List<String>()
+    let layers = List<Tag>()
+    let mut layer = 0
+    while layer < depth {
+      layers.append(Tag("l\(layer)", trail))
+      layer = layer + 1
+    }
+    Weave.stack(Pure(), layers).square(2)
+    let expected = List<String>()
+    let mut outer = depth - 1
+    while outer >= 0 {
+      expected.append("l\(outer)>")
+      outer = outer - 1
+    }
+    let mut inner = 0
+    while inner < depth {
+      expected.append("<l\(inner)")
+      inner = inner + 1
+    }
+    Test.expectEqual(trail.join(" "), expected.join(" "), "depth \(depth)")
+    depth = depth + 1
+  }
+}
+
+suite.case("law: memoization is transparent for pure functions and evaluates once per distinct key") || {
+  let rng = Lcg(5)
+  let pure = Pure()
+  let memo = Memoize.everything(capacity: 1000, clock: ManualClock(0))
+  let svc = Weave.of(pure).with(memo).build
+  let seen = Map<Int, Bool>()
+  let mut round = 0
+  while round < 400 {
+    let n = rng.next(50)
+    Test.expectEqual(svc.square(n), n * n, "value for \(n)")
+    seen.insert(true, for: n)
+    round = round + 1
+  }
+  Test.expectEqual(pure.evaluations, seen.size, "one evaluation per distinct argument")
+  Test.expectEqual(memo.store.hits + memo.store.misses, 400, "every call looked up")
+}
+
+suite.case("law: record then replay on a fresh instance never diverges") || {
+  let mut seed = 1
+  while seed <= 12 {
+    let tape = Tape()
+    let svc = Weave.of(Accounts()).with(Recording(tape)).build
+    let rng = Lcg(seed)
+    let mut round = 0
+    while round < 40 {
+      Script.step(svc, rng)
+      round = round + 1
+    }
+    Test.expectEqual(Replay.against(tape, Accounts()).size, 0, "seed \(seed)")
+    seed = seed + 1
+  }
+}
+
+suite.case("law: multimethod choice equals the nominal answer for random values") || {
+  let rng = Lcg(21)
+  let pick = Multimethod<String>.named("pick")
+  pick.on1<Shape>(|shape| { "shape" })
+  pick.on1<Circle>(|circle| { "circle" })
+  pick.on1<Text>(|text| { "text" })
+  let mut round = 0
+  while round < 200 {
+    let which = rng.next(3)
+    if which == 0 {
+      Test.expectEqual(pick.call1(Circle(radius: rng.next(5))), "circle", "circle")
+    } else if which == 1 {
+      Test.expectEqual(pick.call1(Square(side: rng.next(5))), "shape", "square")
+    } else {
+      Test.expectEqual(pick.call1(Text("t")), "text", "text")
+    }
+    round = round + 1
+  }
+  Test.expectEqual(pick.misses, 3, "full selection ran once per distinct type")
+  Test.expectEqual(pick.hits, 197, "every other call hit the cache")
+}
+
+export suite

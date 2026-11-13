@@ -43,6 +43,7 @@ pub mod data;
 mod fiber;
 mod indexed_dict;
 mod instance;
+pub mod interception;
 mod list;
 mod map;
 mod module;
@@ -81,6 +82,7 @@ pub use data::DataObject;
 pub use fiber::{FiberConsumer, FiberConsumerMode, FiberObject, FiberStatus};
 pub use indexed_dict::IndexedDictObject;
 pub use instance::InstanceObject;
+pub use interception::{InterceptionCall, InterceptionObject, InterceptionPayload};
 pub use list::{ListCapacityError, ListObject, MAX_LIST_CAPACITY, MAX_LIST_CAPACITY_BYTES};
 pub use map::MapObject;
 pub use module::{MAIN_MODULE_NAME, MAX_GLOBALS, ModuleId, ModuleKind, ModuleObject, RuntimeExportRef};
@@ -577,6 +579,7 @@ impl Heap {
             Some(Object::ProjectIdentity(_)) => "ProjectIdentity",
             Some(Object::Typing(_)) => "Typing",
             Some(Object::RouteReflection(_)) => "RouteReflection",
+            Some(Object::Interception(_)) => "Interception",
             Some(Object::AdtCase(_)) => "AdtCase",
             Some(Object::AssociatedFamily(_)) => "AssociatedFamily",
             Some(Object::Data(_)) => "Data",

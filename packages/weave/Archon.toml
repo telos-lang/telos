@@ -1,0 +1,44 @@
+[package]
+name = "weave"
+namespace = "weave"
+version = "0.1.0"
+
+[lib]
+
+[tests]
+namespace = "weave_tests"
+path = "tests/src"
+
+[[test]]
+name = "runtime"
+entry = "weave_tests.main"
+
+[examples]
+namespace = "weave_examples"
+
+[[example]]
+name = "service_stack"
+entry = "weave_examples.service_stack"
+
+[benches]
+namespace = "weave_benches"
+path = "benchmarks"
+
+[[bench]]
+name = "intercept_overhead"
+entry = "weave_benches.intercept_overhead"
+
+[[bench]]
+name = "dispatch_paths"
+entry = "weave_benches.dispatch_paths"
+
+[[bench]]
+name = "reflection_cost"
+entry = "weave_benches.reflection_cost"
+
+[[bench]]
+name = "memory_churn"
+entry = "weave_benches.memory_churn"
+
+[dev-dependencies]
+testkit = { path = "../testkit" }

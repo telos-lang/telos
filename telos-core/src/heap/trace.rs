@@ -452,6 +452,32 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 super::TypingPayload::RuntimeDescriptor { .. } => {}
             }
         }
+        Object::Interception(object) => {
+            push(object.class);
+            let call = match &object.payload {
+                super::InterceptionPayload::Invocation { call, message } => {
+                    if let Some(message) = message {
+                        trace_value(*message, push);
+                    }
+                    call
+                }
+                super::InterceptionPayload::Proceed { call } => call,
+            };
+            trace_value(call.target, push);
+            push(call.arm);
+            for value in &call.arguments {
+                trace_value(*value, push);
+            }
+            if let Some(class) = call.access_class {
+                push(class);
+            }
+            if let Some(module) = call.access_origin.module {
+                push(module);
+            }
+            if let Some(package) = call.access_origin.package {
+                push(package);
+            }
+        }
         Object::RouteReflection(object) => {
             push(object.class);
             match &object.payload {

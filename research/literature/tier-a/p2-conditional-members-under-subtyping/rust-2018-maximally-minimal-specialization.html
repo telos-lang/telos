@@ -1,0 +1,313 @@
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Maximally minimal specialization: always applicable impls · baby steps</title><link rel=stylesheet href=https://smallcultfollowing.com/babysteps/scss/main.f90787b9e6aafed5287982c3ea58aae486ee80ed67bcd20b990e67d3e9efe236.css integrity="sha256-+QeHueaq/tUoeYLD6liq5IbugO1nvNILmQ5n0+nv4jY="><!-- Source URL: https://smallcultfollowing.com/babysteps/blog/2018/02/09/maximally-minimal-specialization-always-applicable-impls/ --></head><body><nav><div class=content><div class=img-container><h1 class=title><a href=https://smallcultfollowing.com/babysteps/>baby steps</a></h1></div><p class=description>This blog is where I post up various half-baked ideas that I have.</p><ul class=links><li><a href=https://smallcultfollowing.com/babysteps/blog/>All Posts</a></li><li><a href=https://smallcultfollowing.com/babysteps//categories>Categories</a></li><li><a href=https://github.com/nikomatsakis>GitHub</a></li><li><a href=https://twitter.com/nikomatsakis>Twitter</a></li><li><a href=https://smallcultfollowing.com/babysteps//index.xml>RSS</a>/<a href=https://smallcultfollowing.com/babysteps//atom.xml>Atom</a> feeds</li></ul><p class=description>Selected posts:</p><ul class=links><li><a href=https://smallcultfollowing.com/babysteps/blog/2024/06/02/the-borrow-checker-within/>The borrow checker within</a></li><li><a href=https://smallcultfollowing.com/babysteps/blog/2023/09/27/empathy-in-open-source/>Empathy in open source: be gentle with each other</a></li></ul></div></nav><main><div class=content><header><h1>Maximally minimal specialization: always applicable impls</h1><p class=date>9 February 2018</p></header><div class=markdown><p>So
+<a href=http://aturon.github.io/2018/02/09/amazing-week/>aturon wrote this beautiful post about what a good week it has been</a>.
+In there, they wrote:</p><blockquote><p><strong>Breakthrough #2</strong>: @nikomatsakis had a eureka moment and figured out a
+path to make specialization sound, while still supporting its most
+important use cases (blog post forthcoming!). Again, this suddenly
+puts specialization on the map for Rust Epoch 2018.</p></blockquote><p>Sheesh I wish they hadn&rsquo;t written that! Now the pressure is on. Well,
+here goes nothing =).</p><p><em>Anyway</em>, I&rsquo;ve been thinking about the upcoming Rust Epoch. We&rsquo;ve been
+iterating over the final list of features to be included and I think
+it seems pretty exciting. But there is one &ldquo;fancy type system&rdquo;
+feature that&rsquo;s been languishing for some time:
+<strong>specialization</strong>. Accepted to much fanfare as <a href=https://github.com/rust-lang/rfcs/blob/master/text/1210-impl-specialization.md>RFC 1210</a>, we&rsquo;ve
+been kind of stuck since then trying to figure out how to solve an
+underlying soundness challenge.</p><p>As aturon wrote, I <strong>think</strong> (and emphasis on think!) I may have a
+solution. I call it the <strong>always applicable</strong> rule, but you might also
+call it <strong>maximally minimal specialization</strong><sup id=fnref:1><a href=#fn:1 class=footnote-ref role=doc-noteref>1</a></sup>.</p><p>Let&rsquo;s be clear: <strong>this proposal does not support all the
+specialization use cases originally envisioned</strong>. As the phrase
+<em>maximally minimal</em> suggests, it works by focusing on a core set of
+impls and accepting those. But that&rsquo;s better than most of its
+competitors! =) Better still, it leaves a route for future expansion.</p><h3 id=the-soundness-problem>The soundness problem</h3><p>I&rsquo;ll just cover the soundness problem very briefly; Aaron wrote an
+<a href=https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/>excellent blog post</a> that covers the details. The crux of
+the problem is that code generation wants to erase regions, but the
+type checker doesn&rsquo;t. This means that we can write specialization
+impls that depend on details of lifetimes, but we have no way to test
+at code generation time if those more specialized impls apply. A very
+simple example would be something like this:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>Trait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=w> </span><span class=n>Trait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=o>&amp;</span><span class=nb>&#39;static</span><span class=w> </span><span class=kt>str</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>At code generation time, all we know is that we have a <code>&amp;str</code> &ndash; for
+<strong>some lifetime</strong>. We don&rsquo;t know if it&rsquo;s a static lifetime or not. The
+type checker is supposed to have assured us that <strong>we don&rsquo;t have to
+know</strong> &ndash; that this lifetime is &ldquo;big enough&rdquo; to cover all the uses of
+the string.</p><p>My proposal would reject the specializing impl above. I basically aim
+to solve this problem by guaranteeing that, just as today, code
+generation <strong>doesn&rsquo;t have to care</strong> about specific lifetimes, because
+it knows that &ndash; whatever they are &ndash; if there is a potentially
+specializing impl, it will be applicable.</p><h3 id=the-always-applicable-test>The &ldquo;always applicable&rdquo; test</h3><p>The core idea is to change the rule for when overlap is allowed. In
+<a href=https://github.com/rust-lang/rfcs/blob/master/text/1210-impl-specialization.md>RFC 1210</a> the rule is something like this:</p><ul><li>Distinct impls A and B are allowed to overlap if one of them
+<em>specializes</em> the other.</li></ul><p>We have long intended to extend this via the idea of <a href=http://smallcultfollowing.com/babysteps/blog/2016/09/24/intersection-impls/>intersection impls</a>,
+giving rise to a rule like:</p><ul><li>Two distinct impls A and B are allowed to overlap if, for all
+types in their intersection:<ul><li>there exists an applicable impl C and C <em>specializes</em> both A and B.<sup id=fnref:2><a href=#fn:2 class=footnote-ref role=doc-noteref>2</a></sup></li></ul></li></ul><p>My proposal is to extend that intersection rule with the <em>always
+applicable</em> test. I&rsquo;m actually going to start with a simple version,
+and then I&rsquo;ll discuss an important extension that makes it much more
+expressive.</p><ul><li>Two distinct impls A and B are allowed to overlap if, for all
+types in their intersection:<ul><li>there exists an applicable impl C and C <em>specializes</em> both A and B,</li><li><strong>and</strong> that impl C is <em>always applicable</em>.</li></ul></li></ul><p>(We will see, by the way, that the precise definition of the
+<em>specializes</em> predicate doesn&rsquo;t matter much for the purposes of my
+proposal here &ndash; any partial order will do.)</p><h3 id=when-is-an-impl-always-applicable>When is an impl <em>always applicable</em>?</h3><p>Intuitively, an impl is <em>always applicable</em> if it does not impose any
+additional conditions on its input types beyond that they be
+well-formed &ndash; and in particular it doesn&rsquo;t impose any equality
+constraints between parts of its input types. It also has to be fully
+generic with respect to the lifetimes involved.</p><p>Actually, I think the best way to explain it is in terms of the
+<strong>implied bounds</strong> proposal<sup id=fnref:3><a href=#fn:3 class=footnote-ref role=doc-noteref>3</a></sup> (<a href=https://github.com/rust-lang/rfcs/blob/master/text/2089-implied-bounds.md>RFC</a>, <a href="https://smallcultfollowing.com/babysteps/
+/blog/2014/07/06/implied-bounds/">blog post</a>). The
+idea is roughly this: an impl is <em>always applicable</em> if it meets three
+conditions:</p><ul><li>it relies <strong>only</strong> on implied bounds,</li><li>it is fully generic with respect to lifetimes,</li><li>it doesn&rsquo;t repeat generic type parameters.</li></ul><p>Let&rsquo;s look at those three conditions.</p><h4 id=condition-1-relies-only-on-implied-bounds>Condition 1: Relies only on implied bounds.</h4><p>Here is an example of an <em>always applicable</em> impl (which could
+therefore be used to specialize another impl):</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>struct</span> <span class=nc>Foo</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nb>Clone</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>Foo</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> 
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>// code in here can assume that `T: Clone` because of implied bounds
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>Here the impl works fine, because it adds no additional bounds beyond
+the <code>T: Clone</code> that is implied by the struct declaration.</p><p>If the <code>impl</code> adds new bounds that are not part of the struct,
+however, then it is <strong>not always applicable</strong>:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>struct</span> <span class=nc>Foo</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nb>Clone</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nb>Copy</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>Foo</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> 
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>// ^^^^^^^ new bound not declared on `Foo`,
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>//         hence *not* always applicable
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><h4 id=condition-2-fully-generic-with-respect-to-lifetimes>Condition 2: Fully generic with respect to lifetimes.</h4><p>Each lifetime used in the impl header must be a lifetime parameter,
+and each lifetime parameter can only be used once. So an impl like
+this is <strong>always applicable</strong>:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=na>&#39;a</span><span class=p>,</span><span class=w> </span><span class=na>&#39;b</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=o>&amp;</span><span class=na>&#39;a</span><span class=w> </span><span class=o>&amp;</span><span class=na>&#39;b</span><span class=w> </span><span class=kt>u32</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>// implied bounds let us assume that `&#39;b: &#39;a`, as well
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>But the following impls are <strong>not</strong> always applicable:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=na>&#39;a</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=o>&amp;</span><span class=na>&#39;a</span><span class=w> </span><span class=o>&amp;</span><span class=na>&#39;a</span><span class=w> </span><span class=kt>u32</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>                   </span><span class=c1>//  ^^^^^^^ same lifetime used twice
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=o>&amp;</span><span class=nb>&#39;static</span><span class=w> </span><span class=kt>str</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>                </span><span class=c1>//  ^^^^^^^ not a lifetime parmeter
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><h4 id=condition-3-each-type-parameter-can-only-be-used-once>Condition 3: Each type parameter can only be used once.</h4><p>Using a type parameter more than once imposes &ldquo;hidden&rdquo; equality constraints
+between parts of the input types which in turn can lead to equality constraints
+between lifetimes. Therefore, an <em>always applicable</em> impl must use each
+type parameter only once, like this:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=p>,</span><span class=w> </span><span class=n>U</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=p>(</span><span class=n>T</span><span class=p>,</span><span class=w> </span><span class=n>U</span><span class=p>)</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>Repeating, as here, means the impl cannot be used to specialize:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=p>(</span><span class=n>T</span><span class=p>,</span><span class=w> </span><span class=n>T</span><span class=p>)</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>//                   ^^^^
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>// `T` used twice: not always applicable
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><h4 id=how-can-we-think-about-this-formally>How can we think about this formally?</h4><p>For each impl, we can create a Chalk goal that is provable if it is
+always applicable. I&rsquo;ll define this here &ldquo;by example&rdquo;. Let&rsquo;s consider
+a variant of the first example we saw:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>struct</span> <span class=nc>Foo</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nb>Clone</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nb>Clone</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>Foo</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> 
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>As we saw before, this impl is <em>always applicable</em>, because the <code>T: Clone</code> where clause on the impl follows from the implied bounds of
+<code>Foo&lt;T></code>.</p><p>The recipe to transform this into a predicate is that we want to
+replace each <em>use</em> of a type/region parameter in the input types with
+a universally quantified type/region (note that the two uses of the
+same type parameter would be replaced with two distinct types). This
+yields a &ldquo;skolemized&rdquo; set of input types T. When check if the impl
+could be applied to T.</p><p>In the case of our example, that means we would be trying to prove
+something like this:</p><pre tabindex=0><code>// For each *use* of a type parameter or region in
+// the input types, we add a &#39;forall&#39; variable here.
+// In this example, the only spot is `Foo&lt;_&gt;`, so we
+// have one:
+forall&lt;A&gt; {
+  // We can assume that each of the input types (using those
+  // forall variables) are well-formed:
+  if (WellFormed(Foo&lt;A&gt;)) {
+    // Now we have to see if the impl matches. To start,
+    // we create existential variables for each of the
+    // impl&#39;s generic parameters:
+    exists&lt;T&gt; {
+      // The types in the impl header must be equal...
+      Foo&lt;T&gt; = Foo&lt;A&gt;,
+      // ...and the where clauses on the impl must be provable.
+      T: Clone,
+    }
+  }
+} 
+</code></pre><p>Clearly, this is provable: we infer that <code>T = A</code>, and then we can
+prove that <code>A: Clone</code> because it follows from
+<code>WellFormed(Foo&lt;A>)</code>. Now if we look at the second example, which
+added <code>T: Copy</code> to the impl, we can see why we get an error. Here was
+the example:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>struct</span> <span class=nc>Foo</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nb>Clone</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nb>Copy</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>Foo</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=w> 
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>// ^^^^^^^ new bound not declared on `Foo`,
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>//         hence *not* always applicable
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>That example results in a query like:</p><pre tabindex=0><code>forall&lt;A&gt; {
+  if (WellFormed(Foo&lt;A&gt;)) {
+    exists&lt;T&gt; {
+      Foo&lt;T&gt; = Foo&lt;A&gt;,
+      T: Copy, // &lt;-- Not provable! 
+    }
+  }
+} 
+</code></pre><p>In this case, we fail to prove <code>T: Copy</code>, because it does not follow
+from <code>WellFormed(Foo&lt;A>)</code>.</p><p>As one last example, let&rsquo;s look at the impl that repeats a type parameter:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=p>(</span><span class=n>T</span><span class=p>,</span><span class=w> </span><span class=n>T</span><span class=p>)</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=c1>// Not always applicable
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>The query that will result follows; what is interesting here is that
+the type <code>(T, T)</code> results in <em>two</em> forall variables, because it has
+two distinct <em>uses</em> of a type parameter (it just happens to be one
+parameter used twice):</p><pre tabindex=0><code>forall&lt;A, B&gt; {
+  if (WellFormed((A, B))) {
+    exists&lt;T&gt; {
+      (T, T) = (A, B) // &lt;-- cannot be proven
+    }
+  }
+} 
+</code></pre><h3 id=what-is-accepted>What is accepted?</h3><p>What this rule primarily does it allow you to specialize blanket impls
+with concrete types. For example, we currently have a <code>From</code> impl
+that says any type <code>T</code> can be converted to itself:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=nb>From</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>It would be nice to be able to define an impl that allows a value of
+the never type <code>!</code> to be converted into <em>any</em> type (since such a value
+cannot exist in practice:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=nb>From</span><span class=o>&lt;!&gt;</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>However, this impl overlaps with the reflexive impl. Therefore, we&rsquo;d
+like to be able to provide an intersection impl defining what happens
+when you convert <code>!</code> to <code>!</code> specifically:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=w> </span><span class=nb>From</span><span class=o>&lt;!&gt;</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=o>!</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>All of these impls would be legal in this proposal.</p><h3 id=extension-refining-always-applicable-impls-to-consider-the-base-impl>Extension: Refining <em>always applicable</em> impls to consider the base impl</h3><p>While it accepts some things, the <em>always applicable</em> rule can also be
+quite restrictive. For example, consider this pair of impls:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=c1>// Base impl:
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nb>&#39;static</span> <span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=c1>// Specializing impl:
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=w> </span><span class=n>SomeTrait</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=o>&amp;</span><span class=nb>&#39;static</span><span class=w> </span><span class=kt>str</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>Here, the second impl wants to specialize the first, but it is not
+<em>always applicable</em>, because it specifies the <code>'static</code> lifetime. <em>And
+yet,</em> it feels like this should be ok, since the base impl only
+applies to <code>'static</code> things.</p><p>We can make this notion more formal by expanding the property to say
+that the specializing impl C must be <em>always applicable</em> <strong>with
+respect to the base impls</strong>. In this extended version of the
+predicate, the impl C is allowed to rely not only on the <em>implied
+bounds</em>, but on the <em>bounds that appear in the base impl(s)</em>.</p><p>So, the impls above might result in a Chalk predicate like:</p><pre tabindex=0><code>// One use of a lifetime in the specializing impl (`&#39;static`),
+// so we introduce one &#39;forall&#39; lifetime:
+forall&lt;&#39;a&gt; {
+  // Assuming the base impl applies:
+  if (exists&lt;T&gt; { T = &amp;&#39;a str, T: &#39;static }) {
+      // We have to prove that the
+      // specialized impls type&#39;s can unify:
+      &amp;&#39;a str = &amp;&#39;static str
+    }
+  }
+} 
+</code></pre><p>As it happens, the compiler today has logic that would let us deduce
+that, because we know that <code>&'a str: 'static</code>, then we know that <code>'a = 'static</code>, and hence we could solve this clause successfully.</p><p>This rule also allows us to accept some cases where type parameters
+are repeated, though we&rsquo;d have to upgrade chalk&rsquo;s capability to let it
+prove those predicates fully. Consider this pair of impls from
+<a href=https://github.com/rust-lang/rfcs/blob/master/text/1210-impl-specialization.md>RFC 1210</a>:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=c1>// Base impl:
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>E</span><span class=p>,</span><span class=w> </span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=nb>Extend</span><span class=o>&lt;</span><span class=n>E</span><span class=p>,</span><span class=w> </span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=nb>Vec</span><span class=o>&lt;</span><span class=n>E</span><span class=o>&gt;</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nb>IntoIterator</span><span class=o>&lt;</span><span class=n>Item</span><span class=o>=</span><span class=n>E</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=o>..</span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=c1>// Specializing impl:
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=na>&#39;a</span><span class=p>,</span><span class=w> </span><span class=n>E</span><span class=o>&gt;</span><span class=w> </span><span class=nb>Extend</span><span class=o>&lt;</span><span class=n>E</span><span class=p>,</span><span class=w> </span><span class=o>&amp;</span><span class=na>&#39;a</span><span class=w> </span><span class=p>[</span><span class=n>E</span><span class=p>]</span><span class=o>&gt;</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=nb>Vec</span><span class=o>&lt;</span><span class=n>E</span><span class=o>&gt;</span><span class=w> </span><span class=p>{</span><span class=o>..</span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>               </span><span class=c1>//  ^       ^           ^ E repeated three times!
+</span></span></span></code></pre></div><p>Here the specializing impl repeats the type parameter <code>E</code> three times!
+However, looking at the base impl, we can see that all of those
+repeats follow from the conditions on the base impl. The resulting
+chalk predicate would be:</p><pre tabindex=0><code>// The fully general form of specializing impl is
+// &gt; impl&lt;A,&#39;b,C,D&gt; Extend&lt;A, &amp;&#39;b [C]&gt; for Vec&lt;D&gt;
+forall&lt;A, &#39;b, C, D&gt; {
+  // Assuming the base impl applies:
+  if (exists&lt;E, T&gt; { E = A, T = &amp;&#39;b [B], Vec&lt;D&gt; = Vec&lt;E&gt;, T: IntoIterator&lt;Item=E&gt; }) {
+    // Can we prove the specializing impl unifications?
+    exists&lt;&#39;a, E&gt; {
+      E = A,
+      &amp;&#39;a [E] = &amp;&#39;b [C],
+      Vec&lt;E&gt; = Vec&lt;D&gt;,
+    }
+  }
+} 
+</code></pre><p>This predicate should be provable &ndash; but there is a definite catch.
+At the moment, these kinds of predicates fall outside the &ldquo;Hereditary
+Harrop&rdquo; (HH) predicates that Chalk can handle. HH predicates do not
+permit existential quantification and equality predicates as
+hypotheses (i.e., in an <code>if (C) { ... }</code>). I can however imagine some
+quick-n-dirty extensions that would cover these particular cases, and
+of course there are more powerful proving techniques out there that we
+could tinker with (though I might prefer to avoid that).</p><h3 id=extension-reverse-implied-bounds-rules>Extension: Reverse implied bounds rules</h3><p>While the previous examples ought to be provable, there are some other
+cases that won&rsquo;t work out without some further extension to Rust.
+Consider this pair of impls:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>Foo</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nb>Clone</span> <span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>Foo</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=nb>Vec</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nb>Clone</span> <span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>Can we consider this second impl to be always applicable relative to
+the first? Effectively this boils down to asking whether knowing
+<code>Vec&lt;T>: Clone</code> allows us to deduce that <code>T: Clone</code> &ndash; and right now, we can&rsquo;t
+know that. The problem is that the impls we have only go one way.
+That is, given the following impl:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=nb>Clone</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=nb>Vec</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nb>Clone</span> <span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>we get a program clause like</p><pre tabindex=0><code>forall&lt;T&gt; {
+  (Vec&lt;T&gt;: Clone) :- (T: Clone)
+}
+</code></pre><p>but we <em>need</em> the reverse:</p><pre tabindex=0><code>forall&lt;T&gt; {
+  (T: Clone) :- (Vec&lt;T&gt;: Clone)
+}
+</code></pre><p>This is basically an extension of implied bounds; but we&rsquo;d have to be careful.
+If we just create those reverse rules for every impl, then it would mean that
+removing a bound from an impl is a breaking change, and that&rsquo;d be a shame.</p><p>We could address this in a few ways. The most obvious is that we might
+permit people to annotate impls indicating that they represent minimal
+conditions (i.e., that removing a bound is a breaking
+change).</p><p>Alternatively, I feel like there is some sort of feature &ldquo;waiting&rdquo; out
+there that lets us make richer promises about what sorts of trait
+impls we might write in the future: this would be helpful also to
+coherence, since knowing what impls will <em>not</em> be written lets us
+permit more things in downstream crates. (For example, it&rsquo;d be useful
+to know that <code>Vec&lt;T></code> will <em>never</em> be <code>Copy</code>.)</p><h3 id=extension-designating-traits-as-specialization-predicates>Extension: Designating traits as &ldquo;specialization predicates&rdquo;</h3><p>However, even when we consider the base impl, and even if we have some
+solution to reverse rules, we <em>still</em> can&rsquo;t cover the use case of
+having &ldquo;overlapping blanket impls&rdquo;, like these two:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>Skip</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nc>Read</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>Skip</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nc>Read</span><span class=w> </span><span class=o>+</span><span class=w> </span><span class=n>Seek</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>Here we have a trait <code>Skip</code> that (presumably) lets us skip forward in
+a file. We can supply one default implementation that works for any
+reader, but it&rsquo;s inefficient: it would just read and discard N
+bytes. It&rsquo;d be nice if we could provide a more efficient version for
+those readers that implement <code>Seek</code>. Unfortunately, this second impl
+is not <em>always applicable with respect to</em> the first impl &ndash; it adds a
+new requirement, <code>T: Seek</code>, that does not follow from the bounds on
+the first impl nor the implied bounds.</p><p>You might wonder why this is problematic in the first place. The danger is
+that some other crate might have an impl for <code>Seek</code> that places lifetime constraints,
+such as:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=w> </span><span class=n>Seek</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=o>&amp;</span><span class=nb>&#39;static</span><span class=w> </span><span class=n>Foo</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>Now at code generation time, we won&rsquo;t be able to tell if that impl
+applies, since we&rsquo;ll have erased the precise region.</p><p>However, what we <em>could</em> do is allow the <code>Seek</code> trait to be designated
+as a <strong>specialization predicate</strong> (perhaps with an attribute like
+<code>#[specialization_predicate]</code>). Traits marked as specialization
+predicates would be limited so that every one of their impls must be
+<em>always applicable</em> (our original predicate). This basically means
+that, e.g., a &ldquo;reader&rdquo; cannot <em>conditionally</em> implement <code>Seek</code> &ndash; it
+has to be always seekable, or never. When determining whether an impl
+is <em>always applicable</em>, we can ignore where clauses that pertain to
+<code>#[specialization_predicate]</code> traits.</p><p>Adding a <code>#[specialization_predicate]</code> attribute to an existing trait
+would be a breaking change; removing it would be one too. However, it
+would be possible to take existing traits and add &ldquo;specialization
+predicate&rdquo; subtraits. For example, if the <code>Seek</code> trait already existed,
+we might do this:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>Skip</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nc>Read</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span><span class=o>&gt;</span><span class=w> </span><span class=n>Skip</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=k>where</span><span class=w> </span><span class=n>T</span>: <span class=nc>Read</span><span class=w> </span><span class=o>+</span><span class=w> </span><span class=n>SeekPredicate</span><span class=w> </span><span class=p>{</span><span class=w> </span><span class=o>..</span><span class=w> </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>
+</span></span></span><span class=line><span class=cl><span class=cp>#[specialization_predicate]</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>trait</span><span class=w> </span><span class=n>UnconditionalSeek</span>: <span class=nc>Seek</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=k>fn</span> <span class=nf>seek_predicate</span><span class=p>(</span><span class=o>&amp;</span><span class=bp>self</span><span class=p>,</span><span class=w> </span><span class=n>n</span>: <span class=kt>usize</span><span class=p>)</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>    </span><span class=bp>self</span><span class=p>.</span><span class=n>seek</span><span class=p>(</span><span class=n>n</span><span class=p>);</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>Now streams that implement seek unconditionally (probably all of them)
+can add <code>impl UnconditionalSeek for MyStream { }</code> and get the
+optimization. Not as automatic as we might like, but could be worse.</p><h3 id=default-impls-need-not-be-always-applicable>Default impls need not be <em>always applicable</em></h3><p>This last example illustrates an interesting point. RFC 1210 described not
+only specialization but also a more flexible form of defaults that go beyond
+default methods in trait definitions. The idea was that you can define lots of defaults
+using a <code>default impl</code>. So the <code>UnconditionalSeek</code> trait at the end of the last section
+might also have been expressed:</p><div class=highlight><pre tabindex=0 class=chroma><code class=language-rust data-lang=rust><span class=line><span class=cl><span class=cp>#[specialization_predicate]</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=k>trait</span><span class=w> </span><span class=n>UnconditionalSeek</span>: <span class=nc>Seek</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>
+</span></span></span><span class=line><span class=cl><span class=n>default</span><span class=w> </span><span class=k>impl</span><span class=o>&lt;</span><span class=n>T</span>: <span class=nc>Seek</span><span class=o>&gt;</span><span class=w> </span><span class=n>UnconditionalSeek</span><span class=w> </span><span class=k>for</span><span class=w> </span><span class=n>T</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=k>fn</span> <span class=nf>seek_predicate</span><span class=p>(</span><span class=o>&amp;</span><span class=bp>self</span><span class=p>,</span><span class=w> </span><span class=n>n</span>: <span class=kt>usize</span><span class=p>)</span><span class=w> </span><span class=p>{</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>    </span><span class=bp>self</span><span class=p>.</span><span class=n>seek</span><span class=p>(</span><span class=n>n</span><span class=p>);</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=w>  </span><span class=p>}</span><span class=w>
+</span></span></span><span class=line><span class=cl><span class=p>}</span><span class=w>
+</span></span></span></code></pre></div><p>The interesting thing about default impls is that they are not (yet) a
+full impl. They only represent default methods that <em>real</em> impls can
+draw upon, but users still have to write a real impl somewhere. This
+means that they can be exempt from the rules about being <em>always
+applicable</em> &ndash; those rules will be enforced at the real impl point.
+Note for example that the default impl above is not always available,
+as it depends on <code>Seek</code>, which is not an implied bound anywhere.</p><h3 id=conclusion>Conclusion</h3><p>I&rsquo;ve presented a refinement of specialization in which we impose one
+extra condition on the specializing impl: not only must it be a subset
+of the base impl(s) that it specializes, it must be <em>always
+applicable</em>, which means basically that if we are given a set of types T where we know:</p><ul><li>the base impl was proven by the type checker to apply to T</li><li>the types T were proven by the type checker to be well-formed</li><li>and the specialized impl unifies with the lifetime-erased versions of T</li></ul><p>then we know that the specialized impl applies.</p><p>The beauty of this approach compared with past approaches is that it
+preserves the existing role of the type checker and the code
+generator. As today in Rust, the type checker always knows the full
+region details, but the code generator can just ignore them, and still
+be assured that all region data will be valid when it is accessed.</p><p>This implies for example that we don&rsquo;t need to impose the restrictions
+that <a href=https://aturon.github.io/blog/2017/07/08/lifetime-dispatch/>aturon discussed in their blog post</a>: we can allow specialized
+associated types to be resolved in full by the type checker as long as they are not marked
+default, because there is no danger that the type checker and trans will come to different
+conclusions.</p><h3 id=thoughts>Thoughts?</h3><p>I&rsquo;ve opened
+<a href=https://internals.rust-lang.org/t/blog-post-maximally-minimal-specialization-always-applicable-impls/6739>an internals thread on this post</a>. I&rsquo;d
+love to hear whether you see a problem with this approach. I&rsquo;d also
+like to hear about use cases that you have for specialization that you
+think may not fit into this approach.</p><h3 id=footnotes>Footnotes</h3><div class=footnotes role=doc-endnotes><hr><ol><li id=fn:1><p>We don&rsquo;t say it so much anymore, but in the olden days of Rust, the phrase &ldquo;max min&rdquo; was very &ldquo;en vogue&rdquo;; I think we picked it up from some ES6 proposals about the class syntax.&#160;<a href=#fnref:1 class=footnote-backref role=doc-backlink>&#8617;&#xfe0e;</a></p></li><li id=fn:2><p>Note: an impl is said to <em>specialize</em> itself.&#160;<a href=#fnref:2 class=footnote-backref role=doc-backlink>&#8617;&#xfe0e;</a></p></li><li id=fn:3><p>Let me give a shout out here to scalexm, who recently <a href=https://github.com/rust-lang-nursery/chalk/pull/82>emerged with an elegant solution for how to model implied bounds in Chalk</a>.&#160;<a href=#fnref:3 class=footnote-backref role=doc-backlink>&#8617;&#xfe0e;</a></p></li></ol></div></div></div></main></body></html>

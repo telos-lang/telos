@@ -1,0 +1,72 @@
+//! weave: typed interception, reflection mirrors, and reflective dispatch.
+//!
+//! The package has five parts:
+//!
+//! - `intercept`: interceptors and transformers written against typed
+//!   `Invocation`s, and the fluent `Weave` stack builder.
+//! - `mirror`: reflection tools over `TypeDescriptor`, `Behavior`,
+//!   `MethodTable` and `SurfaceDescriptor`.
+//! - `dispatch`: multimethods, a command registry, `doesNotUnderstand`
+//!   delegation and the reflective send forms.
+//! - `testing`: fixtures, spies, stubs and record/replay.
+//! - `bench`: the benchmark harness used by `benchmarks/`.
+
+expose .errors
+expose .support
+expose .intercept
+expose .mirror
+expose .dispatch
+expose .testing
+expose .bench
+
+from .errors import WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
+from .errors import RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
+from .errors import AmbiguousDispatchError, ReplayMismatchError
+from .support import Attempt, Packs, Viewer, Lru
+from .intercept import Outcome, CallRecord, CallSink, Recorder
+from .intercept import TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
+from .intercept import Tracer, Tracing
+from .intercept import MemoRule, MemoKey, MemoEntry, Memoize
+from .intercept import Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
+from .intercept import BreakerState, Circuit, BreakerScope, CircuitBreaker
+from .intercept import TokenBucket, RateLimiter, Budget, Metered
+from .intercept import Phase, Clause, Contracts
+from .intercept import Rewrite, Substitute
+from .intercept import MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+from .intercept import Revoker, Gate, RevocableGrant, Grant
+from .intercept import Weaver, Weave
+from .mirror import TypeText, Mirror, MethodIndex
+from .mirror import CompatIssue, CompatReport, SurfaceCompat, Conformance
+from .mirror import Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
+from .dispatch import MultimethodCase, ArmNode, Multimethod
+from .dispatch import Handles, Binding, Registry
+from .dispatch import Composite, Broadcast, Failover, Send
+from .testing import Observed, CallLog, Spy, Stubs, Stubbing
+from .testing import Take, Tape, Recording, Divergence, Replay
+from .bench import BenchResult, Bench
+
+export WeaveError, ContractViolation, CircuitOpenError, RateLimitedError
+export RetryExhaustedError, RevokedError, StubMissError, NoHandlerError
+export AmbiguousDispatchError, ReplayMismatchError
+export Attempt, Packs, Viewer, Lru
+export Outcome, CallRecord, CallSink, Recorder
+export TimingRecord, TimingSink, Timing, LeanTiming, LatencyStats, Histogram
+export Tracer, Tracing
+export MemoRule, MemoKey, MemoEntry, Memoize
+export Backoff, Sleeper, NoSleeper, RecordingSleeper, RetryPolicy, Retry
+export BreakerState, Circuit, BreakerScope, CircuitBreaker
+export TokenBucket, RateLimiter, Budget, Metered
+export Phase, Clause, Contracts
+export Rewrite, Substitute
+export MapResults, Attempted, Measured, Deferred, Maybe, Catching, Timed, Postponing, Quieting
+export Revoker, Gate, RevocableGrant, Grant
+export Weaver, Weave
+export TypeText, Mirror, MethodIndex
+export CompatIssue, CompatReport, SurfaceCompat, Conformance
+export Snapshot, SnapshotField, Inspector, FieldDelta, SnapshotDiff
+export MultimethodCase, ArmNode, Multimethod
+export Handles, Binding, Registry
+export Composite, Broadcast, Failover, Send
+export Observed, CallLog, Spy, Stubs, Stubbing
+export Take, Tape, Recording, Divergence, Replay
+export BenchResult, Bench

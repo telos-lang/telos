@@ -193,6 +193,7 @@ impl Value {
                 Object::ProjectIdentity(_) => vm.universe.classes.project_identity_class,
                 Object::Typing(t) => t.class,
                 Object::RouteReflection(r) => r.class,
+                Object::Interception(object) => object.class,
                 Object::AdtCase(case) => {
                     vm.adt_registry
                         .variant_descriptor(case.variant)
@@ -280,6 +281,7 @@ impl Value {
                 | Object::ProjectIdentity(_)
                 | Object::Typing(_)
                 | Object::RouteReflection(_)
+                | Object::Interception(_)
                 | Object::AdtCase(_)
                 | Object::Data(_)
                 | Object::AssociatedFamily(_)

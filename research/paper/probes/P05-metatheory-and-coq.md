@@ -1,0 +1,145 @@
+# P05 — Mixed-world metatheory and Rocq/Coq probe
+
+**Probe status: UNAVAILABLE.** This packet specifies a proof investigation. The accompanying seed source is explicitly **UNCHECKED**; no Rocq/Coq compiler, proof checker, linter, or syntax checker has been run. The theorems below are targets, not results.
+
+## Question
+
+Can a loaded typed activation safely issue a send in a newly published world when publication preserves every active static dependency, while one send remains pinned to one immutable snapshot?
+
+The paper's answer depends on two arguments. A call certificate must state a property of every exact runtime tuple admitted by its static receiver and argument types. A candidate must be checked against the complete live registry, including code reached through frozen handles. Preservation then follows across a sequence of atomic registrations and publications. A proof about stable dispatch inside one version is insufficient; the key case has one activation issue sends in distinct worlds.
+
+## Hypotheses to make explicit
+
+1. **Finite exact universe.** A fixed finite set of exact runtime type identities and exact call keys is enumerable. Nominal subtype tests are decidable and agree with the fragment's subtype judgment.
+2. **Exact reification.** Every runtime value has the exact tag that dispatch admission uses. Generic arguments and evidence are exact when they affect selection.
+3. **World validity.** The candidate's effective entries are coherent; each covered call tuple resolves to one unique least admitting arm. The runtime does not invent a source-order tie-break.
+4. **Certificate generation.** A compiled call `Call(T,s,A,R)` enumerates the complete finite denotation of `(T,s,A)`, and derives `R` from checked arm results. The runtime checker re-evaluates that obligation against candidate behavior.
+5. **Body typing.** Every executable body is checked against its declared result and call dependencies. Trusted native bodies have a separate explicit contract.
+6. **Atomic state.** A successful code registration installs its image and dependencies together. A successful publication installs the world and serialization epoch together after checking all registered dependencies.
+7. **Lifetime.** An image's dependencies remain active while a frame or frozen callable can execute that image. A frozen method invokes its captured exact body; nested sends in that body capture current worlds normally.
+8. **Unknown fails closed.** An undecidable predicate, missing descriptor, exhausted budget, malformed route, or incomplete certificate never yields an accepted candidate.
+
+The finite universe fixes class identity and layout. The result permits behavior updates over existing exact types. It does not prove the safety of adding new runtime types, migrating fields, changing heap representation, or transforming persistent state.
+
+## Formal program and module graph
+
+The proof should be developed in dependency order. Module names are proposed; the existing seed does not yet have these modules.
+
+```text
+FiniteTypes
+  ├── RouteSemantics
+  │     ├── WorldValidity
+  │     └── CallDomain
+  ├── Certificates
+  │     └── Checker (executable Boolean/tri-state functions)
+  ├── StaticTyping ── emits certificates ──┐
+  └── ExecutableBindings                   │
+                                            ▼
+AtomicState ──► DispatchMachine ──► Preservation ──► Progress
+                     │                  │
+                     ├──► MixedWorldSafety
+                     ├──► FrozenHandleSafety
+                     └──► CacheCorrectness
+Checker ───────────────► CheckerSoundness
+ChangedKeyIndex ───────► DependencyLocality
+```
+
+`research/paper/probes/formal/BehaviorWorldSeed.v` sketches one bottom layer in a single file. It models finite call keys as `nat`, results by the total chain `Nat.le`, and a world table containing already-resolved bindings. The chain is only a toy ordering for checker control flow; it yields no general nominal-subtyping or Telos result-covariance theorem. The seed defines a list-based check of every certified key, checks exact direct binding/body/digest identity, and models atomic code registration and publication. It deliberately does not prove the routing planner or compiler-to-certificate bridge.
+
+## Target theorem statements
+
+### Checker soundness
+
+Let `CallDomain(T,s,A)` be the exact finite set represented by the certificate. The executable checker must establish:
+
+```text
+checkCall(W, Call(T,s,A,R)) = accept
+  -> forall q in CallDomain(T,s,A),
+       exists! arm, select(W,q) = arm
+       / result(arm) <: R.
+```
+
+The uniqueness is semantic uniqueness of the least admitting arm. A table with one result row per key is a sufficient executable representation only after the table-to-route-selector correspondence has been proved.
+
+### Certificate-generation soundness
+
+```text
+Γ ⊢ send(receiver, s, arguments) : R
+  -> compiler emits c = Call(T,s,A,R)
+  / c's enumerated domain equals the denotation of the typed call
+  / source typing justifies c in the compile-time world.
+```
+
+This bridge cannot be supplied as a premise to the publication theorem. It must follow from an algorithmic typing or elaboration derivation that records the actual static receiver, argument bounds, result bound, generic instantiation, and relevant evidence.
+
+### Candidate soundness
+
+```text
+validate(W', ActiveCode) = accept
+  -> ValidWorld(W')
+  / for every c registered by ActiveCode, W' ⊨ c.
+```
+
+The checker must compute this result from certificate data. A theorem assuming `W' ⊨ c` proves the satisfaction lemma, not publication validation.
+
+### Registry invariant
+
+For every reachable state `S`:
+
+```text
+forall image in S.loadedCode,
+  forall dependency d in image.dependencies,
+    S.currentWorld ⊨ d.
+```
+
+Prove preservation separately for atomic code registration and atomic world publication. Registration verifies the new image against the current world before installing code and dependencies as one transition. Publication verifies all active dependencies before swapping the current world and advancing the serialization epoch as one transition.
+
+### Mixed-world preservation and no-stuck dispatch
+
+The main result is an induction over the machine's real transition relation:
+
+```text
+WellTypedState(S) /
+S ->* S'
+  -> WellTypedState(S').
+```
+
+`WellTypedState` must include typed locals/operand stacks, typed method bodies, exact code identities, and the registry invariant above. A subsidiary progress theorem should state that each well-typed state can step, return, or produce a specified language-level error. In particular, a `Call` certificate accepted in the captured world must not become a missing-selector, uncovered-arm, or ambiguous-arm stuck state.
+
+This result allows an old frame to capture a newer world at a nested send boundary. It does not establish termination, equivalence of returned values across worlds, or whole-activation version consistency.
+
+### Send-local coherence
+
+```text
+capture(send j) = W
+  -> lookup(j), condition(j), genericFix(j), select(j), target(j)
+     all use W.
+```
+
+For a nested send `k` begun after publication of `W1`, `capture(k)=W1` may hold while the enclosing body was selected in `W0`. This is the operational premise that distinguishes the result from world-age freezing.
+
+## Proof strategy and controls
+
+Build one lemma at a time: finite-domain enumeration; Boolean relation reflection; unique least selection; `Call` satisfaction; direct-body identity; checker soundness; atomic registry invariant; call-step preservation; publication-step preservation; arbitrary-step preservation; progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
+
+Use positive controls that must pass: adding an already-known `Dog` arm returning a subtype of a `Text`-like result bound; registering a new image whose certificate is true in the current world; publishing a world that changes an unrelated key. Use negative controls that must fail: widened result, removed coverage, ambiguous overlap, changed exact direct target, changed inline body digest, unknown conditional, and publication checked against a stale registry epoch.
+
+Deliberately break proof assumptions in separate control variants. Removing result covariance should expose the bad-result counterexample. Removing coverage should expose an accepted typed send with no target. Replacing least selection with source order should expose an ambiguity/order-dependence example. Dropping the dependency registry should expose an old frozen body whose nested send is no longer protected. Splitting registry and world publication should expose a load/publication race.
+
+## Pass, fail, and unavailable criteria
+
+| Outcome | Criterion |
+|---|---|
+| **Pass** | The declared executable checker is proved sound; compiler certificate generation is connected to typing; atomic state preservation is proved; the operational preservation and progress statements use the actual transition relation and the send-local world token. The axiom report contains only reviewed foundational assumptions. |
+| **Fail** | A finite counterexample reaches a typed send that misses, chooses an ambiguous arm, returns outside `R`, or calls a changed body under an exact binding assumption; or a proof requires assuming the candidate's desired satisfaction instead of deriving it from the checker. |
+| **Unavailable** | Exact type reification, the compiler-to-certificate relation, effective route composition, the runtime world transition, or method-body typing is absent. In that case, restrict the result and report the open bridge rather than substituting a table-level lemma for mixed-world safety. |
+
+Every result must state the fragment and hypotheses. A theorem only about the seed's route table is a seed theorem, not a Telos theorem.
+
+## Evidence to retain
+
+For each theorem, retain: exact declaration name and source revision; statement; proof dependencies; finite-universe bounds; the executable function whose soundness is proved; positive and negative example definitions; axiom audit; `sorryAx` audit; and a mapping from formal objects to compiler/runtime objects. Store checker outputs as `planned`, `executed`, `passed`, `failed`, or `unavailable`. Do not mark anything passed until the proof assistant has checked it.
+
+## Current status and limits
+
+The seed is intended to demonstrate that finite list validation can yield a sound call-result and registry check. It uses opaque integer call keys, natural-number result ordering, and a route table that is already projected to one target per key. Its proof source has not been checked. It cannot support the paper's theorem until the key-domain, route-planner, typing, code identity, and execution bridges are proved.

@@ -1,0 +1,252 @@
+(* UNCHECKED OPERATIONAL OUTLINE. No command has checked this file.
+   This extends BehaviorWorldSeed with syntax, certificate-indexed typing,
+   operand evaluation, captured sends, and mixed-world machine steps.
+   It contains NO completed preservation/progress theorem.
+   See MACHINE-OBLIGATIONS.md before attempting to finish the development.
+*)
+From Coq Require Import List Bool Arith.
+Require Import BehaviorWorldSeed.
+Import ListNotations.
+
+Module MixedWorldOutline.
+
+(* Tags are values only in this toy language. Nat.le remains the seed's chain
+   of result bounds, not the nominal Telos subtype relation. *)
+Definition Value := nat.
+Definition Environment := list Value.
+
+Inductive Operand :=
+| Literal : Value -> Operand
+| Local : nat -> Operand.
+
+Definition eval_operand (env : Environment) (op : Operand) : option Value :=
+  match op with Literal v => Some v | Local index => nth_error env index end.
+
+Fixpoint eval_operands (env : Environment) (ops : list Operand)
+  : option (list Value) :=
+  match ops with
+  | [] => Some []
+  | op :: tail =>
+      match eval_operand env op, eval_operands env tail with
+      | Some v, Some values => Some (v :: values)
+      | _, _ => None
+      end
+  end.
+
+(* A-normal form: effectful argument expressions are evaluated by preceding
+   Lets. Thus sends capture after their pure operand reads. A source-to-ANF
+   simulation is required before claiming source evaluation-order correctness. *)
+Inductive Expr :=
+| Return : Operand -> Expr
+| Let : Expr -> Expr -> Expr
+| Send : CallCert -> Operand -> list Operand -> Expr.
+
+Inductive OperandTyped (gamma : list nat) : Operand -> nat -> Prop :=
+| OT_Literal : forall v bound,
+    v <= bound -> OperandTyped gamma (Literal v) bound
+| OT_Local : forall index source bound,
+    nth_error gamma index = Some source -> source <= bound ->
+    OperandTyped gamma (Local index) bound.
+
+Inductive ExprTyped (deps : list Dependency) : list nat -> Expr -> nat -> Prop :=
+| ET_Return : forall gamma op result,
+    OperandTyped gamma op result -> ExprTyped deps gamma (Return op) result
+| ET_Let : forall gamma first next middle result,
+    ExprTyped deps gamma first middle ->
+    ExprTyped deps (middle :: gamma) next result ->
+    ExprTyped deps gamma (Let first next) result
+| ET_Send : forall gamma cert receiver arguments,
+    In (CallDependency cert) deps ->
+    OperandTyped gamma receiver (cert_receiver_bound cert) ->
+    Forall2 (OperandTyped gamma) arguments (cert_argument_bounds cert) ->
+    ExprTyped deps gamma (Send cert receiver arguments) (cert_result_bound cert).
+
+Record Body := {
+  code_identity : nat;
+  body_identity : nat;
+  receiver_bound : nat;
+  argument_bounds : list nat;
+  return_bound : nat;
+  body_dependencies : list Dependency;
+  body_expression : Expr
+}.
+
+Definition BodyTyped (body : Body) : Prop :=
+  ExprTyped (body_dependencies body)
+    (receiver_bound body :: argument_bounds body)
+    (body_expression body) (return_bound body).
+
+Definition registration_of (body : Body) : CodeRegistration :=
+  {| registered_code_id := code_identity body;
+     registered_body_id := body_identity body;
+     registered_dependencies := body_dependencies body |}.
+
+Definition find_body (bodies : list Body) (identity : nat) : option Body :=
+  find (fun body => Nat.eqb (body_identity body) identity) bodies.
+
+Record Lease := {
+  lease_world : DispatchWorld;
+  lease_owner : nat;
+  lease_certificate : CallCert;
+  lease_key : nat;
+  lease_receiver : Value;
+  lease_arguments : list Value
+}.
+
+Inductive Continuation :=
+| ResumeLet : nat -> Environment -> Expr -> Continuation
+| ReturnBound : nat -> Continuation.
+
+Inductive Control :=
+| Evaluate : nat -> Environment -> Expr -> Control
+| Returned : Value -> Control
+| Captured : Lease -> Control.
+
+Record Configuration := {
+  runtime : RuntimeState;
+  bodies : list Body;
+  control : Control;
+  continuation : list Continuation
+}.
+
+Definition with_control (c : Configuration) (next : Control)
+    (stack : list Continuation) : Configuration :=
+  {| runtime := runtime c; bodies := bodies c;
+     control := next; continuation := stack |}.
+
+Definition EnvironmentTyped (env : Environment) (gamma : list nat) :=
+  Forall2 Nat.le env gamma.
+
+Definition RegistryCodeAgreement (c : Configuration) : Prop :=
+  Forall BodyTyped (bodies c) /\
+  NoDup (map body_identity (bodies c)) /\
+  NoDup (map code_identity (bodies c)) /\
+  (forall body, In body (bodies c) ->
+    In (registration_of body) (state_loaded_code (runtime c))).
+
+Definition CurrentWorldInvariant (c : Configuration) : Prop :=
+  RegistrySatisfied (state_world (runtime c)) (state_loaded_code (runtime c)).
+
+Definition LeaseCertified (lease : Lease) : Prop :=
+  In (lease_key lease) (cert_finite_domain (lease_certificate lease)) /\
+  CallSatisfied (lease_world lease) (lease_certificate lease).
+
+Section Machine.
+
+(* Explicit unfinished bridges, not axioms asserted as proven:
+   encode_key must preserve exact receiver/selector/argument identity;
+   check_body and code_world_linkb must be implemented and proved sound.
+   The transition relation may be studied parametrically, but final theorems
+   must instantiate these functions and disclose any remaining assumptions. *)
+Variable encode_key : Value -> nat -> list Value -> nat.
+Variable check_body : Body -> bool.
+Variable code_world_linkb : DispatchWorld -> list Body -> bool.
+
+Definition BodyCheckerSound : Prop :=
+  forall body, check_body body = true -> BodyTyped body.
+
+Definition EncodingDomainComplete : Prop :=
+  forall cert receiver arguments,
+    receiver <= cert_receiver_bound cert ->
+    Forall2 Nat.le arguments (cert_argument_bounds cert) ->
+    In (encode_key receiver (cert_selector cert) arguments)
+       (cert_finite_domain cert).
+
+(* The finite-list domain must be GENERATED from types, not trusted from an
+   artifact. Completeness above alone does not establish exact enumeration:
+   prove the converse and well-formed bounds when replacing this interface. *)
+
+Definition publish_with_code (c : Configuration) (candidate : DispatchWorld)
+    (new_bodies : list Body) : option Configuration :=
+  let all_bodies := new_bodies ++ bodies c in
+  let registry := map registration_of new_bodies ++ state_loaded_code (runtime c) in
+  if world_validb candidate &&
+     forallb check_body new_bodies &&
+     code_world_linkb candidate all_bodies &&
+     registry_okb candidate registry
+  then Some
+    {| runtime :=
+         {| state_epoch := S (state_epoch (runtime c));
+            state_world := candidate;
+            state_loaded_code := registry;
+            state_frozen_methods := state_frozen_methods (runtime c) |};
+       bodies := all_bodies;
+       control := control c;
+       continuation := continuation c |}
+  else None.
+
+(* code_world_linkb must also reject reused code/body IDs with different
+   content. This outline keeps all old code; no reclamation rule is present. *)
+
+Inductive Step : Configuration -> Configuration -> Prop :=
+| S_Return : forall c owner env op value,
+    control c = Evaluate owner env (Return op) ->
+    eval_operand env op = Some value ->
+    Step c (with_control c (Returned value) (continuation c))
+| S_Let : forall c owner env first next,
+    control c = Evaluate owner env (Let first next) ->
+    Step c (with_control c (Evaluate owner env first)
+      (ResumeLet owner env next :: continuation c))
+| S_ResumeLet : forall c value owner env next tail,
+    control c = Returned value ->
+    continuation c = ResumeLet owner env next :: tail ->
+    Step c (with_control c (Evaluate owner (value :: env) next) tail)
+| S_Capture : forall c owner env cert receiver arguments rv av,
+    control c = Evaluate owner env (Send cert receiver arguments) ->
+    eval_operand env receiver = Some rv ->
+    eval_operands env arguments = Some av ->
+    Step c (with_control c (Captured
+      {| lease_world := state_world (runtime c);
+         lease_owner := owner;
+         lease_certificate := cert;
+         lease_key := encode_key rv (cert_selector cert) av;
+         lease_receiver := rv; lease_arguments := av |}) (continuation c))
+| S_Invoke : forall c lease target body,
+    control c = Captured lease ->
+    resolve (lease_world lease) (lease_key lease) = Some target ->
+    find_body (bodies c) (binding_body_id target) = Some body ->
+    Step c (with_control c
+      (Evaluate (code_identity body) (lease_receiver lease :: lease_arguments lease)
+        (body_expression body))
+      (ReturnBound (cert_result_bound (lease_certificate lease)) :: continuation c))
+| S_ReturnToCaller : forall c value bound tail,
+    control c = Returned value ->
+    continuation c = ReturnBound bound :: tail ->
+    Step c (with_control c (Returned value) tail)
+| S_Publish : forall c candidate new_bodies next,
+    publish_with_code c candidate new_bodies = Some next -> Step c next.
+
+(* S_ReturnToCaller deliberately has no "value <= bound" premise.
+   Preservation must derive that fact from checked body typing and linkage;
+   assuming it in the step rule would hide the result-safety obligation. *)
+
+Inductive Steps : Configuration -> Configuration -> Prop :=
+| Steps_refl : forall c, Steps c c
+| Steps_next : forall c middle final,
+    Step c middle -> Steps middle final -> Steps c final.
+
+Definition Terminal (c : Configuration) : Prop :=
+  exists value, control c = Returned value /\ continuation c = [].
+
+(* Named target propositions. No proof is supplied and no proposition is
+   declared as an axiom. TypedConfiguration is an explicit unfinished typing
+   relation, not permission to instantiate it with False or invariant=True. *)
+Definition PreservationObligation
+    (TypedConfiguration : Configuration -> nat -> Prop) : Prop :=
+  forall c next result,
+    TypedConfiguration c result -> Step c next ->
+    TypedConfiguration next result.
+
+Definition ProgressObligation
+    (TypedConfiguration : Configuration -> nat -> Prop) : Prop :=
+  forall c result, TypedConfiguration c result ->
+    Terminal c \/ exists next, Step c next.
+
+Definition MixedWorldSafetyObligation
+    (TypedConfiguration : Configuration -> nat -> Prop) : Prop :=
+  forall initial final bound value,
+    TypedConfiguration initial bound -> Steps initial final ->
+    control final = Returned value -> continuation final = [] -> value <= bound.
+
+End Machine.
+End MixedWorldOutline.

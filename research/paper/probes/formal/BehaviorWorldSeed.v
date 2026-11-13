@@ -1,0 +1,332 @@
+(*
+  STATUS: UNCHECKED ROCQ/COQ SEED.
+
+  This file is a small executable specification and proof sketch made for the
+  paper probe. It has NOT been passed to coqc or any other checker. It models
+  finite call-key enumerations and the already-resolved dispatch table. Its
+  `nat` result order is a toy total chain, so it proves no general nominal-
+  subtyping or Telos result-covariance theorem. It does not prove Telos route
+  planning, compiler certificate generation, or runtime
+  correspondence.
+
+  A call key is an opaque finite encoding of one exact tuple
+  (receiver, selector, argument tags, generic descriptor, evidence). The
+  producer is responsible for enumerating the complete Call(T,s,A,R) domain;
+  that bridge is an explicit open obligation in P05/P06.
+*)
+
+From Coq Require Import List Bool Arith.
+Import ListNotations.
+
+Record Binding := {
+  binding_id : nat;
+  binding_body_id : nat;
+  binding_body_digest : nat;
+  binding_inline_digest : option nat;
+  binding_result : nat
+}.
+
+(* Each table row is the result of dispatch-plan construction for one finite
+   exact call key. Multiple rows for one key are malformed. Proving that this
+   table equals Telos's unique least-admitting-arm semantics remains open. *)
+Record DispatchWorld := {
+  world_id : nat;
+  world_routes : list (nat * Binding)
+}.
+
+Fixpoint route_keys_unique (routes : list (nat * Binding)) : bool :=
+  match routes with
+  | [] => true
+  | (key, _) :: tail =>
+      negb (existsb (fun entry => Nat.eqb key (fst entry)) tail)
+      && route_keys_unique tail
+  end.
+
+Definition world_validb (w : DispatchWorld) : bool :=
+  route_keys_unique (world_routes w).
+
+Definition routes_for (w : DispatchWorld) (key : nat) :=
+  filter (fun entry => Nat.eqb (fst entry) key) (world_routes w).
+
+(* A route resolves only when exactly one row exists. Thus duplicate rows fail
+   closed here; the selector's least-arm proof is outside this seed. *)
+Definition resolve (w : DispatchWorld) (key : nat) : option Binding :=
+  match routes_for w key with
+  | [(_, target)] => Some target
+  | _ => None
+  end.
+
+Record CallCert := {
+  cert_id : nat;
+  cert_receiver_bound : nat;
+  cert_selector : nat;
+  cert_argument_bounds : list nat;
+  cert_finite_domain : list nat;
+  cert_result_bound : nat
+}.
+
+Definition call_point_okb (w : DispatchWorld) (c : CallCert) (key : nat) : bool :=
+  match resolve w key with
+  | Some target => Nat.leb (binding_result target) (cert_result_bound c)
+  | None => false
+  end.
+
+Definition call_cert_okb (w : DispatchWorld) (c : CallCert) : bool :=
+  forallb (call_point_okb w c) (cert_finite_domain c).
+
+Definition CallSatisfied (w : DispatchWorld) (c : CallCert) : Prop :=
+  forall key, In key (cert_finite_domain c) ->
+    exists target,
+      resolve w key = Some target /\
+      (binding_result target <= cert_result_bound c)%nat.
+
+Lemma forallb_true_forall {A : Type} (f : A -> bool) (xs : list A) :
+  forallb f xs = true -> forall x, In x xs -> f x = true.
+Proof.
+  induction xs as [|a xs IH]; intros H x Hin.
+  - simpl in Hin. contradiction.
+  - simpl in H. apply andb_true_iff in H as [Ha Htail].
+    simpl in Hin. destruct Hin as [Heq | Hin].
+    + subst x. exact Ha.
+    + eapply IH; eauto.
+Qed.
+
+Lemma call_point_okb_sound (w : DispatchWorld) (c : CallCert) (key : nat) :
+  call_point_okb w c key = true ->
+  exists target,
+    resolve w key = Some target /\
+    (binding_result target <= cert_result_bound c)%nat.
+Proof.
+  unfold call_point_okb.
+  destruct (resolve w key) as [target |] eqn:Hresolve.
+  - simpl. intro H. exists target. split; [exact Hresolve |].
+    apply Nat.leb_le. exact H.
+  - simpl. discriminate.
+Qed.
+
+Theorem call_cert_okb_sound (w : DispatchWorld) (c : CallCert) :
+  call_cert_okb w c = true -> CallSatisfied w c.
+Proof.
+  unfold call_cert_okb, CallSatisfied.
+  intros H key Hkey.
+  pose proof
+    (forallb_true_forall (call_point_okb w c) (cert_finite_domain c)
+       H key Hkey) as Hpoint.
+  eapply call_point_okb_sound. exact Hpoint.
+Qed.
+
+Record DirectCert := {
+  direct_key : nat;
+  direct_binding_id : nat;
+  direct_body_id : nat;
+  direct_body_digest : nat;
+  direct_inline_digest : option nat
+}.
+
+Definition option_nat_eqb (left right : option nat) : bool :=
+  match left, right with
+  | None, None => true
+  | Some x, Some y => Nat.eqb x y
+  | _, _ => false
+  end.
+
+Lemma option_nat_eqb_sound (left right : option nat) :
+  option_nat_eqb left right = true -> left = right.
+Proof.
+  destruct left as [x |], right as [y |]; simpl; intros H;
+    try discriminate; try reflexivity.
+  apply Nat.eqb_eq in H. subst y. reflexivity.
+Qed.
+
+Definition direct_okb (w : DispatchWorld) (d : DirectCert) : bool :=
+  match resolve w (direct_key d) with
+  | Some target =>
+      andb (Nat.eqb (binding_id target) (direct_binding_id d))
+        (andb (Nat.eqb (binding_body_id target) (direct_body_id d))
+          (andb (Nat.eqb (binding_body_digest target) (direct_body_digest d))
+            (option_nat_eqb (binding_inline_digest target) (direct_inline_digest d))))
+  | None => false
+  end.
+
+Definition InlineDigestSatisfied (expected actual : option nat) : Prop :=
+  match expected with
+  | None => True
+  | Some digest => actual = Some digest
+  end.
+
+Definition DirectSatisfied (w : DispatchWorld) (d : DirectCert) : Prop :=
+  exists target,
+    resolve w (direct_key d) = Some target /\
+    binding_id target = direct_binding_id d /\
+    binding_body_id target = direct_body_id d /\
+    binding_body_digest target = direct_body_digest d /\
+    InlineDigestSatisfied (direct_inline_digest d) (binding_inline_digest target).
+
+Lemma direct_okb_sound (w : DispatchWorld) (d : DirectCert) :
+  direct_okb w d = true -> DirectSatisfied w d.
+Proof.
+  unfold direct_okb, DirectSatisfied.
+  destruct (resolve w (direct_key d)) as [target |] eqn:Hresolve.
+  - simpl. intro H.
+    apply andb_true_iff in H as [Hid Hrest].
+    apply andb_true_iff in Hrest as [Hbody_id Hrest].
+    apply andb_true_iff in Hrest as [Hbody_digest Hinline].
+    exists target. repeat split.
+    + exact Hresolve.
+    + apply Nat.eqb_eq. exact Hid.
+    + apply Nat.eqb_eq. exact Hbody_id.
+    + apply Nat.eqb_eq. exact Hbody_digest.
+    + apply option_nat_eqb_sound in Hinline.
+      destruct (direct_inline_digest d) as [expected |] eqn:Hexpected.
+      * rewrite Hexpected in Hinline. exact Hinline.
+      * exact I.
+  - simpl. discriminate.
+Qed.
+
+Inductive Dependency : Type :=
+| CallDependency : CallCert -> Dependency
+| DirectDependency : DirectCert -> Dependency.
+
+Definition dependency_okb (w : DispatchWorld) (d : Dependency) : bool :=
+  match d with
+  | CallDependency c => call_cert_okb w c
+  | DirectDependency exact => direct_okb w exact
+  end.
+
+Definition DependencySatisfied (w : DispatchWorld) (d : Dependency) : Prop :=
+  match d with
+  | CallDependency c => CallSatisfied w c
+  | DirectDependency exact => DirectSatisfied w exact
+  end.
+
+Lemma dependency_okb_sound (w : DispatchWorld) (d : Dependency) :
+  dependency_okb w d = true -> DependencySatisfied w d.
+Proof.
+  destruct d as [c | exact]; simpl.
+  - apply call_cert_okb_sound.
+  - apply direct_okb_sound.
+Qed.
+
+Record CodeRegistration := {
+  registered_code_id : nat;
+  registered_body_id : nat;
+  registered_dependencies : list Dependency
+}.
+
+Definition dependency_list_okb (w : DispatchWorld) (ds : list Dependency) : bool :=
+  forallb (dependency_okb w) ds.
+
+Definition registry_okb (w : DispatchWorld) (registry : list CodeRegistration) : bool :=
+  forallb
+    (fun code => dependency_list_okb w (registered_dependencies code))
+    registry.
+
+Definition RegistrySatisfied
+    (w : DispatchWorld) (registry : list CodeRegistration) : Prop :=
+  forall code, In code registry ->
+    forall d, In d (registered_dependencies code) -> DependencySatisfied w d.
+
+Theorem registry_okb_sound (w : DispatchWorld) (registry : list CodeRegistration) :
+  registry_okb w registry = true -> RegistrySatisfied w registry.
+Proof.
+  unfold registry_okb, RegistrySatisfied, dependency_list_okb.
+  intros Hregistry code Hcode d Hd.
+  pose proof
+    (forallb_true_forall
+       (fun image => forallb (dependency_okb w) (registered_dependencies image))
+       registry Hregistry code Hcode) as Hdeps.
+  pose proof
+    (forallb_true_forall (dependency_okb w) (registered_dependencies code)
+       Hdeps d Hd) as Hd_ok.
+  eapply dependency_okb_sound. exact Hd_ok.
+Qed.
+
+Record FrozenMethod := {
+  frozen_world_id : nat;
+  frozen_call_key : nat;
+  frozen_binding_id : nat;
+  frozen_body_id : nat;
+  frozen_body_digest : nat;
+  frozen_inline_digest : option nat
+}.
+
+Definition frozen_identity (f : FrozenMethod) :=
+  (frozen_world_id f, frozen_call_key f, frozen_binding_id f,
+   frozen_body_id f, frozen_body_digest f, frozen_inline_digest f).
+
+Record RuntimeState := {
+  state_epoch : nat;
+  state_world : DispatchWorld;
+  state_loaded_code : list CodeRegistration;
+  state_frozen_methods : list FrozenMethod
+}.
+
+Definition frozen_identities (st : RuntimeState) :=
+  map frozen_identity (state_frozen_methods st).
+
+(* A single functional state transition commits candidate world and advances
+   the serialization epoch only after the whole retained registry validates. *)
+Definition publish (st : RuntimeState) (candidate : DispatchWorld)
+  : option RuntimeState :=
+  if andb (world_validb candidate)
+          (registry_okb candidate (state_loaded_code st))
+  then Some
+    {| state_epoch := S (state_epoch st);
+       state_world := candidate;
+       state_loaded_code := state_loaded_code st;
+       state_frozen_methods := state_frozen_methods st |}
+  else None.
+
+(* Code and its obligations enter the live registry in the same transition.
+   This seed represents all dependencies on one image as one registration. *)
+Definition register_code (st : RuntimeState) (image : CodeRegistration)
+  : option RuntimeState :=
+  let next_registry := image :: state_loaded_code st in
+  if registry_okb (state_world st) next_registry
+  then Some
+    {| state_epoch := S (state_epoch st);
+       state_world := state_world st;
+       state_loaded_code := next_registry;
+       state_frozen_methods := state_frozen_methods st |}
+  else None.
+
+Theorem publish_success_world_satisfies_registry
+    (st : RuntimeState) (candidate : DispatchWorld) (next : RuntimeState) :
+  publish st candidate = Some next ->
+  RegistrySatisfied (state_world next) (state_loaded_code next).
+Proof.
+  unfold publish.
+  destruct (world_validb candidate && registry_okb candidate (state_loaded_code st))
+    eqn:Haccepted; [|discriminate].
+  intro Hnext. inversion Hnext; subst next.
+  apply registry_okb_sound.
+  apply andb_true_iff in Haccepted as [_ Hregistry]. exact Hregistry.
+Qed.
+
+Theorem register_success_world_satisfies_registry
+    (st : RuntimeState) (image : CodeRegistration) (next : RuntimeState) :
+  register_code st image = Some next ->
+  RegistrySatisfied (state_world next) (state_loaded_code next).
+Proof.
+  unfold register_code.
+  destruct (registry_okb (state_world st) (image :: state_loaded_code st))
+    eqn:Haccepted; [|discriminate].
+  intro Hnext. inversion Hnext; subst next.
+  apply registry_okb_sound. exact Haccepted.
+Qed.
+
+Theorem publish_preserves_frozen_identities
+    (st : RuntimeState) (candidate : DispatchWorld) (next : RuntimeState) :
+  publish st candidate = Some next ->
+  frozen_identities next = frozen_identities st.
+Proof.
+  unfold publish.
+  destruct (world_validb candidate && registry_okb candidate (state_loaded_code st))
+    eqn:Haccepted; [|discriminate].
+  intro Hnext. inversion Hnext; subst next. reflexivity.
+Qed.
+
+(* The following bridge is intentionally absent: a production compiler must
+   prove that its finite enumeration is exactly the denotation of (T,s,A),
+   and the route planner must prove that the resolved row is the unique least
+   admitting arm in the captured immutable world. See P05 and P06. *)

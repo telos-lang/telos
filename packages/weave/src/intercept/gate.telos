@@ -1,0 +1,85 @@
+//! Revocable and attenuated capabilities.
+//!
+//! Universe gap: `Capability` is specified in `typed-interception.md`
+//! ("Enforcement: capabilities") but is not yet declared in Universe; see
+//! `docs/DESIGN.md`, "What Universe must provide".
+
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.proxy import Capability, Proxy
+from weave.errors import RevokedError
+
+/// The right to switch a capability off.
+class Revoker {
+  mut _revoked: Bool
+  mut _denied: Int
+
+  /// Creates an active revoker.
+  init Self() {
+    _revoked = false
+    _denied = 0
+  }
+
+  /// True after `revoke`.
+  isRevoked -> Bool {
+    _revoked
+  }
+
+  /// Calls rejected because of revocation.
+  denied -> Int {
+    _denied
+  }
+
+  /// Makes every gated proxy reject every later call. Irreversible.
+  revoke -> Unit {
+    _revoked = true
+  }
+
+  /// Raises `RevokedError` once revoked.
+  check(_ label: String) -> Unit {
+    if _revoked {
+      _denied = _denied + 1
+      throw RevokedError("\(label): capability revoked")
+    }
+  }
+}
+
+/// Rejects every call once its `Revoker` has fired.
+data Gate(_ revoker: Revoker)
+
+impl<S> Interceptor<S> for Gate {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    self.revoker.check("\(inv.selector)")
+    inv.proceed()
+  }
+}
+
+/// A revocable proxy and the right to revoke it.
+data RevocableGrant<P>(proxy: P, revoker: Revoker)
+
+/// Capability construction helpers.
+class Grant {
+  /// A proxy of `target` that stops working when the returned revoker fires.
+  Self.revocable<T>(_ target: T) -> RevocableGrant<T::Surface> {
+    let revoker = Revoker()
+    RevocableGrant<T::Surface>(
+      proxy: Proxy.of(target, via: Gate(revoker)),
+      revoker: revoker,
+    )
+  }
+
+  /// Exact-surface attenuation: the result exposes only the entries of `P`.
+  /// Unlike a static view, omitted entries are unreachable even by erased
+  /// sends or total reflection (REFL-NO-UNWRAP).
+  Self.facet<P, T>(_ target: T) -> P::Surface::Exact
+    where T::Surface <: P::Surface
+  {
+    Capability.attenuate<P, T>(target)
+  }
+}
+
+export Revoker, Gate, RevocableGrant, Grant

@@ -14,6 +14,7 @@ pub mod associated;
 mod bootstrap;
 pub mod control;
 pub mod data;
+pub mod interception;
 mod dispatch;
 pub(crate) mod fatal;
 mod gc;

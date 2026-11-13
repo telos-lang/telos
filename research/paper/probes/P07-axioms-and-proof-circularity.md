@@ -1,0 +1,136 @@
+# P07 — Axiom, trust-boundary, and proof-circularity audit
+
+**Probe status: NOT AUDITED BY A PROOF KERNEL.** This is a review plan for the formal source. No proof assistant, axiom printer, source scanner, or syntax checker has been run.
+
+## Purpose
+
+The paper's safety claim rests on a chain from source typing to a finite certificate, from that certificate to executable candidate validation, and from validation to the world used by the runtime. A theorem can be mathematically correct while missing one of those links. This packet identifies the assumptions that must be audited and the circular shortcuts that would make the result uninformative.
+
+## Intended dependency graph
+
+```text
+finite type/subtype model
+       │
+       ├── exact-domain enumeration soundness
+       ├── arm admission and unique-least soundness
+       └── body typing / exact binding identity
+                │
+                ▼
+  compiler typing -> portable Call/Direct dependencies
+                │
+                ▼
+ executable checkCall/checkWorld/checkRegistry
+                │
+                ├── check_sound -> dependency satisfaction
+                ├── unknown_rejects -> fail-closed behavior
+                └── candidate accepted only on computed results
+                              │
+                              ▼
+ atomic register/publish transitions preserve registry invariant
+                              │
+                              ▼
+ operational preservation + no-stuck dispatch
+                              │
+                              ▼
+ mixed-world safety for arbitrary finite transition traces
+```
+
+The top bridge (source typing to complete portable certificates) and lower bridge (formal transitions to the production concurrency/runtime implementation) are independent obligations. Neither follows from a checker theorem alone.
+
+## Non-circular proof obligations
+
+### The validator computes the proposition
+
+Define `CallSatisfied W c` declaratively over every key in the finite static call domain. Define a separate executable `checkCall W c` by finite iteration, dispatch result lookup, unique selection check, and result-subtype check. Prove `checkCall_sound`; prove completeness only where the decision procedure and budget suffice.
+
+Do not define `checkCall W c := decide (CallSatisfied W c)` and then cite the result as an implementation proof unless the decidable decision procedure and its representation are themselves the artifact under study. A proposition-to-Boolean definition can be legitimate in the model, but it does not establish correspondence to the production validator by naming them alike.
+
+### The candidate premise is not the theorem conclusion
+
+The desired publication theorem is:
+
+```text
+checkCandidate(S, W') = Accept
+  -> ValidWorld(W') /\ forall d in ActiveDependencies(S), W' satisfies d.
+```
+
+Do not state the theorem as:
+
+```text
+W' satisfies every dependency -> publication preserves every dependency.
+```
+
+That implication may be a useful transition lemma after checker soundness, but it does not prove the checker or the admission gate.
+
+### The certificate does not carry the conclusion
+
+The portable `Call(T,s,A,R)` record contains finite domain data and semantic identities. It must not contain a producer-supplied proof field asserting that every future world preserves the call. The compiler proof establishes that the serialized domain is complete for the typed source call. The validator rechecks candidate satisfaction from decoded fields.
+
+### The route selector does not assume coherence
+
+Define a route checker over finite arms and a semantic selection function that returns `Selected`, `Miss`, `Ambiguous`, or `Unknown`. Prove that candidate well-formedness excludes `Ambiguous` for covered calls and that executable selection returns the unique least admitting arm. Avoid source-order tie-breaking and avoid a theorem whose premise already states “the first matching arm is the unique least arm.”
+
+### The typing theorem does not assume all sends are safe
+
+Progress must derive a send's target and result from its typed call certificate, the exact runtime tags, and the registry invariant. It must not use a semantic rule that grants arbitrary targets for typed sends or hide a no-target outcome inside a “successful send” premise.
+
+### Exact calls account for body identity
+
+Stable semantic arm identity does not imply stable executable code. A `Direct` obligation compares the exact arm/method target, executable binding, body identity, and inline-body identity when code embeds a body. Do not discharge it merely with equal selector, method name, or signature. Keep live `Call` obligations distinct from exact `Direct` obligations so the formal system can accept a safe indirect body replacement.
+
+## Trust-boundary inventory
+
+| Boundary | Required audit | Residual trust if not mechanized |
+|---|---|---|
+| Rocq/Coq kernel and standard library | Print theorem assumptions; inspect imported modules and any classical/extensionality principles. | Proof assistant implementation and its foundational kernel remain trusted. |
+| Finite subtype relation | Prove Boolean test reflection and relation laws used by dispatch/result checking. | Any separately assumed relation soundness weakens the theorem. |
+| Domain enumeration | Prove `enumerate(T,s,A)` is complete and contains only admitted exact tuples. | Incomplete lists make validator soundness vacuous for omitted values. |
+| Certificate serialization | Prove or audit encode/decode preserves stable IDs, all dependency variants, bounds, and digests. | A dropped or aliased field can bypass proof obligations. |
+| Route planning | Prove runtime route selection agrees with formal unique least selection, including conditional filtering and generic fixing. | A projected table seed does not establish semantic route correctness. |
+| Executable bodies | Prove source/body typing and exact binding invocation; enumerate trusted native contracts. | A wrong body result or stale relocation can violate preservation outside the checker. |
+| Body digests | Bind algorithm, input bytes, and collision behavior into the executable contract. | A digest collision may make different inlined bodies appear identical. The finite seed uses structural IDs instead. |
+| Registry lifetime | Prove every activatable image's dependencies remain registered, including frames and frozen methods. | Premature dependency retirement can admit an unsafe later world. |
+| World publication | Prove lock/CAS protocol linearizable with code registration and world replacement as one state record. | The abstract atomic transition alone does not prove Rust memory ordering or native re-entry behavior. |
+| Extracted checker | State extraction backend, compiler/runtime versions, data codec, and proof boundary. | Proof of Rocq function does not automatically certify Rust/OCaml execution. |
+| Cache and reflection paths | Prove cache keys include every semantic discriminator and reflection consumes one captured world or frozen snapshot. | A stale hit or mutable reflection scan can bypass otherwise sound publication. |
+
+## Seed-specific audit notes
+
+`BehaviorWorldSeed.v` is intentionally a finite algorithm sketch. If a proof assistant later accepts it, that result will cover only its declarations:
+
+- `cert_finite_domain` is supplied data. The seed does not prove it denotes all values admitted by source types `T`, `s`, and `A`.
+- Call keys are natural numbers. Injectivity over receiver, selector, argument tags, generic descriptors, evidence, and access context is not proved.
+- `world_routes` is a table with one already-resolved target per key. The seed does not prove this target is the unique least admitting Telos arm.
+- `world_validb` rejects duplicate keys in that flattened table. It is not Telos route coherence or closed-world link validation.
+- Results use `Nat.le` as a toy result-subtyping relation. This is not the canonical Telos subtype relation.
+- `CallDependency` checks coverage/result bound for enumerated keys. `DirectDependency` compares binding, body, digest, and inline digest identities, but the seed does not establish digest-to-bytecode correspondence.
+- `registry_okb_sound` proves the list checker implies satisfaction for the listed dependencies. `publish_success_world_satisfies_registry` proves the abstract functional transition carries that property. The seed does not model concurrent Rust code or code unload/GC roots.
+- `publish_preserves_frozen_identities` shows a record update leaves the frozen-identity list unchanged. It does not prove frozen invocation semantics or method-body typing.
+
+No theorem in this packet should be described as machine checked. The prior source was labeled UNCHECKED and no proof commands have been run.
+
+## Future audit procedure
+
+After a pinned Rocq/Coq toolchain and actual proof sources exist:
+
+1. Check every source file with the pinned kernel. Preserve compiler output and revision hashes.
+2. Print assumptions for each top-level theorem: call-check soundness, certificate-generation soundness, candidate-check soundness, registry invariant, preservation, progress, mixed-world safety, exact direct-binding soundness, and locality.
+3. Reject unreviewed `Axiom`, `Parameter`, `Admitted`, `admit`, `Abort`, opaque proof escapes, or external assumptions. Inspect generated dependencies rather than relying on text search alone.
+4. Run the kernel's independent checking command for the built proof objects where supported. Record its trust base.
+5. Execute finite positive/negative examples and mutation controls. A proof assistant success does not establish that examples cover implementation correspondence.
+6. Audit extraction or cross-language refinement separately. Record every unverified parser, codec, runtime, synchronization, hash, GC, and native-code component.
+7. Compare the final paper theorem verbatim with the checked declaration and its hypotheses. Narrow the prose claim if the formal theorem is narrower.
+
+Expected audit artifacts: toolchain pin, build transcript, theorem/assumption manifest, dependency graph, source hashes, finite-example results, extraction/refinement note, and a residual trust-boundary table. These artifacts do not exist yet.
+
+## Pass, fail, and unavailable criteria
+
+| Outcome | Criterion |
+|---|---|
+| **Pass** | All top-level claims reduce to checked definitions and theorems; assumptions are explicit and justified; certificate generation, validator execution, route selection, and atomic publication are linked by proved or narrowly audited correspondence. |
+| **Fail** | A top-level result depends circularly on candidate satisfaction, full-domain coverage, unique selection, or preservation; an unreviewed axiom supplies the central property; a changed inline body passes an old exact assumption; or an accepted finite counterexample violates the call result bound. |
+| **Unavailable** | The proof source has not been checked, assumptions have not been printed, or a major implementation bridge is missing. This is the current status. |
+
+## Falsifiers and limits
+
+The formal story fails if the accepted checker result cannot be refined to actual runtime dispatch; if publication races can commit against a stale dependency set; if route addition needs a theorem premise equivalent to the desired result; or if exact body changes escape direct-binding invalidation. A successful seed proof would establish only a finite list-checker and abstract state update. It would not establish the manuscript's type-safety theorem without the omitted metatheory and correspondence proofs.

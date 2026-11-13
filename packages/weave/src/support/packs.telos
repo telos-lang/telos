@@ -1,0 +1,56 @@
+//! Walking pack values at runtime.
+
+from universe.pack import Pack, PositionalPack, PositionalPackView
+from universe.reflect.type_descriptor import TypeDescriptor
+
+/// Runtime helpers that turn pack values into lists.
+///
+/// Packs are heterogeneous and immutable. Reflection returns them
+/// (`Message#argumentTypes`, `MethodTable#entries`, `SurfaceDescriptor#entries`),
+/// so every package that reads reflection data needs one place that walks them.
+class Packs {
+  /// The positional values of any pack, in slot order.
+  Self.values<***Es>(_ pack: Pack<***Es>) -> List<Dynamic> {
+    let out = List<Dynamic>()
+    let mut view = pack.positionalView
+    let mut done = false
+    while not done {
+      match view {
+        PositionalPackView::Empty => {
+          done = true
+        }
+        PositionalPackView::Entry(value, rest) => {
+          out.append(value)
+          view = rest.positionalView
+        }
+      }
+    }
+    out
+  }
+
+  /// The type descriptors of a descriptor pack, in slot order.
+  Self.types(_ pack: PositionalPack<TypeDescriptor>) -> List<TypeDescriptor> {
+    let out = List<TypeDescriptor>()
+    let mut view = pack.positionalView
+    let mut done = false
+    while not done {
+      match view {
+        PositionalPackView::Empty => {
+          done = true
+        }
+        PositionalPackView::Entry(value, rest) => {
+          out.append(value)
+          view = rest.positionalView
+        }
+      }
+    }
+    out
+  }
+
+  /// Number of positional values in `pack`.
+  Self.count<***Es>(_ pack: Pack<***Es>) -> Int {
+    pack.positionalSize
+  }
+}
+
+export Packs

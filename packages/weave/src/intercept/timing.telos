@@ -1,0 +1,105 @@
+//! Latency measurement as a typed interceptor.
+
+from universe.pack import PositionalPack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
+from universe.time.clock import Clock
+from universe.time.duration import Duration
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from weave.support import Attempt
+
+/// One latency observation.
+data TimingRecord(
+  /// Exact selector of the intercepted call.
+  selector: Selector,
+
+  /// Generic arguments fixed at the call site.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// Elapsed monotonic time.
+  duration: Duration,
+
+  /// True when the target raised.
+  failed: Bool,
+)
+
+/// Receives latency observations.
+trait TimingSink {
+  /// Called once per intercepted call, after the target returns or raises.
+  record(_ timing: TimingRecord) -> Unit
+}
+
+/// Measures every call and reports it to `Sink`. A raised error is reported and
+/// then re-raised unchanged, so timing never alters behavior.
+data Timing<Sink>(_ sink: Sink, clock: Clock)
+  where Sink |= TimingSink
+
+impl<S, Sink> Interceptor<S> for Timing<Sink>
+  where Sink |= TimingSink
+{
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    let start = self.clock.now
+    let outcome = Attempt.run<Arm::Result>(|| { inv.proceed() })
+    let elapsed = self.clock.now.since(start)
+    match outcome {
+      Result::Ok(value) => {
+        self.sink.record(
+          TimingRecord(
+            selector: inv.selector,
+            typeArguments: inv.typeArguments,
+            duration: elapsed,
+            failed: false,
+          )
+        )
+        value
+      }
+      Result::Error(error) => {
+        self.sink.record(
+          TimingRecord(
+            selector: inv.selector,
+            typeArguments: inv.typeArguments,
+            duration: elapsed,
+            failed: true,
+          )
+        )
+        throw error
+      }
+    }
+  }
+}
+
+/// Failure-blind timing with no closure and no `Attempt`. A raised error skips
+/// the report. It exists to price the cheapest possible handler against `Timing`
+/// in `benchmarks/intercept_overhead.telos`.
+data LeanTiming<Sink>(_ sink: Sink, clock: Clock)
+  where Sink |= TimingSink
+
+impl<S, Sink> Interceptor<S> for LeanTiming<Sink>
+  where Sink |= TimingSink
+{
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    let start = self.clock.now
+    let result = inv.proceed()
+    self.sink.record(
+      TimingRecord(
+        selector: inv.selector,
+        typeArguments: inv.typeArguments,
+        duration: self.clock.now.since(start),
+        failed: false,
+      )
+    )
+    result
+  }
+}
+
+export TimingRecord, TimingSink, Timing, LeanTiming

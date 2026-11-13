@@ -619,7 +619,7 @@ pub(crate) fn reflected_method_is_intrinsic(vm: &VM, method: ObjRef) -> PhResult
 }
 
 /// Runtime membership result for typed reflection filters.
-enum ReflectedMembership {
+pub(crate) enum ReflectedMembership {
     Member,
     NotMember,
     /// The current runtime has no complete membership plan for this target
@@ -634,7 +634,7 @@ enum ReflectedMembership {
 /// membership kernel. Applied/structural targets can prove an obvious negative
 /// when their nominal origins are unrelated; otherwise the runtime lacks a
 /// complete generic membership plan and reports Unavailable.
-fn reflected_value_membership(
+pub(crate) fn reflected_value_membership(
     vm: &mut VM,
     value: Value,
     target: crate::typing::RuntimeTypeRef,
@@ -1168,33 +1168,97 @@ fn captured_generic_environment(
     arguments: &[Value],
 ) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
     const CONTEXT: &str = "DynamicMethod#invoke(_:on:)";
-    let binder = candidate_binder(vm, &[method])?;
-    if binder.signature.is_none() {
-        return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
-    }
-    let parameters = binder.arm_binders.first().cloned().unwrap_or_default();
     let carried = match vm.message_component(message, crate::vm::message::MESSAGE_TYPE_ARGUMENTS_COMPONENT) {
         Some(pack) => pack_positionals(vm, pack, "PositionalPack<TypeDescriptor>")?,
         None => Vec::new(),
     };
-    let phase = if carried.is_empty() {
-        let actuals = arguments.iter().map(|argument| crate::typing::reify::runtime_type_of_value(vm, *argument)).collect::<Vec<_>>();
-        solve_route_generics(vm, &[method], binder, None, &actuals, CONTEXT)?
+    let supplied = if carried.is_empty() { None } else { Some(project_descriptors(vm, &carried, CONTEXT)?) };
+    method_generic_environment(vm, method, supplied, arguments, CONTEXT)
+}
+
+/// Fixes one method's generic environment using the shared inference kernel.
+/// Supplying an empty vector is an explicit monomorphic instantiation.
+pub(crate) fn method_generic_environment(
+    vm: &mut VM,
+    method: ObjRef,
+    supplied: Option<Vec<crate::typing::RuntimeTypeRef>>,
+    arguments: &[Value],
+    context: &str,
+) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
+    let generics = fix_route_generics(vm, &[method], supplied, arguments, context)?;
+    Ok(instantiate_route_arm(vm, &[method], method, &generics, arguments, context)?.environment)
+}
+
+/// Route generic arguments fixed before any arm is selected.
+///
+/// `candidates` is the whole arm set of one route (or one exact method). The
+/// arms share a uniform binder, so the returned arguments are the call's single
+/// `G`, aligned with the canonical binder. An empty slice is monomorphic.
+pub(crate) fn fix_route_generics(
+    vm: &mut VM,
+    candidates: &[ObjRef],
+    supplied: Option<Vec<crate::typing::RuntimeTypeRef>>,
+    arguments: &[Value],
+    context: &str,
+) -> PhResult<Box<[crate::typing::RuntimeTypeRef]>> {
+    let binder = candidate_binder(vm, candidates)?;
+    if binder.signature.is_none() {
+        if supplied.as_ref().is_some_and(|arguments| !arguments.is_empty()) {
+            return Err(RuntimeError::Message(format!("{context}: monomorphic method received type arguments")).into());
+        }
+        return Ok(Box::default());
+    }
+    let actuals = if supplied.is_none() {
+        arguments.iter().map(|argument| crate::typing::reify::runtime_type_of_value(vm, *argument)).collect::<Vec<_>>()
     } else {
-        let supplied = project_descriptors(vm, &carried, CONTEXT)?;
-        solve_route_generics(vm, &[method], binder, Some(supplied), &[], CONTEXT)?
+        Vec::new()
     };
-    let generics = match phase {
-        GenericPhase::Fixed(generics) => generics,
+    match solve_route_generics(vm, candidates, binder, supplied, &actuals, context)? {
+        GenericPhase::Fixed(generics) => Ok(generics),
         GenericPhase::Instantiation(failure) => {
-            return Err(RuntimeError::Message(format!("{CONTEXT}: Message type arguments do not instantiate the captured arm: {failure:?}")).into());
+            Err(RuntimeError::Message(format!("{context}: supplied type arguments do not instantiate the route: {failure:?}")).into())
         }
         GenericPhase::Inference(failure) => {
-            return Err(RuntimeError::Message(format!("{CONTEXT}: generic arguments cannot be inferred for the captured arm: {failure:?}")).into());
+            Err(RuntimeError::Message(format!("{context}: generic arguments cannot be inferred for the route: {failure:?}")).into())
         }
+    }
+}
+
+/// One selected arm instantiated under the route's already-fixed `G`.
+pub(crate) struct InstantiatedArm {
+    /// Environment binding the arm's own callable-owned binder to `G`.
+    pub(crate) environment: crate::typing::RuntimeTypeEnvironmentId,
+    /// Instantiated parameter types by physical selector slot; `None` for a
+    /// rest lane or an unpublished slot, which ordinary entry still checks.
+    pub(crate) argument_types: Box<[Option<crate::typing::RuntimeTypeRef>]>,
+    /// Instantiated declared result (`Arm::Result`), when published.
+    pub(crate) result_type: Option<crate::typing::RuntimeTypeRef>,
+}
+
+/// Instantiates `arm` (one of `candidates`) under fixed `generics` and checks
+/// every evaluated argument against its instantiated parameter type.
+pub(crate) fn instantiate_route_arm(
+    vm: &mut VM,
+    candidates: &[ObjRef],
+    arm: ObjRef,
+    generics: &[crate::typing::RuntimeTypeRef],
+    arguments: &[Value],
+    context: &str,
+) -> PhResult<InstantiatedArm> {
+    let binder = candidate_binder(vm, candidates)?;
+    let position = candidates.iter().position(|candidate| *candidate == arm)
+        .ok_or_else(|| RuntimeError::Internal(format!("{context}: selected arm is not a route candidate")))?;
+    let environment = if binder.signature.is_none() {
+        crate::typing::RuntimeTypeEnvironment::new(Vec::new())
+    } else {
+        let parameters = binder.arm_binders.get(position).cloned().unwrap_or_default();
+        if parameters.len() != generics.len() {
+            return Err(RuntimeError::Message(format!("{context}: fixed type arguments do not match the selected arm binder")).into());
+        }
+        crate::typing::RuntimeTypeEnvironment::new(parameters.into_iter().zip(generics.iter().copied()).collect())
     };
-    let environment = crate::typing::RuntimeTypeEnvironment::new(parameters.into_iter().zip(generics.iter().copied()).collect());
-    for (slot, template) in arm_templates(vm, method) {
+    let mut argument_types = vec![None; arguments.len()];
+    for (slot, template) in arm_templates(vm, arm) {
         let Some(argument) = arguments.get(slot).copied() else {
             continue;
         };
@@ -1204,21 +1268,38 @@ fn captured_generic_environment(
             &mut vm.runtime_typing_context,
             &vm.typing_registry,
         )
-        .ok_or_else(|| RuntimeError::Message(format!("{CONTEXT}: parameter {slot} type cannot be instantiated under the fixed generic arguments")))?;
+        .ok_or_else(|| RuntimeError::Message(format!("{context}: parameter {slot} type cannot be instantiated under the fixed generic arguments")))?;
         match reflected_value_membership(vm, argument, declared) {
             ReflectedMembership::Member => {}
             ReflectedMembership::NotMember => {
-                return Err(RuntimeError::Message(format!("{CONTEXT}: argument {slot} does not satisfy its declared parameter type")).into());
+                return Err(RuntimeError::Message(format!("{context}: argument {slot} does not satisfy its declared parameter type")).into());
             }
             ReflectedMembership::Unavailable => {
                 return Err(RuntimeError::Message(format!(
-                    "{CONTEXT}: argument {slot} entry check requires runtime membership evidence for its instantiated parameter type"
+                    "{context}: argument {slot} entry check requires runtime membership evidence for its instantiated parameter type"
                 ))
                 .into());
             }
         }
+        argument_types[slot] = Some(declared);
     }
-    Ok(vm.runtime_type_environments.intern(environment))
+    let result_type = match arm_result_template(vm, arm) {
+        Some(template) => Some(
+            crate::typing::instantiate_type_recipe(
+                crate::typing::RuntimeTypeRecipe::Template(template),
+                &environment,
+                &mut vm.runtime_typing_context,
+                &vm.typing_registry,
+            )
+            .ok_or_else(|| RuntimeError::Message(format!("{context}: result type cannot be instantiated under the fixed generic arguments")))?,
+        ),
+        None => None,
+    };
+    Ok(InstantiatedArm {
+        environment: vm.runtime_type_environments.intern(environment),
+        argument_types: argument_types.into_boxed_slice(),
+        result_type,
+    })
 }
 
 /// Checked erased invocation of the exact implementation behind this handle.
@@ -1668,6 +1749,21 @@ fn candidate_binder(vm: &VM, methods: &[ObjRef]) -> Result<CandidateBinder, Runt
         return Err(RuntimeError::Message("route arms do not share one uniform generic binder".into()));
     }
     Ok(CandidateBinder { signature: signatures.first().copied().flatten(), arm_binders })
+}
+
+/// Uninstantiated declared result template of one arm. The declaration-owned
+/// requirement (schema 18) wins; older bundles fall back to the published
+/// result, which is never wider than the declared one.
+fn arm_result_template(vm: &VM, method: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
+    let callable = vm.typing_registry.method_semantics.get(method)?;
+    let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
+    let slot = record.declared_return_type.as_ref().unwrap_or(&record.return_type);
+    match slot {
+        telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } => {
+            Some(crate::typing::RuntimeTypeRef::Base { pool: callable.pool, node: *form })
+        }
+        _ => None,
+    }
 }
 
 /// Uninstantiated parameter templates of one arm, by selector slot, up to its

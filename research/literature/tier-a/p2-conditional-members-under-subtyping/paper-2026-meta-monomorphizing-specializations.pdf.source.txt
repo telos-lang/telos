@@ -1,0 +1,3 @@
+Title: Meta-Monomorphizing Specializations
+Published paper / citation: https://arxiv.org/abs/2602.12973
+Open full text: https://arxiv.org/pdf/2602.12973

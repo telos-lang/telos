@@ -1,0 +1,228 @@
+//! Canonical text for reified types, signatures, and surfaces.
+
+from universe.pack import PositionalPack
+from universe.reflect.routes import RestSurfaceEntry, SurfaceDescriptor, SurfaceEntry
+from universe.reflect.structural import Presence
+from universe.reflect.type_descriptor import (
+  BoundDescriptor,
+  CallableSignature,
+  GenericParameterDescriptor,
+  ParameterDescriptor,
+  ParameterIdentity,
+  RecordFieldDescriptor,
+  RecordRowDescriptor,
+  RestContractDescriptor,
+  RestKind,
+  RowTail,
+  TypeDescriptor,
+)
+from weave.support import Packs
+
+/// Renders descriptors as text. The match over `TypeDescriptor` is exhaustive
+/// on purpose: adding a form to Universe must fail compilation here before it
+/// can silently print wrongly in diagnostics, traces and diffs.
+class TypeText {
+  /// Text for one type.
+  Self.render(_ descriptor: TypeDescriptor) -> String {
+    match descriptor {
+      TypeDescriptor::Applied(head, arguments) => {
+        let name = "\(head.name)"
+        let shown = TypeText.list(arguments)
+        if shown == "" { name } else { "\(name)<\(shown)>" }
+      }
+      TypeDescriptor::Variant(sum, selector) => {
+        "\(TypeText.render(sum))::\(selector)"
+      }
+      TypeDescriptor::Existential(constructor, arguments) => {
+        let shown = TypeText.list(arguments)
+        if shown == "" { "any \(constructor.name)" } else { "any \(constructor.name)<\(shown)>" }
+      }
+      TypeDescriptor::Tuple(elements) => {
+        "(\(TypeText.list(elements)))"
+      }
+      TypeDescriptor::Record(row) => {
+        TypeText.row(row)
+      }
+      TypeDescriptor::Callable(signature) => {
+        TypeText.signature(signature)
+      }
+      TypeDescriptor::Routes(arms) => {
+        let parts = List<String>()
+        for arm in Packs.values(arms) {
+          parts.append(TypeText.signature(arm))
+        }
+        "routes { \(parts.join(" ; ")) }"
+      }
+      TypeDescriptor::Intersection(members) => {
+        TypeText.list(members, " & ")
+      }
+      TypeDescriptor::Surface(surface) => {
+        TypeText.surface(surface)
+      }
+      TypeDescriptor::Generated(_, surface) => {
+        "generated \(TypeText.surface(surface))"
+      }
+      TypeDescriptor::Union(members) => {
+        TypeText.list(members, " | ")
+      }
+      TypeDescriptor::Singleton(value) => {
+        "singleton(\(value))"
+      }
+      TypeDescriptor::Meta(instance) => {
+        "Meta<\(TypeText.render(instance))>"
+      }
+      TypeDescriptor::Parameter(identity) => {
+        TypeText.parameterIdentity(identity)
+      }
+      TypeDescriptor::Top => "Any"
+      TypeDescriptor::Bottom => "Never"
+    }
+  }
+
+  /// Comma-separated types.
+  Self.list(_ types: PositionalPack<TypeDescriptor>) -> String {
+    TypeText.list(types, ", ")
+  }
+
+  /// Types joined with `separator`.
+  Self.list(_ types: PositionalPack<TypeDescriptor>, _ separator: String) -> String {
+    let parts = List<String>()
+    for item in Packs.types(types) {
+      parts.append(TypeText.render(item))
+    }
+    parts.join(separator)
+  }
+
+  /// Text for a parameter identity: declaration parameters by owner and index,
+  /// callable binders by depth and index (REFL-PARAMETER-IDENTITY).
+  Self.parameterIdentity(_ identity: ParameterIdentity) -> String {
+    match identity {
+      ParameterIdentity::Declaration(owner, index) => "\(owner.name)#\(index)"
+      ParameterIdentity::Binder(depth, index) => "T\(depth).\(index)"
+    }
+  }
+
+  /// Text for a record row.
+  Self.row(_ row: RecordRowDescriptor) -> String {
+    let parts = List<String>()
+    for field in Packs.values(row.fields) {
+      parts.append(TypeText.field(field))
+    }
+    match row.tail {
+      RowTail::Open => parts.append("..")
+      RowTail::Closed => {}
+    }
+    "{ \(parts.join(", ")) }"
+  }
+
+  /// Text for one record field.
+  Self.field(_ field: RecordFieldDescriptor) -> String {
+    let mark = match field.presence {
+      Presence::Required => ""
+      Presence::Optional => "?"
+    }
+    "\(field.key)\(mark): \(TypeText.render(field.type))"
+  }
+
+  /// Text for a callable signature, generics first.
+  Self.signature(_ signature: CallableSignature) -> String {
+    let params = List<String>()
+    for parameter in Packs.values(signature.parameters) {
+      params.append(TypeText.parameterText(parameter))
+    }
+    let head = TypeText.generics(signature.generics)
+    let keyword = if signature.isConst { "const " } else { "" }
+    "\(keyword)\(head)(\(params.join(", "))) -> \(TypeText.render(signature.result))"
+  }
+
+  /// Text for a generic binder list such as `<T0 |= Eq, T1>`; empty when monomorphic.
+  Self.generics(_ generics: PositionalPack<GenericParameterDescriptor>) -> String {
+    let binders = Packs.values(generics)
+    if binders.size == 0 {
+      return ""
+    }
+    let parts = List<String>()
+    for binder in binders {
+      let name = "T\(binder.index)"
+      let bounds = List<String>()
+      for bound in Packs.values(binder.bounds) {
+        bounds.append(TypeText.bound(bound))
+      }
+      if bounds.size == 0 {
+        parts.append(name)
+      } else {
+        parts.append("\(name) \(bounds.join(" + "))")
+      }
+    }
+    "<\(parts.join(", "))>"
+  }
+
+  /// Text for one bound.
+  Self.bound(_ bound: BoundDescriptor) -> String {
+    match bound {
+      BoundDescriptor::Conforms(constructor, arguments) => {
+        let shown = TypeText.list(arguments)
+        if shown == "" { "|= \(constructor.name)" } else { "|= \(constructor.name)<\(shown)>" }
+      }
+      BoundDescriptor::Subtype(upper) => "<: \(TypeText.render(upper))"
+    }
+  }
+
+  /// Text for one parameter of a callable.
+  Self.parameterText(_ parameter: ParameterDescriptor) -> String {
+    match parameter {
+      ParameterDescriptor::Positional(descriptor) => TypeText.render(descriptor)
+      ParameterDescriptor::Labeled(label, descriptor) => "\(label): \(TypeText.render(descriptor))"
+      ParameterDescriptor::Rest(kind, contract) => {
+        let stars = match kind {
+          RestKind::Positional => "*"
+          RestKind::Labeled => "**"
+          RestKind::Complete => "***"
+        }
+        match contract {
+          RestContractDescriptor::Unconstrained => "\(stars)"
+          RestContractDescriptor::Element(descriptor) => "\(stars): \(TypeText.render(descriptor))"
+          RestContractDescriptor::Lane(descriptor) => "\(stars): lane \(TypeText.render(descriptor))"
+        }
+      }
+      ParameterDescriptor::Assigned(descriptor) => "= \(TypeText.render(descriptor))"
+    }
+  }
+
+  /// Text for a surface: one line per entry inside `protocol { ... }`.
+  Self.surface(_ surface: SurfaceDescriptor) -> String {
+    let lines = List<String>()
+    for entry in Packs.values(surface.entries) {
+      lines.append(TypeText.entry(entry))
+    }
+    for rest in Packs.values(surface.restEntries) {
+      lines.append(TypeText.restEntry(rest))
+    }
+    match surface.tail {
+      RowTail::Open => lines.append("..")
+      RowTail::Closed => {}
+    }
+    "protocol { \(lines.join("; ")) }"
+  }
+
+  /// Text for one exact entry, one `selector: signature` per route.
+  Self.entry(_ entry: SurfaceEntry) -> String {
+    let routes = List<String>()
+    for route in Packs.values(entry.routes) {
+      routes.append(TypeText.signature(route.signature))
+    }
+    let mark = match entry.presence {
+      Presence::Required => ""
+      Presence::Optional => "?"
+    }
+    let finality = if entry.isFinal { "final " } else { "" }
+    "\(finality)\(entry.selector)\(mark): \(routes.join(" & "))"
+  }
+
+  /// Text for one symbolic rest entry.
+  Self.restEntry(_ entry: RestSurfaceEntry) -> String {
+    "rest \(entry.route): \(TypeText.signature(entry.declaration.signature))"
+  }
+}
+
+export TypeText

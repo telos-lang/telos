@@ -1,0 +1,223 @@
+# weave: design
+
+## Purpose
+
+1. A useful library: aspects, reflection tools, a command bus, test doubles.
+2. A **correctness test** of Telos reflection, typed dispatch and typed interception: each
+   feature is used the way a real library uses it, and several independent paths are made to
+   agree (VM subtype relation vs a Telos-side oracle; `is` vs surface conformance; typed send
+   vs Dynamic send vs exact invocation; record vs replay).
+3. A **stress test**: deep stacks, proxy churn, descriptor churn, cache churn, repeated
+   whole-surface reflection.
+4. A **performance and memory benchmark** with a layered cost ladder, so a regression in any one
+   mechanism shows up as one row.
+
+Nothing in the package has been compiled or run. This document is the contract the first
+compile should be checked against.
+
+## Design rules
+
+- **Only ratified surface.** Interceptors are ordinary trait implementations. The library never
+  builds an `Invocation`, never touches a proxy's target, never uses a private primitive.
+- **Typed first, erased once.** Where a heterogeneous collection forces erasure (a list of
+  contract clauses, a tape of calls, a registry of handlers) the value is erased at
+  registration into `Any` or a closure and **re-typed with a reified `is` test** at use. This is
+  the only way an `Arm::Result` or `Arm::Arguments` is ever produced besides `proceed`
+  (INT-PARAMETRIC), and it is a deliberate exercise of reified generics.
+- **Bounded memory by construction.** Every cache is an `Lru` or a flushed trie; nothing grows
+  with traffic except structures whose growth is their purpose (`Tracer`, `CallLog`, `Tape`),
+  and each of those has `clear`.
+- **Viewer is explicit.** Reflection queries name a viewer (REFL-VIEWER); the default is the
+  library's own module.
+- **Failure is data inside handlers.** `Attempt.run<Arm::Result>` captures an error while
+  preserving the reified result type, so a handler can observe failure and re-raise it
+  unchanged.
+
+## Architecture
+
+```
+weave
+├── support     Attempt, Packs, Viewer, Lru
+├── intercept   record, timing, histogram, tracing, memoize, retry, breaker, limiter,
+│               contracts, rewrite, transform, gate, weaver
+├── mirror      type_text, mirror, method_index, surface_compat, conformance, snapshot
+├── dispatch    multimethod, registry, delegation, reflective
+├── testing     fixtures, doubles, tape
+└── bench       bench
+```
+
+Dependency direction: `support` ← everything; `mirror` ← `dispatch`; `intercept` and `mirror` are
+independent of each other except that tests combine them. `intercept` isolates its three
+dependencies on Universe declarations that do not exist yet in three files: `weaver.telos`
+(`Proxy`), `gate.telos` (`Proxy`, `Capability`), `transform.telos` (`MapResults`).
+
+## Feature-to-invariant coverage
+
+Each row names the ratified invariant, the library code that depends on it, and the test or
+benchmark that would catch a violation.
+
+| Invariant | Used by | Checked by |
+|---|---|---|
+| INT-NO-ERASURE, INT-SITE-ARM | every interceptor | `interception_test` (narrowed arm, expected vs actual) |
+| INT-SELECTOR-EXACT | `Tracing`, `Veto`, `Memoize` | `interception_test` (overloads), `tape_test` |
+| INT-PARAMETRIC | `Memoize`, `Stubbing`, `Rewrite`, `Contracts` | `aspects_test`, `tape_test` (wrong-type stub) |
+| INT-REIFIED | `Tracing` (`reflect<Arm::Result>`) | `interception_test` |
+| INT-MESSAGE-CALLER / MSG-CALLER-TYPED | `Tracing`, `Recording` | `interception_test`, `tape_test` |
+| INT-MESSAGE-LAZY / INT-ARGUMENT-VIEW | `LeanTiming` vs `Tracing` | `intercept_overhead` (rows differ by one `message`) |
+| INT-PROCEED-REPEATABLE, INT-TARGET-RESELECTS | `Retry`, `Postponing`, `Twice` | `aspects_test`, `transformers_test`, `interception_test` |
+| INT-TRANSFORM-KEYS, SURF-MAP-REKEY | `Catching`, `Timed`, `Postponing`, `Quieting` | `transformers_test` |
+| INT-STUB-PER-ROUTE | `Weaver` | `capability_test` (rest stays symbolic) |
+| INT-RESULT-IS-SURFACE | fixtures `Ledger`/`Teller` | `capability_test`, `compat_test` |
+| PROXY-EXACT-GENERATED, PROXY-CLASS-AGREES, REFL-NO-UNWRAP | `Mirror` | `capability_test`, `stress_test` (shared generated type) |
+| FIN-NOT-INTERCEPTED | `Accounts.audit` | `interception_test` |
+| PROXY-AUTHORITY, attenuation | `Grant.facet`, `Grant.revocable` | `capability_test` |
+| WORLD-PROCEED-LIVE | `Retry`, `Postponing` | `aspects_test` |
+| REIFY-EXACT, REFL-TOTAL | `Mirror`, `TypeText`, `Inspector` | `mirror_test`, `stress_test` (200 stable queries) |
+| REFL-VIEWER | `Viewer`, every mirror query | `mirror_test`, `compat_test` |
+| REFL-REST-DECLARATION, MTH-REST-ONCE | `MethodIndex`, `Mirror` | `mirror_test` |
+| MTH-RESOLVE-SAME-KERNEL, DSP-DYNAMIC-GENERIC-INFER | `MethodIndex.resolve`, `Composite` | `mirror_test`, `reflective_test`, `dispatch_test` |
+| MTH-EXACT-ENTRY | `Registry`, `Send.exact` | `reflective_test` (base arm on subclass receiver) |
+| MTH-TYPED-ATTRIBUTES | `Registry.discover`, `MethodIndex.attributed` | `dispatch_test` |
+| MSG-OF-CHECKED, MSG-G-STATE | `Send`, `Inspector`, `Registry` | `reflective_test` |
+| DSP-RESULT-EXPECTS, DSP-DYNAMIC-ENTRY-CHECKED | Dynamic sends | `reflective_test` |
+| DNU-RESULT-TYPED, DNU-GENERIC-FORM | `Composite`, `Broadcast`, `Failover` | `dispatch_test` |
+| DSP-OVERRIDE-VARIANCE | `SavingsAccounts.interest`, `SurfaceCompat` | `compat_test` (narrow covered, widen rejected) |
+| Subtype relation consistency | `SurfaceCompat.check` vs `.oracle` | `compat_test` (agreement over a lattice) |
+| `is` equals surface conformance | `Conformance.agreesWithIs` | `compat_test`, `reflection_cost` |
+
+## Oracle pairs
+
+A passing test of one mechanism proves little. weave makes independent mechanisms answer the
+same question:
+
+- **Subtyping:** `TypeDescriptor#isSubtype` (VM) vs `SurfaceCompat.oracle` (parameters
+  contravariant, results covariant, computed in Telos from component queries).
+- **Protocol membership:** `v is P` vs `Conformance.satisfies(v, surface of P)`.
+- **Sending:** direct send, `perform<C>`, `Message#sendTo`, `DynamicMethod#invoke` on a
+  `resolveDynamic` result. Same results over randomized inputs.
+- **Interception transparency:** a stack of 0..6 pass-through layers must be observationally
+  equal to the bare target over random operation scripts, including raised errors.
+- **Record/replay:** a recording replayed on a fresh instance never diverges; on a different
+  implementation it diverges exactly at the differing selector.
+- **Multimethod:** cached choice equals full selection equals the nominal answer.
+- **LRU:** the `Lru` class against a reference model over 2000 random operations.
+
+## Benchmarks and what each row isolates
+
+`intercept_overhead`: direct send, then `Noop` handlers at depths 1, 2, 4, 8, 16, 32 (slope is
+the per-layer cost), then one layer of each aspect, then a five-layer realistic stack.
+`LeanTiming` vs `Timing` prices `Attempt.run` (a closure and an `Option` pair).
+`Tracing` vs `LeanTiming` prices `Invocation.message` materialization.
+
+`dispatch_paths`, a ladder where each row adds one capability: direct → `perform<C>` → Dynamic
+send → `Message#sendTo` (prebuilt) → `resolveDynamic` → `DynamicMethod#invoke` → `Message.of` +
+`sendTo` → `Send.erased` → dNU composite → multimethod (cached, uncached) → registry.
+
+`reflection_cost`: descriptor materialization (`of`, `reflect`, equality), `surface(viewedFrom:)`
+on a small and a large class, `lookup`/`resolve`, subtype and `is`, both compatibility paths,
+and the mirror tools (`TypeText`, `Mirror`, `MethodIndex`, `Inspector`).
+
+`memory_churn`: nine scenarios, each preceded by a collection and a `##phase` marker. The
+harness reports **drift** (last round ÷ first round); bounded scenarios must stay near 100.
+`scripts/measure-memory.sh` adds peak RSS because Telos has no heap counter. Retained sizes are
+printed as `##retained` and compared with their configured capacities.
+
+Expected shapes, to be checked against the first run rather than assumed:
+
+- per-layer cost is constant in depth (a slope that grows with depth means handler chaining is
+  not O(1) per layer);
+- `LeanTiming` < `Timing` < `Tracing` ≈ `Spy`;
+- rows 4 through 7 of `dispatch_paths` separate "lookup" from "invoke" from "message
+  allocation";
+- `surface(viewedFrom:)` is cached per published world, so repeated queries are flat; large vs
+  small shows the copy cost;
+- tracer growth without `clear` is linear, with `clear` flat; everything else is flat.
+
+## What Universe must provide
+
+weave imports these names. State checked against `packages/universe` and the ratified specs
+under `docs/buildwork/ratified/` (static pass, 2026-11-13). Every other Universe import in the
+package resolves to a declared name.
+
+| Needed | State | Where weave depends on it |
+|---|---|---|
+| `Interceptor`, `Transformer`, `Invocation`, `Call`, `Intercepted`, `Rekey` | declared in `universe/type/dispatch.telos`, matching `typed-interception.md` | everywhere in `intercept` |
+| `Invocation#arguments`, `typeArguments`, `message`, `proceed()`, `proceed(with:)`, `forward(to:)` | declared; natives in `telos-core/src/primitive/interception.rs` are placeholders that raise "not implemented yet" | every interceptor test |
+| `Proxy.of`, `Proxy.transforming` | **not declared**; spec `typed-interception.md` "Proxies" gives no module, weave assumes `universe.proxy` | `intercept/weaver.telos`, `intercept/gate.telos` |
+| `Capability.attenuate` | **not declared**; same spec, "Enforcement: capabilities"; assumed `universe.proxy` | `intercept/gate.telos` |
+| `T::Surface`, `S::Surface::MapResults<F>`, `P::Surface::Exact`, `protocol` types | spec only (`surfaces.md`) | fixtures, tests, `Weaver`, `Grant`, `transform.telos` |
+| `MapResults<S, F>` alias | declared **locally** in `intercept/transform.telos` with the `surfaces.md` equation, so only the intrinsic projection is needed | `intercept/transform.telos` |
+| `doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R` | spec DNU-GENERIC-FORM; current Universe still has `doesNotUnderstand(_: Dynamic) -> Dynamic` | `dispatch/delegation.telos` overrides |
+| `trait Attribute {}` | spec REFL-ATTRIBUTE-TRAIT; current Universe exports `Attribute` as a `native data` record | `dispatch/registry.telos` (`impl Attribute for Handles`) |
+| `Message.of`, `decode`, `sendTo`, `argumentTypes`, `expects` | declared (`universe/message.telos`) | `Send`, `Inspector`, `Registry`, tests |
+| `MethodTable`, `DynamicMethod`, `MethodResolution`, `resolveDynamic`, `invoke`, `attributes<T>()` | declared (`universe/reflect`) | `MethodIndex`, `Registry`, `Composite`, `Send` |
+| `TypeDescriptor.of/reflect/isSubtype/surface(viewedFrom:)` | declared | `Mirror`, `SurfaceCompat`, `TypeText` |
+| `Behavior#superclass` | current Universe: `Dynamic`; spec form `Option<Behavior>` | `Mirror.lineage` reads it with `is Behavior`, which works for both |
+| `__module__` | context intrinsic | `Viewer.library` |
+
+The `Invocation` natives are the gate for the whole interception half; the mirror and dispatch
+halves depend only on already-declared reflection primitives.
+
+## Static review, 2026-11-13
+
+A compile was not possible: the Universe artifact build currently fails upstream
+(`associated lookup lowering is not implemented until associated semantic resolution lands`,
+in `universe:type.dispatch`). The package was instead checked by hand and by scripts against
+Universe sources and the ratified specs. Fixed in that pass:
+
+- `Mirror.isSubtype(of: Mirror)` collided with `isSubtype(of: TypeDescriptor)`: one selector,
+  `isSubtype(of)`. The mirror form is now `isSubtype(ofMirror:)`.
+- `Registry.publish` ordered handlers with an insertion sort that stops at an unrelated
+  binding, so a subtype handler could run after its supertype (handlers `Shape`, `Named`,
+  `Circle` for a `Circle` event). It now uses a stable minimal-first topological pick.
+- `Inspector` read every zero-arity getter, and Telos spells mutators such as `clear`, `revoke`
+  and `flush` as getters. Getters whose every route returns `Unit` are now skipped.
+  `SnapshotDiff` now also reports fields present only in the later snapshot.
+- The `SurfaceCompat` oracle answered `false` for every generic or rest signature, so the
+  VM-vs-oracle law would fail on an inherited `echo<T>`. It now admits identical signatures
+  there, which is still independent of `isSubtype`.
+- `Retry`'s `impl` block read and assigned private fields. That logic moved into class methods
+  (`policy`, `pauseAfter`, `noteExhausted`). `ArmNode.clearAll` likewise moved into the class.
+- `Substitute` refined a field expression (`self.replacement is Arm::Arguments`); it now binds
+  a local first.
+- `===` on data values (`SelectorKind`, `Presence`, `Phase`) became `==`. Identity stays only
+  where it is meant (cycle detection, proxy identity tests).
+- `protocol` and `type` were used as identifiers; renamed.
+- `Ledger` is now declared `protocol Ledger { … }` as in `surfaces.md`.
+- `Bench.run`/`micro` take `() -> T`, since benchmark bodies return values; they reject
+  non-positive `iterations` or `rounds`.
+- Benchmarks are real Archon targets (`[benches]`, four `[[bench]]` entries); the memory script
+  wraps `archon bench`. `memory_churn` uses a counter object instead of mutating a captured
+  `let mut` from a closure.
+- Unused imports removed everywhere; `interception_test` was missing `Teller`; `Reroute` is
+  instantiated at `Accounts::Surface`, the surface `with` requires.
+- `laws_test` multimethod counts were verified by simulating the LCG: all three types appear by
+  round 4, so `misses == 3` and `hits == 197` hold.
+
+## Known risks on first compile
+
+Still guesses until a compiler runs. Each is isolated so it can be fixed locally.
+
+1. **Type-test refinement to a reified parameter.** `if cached is Arm::Result { return cached }`
+   (`Memoize`, `Stubbing`, `Rewrite`, `Substitute`, `Contracts`, `Bump`). INT-PARAMETRIC and
+   DNU-RESULT-TYPED explicitly allow it; the checker may not implement it yet.
+2. **Bodyless members in base classes** (`Sleeper.pause`, `Shape.area`) copy `Clock.now`.
+3. **Import paths.** Absolute `from weave.support import ...` inside the package.
+4. **Inference of `U` in `Weaver.transforming<U, X>`** from `impl … Transformer<S, MapResults<S, F>>`.
+   Same shape as the spec's `Proxy.transforming<T, U, X>`. If not inferred, callers pass `U`.
+5. **`P::Surface::Surface == P::Surface`** in `Weaver.with`/`Weave.stack`; `surfaces.md` says a
+   protocol form's surface is itself, but the checker must normalize it.
+6. **Empty pack type and value** (`Pack<>`, `Pack()`), used by `Inspector.read` and a stress test.
+7. **Fields read bare inside `impl` blocks of `data`** (`issues`, `outcome`, `pattern`). Universe
+   does the same (`MethodTable.count`), so this is likely fine.
+8. **`RingNode` stores `self` in its initializer** (`snapshot_test`).
+9. **Multiple statics with equal base name** (`TypeText.list`, `Mirror.of`, `Conformance.explain`)
+   rely on arity and labels giving distinct selectors; checked by script, no collisions remain.
+10. **`Behavior#name` text** may be qualified; `mirror_test` asserts `contains`, not equality.
+
+## Extension points
+
+- New aspects: write `impl<S> Interceptor<S> for X`; add a row to `intercept_overhead`.
+- New mirror readers: add to `weave.mirror`; add an agreement test against an independent path.
+- Contract language, `Quota` by caller module (uses `Viewer` and PROXY-AUTHORITY), tracing
+  exporters (a `CallSink`), `Multimethod` with labeled arguments through `Message.selector.slots`.

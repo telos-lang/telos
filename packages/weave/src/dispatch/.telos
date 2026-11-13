@@ -1,0 +1,16 @@
+//! Reflective dispatch: multimethods, command registries, dNU delegation, reflective sends.
+
+expose .multimethod
+expose .registry
+expose .delegation
+expose .reflective
+
+from .multimethod import MultimethodCase, ArmNode, Multimethod
+from .registry import Handles, Binding, Registry
+from .delegation import Composite, Broadcast, Failover
+from .reflective import Send
+
+export MultimethodCase, ArmNode, Multimethod
+export Handles, Binding, Registry
+export Composite, Broadcast, Failover
+export Send

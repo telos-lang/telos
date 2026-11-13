@@ -1,0 +1,66 @@
+from testkit import Suite
+from universe.pack import Pack
+from universe.reflect.type_descriptor import TypeDescriptor
+from weave import Grant, Mirror, Send, Weave
+from weave.testing import Accounts
+from .support import Tag, Test
+
+let suite = Suite("weave-capability")
+
+suite.case("a revoked proxy rejects every call and the target is unharmed") || {
+  let accounts = Accounts()
+  let grant = Grant.revocable(accounts)
+  Test.expectEqual(grant.proxy.deposit("a", amount: 4), 4, "before revocation")
+  grant.revoker.revoke
+  let message = Test.expectRaises("after revocation", || { grant.proxy.deposit("a", amount: 1) })
+  Test.expectContains(message, "revoked", "revocation message")
+  Test.expectEqual(grant.revoker.denied, 1, "one denial")
+  Test.expectEqual(accounts.deposit("a", amount: 1), 5, "the target itself is still reachable by its owner")
+}
+
+suite.case("an attenuated facet exposes only the entries it names") || {
+  let accounts = Accounts()
+  accounts.open("a", balance: 8)
+  let readonly = Grant.facet<protocol { balance(_ id: String) -> Option<Int> }, Accounts>(accounts)
+  Test.expectEqual(readonly.balance("a"), Option::Some(8), "permitted entry")
+  let mirror = Mirror.of(readonly)
+  Test.expect(mirror.responds(#balance(_)), "balance is stubbed")
+  Test.expect(not mirror.responds(#deposit(_, amount)), "deposit is not stubbed")
+  let attempt = Send.erased<Pack<String, amount: Int>, Int>(readonly, #deposit(_, amount), "a", amount: 1)
+  match attempt {
+    Result::Ok(_) => Test.expect(false, "an erased send must not reach an omitted selector")
+    Result::Error(_) => Test.expect(true, "terminal miss on the proxy")
+  }
+}
+
+suite.case("a proxy has its own generated type and hides its target") || {
+  let accounts = Accounts()
+  let proxy = Weave.of(accounts).with(Tag("t", List<String>())).build
+  let mirror = Mirror.of(proxy)
+  Test.expect(mirror.isGenerated, "TypeDescriptor.of(proxy) is Generated (PROXY-EXACT-GENERATED)")
+  Test.expect(TypeDescriptor.of(proxy) != TypeDescriptor.of(accounts), "not the target's type")
+  Test.expect(not (proxy is Accounts), "a proxy is not a nominal Accounts (INT-RESULT-IS-SURFACE)")
+  Test.expect(proxy === proxy, "identity is the proxy's own")
+  Test.expect(not (proxy === accounts), "identity is not the target's")
+  Test.expect(proxy.class.hasInstance(proxy), "class agrees with membership (PROXY-CLASS-AGREES)")
+}
+
+suite.case("reflection never reaches the target or the interceptor") || {
+  let proxy = Weave.of(Accounts()).with(Tag("secret", List<String>())).build
+  let mirror = Mirror.of(proxy)
+  for selector in mirror.selectors {
+    let text = "\(selector)"
+    Test.expect(text != "target" and text != "interceptor", "no unwrapping selector (REFL-NO-UNWRAP): \(text)")
+  }
+}
+
+suite.case("proxy surfaces list stubs, and rest declarations stay symbolic") || {
+  let proxy = Weave.of(Accounts()).with(Tag("t", List<String>())).build
+  let mirror = Mirror.of(proxy)
+  Test.expect(mirror.responds(#deposit(_, amount)), "exact stub")
+  Test.expect(not mirror.responds(#sum(_, _, _)), "rest is not expanded to exact entries (INT-STUB-PER-ROUTE)")
+  Test.expect(mirror.understands(#sum(_, _, _)), "but a compatible rest stub resolves it")
+  Test.expectEqual(proxy.sum(1, 2, 3), 6, "and runs through the handler")
+}
+
+export suite

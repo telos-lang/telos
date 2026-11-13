@@ -1,0 +1,190 @@
+//! Result caching keyed by selector, generic arguments, and the selected arm's arguments.
+
+from universe.pack import PositionalPack
+from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector, SelectorKind, SelectorPattern
+from universe.time.clock import Clock, Instant
+from universe.time.duration import Duration
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from weave.support import Lru
+
+/// Which calls to cache and for how long.
+data MemoRule(
+  /// Selectors the rule covers; `None` covers every cacheable selector.
+  pattern: Option<SelectorPattern>,
+
+  /// Entry lifetime; `None` keeps an entry until eviction or invalidation.
+  ttl: Option<Duration>,
+)
+
+/// Identity of one cached call.
+///
+/// `arguments` holds the selected arm's argument pack as `Any`. `Pack` is
+/// intrinsic data with structural equality and hashing, so two calls with equal
+/// arguments of equal reified types share one entry, while `1` and `1.0` do not.
+data MemoKey(
+  /// Exact caller selector.
+  selector: Selector,
+
+  /// Generic arguments fixed at the site.
+  typeArguments: PositionalPack<TypeDescriptor>,
+
+  /// Invalidation generation of `selector` when the entry was stored.
+  epoch: Int,
+
+  /// The selected arm's arguments.
+  arguments: Any,
+)
+
+/// One cached result and its optional expiry.
+data MemoEntry(value: Any, expires: Option<Instant>)
+
+/// Caches results of getter and method selectors.
+///
+/// Only memoize pure selectors. A rule that covers a mutator turns the second
+/// call of `deposit("a", amount: 1)` into a no-op; `Memoize.everything` is for
+/// pure targets such as `Pure`. Name selectors with `MemoRule.pattern` otherwise.
+///
+/// A hit returns the stored value only after a reified test proves it has the
+/// selected arm's result type, so a cache can never fabricate an
+/// `Arm::Result` (INT-PARAMETRIC). Errors are never cached. Setters and
+/// subscript writes are never cached, whatever the rules say.
+class Memoize {
+  _rules: List<MemoRule>
+  _store: Lru<MemoKey, MemoEntry>
+  _clock: Clock
+  _epochs: Map<Selector, Int>
+  mut _expired: Int
+
+  /// Creates a cache with `rules`, at most `capacity` entries, expiring by `clock`.
+  init Self(rules: List<MemoRule>, capacity: Int, clock: Clock) {
+    _rules = rules
+    _store = Lru<MemoKey, MemoEntry>(capacity)
+    _clock = clock
+    _epochs = Map<Selector, Int>()
+    _expired = 0
+  }
+
+  /// A cache covering every cacheable selector with no expiry.
+  Self.everything(capacity: Int, clock: Clock) -> Memoize {
+    let rules = List<MemoRule>()
+    rules.append(MemoRule(pattern: Option<SelectorPattern>::None, ttl: Option<Duration>::None))
+    Memoize(rules: rules, capacity: capacity, clock: clock)
+  }
+
+  /// The backing cache, for statistics.
+  store -> Lru<MemoKey, MemoEntry> {
+    _store
+  }
+
+  /// Entries found expired and dropped.
+  expired -> Int {
+    _expired
+  }
+
+  /// Makes every entry stored for `selector` unreachable. They age out by eviction.
+  invalidate(_ selector: Selector) -> Unit {
+    _epochs.insert(self.epochOf(selector) + 1, for: selector)
+  }
+
+  /// Drops every entry.
+  clear -> Unit {
+    _store.clear
+  }
+
+  /// Current invalidation generation of `selector`.
+  epochOf(_ selector: Selector) -> Int {
+    _epochs.get(selector).unwrapOr(0)
+  }
+
+  /// The first rule that covers `selector`.
+  ruleFor(_ selector: Selector) -> Option<MemoRule> {
+    let cacheable = match selector.kind {
+      SelectorKind::Getter => true
+      SelectorKind::Method => true
+      _ => false
+    }
+    if not cacheable {
+      return Option<MemoRule>::None
+    }
+    for rule in _rules {
+      match rule.pattern {
+        Option::None => {
+          return Option<MemoRule>::Some(rule)
+        }
+        Option::Some(pattern) => {
+          if pattern.matches(selector) {
+            return Option<MemoRule>::Some(rule)
+          }
+        }
+      }
+    }
+    Option<MemoRule>::None
+  }
+
+  /// A live value for `key`, dropping it first when it has expired.
+  fresh(_ key: MemoKey) -> Option<Any> {
+    match _store.get(key) {
+      Option::None => Option<Any>::None
+      Option::Some(entry) => {
+        match entry.expires {
+          Option::Some(deadline) => {
+            if _clock.now >= deadline {
+              _store.remove(key)
+              _expired = _expired + 1
+              Option<Any>::None
+            } else {
+              Option<Any>::Some(entry.value)
+            }
+          }
+          Option::None => Option<Any>::Some(entry.value)
+        }
+      }
+    }
+  }
+
+  /// Stores `value` under `key` according to `rule`.
+  keep(_ key: MemoKey, _ value: Any, _ rule: MemoRule) -> Unit {
+    let deadline = match rule.ttl {
+      Option::Some(ttl) => Option<Instant>::Some(_clock.now.plus(ttl))
+      Option::None => Option<Instant>::None
+    }
+    _store.put(key, MemoEntry(value: value, expires: deadline))
+  }
+}
+
+impl<S> Interceptor<S> for Memoize {
+  around<Site, Arm>(
+    _ inv: Invocation<S, Site, Arm>,
+  ) -> Arm::Result
+    where Site |= Call<S>,
+          Arm |= Intercepted<S>
+  {
+    let selector = inv.selector
+    match self.ruleFor(selector) {
+      Option::None => inv.proceed()
+      Option::Some(rule) => {
+        let key = MemoKey(
+          selector: selector,
+          typeArguments: inv.typeArguments,
+          epoch: self.epochOf(selector),
+          arguments: inv.arguments,
+        )
+        match self.fresh(key) {
+          Option::Some(cached) => {
+            if cached is Arm::Result {
+              return cached
+            }
+            self.store.remove(key)
+          }
+          Option::None => {}
+        }
+        let computed = inv.proceed()
+        self.keep(key, computed, rule)
+        computed
+      }
+    }
+  }
+}
+
+export MemoRule, MemoKey, MemoEntry, Memoize

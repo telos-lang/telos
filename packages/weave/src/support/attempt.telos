@@ -1,0 +1,36 @@
+//! Failure capture that preserves the body's reified result type.
+
+/// Runs a body and turns a raised error into data.
+///
+/// Every interceptor that must observe failure without losing the typed
+/// result uses `Attempt.run<Arm::Result>`, so the result type stays the
+/// handler's reified `Arm::Result` (INT-PARAMETRIC) instead of `Dynamic`.
+class Attempt {
+  /// Runs `body` exactly once. A raised error becomes `Result::Error`.
+  Self.run<R>(_ body: () -> R) -> Result<R, Error> {
+    let mut value: Option<R> = Option<R>::None
+    let mut failure: Option<Error> = Option<Error>::None
+    try {
+      value = Option<R>::Some(body.call())
+    } catch error {
+      failure = Option<Error>::Some(error)
+    }
+    match value {
+      Option::Some(result) => Result<R, Error>::Ok(result)
+      Option::None => Result<R, Error>::Error(failure.unwrap)
+    }
+  }
+
+  /// Runs `body` and discards its result, reporting only whether it raised.
+  Self.raised(_ body: () -> Unit) -> Option<Error> {
+    let mut failure: Option<Error> = Option<Error>::None
+    try {
+      body.call()
+    } catch error {
+      failure = Option<Error>::Some(error)
+    }
+    failure
+  }
+}
+
+export Attempt

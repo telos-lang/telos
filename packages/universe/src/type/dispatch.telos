@@ -116,7 +116,7 @@ export native primitive class Invocation<S, Site, Arm> is Object
   native arguments -> Arm::Arguments
 
   /// Exact selector of the initiating call site.
-  selector -> Selector { Site::Sel }
+  selector -> Selector { self.message.selector }
 
   /// Already-fixed generic arguments from the initiating call site.
   native typeArguments -> PositionalPack<TypeDescriptor>

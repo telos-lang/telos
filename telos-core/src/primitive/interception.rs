@@ -6,102 +6,76 @@ use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
 use crate::vm::VM;
 
-fn not_implemented(signature: &str, needs: &str) -> crate::error::PhError {
-    RuntimeError::Message(format!("{signature} is not implemented yet: it needs {needs}")).into()
-}
-
 /// Checked view of the already-evaluated arguments at the selected arm's pack.
 ///
-/// Placeholder: constructing a non-allocating argument projection over the
-/// call window requires interception frame infrastructure not yet available.
+/// The immutable Pack is built from GC-owned captured argument values.
 #[telos_native_macros::primitive(Invocation, "arguments")]
-pub fn invocation_arguments(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "Invocation#arguments",
-        "interception frame argument window projection",
-    ))
+pub fn invocation_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let call = vm.interception_call(*receiver, false)?;
+    vm.message_argument_pack(call.selector, &call.arguments).map_err(Into::into)
 }
 
 /// Already-fixed generic arguments from the initiating call site.
 ///
-/// Placeholder: extracting site generic arguments requires interception frame
-/// call-key metadata not yet available.
+/// These arguments are fixed before interception and retained across escape.
 #[telos_native_macros::primitive(Invocation, "typeArguments")]
-pub fn invocation_type_arguments(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "Invocation#typeArguments",
-        "interception frame call-key type arguments projection",
-    ))
+pub fn invocation_type_arguments(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let call = vm.interception_call(*receiver, false)?;
+    let roots = vm.stack.len();
+    vm.stack.push(*receiver);
+    let result = (|| {
+        let mut values = Vec::with_capacity(call.type_arguments.len());
+        for &argument in &call.type_arguments {
+            let descriptor = crate::typing::descriptor_materialize::reify_runtime_type(vm, argument)
+                .map_err(|error| RuntimeError::Message(format!("interception type argument cannot be reified: {error:?}")))?;
+            vm.stack.push(descriptor);
+            values.push(descriptor);
+        }
+        crate::product::finish_pack_value(vm, values, Vec::new())
+    })();
+    vm.stack.truncate(roots);
+    result
 }
 
 /// Caller-site message projection, materialized only when requested.
 ///
-/// Placeholder: lazy message materialization requires typed caller-contract
-/// projection not yet available.
+/// The cached Message keeps the initiating caller's exact A/R specialization.
 #[telos_native_macros::primitive(Invocation, "message")]
-pub fn invocation_message(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "Invocation#message",
-        "caller-site message projection from interception frame",
-    ))
+pub fn invocation_message(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    vm.interception_message(*receiver)
 }
 
 /// Starts a fresh live send to `target` under the selected arm contract.
 ///
-/// Placeholder: fresh live target sends require interception reselection
-/// runtime not yet available.
+/// Lookup uses the captured authority and fixed generic arguments.
 #[telos_native_macros::primitive(Invocation, "forward(to)")]
-pub fn invocation_forward(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "Invocation#forward(to:)",
-        "fresh live target send through interception runtime",
-    ))
+pub fn invocation_forward(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let target = *args.first().ok_or(RuntimeError::Arity { signature: "Invocation.forward(to)", found: args.len(), expected: 1 })?;
+    vm.resume_interception(*receiver, Some(target), None, false)
 }
 
 /// Continues the intercepted call with its original selected-arm arguments.
 ///
-/// The native anchor is registered, but execution requires the interception
-/// frame and fresh target-send machinery that are not yet available.
+/// Every call performs a fresh lookup against the captured target.
 #[telos_native_macros::primitive(Invocation, "proceed()")]
-pub fn invocation_proceed(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "Invocation#proceed()",
-        "interception-frame continuation state and fresh target send",
-    ))
+pub fn invocation_proceed(vm: &mut VM, receiver: &Value, _args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    vm.resume_interception(*receiver, None, None, false)
 }
 
 /// Continues the intercepted call with replacement selected-arm arguments.
 ///
-/// Argument-shape validation and target sending require interception frame
-/// infrastructure that is not yet available.
+/// Replacement values are checked against the captured selected-arm contract.
 #[telos_native_macros::primitive(Invocation, "proceed(with)")]
-pub fn invocation_proceed_with(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "Invocation#proceed(with:)",
-        "interception-frame continuation state and fresh target send",
-    ))
+pub fn invocation_proceed_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Invocation.proceed(with)", found: args.len(), expected: 1 })?;
+    vm.resume_interception(*receiver, None, Some(arguments), false)
 }
 
 /// Starts a fresh target send through an escaped `Proceed` capability.
 ///
-/// The capability representation and captured continuation state are not yet
-/// part of the runtime object model.
+/// Heap-owned state keeps escaped capabilities repeatable and GC-traced.
 #[telos_native_macros::primitive(Proceed, "callWith(_)")]
-pub fn proceed_call_with(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented(
-        "Proceed#callWith(_)",
-        "captured interception continuation state and fresh target send",
-    ))
+pub fn proceed_call_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Proceed.callWith(_)", found: args.len(), expected: 1 })?;
+    vm.resume_interception(*receiver, None, Some(arguments), true)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn not_implemented_message_is_non_empty() {
-        let err = not_implemented("Invocation#message", "interception frame");
-        assert!(format!("{err:?}").contains("Invocation#message"));
-    }
-}
-

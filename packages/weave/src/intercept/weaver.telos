@@ -1,0 +1,81 @@
+//! Fluent proxy stacks.
+//!
+//! Universe gap: `Proxy` is specified in `typed-interception.md` ("Proxies")
+//! but is not yet declared in Universe; see `docs/DESIGN.md`, "What Universe must provide".
+
+from universe.proxy import Proxy
+from universe.type.dispatch import Interceptor, Transformer
+
+/// A value together with the interceptors layered over it.
+///
+/// `Weaver<P>` holds a value whose static type is the surface `P`. Every
+/// layer is an ordinary `Proxy.of`, so the stacking law of
+/// `typed-interception.md` applies: the layer added last runs first and the
+/// target runs last (`Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, `a`, `x`).
+///
+/// ```telos
+/// let service = Weave.of(accounts)
+///   .with(Timing(histogram, clock: clock))     // innermost
+///   .with(Retry(RetryPolicy.attempts(3), sleeper: NoSleeper()))
+///   .with(Contracts())                         // outermost: runs first
+///   .build
+/// ```
+class Weaver<P> {
+  _value: P
+  _layers: Int
+
+  /// Wraps `value` with `layers` layers already applied.
+  init Self(_ value: P, layers: Int) {
+    _value = value
+    _layers = layers
+  }
+
+  /// Adds an interceptor layer outside the current ones.
+  with<I>(_ interceptor: I) -> Weaver<P::Surface>
+    where I |= Interceptor<P::Surface>
+  {
+    Weaver<P::Surface>(Proxy.of(_value, via: interceptor), layers: _layers + 1)
+  }
+
+  /// Adds a transformer layer outside the current ones. The result is typed by
+  /// the transformed surface `U`, so later layers see `U`, not the original.
+  transforming<U, X>(_ transformer: X) -> Weaver<U>
+    where U |= Protocol,
+          X |= Transformer<P::Surface, U>
+  {
+    Weaver<U>(Proxy.transforming(_value, via: transformer), layers: _layers + 1)
+  }
+
+  /// The woven value, typed by its surface.
+  build -> P {
+    _value
+  }
+
+  /// Number of layers applied.
+  layers -> Int {
+    _layers
+  }
+}
+
+/// Entry point of the fluent API.
+class Weave {
+  /// Starts a stack over `target`. The target itself is not proxied until the
+  /// first layer is added.
+  Self.of<T>(_ target: T) -> Weaver<T::Surface> {
+    Weaver<T::Surface>(target, layers: 0)
+  }
+
+  /// Applies `interceptors` in order, first innermost, to `target`, using one
+  /// interceptor type. For mixed layers use `Weave.of(...).with(...)`.
+  Self.stack<T, I>(_ target: T, _ interceptors: List<I>) -> T::Surface
+    where I |= Interceptor<T::Surface>
+  {
+    let mut weaver = Weave.of(target)
+    for interceptor in interceptors {
+      weaver = weaver.with(interceptor)
+    }
+    weaver.build
+  }
+}
+
+export Weaver, Weave
