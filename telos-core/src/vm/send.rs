@@ -113,6 +113,15 @@ impl VM {
         let Some(holder) = self.heap.method(method).holder else {
             return true;
         };
+        // Receiverless module functions are methods of the canonical synthetic
+        // Module<m> behavior. The runtime module object itself has the shared
+        // Module representation class, so ordinary Value::class ancestry would
+        // miss the semantic holder relation.
+        if let Some(module) = receiver.as_obj().and_then(|object| self.heap.as_module(object))
+            && module.behavior_class == Some(holder)
+        {
+            return true;
+        }
         let mut class = receiver.class(self);
         loop {
             if class == holder {
