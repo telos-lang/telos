@@ -84,8 +84,11 @@ fn callable_owner_v11_roundtrips_and_v10_declaration_owner_decodes() {
                 form: TypeNodeId(0),
                 authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
             },
-            declared_return_type: None,
-            static_call_contract: None,
+            declared_return_type: Some(telos_type_meta::declaration::PublishedTypeSlot::Known {
+                form: TypeNodeId(0),
+                authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
+            }),
+            static_call_contract: Some(telos_type_meta::declaration::StaticCallContractRef::RuntimeOrdinary),
             source: None,
         }]);
         let json = encode_metadata_json(&bundle).unwrap();
@@ -1950,7 +1953,10 @@ fn schema_v15_kinds_and_type_forms_roundtrip_and_validate() {
 
 #[test]
 fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them() {
-    use telos_type_meta::declaration::{CallableParameterRecord, CallableSemanticRecord, PublishedTypeAuthority, PublishedTypeSlot, RestModeRef, StaticCallContractRef};
+    use telos_type_meta::declaration::{
+        CallableParameterRecord, CallableParameterRoleRef, CallableSemanticRecord, PublishedTypeAuthority, PublishedTypeSlot, RestContractRef,
+        RestModeRef, StaticCallContractRef,
+    };
     use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDispatchSide};
 
     let module = StableModuleRef {
@@ -1980,6 +1986,10 @@ fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them(
             local_name: "factor".into(),
             external_label: None,
             rest,
+            role: rest.requires_schema_18().then(|| CallableParameterRoleRef::Rest {
+                mode: rest,
+                contract: RestContractRef::Element(known()),
+            }),
             ty: known(),
             source: None,
         }]),
@@ -2009,9 +2019,11 @@ fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them(
     let mut value = serde_json::to_value(&legacy).unwrap();
     value["callables"][0].as_object_mut().unwrap().remove("declared_return_type");
     value["callables"][0].as_object_mut().unwrap().remove("static_call_contract");
+    value["callables"][0]["parameters"][0].as_object_mut().unwrap().remove("role");
     let decoded = decode_metadata_json(&serde_json::to_string(&value).unwrap(), &ValidationLimits::default()).unwrap();
     assert_eq!(decoded.callables[0].declared_return_type, None);
     assert_eq!(decoded.callables[0].static_call_contract, None);
+    assert_eq!(decoded.callables[0].parameters[0].role, None);
 
     // A pre-18 bundle must not claim a static-call contract or declared return.
     let mut claimed = sample_bundle(17, false);
