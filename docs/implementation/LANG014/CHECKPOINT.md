@@ -538,3 +538,33 @@ lacks route authority required by the requested operation.
   69 integration-test errors were collected before that pass. Internal Luna
   work now owns the remaining adapter migration. Runtime behavior has not been
   retested after the ABI sweep; WP7 and WP10 behavior gates remain open.
+
+## Session note: shared Dynamic-G kernel and generic route reflection
+
+- The Dynamic-`G` algorithm (observe, aggregate, bound fallback, validate once)
+  now lives once in `telos_semantic::route_kernel` as
+  `infer_generic_arguments` / `validate_generic_arguments` over the
+  `GenericAlgebra` trait. The semantic `TypeStore` adapter (`StoreAlgebra`)
+  keeps `infer_route_generics` / `instantiate_route_generics` behavior.
+- `telos-core/src/typing/generic_inference.rs` is the runtime adapter over
+  `RuntimeTypeRef` and retained generic-signature metadata. Constructors are
+  identified by resolved class; subtyping is proven by identity or superclass
+  chain, refuted only between ground nominal classes, otherwise undecided.
+  Trait bounds have no runtime conformance authority yet and stay undecided;
+  higher-kinded binders are refused.
+- `telos-core/src/typing/descriptor_project.rs` projects closed source
+  `TypeDescriptor` values back to exact runtime types (free parameters, open
+  rows, generic/const callables, and non-integer singletons are unsupported).
+- `MethodTable.resolve` / `resolveDynamic` and `DynamicRoute.resolve` /
+  `resolveDynamic` fix `G` through the shared kernel before G-erased certified
+  arm selection; inferred `G` is reified with the shared materializer.
+- `DynamicMethod#invoke(_:on:)` executes generic arms: carried
+  `message.typeArguments` is validated (never re-inferred), otherwise `G` is
+  inferred from argument runtime types, every non-rest argument is entry-checked
+  under `G`, and the arm activates under the interned type environment.
+- Still open: runtime Dynamic sends do not yet call the shared kernel; trait
+  conformance authority for runtime bounds; receiver-specialized callable
+  signatures; trait supertrait metadata; F-bounded constructor shells;
+  viewer-relative surface lookup. P11 gained a source-denied labeled
+  module-function row; rest-capable module functions are not supported by the
+  language, so that row is not applicable.

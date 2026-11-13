@@ -394,6 +394,72 @@ fn p11_reexported_generic_module_function_keeps_provider_origin_source_free() {
 }
 
 #[test]
+fn p11_labeled_module_function_executes_from_source_denied_v8_package_chain() {
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let root = scratch.path().join("packages");
+
+    let provider = package(
+        &root,
+        "labelprov",
+        &[],
+        &[
+            (".telos", "expose .api\nexpose .main\n"),
+            ("api.telos", "export fn scale(_ value: Int, by factor: Int) -> Int { value * factor }\n"),
+            ("main.telos", ""),
+        ],
+    );
+    let consumer = package(
+        &root,
+        "labelcaller",
+        &["labelprov"],
+        &[
+            (".telos", "expose .main\n"),
+            ("main.telos", "from labelprov.api import scale\nSystem.print(scale(6, by: 7))\n"),
+        ],
+    );
+
+    let provider_bytes = build_full_package_telosc(&provider, &universe, &[], &limits)
+        .expect("build provider with labeled module function")
+        .bytes;
+    let provider_authority = authority_of(&provider_bytes, &limits);
+    let api = module_named(&provider_authority, "api");
+    let scale_selector = telos_common::selector::Selector::method(
+        "scale",
+        [
+            telos_common::selector::SelectorSlot::Positional,
+            telos_common::selector::SelectorSlot::Label("by".into()),
+        ],
+    )
+    .unwrap();
+    assert_eq!(scale_selector.encode(), "scale(_,by)", "labeled module function selector renders positional then label");
+    assert_linked_function_route(
+        &provider_bytes,
+        &limits,
+        "api",
+        scale_selector.clone(),
+        &api,
+        scale_selector.clone(),
+    );
+
+    let consumer_bytes = build_full_package_telosc(&consumer, &universe, std::slice::from_ref(&provider_bytes), &limits)
+        .expect("build consumer over labeled module-function route")
+        .bytes;
+    let consumer_authority = authority_of(&consumer_bytes, &limits);
+
+    remove_package_source(&root);
+    let loaded = load_package_telosc_from_bytes(&consumer_bytes, &universe, std::slice::from_ref(&provider_bytes), &limits)
+        .expect("load consumer and provider with all package source denied");
+    assert_eq!(loaded.modules(), consumer_authority.modules);
+    assert_eq!(
+        run_loaded(&loaded, &universe),
+        b"42\n",
+        "labeled module-function route executes from artifacts after source denial"
+    );
+}
+
+#[test]
 fn f04_alias_01_reexport_keeps_lexical_binding_and_origin_owner() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");

@@ -2104,6 +2104,7 @@ mod tests {
 
         let native_selector = vm.get_or_intern("auditNative");
         let native_context = |vm: &mut VM, owner| {
+            let closure = vm.compile_closure(module, "42\n").expect("native method closure");
             let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
                 Signature::new(native_selector, SignatureKind::Getter, 0),
                 MethodKind::Closure(closure),

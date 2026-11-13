@@ -67,9 +67,9 @@ use telos_common::selector::Selector;
 use crate::identity::DispatchEntryId;
 use crate::routes::{DeclaredRouteSet, ROUTE_ARM_LIMIT, RouteArm, RouteArmId, RouteRelationEnv, SubOutcome};
 use crate::traits::TraitRef;
-use crate::types::id::{TypeId, TypeParameterId};
+use crate::types::id::TypeId;
 use crate::types::parameter::{GenericConstraint, GenericSignature, TypeTerm};
-use crate::types::store::{StaticArgument, TypeData};
+use crate::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData};
 use crate::types::substitution::{TypeSubstitution, TypeSubstitutionError};
 
 // ---------------------------------------------------------------------------
@@ -436,31 +436,353 @@ fn sub_to_option(outcome: SubOutcome) -> Option<bool> {
     }
 }
 
-/// Validates fixed generic arguments against the route's uniform binder: arity,
-/// kinds, then every declared bound with `G` substituted.
-pub fn instantiate_route_generics(
-    env: &mut RouteRelationEnv<'_>,
-    traits: &mut dyn RouteTraitAuthority,
-    generics: Option<&GenericSignature>,
-    arguments: &[TypeId],
-) -> Result<(), GenericInstantiationFailure> {
-    let Some(generics) = generics else {
+// ---------------------------------------------------------------------------
+// Generic phase: representation-independent core (DYN-G-SHARED-KERNEL)
+// ---------------------------------------------------------------------------
+
+/// Structural view of one type term, exactly as far as Dynamic-`G`
+/// observation and validation need it.
+///
+/// The inference algorithm (observe, aggregate, bound fallback, validate once)
+/// is written once over this view. The semantic checker projects its
+/// [`TypeStore`](crate::types::store::TypeStore) through it, and the VM projects
+/// runtime type handles through it, so a Dynamic send, `MethodTable.resolveDynamic`
+/// and every reflective query run the same algorithm whatever type
+/// representation they hold (DSP-DYNAMIC-INFER-SHARED). Adapters only translate
+/// representations; they never decide observations or fallbacks themselves.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GenericShape<T, C, K> {
+    /// The parameter of the route binder at this binder position.
+    Parameter(usize),
+    /// An applied constructor; non-term static arguments are `None` and never observe.
+    Applied {
+        /// Canonical constructor identity of the application's origin.
+        constructor: C,
+        /// Static arguments in declaration order.
+        arguments: Vec<Option<T>>,
+    },
+    /// A tuple whose labels and remainder shape form `key`, with element types in order.
+    Tuple {
+        /// Exact label/remainder shape; tuples observe only through equal keys.
+        key: K,
+        /// Element types in order.
+        elements: Vec<T>,
+    },
+    /// Any other form; it observes nothing.
+    Opaque,
+}
+
+/// One declared bound of a binder parameter, as seen by the bound fallback.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GenericParameterBound<T, R> {
+    /// `T <: upper`.
+    Upper(T),
+    /// `T |= trait_ref`.
+    Trait(R),
+}
+
+/// Representation adapter for the shared Dynamic-`G` kernel.
+///
+/// Every query is answered exactly by the adapter's own authority. A relation
+/// the adapter cannot decide is `None`; the core turns that into an explicit
+/// failure and never guesses (DSP-DYNAMIC-ENTRY-CHECKED).
+pub trait GenericAlgebra {
+    /// A closed or template type term.
+    type Type: Copy + Eq;
+    /// Canonical constructor identity of an applied type.
+    type Constructor: Eq;
+    /// Exact tuple shape (labels and remainders).
+    type TupleKey: Eq;
+    /// A trait reference carried by a conformance bound.
+    type TraitRef;
+
+    /// Binder arity, or `None` for a monomorphic route.
+    fn binder_arity(&self) -> Option<usize>;
+
+    /// Structural view of `ty`. Binder parameters are reported by position.
+    fn shape(&mut self, ty: Self::Type) -> GenericShape<Self::Type, Self::Constructor, Self::TupleKey>;
+
+    /// Whether two observed types are the same canonical type.
+    fn same_type(&mut self, left: Self::Type, right: Self::Type) -> bool;
+
+    /// Declared bounds whose subject is exactly the parameter at `index`.
+    ///
+    /// `Err(())` when a bound exists in a form the adapter cannot express;
+    /// the parameter then has no fallback.
+    #[allow(clippy::result_unit_err)]
+    fn parameter_bounds(&mut self, index: usize) -> Result<Vec<GenericParameterBound<Self::Type, Self::TraitRef>>, ()>;
+
+    /// Whether `ty` still mentions any type parameter.
+    fn contains_parameters(&mut self, ty: Self::Type) -> bool;
+
+    /// Whether any argument of `trait_ref` still mentions a type parameter.
+    fn trait_contains_parameters(&mut self, trait_ref: &Self::TraitRef) -> bool;
+
+    /// The existential `any Tr` for `trait_ref` (GEN-INFER-ANY), when dispatchable.
+    fn existential(&mut self, trait_ref: &Self::TraitRef) -> Option<Self::Type>;
+
+    /// The top type `Any`.
+    fn any(&mut self) -> Self::Type;
+
+    /// Whether `argument` has the kind of the parameter at `index`.
+    fn kind_matches(&mut self, index: usize, argument: Self::Type) -> bool;
+
+    /// Number of constraints in the binder.
+    fn constraint_count(&self) -> usize;
+
+    /// Decides the constraint at `index` with `arguments` substituted for the binder.
+    fn check_constraint(&mut self, index: usize, arguments: &[Self::Type]) -> Result<Option<bool>, GenericInstantiationFailure>;
+}
+
+/// Validates fixed generic arguments against a binder: arity, kinds, then every
+/// declared bound with `G` substituted. Shared by fixed-`G` resolution and by
+/// the one-shot validation of an inferred `G`.
+pub fn validate_generic_arguments<A: GenericAlgebra>(algebra: &mut A, arguments: &[A::Type]) -> Result<(), GenericInstantiationFailure> {
+    let Some(arity) = algebra.binder_arity() else {
         return if arguments.is_empty() { Ok(()) } else { Err(GenericInstantiationFailure::Arity { expected: 0, actual: arguments.len() }) };
     };
-    if generics.parameters.len() != arguments.len() {
-        return Err(GenericInstantiationFailure::Arity { expected: generics.parameters.len(), actual: arguments.len() });
+    if arity != arguments.len() {
+        return Err(GenericInstantiationFailure::Arity { expected: arity, actual: arguments.len() });
     }
     for (index, argument) in arguments.iter().enumerate() {
-        if let Some(kind) = generics.parameter_kinds.get(index)
-            && env.store.kind_of(*argument) != *kind
-        {
+        if !algebra.kind_matches(index, *argument) {
             return Err(GenericInstantiationFailure::KindMismatch { index });
         }
     }
-    let substitution = substitution_for(generics, arguments);
-    for (index, constraint) in generics.constraints.iter().enumerate() {
+    for constraint in 0..algebra.constraint_count() {
+        match algebra.check_constraint(constraint, arguments)? {
+            Some(true) => {}
+            Some(false) => return Err(GenericInstantiationFailure::BoundViolated { constraint }),
+            None => return Err(GenericInstantiationFailure::BoundUndecided { constraint }),
+        }
+    }
+    Ok(())
+}
+
+/// Structural observation of the binder's parameters through matching outer
+/// constructors (DYN-G-OBSERVE). A bare parameter observes the whole argument
+/// type; `List<T>` against `List<Int>` observes `T = Int`; `Set<T>` against
+/// `List<Int>` observes nothing.
+fn observe_generic<A: GenericAlgebra>(algebra: &mut A, template: A::Type, actual: A::Type, observations: &mut [Vec<A::Type>]) {
+    match algebra.shape(template) {
+        GenericShape::Parameter(index) => {
+            let Some(observed) = observations.get(index) else {
+                return;
+            };
+            let mut known = false;
+            for existing in observed.clone() {
+                if algebra.same_type(existing, actual) {
+                    known = true;
+                    break;
+                }
+            }
+            if !known {
+                observations[index].push(actual);
+            }
+        }
+        GenericShape::Applied { constructor, arguments } => {
+            if let GenericShape::Applied { constructor: actual_constructor, arguments: actual_arguments } = algebra.shape(actual)
+                && constructor == actual_constructor
+                && arguments.len() == actual_arguments.len()
+            {
+                for (template_argument, actual_argument) in arguments.into_iter().zip(actual_arguments) {
+                    if let (Some(template_term), Some(actual_term)) = (template_argument, actual_argument) {
+                        observe_generic(algebra, template_term, actual_term, observations);
+                    }
+                }
+            }
+        }
+        GenericShape::Tuple { key, elements } => {
+            if let GenericShape::Tuple { key: actual_key, elements: actual_elements } = algebra.shape(actual)
+                && key == actual_key
+                && elements.len() == actual_elements.len()
+            {
+                for (template_element, actual_element) in elements.into_iter().zip(actual_elements) {
+                    observe_generic(algebra, template_element, actual_element, observations);
+                }
+            }
+        }
+        GenericShape::Opaque => {}
+    }
+}
+
+/// Type standing in for a parameter that has no unique observation: its declared
+/// bound, `Any` when unbounded, `any Tr` for a trait bound. Never a union.
+fn generic_bound_fallback<A: GenericAlgebra>(algebra: &mut A, index: usize) -> Result<A::Type, GenericInferenceFailure> {
+    let failure = GenericInferenceFailure::UnresolvableBound { index };
+    let bounds = algebra.parameter_bounds(index).map_err(|()| failure.clone())?;
+    let mut bounds = bounds.into_iter();
+    match (bounds.next(), bounds.next()) {
+        (None, _) => Ok(algebra.any()),
+        (Some(GenericParameterBound::Upper(upper)), None) => {
+            if algebra.contains_parameters(upper) { Err(failure) } else { Ok(upper) }
+        }
+        (Some(GenericParameterBound::Trait(trait_ref)), None) => {
+            if algebra.trait_contains_parameters(&trait_ref) {
+                return Err(failure);
+            }
+            algebra.existential(&trait_ref).ok_or(failure)
+        }
+        _ => Err(failure),
+    }
+}
+
+/// Fixes one `G` from `(template, actual)` slot observations (DSP-DYNAMIC-GENERIC-INFER).
+///
+/// `observations` lists, for every surviving arm, each non-rest slot's
+/// uninstantiated parameter template paired with the exact argument type.
+/// Observations aggregate across the whole set, so source and canonical order
+/// cannot change the result (DYN-G-ORDER-INDEPENDENT). One distinct observation
+/// is the argument; none or conflicting observations use the parameter's bound.
+/// The uniform bounds are validated once and a failure is final: no other `G`
+/// is tried (DYN-G-NO-BACKTRACK).
+pub fn infer_generic_arguments<A: GenericAlgebra>(
+    algebra: &mut A,
+    observations: impl IntoIterator<Item = (A::Type, A::Type)>,
+) -> Result<Box<[A::Type]>, GenericInferenceFailure> {
+    let Some(arity) = algebra.binder_arity() else {
+        return Ok(Box::default());
+    };
+    let mut observed = vec![Vec::<A::Type>::new(); arity];
+    for (template, actual) in observations {
+        observe_generic(algebra, template, actual, &mut observed);
+    }
+    let mut inferred = Vec::with_capacity(arity);
+    for (index, candidates) in observed.iter().enumerate() {
+        match candidates.as_slice() {
+            [only] => inferred.push(*only),
+            _ => inferred.push(generic_bound_fallback(algebra, index)?),
+        }
+    }
+    validate_generic_arguments(algebra, &inferred).map_err(GenericInferenceFailure::Instantiation)?;
+    Ok(inferred.into_boxed_slice())
+}
+
+// ---------------------------------------------------------------------------
+// Generic phase: semantic TypeStore adapter
+// ---------------------------------------------------------------------------
+
+/// Exact tuple shape key of a semantic tuple type.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct StoreTupleKey {
+    labels: Vec<Option<Box<str>>>,
+    positional_remainder: AnonymousTupleRemainder,
+    labeled_remainder: AnonymousTupleRemainder,
+}
+
+/// [`GenericAlgebra`] over the semantic [`TypeStore`](crate::types::store::TypeStore).
+struct StoreAlgebra<'e, 'r, 't> {
+    env: &'e mut RouteRelationEnv<'r>,
+    traits: &'t mut dyn RouteTraitAuthority,
+    generics: Option<&'e GenericSignature>,
+}
+
+impl GenericAlgebra for StoreAlgebra<'_, '_, '_> {
+    type Type = TypeId;
+    type Constructor = TypeId;
+    type TupleKey = StoreTupleKey;
+    type TraitRef = TraitRef;
+
+    fn binder_arity(&self) -> Option<usize> {
+        self.generics.map(|generics| generics.parameters.len())
+    }
+
+    fn shape(&mut self, ty: TypeId) -> GenericShape<TypeId, TypeId, StoreTupleKey> {
+        match self.env.store.get(ty) {
+            TypeData::Parameter(parameter) => match self.generics.and_then(|generics| generics.parameters.iter().position(|candidate| candidate == parameter)) {
+                Some(index) => GenericShape::Parameter(index),
+                None => GenericShape::Opaque,
+            },
+            TypeData::Applied { origin, arguments } => GenericShape::Applied {
+                constructor: *origin,
+                arguments: arguments
+                    .iter()
+                    .map(|argument| match argument {
+                        StaticArgument::Term(term) => Some(*term),
+                        _ => None,
+                    })
+                    .collect(),
+            },
+            TypeData::Tuple(tuple) => GenericShape::Tuple {
+                key: StoreTupleKey {
+                    labels: tuple.elements.iter().map(|element| element.label.clone()).collect(),
+                    positional_remainder: tuple.positional_remainder,
+                    labeled_remainder: tuple.labeled_remainder,
+                },
+                elements: tuple.elements.iter().map(|element| element.ty).collect(),
+            },
+            _ => GenericShape::Opaque,
+        }
+    }
+
+    fn same_type(&mut self, left: TypeId, right: TypeId) -> bool {
+        left == right
+    }
+
+    fn parameter_bounds(&mut self, index: usize) -> Result<Vec<GenericParameterBound<TypeId, TraitRef>>, ()> {
+        let Some(generics) = self.generics else {
+            return Ok(Vec::new());
+        };
+        let Some(parameter) = generics.parameters.get(index).copied() else {
+            return Err(());
+        };
+        let Some(form) = self.env.store.find_parameter_form(parameter) else {
+            return Ok(Vec::new());
+        };
+        Ok(generics
+            .constraints
+            .iter()
+            .filter_map(|constraint| match constraint {
+                GenericConstraint::Subtype { lower: TypeTerm::Canonical(lower), upper } if *lower == form => Some(match upper {
+                    TypeTerm::Canonical(upper) => Ok(GenericParameterBound::Upper(*upper)),
+                    _ => Err(()),
+                }),
+                GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), trait_ref } if *subject == form => {
+                    Some(Ok(GenericParameterBound::Trait(trait_ref.clone())))
+                }
+                _ => None,
+            })
+            .collect::<Result<Vec<_>, ()>>()?)
+    }
+
+    fn contains_parameters(&mut self, ty: TypeId) -> bool {
+        self.env.store.contains_any_type_parameter(ty)
+    }
+
+    fn trait_contains_parameters(&mut self, trait_ref: &TraitRef) -> bool {
+        trait_ref.arguments.iter().any(|argument| self.env.store.contains_any_type_parameter(*argument))
+    }
+
+    fn existential(&mut self, trait_ref: &TraitRef) -> Option<TypeId> {
+        self.traits.existential(self.env, trait_ref)
+    }
+
+    fn any(&mut self) -> TypeId {
+        self.env.store.any()
+    }
+
+    fn kind_matches(&mut self, index: usize, argument: TypeId) -> bool {
+        match self.generics.and_then(|generics| generics.parameter_kinds.get(index)) {
+            Some(kind) => self.env.store.kind_of(argument) == *kind,
+            None => true,
+        }
+    }
+
+    fn constraint_count(&self) -> usize {
+        self.generics.map_or(0, |generics| generics.constraints.len())
+    }
+
+    fn check_constraint(&mut self, index: usize, arguments: &[TypeId]) -> Result<Option<bool>, GenericInstantiationFailure> {
+        let Some(generics) = self.generics else {
+            return Ok(Some(true));
+        };
+        let Some(constraint) = generics.constraints.get(index) else {
+            return Err(GenericInstantiationFailure::UnsupportedConstraint { constraint: index });
+        };
+        let substitution = substitution_for(generics, arguments);
+        let env = &mut *self.env;
         let unsupported = GenericInstantiationFailure::UnsupportedConstraint { constraint: index };
-        let verdict = match constraint {
+        Ok(match constraint {
             GenericConstraint::Subtype { lower, upper } => {
                 let lower = substitute_term(env, &substitution, lower).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
                 let upper = substitute_term(env, &substitution, upper).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
@@ -477,128 +799,48 @@ pub fn instantiate_route_generics(
             }
             GenericConstraint::Conforms { subject, trait_ref } => {
                 let subject = substitute_term(env, &substitution, subject).ok_or_else(|| unsupported.clone())?.map_err(GenericInstantiationFailure::Substitution)?;
-                let mut arguments = Vec::with_capacity(trait_ref.arguments.len());
+                let mut trait_arguments = Vec::with_capacity(trait_ref.arguments.len());
                 for argument in trait_ref.arguments.iter() {
-                    arguments.push(substitution.try_apply(env.store, *argument).map_err(GenericInstantiationFailure::Substitution)?);
+                    trait_arguments.push(substitution.try_apply(env.store, *argument).map_err(GenericInstantiationFailure::Substitution)?);
                 }
-                traits.conforms(env, subject, &TraitRef::new(trait_ref.declaration.clone(), arguments.into_boxed_slice()))
+                self.traits.conforms(env, subject, &TraitRef::new(trait_ref.declaration.clone(), trait_arguments.into_boxed_slice()))
             }
-        };
-        match verdict {
-            Some(true) => {}
-            Some(false) => return Err(GenericInstantiationFailure::BoundViolated { constraint: index }),
-            None => return Err(GenericInstantiationFailure::BoundUndecided { constraint: index }),
-        }
-    }
-    Ok(())
-}
-
-/// Structural observation of the binder's parameters through matching outer
-/// constructors (DYN-G-OBSERVE). A bare parameter observes the whole argument
-/// type; `List<T>` against `List<Int>` observes `T = Int`; `Set<T>` against
-/// `List<Int>` observes nothing.
-fn observe(env: &RouteRelationEnv<'_>, parameters: &[TypeParameterId], template: TypeId, actual: TypeId, observations: &mut [Vec<TypeId>]) {
-    match (env.store.get(template), env.store.get(actual)) {
-        (TypeData::Parameter(parameter), _) => {
-            if let Some(index) = parameters.iter().position(|candidate| candidate == parameter)
-                && !observations[index].contains(&actual)
-            {
-                observations[index].push(actual);
-            }
-        }
-        (TypeData::Applied { origin: template_origin, arguments: template_arguments }, TypeData::Applied { origin: actual_origin, arguments: actual_arguments })
-            if template_origin == actual_origin && template_arguments.len() == actual_arguments.len() =>
-        {
-            for (template_argument, actual_argument) in template_arguments.iter().zip(actual_arguments.iter()) {
-                if let (StaticArgument::Term(template_term), StaticArgument::Term(actual_term)) = (template_argument, actual_argument) {
-                    observe(env, parameters, *template_term, *actual_term, observations);
-                }
-            }
-        }
-        (TypeData::Tuple(template_tuple), TypeData::Tuple(actual_tuple))
-            if template_tuple.elements.len() == actual_tuple.elements.len()
-                && template_tuple.positional_remainder == actual_tuple.positional_remainder
-                && template_tuple.labeled_remainder == actual_tuple.labeled_remainder
-                && template_tuple.elements.iter().zip(actual_tuple.elements.iter()).all(|(left, right)| left.label == right.label) =>
-        {
-            for (template_element, actual_element) in template_tuple.elements.iter().zip(actual_tuple.elements.iter()) {
-                observe(env, parameters, template_element.ty, actual_element.ty, observations);
-            }
-        }
-        _ => {}
+        })
     }
 }
 
-/// Type standing in for a parameter that has no unique observation: its declared
-/// bound, `Any` when unbounded, `any Tr` for a trait bound. Never a union.
-fn bound_fallback(
+/// Validates fixed generic arguments against the route's uniform binder: arity,
+/// kinds, then every declared bound with `G` substituted.
+pub fn instantiate_route_generics(
     env: &mut RouteRelationEnv<'_>,
     traits: &mut dyn RouteTraitAuthority,
-    generics: &GenericSignature,
-    index: usize,
-) -> Result<TypeId, GenericInferenceFailure> {
-    let failure = GenericInferenceFailure::UnresolvableBound { index };
-    let parameter = generics.parameters[index];
-    let Some(form) = env.store.find_parameter_form(parameter) else {
-        return Ok(env.store.any());
-    };
-    let mut bounds = generics.constraints.iter().filter(|constraint| match constraint {
-        GenericConstraint::Subtype { lower: TypeTerm::Canonical(lower), .. } => *lower == form,
-        GenericConstraint::Conforms { subject: TypeTerm::Canonical(subject), .. } => *subject == form,
-        _ => false,
-    });
-    match (bounds.next(), bounds.next()) {
-        (None, _) => Ok(env.store.any()),
-        (Some(GenericConstraint::Subtype { upper: TypeTerm::Canonical(upper), .. }), None) => {
-            if env.store.contains_any_type_parameter(*upper) { Err(failure) } else { Ok(*upper) }
-        }
-        (Some(GenericConstraint::Conforms { trait_ref, .. }), None) => {
-            if trait_ref.arguments.iter().any(|argument| env.store.contains_any_type_parameter(*argument)) {
-                return Err(failure);
-            }
-            traits.existential(env, trait_ref).ok_or(failure)
-        }
-        _ => Err(failure),
-    }
+    generics: Option<&GenericSignature>,
+    arguments: &[TypeId],
+) -> Result<(), GenericInstantiationFailure> {
+    validate_generic_arguments(&mut StoreAlgebra { env, traits, generics }, arguments)
 }
 
-/// Fixes one `G` for the whole effective route (DSP-DYNAMIC-GENERIC-INFER).
-///
-/// Observations aggregate across every arm, so source and canonical order
-/// cannot change the result (DYN-G-ORDER-INDEPENDENT). One distinct observation
-/// is the argument; none or conflicting observations use the parameter's bound.
-/// The uniform bounds are validated once and a failure is final: no other `G`
-/// is tried (DYN-G-NO-BACKTRACK). Rest slots never discriminate and contribute
-/// no observations.
+/// Fixes one `G` for the whole effective route (DSP-DYNAMIC-GENERIC-INFER)
+/// through the shared core. Rest slots never discriminate and contribute no
+/// observations.
 pub fn infer_route_generics(
     env: &mut RouteRelationEnv<'_>,
     traits: &mut dyn RouteTraitAuthority,
     instantiation: &RouteInstantiation<'_>,
     arguments: &[TypeId],
 ) -> Result<Box<[TypeId]>, GenericInferenceFailure> {
-    let Some(generics) = instantiation.generics else {
-        return Ok(Box::default());
-    };
-    let mut observations = vec![Vec::<TypeId>::new(); generics.parameters.len()];
+    let mut pairs = Vec::new();
     for arm in instantiation.route.arms.iter() {
         for (slot, parameter) in arm.id.domain.parameters.iter().enumerate() {
             if parameter.rest != RestMode::None {
                 continue;
             }
             if let Some(actual) = arguments.get(slot) {
-                observe(env, &generics.parameters, parameter.ty, *actual, &mut observations);
+                pairs.push((parameter.ty, *actual));
             }
         }
     }
-    let mut inferred = Vec::with_capacity(observations.len());
-    for (index, observed) in observations.iter().enumerate() {
-        match observed.as_slice() {
-            [only] => inferred.push(*only),
-            _ => inferred.push(bound_fallback(env, traits, generics, index)?),
-        }
-    }
-    instantiate_route_generics(env, traits, Some(generics), &inferred).map_err(GenericInferenceFailure::Instantiation)?;
-    Ok(inferred.into_boxed_slice())
+    infer_generic_arguments(&mut StoreAlgebra { env, traits, generics: instantiation.generics }, pairs)
 }
 
 // ---------------------------------------------------------------------------
@@ -826,6 +1068,7 @@ mod tests {
 #[cfg(test)]
 mod typed_tests {
     use super::*;
+    use crate::types::id::TypeParameterId;
     use crate::core_surface::CoreDeclarationIds;
     use crate::dispatch::{CallableParameter, CallableSignature};
     use crate::identity::{CallableLocalId, DeclarationId, DispatchSide, ModuleId};
@@ -834,7 +1077,7 @@ mod typed_tests {
     use crate::types::id::KindId;
     use crate::types::parameter::{TypeParameterData, TypeParameterOwner};
     use crate::types::relation::MapTypeHierarchy;
-    use crate::types::store::{TupleType, TupleTypeElement, TypeStore};
+    use crate::types::store::{TupleTypeElement, TypeStore};
     use telos_common::selector::SelectorSlot;
 
     struct World {

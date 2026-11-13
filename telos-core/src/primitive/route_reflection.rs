@@ -13,6 +13,14 @@
 //! VM's `select_route_arm` calls; this module only supplies the admission
 //! oracle for descriptor arguments.
 //!
+//! Generic arguments are fixed before selection by the shared Dynamic-`G`
+//! kernel (`telos_semantic::route_kernel::{validate_generic_arguments,
+//! infer_generic_arguments}`) through the runtime adapter in
+//! `crate::typing::generic_inference`; argument descriptors reach it through
+//! the exact projection in `crate::typing::descriptor_project`. Runtime route
+//! predicates are certified G-erased nominal sets, so the selected arm is the
+//! one ordinary dispatch selects.
+//!
 //! # Explicitly unavailable surfaces
 //!
 //! Method and route arm contracts now use the source-owned descriptor reifier;
@@ -24,8 +32,10 @@
 //!   still need an authority-filtered semantic surface query.
 //! * `TypeDescriptor.of(_)` reifies retained metadata/runtime-overlay forms
 //!   exactly and rejects runtime-only forms that have no source descriptor.
-//! * generic MethodTable resolution still needs canonical runtime substitution
-//!   and inference environments.
+//! * generic resolution reports undecidable trait bounds, higher-kinded
+//!   binders and descriptors without an exact runtime form as explicit errors.
+//! * `DynamicMethod.invoke` of a generic arm still needs the selected type and
+//!   conformance environments retained on the handle.
 //! * `GenericInstantiationDescriptor`, `GenericInferenceDescriptor` and
 //!   `RouteMismatchDescriptor` are opaque `intrinsic type`s with no runtime
 //!   class, so failure phases carry a bare `Object` payload.
@@ -637,8 +647,8 @@ fn reflected_value_membership(
             .map(|entry| &entry.form)
     {
         match form {
-            telos_type_meta::type_node::TypeNode::Top => return ReflectedMembership::Member,
-            telos_type_meta::type_node::TypeNode::Bottom => return ReflectedMembership::NotMember,
+            telos_type_meta::type_node::TypeNode::Any => return ReflectedMembership::Member,
+            telos_type_meta::type_node::TypeNode::Never => return ReflectedMembership::NotMember,
             _ => {}
         }
     }
@@ -1141,6 +1151,76 @@ pub fn dynamic_method_attributes(vm: &mut VM, receiver: &Value, _args: &[Value])
     reflected_method_attributes_typed(vm, method)
 }
 
+/// Fixes the captured arm's own `G` for one checked invocation and returns the
+/// interned type environment to activate it under.
+///
+/// A non-empty `message.typeArguments` is carried fixed-`G` and is validated,
+/// never re-inferred; otherwise `G` is inferred once from the exact runtime
+/// types of the argument values through the shared Dynamic-`G` kernel
+/// (DSP-DYNAMIC-INFER-SHARED). Each non-rest argument is then checked against
+/// its declared parameter type with `G` substituted (DSP-DYNAMIC-ENTRY-CHECKED);
+/// missing membership evidence is an explicit error, never an admission.
+/// Monomorphic arms keep the empty environment.
+fn captured_generic_environment(
+    vm: &mut VM,
+    method: ObjRef,
+    message: Value,
+    arguments: &[Value],
+) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
+    const CONTEXT: &str = "DynamicMethod#invoke(_:on:)";
+    let binder = candidate_binder(vm, &[method])?;
+    if binder.signature.is_none() {
+        return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+    }
+    let parameters = binder.arm_binders.first().cloned().unwrap_or_default();
+    let carried = match vm.message_component(message, crate::vm::message::MESSAGE_TYPE_ARGUMENTS_COMPONENT) {
+        Some(pack) => pack_positionals(vm, pack, "PositionalPack<TypeDescriptor>")?,
+        None => Vec::new(),
+    };
+    let phase = if carried.is_empty() {
+        let actuals = arguments.iter().map(|argument| crate::typing::reify::runtime_type_of_value(vm, *argument)).collect::<Vec<_>>();
+        solve_route_generics(vm, &[method], binder, None, &actuals, CONTEXT)?
+    } else {
+        let supplied = project_descriptors(vm, &carried, CONTEXT)?;
+        solve_route_generics(vm, &[method], binder, Some(supplied), &[], CONTEXT)?
+    };
+    let generics = match phase {
+        GenericPhase::Fixed(generics) => generics,
+        GenericPhase::Instantiation(failure) => {
+            return Err(RuntimeError::Message(format!("{CONTEXT}: Message type arguments do not instantiate the captured arm: {failure:?}")).into());
+        }
+        GenericPhase::Inference(failure) => {
+            return Err(RuntimeError::Message(format!("{CONTEXT}: generic arguments cannot be inferred for the captured arm: {failure:?}")).into());
+        }
+    };
+    let environment = crate::typing::RuntimeTypeEnvironment::new(parameters.into_iter().zip(generics.iter().copied()).collect());
+    for (slot, template) in arm_templates(vm, method) {
+        let Some(argument) = arguments.get(slot).copied() else {
+            continue;
+        };
+        let declared = crate::typing::instantiate_type_recipe(
+            crate::typing::RuntimeTypeRecipe::Template(template),
+            &environment,
+            &mut vm.runtime_typing_context,
+            &vm.typing_registry,
+        )
+        .ok_or_else(|| RuntimeError::Message(format!("{CONTEXT}: parameter {slot} type cannot be instantiated under the fixed generic arguments")))?;
+        match reflected_value_membership(vm, argument, declared) {
+            ReflectedMembership::Member => {}
+            ReflectedMembership::NotMember => {
+                return Err(RuntimeError::Message(format!("{CONTEXT}: argument {slot} does not satisfy its declared parameter type")).into());
+            }
+            ReflectedMembership::Unavailable => {
+                return Err(RuntimeError::Message(format!(
+                    "{CONTEXT}: argument {slot} entry check requires runtime membership evidence for its instantiated parameter type"
+                ))
+                .into());
+            }
+        }
+    }
+    Ok(vm.runtime_type_environments.intern(environment))
+}
+
 /// Checked erased invocation of the exact implementation behind this handle.
 ///
 /// This is an exact-entry operation: selector validation, holder validation and
@@ -1171,12 +1251,6 @@ pub fn dynamic_method_invoke(
         )
         .into());
     }
-    if method_has_generic_binders(vm, method) {
-        return Err(RuntimeError::Message(
-            "DynamicMethod#invoke cannot execute a generic declaration until its selected type/conformance environments are retained on the handle".into(),
-        )
-        .into());
-    }
     if !vm.method_receiver_nominally_compatible(method, target) {
         return Err(RuntimeError::Message("DynamicMethod receiver does not satisfy the captured holder bound".into()).into());
     }
@@ -1198,13 +1272,14 @@ pub fn dynamic_method_invoke(
     if !captured_method_admits_values(vm, method, &physical_arguments)? {
         return Err(RuntimeError::Message("DynamicMethod captured arm does not admit the Message argument values".into()).into());
     }
+    let type_environment = captured_generic_environment(vm, method, message, &physical_arguments).map_err(crate::error::VmDriveError::classify)?;
 
     let result = vm.invoke_captured_method_with_selector(
         method,
         target,
         selector_symbol,
         &physical_arguments,
-        crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+        type_environment,
         crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
     )?;
 
@@ -1411,16 +1486,6 @@ fn snapshot_method_handle(vm: &VM, snapshot: &DynamicRouteSnapshot, rank: usize)
     })
 }
 
-fn method_has_generic_binders(vm: &VM, method: ObjRef) -> bool {
-    let Some(callable) = vm.typing_registry.method_semantics.get(method) else {
-        return false;
-    };
-    vm.typing_registry
-        .get_pool(callable.pool)
-        .and_then(|pool| pool.bundle.callables.get(callable.record.0 as usize))
-        .is_some_and(|record| record.generic_signature.is_some())
-}
-
 /// Bare `Object` instance standing in for an opaque failure descriptor.
 fn opaque_failure(vm: &mut VM) -> Value {
     let class = vm.universe.classes.object_class;
@@ -1441,17 +1506,22 @@ fn type_view_argument(vm: &VM, args: &[Value], index: usize, signature: &'static
 /// Phases are disjoint and ordered: a supplied generic argument list is
 /// validated first (`GenericInstantiationFailure`), then the I2 selection core
 /// picks the least admitting arm (`NoAdmittingArm` when none), and the selected
-/// arm rank indexes the captured methods directly. Live routes have no
-/// binders, so any supplied type argument is an instantiation failure.
+/// arm rank indexes the captured methods directly. The supplied `G` is
+/// validated against the arms' uniform binder by the shared kernel.
 #[telos_native_macros::primitive(DynamicRoute, "resolve(typeArguments,for)")]
 pub fn dynamic_route_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let snapshot = route_snapshot(vm, receiver)?;
     let type_arguments = type_view_argument(vm, args, 0, "resolve(typeArguments:for:)", vm.universe.classes.type_argument_view_class, "TypeArgumentView")?;
     let arguments = type_view_argument(vm, args, 1, "resolve(typeArguments:for:)", vm.universe.classes.type_descriptor_view_class, "TypeDescriptorView")?;
     let owner = routes_declaration("RouteMethodSelection");
-    if type_arguments.count() != 0 {
-        let failure = opaque_failure(vm);
-        return Ok(construct_variant(vm, &owner, "GenericInstantiationFailure", vec![failure])?);
+    let fixed = type_arguments.iter().collect::<Vec<Value>>();
+    let descriptors = arguments.iter().collect::<Vec<Value>>();
+    match fix_route_generics(vm, &snapshot.methods, Some(&fixed), &descriptors, "DynamicRoute#resolve(typeArguments:for:)")? {
+        GenericPhase::Fixed(_) => {}
+        GenericPhase::Instantiation(_) | GenericPhase::Inference(_) => {
+            let failure = opaque_failure(vm);
+            return Ok(construct_variant(vm, &owner, "GenericInstantiationFailure", vec![failure])?);
+        }
     }
     match choose_arm(vm, &snapshot, &arguments)? {
         ArmChoice::Selected(rank) => {
@@ -1471,20 +1541,34 @@ pub fn dynamic_route_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
 /// Infers Dynamic generic arguments, then resolves through the shared kernel.
 ///
 /// Inference precedes arm selection and never retries another `G` after a
-/// no-arm result. Live routes have no binders, so the inferred argument list is
-/// empty and inference cannot fail.
+/// no-arm result. The inferred `G` is returned with the selected arm.
 #[telos_native_macros::primitive(DynamicRoute, "resolveDynamic(for)")]
 pub fn dynamic_route_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let snapshot = route_snapshot(vm, receiver)?;
     let arguments = type_view_argument(vm, args, 0, "resolveDynamic(for:)", vm.universe.classes.type_descriptor_view_class, "TypeDescriptorView")?;
     let owner = routes_declaration("DynamicRouteResolution");
+    let descriptors = arguments.iter().collect::<Vec<Value>>();
+    let generics = match fix_route_generics(vm, &snapshot.methods, None, &descriptors, "DynamicRoute#resolveDynamic(for:)")? {
+        GenericPhase::Fixed(generics) => generics,
+        GenericPhase::Inference(_) | GenericPhase::Instantiation(_) => {
+            let failure = opaque_failure(vm);
+            return Ok(construct_variant(vm, &owner, "GenericInferenceFailure", vec![failure])?);
+        }
+    };
     match choose_arm(vm, &snapshot, &arguments)? {
         ArmChoice::Selected(rank) => {
             let rooted = vm.stack.len();
             let method = snapshot_method_handle(vm, &snapshot, rank)?;
             vm.stack.push(method);
+            let reified = match reify_generics(vm, &generics, "DynamicRoute#resolveDynamic(for:)") {
+                Ok(reified) => reified,
+                Err(error) => {
+                    vm.stack.truncate(rooted);
+                    return Err(error.into());
+                }
+            };
             let view_class = vm.universe.classes.type_argument_view_class;
-            let inferred = alloc_view(vm, view_class, Vec::new());
+            let inferred = alloc_view(vm, view_class, reified);
             vm.stack.push(inferred);
             let selected = construct_variant(vm, &owner, "Selected", vec![method, inferred]);
             vm.stack.truncate(rooted);
@@ -1535,6 +1619,165 @@ mod tests {
         let projection_kind = vm.case_payload_at(kind, 0).expect("module-projection kind payload");
         assert_eq!(variant_name(&vm, projection_kind).as_deref(), Some("ChildModuleGetter"));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Shared generic phase (fixed G validation / Dynamic G inference)
+// ---------------------------------------------------------------------------
+
+/// Uniform generic binder of a set of candidate route arms.
+struct CandidateBinder {
+    /// Canonical binder used for arity, kinds and bounds (the first arm's).
+    signature: Option<crate::typing::handle::RuntimeGenericSignatureRef>,
+    /// Every arm's own callable-owned binder, aligned by position.
+    arm_binders: Vec<Vec<telos_type_meta::StableTypeParameterRef>>,
+}
+
+/// Outcome of fixing a route's generic arguments before arm selection.
+enum GenericPhase {
+    /// `G` is fixed: supplied and validated, or inferred once.
+    Fixed(Box<[crate::typing::RuntimeTypeRef]>),
+    /// Supplied `G` failed validation; no arm was tested.
+    Instantiation(telos_semantic::route_kernel::GenericInstantiationFailure),
+    /// Dynamic `G` could not be inferred; no arm was tested.
+    Inference(telos_semantic::route_kernel::GenericInferenceFailure),
+}
+
+fn method_generic_signature(vm: &VM, method: ObjRef) -> Option<crate::typing::handle::RuntimeGenericSignatureRef> {
+    let callable = vm.typing_registry.method_semantics.get(method)?;
+    let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
+    Some(crate::typing::handle::RuntimeGenericSignatureRef { pool: callable.pool, id: record.generic_signature? })
+}
+
+/// Reads the uniform binder of `methods` (ROUTE-GENERIC-UNIFORM). Arms that
+/// disagree on genericity or arity are reported, never realigned.
+fn candidate_binder(vm: &VM, methods: &[ObjRef]) -> Result<CandidateBinder, RuntimeError> {
+    let signatures = methods.iter().map(|method| method_generic_signature(vm, *method)).collect::<Vec<_>>();
+    let mut arm_binders = Vec::with_capacity(signatures.len());
+    for signature in signatures.iter().flatten() {
+        let parameters = vm
+            .typing_registry
+            .get_pool(signature.pool)
+            .and_then(|pool| pool.bundle.generic_signatures.get(signature.id.0 as usize))
+            .map(|record| record.parameters.to_vec())
+            .ok_or_else(|| RuntimeError::Internal("route arm generic signature metadata is missing".into()))?;
+        arm_binders.push(parameters);
+    }
+    let generic = signatures.iter().filter(|signature| signature.is_some()).count();
+    if generic != 0 && (generic != signatures.len() || arm_binders.windows(2).any(|pair| pair[0].len() != pair[1].len())) {
+        return Err(RuntimeError::Message("route arms do not share one uniform generic binder".into()));
+    }
+    Ok(CandidateBinder { signature: signatures.first().copied().flatten(), arm_binders })
+}
+
+/// Uninstantiated parameter templates of one arm, by selector slot, up to its
+/// first rest lane (rest slots never observe).
+fn arm_templates(vm: &VM, method: ObjRef) -> Vec<(usize, crate::typing::RuntimeTypeRef)> {
+    let Some(callable) = vm.typing_registry.method_semantics.get(method) else {
+        return Vec::new();
+    };
+    let Some(record) = vm.typing_registry.get_pool(callable.pool).and_then(|pool| pool.bundle.callables.get(callable.record.0 as usize)) else {
+        return Vec::new();
+    };
+    let mut templates = Vec::new();
+    for (slot, parameter) in record.parameters.iter().enumerate() {
+        if parameter.rest != telos_type_meta::declaration::RestModeRef::None {
+            break;
+        }
+        if let telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } = &parameter.ty {
+            templates.push((slot, crate::typing::RuntimeTypeRef::Base { pool: callable.pool, node: *form }));
+        }
+    }
+    templates
+}
+
+fn project_descriptors(vm: &mut VM, descriptors: &[Value], context: &str) -> Result<Vec<crate::typing::RuntimeTypeRef>, RuntimeError> {
+    descriptors
+        .iter()
+        .map(|descriptor| {
+            crate::typing::descriptor_project::project_type_descriptor(vm, *descriptor)
+                .map_err(|error| RuntimeError::Message(format!("{context}: descriptor cannot be projected to an exact runtime type: {error}")))
+        })
+        .collect()
+}
+
+/// Fixes the route's `G` through the shared kernel for descriptor inputs:
+/// validates `fixed` when supplied (fixed-`G`), otherwise infers once from the
+/// argument descriptors (Dynamic-`G`). Descriptors are projected only when the
+/// route is generic, so monomorphic resolution never depends on projection.
+fn fix_route_generics(vm: &mut VM, methods: &[ObjRef], fixed: Option<&[Value]>, arguments: &[Value], context: &str) -> Result<GenericPhase, RuntimeError> {
+    let binder = candidate_binder(vm, methods)?;
+    if binder.signature.is_none() {
+        return Ok(match fixed {
+            Some(fixed) if !fixed.is_empty() => GenericPhase::Instantiation(telos_semantic::route_kernel::GenericInstantiationFailure::Arity { expected: 0, actual: fixed.len() }),
+            _ => GenericPhase::Fixed(Box::default()),
+        });
+    }
+    let supplied = fixed.map(|fixed| project_descriptors(vm, fixed, context)).transpose()?;
+    let actuals = if supplied.is_none() { project_descriptors(vm, arguments, context)? } else { Vec::new() };
+    solve_route_generics(vm, methods, binder, supplied, &actuals, context)
+}
+
+/// Shared generic phase over exact runtime types: validates `supplied` when
+/// present, otherwise infers `G` once from `actuals` (one type per selector
+/// slot) against every candidate arm's templates.
+fn solve_route_generics(
+    vm: &mut VM,
+    methods: &[ObjRef],
+    binder: CandidateBinder,
+    supplied: Option<Vec<crate::typing::RuntimeTypeRef>>,
+    actuals: &[crate::typing::RuntimeTypeRef],
+    context: &str,
+) -> Result<GenericPhase, RuntimeError> {
+    use telos_semantic::route_kernel::{GenericInstantiationFailure, infer_generic_arguments, validate_generic_arguments};
+    if binder.signature.is_none() {
+        return Ok(match supplied {
+            Some(supplied) if !supplied.is_empty() => GenericPhase::Instantiation(GenericInstantiationFailure::Arity { expected: 0, actual: supplied.len() }),
+            _ => GenericPhase::Fixed(Box::default()),
+        });
+    }
+    let mut pairs = Vec::new();
+    if supplied.is_none() {
+        for method in methods {
+            for (slot, template) in arm_templates(vm, *method) {
+                if let Some(actual) = actuals.get(slot) {
+                    pairs.push((template, *actual));
+                }
+            }
+        }
+    }
+    let algebra = crate::typing::generic_inference::RuntimeGenericAlgebra::new(
+        &mut vm.runtime_typing_context,
+        &vm.typing_registry,
+        &vm.heap,
+        &vm.universe,
+        binder.signature,
+    )
+    .map_err(|error| RuntimeError::Message(format!("{context}: generic binder has no exact runtime algebra: {error:?}")))?;
+    let mut algebra = algebra.with_arm_binders(binder.arm_binders);
+    Ok(match supplied {
+        Some(supplied) => match validate_generic_arguments(&mut algebra, &supplied) {
+            Ok(()) => GenericPhase::Fixed(supplied.into_boxed_slice()),
+            Err(failure) => GenericPhase::Instantiation(failure),
+        },
+        None => match infer_generic_arguments(&mut algebra, pairs) {
+            Ok(inferred) => GenericPhase::Fixed(inferred),
+            Err(failure) => GenericPhase::Inference(failure),
+        },
+    })
+}
+
+/// Reifies fixed `G` as source-owned descriptors. Each descriptor is rooted on
+/// the VM stack; the caller truncates the stack after consuming them.
+fn reify_generics(vm: &mut VM, generics: &[crate::typing::RuntimeTypeRef], context: &str) -> Result<Vec<Value>, RuntimeError> {
+    let mut values = Vec::with_capacity(generics.len());
+    for handle in generics {
+        let value = crate::typing::descriptor_materialize::reify_runtime_type(vm, *handle)
+            .map_err(|error| RuntimeError::Message(format!("{context}: generic argument cannot be reified exactly: {error:?}")))?;
+        vm.stack.push(value);
+        values.push(value);
+    }
+    Ok(values)
 }
 
 // ---------------------------------------------------------------------------
@@ -1592,13 +1835,19 @@ pub fn method_table_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
     if candidates.is_empty() {
         return Ok(vm.none_value());
     }
-    if !type_arguments.is_empty() || candidates.iter().any(|(_, method)| method_has_generic_binders(vm, *method)) {
-        return Err(not_implemented(
-            "MethodTable#resolve(_:typeArguments:for:)",
-            "fixed generic argument substitution into the runtime method environment",
-        ));
-    }
     let methods = candidates.iter().map(|(_, method)| *method).collect::<Vec<_>>();
+    // Fixed-G: the supplied instantiation is validated against the uniform
+    // binder before any arm is tested; route predicates are G-erased
+    // certified nominal sets, so selection itself is the dispatch selection.
+    match fix_route_generics(vm, &methods, Some(&type_arguments), &arguments, "MethodTable#resolve(_:typeArguments:for:)")? {
+        GenericPhase::Fixed(_) => {}
+        GenericPhase::Instantiation(failure) => {
+            return Err(RuntimeError::Message(format!("MethodTable#resolve(_:typeArguments:for:): generic arguments do not instantiate the route: {failure:?}")).into());
+        }
+        GenericPhase::Inference(failure) => {
+            return Err(RuntimeError::Internal(format!("fixed-G resolution reported an inference failure: {failure:?}")).into());
+        }
+    }
     let argument_view = RouteView::new(arguments.into());
     let selected = match choose_methods(vm, &methods, &argument_view)? {
         ArmChoice::Selected(rank) => candidates[rank].0,
@@ -1611,8 +1860,8 @@ pub fn method_table_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
     Ok(result?)
 }
 
-/// Resolves the same monomorphic subset as `resolve`; generic inference is
-/// delegated to the shared send inference kernel when it becomes available.
+/// Infers `G` once through the shared Dynamic-`G` kernel, then resolves with
+/// the inferred arguments and returns them with the selected method.
 #[telos_native_macros::primitive(MethodTable, "resolveDynamic(_,for)", types = "(Selector, for: Unknown) -> Unknown", effects = [reflection])]
 pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let selector = selector_argument(vm, args, "resolveDynamic(_:for:)")?;
@@ -1627,13 +1876,18 @@ pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value
     if candidates.is_empty() {
         return Ok(vm.none_value());
     }
-    if candidates.iter().any(|(_, method)| method_has_generic_binders(vm, *method)) {
-        return Err(not_implemented(
-            "MethodTable#resolveDynamic(_:for:)",
-            "the canonical Dynamic generic-inference kernel and runtime type environment materialization",
-        ));
-    }
     let methods = candidates.iter().map(|(_, method)| *method).collect::<Vec<_>>();
+    // Dynamic-G: one inference over the whole candidate set through the
+    // shared kernel, before arm selection and never retried (DYN-G-NO-BACKTRACK).
+    let generics = match fix_route_generics(vm, &methods, None, &arguments, "MethodTable#resolveDynamic(_:for:)")? {
+        GenericPhase::Fixed(generics) => generics,
+        GenericPhase::Inference(failure) => {
+            return Err(RuntimeError::Message(format!("MethodTable#resolveDynamic(_:for:): generic arguments cannot be inferred: {failure:?}")).into());
+        }
+        GenericPhase::Instantiation(failure) => {
+            return Err(RuntimeError::Message(format!("MethodTable#resolveDynamic(_:for:): generic arguments do not instantiate the route: {failure:?}")).into());
+        }
+    };
     let argument_view = RouteView::new(arguments.into());
     let selected = match choose_methods(vm, &methods, &argument_view)? {
         ArmChoice::Selected(rank) => candidates[rank].0,
@@ -1642,7 +1896,8 @@ pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value
     let rooted = vm.stack.len();
     let result = (|| -> PhResult<Value> {
         vm.stack.push(selected);
-        let type_arguments = positional_pack(vm, Vec::new())?;
+        let reified = reify_generics(vm, &generics, "MethodTable#resolveDynamic(_:for:)")?;
+        let type_arguments = positional_pack(vm, reified)?;
         vm.stack.push(type_arguments);
         let resolution = vm.construct_registered_data_named(
             &dynamic_route_declaration("MethodResolution"),

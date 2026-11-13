@@ -3481,6 +3481,8 @@ mod finalized_runtime_read_tests {
             },
             declared_return_type: None,
             static_call_contract: None,
+            is_final: Some(false),
+            is_intrinsic: Some(false),
             source: None,
         }
     }

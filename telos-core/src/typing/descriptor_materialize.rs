@@ -773,7 +773,7 @@ impl Materializer<'_> {
             .typing_registry
             .lookup_declaration_metadata(declaration)
             .and_then(|metadata| self.vm.typing_registry.get_pool(metadata.pool).cloned());
-        let bundle = declaration_bundle.as_deref().unwrap_or(self.bundle);
+        let bundle = declaration_bundle.as_ref().map(|loaded| &*loaded.bundle).unwrap_or(self.bundle);
         let plan = plan_constructor(bundle, declaration)?;
         let module = self.module_of(&plan)?;
         let name = Value::symbol(self.vm.get_or_intern(&plan.name));

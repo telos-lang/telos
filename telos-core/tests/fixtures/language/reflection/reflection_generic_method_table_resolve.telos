@@ -1,0 +1,26 @@
+
+// area: reflection
+// spec: docs/buildwork/ratified/methods.md (typed methods: generic MethodTable resolution)
+// `MethodTable.resolveDynamic` infers the generic argument G of a generic arm
+// from the supplied descriptors; `MethodTable.resolve` validates a supplied G.
+// The resolved DynamicMethod is the arm that dispatch selects and it invokes.
+
+class C {
+  f<T>(_ x: T) -> T { x }
+}
+
+let c = C()
+let ints = (Int,)
+
+let dynamicResult = C.effectiveMethods.resolveDynamic(Symbol("f(_)"), for: ints)
+System.print(dynamicResult.isSome)
+let resolution = dynamicResult.unwrap
+System.print(resolution.method.holder == C)
+System.print(resolution.typeArguments.count)
+
+let message = Message.of(Symbol("f(_)"), ***(5,)).unwrap
+System.print(resolution.method.invoke(message, on: c))
+
+let fixedResult = C.effectiveMethods.resolve(Symbol("f(_)"), typeArguments: ints, for: ints)
+System.print(fixedResult.isSome)
+System.print(fixedResult.unwrap.method.holder == C)
