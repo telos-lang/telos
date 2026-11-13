@@ -85,3 +85,12 @@ The outline also names source-level obligations for publication body extension, 
 The operational outline now exposes one proof target per `ProgramStep` constructor plus separate program/publication preservation targets. This is intentionally diagnostic: a failure in capture-domain completeness, historical linkage, or continuation composition should surface in the corresponding case instead of being obscured inside one large theorem.
 
 No preservation case is proved. The source only fixes the statements that later Rocq/Coq proofs must establish.
+
+
+## First-results gate
+
+`FirstResults.v` and `FIRST-RESULTS.md` now define the first bounded mechanization gate intended to produce paper-usable evidence. The corpus computes a baseline accepted call, a covariant specialization that preserves the old call, a widening specialization that is rejected, an ambiguous overlap that is rejected, and a semantic-to-resolved-row projection whose seed checker accepts the same old call contract.
+
+This gate is intentionally below the full preservation theorem. If the files compile and the examples reduce as stated, the paper may report those finite-model results as checked experimental evidence while still marking general projection, preservation, progress, and implementation correspondence as open.
+
+The same slice also authors actual proof scripts for finite type-environment equality reflection, exact `CallCert` equality, expression-inference soundness, body-checker soundness, current-registry extraction of `CallSatisfied`, and publication body retention. None is counted as checked until Rocq/Coq runs.
