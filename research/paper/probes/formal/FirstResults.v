@@ -249,7 +249,7 @@ Example first_result_projected_seed_contract_satisfied :
 Proof.
   destruct projected_safe_world as [resolved |] eqn:Hworld.
   - exists resolved. split; [reflexivity |].
-    apply call_cert_okb_sound.
+    apply projected_seed_call_okb_sound.
     pose proof first_result_projected_seed_checker_accepts_old_call as Haccepted.
     rewrite Hworld in Haccepted. simpl in Haccepted.
     exact Haccepted.
