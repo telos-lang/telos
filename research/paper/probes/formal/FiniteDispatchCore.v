@@ -412,7 +412,7 @@ Proof.
     In winner arms /\ arm_admitsb g call winner = true).
   {
     apply admitted_arm_in_source.
-    rewrite Hadmitted.
+    rewrite <- Hadmitted.
     exact HwinnerAdmitted.
   }
   destruct HwinnerSource as [HwinnerIn HwinnerAdmits].
@@ -422,13 +422,13 @@ Proof.
   - intros other HotherIn HotherAdmits.
     apply least_amongb_sound with (admitted := first :: admitted_tail).
     + exact HwinnerLeastb.
-    + rewrite <- Hadmitted.
+    + rewrite Hadmitted.
       apply source_admitted_in_filtered; assumption.
   - intros candidate HcandidateIn HcandidateAdmits HcandidateLeast.
     assert (HcandidateAdmitted :
       In candidate (first :: admitted_tail)).
     {
-      rewrite <- Hadmitted.
+      rewrite Hadmitted.
       apply source_admitted_in_filtered; assumption.
     }
     assert (HcandidateLeastb :
@@ -439,7 +439,7 @@ Proof.
       destruct
         (admitted_arm_in_source
            g call arms other) as [HotherIn HotherAdmits].
-      - rewrite Hadmitted. exact HotherAdmitted.
+      - rewrite <- Hadmitted. exact HotherAdmitted.
       - apply HcandidateLeast; assumption.
     }
     assert (HcandidateInLeast :
