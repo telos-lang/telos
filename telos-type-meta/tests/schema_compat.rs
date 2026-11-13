@@ -89,6 +89,8 @@ fn callable_owner_v11_roundtrips_and_v10_declaration_owner_decodes() {
                 authority: telos_type_meta::declaration::PublishedTypeAuthority::DeclaredAnnotation,
             }),
             static_call_contract: Some(telos_type_meta::declaration::StaticCallContractRef::RuntimeOrdinary),
+            is_final: Some(false),
+            is_intrinsic: Some(false),
             source: None,
         }]);
         let json = encode_metadata_json(&bundle).unwrap();
@@ -1996,6 +1998,8 @@ fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them(
         return_type: known(),
         declared_return_type: declared,
         static_call_contract: contract,
+        is_final: contract.map(|_| true),
+        is_intrinsic: contract.map(|_| false),
         source: None,
     };
 
@@ -2019,10 +2023,14 @@ fn schema_v18_callable_contracts_round_trip_and_older_bundles_cannot_claim_them(
     let mut value = serde_json::to_value(&legacy).unwrap();
     value["callables"][0].as_object_mut().unwrap().remove("declared_return_type");
     value["callables"][0].as_object_mut().unwrap().remove("static_call_contract");
+    value["callables"][0].as_object_mut().unwrap().remove("is_final");
+    value["callables"][0].as_object_mut().unwrap().remove("is_intrinsic");
     value["callables"][0]["parameters"][0].as_object_mut().unwrap().remove("role");
     let decoded = decode_metadata_json(&serde_json::to_string(&value).unwrap(), &ValidationLimits::default()).unwrap();
     assert_eq!(decoded.callables[0].declared_return_type, None);
     assert_eq!(decoded.callables[0].static_call_contract, None);
+    assert_eq!(decoded.callables[0].is_final, None);
+    assert_eq!(decoded.callables[0].is_intrinsic, None);
     assert_eq!(decoded.callables[0].parameters[0].role, None);
 
     // A pre-18 bundle must not claim a static-call contract or declared return.
