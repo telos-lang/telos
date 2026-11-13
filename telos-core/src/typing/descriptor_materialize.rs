@@ -292,10 +292,21 @@ impl Materializer<'_> {
         self.data("TypeConstructor", vec![("name", name), ("module", module), ("form", form), ("parameters", parameters)])
     }
 
-    /// Finds the live module object of a Universe-owned declaration.
+    /// Finds the live module object of the declaration that owns this constructor.
+    ///
+    /// Loaded source/package modules resolve through the stable-module reverse
+    /// index populated when their declaration identities are registered. The
+    /// Universe fallback remains for early bootstrap, before every primordial
+    /// declaration has necessarily passed through that registration path.
     fn module_of(&mut self, plan: &ConstructorPlan) -> Outcome<Value> {
         let unresolved = || MaterializeError::ModuleNotResolved(Box::new(plan.declaration.clone()));
         let module = &plan.declaration.module;
+
+        if let Some(id) = self.vm.typing_registry.runtime_module_identity(module) {
+            let object = self.vm.module_registry.get(id).ok_or_else(unresolved)?.object;
+            return Ok(Value::obj(object));
+        }
+
         let StableProjectRef::Builtin { namespace, .. } = &module.project else { return Err(unresolved()) };
         if namespace.as_ref() != "universe" {
             return Err(unresolved());
