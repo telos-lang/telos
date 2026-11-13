@@ -1811,6 +1811,47 @@ impl VM {
         result
     }
 
+    /// Runs one already-selected captured method against an exact call-site
+    /// selector without performing method lookup again.
+    ///
+    /// `selector` may differ from the declaration selector when a compatible
+    /// rest declaration was captured. The method's own signature validates that
+    /// exact shape before activation; no sibling arm or receiver override is
+    /// redispatched.
+    pub(crate) fn invoke_captured_method_with_selector(
+        &mut self,
+        method_id: ObjRef,
+        receiver: Value,
+        selector: Symbol,
+        args: &[Value],
+        type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<Value> {
+        let layout = self.invocation_layout_for_selector(selector, args.len())?;
+        let caller_authority = self.current_caller_authority();
+        self.authorize_method_access_as(method_id, caller_authority.0, caller_authority.1)?;
+
+        let receiver_idx = self.stack.len();
+        self.stack.push(receiver);
+        self.stack.extend_from_slice(args);
+
+        let base_frames = self.frames.len();
+        let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
+        self.activate_captured_method_as_with_environment(
+            receiver,
+            method_id,
+            view,
+            SourceRange::default(),
+            type_environment,
+            conformance_environment,
+        )?;
+        self.check_native_reentry()?;
+        self.enter_native_reentry();
+        let result = self.run_until(base_frames);
+        self.leave_native_reentry();
+        result
+    }
+
     /// Runs exact method `method_id` against `receiver` with `args` for
     /// synchronous host/native callers.
     pub fn invoke_method_object(&mut self, method_id: ObjRef, receiver: Value, args: &[Value]) -> VmDriveResult<Value> {
