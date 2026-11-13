@@ -44,18 +44,34 @@ class CertificateTests(unittest.TestCase):
 
     def test_parameter_contravariance_and_result_covariance(self):
         graph = demo_graph()
-        expected = FunctionType(("Dog",), "Text")
-        accepts_broader = FunctionType(("Animal",), "HtmlText")
+        expected = FunctionType(("Animal",), "Text")
+        accepts_broader = FunctionType(("Object",), "HtmlText")
+        accepts_equal_parameter = FunctionType(("Animal",), "HtmlText")
         rejects_narrower = FunctionType(("Dog",), "HtmlText")
         self.assertTrue(callable_subtype(graph, accepts_broader, expected))
+        self.assertTrue(callable_subtype(graph, accepts_equal_parameter, expected))
         self.assertFalse(callable_subtype(graph, rejects_narrower, expected))
         self.assertFalse(
             callable_subtype(
                 graph,
-                FunctionType(("Animal",), "Socket"),
+                FunctionType(("Object",), "Socket"),
                 expected,
             )
         )
+
+    def test_world_rejects_unique_more_specific_result_widening(self):
+        graph = demo_graph()
+        broad = Arm("broad", ("Animal",), "Text", "broad-bind", "broad-body")
+        narrow = Arm("narrow", ("Dog",), "Socket", "narrow-bind", "narrow-body")
+        world = DispatchWorld(
+            graph,
+            (RouteEntry(RouteKey("Dog", "format"), (broad, narrow)),),
+        )
+        selection = select_minima(world, DispatchKey("Dog", "format", ("Dog",)))
+        self.assertEqual(selection.kind, SelectionKind.SELECTED)
+        self.assertEqual(selection.arm, narrow)
+        self.assertFalse(world.well_formed())
+        self.assertIn("WORLD_INVALID", check_world(world).reasons)
 
     def test_receiver_entries_are_exact_and_not_merged(self):
         world = base_world()
