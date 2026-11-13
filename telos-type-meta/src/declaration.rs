@@ -157,6 +157,36 @@ impl RestModeRef {
     }
 }
 
+/// Exact value contract attached to a schema-18 rest parameter.
+///
+/// This is separate from `CallableParameterRecord.ty`: the latter is retained
+/// for the legacy declared-type projection, while a rest parameter can instead
+/// constrain the whole captured lane or be explicitly unconstrained.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum RestContractRef {
+    /// No element or lane restriction was declared.
+    Unconstrained,
+    /// Every captured value is governed by this element contract.
+    Element(PublishedTypeSlot),
+    /// The captured lane itself has this exact type-form contract.
+    Lane(TypeNodeId),
+    /// Source carried a rest annotation whose semantic operand was invalid.
+    Invalid,
+}
+
+/// Exact semantic role of one schema-18 callable parameter.
+///
+/// Setter/subscript assigned values are not ordinary positional slots, and rest
+/// parameters carry both their lane and contract. Keeping this role explicit
+/// avoids reconstructing semantics from selector spelling at reflection time.
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize, telos_type_meta_derive::BudgetDecode)]
+pub enum CallableParameterRoleRef {
+    Positional,
+    Labeled,
+    Assigned,
+    Rest { mode: RestModeRef, contract: RestContractRef },
+}
+
 /// Declaration-owned static-call contract of a callable (schema 18).
 ///
 /// Records only the declared contract; static eligibility is a separate computed property.
@@ -174,6 +204,10 @@ pub struct CallableParameterRecord {
     pub local_name: Box<str>,
     pub external_label: Option<Box<str>>,
     pub rest: RestModeRef,
+    /// Exact parameter role added by schema 18. Older bundles decode this as
+    /// unavailable rather than guessing from labels or selector spelling.
+    #[serde(default)]
+    pub role: Option<CallableParameterRoleRef>,
     pub ty: PublishedTypeSlot,
     pub source: Option<SourceSpanRef>,
 }
