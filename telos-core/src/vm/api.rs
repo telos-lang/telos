@@ -650,7 +650,7 @@ mod artifact_preallocation_tests {
 
         vm.install_module_behavior_method(module, method);
 
-        let holder = vm.heap.module(module).behavior_class().expect("synthetic module behavior holder");
+        let holder = vm.heap.module(module).behavior_class();
         assert_eq!(vm.heap.method(method).holder, Some(holder));
         assert_eq!(
             vm.heap.closure(closure).lexical_class,
