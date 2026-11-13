@@ -439,7 +439,7 @@ fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
 /// installed on a metaclass while still being declared by the instance
 /// declaration. Runtime holder identity is only a fallback for generated
 /// implementations that do not retain a declaration-shaped callable owner.
-fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
     let handle = method_callable_signature_ref(vm, method)?;
     let declaration = {
         let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
