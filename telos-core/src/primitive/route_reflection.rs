@@ -1013,37 +1013,43 @@ pub fn type_descriptor_surface(_vm: &mut VM, _receiver: &Value, _args: &[Value])
     ))
 }
 
-/// Exact reified type of a value.
+/// Exact reified semantic type retained by a live value.
 ///
-/// Source-owned descriptor construction exists. The remaining blocker is an
-/// exact semantic type projection for arbitrary runtime values; runtime class
-/// shape alone is not accepted as source type authority.
+/// Values with stable nominal identity or an exact retained specialization use
+/// the shared source-owned descriptor reifier. Runtime-only/generated forms
+/// fail explicitly rather than being reconstructed from display names.
 #[telos_native_macros::primitive(TypeDescriptor, "of(_)", side = class)]
 pub fn type_descriptor_of(
-    _vm: &mut VM,
+    vm: &mut VM,
     _receiver: &Value,
-    _args: &[Value],
+    args: &[Value],
 ) -> PhResult<Value> {
-    Err(not_implemented(
-        "TypeDescriptor.of(_)",
-        "data-based TypeDescriptor variant construction from a runtime value",
-    ))
+    let value = *args.first().ok_or(RuntimeError::Arity {
+        signature: "TypeDescriptor.of(_)",
+        expected: 1,
+        found: args.len(),
+    })?;
+    let handle = crate::typing::reify::runtime_type_of_value(vm, value);
+    crate::typing::descriptor_materialize::reify_runtime_type(vm, handle)
+        .map_err(|error| RuntimeError::Message(format!("runtime value type cannot be reified exactly: {error:?}")).into())
 }
 
-/// Descriptor of a type in scope, including active generic parameters.
+/// Descriptor of a type in scope, including the active generic substitution.
 ///
-/// Placeholder: compiler-time generic parameter capture is not yet wired into
-/// the runtime reflection path.
+/// Native activation retains the exact call-edge type environment, so this
+/// reads T by stable generic-parameter identity and uses the same descriptor
+/// reifier as metadata and value reflection.
 #[telos_native_macros::primitive(TypeDescriptor, "reflect()", side = class)]
 pub fn type_descriptor_reflect(
-    _vm: &mut VM,
+    vm: &mut VM,
     _receiver: &Value,
     _args: &[Value],
 ) -> PhResult<Value> {
-    Err(not_implemented(
-        "TypeDescriptor.reflect()",
-        "compiler-time generic parameter capture wired into runtime reflection",
-    ))
+    let handle = vm.current_native_generic_type(0).ok_or_else(|| {
+        RuntimeError::Message("TypeDescriptor.reflect<T>() has no active reified binding for T".into())
+    })?;
+    crate::typing::descriptor_materialize::reify_runtime_type(vm, handle)
+        .map_err(|error| RuntimeError::Message(format!("generic type T cannot be reified exactly: {error:?}")).into())
 }
 
 /// Viewer-relative subtype relation through the public surface.
