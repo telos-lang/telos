@@ -117,7 +117,8 @@ impl VM {
         // Module<m> behavior. The runtime module object itself has the shared
         // Module representation class, so ordinary Value::class ancestry would
         // miss the semantic holder relation.
-        if let Some(module) = receiver.as_obj().and_then(|object| self.heap.as_module(object))
+        if let Some(object) = receiver.as_obj()
+            && let Some(Object::Module(module)) = self.heap.try_get(object)
             && module.behavior_class == Some(holder)
         {
             return true;
