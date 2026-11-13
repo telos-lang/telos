@@ -23,18 +23,9 @@ pub fn invocation_type_arguments(vm: &mut VM, receiver: &Value, _args: &[Value])
     let call = vm.interception_call(*receiver, false)?;
     let roots = vm.stack.len();
     vm.stack.push(*receiver);
-    let result = (|| {
-        let mut values = Vec::with_capacity(call.type_arguments.len());
-        for &argument in &call.type_arguments {
-            let descriptor = crate::typing::descriptor_materialize::reify_runtime_type(vm, argument)
-                .map_err(|error| RuntimeError::Message(format!("interception type argument cannot be reified: {error:?}")))?;
-            vm.stack.push(descriptor);
-            values.push(descriptor);
-        }
-        crate::product::finish_pack_value(vm, values, Vec::new())
-    })();
+    let result = vm.interception_type_argument_pack(&call);
     vm.stack.truncate(roots);
-    result
+    result.map_err(Into::into)
 }
 
 /// Caller-site message projection, materialized only when requested.
