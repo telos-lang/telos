@@ -645,7 +645,7 @@ fn reflected_value_membership(
     let actual_origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, actual);
     let target_origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target);
     if let (Some(actual_origin), Some(target_origin)) = (actual_origin, target_origin) {
-        let related = actual_origin == target_origin || vm.is_subclass_of(actual_origin, target_origin);
+        let related = class_in_ancestry(vm, actual_origin, target_origin);
         if !related {
             return ReflectedMembership::NotMember;
         }
