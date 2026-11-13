@@ -512,22 +512,98 @@ Inductive Steps : Configuration -> Configuration -> Prop :=
 Definition Terminal (c : Configuration) : Prop :=
   exists value, control c = Returned value /\ continuation c = [].
 
+(* Concrete, indexed continuation typing. A continuation consumes a value
+   whose exact type is bounded by hole and eventually produces final_bound.
+   ResumeLet restores its saved owner/environment; ReturnBound checks the
+   callee-to-caller result boundary without adding a dynamic check to the
+   reduction rule. *)
+Definition OwnerBody
+    (all_bodies : list Body) (owner : nat) (body : Body) : Prop :=
+  In body all_bodies /\ code_identity body = owner.
+
+Inductive ContinuationTyped
+    (g : FiniteTypes) (all_bodies : list Body)
+    : list Continuation -> TypeId -> TypeId -> Prop :=
+| KT_Empty : forall hole final_bound,
+    subtypeb g hole final_bound = true ->
+    ContinuationTyped g all_bodies [] hole final_bound
+| KT_ResumeLet :
+    forall owner env next tail hole gamma result final_bound body,
+    OwnerBody all_bodies owner body ->
+    EnvironmentTyped g env gamma ->
+    ExprTyped g (body_dependencies body)
+      (hole :: gamma) next result ->
+    ContinuationTyped g all_bodies tail result final_bound ->
+    ContinuationTyped g all_bodies
+      (ResumeLet owner env next :: tail) hole final_bound
+| KT_ReturnBound :
+    forall bound tail hole final_bound,
+    subtypeb g hole bound = true ->
+    ContinuationTyped g all_bodies tail bound final_bound ->
+    ContinuationTyped g all_bodies
+      (ReturnBound bound :: tail) hole final_bound.
+
+Inductive ControlTyped
+    (g : FiniteTypes) (all_bodies : list Body)
+    : Control -> list Continuation -> TypeId -> Prop :=
+| CT_Evaluate :
+    forall owner env expr stack gamma result final_bound body,
+    OwnerBody all_bodies owner body ->
+    EnvironmentTyped g env gamma ->
+    ExprTyped g (body_dependencies body) gamma expr result ->
+    ContinuationTyped g all_bodies stack result final_bound ->
+    ControlTyped g all_bodies
+      (Evaluate owner env expr) stack final_bound
+| CT_Returned :
+    forall value stack hole final_bound,
+    ValueTyped g value hole ->
+    ContinuationTyped g all_bodies stack hole final_bound ->
+    ControlTyped g all_bodies (Returned value) stack final_bound
+| CT_Captured :
+    forall lease stack final_bound,
+    finite_types_eqb g (world_types (lease_world lease)) = true ->
+    LeaseCertified lease ->
+    ValueTyped g (lease_receiver lease)
+      (cert_receiver_bound (lease_certificate lease)) ->
+    Forall2 (ValueTyped g)
+      (lease_arguments lease)
+      (cert_argument_bounds (lease_certificate lease)) ->
+    WorldLinked (lease_world lease) all_bodies ->
+    ContinuationTyped g all_bodies stack
+      (cert_result_bound (lease_certificate lease)) final_bound ->
+    ControlTyped g all_bodies (Captured lease) stack final_bound.
+
+Definition TypedConfiguration
+    (c : Configuration) (final_bound : TypeId) : Prop :=
+  let g := world_types (state_world (runtime c)) in
+  world_validb (state_world (runtime c)) = true /\
+  RegistryCodeAgreement c /\
+  CurrentWorldInvariant c /\
+  WorldLinked (state_world (runtime c)) (bodies c) /\
+  ControlTyped g (bodies c)
+    (control c) (continuation c) final_bound.
+
+(* These are proof targets, not completed theorems. In particular,
+   preservation of CT_Captured across publication requires retention of
+   historical linkage; merely validating the new current world is insufficient.
+   The exact-world equality gate is intentionally stronger than necessary
+   for a future world-extension semantics. *)
+
 (* Named target propositions. No proof is supplied and no proposition is
-   declared as an axiom. TypedConfiguration is an explicit unfinished typing
-   relation, not permission to instantiate it with False or invariant=True. *)
+   declared as an axiom. *)
 Definition PreservationObligation
-    (TypedConfiguration : Configuration -> TypeId -> Prop) : Prop :=
+    : Prop :=
   forall c next result,
     TypedConfiguration c result -> Step c next ->
     TypedConfiguration next result.
 
 Definition ProgramProgressObligation
-    (TypedConfiguration : Configuration -> TypeId -> Prop) : Prop :=
+    : Prop :=
   forall c result, TypedConfiguration c result ->
     Terminal c \/ exists next, ProgramStep c next.
 
 Definition MixedWorldSafetyObligation
-    (TypedConfiguration : Configuration -> TypeId -> Prop) : Prop :=
+    : Prop :=
   forall initial final bound value,
     TypedConfiguration initial bound ->
     Steps initial final ->
