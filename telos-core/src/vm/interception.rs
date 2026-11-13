@@ -72,6 +72,7 @@ impl VM {
     /// the whole route, then least-arm selection under that `G`.
     ///
     /// Precondition: the receiver and `arguments` are the top stack window.
+    #[allow(clippy::too_many_arguments)]
     fn resolve_interception_target(
         &mut self,
         target: Value,
@@ -125,6 +126,7 @@ impl VM {
 
     /// Activates a resolved target arm and drives it to completion. The caller
     /// owns the stack window and restores its saved length afterwards.
+    #[allow(clippy::too_many_arguments)]
     fn drive_interception_arm(
         &mut self,
         target: Value,
@@ -166,7 +168,6 @@ impl VM {
         }
         let roots = self.stack.len();
         let result = (|| {
-            let receiver_index = self.stack.len();
             self.stack.push(request.target);
             self.stack.extend_from_slice(&request.arguments);
             if let Some(surface) = request.surface {
@@ -181,7 +182,6 @@ impl VM {
                 request.access_origin,
                 "interception capture",
             )?;
-            debug_assert_eq!(receiver_index + 1 + request.arguments.len(), self.stack.len());
             let result_type = resolved.instantiated.result_type
                 .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?;
             // Close the caller's Message<A, R> under the initiating environment

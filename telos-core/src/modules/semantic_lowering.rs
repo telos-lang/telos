@@ -153,7 +153,9 @@ pub enum ExecutableInvocationTarget {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum RuntimeTypeFormValueSpec {
     ClassObject { declaration: DeclarationId },
-    TypeParameter { parameter: telos_semantic::types::id::TypeParameterId },
+    /// Stable runtime parameter identity. The value is the nominal class bound
+    /// to this parameter in the active runtime type environment.
+    TypeParameter { parameter: telos_type_meta::StableTypeParameterRef },
     StaticOnlyProjection { projection: telos_semantic::types::id::TypeId },
 }
 
@@ -2226,7 +2228,7 @@ pub(crate) fn project_module_lowering_with_source(
     let anonymous_products = source_program
         .map(|program| project_anonymous_products(module, snapshot, program, runtime_type_roots))
         .unwrap_or_default();
-    let type_form_values = project_type_form_values(module, snapshot);
+    let type_form_values = project_type_form_values(module, snapshot, projects);
     let static_constants = project_static_constants(
         module,
         snapshot,
@@ -2999,7 +3001,11 @@ fn static_data_argument_mapping(
     Ok(argument_mapping.into_boxed_slice())
 }
 
-fn project_type_form_values(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<SourceRange, RuntimeTypeFormValueSpec> {
+fn project_type_form_values(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> BTreeMap<SourceRange, RuntimeTypeFormValueSpec> {
     let mut projected = BTreeMap::new();
     for (callable, analysis) in snapshot.callable_analyses.iter().filter(|(callable, _)| callable.owner.module() == module) {
         let _ = callable;
@@ -3010,7 +3016,23 @@ fn project_type_form_values(module: &ModuleId, snapshot: &SemanticSnapshot) -> B
             if let Some(declaration) = snapshot.store.nominal_origin_declaration(*form).cloned() {
                 projected.insert(expression.range, RuntimeTypeFormValueSpec::ClassObject { declaration });
             } else if let telos_semantic::types::store::TypeData::Parameter(parameter) = snapshot.store.get(*form) {
-                projected.insert(expression.range, RuntimeTypeFormValueSpec::TypeParameter { parameter: *parameter });
+                let stable = telos_semantic::metadata::MetadataExporter::new(
+                    &snapshot.store,
+                    None,
+                    None,
+                    None,
+                    telos_type_meta::header::MetadataProfile::RuntimePublic,
+                )
+                .with_project_universe(projects)
+                .export_type_parameter(*parameter);
+                match stable {
+                    Ok(stable) => {
+                        projected.insert(expression.range, RuntimeTypeFormValueSpec::TypeParameter { parameter: stable });
+                    }
+                    Err(_) => {
+                        projected.insert(expression.range, RuntimeTypeFormValueSpec::StaticOnlyProjection { projection: *form });
+                    }
+                }
             } else if matches!(
                 snapshot.store.get(*form),
                 telos_semantic::types::store::TypeData::AssociatedProjection(_)

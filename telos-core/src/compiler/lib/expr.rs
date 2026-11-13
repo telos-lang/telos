@@ -2173,8 +2173,15 @@ impl<'vm> Compiler<'vm> {
                             self.emit_declaration_class_reference(&declaration, range)?;
                             return Ok(());
                         }
-                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. } => {
-                            self.emit(Bytecode::Nil, range);
+                        crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter } => {
+                            let index = self
+                                .functions
+                                .last_mut()
+                                .expect("compiler always has an active function")
+                                .chunk
+                                .executable_semantics
+                                .add_type_parameter_class_receiver(parameter, range)?;
+                            self.emit(Bytecode::LoadTypeParameterClass(index), range);
                             return Ok(());
                         }
                         crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticOnlyProjection { .. } => {
@@ -2691,8 +2698,15 @@ impl<'vm> Compiler<'vm> {
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::ClassObject { declaration }) => {
                         self.emit_declaration_class_reference(&declaration, type_annotation.range)?;
                     }
-                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { .. }) => {
-                        self.emit(Bytecode::Nil, type_annotation.range);
+                    Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::TypeParameter { parameter }) => {
+                        let index = self
+                            .functions
+                            .last_mut()
+                            .expect("compiler always has an active function")
+                            .chunk
+                            .executable_semantics
+                            .add_type_parameter_class_receiver(parameter, type_annotation.range)?;
+                        self.emit(Bytecode::LoadTypeParameterClass(index), type_annotation.range);
                     }
                     Some(crate::modules::semantic_lowering::RuntimeTypeFormValueSpec::StaticOnlyProjection { .. }) => {
                         if self.is_class_side_receiver {

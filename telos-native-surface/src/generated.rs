@@ -22751,7 +22751,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Checked view of the already-evaluated arguments at the selected arm's pack.\n\n Placeholder: constructing a non-allocating argument projection over the\n call window requires interception frame infrastructure not yet available.",
+                " Checked view of the already-evaluated arguments at the selected arm's pack.\n\n The immutable Pack is built from GC-owned captured argument values.",
             ),
             conceptual: None,
         },
@@ -22808,7 +22808,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Starts a fresh live send to `target` under the selected arm contract.\n\n Placeholder: fresh live target sends require interception reselection\n runtime not yet available.",
+                " Starts a fresh live send to `target` under the selected arm contract.\n\n Lookup uses the captured authority and fixed generic arguments.",
             ),
             conceptual: None,
         },
@@ -22859,7 +22859,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Caller-site message projection, materialized only when requested.\n\n Placeholder: lazy message materialization requires typed caller-contract\n projection not yet available.",
+                " Caller-site message projection, materialized only when requested.\n\n The cached Message keeps the initiating caller's exact A/R specialization.",
             ),
             conceptual: None,
         },
@@ -22910,7 +22910,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Continues the intercepted call with its original selected-arm arguments.\n\n The native anchor is registered, but execution requires the interception\n frame and fresh target-send machinery that are not yet available.",
+                " Continues the intercepted call with its original selected-arm arguments.\n\n Every call performs a fresh lookup against the captured target.",
             ),
             conceptual: None,
         },
@@ -22967,7 +22967,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Continues the intercepted call with replacement selected-arm arguments.\n\n Argument-shape validation and target sending require interception frame\n infrastructure that is not yet available.",
+                " Continues the intercepted call with replacement selected-arm arguments.\n\n Replacement values are checked against the captured selected-arm contract.",
             ),
             conceptual: None,
         },
@@ -23018,7 +23018,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Already-fixed generic arguments from the initiating call site.\n\n Placeholder: extracting site generic arguments requires interception frame\n call-key metadata not yet available.",
+                " Already-fixed generic arguments from the initiating call site.\n\n These arguments are fixed before interception and retained across escape.",
             ),
             conceptual: None,
         },
@@ -23069,7 +23069,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Starts a fresh target send through an escaped `Proceed` capability.\n\n The capability representation and captured continuation state are not yet\n part of the runtime object model.",
+                " Starts a fresh target send through an escaped `Proceed` capability.\n\n Heap-owned state keeps escaped capabilities repeatable and GC-traced.",
             ),
             conceptual: None,
         },
