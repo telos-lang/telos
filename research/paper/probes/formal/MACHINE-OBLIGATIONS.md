@@ -15,8 +15,8 @@ One body may execute a send, survive publication, and execute another send. Each
 1. **Finite types and domain generation.** The first executable layer is authored in `FiniteDispatchCore.v`: finite type identities, runtime exact types, an explicit finite subtype closure, runtime-subtype filtering, and cartesian exact-domain generation. It remains unchecked and still needs reflection theorems: relation validity, membership iff bounds, duplicate treatment, and a bridge from Telos's canonical parent graph to the finite closure. `BehaviorWorldSeed.cert_finite_domain` must ultimately be generated/projected from this semantics rather than trusted from artifact input.
 2. **Effective route formation and selection.** `FiniteDispatchCore.v` now provides unconditional arm admission, componentwise specificity, unique-least selection, result monotonicity, exact route-key uniqueness, same-arity checks, and finite ambiguity rejection. Still missing are receiver-first effective-route composition, guards/conditional evidence, generic-sensitive applicability, and a proof that projection into `BehaviorWorldSeed.world_routes` preserves the selected binding. A unique resolved row is not itself that proof.
 3. **Semantic projection.** `SemanticProjection.v` authors a domain-relative projection from exact semantic calls to resolved seed rows. It requires an explicit binding metadata table for body/digest fields, rejects duplicate encoded keys, and defines route-resolution soundness/completeness targets. `BehaviorWorldSeed` now shares the same `subtypeb` result relation, so the old numeric-result-order blocker is gone. Still open: prove exact-call key injectivity, generated-domain exactness, projection soundness/completeness, and lift call correspondence through dependency/registry validation.
-4. **Body checker.** Implement `check_body` using `ExprTyped`, including dependency membership and local-variable bounds. Prove `BodyCheckerSound`; add completeness only if it is needed. Code typing must reject a declared `Description` body returning a disjoint value.
-5. **Link checker.** Implement `code_world_linkb`. Require unique, non-reused immutable code/body identities; every world binding references an existing typed body; each admitted exact receiver/argument tuple satisfies that body's parameter environment; and body return bounds fit binding-declared results. Check old plus new code. Do not use equal names or a stable arm ID as evidence of equal bodies.
+4. **Body checker.** The executable `check_body` is now authored. It structurally infers operand/expression types for the bounded ANF language, verifies exact `CallDependency` membership, checks receiver/argument admission, requires known declared bounds, and checks the inferred result below the body return bound. Open proofs: `CallCertEqbExact`, `ExprInferenceSound`, and `BodyCheckerSound`; completeness is optional unless later required.
+5. **Link checker.** The executable `code_world_linkb` is now authored. Resolved bindings retain receiver/argument input-domain metadata. The checker validates all retained old+new bodies, unique body/code identities, compatible reuse of a binding identity, exact body/digest/inline metadata, input-domain inclusion into the body parameters, and body-return covariance into the selected binding result. `WorldLinkCheckerSound` remains open. Do not weaken the linker by using equal names or stable arm identity as evidence of equal executable bodies.
 6. **Operational exact-tag typing.** `MixedWorldMachineOutline.v` now represents each runtime value as an exact `TypeId` plus opaque payload, types operands/environments with `subtypeb`, constructs `ExactCall` directly from captured runtime tags plus selector/generic identity, and uses `encode_exact_call` instead of an abstract runtime key encoder. `LeaseCertified` now binds the stored exact call to the captured receiver/arguments as well as to the encoded key and active certificate. Still open: prove operand/environment evaluation soundness, derive encoded-domain membership from projected certificate generation, and prove that invoke/linkage starts a body under parameter bounds compatible with the selected binding.
 7. **Configuration typing.** Replace the higher-order placeholder in the target propositions with a concrete inductive relation. It must type active control, environments, and the whole continuation, and include registry/code agreement, current-world satisfaction, captured lease evidence, and retained-world/body linkage.
 
@@ -35,7 +35,7 @@ The first implementation may retain every body and certificate forever. The outl
 1. `value/operand/environment soundness`: exact runtime tags inhabit their declared nominal bounds under `subtypeb`; typed local lookup and operand evaluation do not fail.
 2. `generated_domain_exact` and `capture_domain_member`: connect captured exact value tags to `generate_call_domain`, `project_call_cert`, and encoded certificate membership. This should use `ExactCallEncodingInjective` rather than an abstract `encode_key` premise.
 3. `resolve_least_correct` and `link_body_admission`: connect the selected target to the checked body's input/output types.
-4. `body_checker_sound` and `world_link_checker_sound`: derive the preceding properties from executable checks, not a caller-provided assertion of validity.
+4. `call_cert_eqb_exact`, `expr_inference_sound`, `body_checker_sound`, and `world_link_checker_sound`: derive typing, identity, admission, and result-link properties from the authored executable checks, not caller-provided assertions.
 5. `publication_registry_union`: accepted publication validates old and new dependencies together and extends immutable body identity without replacing old records.
 6. `capture_typed`: preserve the original call proof inside a lease and prove the lease's `ExactCall` is exactly reconstructed from captured receiver/argument tags plus certificate selector/generic identity. This proof depends on current-world registry satisfaction and projected-domain completeness at capture.
 7. `invoke_typed`: use the lease's world, obtain argument admission, start the retained selected body, and compose its return bound with the old caller's continuation.
@@ -66,3 +66,18 @@ Stop and reconsider the model if preserving a live send requires freezing all ne
 ### Fixed-universe publication gate
 
 The resolved-row runtime state now stores the finite type environment inside each world and publication checks `finite_types_eqb current candidate` before validating the candidate registry. This matches the current theorem's fixed nominal universe. Before using that gate in preservation, prove `FiniteTypesEqbExact`; otherwise the Boolean gate is only an executable intention, not a checked statement that the subtype universe is unchanged.
+
+
+### Executable body/link checker status
+
+The checker interfaces are no longer abstract `Variable` declarations. `check_body` and `code_world_linkb` are executable definitions in the machine outline, but **no proof assistant has checked their syntax or soundness**.
+
+A resolved `Binding` now carries `binding_receiver_bound` and `binding_argument_bounds`. These fields are projected from the exact semantic call and selected arm, respectively. The linker requires:
+
+```text
+binding receiver bound <: body receiver bound
+binding argument bounds <: body argument bounds
+body return bound <: binding declared result
+```
+
+The same binding identity may occur in multiple resolved rows, but its body identity/digests, argument-domain vector, and result type must agree. Receiver exact bounds are allowed to differ between rows because one executable binding may be reached for more than one exact receiver specialization.
