@@ -102,6 +102,13 @@ fn callable_owner_v11_roundtrips_and_v10_declaration_owner_decodes() {
             let mut legacy_bundle = serde_json::to_value(&bundle).unwrap();
             legacy_bundle["header"]["schema_version"] = serde_json::json!(10);
             legacy_bundle["callables"][0]["callable"] = legacy;
+            // Schema 10 predates every V18 callable-exactness field. Legacy
+            // callable-owner compatibility must be tested without smuggling
+            // newer semantic claims into the old bundle.
+            legacy_bundle["callables"][0].as_object_mut().unwrap().remove("declared_return_type");
+            legacy_bundle["callables"][0].as_object_mut().unwrap().remove("static_call_contract");
+            legacy_bundle["callables"][0].as_object_mut().unwrap().remove("is_final");
+            legacy_bundle["callables"][0].as_object_mut().unwrap().remove("is_intrinsic");
             let decoded = decode_metadata_json(&serde_json::to_string(&legacy_bundle).unwrap(), &ValidationLimits::default()).unwrap();
             assert_eq!(decoded.header.schema_version, 10);
             assert_eq!(decoded.callables[0].callable, callable);
