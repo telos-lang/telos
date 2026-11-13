@@ -25,9 +25,9 @@ use crate::types::type_lambda::ScopedTypeData;
 use crate::types::variance::Variance;
 use telos_type_meta::bundle::{RuntimeTypeFormKey, RuntimeTypeFormRoot, SemanticMetadataBundle};
 use telos_type_meta::declaration::{
-    AlgebraicDeclarationRecord, AlgebraicPhaseRef, AlgebraicShapeRef, CallableParameterRecord, CallableSemanticRecord, DeclarationTypeFlags,
-    DeclarationTypeRecord, DynamicReasonRef, FieldMutabilityRef, FieldSemanticRecord, MetadataUnavailableReason, PublishedTypeAuthority, PublishedTypeSlot,
-    RestModeRef, UnknownReasonRef,
+    AlgebraicDeclarationRecord, AlgebraicPhaseRef, AlgebraicShapeRef, CallableParameterRecord, CallableParameterRoleRef, CallableSemanticRecord,
+    DeclarationTypeFlags, DeclarationTypeRecord, DynamicReasonRef, FieldMutabilityRef, FieldSemanticRecord, MetadataUnavailableReason, PublishedTypeAuthority,
+    PublishedTypeSlot, RestContractRef, RestModeRef, UnknownReasonRef,
 };
 use telos_type_meta::fingerprint::{Fingerprint128, FingerprintBuilder};
 use telos_type_meta::generic::{
@@ -2899,16 +2899,42 @@ impl<'a> MetadataExporter<'a> {
                 let mut params = Vec::new();
                 for p in sig.parameters.iter() {
                     let ty_slot = self.export_declared_type_fact(&p.declared_type);
+                    let rest = match p.rest {
+                        telos_ast::ast::RestMode::None => RestModeRef::None,
+                        telos_ast::ast::RestMode::Positional => RestModeRef::Positional,
+                        telos_ast::ast::RestMode::Labeled => RestModeRef::Labeled,
+                        telos_ast::ast::RestMode::Complete => RestModeRef::Complete,
+                    };
+                    let assigned = matches!(
+                        call_id.selector.kind,
+                        telos_common::selector::SelectorKind::Setter | telos_common::selector::SelectorKind::SubscriptSet
+                    ) && usize::try_from(p.index()).ok().is_some_and(|index| index + 1 == sig.parameters.len());
+                    let role = match &p.contract {
+                        crate::signature::ParameterContract::Fixed(_) if assigned => CallableParameterRoleRef::Assigned,
+                        crate::signature::ParameterContract::Fixed(_) if p.external_label.is_some() => CallableParameterRoleRef::Labeled,
+                        crate::signature::ParameterContract::Fixed(_) => CallableParameterRoleRef::Positional,
+                        crate::signature::ParameterContract::Rest { mode, contract } => {
+                            let mode = match mode {
+                                telos_ast::ast::RestMode::None => RestModeRef::None,
+                                telos_ast::ast::RestMode::Positional => RestModeRef::Positional,
+                                telos_ast::ast::RestMode::Labeled => RestModeRef::Labeled,
+                                telos_ast::ast::RestMode::Complete => RestModeRef::Complete,
+                            };
+                            let contract = match contract {
+                                crate::signature::RestValueContract::Unconstrained => RestContractRef::Unconstrained,
+                                crate::signature::RestValueContract::Element(fact) => RestContractRef::Element(self.export_declared_type_fact(fact)),
+                                crate::signature::RestValueContract::Lane(ty) => RestContractRef::Lane(self.export_type_form(*ty)?),
+                                crate::signature::RestValueContract::Invalid(_) => RestContractRef::Invalid,
+                            };
+                            CallableParameterRoleRef::Rest { mode, contract }
+                        }
+                    };
                     params.push(CallableParameterRecord {
                         index: p.index(),
                         local_name: p.local_name.clone(),
                         external_label: p.external_label.clone(),
-                        rest: match p.rest {
-                            telos_ast::ast::RestMode::None => RestModeRef::None,
-                            telos_ast::ast::RestMode::Positional => RestModeRef::Positional,
-                            telos_ast::ast::RestMode::Labeled => RestModeRef::Labeled,
-                            telos_ast::ast::RestMode::Complete => RestModeRef::Complete,
-                        },
+                        rest,
+                        role: Some(role),
                         ty: ty_slot,
                         source: None,
                     });
