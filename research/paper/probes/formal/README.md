@@ -58,3 +58,14 @@ The operational outline still uses `Nat.le` for toy value/environment typing. Th
 Send capture no longer depends on an abstract `encode_key` variable. It constructs an `ExactCall` from the captured receiver type, argument exact types, certificate selector, and certificate generic descriptor, then computes `lease_key := encode_exact_call exact`. `LeaseCertified` additionally requires that the stored exact call is precisely the tuple reconstructed from the captured values and certificate.
 
 This removes the previous split where dispatch/certificates used nominal subtyping but machine values used `Nat.le`. The next proof obligations are now genuinely semantic rather than representational: evaluation soundness, generated-domain membership at capture, selected binding/body admission, and concrete configuration typing.
+
+
+## Executable body and world-link checking
+
+`MixedWorldMachineOutline.v` no longer leaves `check_body` or `code_world_linkb` abstract.
+
+The body checker infers a principal static result for the small ANF expression language. Literal/local operands are validated against the finite nominal type environment; sends require an equal retained `CallCert`, typed receiver/arguments, and produce the certificate result bound; a body is accepted only when the inferred result is a subtype of its declared return bound.
+
+The world-link checker validates all retained bodies together. It rejects duplicate body/code identities, incompatible reuse of the same binding identity, unresolved body references, body/digest/inline mismatches, parameter-domain mismatch, and body returns wider than the selected binding's declared result. Resolved `Binding` rows now retain receiver and argument-domain bounds specifically so this validation does not depend on decoding the opaque call key.
+
+The definitions are still **unchecked**. Their main proof targets are `CallCertEqbExact`, `ExprInferenceSound`, `BodyCheckerSound`, and `WorldLinkCheckerSound`.
