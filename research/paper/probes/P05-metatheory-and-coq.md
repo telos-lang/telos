@@ -120,7 +120,7 @@ For a nested send `k` begun after publication of `W1`, `capture(k)=W1` may hold 
 
 ## Proof strategy and controls
 
-Build one lemma at a time from `FiniteDispatchCore.v` and `SemanticProjection.v`: finite subtype-closure reflection; fixed-universe equality exactness; finite-domain enumeration exactness; exact-call encoding injectivity; unique least selection; semantic-to-resolved-row projection; projected `Call` correspondence; direct-body identity; checker soundness; atomic registry invariant; program-step preservation; publication-step preservation; combined-step preservation; program progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
+Build one lemma at a time from `FiniteDispatchCore.v`, `SemanticProjection.v`, and the exact-tag machine outline: finite subtype-closure reflection; fixed-universe equality exactness; finite-domain enumeration exactness; exact-call encoding injectivity; unique least selection; semantic-to-resolved-row projection; projected `Call` correspondence; value/operand/environment soundness; capture-domain membership; direct-body identity; checker soundness; atomic registry invariant; program-step preservation; publication-step preservation; combined-step preservation; program progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
 
 Use positive controls that must pass: adding an already-known `Dog` arm returning a subtype of a `Text`-like result bound; registering a new image whose certificate is true in the current world; publishing a world that changes an unrelated key. Use negative controls that must fail: widened result, removed coverage, ambiguous overlap, changed exact direct target, changed inline body digest, unknown conditional, and publication checked against a stale registry epoch.
 
@@ -142,4 +142,4 @@ For each theorem, retain: exact declaration name and source revision; statement;
 
 ## Current status and limits
 
-The seed is intended to demonstrate that finite list validation can yield a sound call-result and registry check. It uses opaque integer call keys, natural-number result ordering, and a route table that is already projected to one target per key. Its proof source has not been checked. It cannot support the paper's theorem until the key-domain, route-planner, typing, code identity, and execution bridges are proved.
+The resolved-row seed is intended to demonstrate that finite list validation can yield a sound call-result and registry check. It still uses encoded integer call keys and a route table projected to one target per key, but result checking and the operational value-typing outline now share the finite nominal subtype relation. Its proof source has not been checked. It cannot support the paper's theorem until the key-domain, route-planner, typing, code identity, and execution bridges are proved.
