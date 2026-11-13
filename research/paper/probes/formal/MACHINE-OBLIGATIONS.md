@@ -38,11 +38,11 @@ The first implementation may retain every body and certificate forever. The outl
 6. `capture_typed`: preserve the original call proof inside a lease. This proof depends on current-world registry satisfaction at capture.
 7. `invoke_typed`: use the lease's world, obtain argument admission, start the retained selected body, and compose its return bound with the old caller's continuation.
 8. `publication_preserves_control_typing`: preserve active old control and lease evidence while replacing only current-world obligations and adding code.
-9. `step_preservation`: cases over all actual `Step` constructors, including `S_ReturnToCaller` without assuming the desired bound.
-10. `program_progress`: prove a program step or a terminal value without using the availability of a publication step to hide stuck computation.
+9. `program_step_preservation` and `publication_step_preservation`: prove each relation separately, including `S_ReturnToCaller` without assuming the desired bound; derive combined `step_preservation` for `Step`.
+10. `program_progress`: prove a `ProgramStep` or a terminal value without using `PublicationStep` to hide stuck computation.
 11. `mixed_world_safety`: induction over finite execution prefixes, then canonical forms at normal return. No termination or fairness claim follows.
 
-**Important outline defect to resolve before progress:** the displayed `ProgressObligation` uses the combined `Step`, which includes publication. A state stuck on a bad send might still admit an unrelated publication. Split `ProgramStep` from `PublicationStep` (or classify `Step`) and state no-stuck dispatch using program steps. Keep combined preservation for arbitrary interleavings. Do not present the broad progress target as sufficient evidence.
+**Progress relation repair now authored, still unchecked:** the outline separates `ProgramStep` from `PublicationStep` and defines combined `Step` only for interleaving/preservation. `ProgramProgressObligation` quantifies over `ProgramStep`, so an unrelated publication cannot witness progress for a stuck computation. This is source preparation only: until Rocq/Coq checks the file and the concrete typing relation is proved, it is not evidence that progress holds.
 
 ## Cases missing from the core outline
 
