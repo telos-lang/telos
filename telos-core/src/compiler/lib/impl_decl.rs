@@ -637,6 +637,7 @@ impl<'vm> Compiler<'vm> {
                                 let compiled = self.compile_behavior_member(member, callable)?;
                                 self.conditional_method_objects.insert(callable.clone(), compiled.method_obj);
                                 if is_conditional {
+                                    self.vm.typing_registry.mark_method_conditional(compiled.method_obj);
                                     self.register_detached_method_metadata(callable, compiled.method_obj)?;
                                 }
                                 return Ok(compiled.method_obj);
@@ -656,6 +657,7 @@ impl<'vm> Compiler<'vm> {
                                 let compiled = self.compile_behavior_member(member, callable)?;
                                 self.conditional_method_objects.insert(callable.clone(), compiled.method_obj);
                                 if is_conditional {
+                                    self.vm.typing_registry.mark_method_conditional(compiled.method_obj);
                                     self.register_detached_method_metadata(callable, compiled.method_obj)?;
                                 }
                                 return Ok(compiled.method_obj);
@@ -727,6 +729,7 @@ impl<'vm> Compiler<'vm> {
                 if spec.is_conditional
                     && let Some(&existing) = self.conditional_method_objects.get(&member_lowering.callable)
                 {
+                    self.vm.typing_registry.mark_method_conditional(existing);
                     self.register_detached_method_metadata(&member_lowering.callable, existing)?;
                     continue;
                 }
@@ -744,6 +747,7 @@ impl<'vm> Compiler<'vm> {
                 };
                 self.conditional_method_objects.insert(member_lowering.callable.clone(), compiled.method_obj);
                 if spec.is_conditional {
+                    self.vm.typing_registry.mark_method_conditional(compiled.method_obj);
                     self.register_detached_method_metadata(&member_lowering.callable, compiled.method_obj)?;
                 }
                 if !spec.is_conditional {
@@ -792,6 +796,10 @@ impl<'vm> Compiler<'vm> {
                     .add_variant_target(variant, compiled.range)?;
 
                 self.conditional_method_objects.insert(member_lowering.callable.clone(), compiled.method_obj);
+                if spec.is_conditional {
+                    self.vm.typing_registry.mark_method_conditional(compiled.method_obj);
+                    self.register_detached_method_metadata(&member_lowering.callable, compiled.method_obj)?;
+                }
                 if !spec.is_conditional {
                     self.emit(Bytecode::Constant(compiled.method_obj_idx), compiled.range);
                     self.emit(
