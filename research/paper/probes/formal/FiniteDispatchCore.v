@@ -1,0 +1,359 @@
+(*
+  STATUS: UNCHECKED ROCQ/COQ SEMANTIC KERNEL.
+
+  This file is the next layer below BehaviorWorldSeed.v. It replaces the
+  seed's Nat.le result ordering and already-resolved integer call keys with
+  explicit finite nominal type identities, exact call tuples, route arms,
+  componentwise admission/specificity, unique-least selection, and route
+  result monotonicity.
+
+  No command has parsed, compiled, or checked this source. It is intentionally
+  limited to an unconditional, fixed finite type universe. Conditional guards,
+  structural types, open-world type creation, proxy/interception transforms,
+  bilateral operator decline, and production key encoding remain outside this
+  kernel and must be added only with explicit correspondence obligations.
+*)
+
+From Coq Require Import List Bool Arith.
+Import ListNotations.
+
+Definition TypeId := nat.
+Definition SelectorId := nat.
+Definition GenericId := nat.
+Definition ArmId := nat.
+Definition BindingId := nat.
+
+Definition nat_pair_eqb (left right : nat * nat) : bool :=
+  Nat.eqb (fst left) (fst right) && Nat.eqb (snd left) (snd right).
+
+Definition pair_inb (needle : nat * nat) (pairs : list (nat * nat)) : bool :=
+  existsb (fun pair => nat_pair_eqb needle pair) pairs.
+
+(*
+  subtype_pairs is the finite reflexive-transitive subtype closure used by the
+  executable kernel. A later bridge should derive this closure from Telos's
+  canonical parent graph and prove equality with production subtype queries.
+*)
+Record FiniteTypes := {
+  finite_types : list TypeId;
+  runtime_types : list TypeId;
+  subtype_pairs : list (TypeId * TypeId)
+}.
+
+Definition type_knownb (g : FiniteTypes) (t : TypeId) : bool :=
+  existsb (Nat.eqb t) (finite_types g).
+
+Definition runtime_typeb (g : FiniteTypes) (t : TypeId) : bool :=
+  existsb (Nat.eqb t) (runtime_types g).
+
+Definition subtypeb (g : FiniteTypes) (child parent : TypeId) : bool :=
+  pair_inb (child, parent) (subtype_pairs g).
+
+Definition reflexive_subtypingb (g : FiniteTypes) : bool :=
+  forallb (fun t => subtypeb g t t) (finite_types g).
+
+Definition runtime_types_knownb (g : FiniteTypes) : bool :=
+  forallb (type_knownb g) (runtime_types g).
+
+Definition subtype_pairs_knownb (g : FiniteTypes) : bool :=
+  forallb
+    (fun pair => type_knownb g (fst pair) && type_knownb g (snd pair))
+    (subtype_pairs g).
+
+Definition transitive_atb (g : FiniteTypes) (left right : TypeId) : bool :=
+  forallb
+    (fun upper =>
+       if subtypeb g left right && subtypeb g right upper
+       then subtypeb g left upper
+       else true)
+    (finite_types g).
+
+Definition transitive_subtypingb (g : FiniteTypes) : bool :=
+  forallb
+    (fun left =>
+       forallb
+         (fun right => transitive_atb g left right)
+         (finite_types g))
+    (finite_types g).
+
+Definition finite_types_validb (g : FiniteTypes) : bool :=
+  runtime_types_knownb g &&
+  subtype_pairs_knownb g &&
+  reflexive_subtypingb g &&
+  transitive_subtypingb g.
+
+Fixpoint vector_subtypeb
+    (g : FiniteTypes) (actual expected : list TypeId) : bool :=
+  match actual, expected with
+  | [], [] => true
+  | a :: actual_tail, e :: expected_tail =>
+      subtypeb g a e && vector_subtypeb g actual_tail expected_tail
+  | _, _ => false
+  end.
+
+Record ExactCall := {
+  call_receiver : TypeId;
+  call_selector : SelectorId;
+  call_arguments : list TypeId;
+  call_generic : GenericId
+}.
+
+Record Arm := {
+  arm_id : ArmId;
+  arm_parameters : list TypeId;
+  arm_result : TypeId;
+  arm_binding : BindingId
+}.
+
+Definition arm_admitsb (g : FiniteTypes) (call : ExactCall) (arm : Arm) : bool :=
+  vector_subtypeb g (call_arguments call) (arm_parameters arm).
+
+Definition arm_leqb (g : FiniteTypes) (left right : Arm) : bool :=
+  vector_subtypeb g (arm_parameters left) (arm_parameters right).
+
+Definition admitting_arms
+    (g : FiniteTypes) (call : ExactCall) (arms : list Arm) : list Arm :=
+  filter (arm_admitsb g call) arms.
+
+Definition least_amongb (g : FiniteTypes) (arms : list Arm) (candidate : Arm) : bool :=
+  forallb (fun other => arm_leqb g candidate other) arms.
+
+Definition least_arms (g : FiniteTypes) (arms : list Arm) : list Arm :=
+  filter (least_amongb g arms) arms.
+
+Inductive Selection :=
+| Selected : Arm -> Selection
+| Miss : Selection
+| Ambiguous : Selection.
+
+Definition select_arms
+    (g : FiniteTypes) (call : ExactCall) (arms : list Arm) : Selection :=
+  let admitted := admitting_arms g call arms in
+  match admitted with
+  | [] => Miss
+  | _ =>
+      match least_arms g admitted with
+      | [winner] => Selected winner
+      | _ => Ambiguous
+      end
+  end.
+
+Record RouteEntry := {
+  route_receiver : TypeId;
+  route_selector : SelectorId;
+  route_arms : list Arm
+}.
+
+Definition route_key_eqb
+    (receiver : TypeId) (selector : SelectorId) (entry : RouteEntry) : bool :=
+  Nat.eqb receiver (route_receiver entry) &&
+  Nat.eqb selector (route_selector entry).
+
+Definition exact_entry
+    (entries : list RouteEntry) (receiver : TypeId) (selector : SelectorId)
+    : option RouteEntry :=
+  match filter (route_key_eqb receiver selector) entries with
+  | [entry] => Some entry
+  | _ => None
+  end.
+
+Definition arm_types_knownb (g : FiniteTypes) (arm : Arm) : bool :=
+  type_knownb g (arm_result arm) &&
+  forallb (type_knownb g) (arm_parameters arm).
+
+Definition arm_ids_uniqueb (arms : list Arm) : bool :=
+  let ids := map arm_id arms in
+  Nat.eqb (length ids) (length (nodup Nat.eq_dec ids)).
+
+Definition parameter_domains_uniqueb (arms : list Arm) : bool :=
+  forallb
+    (fun left =>
+       forallb
+         (fun right =>
+            if Nat.eqb (arm_id left) (arm_id right)
+            then true
+            else negb
+              (vector_subtypeb
+                 {| finite_types := [];
+                    runtime_types := [];
+                    subtype_pairs := [] |}
+                 [] []))
+         [])
+    [].
+
+(*
+  Result monotonicity is independent of retained call certificates:
+  whenever one arm domain is at least as specific as another comparable arm
+  domain, the more-specific arm's result must be a subtype of the broader
+  arm's result.
+*)
+Definition arm_result_monotone_pairb
+    (g : FiniteTypes) (specific broad : Arm) : bool :=
+  if Nat.eqb (arm_id specific) (arm_id broad)
+  then true
+  else
+    if arm_leqb g specific broad
+    then subtypeb g (arm_result specific) (arm_result broad)
+    else true.
+
+Definition route_result_monotoneb (g : FiniteTypes) (arms : list Arm) : bool :=
+  forallb
+    (fun specific =>
+       forallb
+         (fun broad => arm_result_monotone_pairb g specific broad)
+         arms)
+    arms.
+
+Definition same_parameter_domainb
+    (g : FiniteTypes) (left right : Arm) : bool :=
+  arm_leqb g left right && arm_leqb g right left.
+
+Definition no_equivalent_distinct_domainsb
+    (g : FiniteTypes) (arms : list Arm) : bool :=
+  forallb
+    (fun left =>
+       forallb
+         (fun right =>
+            if Nat.eqb (arm_id left) (arm_id right)
+            then true
+            else negb (same_parameter_domainb g left right))
+         arms)
+    arms.
+
+Definition route_arms_well_formedb
+    (g : FiniteTypes) (arms : list Arm) : bool :=
+  arm_ids_uniqueb arms &&
+  forallb (arm_types_knownb g) arms &&
+  no_equivalent_distinct_domainsb g arms &&
+  route_result_monotoneb g arms.
+
+Definition call_result_okb
+    (g : FiniteTypes) (result_bound : TypeId) (selection : Selection) : bool :=
+  match selection with
+  | Selected arm => subtypeb g (arm_result arm) result_bound
+  | Miss => false
+  | Ambiguous => false
+  end.
+
+Definition CallPointSatisfied
+    (g : FiniteTypes) (arms : list Arm) (call : ExactCall)
+    (result_bound : TypeId) : Prop :=
+  exists winner,
+    select_arms g call arms = Selected winner /\
+    subtypeb g (arm_result winner) result_bound = true.
+
+Lemma call_result_okb_sound
+    (g : FiniteTypes) (arms : list Arm) (call : ExactCall)
+    (result_bound : TypeId) :
+  call_result_okb g result_bound (select_arms g call arms) = true ->
+  CallPointSatisfied g arms call result_bound.
+Proof.
+  unfold call_result_okb, CallPointSatisfied.
+  destruct (select_arms g call arms) as [winner | |] eqn:Hselection;
+    simpl; try discriminate.
+  intro Hresult.
+  exists winner. split; assumption.
+Qed.
+
+(*
+  Exact domain generation for a Call certificate is deliberately represented
+  as a direct cartesian product over runtime types below static bounds. It does
+  not accept a producer-supplied list as the semantic definition.
+*)
+Definition runtime_subtypes
+    (g : FiniteTypes) (bound : TypeId) : list TypeId :=
+  filter (fun exact => subtypeb g exact bound) (runtime_types g).
+
+Fixpoint cartesian_type_vectors
+    (columns : list (list TypeId)) : list (list TypeId) :=
+  match columns with
+  | [] => [[]]
+  | column :: tail =>
+      flat_map
+        (fun head =>
+           map (fun rest => head :: rest) (cartesian_type_vectors tail))
+        column
+  end.
+
+Definition generate_call_domain
+    (g : FiniteTypes)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId) : list ExactCall :=
+  let receivers := runtime_subtypes g receiver_bound in
+  let argument_columns := map (runtime_subtypes g) argument_bounds in
+  let argument_vectors := cartesian_type_vectors argument_columns in
+  flat_map
+    (fun receiver =>
+       map
+         (fun arguments =>
+            {| call_receiver := receiver;
+               call_selector := selector;
+               call_arguments := arguments;
+               call_generic := generic |})
+         argument_vectors)
+    receivers.
+
+Record SemanticWorld := {
+  semantic_types : FiniteTypes;
+  semantic_routes : list RouteEntry
+}.
+
+Definition resolve_call
+    (world : SemanticWorld) (call : ExactCall) : Selection :=
+  match exact_entry
+          (semantic_routes world)
+          (call_receiver call)
+          (call_selector call) with
+  | Some entry => select_arms (semantic_types world) call (route_arms entry)
+  | None => Miss
+  end.
+
+Definition semantic_call_point_okb
+    (world : SemanticWorld) (call : ExactCall) (result_bound : TypeId) : bool :=
+  call_result_okb
+    (semantic_types world)
+    result_bound
+    (resolve_call world call).
+
+Definition semantic_call_okb
+    (world : SemanticWorld)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (result_bound : TypeId) : bool :=
+  forallb
+    (fun call => semantic_call_point_okb world call result_bound)
+    (generate_call_domain
+       (semantic_types world)
+       receiver_bound selector argument_bounds generic).
+
+(*
+  Deliberately open proof obligations for the next mechanization slice:
+
+  1. finite_types_validb_sound:
+       executable finite closure is reflexive/transitive on known types.
+
+  2. generate_call_domain_exact:
+       membership in generate_call_domain iff exact receiver/arguments are
+       runtime types below the declared bounds.
+
+  3. select_arms_unique_least:
+       Selected winner iff winner admits and is the unique least admitting arm.
+
+  4. route_result_monotoneb_sound:
+       comparable specific/broad domains imply result(specific) <: result(broad).
+
+  5. semantic_call_okb_sound:
+       acceptance implies every generated exact tuple resolves uniquely and
+       returns below the promised result bound.
+
+  6. projection_to_seed_sound:
+       projecting a SemanticWorld to BehaviorWorldSeed.DispatchWorld preserves
+       resolve for every certified exact call key.
+
+  These are obligations, not theorem claims. Do not replace them by Axiom or
+  Admitted merely to make the operational outline compile.
+*)
