@@ -103,3 +103,14 @@ The semantic kernel now authors `generate_call_domain_sound`: membership in the 
 `semantic_call_okb_sound` now lifts executable `semantic_call_okb = true` into `SemanticCallSatisfied`: every generated call is within bounds, resolves to `Selected winner`, and that winner's result is below the promised result bound.
 
 The projection bridge now authors domain-transfer, resolved-checker soundness, and row-provenance lemmas. In particular, `project_call_row_sound` and `project_rows_sound` connect every successfully projected row back to an actually selected semantic arm and its input/result metadata. These proofs remain unexecuted until the Rocq/Coq gate is run.
+
+
+## Exact-domain and selector proofs authored
+
+The finite semantic kernel now has authored proof scripts for both directions of call-domain enumeration. `generate_call_domain_exact` states that generated membership is equivalent to the receiver and every argument being an exact runtime type below its declared bound, with exact selector and generic identity.
+
+The selector now has a forward soundness theorem, `select_arms_selected_least`: whenever the executable selector returns `Selected winner`, the winner is in the source arm set, admits the call, is below every admitting arm, and is unique among candidates satisfying that leastness property. The converse characterization remains open.
+
+`route_result_monotoneb_sound` now connects the executable route covariance checker to the declarative result-order consequence for distinct comparable arms.
+
+`FirstResults.v` uses `select_arms_selected_least` to establish that the covariant Dog specialization is the unique least admitting arm for the exact Dog call.
