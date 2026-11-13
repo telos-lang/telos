@@ -613,6 +613,131 @@ Definition CapturedTypingPublicationObligation : Prop :=
       (continuation next)
       final_bound.
 
+(* Small semantic lemmas required by the transition proofs. They are named
+   separately so failures in finite-subtype transport or operand evaluation are
+   not hidden inside a large preservation proof. *)
+
+Definition ValueTypingTransitiveObligation : Prop :=
+  forall g value middle upper,
+    finite_types_validb g = true ->
+    ValueTyped g value middle ->
+    subtypeb g middle upper = true ->
+    ValueTyped g value upper.
+
+Definition EvalOperandSoundObligation : Prop :=
+  forall g gamma env op bound value,
+    finite_types_validb g = true ->
+    EnvironmentTyped g env gamma ->
+    OperandTyped g gamma op bound ->
+    eval_operand env op = Some value ->
+    ValueTyped g value bound.
+
+Definition EvalOperandsSoundObligation : Prop :=
+  forall g gamma env ops bounds values,
+    finite_types_validb g = true ->
+    EnvironmentTyped g env gamma ->
+    Forall2 (OperandTyped g gamma) ops bounds ->
+    eval_operands env ops = Some values ->
+    Forall2 (ValueTyped g) values bounds.
+
+Definition CurrentCallDependencySatisfiedObligation : Prop :=
+  forall c body cert,
+    CurrentWorldInvariant c ->
+    RegistryCodeAgreement c ->
+    In body (bodies c) ->
+    In (CallDependency cert) (body_dependencies body) ->
+    CallSatisfied (state_world (runtime c)) cert.
+
+(* One proposition per program-step constructor. Each conclusion is the exact
+   successor built by that constructor rather than an arbitrary ProgramStep,
+   so the later proof script can expose which typing component is needed. *)
+
+Definition ReturnStepPreservationObligation : Prop :=
+  forall c owner env op value final_bound,
+    TypedConfiguration c final_bound ->
+    control c = Evaluate owner env (Return op) ->
+    eval_operand env op = Some value ->
+    TypedConfiguration
+      (with_control c (Returned value) (continuation c))
+      final_bound.
+
+Definition LetStepPreservationObligation : Prop :=
+  forall c owner env first next final_bound,
+    TypedConfiguration c final_bound ->
+    control c = Evaluate owner env (Let first next) ->
+    TypedConfiguration
+      (with_control c
+        (Evaluate owner env first)
+        (ResumeLet owner env next :: continuation c))
+      final_bound.
+
+Definition ResumeLetStepPreservationObligation : Prop :=
+  forall c value owner env next tail final_bound,
+    TypedConfiguration c final_bound ->
+    control c = Returned value ->
+    continuation c = ResumeLet owner env next :: tail ->
+    TypedConfiguration
+      (with_control c (Evaluate owner (value :: env) next) tail)
+      final_bound.
+
+Definition CaptureStepPreservationObligation : Prop :=
+  forall c owner env cert receiver arguments rv av final_bound,
+    TypedConfiguration c final_bound ->
+    control c = Evaluate owner env (Send cert receiver arguments) ->
+    eval_operand env receiver = Some rv ->
+    eval_operands env arguments = Some av ->
+    let exact := exact_call_of cert rv av in
+    TypedConfiguration
+      (with_control c
+        (Captured
+          {| lease_world := state_world (runtime c);
+             lease_owner := owner;
+             lease_certificate := cert;
+             lease_exact_call := exact;
+             lease_key := encode_exact_call exact;
+             lease_receiver := rv;
+             lease_arguments := av |})
+        (continuation c))
+      final_bound.
+
+Definition InvokeStepPreservationObligation : Prop :=
+  forall c lease target body final_bound,
+    TypedConfiguration c final_bound ->
+    control c = Captured lease ->
+    resolve (lease_world lease) (lease_key lease) = Some target ->
+    find_body (bodies c) (binding_body_id target) = Some body ->
+    TypedConfiguration
+      (with_control c
+        (Evaluate
+          (code_identity body)
+          (lease_receiver lease :: lease_arguments lease)
+          (body_expression body))
+        (ReturnBound
+           (cert_result_bound (lease_certificate lease))
+         :: continuation c))
+      final_bound.
+
+Definition ReturnToCallerStepPreservationObligation : Prop :=
+  forall c value bound tail final_bound,
+    TypedConfiguration c final_bound ->
+    control c = Returned value ->
+    continuation c = ReturnBound bound :: tail ->
+    TypedConfiguration
+      (with_control c (Returned value) tail)
+      final_bound.
+
+Definition ProgramStepPreservationObligation : Prop :=
+  forall c next final_bound,
+    TypedConfiguration c final_bound ->
+    ProgramStep c next ->
+    TypedConfiguration next final_bound.
+
+Definition PublicationStepPreservationObligation : Prop :=
+  forall c next final_bound,
+    TypedConfiguration c final_bound ->
+    PublicationStep c next ->
+    TypedConfiguration next final_bound.
+
 (* These are proof targets, not completed theorems. In particular,
    preservation of CT_Captured across publication requires retention of
    historical world validity and linkage; merely validating the new current
@@ -627,6 +752,11 @@ Definition PreservationObligation
   forall c next result,
     TypedConfiguration c result -> Step c next ->
     TypedConfiguration next result.
+
+Definition PreservationDecompositionObligation : Prop :=
+  ProgramStepPreservationObligation /\
+  PublicationStepPreservationObligation /\
+  PreservationObligation.
 
 Definition ProgramProgressObligation
     : Prop :=
