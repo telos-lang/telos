@@ -268,7 +268,9 @@ Definition ProjectionDomainExact
     call_selector call = selector /\
     call_generic call = generic /\
     Forall2
-      (fun actual bound => subtypeb g actual bound = true)
+      (fun actual bound =>
+         runtime_typeb g actual = true /\
+         subtypeb g actual bound = true)
       (call_arguments call)
       argument_bounds.
 
