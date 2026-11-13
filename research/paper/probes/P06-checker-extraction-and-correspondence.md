@@ -123,3 +123,10 @@ Status of this packet: all procedures are planned. No checker, extraction, artif
 The semantic kernel, projected resolved rows, and `BehaviorWorldSeed.call_cert_okb` now use the same executable finite nominal subtype decision procedure, `subtypeb`. This removes the earlier unsound temptation to encode nominal subtyping as numeric ranking.
 
 The remaining implementation-correspondence obligation is to show that the production subtype query represents the same canonical finite relation for the theorem fragment, and that candidate publication cannot swap that relation mid-history. The formal seed now enforces the latter with `finite_types_eqb`; its exactness theorem remains to be checked.
+
+
+### Body/link representation correspondence
+
+The formal resolved binding now contains the selected input-domain metadata needed by the executable code/body linker: exact receiver bound for the projected row, selected arm argument bounds, declared result, binding identity, body identity, body digest, and optional inline digest. Production correspondence must show that these are the same properties consumed by the actual activation/link path.
+
+The formal linker is deliberately stronger than a name/signature lookup. An implementation comparison must detect at least: missing body relocation, duplicate/reused immutable IDs, digest mismatch, argument-domain narrowing by the executable body, body-result widening relative to the binding result, and inconsistent metadata for repeated rows with the same binding identity.
