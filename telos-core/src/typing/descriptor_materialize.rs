@@ -25,9 +25,10 @@ use crate::primitive::route_reflection::{construct_variant, positional_pack, uni
 use crate::typing::descriptor_plan::{
     BinderPlan, BoundPlan, CallablePlan, CallableSignaturePlan, ConstructorPlan, DescriptorPlan, FormPlan, GenericParameterPlan, KindPlan, ParameterPlan,
     PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, TypeParameterPlan, VariancePlan,
-    plan_callable_signature, plan_constructor, plan_published_slot,
+    plan_callable_signature, plan_constructor, plan_published_slot, plan_type_node,
 };
-use crate::typing::handle::{RuntimeCallableParameterRef, RuntimeCallableSignatureRef};
+use crate::typing::handle::{RuntimeCallableParameterRef, RuntimeCallableSignatureRef, RuntimeTypeRef};
+use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument};
 use crate::value::Value;
 use crate::vm::VM;
 use telos_semantic::identity::DeclarationId;
@@ -54,6 +55,8 @@ pub enum MaterializeError {
     LargeSingleton,
     /// A field key kind that has no runtime value form here.
     UnsupportedFieldKey,
+    /// A runtime type handle has no exact source-owned descriptor projection.
+    UnsupportedRuntimeType(Box<str>),
     /// A Universe declaration or runtime operation failed.
     Runtime(RuntimeError),
 }
@@ -290,6 +293,179 @@ pub fn reify_declaration_type(vm: &mut VM, declaration: &StableDeclarationRef) -
     .descriptor(&plan);
     vm.stack.truncate(rooted);
     result
+}
+
+/// Reifies one live runtime type handle into the source-owned
+/// `TypeDescriptor` algebra.
+///
+/// Base handles use the durable metadata planner directly. Overlay handles are
+/// accepted only when every semantic component is retained exactly by the
+/// runtime overlay; unsupported forms fail closed rather than falling back to
+/// class/display-name reconstruction.
+pub fn reify_runtime_type(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value> {
+    let plan = runtime_descriptor_plan(vm, handle, 0)?;
+    let bundle = vm
+        .typing_registry
+        .pools()
+        .first()
+        .cloned()
+        .ok_or(MaterializeError::MissingMetadata)?;
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle: &bundle.bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .descriptor(&plan);
+    vm.stack.truncate(rooted);
+    result
+}
+
+const MAX_RUNTIME_DESCRIPTOR_DEPTH: usize = 128;
+
+fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Outcome<DescriptorPlan> {
+    if depth > MAX_RUNTIME_DESCRIPTOR_DEPTH {
+        return Err(MaterializeError::UnsupportedRuntimeType("runtime type descriptor depth exceeds the reflection limit".into()));
+    }
+    let next = depth + 1;
+    match handle {
+        RuntimeTypeRef::Base { pool, node } => {
+            let loaded = vm.typing_registry.get_pool(pool).ok_or(MaterializeError::MissingMetadata)?;
+            plan_type_node(&loaded.bundle, node).map_err(Into::into)
+        }
+        RuntimeTypeRef::Overlay(id) => {
+            let node = vm
+                .runtime_typing_context
+                .overlay
+                .type_node(id)
+                .cloned()
+                .ok_or_else(|| MaterializeError::UnsupportedRuntimeType("runtime overlay type is absent".into()))?;
+            match node {
+                RuntimeOverlayTypeNode::Nominal { class } => {
+                    let declaration = vm
+                        .typing_registry
+                        .declaration_for_nominal(class)
+                        .cloned()
+                        .ok_or_else(|| MaterializeError::UnsupportedRuntimeType("runtime nominal has no stable source declaration".into()))?;
+                    Ok(DescriptorPlan::Applied {
+                        head: declaration,
+                        arguments: Vec::new(),
+                    })
+                }
+                RuntimeOverlayTypeNode::Applied { origin, arguments } => {
+                    let origin = runtime_descriptor_plan(vm, origin, next)?;
+                    let DescriptorPlan::Applied {
+                        head,
+                        arguments: origin_arguments,
+                    } = origin
+                    else {
+                        return Err(MaterializeError::UnsupportedRuntimeType(
+                            "runtime applied type does not have a nominal origin".into(),
+                        ));
+                    };
+                    if !origin_arguments.is_empty() {
+                        return Err(MaterializeError::UnsupportedRuntimeType(
+                            "runtime applied type has a pre-specialized origin".into(),
+                        ));
+                    }
+                    let mut planned = Vec::with_capacity(arguments.len());
+                    for argument in arguments {
+                        match argument {
+                            RuntimeStaticArgument::Term(ty) => planned.push(runtime_descriptor_plan(vm, ty, next)?),
+                            RuntimeStaticArgument::RecordRow(_) => {
+                                return Err(MaterializeError::UnsupportedRuntimeType(
+                                    "record-row static arguments are not proper TypeDescriptor arguments".into(),
+                                ));
+                            }
+                            RuntimeStaticArgument::DynamicType => {
+                                return Err(MaterializeError::UnsupportedRuntimeType(
+                                    "Dynamic has no canonical source-owned TypeDescriptor form".into(),
+                                ));
+                            }
+                            RuntimeStaticArgument::Value { .. } => {
+                                return Err(MaterializeError::UnsupportedRuntimeType(
+                                    "general static-value type arguments are not reifiable as TypeDescriptor values".into(),
+                                ));
+                            }
+                        }
+                    }
+                    Ok(DescriptorPlan::Applied {
+                        head,
+                        arguments: planned,
+                    })
+                }
+                RuntimeOverlayTypeNode::Union(members) => members
+                    .iter()
+                    .copied()
+                    .map(|member| runtime_descriptor_plan(vm, member, next))
+                    .collect::<Outcome<Vec<_>>>()
+                    .map(DescriptorPlan::Union),
+                RuntimeOverlayTypeNode::Tuple(elements) => {
+                    if elements.iter().any(|element| element.label.is_some()) {
+                        return Err(MaterializeError::UnsupportedRuntimeType(
+                            "labeled runtime tuple descriptors are not represented by TypeDescriptor.Tuple".into(),
+                        ));
+                    }
+                    elements
+                        .iter()
+                        .map(|element| runtime_descriptor_plan(vm, element.ty, next))
+                        .collect::<Outcome<Vec<_>>>()
+                        .map(DescriptorPlan::Tuple)
+                }
+                RuntimeOverlayTypeNode::Record(fields) => {
+                    let fields = fields
+                        .iter()
+                        .map(|field| {
+                            let key = match &field.key {
+                                telos_semantic::field_key::FieldKey::Symbol(value) => FieldKeyRef::Symbol(value.as_ref().into()),
+                                telos_semantic::field_key::FieldKey::String(value) => FieldKeyRef::String(value.as_ref().into()),
+                                telos_semantic::field_key::FieldKey::Int(value) => FieldKeyRef::Int(StaticInt::new(value.to_bigint())),
+                                telos_semantic::field_key::FieldKey::Bool(value) => FieldKeyRef::Bool(*value),
+                            };
+                            Ok(RecordFieldPlan {
+                                key,
+                                ty: runtime_descriptor_plan(vm, field.ty, next)?,
+                                presence: PresencePlan::Required,
+                            })
+                        })
+                        .collect::<Outcome<Vec<_>>>()?;
+                    Ok(DescriptorPlan::Record {
+                        fields,
+                        tail: RowTailPlan::Closed,
+                    })
+                }
+                RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
+                    let mut planned = Vec::with_capacity(parameters.len());
+                    for parameter in parameters {
+                        if parameter.rest {
+                            return Err(MaterializeError::UnsupportedRuntimeType(
+                                "runtime callable rest parameters do not retain an exact RestKind contract".into(),
+                            ));
+                        }
+                        let ty = runtime_descriptor_plan(vm, parameter.ty, next)?;
+                        planned.push(match parameter.label {
+                            Some(label) => ParameterPlan::Labeled { label, ty },
+                            None => ParameterPlan::Positional(ty),
+                        });
+                    }
+                    Ok(DescriptorPlan::Callable(CallablePlan {
+                        parameters: planned,
+                        result: Box::new(runtime_descriptor_plan(vm, return_type, next)?),
+                    }))
+                }
+                RuntimeOverlayTypeNode::TypeLambda { .. } => Err(MaterializeError::UnsupportedRuntimeType(
+                    "type-level lambdas have no canonical TypeDescriptor case".into(),
+                )),
+                RuntimeOverlayTypeNode::Special(name) => Err(MaterializeError::UnsupportedRuntimeType(
+                    format!("runtime special type `{name}` has no canonical TypeDescriptor case").into(),
+                )),
+                RuntimeOverlayTypeNode::SelfType(_) => Err(MaterializeError::UnsupportedRuntimeType(
+                    "Self types require lexical source scope and cannot be reconstructed from a runtime value".into(),
+                )),
+            }
+        }
+    }
 }
 
 /// Descriptors of specialized handles need receiver substitution, which the
