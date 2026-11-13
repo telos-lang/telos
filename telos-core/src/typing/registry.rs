@@ -24,6 +24,10 @@ pub struct RuntimeTypingRegistry {
     field_metadata: std::collections::HashMap<StableFieldRef, RuntimeFieldSignatureRef>,
     pub method_semantics: MethodSemanticIndex,
     pub method_implementations: MethodImplementationIndex,
+    /// Exact executable methods whose inherent implementation is guarded by
+    /// receiver-specialization applicability. This is runtime lowering
+    /// provenance, not a fact reconstructed from selector or holder shape.
+    conditional_methods: std::collections::HashSet<crate::heap::ObjRef>,
 }
 
 impl RuntimeTypingRegistry {
@@ -72,6 +76,16 @@ impl RuntimeTypingRegistry {
 
     pub fn pool_count(&self) -> usize {
         self.pools.len()
+    }
+
+    /// Marks one exact runtime method as receiver-conditional.
+    pub fn mark_method_conditional(&mut self, method: crate::heap::ObjRef) {
+        self.conditional_methods.insert(method);
+    }
+
+    /// Whether one exact runtime method carries a receiver-dependent guard.
+    pub fn method_is_conditional(&self, method: crate::heap::ObjRef) -> bool {
+        self.conditional_methods.contains(&method)
     }
 
     pub fn pools(&self) -> &[Arc<LoadedSemanticMetadata>] {
