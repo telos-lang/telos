@@ -39,4 +39,13 @@ The binding metadata table is deliberate. A semantic arm carries stable arm/bind
 
 The bridge also defines `ProjectedCallCert`, whose exact domain is generated from semantic type bounds and whose encoded domain is the key projection of those exact calls. `projected_call_okb` checks resolved rows using `FiniteDispatchCore.subtypeb`, not the old seed's `Nat.leb`.
 
-A full refinement into `BehaviorWorldSeed.call_cert_okb` is intentionally blocked until that seed's toy `Nat.le` result relation is replaced or parameterized. Numeric ordering of TypeId values is not nominal subtyping.
+`BehaviorWorldSeed.call_cert_okb` now uses the same `FiniteDispatchCore.subtypeb` relation as the semantic kernel, so the former numeric-result-order blocker is removed. The remaining correspondence obligation is structural: prove exact-call encoding/domain projection and selected-arm row projection, then lift that relation through `call_cert_okb`, dependencies, and the registry.
+
+
+## Resolved-row nominal subtype migration
+
+`BehaviorWorldSeed.DispatchWorld` now carries `world_types : FiniteTypes`. `Binding.binding_result`, call receiver/argument/result bounds, and call checking use the finite nominal type identities and `subtypeb`. `CallCert` also retains the exact generic descriptor identity.
+
+Publication now fails unless the candidate carries exactly the same finite type/runtime/subtype environment as the current world, matching the theorem's fixed-universe scope. The executable equality gate is `finite_types_eqb`; its exactness theorem is an explicit open obligation in `FiniteDispatchCore.v`.
+
+The operational outline still uses `Nat.le` for toy value/environment typing. That relation is now clearly separate from dispatch-result subtyping and must be migrated before claiming an end-to-end nominal value-typing theorem.
