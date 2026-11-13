@@ -12,8 +12,8 @@ Run commands from this directory (`research/paper/probes`) with Python 3.10 or l
 | [`fixtures.py`](fixtures.py) | Fixed nominal hierarchy and valid starting worlds used by examples. |
 | [`test_selector.py`](test_selector.py) | Specificity, incomparable minima, meet-arm, unknown-guard, duplicate-domain, and selector differential cases. |
 | [`test_certificates.py`](test_certificates.py) | Coverage, caller result covariance, world-level result monotonicity, empty domains, callable parameter contravariance/result covariance, exact receiver and generic identities, unknown guards, and direct-body identity. |
-| [`test_transactions.py`](test_transactions.py) | Atomic load/publication, old-state preservation on rejection, and retention of newly registered dependencies. |
-| [`test_incremental.py`](test_incremental.py) | Full/indexed verdict equivalence, changed-key locality, and negative-lookup insertion. |
+| [`test_transactions.py`](test_transactions.py) | Atomic load/publication, exact old-state preservation on rejection, duplicate-code rejection, direct-body dependency protection, epoch behavior, and retention of newly registered dependencies. |
+| [`test_incremental.py`](test_incremental.py) | Full/indexed verdict/reason/state equivalence, changed-key locality, negative-lookup insertion, exact-binding mutation, global world-invalid controls, and fixed-universe rejection. |
 | [`test_history.py`](test_history.py) | Reproducible safe/unsafe candidate-history control. |
 | [`enumerate.py`](enumerate.py) | Exhaustive selector comparison over bounded unary route families; emits one JSON object. |
 | [`history.py`](history.py) | Seeded edit history; emits a JSON object with each attempted edit and verdict. |
@@ -29,7 +29,7 @@ python3 -m unittest model.test_selector
 python3 -m unittest model.test_certificates
 ```
 
-The transaction and incremental checks are separate:
+The transaction and incremental checks are separate. They are still model-level controls: transaction tests exercise sequential atomic state values, while incremental tests compare the selective dependency path with the full validator and retain a full world-coherence check:
 
 ```sh
 python3 -m unittest model.test_transactions
