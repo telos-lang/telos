@@ -88,6 +88,10 @@ impl VM {
             checking,
             // Canonical reflection cache.
             reflection_cache,
+            // An active native callback can hold a detached MethodObject solely
+            // through its execution context. The generic/conformance IDs are
+            // Rust-side registry indices, but the exact method handle is a GC root.
+            native_method_contexts,
 
             // --- Non-roots (§2.2): Symbols, integers, flags, and Rust-side state.
             // Symbols live in the interner, never the heap, and are never collected.
@@ -102,7 +106,6 @@ impl VM {
             lifecycle: _,
             pending_candidate_probe: _,
             compiler_internal_dispatch_depth: _,
-            native_method_contexts: _,
             native_reentry_owners: _,
             next_native_activation_id: _,
             next_frame_generation: _,
@@ -168,6 +171,7 @@ impl VM {
             }
         }
         out.extend(temp_roots.iter().copied());
+        out.extend(native_method_contexts.iter().map(|context| context.method));
         out.extend(runtime_conformance_environments.handles());
         out.extend(runtime_existential_evidence.handles());
         out.extend(self.detached_method_objects.values().copied());
