@@ -169,6 +169,97 @@ pub fn reify_type_constructor(vm: &mut VM, declaration: &StableDeclarationRef) -
     result
 }
 
+/// Reifies the canonical synthetic behavior type of one live module.
+///
+/// Module functions use a declaration-shaped `<module-behavior>` owner for
+/// callable identity, but that owner is intentionally absent from the nominal
+/// declaration table. The runtime behavior class is nevertheless canonical and
+/// is the holder required by method reflection and `unimplemented()`.
+pub fn reify_synthetic_module_behavior(
+    vm: &mut VM,
+    owner: &StableDeclarationRef,
+    module: crate::heap::ObjRef,
+    holder: crate::heap::ClassId,
+) -> Outcome<Value> {
+    debug_assert!(owner.is_synthetic_module_owner());
+    let rooted = vm.stack.len();
+    let result = (|| -> Outcome<Value> {
+        let constructor = if let Some(cached) = vm.typing_registry.type_constructor_handle(owner) {
+            if vm.heap.try_get(cached).is_some() {
+                Value::obj(cached)
+            } else {
+                vm.typing_registry.evict_type_constructor(owner);
+                let display_name = vm.heap.class(holder).name.clone();
+                let name = Value::symbol(vm.get_or_intern(&display_name));
+                let form = construct_variant(
+                    vm,
+                    &descriptor_owner("DeclarationForm"),
+                    "Class",
+                    vec![Value::bool(false)],
+                )?;
+                vm.stack.push(form);
+                let parameters = positional_pack(vm, Vec::new())
+                    .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("module behavior parameter pack failed: {error:?}"))))?;
+                vm.stack.push(parameters);
+                let constructor = vm.construct_registered_data_named(
+                    &descriptor_owner("TypeConstructor"),
+                    [
+                        ("name", name),
+                        ("module", Value::obj(module)),
+                        ("form", form),
+                        ("parameters", parameters),
+                    ],
+                )?;
+                vm.stack.push(constructor);
+                if let Some(object) = constructor.as_obj() {
+                    vm.typing_registry.cache_type_constructor(owner.clone(), object);
+                }
+                constructor
+            }
+        } else {
+            let display_name = vm.heap.class(holder).name.clone();
+            let name = Value::symbol(vm.get_or_intern(&display_name));
+            let form = construct_variant(
+                vm,
+                &descriptor_owner("DeclarationForm"),
+                "Class",
+                vec![Value::bool(false)],
+            )?;
+            vm.stack.push(form);
+            let parameters = positional_pack(vm, Vec::new())
+                .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("module behavior parameter pack failed: {error:?}"))))?;
+            vm.stack.push(parameters);
+            let constructor = vm.construct_registered_data_named(
+                &descriptor_owner("TypeConstructor"),
+                [
+                    ("name", name),
+                    ("module", Value::obj(module)),
+                    ("form", form),
+                    ("parameters", parameters),
+                ],
+            )?;
+            vm.stack.push(constructor);
+            if let Some(object) = constructor.as_obj() {
+                vm.typing_registry.cache_type_constructor(owner.clone(), object);
+            }
+            constructor
+        };
+
+        vm.stack.push(constructor);
+        let arguments = positional_pack(vm, Vec::new())
+            .map_err(|error| MaterializeError::Runtime(RuntimeError::Message(format!("module behavior argument pack failed: {error:?}"))))?;
+        vm.stack.push(arguments);
+        Ok(construct_variant(
+            vm,
+            &descriptor_owner("TypeDescriptor"),
+            "Applied",
+            vec![constructor, arguments],
+        )?)
+    })();
+    vm.stack.truncate(rooted);
+    result
+}
+
 /// Reifies a declaration as the open nominal type seen from its own binder.
 /// Generic parameters are represented by declaration-owned parameter identity;
 /// no runtime class inspection is used to infer arguments.
