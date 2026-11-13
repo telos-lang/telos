@@ -287,10 +287,6 @@ impl VM {
                 expected: "Message",
                 found: message.type_name(),
             })?;
-        let view = self
-            .pack_view_value(arguments)
-            .ok_or_else(|| RuntimeError::Internal("Message.arguments is not a structural Pack".into()))?;
-
         let (_, slots, kind) = decode_selector(self.resolve_symbol(selector));
         let structural_positionals = slots.iter().filter(|slot| slot.is_none()).count();
         let labels = slots
@@ -302,6 +298,10 @@ impl VM {
             kind,
             crate::method::SignatureKind::Setter | crate::method::SignatureKind::SubscriptSet(_)
         );
+
+        let view = self
+            .pack_view_value(arguments)
+            .ok_or_else(|| RuntimeError::Internal("Message.arguments is not a structural Pack".into()))?;
         let expected_positionals = structural_positionals + usize::from(setter_value);
         if view.positional_len() != expected_positionals || view.labeled_len() != labels.len() {
             return Err(RuntimeError::Internal(format!(
