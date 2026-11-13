@@ -207,3 +207,14 @@ A combined theorem proved from a stronger bespoke step relation would not discha
 If `FirstResults.v` checks, audit the result as a finite executable example corpus, not as a substitute for general theorems. The examples legitimately establish the computed outcomes for their closed universe. They do not prove encoder injectivity, all-world domain completeness, projection correctness for arbitrary worlds, or mixed-world preservation.
 
 For the newly authored proof scripts, print assumptions before describing them as mechanized facts. In particular, verify that no unexpected section parameter, classical axiom, or imported opaque assumption enters `finite_types_eqb_exact`, `call_cert_eqb_exact`, `expr_inference_sound`, `body_checker_sound`, `current_call_dependency_satisfied`, or `publication_body_extension`.
+
+
+### Newly authored general-proof audit
+
+The new general proofs should be audited at three distinct boundaries:
+
+- `generate_call_domain_sound` proves only soundness of members that are generated; do not describe it as bidirectional exact-domain completeness until the reverse implication is proved.
+- `semantic_call_okb_sound` proves checker acceptance implies `Selected` plus result bound for the generated domain; it does not prove candidate-world validity or arm-addition monotonicity.
+- projection row provenance establishes where emitted binding metadata came from, but does not by itself prove that `resolve` on the encoded key returns that row. General projection resolve soundness still requires key injectivity/uniqueness plus lookup correspondence.
+
+These distinctions should remain explicit in any first paper-results prose.
