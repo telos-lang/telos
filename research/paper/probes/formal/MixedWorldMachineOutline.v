@@ -84,6 +84,8 @@ Inductive ExprTyped
 Record Body := {
   code_identity : nat;
   body_identity : nat;
+  body_digest : nat;
+  body_inline_digest : option nat;
   receiver_bound : TypeId;
   argument_bounds : list TypeId;
   return_bound : TypeId;
