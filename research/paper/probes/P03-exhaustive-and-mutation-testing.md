@@ -14,7 +14,7 @@ The route-addition argument has a finite proof surface: a new arm may be irrelev
 
 - **H1:** exhaustive selector results match between the denotational oracle and pairwise-minima algorithm for every enumerated key.
 - **H2:** within the fixed fixture, covariant route edits preserve the retained call certificate.
-- **H3:** widening edits are rejected and leave the immutable state unchanged.
+- **H3:** widening edits are rejected—either by world-level result monotonicity or retained-call validation as applicable—and leave the immutable state unchanged.
 - **H4:** fixed seeds reproduce the same serialized history.
 
 ## Prerequisites and commands
@@ -38,7 +38,7 @@ The small bound checks 130 unary route subsets and 910 exact argument keys. The 
 
 ## Positive and negative controls
 
-Positive controls: a broad arm alone; a more-specific arm ordered before or after the broad arm; and an explicit meet arm below two incomparable arms. Negative controls: duplicate equivalent domains, two incomparable minima without a meet, unknown applicability, and a seeded route returning `Socket` outside the `Text` contract. The history command forces one safe edit and one widening edit when the run has at least two steps, then uses its seed for the remaining candidate choices.
+Positive controls: a broad arm alone; a more-specific arm ordered before or after the broad arm; and an explicit meet arm below two incomparable arms. Negative controls: duplicate equivalent domains, two incomparable minima without a meet, unknown applicability, and a seeded more-specific route returning `Socket`. In the strengthened model, a comparable `Socket` specialization beneath a `Text` arm is already world-invalid; the history still treats rejection as the required outcome and does not misattribute that rejection solely to the retained call certificate. The history command forces one safe edit and one widening edit when the run has at least two steps, then uses its seed for the remaining candidate choices.
 
 ## Independent oracle
 
