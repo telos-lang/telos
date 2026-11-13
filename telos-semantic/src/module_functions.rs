@@ -54,6 +54,16 @@ impl ModuleBehaviorRoute {
             _ => None,
         }
     }
+
+    /// Whether two observations denote the same semantic route.
+    ///
+    /// Source/name ranges are provenance and deliberately excluded: moving a
+    /// declaration refreshes the route product so diagnostics keep fresh spans,
+    /// but must not invalidate consumers when selector, target, and typed-arm
+    /// cardinality are unchanged.
+    pub fn semantically_eq(&self, other: &Self) -> bool {
+        self.selector == other.selector && self.target == other.target && self.arm_count == other.arm_count
+    }
 }
 
 /// Legacy alias for compatibility.
