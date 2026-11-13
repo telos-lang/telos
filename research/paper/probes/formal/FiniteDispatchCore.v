@@ -104,6 +104,10 @@ Definition finite_types_eqb (left right : FiniteTypes) : bool :=
   nat_list_eqb (runtime_types left) (runtime_types right) &&
   nat_pair_list_eqb (subtype_pairs left) (subtype_pairs right).
 
+Definition FiniteTypesEqbExact : Prop :=
+  forall left right,
+    finite_types_eqb left right = true <-> left = right.
+
 Fixpoint vector_subtypeb
     (g : FiniteTypes) (actual expected : list TypeId) : bool :=
   match actual, expected with
@@ -411,6 +415,10 @@ Definition semantic_call_okb
 
   1. finite_types_validb_sound:
        executable finite closure is reflexive/transitive on known types.
+
+  1a. finite_types_eqb_exact:
+       the fixed-universe equality gate accepts exactly structural equality of
+       the finite type/runtime/subtype environment.
 
   2. generate_call_domain_exact:
        membership in generate_call_domain iff exact receiver/arguments are
