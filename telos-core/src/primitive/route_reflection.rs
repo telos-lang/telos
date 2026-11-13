@@ -567,6 +567,20 @@ fn reflected_method_is_const(vm: &VM, method: ObjRef) -> PhResult<bool> {
     }
 }
 
+/// Reads compiler-owned intrinsic declaration state from retained metadata.
+pub(crate) fn reflected_method_is_intrinsic(vm: &VM, method: ObjRef) -> PhResult<bool> {
+    let handle = method_callable_signature_ref(vm, method)?;
+    let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
+    let record = loaded
+        .bundle
+        .callables
+        .get(handle.record.0 as usize)
+        .ok_or_else(|| RuntimeError::Message("method callable metadata record is missing".into()))?;
+    record
+        .is_intrinsic
+        .ok_or_else(|| RuntimeError::Message("method intrinsic provenance is unavailable in pre-schema-18 metadata".into()).into())
+}
+
 /// Reads declaration-owned finality from retained callable metadata.
 fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<bool> {
     let handle = method_callable_signature_ref(vm, method)?;
@@ -607,12 +621,14 @@ fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
         crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::Closure(_) => {}
     }
     let implementation = vm.typing_registry.method_implementations.get(method);
+    let metadata_intrinsic = reflected_method_is_intrinsic(vm, method).unwrap_or(false);
     let variant = match implementation {
-        Some(implementation) if implementation.intrinsic.is_some() => "Intrinsic",
+        Some(implementation) if implementation.intrinsic.is_some() || metadata_intrinsic => "Intrinsic",
         Some(implementation) => match implementation.kind {
             Provenance::Source | Provenance::Generated | Provenance::Abstract => "Source",
             Provenance::NativePrimitive | Provenance::External => "Native",
         },
+        None if metadata_intrinsic => "Intrinsic",
         None => match vm.heap.method(method).kind {
             crate::method::MethodKind::Primitive(_) => "Primitive",
             _ => "Source",
