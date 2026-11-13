@@ -188,6 +188,40 @@ Definition call_cert_eqb (left right : CallCert) : bool :=
   nat_list_eqb (cert_finite_domain left) (cert_finite_domain right) &&
   Nat.eqb (cert_result_bound left) (cert_result_bound right).
 
+
+Lemma call_cert_eqb_refl (cert : CallCert) :
+  call_cert_eqb cert cert = true.
+Proof.
+  destruct cert as [id receiver selector arguments generic domain result].
+  unfold call_cert_eqb. simpl.
+  repeat rewrite Nat.eqb_refl.
+  rewrite nat_list_eqb_refl, nat_list_eqb_refl.
+  reflexivity.
+Qed.
+
+Lemma call_cert_eqb_exact_lemma (left right : CallCert) :
+  call_cert_eqb left right = true <-> left = right.
+Proof.
+  destruct left as [lid lreceiver lselector larguments lgeneric ldomain lresult].
+  destruct right as [rid rreceiver rselector rarguments rgeneric rdomain rresult].
+  unfold call_cert_eqb. simpl.
+  repeat rewrite andb_true_iff.
+  split.
+  - intros [Hid [Hreceiver [Hselector [Harguments [Hgeneric [Hdomain Hresult]]]]]].
+    apply Nat.eqb_eq in Hid.
+    apply Nat.eqb_eq in Hreceiver.
+    apply Nat.eqb_eq in Hselector.
+    apply nat_list_eqb_exact in Harguments.
+    apply Nat.eqb_eq in Hgeneric.
+    apply nat_list_eqb_exact in Hdomain.
+    apply Nat.eqb_eq in Hresult.
+    subst. reflexivity.
+  - intro H. inversion H. subst.
+    repeat split;
+      try apply Nat.eqb_refl;
+      try apply nat_list_eqb_refl.
+Qed.
+
 Definition call_dependency_inb
     (cert : CallCert) (deps : list Dependency) : bool :=
   existsb
@@ -197,6 +231,22 @@ Definition call_dependency_inb
        | DirectDependency _ => false
        end)
     deps.
+
+
+Lemma call_dependency_inb_sound
+    (cert : CallCert) (deps : list Dependency) :
+  call_dependency_inb cert deps = true ->
+  In (CallDependency cert) deps.
+Proof.
+  unfold call_dependency_inb.
+  rewrite existsb_exists.
+  intros [dep [Hin Hmatch]].
+  destruct dep as [candidate | direct].
+  - simpl in Hmatch.
+    apply call_cert_eqb_exact_lemma in Hmatch.
+    subst candidate. exact Hin.
+  - discriminate.
+Qed.
 
 Definition infer_operand_typeb
     (g : FiniteTypes) (gamma : TypeEnvironment) (op : Operand)
@@ -233,6 +283,70 @@ Fixpoint operands_acceptb
       operands_acceptb g gamma op_tail bound_tail
   | _, _ => false
   end.
+
+
+Lemma infer_operand_typeb_sound
+    (g : FiniteTypes) (gamma : TypeEnvironment)
+    (op : Operand) (result : TypeId) :
+  infer_operand_typeb g gamma op = Some result ->
+  OperandTyped g gamma op result.
+Proof.
+  destruct op as [value | index].
+  - simpl.
+    destruct
+      (runtime_typeb g (value_type value) &&
+       subtypeb g (value_type value) (value_type value))
+      eqn:Hcheck; try discriminate.
+    intro H. inversion H; subst result.
+    apply andb_true_iff in Hcheck as [Hruntime Hself].
+    apply OT_Literal. split; assumption.
+  - simpl.
+    destruct (nth_error gamma index) as [source |] eqn:Hsource;
+      try discriminate.
+    destruct (subtypeb g source source) eqn:Hself; try discriminate.
+    intro H. inversion H; subst result.
+    eapply OT_Local; eauto.
+Qed.
+
+Lemma operand_acceptsb_sound
+    (g : FiniteTypes) (gamma : TypeEnvironment)
+    (op : Operand) (bound : TypeId) :
+  operand_acceptsb g gamma op bound = true ->
+  OperandTyped g gamma op bound.
+Proof.
+  destruct op as [value | index].
+  - unfold operand_acceptsb, infer_operand_typeb.
+    destruct
+      (runtime_typeb g (value_type value) &&
+       subtypeb g (value_type value) (value_type value))
+      eqn:Hcheck; try discriminate.
+    simpl. intro Hbound.
+    apply andb_true_iff in Hcheck as [Hruntime _].
+    apply OT_Literal. split; assumption.
+  - unfold operand_acceptsb, infer_operand_typeb.
+    destruct (nth_error gamma index) as [source |] eqn:Hsource;
+      try discriminate.
+    destruct (subtypeb g source source) eqn:Hself; try discriminate.
+    simpl. intro Hbound.
+    eapply OT_Local; eauto.
+Qed.
+
+Lemma operands_acceptb_sound
+    (g : FiniteTypes) (gamma : TypeEnvironment)
+    (ops : list Operand) (bounds : list TypeId) :
+  operands_acceptb g gamma ops bounds = true ->
+  Forall2 (OperandTyped g gamma) ops bounds.
+Proof.
+  revert bounds.
+  induction ops as [|op ops IH]; intros bounds;
+    destruct bounds as [|bound bounds]; simpl; try discriminate.
+  - intro _. constructor.
+  - intro H.
+    apply andb_true_iff in H as [Hop Htail].
+    constructor.
+    + apply operand_acceptsb_sound. exact Hop.
+    + apply IH. exact Htail.
+Qed.
 
 Fixpoint infer_expr_typeb
     (g : FiniteTypes) (deps : list Dependency)
@@ -372,17 +486,77 @@ Definition CallCertEqbExact : Prop :=
   forall left right,
     call_cert_eqb left right = true <-> left = right.
 
+Theorem call_cert_eqb_exact :
+  CallCertEqbExact.
+Proof.
+  unfold CallCertEqbExact.
+  apply call_cert_eqb_exact_lemma.
+Qed.
+
 Definition ExprInferenceSound : Prop :=
   forall g deps gamma expr result,
     finite_types_validb g = true ->
     infer_expr_typeb g deps gamma expr = Some result ->
     ExprTyped g deps gamma expr result.
 
+
+Theorem expr_inference_sound :
+  ExprInferenceSound.
+Proof.
+  unfold ExprInferenceSound.
+  intros g deps gamma expr.
+  revert gamma.
+  induction expr as [op | first IHfirst next IHnext | cert receiver arguments];
+    intros gamma result Hvalid Hinfer.
+  - simpl in Hinfer.
+    apply ET_Return.
+    eapply infer_operand_typeb_sound. exact Hinfer.
+  - simpl in Hinfer.
+    destruct (infer_expr_typeb g deps gamma first)
+      as [middle |] eqn:Hfirst; try discriminate.
+    eapply ET_Let.
+    + eapply IHfirst; eauto.
+    + eapply IHnext; eauto.
+  - simpl in Hinfer.
+    destruct
+      (call_dependency_inb cert deps &&
+       operand_acceptsb g gamma receiver (cert_receiver_bound cert) &&
+       operands_acceptb g gamma arguments (cert_argument_bounds cert))
+      eqn:Hcheck; try discriminate.
+    inversion Hinfer; subst result.
+    repeat rewrite andb_true_iff in Hcheck.
+    destruct Hcheck as [Hdep [Hreceiver Harguments]].
+    apply ET_Send.
+    + apply call_dependency_inb_sound. exact Hdep.
+    + apply operand_acceptsb_sound. exact Hreceiver.
+    + apply operands_acceptb_sound. exact Harguments.
+Qed.
+
 Definition BodyCheckerSound : Prop :=
   forall g body,
     finite_types_validb g = true ->
     check_body g body = true ->
     BodyTyped g body.
+
+
+Theorem body_checker_sound :
+  BodyCheckerSound.
+Proof.
+  unfold BodyCheckerSound, BodyTyped.
+  intros g body Hvalid Hcheck.
+  unfold check_body in Hcheck.
+  apply andb_true_iff in Hcheck as [_ Hresult].
+  destruct
+    (infer_expr_typeb
+       g
+       (body_dependencies body)
+       (receiver_bound body :: argument_bounds body)
+       (body_expression body))
+    as [actual |] eqn:Hinfer; try discriminate.
+  exists actual. split.
+  - eapply expr_inference_sound; eauto.
+  - exact Hresult.
+Qed.
 
 Definition WorldLinkCheckerSound : Prop :=
   forall world bodies,
@@ -593,6 +767,25 @@ Definition PublicationBodyExtensionObligation : Prop :=
     publish_with_code c candidate new_bodies = Some next ->
     BodiesExtend (bodies c) (bodies next).
 
+
+Theorem publication_body_extension :
+  PublicationBodyExtensionObligation.
+Proof.
+  unfold PublicationBodyExtensionObligation, BodiesExtend.
+  intros c candidate new_bodies next Hpublish body Hbody.
+  unfold publish_with_code in Hpublish.
+  destruct
+    (finite_types_eqb
+       (world_types (state_world (runtime c))) (world_types candidate) &&
+     world_validb candidate &&
+     code_world_linkb candidate (new_bodies ++ bodies c) &&
+     registry_okb candidate
+       (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+    eqn:Haccepted; try discriminate.
+  inversion Hpublish; subst next. simpl.
+  apply in_or_app. right. exact Hbody.
+Qed.
+
 Definition CapturedHistoricalLinkRetentionObligation : Prop :=
   forall c candidate new_bodies next lease,
     publish_with_code c candidate new_bodies = Some next ->
@@ -650,6 +843,26 @@ Definition CurrentCallDependencySatisfiedObligation : Prop :=
     In body (bodies c) ->
     In (CallDependency cert) (body_dependencies body) ->
     CallSatisfied (state_world (runtime c)) cert.
+
+
+Theorem current_call_dependency_satisfied :
+  CurrentCallDependencySatisfiedObligation.
+Proof.
+  unfold CurrentCallDependencySatisfiedObligation.
+  intros c body cert Hcurrent Hagreement Hbody Hdependency.
+  unfold CurrentWorldInvariant in Hcurrent.
+  unfold RegistryCodeAgreement in Hagreement.
+  destruct Hagreement as [_ [_ [_ Hregistered]]].
+  specialize (Hregistered body Hbody).
+  unfold RegistrySatisfied in Hcurrent.
+  specialize
+    (Hcurrent
+       (registration_of body)
+       Hregistered
+       (CallDependency cert)).
+  simpl in Hcurrent.
+  apply Hcurrent. exact Hdependency.
+Qed.
 
 (* One proposition per program-step constructor. Each conclusion is the exact
    successor built by that constructor rather than an arbitrary ProgramStep,
