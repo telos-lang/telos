@@ -1004,4 +1004,39 @@ mod structured_error_tests {
         assert!(rendered.starts_with("Number."), "{rendered}");
         assert_survives_gc(&mut vm, error);
     }
+
+    #[test]
+    fn module_unimplemented_uses_source_owned_synthetic_holder_descriptor() {
+        let mut vm = VM::new();
+        let module = vm.create_module("feature", "source://feature");
+        let runtime_module = vm.heap.module(module).id.clone();
+        let stable_module = telos_type_meta::identity::StableModuleRef {
+            project: telos_type_meta::identity::StableProjectRef::SourceArtifact {
+                logical_uri: "source://feature".into(),
+                source_fingerprint: telos_type_meta::fingerprint::Fingerprint128::from_u128(0xfeed),
+            },
+            path: Box::new([]),
+        };
+        vm.typing_registry
+            .register_module_identity(runtime_module, stable_module.clone());
+
+        let holder = vm.ensure_module_behavior_class(module);
+        let selector = vm.interner.intern("stub");
+        let owner = telos_type_meta::identity::StableDeclarationRef {
+            module: stable_module,
+            path: Box::new(["<module-behavior>".into()]),
+        };
+
+        assert!(vm.typing_registry.type_constructor_handle(&owner).is_none());
+        let (error, rendered) = raised(
+            vm.unimplemented_error(holder, Value::obj(module), selector)
+                .expect("module Unimplemented construction"),
+        );
+        assert!(rendered.starts_with("Module<feature>."), "{rendered}");
+        assert!(
+            vm.typing_registry.type_constructor_handle(&owner).is_some(),
+            "module Unimplemented holder must use the source-owned synthetic TypeConstructor path"
+        );
+        assert_survives_gc(&mut vm, error);
+    }
 }
