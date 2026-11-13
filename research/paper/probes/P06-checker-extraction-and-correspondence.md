@@ -62,7 +62,7 @@ referenceSatisfies(W, cert) -> checker(W, cert) = Accept
 
 The second direction applies only when the finite relation is decidable and the budget is sufficient. With budgets, `Unknown` is permitted and is a completeness loss. No theorem may coerce `Unknown` to `Accept`.
 
-The resolved-row seed's `forallb` lemmas cover checking every projected key. `FiniteDispatchCore.v` now authors executable candidates for the finite subtype relation, `Q(T,s,A)` generation, arm admission, unique-least selection, result monotonicity, and finite ambiguity checks. Proofs are still needed for those definitions, plus receiver-first route composition, conditional guards, generic evidence, key/projection injectivity, artifact relocation, and direct binding identities.
+The resolved-row seed's `forallb` lemmas cover checking every projected key. `FiniteDispatchCore.v` authors executable candidates for the finite subtype relation, `Q(T,s,A)` generation, arm admission, unique-least selection, result monotonicity, and finite ambiguity checks. `SemanticProjection.v` now adds structural exact-call key encoding, a domain-relative semantic-world projection, explicit arm-binding-to-body metadata, projected certificate domains, and a projected checker that deliberately reuses the semantic `subtypeb` relation. Proofs are still needed for key injectivity, projection soundness/completeness, and call-check correspondence, plus receiver-first route composition, conditional guards, generic evidence, artifact relocation, and production direct-binding identity.
 
 ### 3. Connect source typing to the portable record
 
@@ -116,3 +116,13 @@ The project should not describe option 1 as a verified Rust checker. If only dif
 For each probe case, retain the seed and generated worlds, source and artifact certificate bytes, codec version, implementation revision, formal world/certificate digests, registry epoch, production/reference verdicts, recheck result, selected arm and binding, cache state, reason codes, and raw race history. Include counts of accepted, rejected, unknown, and mismatched candidates. Preserve counterexamples with minimized world, dependency, and call-domain records.
 
 Status of this packet: all procedures are planned. No checker, extraction, artifact round-trip, differential comparison, race, or implementation test has been run.
+
+
+### Result-relation migration requirement
+
+Do not establish formal/production correspondence by assigning each nominal type a numeric rank and then reusing the original seed's `Nat.leb`. A total numeric order can classify two incomparable nominal types as ordered and therefore admit a result that is not a subtype. The acceptable paths are:
+
+- parameterize/migrate the resolved-row checker to the same finite nominal subtype decision procedure; or
+- prove a representation relation whose executable comparison reflects and preserves the nominal subtype relation.
+
+For the current finite kernel, the first path is simpler and should precede any claim that `BehaviorWorldSeed.call_cert_okb` is the checker used by the semantic theorem.
