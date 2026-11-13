@@ -16,6 +16,8 @@ Incremental validation is sound only if every changed fact reaches every certifi
 - **H2:** a negative lookup is indexed under the absent route key; inserting that route invalidates the certificate and both validators reject.
 - **H3:** an unrelated selector-key change does not require rescanning a call certificate whose complete footprint excludes that key.
 - **H4:** malformed or incoherent candidate worlds remain rejected by the global world check even when no dependency key points at the malformed route.
+- **H5:** exact `BindingCert` body changes are present in the changed-route footprint and are rejected identically by full and incremental validation.
+- **H6:** type-universe and generic-descriptor-universe changes are rejected identically before route-key locality is considered.
 
 ## Prerequisites and commands
 
@@ -29,7 +31,7 @@ The procedure compares `publish` (full retained-dependency scan) and `publish_in
 
 ## Positive and negative controls
 
-Positive controls: covariant specialization and a compatible body-digest change under a call-only certificate; an unrelated selector insertion outside the certificate footprint. Negative control: insert a route at a key recorded absent by newly loaded code. For each candidate, compare acceptance, reason codes, and state identity. A further adversarial control should add an incoherent route outside every dependency footprint; both paths must reject it through global coherence.
+Positive controls: covariant specialization and a compatible body-digest change under a call-only certificate; an unrelated selector insertion outside the certificate footprint. Negative controls: insert a route at a key recorded absent by newly loaded code; change a body protected by an exact `BindingCert`; introduce a comparable result-widening specialization; add an incoherent route outside every dependency footprint; and change the fixed type or generic-descriptor universe. For every candidate, compare acceptance, structured reasons, and the resulting state; rejection must return the exact prior state in both paths.
 
 ## Oracle and limitations of the index
 
@@ -37,8 +39,8 @@ The full scan is the reference for this model's finite dependency semantics. The
 
 ## Pass, fail, and unavailable
 
-- **Pass:** full and incremental verdicts and reasons agree for all controls; negative insertion is indexed and rejected; malformed worlds fail the global coherence check in both paths.
-- **Fail:** a candidate accepted by incremental validation is rejected by full validation, insertion at a negative key is missed, or unrelated edits change an unaffected call's verdict.
+- **Pass:** full and incremental verdicts, reasons, and resulting abstract state agree for all controls; negative insertion and exact-binding mutation are indexed and rejected; malformed/result-nonmonotone worlds fail the global coherence check in both paths; and fixed-universe changes reject before locality.
+- **Fail:** a candidate accepted by incremental validation is rejected by full validation, the two paths disagree on rejection reason or state transition, insertion at a negative key is missed, an exact binding/body mutation is skipped, a world-invalid candidate escapes the global check, or unrelated edits change an unaffected call's verdict.
 - **Unavailable:** command not run, incomplete history, or a model setup failure before both paths examine the same candidate.
 
 ## Evidence to retain
