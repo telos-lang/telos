@@ -186,3 +186,17 @@ The concrete machine judgment closes a previous vacuity hole, but audit the foll
 - `CT_Evaluate` must recover the executing owner's retained dependencies through `OwnerBody` plus registry/code agreement; do not grant arbitrary dependency sets to expressions;
 - the empty continuation's subtype premise must ultimately compose with finite-subtype transitivity to derive `MixedWorldSafetyObligation`;
 - no theorem may replace `TypedConfiguration` with a weaker ad hoc predicate solely to make preservation provable.
+
+
+### Preservation-case audit
+
+Audit constructor-specific proofs before accepting a combined preservation theorem:
+
+- `Return` must use operand evaluation soundness rather than asserting the returned value type;
+- `Let` and `ResumeLet` must reconstruct the continuation/environment judgments structurally;
+- `Capture` must derive active `CallSatisfied` from registry ownership and current-world satisfaction, then derive encoded-domain membership from typed runtime values;
+- `Invoke` must use historical-world linkage, not the current world's binding table;
+- `ReturnToCaller` must consume `KT_ReturnBound` and subtype transport, not add a dynamic result-bound premise;
+- publication must prove body extension and historical-link retention separately from candidate-current-world validation.
+
+A combined theorem proved from a stronger bespoke step relation would not discharge these obligations.
