@@ -470,6 +470,30 @@ fn method_declaration_identity(vm: &VM, method: ObjRef) -> PhResult<telos_type_m
 /// declaration. Runtime holder identity is only a fallback for generated
 /// implementations that do not retain a declaration-shaped callable owner.
 pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    use telos_type_meta::identity::StableCallableOwnerRef;
+
+    if let StableCallableOwnerRef::Declaration(owner) = method_callable_owner(vm, method)?
+        && owner.is_synthetic_module_owner()
+    {
+        let module_id = vm
+            .typing_registry
+            .runtime_module_identity(&owner.module)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Message("module method holder has no live module identity".into()))?;
+        let module = vm
+            .module_registry
+            .get(&module_id)
+            .ok_or_else(|| RuntimeError::Message("module method holder has no live module object".into()))?
+            .object;
+        let holder = vm
+            .heap
+            .method(method)
+            .holder
+            .ok_or_else(|| RuntimeError::Message("module method has no synthetic behavior holder".into()))?;
+        return crate::typing::descriptor_materialize::reify_synthetic_module_behavior(vm, &owner, module, holder)
+            .map_err(|error| RuntimeError::Message(format!("module method holder cannot be reified exactly: {error:?}")).into());
+    }
+
     let declaration = method_declaration_identity(vm, method)?;
     crate::typing::descriptor_materialize::reify_declaration_type(vm, &declaration)
         .map_err(|error| RuntimeError::Message(format!("method holder cannot be reified exactly: {error:?}")).into())
