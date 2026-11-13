@@ -846,14 +846,20 @@ fn contribution_delta(
             .chain(old.into_iter().flat_map(|shard| shard.module_functions.iter().map(|(selector, _)| selector.clone())))
             .collect::<BTreeSet<_>>();
         for selector in selectors {
-            let current_target = now.and_then(|shard| shard.module_functions.by_selector(&selector)).map(|route| &route.target);
-            let previous_target = old.and_then(|shard| shard.module_functions.by_selector(&selector)).map(|route| &route.target);
-            if current_target != previous_target {
+            let current_route = now.and_then(|shard| shard.module_functions.by_selector(&selector));
+            let previous_route = old.and_then(|shard| shard.module_functions.by_selector(&selector));
+            let semantic_changed = match (current_route, previous_route) {
+                (Some(current), Some(previous)) => !current.semantically_eq(previous),
+                (None, None) => false,
+                (Some(_), None) | (None, Some(_)) => true,
+            };
+            if semantic_changed {
                 delta.module_behavior_routes.insert((module.clone(), selector));
                 delta.module_behavior_catalogs.insert(module.clone());
-            } else if now.and_then(|shard| shard.module_functions.by_selector(&selector))
-                != old.and_then(|shard| shard.module_functions.by_selector(&selector))
-            {
+            } else if current_route != previous_route {
+                // Same dispatch contract, moved source provenance. Refresh the
+                // exact route/catalog products without propagating semantic
+                // invalidation through their unchanged product fingerprints.
                 delta.module_behavior_provenance.insert((module.clone(), selector));
             }
         }
@@ -1928,9 +1934,14 @@ impl SemanticWorkspaceSession {
                     .chain(new.into_iter().flat_map(|interface| interface.routes.keys().cloned()))
                     .collect::<BTreeSet<_>>();
                 for selector in selectors {
-                    let old_target = old.and_then(|interface| interface.routes.get(&selector)).map(|route| &route.target);
-                    let new_target = new.and_then(|interface| interface.routes.get(&selector)).map(|route| &route.target);
-                    if old_target != new_target {
+                    let old_route = old.and_then(|interface| interface.routes.get(&selector));
+                    let new_route = new.and_then(|interface| interface.routes.get(&selector));
+                    let authorization_changed = match (old_route, new_route) {
+                        (Some(old), Some(new)) => !old.semantically_eq(new),
+                        (None, None) => false,
+                        (Some(_), None) | (None, Some(_)) => true,
+                    };
+                    if authorization_changed {
                         exact_route_roots.insert(QueryKey::PublicExport(module.clone(), selector.encode()));
                     }
                 }
