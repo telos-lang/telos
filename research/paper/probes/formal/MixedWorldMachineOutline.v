@@ -597,6 +597,9 @@ Definition CapturedHistoricalLinkRetentionObligation : Prop :=
   forall c candidate new_bodies next lease,
     publish_with_code c candidate new_bodies = Some next ->
     control c = Captured lease ->
+    finite_types_eqb
+      (world_types (state_world (runtime c)))
+      (world_types (lease_world lease)) = true ->
     world_validb (lease_world lease) = true ->
     WorldLinked (lease_world lease) (bodies c) ->
     WorldLinked (lease_world lease) (bodies next).
