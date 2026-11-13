@@ -165,21 +165,28 @@ Definition arm_ids_uniqueb (arms : list Arm) : bool :=
   let ids := map arm_id arms in
   Nat.eqb (length ids) (length (nodup Nat.eq_dec ids)).
 
-Definition parameter_domains_uniqueb (arms : list Arm) : bool :=
-  forallb
-    (fun left =>
-       forallb
-         (fun right =>
-            if Nat.eqb (arm_id left) (arm_id right)
-            then true
-            else negb
-              (vector_subtypeb
-                 {| finite_types := [];
-                    runtime_types := [];
-                    subtype_pairs := [] |}
-                 [] []))
-         [])
-    [].
+Definition arm_arity (arm : Arm) : nat :=
+  length (arm_parameters arm).
+
+Definition same_arityb (arms : list Arm) : bool :=
+  match arms with
+  | [] => true
+  | first :: tail =>
+      forallb (fun arm => Nat.eqb (arm_arity arm) (arm_arity first)) tail
+  end.
+
+Fixpoint route_keys_uniqueb (entries : list RouteEntry) : bool :=
+  match entries with
+  | [] => true
+  | entry :: tail =>
+      negb
+        (existsb
+           (fun other =>
+              Nat.eqb (route_receiver entry) (route_receiver other) &&
+              Nat.eqb (route_selector entry) (route_selector other))
+           tail)
+      && route_keys_uniqueb tail
+  end.
 
 (*
   Result monotonicity is independent of retained call certificates:
@@ -223,6 +230,7 @@ Definition no_equivalent_distinct_domainsb
 Definition route_arms_well_formedb
     (g : FiniteTypes) (arms : list Arm) : bool :=
   arm_ids_uniqueb arms &&
+  same_arityb arms &&
   forallb (arm_types_knownb g) arms &&
   no_equivalent_distinct_domainsb g arms &&
   route_result_monotoneb g arms.
@@ -300,6 +308,18 @@ Record SemanticWorld := {
   semantic_routes : list RouteEntry
 }.
 
+Definition route_entry_well_formedb
+    (g : FiniteTypes) (entry : RouteEntry) : bool :=
+  type_knownb g (route_receiver entry) &&
+  route_arms_well_formedb g (route_arms entry).
+
+Definition semantic_world_shape_validb (world : SemanticWorld) : bool :=
+  finite_types_validb (semantic_types world) &&
+  route_keys_uniqueb (semantic_routes world) &&
+  forallb
+    (route_entry_well_formedb (semantic_types world))
+    (semantic_routes world).
+
 Definition resolve_call
     (world : SemanticWorld) (call : ExactCall) : Selection :=
   match exact_entry
@@ -343,14 +363,19 @@ Definition semantic_call_okb
   3. select_arms_unique_least:
        Selected winner iff winner admits and is the unique least admitting arm.
 
-  4. route_result_monotoneb_sound:
+  4. semantic_world_shape_validb_sound:
+       accepted shape checks establish known identities, unique exact route
+       keys, consistent arm arity, distinct parameter domains, and result
+       monotonicity. This is not yet global unique-least coherence.
+
+  5. route_result_monotoneb_sound:
        comparable specific/broad domains imply result(specific) <: result(broad).
 
-  5. semantic_call_okb_sound:
+  6. semantic_call_okb_sound:
        acceptance implies every generated exact tuple resolves uniquely and
        returns below the promised result bound.
 
-  6. projection_to_seed_sound:
+  7. projection_to_seed_sound:
        projecting a SemanticWorld to BehaviorWorldSeed.DispatchWorld preserves
        resolve for every certified exact call key.
 
