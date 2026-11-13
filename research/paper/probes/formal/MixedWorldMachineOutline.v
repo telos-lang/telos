@@ -584,6 +584,35 @@ Definition TypedConfiguration
   ControlTyped g (bodies c)
     (control c) (continuation c) final_bound.
 
+
+Definition BodiesExtend (before after : list Body) : Prop :=
+  forall body, In body before -> In body after.
+
+Definition PublicationBodyExtensionObligation : Prop :=
+  forall c candidate new_bodies next,
+    publish_with_code c candidate new_bodies = Some next ->
+    BodiesExtend (bodies c) (bodies next).
+
+Definition CapturedHistoricalLinkRetentionObligation : Prop :=
+  forall c candidate new_bodies next lease,
+    publish_with_code c candidate new_bodies = Some next ->
+    control c = Captured lease ->
+    world_validb (lease_world lease) = true ->
+    WorldLinked (lease_world lease) (bodies c) ->
+    WorldLinked (lease_world lease) (bodies next).
+
+Definition CapturedTypingPublicationObligation : Prop :=
+  forall c candidate new_bodies next lease final_bound,
+    publish_with_code c candidate new_bodies = Some next ->
+    control c = Captured lease ->
+    TypedConfiguration c final_bound ->
+    ControlTyped
+      (world_types (state_world (runtime next)))
+      (bodies next)
+      (control next)
+      (continuation next)
+      final_bound.
+
 (* These are proof targets, not completed theorems. In particular,
    preservation of CT_Captured across publication requires retention of
    historical world validity and linkage; merely validating the new current
