@@ -1,6 +1,6 @@
 # P05 — Mixed-world metatheory and Rocq/Coq probe
 
-**Probe status: UNAVAILABLE.** This packet specifies a proof investigation. The accompanying seed source is explicitly **UNCHECKED**; no Rocq/Coq compiler, proof checker, linter, or syntax checker has been run. The theorems below are targets, not results.
+**Probe status: UNAVAILABLE.** This packet specifies a proof investigation. The accompanying semantic, projection, checker, and machine sources are explicitly **UNCHECKED**; no Rocq/Coq compiler, proof checker, linter, or syntax checker has been run. The theorems below are targets, not results.
 
 ## Question
 
@@ -120,7 +120,7 @@ For a nested send `k` begun after publication of `W1`, `capture(k)=W1` may hold 
 
 ## Proof strategy and controls
 
-Build one lemma at a time from `FiniteDispatchCore.v`, `SemanticProjection.v`, and the exact-tag machine outline: finite subtype-closure reflection; fixed-universe equality exactness; finite-domain enumeration exactness; exact-call encoding injectivity; unique least selection; semantic-to-resolved-row projection; projected `Call` correspondence; value/operand/environment soundness; capture-domain membership; direct-body identity; checker soundness; atomic registry invariant; program-step preservation; publication-step preservation; combined-step preservation; program progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
+Build one lemma at a time from `FiniteDispatchCore.v`, `SemanticProjection.v`, and the exact-tag machine outline: finite subtype-closure reflection; fixed-universe equality exactness; finite-domain enumeration exactness; exact-call encoding injectivity; unique least selection; semantic-to-resolved-row projection; projected `Call` correspondence; value/operand/environment soundness; capture-domain membership; call-certificate equality reflection; expression-inference soundness; body-checker soundness; world-link-checker soundness; direct-body identity; registry-checker soundness; atomic registry invariant; program-step preservation; publication-step preservation; combined-step preservation; program progress/no-stuck; locality. Keep the actual checker executable and use its output in the preservation proof.
 
 Use positive controls that must pass: adding an already-known `Dog` arm returning a subtype of a `Text`-like result bound; registering a new image whose certificate is true in the current world; publishing a world that changes an unrelated key. Use negative controls that must fail: widened result, removed coverage, ambiguous overlap, changed exact direct target, changed inline body digest, unknown conditional, and publication checked against a stale registry epoch.
 
