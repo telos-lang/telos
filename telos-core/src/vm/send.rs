@@ -316,12 +316,15 @@ impl VM {
                 let origin = method_obj.origin;
                 let activation_id = self.next_native_context_id();
                 let native_context = crate::vm::NativeMethodContext {
+                    method,
                     access_owner,
                     origin,
                     diagnostic: crate::error::NativeFrameIdentity {
                         class: class_sym,
                         selector: selector_sym,
                     },
+                    type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                    conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                     activation_id,
                 };
                 self.switch_pending = false;
@@ -526,12 +529,15 @@ impl VM {
                 let origin = method_obj.origin;
                 let activation_id = self.next_native_context_id();
                 let native_context = crate::vm::NativeMethodContext {
+                    method,
                     access_owner,
                     origin,
                     diagnostic: crate::error::NativeFrameIdentity {
                         class: class_sym,
                         selector: selector_sym,
                     },
+                    type_environment,
+                    conformance_environment,
                     activation_id,
                 };
                 self.native_method_contexts.push(native_context);
@@ -1902,10 +1908,17 @@ mod tests {
         vm.frames.push(original);
         let name = vm.get_or_intern("auditNative");
         let activation_id = vm.next_native_context_id();
+        let native_method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(name, SignatureKind::Getter, 0),
+            MethodKind::Closure(closure),
+        ))));
         vm.native_method_contexts.push(crate::vm::NativeMethodContext {
+            method: native_method,
             access_owner: Some(native_owner),
             origin: crate::method::RuntimeAccessOrigin::none(),
             diagnostic: crate::error::NativeFrameIdentity { class: name, selector: name },
+            type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+            conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
             activation_id,
         });
         assert_eq!(vm.current_access_class(), Some(native_owner), "native callback owns sends before re-entry");
@@ -2009,14 +2022,23 @@ mod tests {
         assert!(vm.authorize_method_access(secret_b).is_err());
 
         let native_selector = vm.get_or_intern("auditNative");
-        let native_context = |vm: &mut VM, owner| crate::vm::NativeMethodContext {
-            access_owner: Some(owner),
-            origin: crate::method::RuntimeAccessOrigin::none(),
-            diagnostic: crate::error::NativeFrameIdentity {
-                class: native_selector,
-                selector: native_selector,
-            },
-            activation_id: vm.next_native_context_id(),
+        let native_context = |vm: &mut VM, owner| {
+            let method = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+                Signature::new(native_selector, SignatureKind::Getter, 0),
+                MethodKind::Closure(closure),
+            ))));
+            crate::vm::NativeMethodContext {
+                method,
+                access_owner: Some(owner),
+                origin: crate::method::RuntimeAccessOrigin::none(),
+                diagnostic: crate::error::NativeFrameIdentity {
+                    class: native_selector,
+                    selector: native_selector,
+                },
+                type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                activation_id: vm.next_native_context_id(),
+            }
         };
         let native_a = native_context(&mut vm, class_a);
         vm.native_method_contexts.push(native_a);
