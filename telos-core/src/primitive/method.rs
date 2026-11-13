@@ -153,8 +153,9 @@ pub fn method_is_native(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 )]
 pub fn method_is_intrinsic(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let method_id = expect_method(vm, receiver)?;
-    let is_intrinsic = vm.typing_registry.method_implementations.get(method_id).and_then(|i| i.intrinsic).is_some();
-    Ok(Value::bool(is_intrinsic))
+    let side_table_intrinsic = vm.typing_registry.method_implementations.get(method_id).and_then(|i| i.intrinsic).is_some();
+    let metadata_intrinsic = crate::primitive::route_reflection::reflected_method_is_intrinsic(vm, method_id).unwrap_or(false);
+    Ok(Value::bool(side_table_intrinsic || metadata_intrinsic))
 }
 
 /// Signature: `Method::implementationKind` — returns `#native` or `#source`.
