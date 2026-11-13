@@ -4,7 +4,7 @@ use crate::heap::ClassId;
 use crate::typing::handle::{MetadataPoolId, RuntimeCallableSignatureRef, RuntimeDeclarationMetadataRef, RuntimeFieldSignatureRef};
 use crate::typing::loader::{LoadedSemanticMetadata, RuntimeNominalBindingTable};
 use crate::typing::side_table::{MethodImplementationIndex, MethodSemanticIndex};
-use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableFieldRef};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableFieldRef, StableModuleRef};
 use std::sync::Arc;
 
 /// Central runtime typing registry owned by the VM.
@@ -14,6 +14,7 @@ pub struct RuntimeTypingRegistry {
     nominal_bindings: RuntimeNominalBindingTable,
     runtime_declarations: std::collections::HashMap<ClassId, StableDeclarationRef>,
     declaration_identities: std::collections::HashMap<(telos_modules::ModuleId, Box<str>), StableDeclarationRef>,
+    stable_modules: std::collections::HashMap<StableModuleRef, telos_modules::ModuleId>,
     declaration_metadata: std::collections::HashMap<StableDeclarationRef, RuntimeDeclarationMetadataRef>,
     callable_metadata: std::collections::HashMap<StableCallableRef, RuntimeCallableSignatureRef>,
     field_metadata: std::collections::HashMap<StableFieldRef, RuntimeFieldSignatureRef>,
@@ -81,11 +82,28 @@ impl RuntimeTypingRegistry {
     /// Records the stable declaration corresponding to one runtime module
     /// symbol before its class is created by module initialization.
     pub fn register_declaration_identity(&mut self, module: telos_modules::ModuleId, name: Box<str>, declaration: StableDeclarationRef) {
+        let stable_module = declaration.module.clone();
+        match self.stable_modules.get(&stable_module) {
+            Some(existing) => debug_assert_eq!(existing, &module, "stable module identity remapped to a different runtime module"),
+            None => {
+                self.stable_modules.insert(stable_module, module.clone());
+            }
+        }
         self.declaration_identities.insert((module, name), declaration);
     }
 
     pub fn declaration_identity(&self, module: &telos_modules::ModuleId, name: &str) -> Option<&StableDeclarationRef> {
         self.declaration_identities.get(&(module.clone(), name.into()))
+    }
+
+    /// Resolves one stable metadata module identity to the live runtime module
+    /// identity that registered declarations from it.
+    ///
+    /// This is deliberately keyed by the complete stable module identity rather
+    /// than project/path strings reconstructed by reflection. Packages, source
+    /// artifacts, and the builtin Universe therefore share one lookup path.
+    pub fn runtime_module_identity(&self, module: &StableModuleRef) -> Option<&telos_modules::ModuleId> {
+        self.stable_modules.get(module)
     }
 
     pub fn resolve_nominal(&self, decl: &StableDeclarationRef) -> Option<ClassId> {
