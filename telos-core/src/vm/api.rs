@@ -637,6 +637,34 @@ mod artifact_preallocation_tests {
     use super::*;
 
     #[test]
+    fn module_behavior_installation_binds_method_and_closure_to_same_synthetic_holder() {
+        let mut vm = VM::new_kernel();
+        let module = vm.create_module("module_behavior_context_test", "artifact://module-behavior-context");
+        let selector = vm.get_or_intern("stub");
+        let closure = vm.compile_closure(module, "42\n").expect("module function body compiles");
+        let signature = crate::method::Signature::new(selector, crate::method::SignatureKind::Getter, 0);
+        let method = vm.heap.alloc(crate::heap::Object::Method(Box::new(crate::method::MethodObject::new_single(
+            signature,
+            crate::method::MethodKind::Closure(closure),
+        ))));
+
+        vm.install_module_behavior_method(module, method);
+
+        let holder = vm.heap.module(module).behavior_class().expect("synthetic module behavior holder");
+        assert_eq!(vm.heap.method(method).holder, Some(holder));
+        assert_eq!(
+            vm.heap.closure(closure).lexical_class,
+            Some(holder),
+            "bottom-intrinsic holder context must agree with MethodObject.holder"
+        );
+        assert_eq!(
+            vm.heap.closure(closure).super_anchor,
+            Some(holder),
+            "nested lexical blocks inherit the canonical module behavior anchor"
+        );
+    }
+
+    #[test]
     fn artifact_class_preallocation_is_exact_superclass_checked_and_one_shot() {
         let mut vm = VM::new_kernel();
         let module = vm.create_module("artifact_preallocation_test", "artifact://preallocation-test");
