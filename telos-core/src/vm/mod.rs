@@ -98,9 +98,15 @@ pub enum NativeInstallMode {
 /// native body and popped before any forwarded frame resumes.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct NativeMethodContext {
+    /// Exact executable MethodObject whose native body is active.
+    pub(crate) method: ObjRef,
     pub(crate) access_owner: Option<ClassId>,
     pub(crate) origin: crate::method::RuntimeAccessOrigin,
     pub(crate) diagnostic: crate::error::NativeFrameIdentity,
+    /// Generic substitutions selected for this exact call edge.
+    pub(crate) type_environment: crate::typing::RuntimeTypeEnvironmentId,
+    /// Conformance evidence selected for this exact call edge.
+    pub(crate) conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     /// Unique identity of this live Rust native activation. VM frame indices
     /// may be truncated and reused while the native callback remains live.
     pub(crate) activation_id: u64,
