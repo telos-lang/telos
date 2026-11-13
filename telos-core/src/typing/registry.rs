@@ -15,6 +15,7 @@ pub struct RuntimeTypingRegistry {
     runtime_declarations: std::collections::HashMap<ClassId, StableDeclarationRef>,
     declaration_identities: std::collections::HashMap<(telos_modules::ModuleId, Box<str>), StableDeclarationRef>,
     stable_modules: std::collections::HashMap<StableModuleRef, telos_modules::ModuleId>,
+    runtime_modules: std::collections::HashMap<telos_modules::ModuleId, StableModuleRef>,
     /// Weak cache of source-owned `TypeConstructor` values. Entries are not
     /// GC roots; materialization validates the handle against the heap before
     /// reuse and discards stale generations lazily.
@@ -107,7 +108,13 @@ impl RuntimeTypingRegistry {
         match self.stable_modules.get(&stable_module) {
             Some(existing) => debug_assert_eq!(existing, &module, "stable module identity remapped to a different runtime module"),
             None => {
-                self.stable_modules.insert(stable_module, module);
+                self.stable_modules.insert(stable_module.clone(), module.clone());
+            }
+        }
+        match self.runtime_modules.get(&module) {
+            Some(existing) => debug_assert_eq!(existing, &stable_module, "runtime module identity remapped to a different stable module"),
+            None => {
+                self.runtime_modules.insert(module, stable_module);
             }
         }
     }
@@ -138,9 +145,7 @@ impl RuntimeTypingRegistry {
     /// module function holder) must be projected back into source-owned
     /// reflection data.
     pub fn stable_module_identity(&self, module: &telos_modules::ModuleId) -> Option<&StableModuleRef> {
-        self.stable_modules
-            .iter()
-            .find_map(|(stable, runtime)| (runtime == module).then_some(stable))
+        self.runtime_modules.get(module)
     }
 
     /// Returns the weak cached constructor handle for `declaration`, if any.
