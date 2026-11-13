@@ -387,6 +387,21 @@ Definition ProjectionDomainExact
       (call_arguments call)
       argument_bounds.
 
+
+Theorem projection_domain_exact
+    (g : FiniteTypes)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId) :
+  ProjectionDomainExact
+    g receiver_bound selector argument_bounds generic.
+Proof.
+  unfold ProjectionDomainExact, ExactCallWithinBounds.
+  intro call.
+  apply generate_call_domain_exact.
+Qed.
+
 Definition ProjectionResolveSound
     (semantic_world : SemanticWorld)
     (resolved_world : DispatchWorld)
