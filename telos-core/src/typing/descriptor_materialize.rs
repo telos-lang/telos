@@ -304,6 +304,12 @@ pub fn reify_declaration_type(vm: &mut VM, declaration: &StableDeclarationRef) -
 /// class/display-name reconstruction.
 pub fn reify_runtime_type(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value> {
     let plan = runtime_descriptor_plan(vm, handle, 0)?;
+    reify_descriptor_plan(vm, &plan)
+}
+
+/// Materializes one already-authoritative descriptor plan through the same
+/// source-owned Universe data algebra used by metadata/runtime reification.
+pub(crate) fn reify_descriptor_plan(vm: &mut VM, plan: &DescriptorPlan) -> Outcome<Value> {
     let bundle = vm
         .typing_registry
         .pools()
@@ -317,9 +323,14 @@ pub fn reify_runtime_type(vm: &mut VM, handle: RuntimeTypeRef) -> Outcome<Value>
         constructors: HashMap::new(),
         in_progress: HashSet::new(),
     }
-    .descriptor(&plan);
+    .descriptor(plan);
     vm.stack.truncate(rooted);
     result
+}
+
+/// Canonical top type used by erased/unparameterized reflection contracts.
+pub(crate) fn reify_top_descriptor(vm: &mut VM) -> Outcome<Value> {
+    reify_descriptor_plan(vm, &DescriptorPlan::Top)
 }
 
 const MAX_RUNTIME_DESCRIPTOR_DEPTH: usize = 128;
