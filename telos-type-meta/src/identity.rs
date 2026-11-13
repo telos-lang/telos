@@ -83,10 +83,24 @@ impl<'de> Deserialize<'de> for StableCallableOwnerRef {
 }
 
 impl StableDeclarationRef {
-    /// Returns true when this reference identifies a synthetic module `<main>` body
-    /// rather than an ordinary nominal declaration.
+    /// Returns true when this reference identifies the synthetic module
+    /// initializer owner rather than an ordinary nominal declaration.
     pub fn is_synthetic_main(&self) -> bool {
         self.path.len() == 1 && self.path[0].as_ref() == "<main>"
+    }
+
+    /// Returns true when this reference identifies the reserved owner used by
+    /// receiverless module behavior (module functions and projections).
+    pub fn is_module_behavior(&self) -> bool {
+        self.path.len() == 1 && self.path[0].as_ref() == "<module-behavior>"
+    }
+
+    /// Returns true for either synthetic declaration-shaped module owner.
+    ///
+    /// These identities exist so callables fit the normal declaration-owned
+    /// callable model. Neither denotes a nominal type constructor.
+    pub fn is_synthetic_module_owner(&self) -> bool {
+        self.is_synthetic_main() || self.is_module_behavior()
     }
 }
 
@@ -102,8 +116,8 @@ impl StableCallableOwnerRef {
     /// Returns the enclosing nominal declaration, when ownership provides one.
     pub fn enclosing_declaration(&self) -> Option<&StableDeclarationRef> {
         match self {
-            Self::Declaration(owner) if !owner.is_synthetic_main() => Some(owner),
-            Self::Variant(owner) if !owner.owner.is_synthetic_main() => Some(&owner.owner),
+            Self::Declaration(owner) if !owner.is_synthetic_module_owner() => Some(owner),
+            Self::Variant(owner) if !owner.owner.is_synthetic_module_owner() => Some(&owner.owner),
             _ => None,
         }
     }
