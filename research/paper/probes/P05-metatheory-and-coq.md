@@ -143,3 +143,10 @@ For each theorem, retain: exact declaration name and source revision; statement;
 ## Current status and limits
 
 The resolved-row seed is intended to demonstrate that finite list validation can yield a sound call-result and registry check. It still uses encoded integer call keys and a route table projected to one target per key, but result checking and the operational value-typing outline now share the finite nominal subtype relation. Its proof source has not been checked. It cannot support the paper's theorem until the key-domain, route-planner, typing, code identity, and execution bridges are proved.
+
+
+### Concrete configuration judgment
+
+The machine outline no longer leaves `TypedConfiguration` as a caller-supplied predicate. Preservation and progress are now stated directly over the authored configuration judgment. This removes the vacuous instantiation risk where an arbitrary false predicate could make preservation trivial.
+
+The critical mixed-world case is `CT_Captured`: it retains the captured world's validity and code/body linkage while the configuration's current world may later change. Publication therefore needs explicit body-extension and historical-link-retention lemmas before the generic preservation theorem. Treat these as prerequisites to `publication_preserves_control_typing`, not as facts implicit in the transition rule.
