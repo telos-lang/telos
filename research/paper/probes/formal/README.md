@@ -78,3 +78,10 @@ The operational outline now fixes the configuration-typing predicate instead of 
 Captured-control typing explicitly retains the historical lease world's validity and `WorldLinked` evidence, in addition to exact-call/certificate evidence and fixed finite-type-environment equality. This is necessary because publication validates the new current world, but `S_Invoke` still resolves and invokes through the world captured before publication.
 
 The outline also names source-level obligations for publication body extension, historical-link retention, and captured-control typing preservation. None has been machine checked.
+
+
+## Preservation case scaffold
+
+The operational outline now exposes one proof target per `ProgramStep` constructor plus separate program/publication preservation targets. This is intentionally diagnostic: a failure in capture-domain completeness, historical linkage, or continuation composition should surface in the corresponding case instead of being obscured inside one large theorem.
+
+No preservation case is proved. The source only fixes the statements that later Rocq/Coq proofs must establish.
