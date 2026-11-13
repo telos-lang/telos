@@ -1,6 +1,6 @@
-# Behavior-World Refinement: Proof and Lean 4 Plan
+# Behavior-World Refinement: Proof and Rocq/Coq Plan
 
-**Status:** proposed mechanization plan; Lean files and proof results do not yet exist. No Lean build or check has been run for this plan.
+**Status:** proposed mechanization plan with unchecked Rocq/Coq seed sources. No proof-assistant build, parser check, kernel check, or theorem result has been run. The existing `.v` files are scaffolding, not machine-checked evidence.
 
 The mechanization will establish a precise, deliberately bounded result: a loaded program remains type-safe across a sequence of compatible behavior-world publications when each send captures one immutable world and each candidate passes a mechanically checked registry of finite behavioral obligations. The proof does not claim termination, contextual equivalence, transaction-level version consistency, arbitrary object-layout evolution, or soundness for type features omitted from the fragment.
 
@@ -95,7 +95,7 @@ A frozen method value stores exact code/binding identity. Invoking it uses that 
 | `validateCandidate_sound` | If `publish(W')` is accepted, `W'` satisfies every dependency registered in the pre-state. | Executable certificate checker soundness, world well-formedness checker soundness. |
 | `registerCode_sound` | A code image is never in a reachable state without all its certified dependencies registered and satisfied by the current world. | Atomic state transition definition; image/certificate pairing. |
 | `preservation_step` | A well-typed configuration remains well typed after expression, dispatch, activation, or accepted publication steps. | `checkCall_sound`, exact-binding correctness, active-dependency invariant. |
-| `progress_no_stuck` | A well-typed configuration with values in the finite runtime domain either takes a step, returns, or produces a specified language-level exception. A covered typed call never gets stuck for missing or ambiguous dispatch. | Coverage certificates, well-formed worlds, value typing, finite type relation. |
+| `progress_no_stuck` | A well-typed configuration with values in the finite runtime domain either takes a **program step**, returns, or produces a specified language-level exception; an unrelated publication step cannot discharge progress. A covered typed call never gets stuck for missing or ambiguous dispatch. | Coverage certificates, well-formed worlds, value typing, finite type relation. |
 | `mixed_world_safety` | Old frames may continue after publication; each later send is safe in the newly captured world because every loaded frame's certificate remains active and satisfied. | Preservation, registry lifetime invariant, per-send capture rule. |
 | `send_capture_coherence` | Once a send acquires `W`, every behavior-sensitive phase of that send uses `W`, even if a publication transition occurs before completion. | Send-lease transition rules; no recapture by helpers. |
 | `nested_send_freshness` | A nested send started after publication captures the new current world while its caller may be old code. | Send-boundary evaluation rule and mixed-world configuration. |
@@ -112,22 +112,24 @@ For each tuple `x` in a certified call domain, the old route has a unique least 
 
 This lemma must be tested against exhaustive small route sets before it is used in the preservation proof. The proof must not assume that source declaration order selects the winner or that every newly introduced arm is safe merely because it is “more specific.”
 
-## Lean 4 project structure
+## Rocq/Coq project structure
 
-The intended repository artifact is a standalone Lean project under `research/paper/formal/` with a pinned Lean toolchain and reproducible lake configuration. Proposed modules:
+The chosen proof-assistant track for the current research artifact is Rocq/Coq, matching the checked-in seed sources under `research/paper/probes/formal/`. Do not maintain a parallel Lean specification: two proof languages would create avoidable semantic drift before the core theorem is stable. Pin one Rocq/Coq toolchain before the first run and record the exact version with every result.
+
+The current two files, `BehaviorWorldSeed.v` and `MixedWorldMachineOutline.v`, are intentionally monolithic scaffolding. Once they parse and the first seed lemmas are stable, split them along the following module boundaries without changing semantics:
 
 ```text
-BehaviorWorld/FiniteTypes.lean       finite types, subtype relation, exact values
-BehaviorWorld/Route.lean             arms, admission, least selection, coherence
-BehaviorWorld/World.lean             immutable finite worlds and computed validity
-BehaviorWorld/Certificate.lean       Call and optimizer/reflection dependencies
-BehaviorWorld/Checker.lean           executable checkCall and validateCandidate
-BehaviorWorld/Syntax.lean            expressions, typing, code identities
-BehaviorWorld/Machine.lean           current state, send leases, transitions
-BehaviorWorld/Preservation.lean      dispatch, activation, publication lemmas
-BehaviorWorld/Progress.lean          no-stuck result for the bounded language
-BehaviorWorld/Locality.lean          changed-key and reverse-index results
-BehaviorWorld/Examples.lean          accepted and rejected executable examples
+FiniteTypes.v          finite types, subtype relation, exact values
+RouteSemantics.v       arms, admission, least selection, coherence
+WorldValidity.v        immutable finite worlds and computed validity
+Certificates.v         Call and optimizer/reflection dependencies
+Checker.v              executable checkCall and validateCandidate
+SyntaxTyping.v         expressions, typing, code identities
+Machine.v              current state, send leases, program/publication transitions
+Preservation.v         dispatch, activation, publication lemmas
+Progress.v             program-step no-stuck result
+Locality.v             changed-key and reverse-index results
+Examples.v             accepted and rejected executable examples
 ```
 
 Keep checker functions executable. The checker should return structured reasons such as missing selector, uncovered tuple, ambiguous least arm, result widening, unknown condition, changed direct target, changed inline digest, stale relocation, finality violation, or incomplete evidence. Prove soundness of these functions. A theorem whose premises directly assert `W' ⊨ d` or `ValidWorld W'` without deriving them from the validator is only a lemma about the specification predicate; it is not the publication theorem.
@@ -160,14 +162,14 @@ Exclude arbitrary user-defined predicates, open reflection, dynamic generic infe
 ## Mechanization acceptance gates
 
 1. **Model gate:** route order, admission, candidate validity, call domain, and `Call` satisfaction are executable definitions with no custom axioms.
-2. **Counterexample gate:** Lean examples reject a widened result, removed coverage, an ambiguous overlap, an unknown guard, and a changed exact inline body; they accept the covariant `HtmlExpr` specialization.
+2. **Counterexample gate:** Rocq/Coq examples reject a widened result, removed coverage, an ambiguous overlap, an unknown guard, and a changed exact inline body; they accept the covariant `HtmlExpr` specialization.
 3. **Checker gate:** prove `checkCall_sound` and `validateCandidate_sound` from the executable functions. Enumerate all small worlds up to documented bounds and compare acceptance to a separately written reference evaluator.
 4. **Transition gate:** prove `registerCode_sound`, `preservation_step`, `send_capture_coherence`, and `nested_send_freshness` by induction on the actual machine transition relation.
-5. **Safety gate:** prove `progress_no_stuck` under explicit typed-configuration and finite-value hypotheses, then derive `mixed_world_safety` over arbitrary sequences of accepted publications.
+5. **Safety gate:** prove `progress_no_stuck` over the program-step relation under explicit typed-configuration and finite-value hypotheses; keep preservation over the combined program/publication relation; then derive `mixed_world_safety` over arbitrary interleavings of accepted publications and program steps.
 6. **Optimization gate:** prove that exact direct bindings, inlined body digests, cached route resolution, negative lookups, and frozen method handles match their declared dependency rules.
 7. **Locality gate:** prove reverse-index completeness and `dependency_locality`; benchmark the implementation later. The theorem establishes semantic sufficiency of the index, not a particular runtime speed.
 
-For each theorem, save the Lean declaration, theorem statement, dependencies, and a generated axiom report. The eventual evidence manifest should include Lean version, source revision, `lake build` result, `#print axioms` output, a check that `sorryAx` is absent, and the finite enumeration bounds. These are future checks; none have been run.
+For each theorem, save the Rocq/Coq declaration, theorem statement, dependencies, and a generated axiom report. The eventual evidence manifest should include Rocq/Coq version, source revision, proof-assistant build result, printed theorem assumptions/axiom report, a check that `sorryAx` is absent, and the finite enumeration bounds. These are future checks; none have been run.
 
 ## Axiom and circularity audit
 
