@@ -22,8 +22,8 @@
 //!
 //! * `TypeDescriptor.surface(viewedFrom:)` and viewer-relative subtype checks
 //!   still need an authority-filtered semantic surface query.
-//! * `TypeDescriptor.of(_)` still needs an exact runtime-value-to-semantic-type
-//!   projection for every runtime representation.
+//! * `TypeDescriptor.of(_)` reifies retained metadata/runtime-overlay forms
+//!   exactly and rejects runtime-only forms that have no source descriptor.
 //! * generic MethodTable resolution still needs canonical runtime substitution
 //!   and inference environments.
 //! * `GenericInstantiationDescriptor`, `GenericInferenceDescriptor` and
@@ -629,6 +629,19 @@ fn reflected_value_membership(
     value: Value,
     target: crate::typing::RuntimeTypeRef,
 ) -> ReflectedMembership {
+    if let crate::typing::RuntimeTypeRef::Base { pool, node } = target
+        && let Some(form) = vm
+            .typing_registry
+            .get_pool(pool)
+            .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+            .map(|entry| &entry.form)
+    {
+        match form {
+            telos_type_meta::type_node::TypeNode::Top => return ReflectedMembership::Member,
+            telos_type_meta::type_node::TypeNode::Bottom => return ReflectedMembership::NotMember,
+            _ => {}
+        }
+    }
     let actual = crate::typing::reify::runtime_type_of_value(vm, value);
     if crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, target) {
         return ReflectedMembership::Member;
@@ -1129,9 +1142,90 @@ pub fn dynamic_method_attributes(vm: &mut VM, receiver: &Value, _args: &[Value])
 }
 
 /// Checked erased invocation of the exact implementation behind this handle.
+///
+/// This is an exact-entry operation: selector validation, holder validation and
+/// typed-arm admission are checks only. No lookup or sibling-arm selection is
+/// performed after the DynamicMethod has been acquired.
 #[telos_native_macros::primitive(DynamicMethod, "invoke(_,on)", types = "(Unknown, on: Any) -> Unknown", effects = [reflection])]
-pub fn dynamic_method_invoke(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("DynamicMethod#invoke(_:on:)", "message-typed checked invocation of a captured arm"))
+pub fn dynamic_method_invoke(
+    vm: &mut VM,
+    receiver: &Value,
+    args: &[Value],
+) -> crate::error::VmDriveResult<Value> {
+    if args.len() != 2 {
+        return Err(RuntimeError::Arity {
+            signature: "DynamicMethod#invoke(_:on:)",
+            expected: 2,
+            found: args.len(),
+        }
+        .into());
+    }
+    let (method, declaration_route) = dynamic_method_parts_checked(vm, receiver)
+        .map_err(crate::error::VmDriveError::classify)?;
+    let message = args[0];
+    let target = args[1];
+
+    if vm.typing_registry.method_is_conditional(method) {
+        return Err(RuntimeError::Message(
+            "DynamicMethod#invoke cannot execute a detached conditional member without its receiver-applicability environment".into(),
+        )
+        .into());
+    }
+    if method_has_generic_binders(vm, method) {
+        return Err(RuntimeError::Message(
+            "DynamicMethod#invoke cannot execute a generic declaration until its selected type/conformance environments are retained on the handle".into(),
+        )
+        .into());
+    }
+    if !vm.method_receiver_nominally_compatible(method, target) {
+        return Err(RuntimeError::Message("DynamicMethod receiver does not satisfy the captured holder bound".into()).into());
+    }
+
+    let expected_result = vm.message_runtime_type_arguments(message)?.map(|(_, result)| result);
+    let (selector_symbol, physical_arguments) = vm.message_physical_invocation(message)?;
+    let selector = Selector::decode(vm.resolve_symbol(selector_symbol));
+    let route_accepts = exact_route_selector(vm, declaration_route)
+        .map(|exact| exact == selector)
+        .or_else(|| rest_route_accepts(vm, declaration_route, &selector))
+        .unwrap_or(false);
+    if !route_accepts {
+        return Err(RuntimeError::Message(format!(
+            "DynamicMethod declaration route does not accept message selector {}",
+            selector.encode()
+        ))
+        .into());
+    }
+    if !captured_method_admits_values(vm, method, &physical_arguments)? {
+        return Err(RuntimeError::Message("DynamicMethod captured arm does not admit the Message argument values".into()).into());
+    }
+
+    let result = vm.invoke_captured_method_with_selector(
+        method,
+        target,
+        selector_symbol,
+        &physical_arguments,
+        crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+        crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+    )?;
+
+    if let Some(expected) = expected_result {
+        match reflected_value_membership(vm, result, expected) {
+            ReflectedMembership::Member => {}
+            ReflectedMembership::NotMember => {
+                return Err(RuntimeError::Message(
+                    "DynamicMethod result does not satisfy the Message expected result type".into(),
+                )
+                .into());
+            }
+            ReflectedMembership::Unavailable => {
+                return Err(RuntimeError::Message(
+                    "DynamicMethod result validation requires runtime membership evidence for the Message expected result type".into(),
+                )
+                .into());
+            }
+        }
+    }
+    Ok(result)
 }
 
 // ---------------------------------------------------------------------------
@@ -1219,6 +1313,37 @@ fn class_in_ancestry(vm: &VM, class: ClassId, ancestor: ClassId) -> bool {
         current = vm.heap.class(candidate).superclass;
     }
     false
+}
+
+/// Checks the already-captured method's own typed-arm predicates against
+/// runtime values without selecting a sibling arm.
+fn captured_method_admits_values(vm: &VM, method: ObjRef, arguments: &[Value]) -> Result<bool, RuntimeError> {
+    match vm.heap.method(method).route.as_deref() {
+        None => Ok(true),
+        Some(crate::method::MethodRoute::Arm(runtime)) => {
+            if !runtime.is_complete() {
+                return Err(RuntimeError::Internal("captured typed route arm predicates are not initialized".into()));
+            }
+            for (slot, predicate) in &runtime.slots {
+                let value = *arguments
+                    .get(usize::from(*slot))
+                    .ok_or_else(|| RuntimeError::Internal("captured typed route predicate slot exceeds message arity".into()))?;
+                let admits = match predicate {
+                    crate::method::RuntimeRoutePredicate::Always => true,
+                    crate::method::RuntimeRoutePredicate::NominalAnyOf { first, rest } => std::iter::once(first)
+                        .chain(rest.iter())
+                        .any(|class| crate::typing::membership::value_in_class_ancestry(vm, value, *class)),
+                };
+                if !admits {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
+        Some(crate::method::MethodRoute::Head { .. }) => {
+            Err(RuntimeError::Internal("DynamicMethod cannot directly wrap a route head".into()))
+        }
+    }
 }
 
 /// Outcome of selecting an arm of a frozen route for descriptor arguments.
