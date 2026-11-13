@@ -125,6 +125,20 @@ Proof.
   vm_compute. reflexivity.
 Qed.
 
+
+Example first_result_covariant_contract_semantically_satisfied :
+  SemanticCallSatisfied
+    safe_refined_world
+    TDog
+    FormatSelector
+    [TAnimal]
+    NonGeneric
+    TText.
+Proof.
+  apply semantic_call_okb_sound.
+  exact first_result_covariant_specialization_preserves_old_call.
+Qed.
+
 Example first_result_widening_specialization_world_rejected :
   semantic_world_validb bad_refined_world = false.
 Proof.
@@ -225,6 +239,22 @@ Example first_result_projected_seed_checker_accepts_old_call :
   end = true.
 Proof.
   vm_compute. reflexivity.
+Qed.
+
+
+Example first_result_projected_seed_contract_satisfied :
+  exists resolved,
+    projected_safe_world = Some resolved /\
+    CallSatisfied resolved (to_seed_call_cert projected_old_contract).
+Proof.
+  destruct projected_safe_world as [resolved |] eqn:Hworld.
+  - exists resolved. split; [reflexivity |].
+    apply call_cert_okb_sound.
+    pose proof first_result_projected_seed_checker_accepts_old_call as Haccepted.
+    rewrite Hworld in Haccepted. simpl in Haccepted.
+    exact Haccepted.
+  - pose proof first_result_safe_projection_succeeds as Hprojection.
+    rewrite Hworld in Hprojection. discriminate.
 Qed.
 
 Definition bad_binding_metadata : list BindingMetadata :=
