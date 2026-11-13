@@ -58,7 +58,7 @@ Additional dependency constructors cover `Final(receiver, selector)`, `Sealed(ro
 
 ### Worlds, state, and transitions
 
-A world is an immutable finite map of receiver/selector entries, exact bindings, finality and sealing facts, conditional tables, trait witnesses, and proxy metadata. `WorldWellFormed` is computed. There is no mutation operation on a published `World`.
+A world is an immutable finite map of receiver/selector entries, exact bindings, finality and sealing facts, conditional tables, trait witnesses, and proxy metadata. In the current bounded formal artifact, each resolved binding additionally retains its selected receiver/argument input-domain metadata so the executable code/body linker can validate invocation admission and result covariance without decoding the finite call key. `WorldWellFormed` is computed. There is no mutation operation on a published `World`.
 
 The machine state is:
 
@@ -165,7 +165,7 @@ Exclude arbitrary user-defined predicates, open reflection, dynamic generic infe
 1. **Model gate:** finite-universe equality, route order, admission, candidate validity, call domain, and `Call` satisfaction are executable definitions with no custom axioms.
 2. **Counterexample gate:** Rocq/Coq examples reject a widened result, removed coverage, an ambiguous overlap, an unknown guard, and a changed exact inline body; they accept the covariant `HtmlExpr` specialization.
 3. **Checker gate:** prove `checkCall_sound` and `validateCandidate_sound` from the executable functions. Enumerate all small worlds up to documented bounds and compare acceptance to a separately written reference evaluator.
-4. **Transition gate:** prove `registerCode_sound`, `preservation_step`, `send_capture_coherence`, and `nested_send_freshness` by induction on the actual machine transition relation.
+4. **Transition gate:** first prove the authored body checker and world-link checker sound; then prove `registerCode_sound`, `preservation_step`, `send_capture_coherence`, and `nested_send_freshness` by induction on the actual machine transition relation.
 5. **Safety gate:** prove `progress_no_stuck` over the program-step relation under explicit typed-configuration and finite-value hypotheses; keep preservation over the combined program/publication relation; then derive `mixed_world_safety` over arbitrary interleavings of accepted publications and program steps.
 6. **Optimization gate:** prove that exact direct bindings, inlined body digests, cached route resolution, negative lookups, and frozen method handles match their declared dependency rules.
 7. **Locality gate:** prove reverse-index completeness and `dependency_locality`; benchmark the implementation later. The theorem establishes semantic sufficiency of the index, not a particular runtime speed.
