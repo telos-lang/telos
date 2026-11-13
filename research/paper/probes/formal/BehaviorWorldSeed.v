@@ -334,7 +334,9 @@ Theorem publish_preserves_frozen_identities
   frozen_identities next = frozen_identities st.
 Proof.
   unfold publish.
-  destruct (world_validb candidate && registry_okb candidate (state_loaded_code st))
+  destruct
+    (finite_types_eqb (world_types (state_world st)) (world_types candidate) &&
+     (world_validb candidate && registry_okb candidate (state_loaded_code st)))
     eqn:Haccepted; [|discriminate].
   intro Hnext. inversion Hnext; subst next. reflexivity.
 Qed.
