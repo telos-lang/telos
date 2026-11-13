@@ -51,9 +51,18 @@ Fixpoint route_keys_unique (routes : list (nat * Binding)) : bool :=
       && route_keys_unique tail
   end.
 
+Definition binding_types_knownb
+    (g : FiniteTypes) (binding : Binding) : bool :=
+  type_knownb g (binding_receiver_bound binding) &&
+  forallb (type_knownb g) (binding_argument_bounds binding) &&
+  type_knownb g (binding_result binding).
+
 Definition world_validb (w : DispatchWorld) : bool :=
   finite_types_validb (world_types w) &&
-  route_keys_unique (world_routes w).
+  route_keys_unique (world_routes w) &&
+  forallb
+    (fun row => binding_types_knownb (world_types w) (snd row))
+    (world_routes w).
 
 Definition routes_for (w : DispatchWorld) (key : nat) :=
   filter (fun entry => Nat.eqb (fst entry) key) (world_routes w).
