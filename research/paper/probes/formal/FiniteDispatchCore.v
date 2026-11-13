@@ -29,6 +29,22 @@ Definition nat_pair_eqb (left right : nat * nat) : bool :=
 Definition pair_inb (needle : nat * nat) (pairs : list (nat * nat)) : bool :=
   existsb (fun pair => nat_pair_eqb needle pair) pairs.
 
+
+Lemma finite_forallb_true_forall {A : Type}
+    (f : A -> bool) (xs : list A) :
+  forallb f xs = true ->
+  forall x, In x xs -> f x = true.
+Proof.
+  induction xs as [|head tail IH]; intros Hcheck x Hin.
+  - contradiction.
+  - simpl in Hcheck.
+    apply andb_true_iff in Hcheck as [Hhead Htail].
+    simpl in Hin.
+    destruct Hin as [Heq | Hin].
+    + subst x. exact Hhead.
+    + eapply IH; eauto.
+Qed.
+
 (*
   subtype_pairs is the finite reflexive-transitive subtype closure used by the
   executable kernel. A later bridge should derive this closure from Telos's
@@ -720,7 +736,7 @@ Proof.
   split.
   - eapply generate_call_domain_sound. exact Hin.
   - pose proof
-      (forallb_true_forall
+      (finite_forallb_true_forall
          (fun exact => semantic_call_point_okb world exact result_bound)
          (generate_call_domain
             (semantic_types world)
