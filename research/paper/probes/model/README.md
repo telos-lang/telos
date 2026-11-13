@@ -11,7 +11,7 @@ Run commands from this directory (`research/paper/probes`) with Python 3.10 or l
 | [`core.py`](core.py) | Immutable finite type graph, route/world values, independent selectors, call/direct/absence certificates, atomic code registration/publication, and a route-key dependency index. |
 | [`fixtures.py`](fixtures.py) | Fixed nominal hierarchy and valid starting worlds used by examples. |
 | [`test_selector.py`](test_selector.py) | Specificity, incomparable minima, meet-arm, unknown-guard, duplicate-domain, and selector differential cases. |
-| [`test_certificates.py`](test_certificates.py) | Coverage, result covariance, empty domains, parameter contravariance, exact receiver and generic identities, unknown guards, and direct-body identity. |
+| [`test_certificates.py`](test_certificates.py) | Coverage, caller result covariance, world-level result monotonicity, empty domains, callable parameter contravariance/result covariance, exact receiver and generic identities, unknown guards, and direct-body identity. |
 | [`test_transactions.py`](test_transactions.py) | Atomic load/publication, old-state preservation on rejection, and retention of newly registered dependencies. |
 | [`test_incremental.py`](test_incremental.py) | Full/indexed verdict equivalence, changed-key locality, and negative-lookup insertion. |
 | [`test_history.py`](test_history.py) | Reproducible safe/unsafe candidate-history control. |
@@ -75,7 +75,7 @@ The integer examples reflect configured bounds, not a recorded execution. When r
 
 ## Model boundary
 
-The finite subtype universe is fixed across a publication history. Route entries are keyed by exact receiver type and selector; this model does not implement inherited receiver-table construction or the production dispatch pipeline. Argument route specificity uses componentwise nominal subtyping. The finite condition table returns `unknown` for absent evidence, and all validators fail closed. Exact generic descriptor identity is part of each selection key. World coherence is checked over the fixture's finite exact argument types.
+The finite subtype universe is fixed across a publication history. Route entries are keyed by exact receiver type and selector; this model does not implement inherited receiver-table construction or the production dispatch pipeline. Argument route specificity uses componentwise nominal subtyping. World formation also requires covariant declared results along comparable arm domains: a more-specific arm's result must be a subtype of every broader comparable arm's result. The finite condition table returns `unknown` for absent evidence, and all validators fail closed. Exact generic descriptor identity is part of each selection key. World coherence is checked over the fixture's finite exact argument types.
 
 Arms contain a declared result type, binding identity, and body digest, but their bodies are opaque. This package cannot prove that a body returns the declared type, that bytecode matches the metadata, or that a compiler emitted a complete dependency certificate. It does not model parsing, source typechecking, object layouts, state migration, structural types, unbounded generic inference, reflective handles, proxies, caches, concurrency, garbage collection, or actual send capture. The finite reference model therefore supports bounded selector and metadata-validation hypotheses only.
 
