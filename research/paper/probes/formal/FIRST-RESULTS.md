@@ -17,6 +17,8 @@ The executable corpus lives in `FirstResults.v`.
 | `first_result_baseline_call_accepted` | old `Call` accepted | establishes the old typed call contract |
 | `first_result_covariant_specialization_world_valid` | safe refined world accepted | tests result-monotone route refinement |
 | `first_result_covariant_specialization_preserves_old_call` | old `Call` remains accepted | directly exercises the motivating live-refinement property |
+| `first_result_covariant_specialization_selected` | exact Dog call selects the new Dog arm | confirms the intended runtime winner |
+| `first_result_covariant_specialization_is_unique_least` | selected Dog arm satisfies `SelectedLeast` | theorem-backed unique-least evidence, not only computation |
 | `first_result_widening_specialization_world_rejected` | widening candidate invalid | negative control for route result monotonicity |
 | `first_result_widening_specialization_breaks_old_call` | old `Call` rejected | negative control for retained result contract |
 | `first_result_incomparable_overlap_selects_ambiguous` | selector returns `Ambiguous` | negative control for unique-least selection |
@@ -30,7 +32,8 @@ The executable corpus lives in `FirstResults.v`.
 These are proof scripts, not merely executable examples:
 
 - `finite_types_eqb_exact` in `FiniteDispatchCore.v`;
-- `generate_call_domain_sound` in `FiniteDispatchCore.v`;
+- `generate_call_domain_sound`, `generate_call_domain_complete`, and `generate_call_domain_exact` in `FiniteDispatchCore.v`;
+- `select_arms_selected_least` and `route_result_monotoneb_sound` in `FiniteDispatchCore.v`;
 - `semantic_call_okb_sound` in `FiniteDispatchCore.v`;
 - `project_call_cert_exact_domain_sound` in `SemanticProjection.v`;
 - `project_call_cert_encoded_domain_complete` in `SemanticProjection.v`;
@@ -64,7 +67,9 @@ After all five files check, inspect assumptions for the authored theorem declara
 
 ```text
 Print Assumptions finite_types_eqb_exact.
-Print Assumptions generate_call_domain_sound.
+Print Assumptions generate_call_domain_exact.
+Print Assumptions select_arms_selected_least.
+Print Assumptions route_result_monotoneb_sound.
 Print Assumptions semantic_call_okb_sound.
 Print Assumptions project_call_cert_exact_domain_sound.
 Print Assumptions projected_seed_call_okb_sound.
@@ -88,15 +93,18 @@ A successful run would support only the following bounded statements:
 3. A more-specific specialization with a disjoint/widening result is rejected by world validity and fails the old call contract.
 4. An incomparable overlap can be detected as ambiguity and rejected.
 5. For the closed example, projection into the resolved-row representation succeeds for the safe world and the resolved-row `Call` checker accepts the same old contract.
-6. The semantic Call checker is sound for every tuple it enumerates: each checked tuple is an exact runtime tuple within the declared bounds and resolves to a result below the promised bound.
-7. Projected certificate domains inherit that runtime/static-bound soundness, and resolved-row Call acceptance implies the declarative `CallSatisfied` predicate.
-8. Projected rows carry binding identity, receiver/argument-domain metadata, and result metadata originating from an actually selected semantic arm.
-9. The listed foundational checker/typing lemmas are accepted by the proof kernel with whatever assumptions the audit reports.
+6. The generated `Call` domain is exact: membership is equivalent to being an exact runtime tuple under the declared receiver/argument bounds with the exact selector/generic descriptor.
+7. When the selector returns `Selected winner`, that winner is an admitting unique least candidate among the admitting arms; the closed Dog specialization example derives this theorem-backed property.
+8. The route result-monotonicity checker entails covariance for distinct comparable arms.
+9. The semantic Call checker is sound for every tuple it enumerates: each checked tuple is within the exact domain, resolves to a selected arm, and returns below the promised bound.
+10. Projected certificate domains inherit exact-domain soundness, and resolved-row Call acceptance implies the declarative `CallSatisfied` predicate.
+11. Projected rows carry binding identity, receiver/argument-domain metadata, and result metadata originating from an actually selected semantic arm.
+12. The listed foundational checker/typing lemmas are accepted by the proof kernel with whatever assumptions the audit reports.
 
 A successful first gate does **not** establish:
 
 - the general arm-addition theorem;
-- the reverse direction of exact-domain completeness in general (soundness of generated membership is now authored);
+- exact-domain completeness in general is no longer open in source; `generate_call_domain_exact` is authored, but still unexecuted;
 - encoder injectivity in general;
 - semantic-projection soundness/completeness in general;
 - preservation, progress, or mixed-world safety;
