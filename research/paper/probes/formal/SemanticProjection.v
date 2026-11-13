@@ -74,7 +74,9 @@ Definition metadata_for
   end.
 
 Definition project_arm_binding
-    (table : list BindingMetadata) (arm : Arm) : option Binding :=
+    (table : list BindingMetadata)
+    (call : ExactCall)
+    (arm : Arm) : option Binding :=
   match metadata_for table (arm_binding arm) with
   | Some metadata =>
       Some
@@ -82,6 +84,8 @@ Definition project_arm_binding
            binding_body_id := metadata_body_id metadata;
            binding_body_digest := metadata_body_digest metadata;
            binding_inline_digest := metadata_inline_digest metadata;
+           binding_receiver_bound := call_receiver call;
+           binding_argument_bounds := arm_parameters arm;
            binding_result := arm_result arm |}
   | None => None
   end.
@@ -92,7 +96,7 @@ Definition project_call_row
     (call : ExactCall) : option (nat * Binding) :=
   match resolve_call world call with
   | Selected arm =>
-      match project_arm_binding metadata arm with
+      match project_arm_binding metadata call arm with
       | Some binding => Some (encode_exact_call call, binding)
       | None => None
       end
