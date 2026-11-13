@@ -108,6 +108,104 @@ Definition FiniteTypesEqbExact : Prop :=
   forall left right,
     finite_types_eqb left right = true <-> left = right.
 
+Lemma nat_pair_eqb_refl (pair : nat * nat) :
+  nat_pair_eqb pair pair = true.
+Proof.
+  destruct pair as [left right].
+  unfold nat_pair_eqb. simpl.
+  rewrite Nat.eqb_refl, Nat.eqb_refl. reflexivity.
+Qed.
+
+Lemma nat_pair_eqb_exact (left right : nat * nat) :
+  nat_pair_eqb left right = true <-> left = right.
+Proof.
+  destruct left as [ll lr], right as [rl rr].
+  unfold nat_pair_eqb. simpl.
+  rewrite andb_true_iff.
+  split.
+  - intros [Hl Hr].
+    apply Nat.eqb_eq in Hl.
+    apply Nat.eqb_eq in Hr.
+    subst. reflexivity.
+  - intro H. inversion H. subst.
+    split; apply Nat.eqb_refl.
+Qed.
+
+Lemma nat_list_eqb_refl (values : list nat) :
+  nat_list_eqb values values = true.
+Proof.
+  induction values as [|head tail IH]; simpl.
+  - reflexivity.
+  - rewrite Nat.eqb_refl, IH. reflexivity.
+Qed.
+
+Lemma nat_list_eqb_exact (left right : list nat) :
+  nat_list_eqb left right = true <-> left = right.
+Proof.
+  revert right.
+  induction left as [|lh lt IH]; intros right; destruct right as [|rh rt]; simpl.
+  - split; auto.
+  - split; intro H; discriminate.
+  - split; intro H; discriminate.
+  - rewrite andb_true_iff.
+    split.
+    + intros [Hhead Htail].
+      apply Nat.eqb_eq in Hhead.
+      apply IH in Htail.
+      subst. reflexivity.
+    + intro H. inversion H. subst.
+      split; [apply Nat.eqb_refl | apply nat_list_eqb_refl].
+Qed.
+
+Lemma nat_pair_list_eqb_refl (values : list (nat * nat)) :
+  nat_pair_list_eqb values values = true.
+Proof.
+  induction values as [|head tail IH]; simpl.
+  - reflexivity.
+  - rewrite nat_pair_eqb_refl, IH. reflexivity.
+Qed.
+
+Lemma nat_pair_list_eqb_exact
+    (left right : list (nat * nat)) :
+  nat_pair_list_eqb left right = true <-> left = right.
+Proof.
+  revert right.
+  induction left as [|lh lt IH]; intros right; destruct right as [|rh rt]; simpl.
+  - split; auto.
+  - split; intro H; discriminate.
+  - split; intro H; discriminate.
+  - rewrite andb_true_iff.
+    split.
+    + intros [Hhead Htail].
+      apply nat_pair_eqb_exact in Hhead.
+      apply IH in Htail.
+      subst. reflexivity.
+    + intro H. inversion H. subst.
+      split; [apply nat_pair_eqb_refl | apply nat_pair_list_eqb_refl].
+Qed.
+
+Theorem finite_types_eqb_exact :
+  FiniteTypesEqbExact.
+Proof.
+  unfold FiniteTypesEqbExact.
+  intros left right.
+  destruct left as [left_types left_runtime left_pairs].
+  destruct right as [right_types right_runtime right_pairs].
+  unfold finite_types_eqb. simpl.
+  rewrite !andb_true_iff.
+  split.
+  - intros [[Htypes Hruntime] Hpairs].
+    apply nat_list_eqb_exact in Htypes.
+    apply nat_list_eqb_exact in Hruntime.
+    apply nat_pair_list_eqb_exact in Hpairs.
+    subst. reflexivity.
+  - intro H. inversion H. subst.
+    repeat split.
+    + apply nat_list_eqb_refl.
+    + apply nat_list_eqb_refl.
+    + apply nat_pair_list_eqb_refl.
+Qed.
+
 Fixpoint vector_subtypeb
     (g : FiniteTypes) (actual expected : list TypeId) : bool :=
   match actual, expected with
