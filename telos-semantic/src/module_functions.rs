@@ -381,6 +381,43 @@ mod tests {
     }
 
     #[test]
+    fn route_semantic_identity_ignores_provenance_but_observes_arm_cardinality() {
+        let selector = Selector::method("parse", [SelectorSlot::Positional]).unwrap();
+        let target = ModuleBehaviorTarget::Callable(CallableId::new(
+            module_behavior_declaration(test_module()),
+            selector.clone(),
+            DispatchSide::Instance,
+        ));
+        let original = ModuleBehaviorRoute {
+            selector: selector.clone(),
+            target: target.clone(),
+            source_range: SourceRange::new(10, 30),
+            name_range: SourceRange::new(13, 18),
+            arm_count: 1,
+        };
+        let moved = ModuleBehaviorRoute {
+            selector: selector.clone(),
+            target: target.clone(),
+            source_range: SourceRange::new(50, 70),
+            name_range: SourceRange::new(53, 58),
+            arm_count: 1,
+        };
+        assert!(original.semantically_eq(&moved), "source movement is provenance, not route identity");
+
+        let additional_arm = ModuleBehaviorRoute {
+            selector,
+            target,
+            source_range: moved.source_range,
+            name_range: moved.name_range,
+            arm_count: 2,
+        };
+        assert!(
+            !original.semantically_eq(&additional_arm),
+            "typed-arm cardinality is part of exact route semantics"
+        );
+    }
+
+    #[test]
     fn getter_and_zero_argument_method_have_distinct_canonical_callables() {
         let collection = collect("fn pi -> Int = 1\nfn pi() -> Int = 2\n");
         assert!(collection.diagnostics.is_empty());
