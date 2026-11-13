@@ -608,6 +608,75 @@ pub(crate) fn reflected_method_is_intrinsic(vm: &VM, method: ObjRef) -> PhResult
         .ok_or_else(|| RuntimeError::Message("method intrinsic provenance is unavailable in pre-schema-18 metadata".into()).into())
 }
 
+/// Runtime membership result for typed reflection filters.
+enum ReflectedMembership {
+    Member,
+    NotMember,
+    /// The current runtime has no complete membership plan for this target
+    /// shape. Reflection must not turn that absence into a negative answer.
+    Unavailable,
+}
+
+/// Checks one retained reflection value against a reified generic target.
+///
+/// Exact runtime type equality is authoritative for specialized data values.
+/// A non-generic nominal target uses the one canonical class-ancestry
+/// membership kernel. Applied/structural targets can prove an obvious negative
+/// when their nominal origins are unrelated; otherwise the runtime lacks a
+/// complete generic membership plan and reports Unavailable.
+fn reflected_value_membership(
+    vm: &mut VM,
+    value: Value,
+    target: crate::typing::RuntimeTypeRef,
+) -> ReflectedMembership {
+    let actual = crate::typing::reify::runtime_type_of_value(vm, value);
+    if crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, target) {
+        return ReflectedMembership::Member;
+    }
+
+    if let Some(target_class) = crate::typing::inspect::nominal_class(&vm.runtime_typing_context, &vm.typing_registry, target) {
+        return if crate::typing::membership::value_in_class_ancestry(vm, value, target_class) {
+            ReflectedMembership::Member
+        } else {
+            ReflectedMembership::NotMember
+        };
+    }
+
+    let actual_origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, actual);
+    let target_origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target);
+    if let (Some(actual_origin), Some(target_origin)) = (actual_origin, target_origin) {
+        let related = actual_origin == target_origin || vm.is_subclass_of(actual_origin, target_origin);
+        if !related {
+            return ReflectedMembership::NotMember;
+        }
+    }
+
+    ReflectedMembership::Unavailable
+}
+
+/// Filters the exact retained attributes of one method by the active native
+/// generic parameter `T`.
+fn reflected_method_attributes_typed(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    let target = vm.current_native_generic_type(0).ok_or_else(|| {
+        RuntimeError::Message("typed attribute reflection has no reified generic argument for T".into())
+    })?;
+    let attributes = vm.heap.method(method).attributes.clone();
+    let mut selected = Vec::new();
+    for attribute in attributes {
+        match reflected_value_membership(vm, attribute, target) {
+            ReflectedMembership::Member => selected.push(attribute),
+            ReflectedMembership::NotMember => {}
+            ReflectedMembership::Unavailable => {
+                return Err(RuntimeError::Message(
+                    "typed attribute reflection requires runtime membership evidence for the requested generic type".into(),
+                )
+                .into());
+            }
+        }
+    }
+    positional_pack(vm, selected)
+}
+
 /// Reads declaration-owned finality from retained callable metadata.
 fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<bool> {
     let handle = method_callable_signature_ref(vm, method)?;
@@ -1048,8 +1117,9 @@ pub fn dynamic_method_is_conditional(vm: &mut VM, receiver: &Value, _args: &[Val
 
 /// Typed attribute query for the declaration behind this handle.
 #[telos_native_macros::primitive(DynamicMethod, "attributes()", types = "<T>() -> Unknown", effects = pure)]
-pub fn dynamic_method_attributes(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("DynamicMethod#attributes<T>()", "type-argument-aware attribute filtering"))
+pub fn dynamic_method_attributes(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
+    reflected_method_attributes_typed(vm, method)
 }
 
 /// Checked erased invocation of the exact implementation behind this handle.
@@ -1106,8 +1176,9 @@ pub fn method_signature(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
 
 /// Typed attribute query for a reified method declaration.
 #[telos_native_macros::primitive(Method, "attributes()", types = "<T>() -> Unknown", effects = pure)]
-pub fn method_attributes(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(not_implemented("Method#attributes<T>()", "type-argument-aware attribute filtering"))
+pub fn method_attributes(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
+    let method = crate::primitive::expect_method(vm, receiver)?;
+    reflected_method_attributes_typed(vm, method)
 }
 
 /// Exact executable arm methods, aligned with the descriptor arm order.
