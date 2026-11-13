@@ -98,3 +98,58 @@ The same binding identity may occur in multiple resolved rows, but its body iden
 The machine now fixes the typing predicate in `PreservationObligation`, `ProgramProgressObligation`, and `MixedWorldSafetyObligation` to `TypedConfiguration`, rather than accepting an arbitrary predicate that could be instantiated with `False`. `ContinuationTyped` is indexed by input-hole and final-result bounds. `ControlTyped` separately covers evaluating expressions, returned values, and captured leases. A captured lease carries `LeaseCertified`, typed captured operands, equality of its historical finite type environment, and `WorldLinked` for the historical target against the retained bodies.
 
 **Important remaining issue:** the current `WorldLinked` relation only quantifies resolved bindings in the given world and does not itself prove every historical binding survives code registration or that all historical bodies remain retained. Prove publication monotonicity for immutable body/code identities and historical linkage; do not assume it in `S_Invoke`. The current judgments have not been parsed by Coq/Rocq. The next stage must establish a successful parser/typechecker gate before claiming theorem progress.
+
+
+## Per-transition preservation scaffold
+
+The machine source now names the preservation proof surface explicitly rather than leaving only a monolithic `PreservationObligation`.
+
+Reusable semantic targets:
+
+- `ValueTypingTransitiveObligation`
+- `EvalOperandSoundObligation`
+- `EvalOperandsSoundObligation`
+- `CurrentCallDependencySatisfiedObligation`
+
+Program-step targets:
+
+- `ReturnStepPreservationObligation`
+- `LetStepPreservationObligation`
+- `ResumeLetStepPreservationObligation`
+- `CaptureStepPreservationObligation`
+- `InvokeStepPreservationObligation`
+- `ReturnToCallerStepPreservationObligation`
+- `ProgramStepPreservationObligation`
+
+Publication/combined targets:
+
+- `PublicationStepPreservationObligation`
+- `PreservationDecompositionObligation`
+
+The intended proof dependency is:
+
+```text
+finite subtype transitivity/reflection
+        ↓
+value/operand/environment evaluation
+        ↓
+Return / Let / ResumeLet
+        ↓
+current Call dependency satisfaction + generated-domain membership
+        ↓
+Capture
+        ↓
+historical WorldLinked + binding/body admission
+        ↓
+Invoke / ReturnToCaller
+        ↓
+program-step preservation
+
+body extension + historical-link retention + registry union
+        ↓
+publication-step preservation
+        ↓
+combined Step preservation
+```
+
+`S_Capture` must derive `LeaseCertified` from the current registry and generated certificate domain. `S_Invoke` must derive body admission/result composition from historical `WorldLinked`; neither transition may gain safety premises that are absent from the operational rule.
