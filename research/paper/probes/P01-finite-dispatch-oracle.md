@@ -15,7 +15,8 @@ The preservation argument depends on a call contract describing the full finite 
 - **H1:** the declarative selector and pairwise-minima selector agree for the bounded enumerated route families.
 - **H2:** a more-specific `Dog → HtmlText` arm can replace the selected route for a `Dog` tuple while preserving `Call(Animal, format, Animal, Text)`.
 - **H3:** result widening, missing coverage, unknown applicability, and incomparable minima are rejected.
-- **H4:** an empty exact call domain is vacuously satisfied in this finite model.
+- **H4:** world formation independently rejects a uniquely selected more-specific arm whose declared result widens relative to a broader comparable arm, even without relying on a retained caller certificate.
+- **H5:** an empty exact call domain is vacuously satisfied in this finite model.
 
 ## Prerequisites and procedure
 
@@ -26,16 +27,16 @@ python3 -m unittest model.test_selector
 python3 -m unittest model.test_certificates
 ```
 
-The selector module includes an incomparable-overlap case. Adding a common `Meet` arm makes it the unique least arm; omitting it leaves two incomparable minima. The certificate module checks the full exact domain, covariant specialization, result widening, a missing exact receiver entry, an empty domain, parameter contravariance, exact receivers, exact generic descriptors, and unknown guards.
+The selector module includes an incomparable-overlap case. Adding a common `Meet` arm makes it the unique least arm; omitting it leaves two incomparable minima. The certificate module checks the full exact domain, covariant specialization, caller-contract result widening, world-level result monotonicity, a missing exact receiver entry, an empty domain, callable parameter contravariance/result covariance, exact receivers, exact generic descriptors, and unknown guards.
 
 ## Controls and independent oracle
 
-Positive controls: the base `Animal → Text` route and the `Dog → HtmlText` specialization. Negative controls: `Dog → Socket`, a removed `Dog` receiver entry, an unknown guard, duplicate equivalent parameter domains, and a two-arm incomparable overlap without a meet. `select_reference` is a direct denotational definition (“candidate is ≤ every admitting arm”); `select_minima` removes arms pairwise dominated by strictly more-specific arms. The certificate checker uses the algorithmic selector; explicit examples and the exhaustive differential probe compare it to the separately written reference.
+Positive controls: the base `Animal → Text` route and the `Dog → HtmlText` specialization. Negative controls: `Dog → Socket` against a retained `Text` call contract; a uniquely selected `Dog → Socket` specialization beneath a broader `Animal → Text` arm, which must make the world itself invalid; a removed `Dog` receiver entry; an unknown guard; duplicate equivalent parameter domains; and a two-arm incomparable overlap without a meet. `select_reference` is a direct denotational definition (“candidate is ≤ every admitting arm”); `select_minima` removes arms pairwise dominated by strictly more-specific arms. The certificate checker uses the algorithmic selector; explicit examples and the exhaustive differential probe compare it to the separately written reference.
 
 ## Pass, fail, and unavailable
 
-- **Pass:** all authored cases have their stated outcomes; every bounded selector comparison agrees; no unknown case becomes selected.
-- **Fail:** an unsafe result or uncovered tuple is accepted, the meet case is not selected, declaration order changes an outcome, or the two selector definitions disagree.
+- **Pass:** all authored cases have their stated outcomes; every bounded selector comparison agrees; no unknown case becomes selected; and the world-level monotonicity control rejects a uniquely selected but result-widening specialization.
+- **Fail:** an unsafe result or uncovered tuple is accepted, world formation admits a comparable result-widening arm, the meet case is not selected, declaration order changes an outcome, or the two selector definitions disagree.
 - **Unavailable:** command not run, Python unavailable, or a model prerequisite fails before the claimed case is evaluated. Such a result is not a pass.
 
 ## Evidence to retain
