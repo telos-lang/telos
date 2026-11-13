@@ -1,0 +1,103 @@
+# First mechanized-results gate
+
+**Current status: AUTHORED, NOT EXECUTED.** No Rocq/Coq command has been run in this authoring session. The declarations below are intended to become the first genuinely useful formal results for the paper once the proof assistant accepts them.
+
+## Why these are useful
+
+The first gate is deliberately narrower than the full mixed-world preservation theorem. It tests the paper's central dispatch-refinement claim in a closed finite model and checks that the semantic model and resolved-row checker agree on a safe refinement.
+
+The executable corpus lives in `FirstResults.v`.
+
+## Expected checked declarations
+
+| Declaration | Intended result | Paper relevance |
+|---|---|---|
+| `first_result_finite_type_universe_valid` | finite nominal universe accepted | establishes the closed test universe is internally valid |
+| `first_result_baseline_world_valid` | baseline world accepted | establishes the starting dispatch world is coherent |
+| `first_result_baseline_call_accepted` | old `Call` accepted | establishes the old typed call contract |
+| `first_result_covariant_specialization_world_valid` | safe refined world accepted | tests result-monotone route refinement |
+| `first_result_covariant_specialization_preserves_old_call` | old `Call` remains accepted | directly exercises the motivating live-refinement property |
+| `first_result_widening_specialization_world_rejected` | widening candidate invalid | negative control for route result monotonicity |
+| `first_result_widening_specialization_breaks_old_call` | old `Call` rejected | negative control for retained result contract |
+| `first_result_incomparable_overlap_selects_ambiguous` | selector returns `Ambiguous` | negative control for unique-least selection |
+| `first_result_ambiguous_world_rejected` | ambiguous world invalid | candidate coherence control |
+| `first_result_safe_projection_succeeds` | semantic world projects to resolved rows | first representation-bridge execution |
+| `first_result_projected_seed_checker_accepts_old_call` | projected seed checker accepts same old contract | first cross-layer semantic/checker result |
+| `first_result_bad_projection_fails_closed` | invalid semantic world cannot be projected | fail-closed representation control |
+
+## Foundational theorem declarations authored in the same slice
+
+These are proof scripts, not merely executable examples:
+
+- `finite_types_eqb_exact` in `FiniteDispatchCore.v`;
+- `call_cert_eqb_exact` in `MixedWorldMachineOutline.v`;
+- `expr_inference_sound` in `MixedWorldMachineOutline.v`;
+- `body_checker_sound` in `MixedWorldMachineOutline.v`;
+- `current_call_dependency_satisfied` in `MixedWorldMachineOutline.v`;
+- `publication_body_extension` in `MixedWorldMachineOutline.v`.
+
+If checked, these begin replacing named obligations with kernel-verified facts needed by preservation.
+
+## First execution order
+
+Use one pinned Rocq/Coq toolchain and record its exact version.
+
+From `research/paper/probes/formal`:
+
+```bash
+coqc FiniteDispatchCore.v
+coqc BehaviorWorldSeed.v
+coqc SemanticProjection.v
+coqc MixedWorldMachineOutline.v
+coqc FirstResults.v
+```
+
+Stop on the first failure and retain the full diagnostic. Do not skip a failing dependency and report later examples as evidence.
+
+After all five files check, inspect assumptions for the authored theorem declarations, for example:
+
+```text
+Print Assumptions finite_types_eqb_exact.
+Print Assumptions MixedWorldOutline.call_cert_eqb_exact.
+Print Assumptions MixedWorldOutline.expr_inference_sound.
+Print Assumptions MixedWorldOutline.body_checker_sound.
+Print Assumptions MixedWorldOutline.current_call_dependency_satisfied.
+Print Assumptions MixedWorldOutline.publication_body_extension.
+```
+
+The exact interactive/batch mechanism for saving those `Print Assumptions` outputs should be recorded with the pinned toolchain.
+
+## Claims permitted after a successful first gate
+
+A successful run would support only the following bounded statements:
+
+1. In the checked finite model, the baseline call contract is accepted.
+2. A more-specific specialization with a covariant result can preserve that old call contract.
+3. A more-specific specialization with a disjoint/widening result is rejected by world validity and fails the old call contract.
+4. An incomparable overlap can be detected as ambiguity and rejected.
+5. For the closed example, projection into the resolved-row representation succeeds for the safe world and the resolved-row `Call` checker accepts the same old contract.
+6. The listed foundational checker/typing lemmas are accepted by the proof kernel with whatever assumptions the audit reports.
+
+A successful first gate does **not** establish:
+
+- the general arm-addition theorem;
+- exact-domain completeness in general;
+- encoder injectivity in general;
+- semantic-projection soundness/completeness in general;
+- preservation, progress, or mixed-world safety;
+- compiler/runtime correspondence;
+- concurrency/linearizability;
+- production Telos route equivalence.
+
+Those remain later gates.
+
+## Failure interpretation
+
+A failure is still research evidence if classified precisely:
+
+- **syntax/type-formation failure:** repair source before semantic conclusions;
+- **proof failure:** inspect whether the theorem statement is false, an invariant is missing, or only the tactic script is inadequate;
+- **example computation mismatch:** treat as a semantic-model defect or mistaken expected result until diagnosed;
+- **assumption audit failure:** narrow the claim or remove the dependency before describing the result as mechanized.
+
+Do not weaken a negative control merely to get a green run.
