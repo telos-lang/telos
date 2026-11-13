@@ -991,6 +991,16 @@ impl<'vm> Compiler<'vm> {
             // and the runtime's `Bytecode::Class` arm never needs to probe
             // `vm.classes` by name at all (§5.2 deletes that probe).
             let existing_class = self.vm.classes[&name_key];
+            // Primordial classes are allocated before their source declarations
+            // are compiled. Publish the authored `base` policy on those existing
+            // runtime objects as well as in the field layout. Otherwise a later
+            // Universe sibling subclass can fail the superclass gate even though
+            // its source superclass was explicitly declared `base`.
+            if class_def.is_base {
+                let metaclass = self.vm.heap.class(existing_class).class;
+                self.vm.heap.class_mut(existing_class).is_base = true;
+                self.vm.heap.class_mut(metaclass).is_base = true;
+            }
             let class_idx = self.add_constant(Value::obj(existing_class), range)?;
             self.emit(Bytecode::Constant(class_idx), range);
         } else {
