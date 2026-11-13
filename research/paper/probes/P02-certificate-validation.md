@@ -16,6 +16,8 @@ Checking only old code misses obligations introduced by code loaded since the la
 - **H2:** publication checks dependencies from both old and newly registered code.
 - **H3:** rejected publication returns the original state object unchanged.
 - **H4:** a `CallCert` can permit a body change that remains within its contract, while `BindingCert` rejects a changed exact body digest.
+- **H5:** duplicate code identity registration is rejected without changing epoch, current world, or the installed registry.
+- **H6:** every rejected registration or publication preserves the exact prior state object; an accepted publication advances the epoch while preserving the retained code registry.
 
 ## Prerequisites and procedure
 
@@ -26,11 +28,11 @@ python3 -m unittest model.test_transactions
 python3 -m unittest model.test_certificates
 ```
 
-The transaction cases attempt an incompatible specialization after loading a caller, attempt to insert a selector whose absence was recorded by subsequently loaded code, and try to load code with an uncovered call. The certificate cases compare a retained call-only contract with an exact binding/body dependency.
+The transaction cases attempt an incompatible specialization after loading a caller, attempt to insert a selector whose absence was recorded by subsequently loaded code, mutate a body protected by an exact `BindingCert`, attempt duplicate code registration, and try to load code with an uncovered call. The certificate cases compare a retained call-only contract with an exact binding/body dependency.
 
 ## Positive and negative controls
 
-Positive controls: register code whose `CallCert` holds; publish the unchanged current world; change a live-indirect body while keeping coverage, unique selection, and result bound. Negative controls: widen a specialized result to `Socket`; load an uncovered selector; insert a previously absent selector while its `SelectorAbsentCert` is active; change the body digest under an active `BindingCert`. Every negative transition checks both its reason code and identity of the returned prior state.
+Positive controls: register code whose `CallCert` holds; publish the unchanged current world and observe exactly one epoch advance while retaining the same current-world object and code registry; change a live-indirect body while keeping coverage, unique selection, and result bound. Negative controls: widen a specialized result to `Socket`; load an uncovered selector; insert a previously absent selector while its `SelectorAbsentCert` is active; change the body digest under an active `BindingCert`; and register a duplicate code identity. Every negative transition checks its reason code and exact prior-state identity, with unchanged epoch/current world/registry.
 
 ## Oracle and interpretation
 
@@ -38,7 +40,7 @@ Positive controls: register code whose `CallCert` holds; publish the unchanged c
 
 ## Pass, fail, and unavailable
 
-- **Pass:** each positive transition is accepted, each negative one is rejected for the expected reason, and rejected transitions preserve the old state and registry exactly.
+- **Pass:** each positive transition is accepted, each negative one is rejected for the expected reason, rejected transitions preserve the exact old state, duplicate registration cannot replace an installed image, exact-body dependencies block mutation, and accepted publication advances the epoch without dropping retained code.
 - **Fail:** an image installs before its obligations are checked, a new code dependency is absent from publication validation, a direct-body mutation passes, or failed publication changes the epoch/current world/registry.
 - **Unavailable:** command not run or setup fails before the transition under study.
 
