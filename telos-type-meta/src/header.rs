@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 pub const MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION: u32 = 1;
 /// Schema v18 adds exact callable parameter roles and rest contracts, exact rest lanes
 /// (`RestModeRef::Positional`, `Labeled`, `Complete`), the declaration-owned
-/// `StaticCallContractRef`, and `declared_return_type` on callable records.
+/// `StaticCallContractRef`, `declared_return_type`, and exact callable
+/// `is_final`/`is_intrinsic` modifiers on callable records.
 /// Current v18 producers publish all of these fields. Bundles older than v18 carry none of
 /// them: absence means the fact is unavailable, never defaulted.
 /// Schema v16 adds `StaticArgumentRef::Value`, so generic applications can carry static values
