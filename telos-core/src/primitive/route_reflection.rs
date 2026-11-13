@@ -433,13 +433,8 @@ fn reify_method_signature(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
         .map_err(|error| RuntimeError::Message(format!("method signature cannot be reified exactly: {error:?}")).into())
 }
 
-/// Materializes the declaring nominal behavior for one method.
-///
-/// Callable ownership is the primary authority because a class-side method is
-/// installed on a metaclass while still being declared by the instance
-/// declaration. Runtime holder identity is only a fallback for generated
-/// implementations that do not retain a declaration-shaped callable owner.
-pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+/// Stable nominal declaration that owns one runtime method.
+fn method_declaration_identity(vm: &VM, method: ObjRef) -> PhResult<telos_type_meta::identity::StableDeclarationRef> {
     let handle = method_callable_signature_ref(vm, method)?;
     let declaration = {
         let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
@@ -457,9 +452,62 @@ pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value
             .and_then(|holder| vm.typing_registry.declaration_for_nominal(holder).cloned())
     })
     .ok_or_else(|| RuntimeError::Message("method declaring behavior has no reifiable nominal identity".into()))?;
+    Ok(declaration)
+}
 
+/// Materializes the declaring nominal behavior for one method.
+///
+/// Callable ownership is the primary authority because a class-side method is
+/// installed on a metaclass while still being declared by the instance
+/// declaration. Runtime holder identity is only a fallback for generated
+/// implementations that do not retain a declaration-shaped callable owner.
+pub(crate) fn reify_method_holder(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    let declaration = method_declaration_identity(vm, method)?;
     crate::typing::descriptor_materialize::reify_declaration_type(vm, &declaration)
         .map_err(|error| RuntimeError::Message(format!("method holder cannot be reified exactly: {error:?}")).into())
+}
+
+/// Builds the declaration origin carried by a reflected route arm.
+fn reify_method_origin(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
+    let declaration = method_declaration_identity(vm, method)?;
+    let constructor = crate::typing::descriptor_materialize::reify_type_constructor(vm, &declaration)
+        .map_err(|error| RuntimeError::Message(format!("route origin cannot be reified exactly: {error:?}")))?;
+    let rooted = vm.stack.len();
+    vm.stack.push(constructor);
+    let result = construct_variant(vm, &routes_declaration("BehaviorOrigin"), "Type", vec![constructor]);
+    vm.stack.truncate(rooted);
+    result.map_err(Into::into)
+}
+
+/// Reifies the canonical route-set contract of captured arm methods.
+fn reify_route_set_descriptor(vm: &mut VM, methods: &[ObjRef]) -> PhResult<Value> {
+    if methods.is_empty() {
+        return Err(RuntimeError::Internal("a DynamicRoute must contain at least one executable arm".into()).into());
+    }
+
+    let rooted = vm.stack.len();
+    let result = (|| -> PhResult<Value> {
+        let mut arms = Vec::with_capacity(methods.len());
+        for method in methods {
+            let signature = reify_method_signature(vm, *method)?;
+            vm.stack.push(signature);
+            let origin = reify_method_origin(vm, *method)?;
+            vm.stack.push(origin);
+            let origin = origin.wrap_some()?;
+            vm.stack.push(origin);
+            let arm = vm.construct_registered_data_named(
+                &routes_declaration("RouteDescriptor"),
+                [("signature", signature), ("origin", origin)],
+            )?;
+            vm.stack.push(arm);
+            arms.push(arm);
+        }
+        let arms = positional_pack(vm, arms)?;
+        vm.stack.push(arms);
+        Ok(vm.construct_registered_data_named(&routes_declaration("RouteSetDescriptor"), [("arms", arms)])?)
+    })();
+    vm.stack.truncate(rooted);
+    result
 }
 
 /// Reads declaration-owned constness from retained callable metadata.
@@ -863,9 +911,14 @@ pub fn dynamic_route_selector(vm: &mut VM, receiver: &Value, _args: &[Value]) ->
 /// Raises while the snapshot was acquired without a reified descriptor.
 #[telos_native_macros::primitive(DynamicRoute, "descriptor")]
 pub fn dynamic_route_descriptor(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    route_snapshot(vm, receiver)?
-        .descriptor
-        .ok_or_else(|| not_implemented("DynamicRoute#descriptor", "data-based CallableSignature reification of the arm contracts"))
+    let (descriptor, methods) = {
+        let snapshot = route_snapshot(vm, receiver)?;
+        (snapshot.descriptor, snapshot.methods.to_vec())
+    };
+    match descriptor {
+        Some(descriptor) => Ok(descriptor),
+        None => reify_route_set_descriptor(vm, &methods),
+    }
 }
 
 /// Declaration route captured with this executable method handle.
