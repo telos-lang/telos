@@ -6,7 +6,7 @@
 
 Can a finite executable checker be shown to validate the same call domains, selected bindings, and active dependencies that the compiler and VM use, while ensuring that `Unknown` or missing evidence rejects publication?
 
-The Coq seed demonstrates only a table-level design: each finite key resolves to one binding, the binding result is checked against the certificate bound, and all registered obligations are checked before publication. The main risk is the boundary between that model and production data. A correct proof over integers is not evidence that a serializer, compiler, runtime reifier, route kernel, inline cache, or atomic publication protocol has the same meaning.
+`BehaviorWorldSeed.v` still demonstrates a table-level checker, while `FiniteDispatchCore.v` now supplies an explicit finite semantic source for type bounds, exact call tuples, route arms, and least selection: each finite key resolves to one binding, the binding result is checked against the certificate bound, and all registered obligations are checked before publication. The main risk is the boundary between that model and production data. A correct proof over integers is not evidence that a serializer, compiler, runtime reifier, route kernel, inline cache, or atomic publication protocol has the same meaning.
 
 ## Objects requiring a representation relation
 
@@ -62,7 +62,7 @@ referenceSatisfies(W, cert) -> checker(W, cert) = Accept
 
 The second direction applies only when the finite relation is decidable and the budget is sufficient. With budgets, `Unknown` is permitted and is a completeness loss. No theorem may coerce `Unknown` to `Accept`.
 
-The seed's `forallb` lemmas cover checking every enumerated key. Additional proofs are needed for the finite subtype relation, the encoding of `Q(T,s,A)`, the route selector, conditional guards, artifact relocation, and direct binding identities.
+The resolved-row seed's `forallb` lemmas cover checking every projected key. `FiniteDispatchCore.v` now authors executable candidates for the finite subtype relation, `Q(T,s,A)` generation, arm admission, unique-least selection, result monotonicity, and finite ambiguity checks. Proofs are still needed for those definitions, plus receiver-first route composition, conditional guards, generic evidence, key/projection injectivity, artifact relocation, and direct binding identities.
 
 ### 3. Connect source typing to the portable record
 
