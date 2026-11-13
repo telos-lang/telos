@@ -320,6 +320,40 @@ Definition semantic_world_shape_validb (world : SemanticWorld) : bool :=
     (route_entry_well_formedb (semantic_types world))
     (semantic_routes world).
 
+Definition selection_coherentb (selection : Selection) : bool :=
+  match selection with
+  | Ambiguous => false
+  | _ => true
+  end.
+
+Definition route_runtime_argument_vectors
+    (g : FiniteTypes) (entry : RouteEntry) : list (list TypeId) :=
+  match route_arms entry with
+  | [] => [[]]
+  | first :: _ =>
+      cartesian_type_vectors
+        (repeat (runtime_types g) (arm_arity first))
+  end.
+
+Definition route_coherentb
+    (g : FiniteTypes) (entry : RouteEntry) : bool :=
+  forallb
+    (fun arguments =>
+       selection_coherentb
+         (select_arms g
+           {| call_receiver := route_receiver entry;
+              call_selector := route_selector entry;
+              call_arguments := arguments;
+              call_generic := 0 |}
+           (route_arms entry)))
+    (route_runtime_argument_vectors g entry).
+
+Definition semantic_world_validb (world : SemanticWorld) : bool :=
+  semantic_world_shape_validb world &&
+  forallb
+    (route_coherentb (semantic_types world))
+    (semantic_routes world).
+
 Definition resolve_call
     (world : SemanticWorld) (call : ExactCall) : Selection :=
   match exact_entry
@@ -363,10 +397,11 @@ Definition semantic_call_okb
   3. select_arms_unique_least:
        Selected winner iff winner admits and is the unique least admitting arm.
 
-  4. semantic_world_shape_validb_sound:
-       accepted shape checks establish known identities, unique exact route
-       keys, consistent arm arity, distinct parameter domains, and result
-       monotonicity. This is not yet global unique-least coherence.
+  4. semantic_world_validb_sound:
+       accepted world checks establish known identities, unique exact route
+       keys, consistent arm arity, distinct parameter domains, result
+       monotonicity, and absence of ambiguous selection for every enumerated
+       runtime argument vector. Miss remains legal until a Call requires it.
 
   5. route_result_monotoneb_sound:
        comparable specific/broad domains imply result(specific) <: result(broad).
