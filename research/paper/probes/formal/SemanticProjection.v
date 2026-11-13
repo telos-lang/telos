@@ -188,6 +188,60 @@ Definition projected_seed_call_okb
     (cert : ProjectedCallCert) : bool :=
   call_cert_okb resolved_world (to_seed_call_cert cert).
 
+
+Theorem project_call_cert_exact_domain_sound
+    (g : FiniteTypes)
+    (cert_id : nat)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (result_bound : TypeId)
+    (call : ExactCall) :
+  In call
+    (projected_exact_domain
+      (project_call_cert
+        g cert_id receiver_bound selector argument_bounds generic result_bound)) ->
+  ExactCallWithinBounds
+    g receiver_bound selector argument_bounds generic call.
+Proof.
+  simpl.
+  apply generate_call_domain_sound.
+Qed.
+
+Theorem project_call_cert_encoded_domain_complete
+    (g : FiniteTypes)
+    (cert_id : nat)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (result_bound : TypeId)
+    (call : ExactCall) :
+  In call
+    (projected_exact_domain
+      (project_call_cert
+        g cert_id receiver_bound selector argument_bounds generic result_bound)) ->
+  In (encode_exact_call call)
+    (projected_encoded_domain
+      (project_call_cert
+        g cert_id receiver_bound selector argument_bounds generic result_bound)).
+Proof.
+  simpl.
+  intro Hin.
+  apply in_map. exact Hin.
+Qed.
+
+Theorem projected_seed_call_okb_sound
+    (resolved_world : DispatchWorld)
+    (cert : ProjectedCallCert) :
+  projected_seed_call_okb resolved_world cert = true ->
+  CallSatisfied resolved_world (to_seed_call_cert cert).
+Proof.
+  unfold projected_seed_call_okb.
+  apply call_cert_okb_sound.
+Qed.
+
 (*
   The following propositions name the bridge obligations without asserting
   them as axioms or completed theorems.
