@@ -1,5 +1,5 @@
 use crate::bundle::SemanticMetadataBundle;
-use crate::declaration::PublishedTypeSlot;
+use crate::declaration::{CallableParameterRoleRef, PublishedTypeSlot, RestContractRef, RestModeRef};
 use crate::generic::{GenericParameterModeRef, VarianceRef};
 use crate::header::{MIN_SUPPORTED_TYPE_METADATA_SCHEMA_VERSION, SEMANTIC_MODEL_VERSION, TYPE_METADATA_SCHEMA_VERSION, supports_type_metadata_schema};
 use crate::identity::StableStaticDomainDeclarationRef;
@@ -901,11 +901,22 @@ pub fn validate_metadata_bundle_with_budget(
         && bundle.callables.iter().any(|callable| {
             callable.declared_return_type.is_some()
                 || callable.static_call_contract.is_some()
-                || callable.parameters.iter().any(|parameter| parameter.rest.requires_schema_18())
+                || callable.parameters.iter().any(|parameter| parameter.rest.requires_schema_18() || parameter.role.is_some())
         })
     {
         return Err(MetadataValidationError::Malformed(
-            "exact callable rest lanes, declared returns and static-call contracts require metadata schema 18 or newer".to_string(),
+            "exact callable parameter roles, rest contracts, declared returns and static-call contracts require metadata schema 18 or newer".to_string(),
+        ));
+    }
+    if bundle.header.schema_version >= 18
+        && bundle.callables.iter().any(|callable| {
+            callable.declared_return_type.is_none()
+                || callable.static_call_contract.is_none()
+                || callable.parameters.iter().any(|parameter| parameter.role.is_none())
+        })
+    {
+        return Err(MetadataValidationError::Malformed(
+            "schema 18 callable records require parameter roles, declared returns and static-call contracts".to_string(),
         ));
     }
     if bundle.header.schema_version < 13 && pre_v13_has_heterogeneous_record_key(bundle) {
@@ -2531,22 +2542,67 @@ pub fn validate_metadata_bundle_with_budget(
     // Validate callables
     for call in bundle.callables.iter() {
         for p in call.parameters.iter() {
-            if let PublishedTypeSlot::Known { form, .. } = p.ty {
-                if form.0 as usize >= bundle.types.len() {
+            let validate_slot = |slot: &PublishedTypeSlot| -> Result<(), MetadataValidationError> {
+                if let PublishedTypeSlot::Known { form, .. } = slot
+                    && form.0 as usize >= bundle.types.len()
+                {
                     return Err(MetadataValidationError::InvalidTypeIndex {
                         index: form.0,
                         total: bundle.types.len(),
                     });
                 }
+                Ok(())
+            };
+            validate_slot(&p.ty)?;
+
+            if let Some(role) = p.role.as_ref() {
+                match role {
+                    CallableParameterRoleRef::Rest { mode, contract } => {
+                        if *mode == RestModeRef::None || *mode != p.rest {
+                            return Err(MetadataValidationError::Malformed(format!(
+                                "callable parameter {} has inconsistent rest role/mode",
+                                p.index
+                            )));
+                        }
+                        match contract {
+                            RestContractRef::Unconstrained | RestContractRef::Invalid => {}
+                            RestContractRef::Element(slot) => validate_slot(slot)?,
+                            RestContractRef::Lane(form) => {
+                                if form.0 as usize >= bundle.types.len() {
+                                    return Err(MetadataValidationError::InvalidTypeIndex {
+                                        index: form.0,
+                                        total: bundle.types.len(),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    CallableParameterRoleRef::Positional | CallableParameterRoleRef::Labeled | CallableParameterRoleRef::Assigned => {
+                        if p.rest != RestModeRef::None {
+                            return Err(MetadataValidationError::Malformed(format!(
+                                "callable parameter {} carries a fixed role with a rest mode",
+                                p.index
+                            )));
+                        }
+                    }
+                }
             }
         }
-        if let PublishedTypeSlot::Known { form, .. } = call.return_type {
-            if form.0 as usize >= bundle.types.len() {
-                return Err(MetadataValidationError::InvalidTypeIndex {
-                    index: form.0,
-                    total: bundle.types.len(),
-                });
-            }
+        if let PublishedTypeSlot::Known { form, .. } = call.return_type
+            && form.0 as usize >= bundle.types.len()
+        {
+            return Err(MetadataValidationError::InvalidTypeIndex {
+                index: form.0,
+                total: bundle.types.len(),
+            });
+        }
+        if let Some(PublishedTypeSlot::Known { form, .. }) = call.declared_return_type.as_ref()
+            && form.0 as usize >= bundle.types.len()
+        {
+            return Err(MetadataValidationError::InvalidTypeIndex {
+                index: form.0,
+                total: bundle.types.len(),
+            });
         }
     }
 
