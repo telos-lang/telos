@@ -142,6 +142,32 @@ pub fn reify_callable_signature(vm: &mut VM, handle: RuntimeCallableSignatureRef
     result
 }
 
+/// Reifies the canonical `TypeConstructor` handle of one declaration.
+///
+/// Constructor materialization is kept separate from application reification so
+/// route origins and declaration reflection can name the declaration itself
+/// without manufacturing a concrete application.
+pub fn reify_type_constructor(vm: &mut VM, declaration: &StableDeclarationRef) -> Outcome<Value> {
+    let metadata = vm
+        .typing_registry
+        .lookup_declaration_metadata(declaration)
+        .ok_or(MaterializeError::MissingMetadata)?;
+    let loaded = vm.typing_registry.get_pool(metadata.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+    // Validate/plan before entering the VM-owning materializer so unsupported
+    // trait heads, malformed bounds, and other exactness failures stay explicit.
+    plan_constructor(&loaded.bundle, declaration)?;
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle: &loaded.bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .constructor(declaration);
+    vm.stack.truncate(rooted);
+    result
+}
+
 /// Reifies a declaration as the open nominal type seen from its own binder.
 /// Generic parameters are represented by declaration-owned parameter identity;
 /// no runtime class inspection is used to infer arguments.
