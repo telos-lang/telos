@@ -96,7 +96,24 @@ impl VM {
     /// Installs an authored or projected module method onto `module_ref`'s behavior holder.
     pub fn install_module_behavior_method(&mut self, module_ref: ObjRef, method: ObjRef) {
         let holder = self.ensure_module_behavior_class(module_ref);
-        self.heap.method_mut(method).set_holder(holder);
+        let closure = {
+            let method = self.heap.method_mut(method);
+            method.set_holder(holder);
+            match method.kind {
+                crate::method::MethodKind::Closure(closure) => Some(closure),
+                crate::method::MethodKind::Primitive(_)
+                | crate::method::MethodKind::ModuleProjection(_)
+                | crate::method::MethodKind::RouteHead => None,
+            }
+        };
+        // Module functions execute as methods of the canonical synthetic
+        // Module<m> behavior. Bind that same holder into the bytecode closure
+        // so lexical bottom-intrinsic context and nested blocks agree with
+        // MethodObject.holder.
+        if let Some(closure) = closure {
+            self.heap.closure_mut(closure).lexical_class = Some(holder);
+            self.heap.closure_mut(closure).super_anchor = Some(holder);
+        }
         let selector = self.heap.method(method).signature.selector;
         let route_arm = match self.heap.method(method).route.as_deref() {
             Some(crate::method::MethodRoute::Arm(arm)) => Some((usize::from(arm.rank), usize::from(arm.arm_count))),
