@@ -24,7 +24,10 @@
 //!   [`ReifyBlock::Unsupported`], never approximated.
 
 use telos_type_meta::bundle::SemanticMetadataBundle;
-use telos_type_meta::declaration::{DynamicReasonRef, MetadataUnavailableReason, PublishedTypeSlot, UnknownReasonRef};
+use telos_type_meta::declaration::{
+    CallableParameterRoleRef, CallableSemanticRecord, DynamicReasonRef, MetadataUnavailableReason, PublishedTypeSlot, RestContractRef, RestModeRef,
+    StaticCallContractRef, UnknownReasonRef,
+};
 use telos_type_meta::field_key::FieldKeyRef;
 use telos_type_meta::generic::{GenericConstraintRef, GenericParameterModeRef, StableTypeParameterOwnerRef, StableTypeParameterRef, VarianceRef};
 use telos_type_meta::kind::{BinderModeRef, KindNode, KindNodeId};
@@ -87,6 +90,14 @@ pub enum DescriptorPlan {
         /// Declaration-order index of the parameter.
         index: u32,
     },
+    /// `TypeDescriptor.Parameter` of a canonical callable binder.
+    BinderParameter {
+        /// Binder depth. Callable signatures materialized here use depth zero;
+        /// the field keeps nested-binder identity explicit for future forms.
+        depth: u32,
+        /// Parameter index within the binder.
+        index: u32,
+    },
 }
 
 /// One field of a [`DescriptorPlan::Record`].
@@ -141,6 +152,47 @@ pub enum ParameterPlan {
     },
 }
 
+/// Canonical source declaration signature used by method/route reflection.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CallableSignaturePlan {
+    pub generics: Vec<GenericParameterPlan>,
+    pub parameters: Vec<SignatureParameterPlan>,
+    pub result: DescriptorPlan,
+    pub is_const: bool,
+}
+
+/// One generic binder entry of a callable signature.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GenericParameterPlan {
+    pub index: u32,
+    pub kind: KindPlan,
+    pub variance: VariancePlan,
+    pub bounds: Vec<BoundPlan>,
+}
+
+/// One source-level callable parameter, retaining its semantic role.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SignatureParameterPlan {
+    Positional(DescriptorPlan),
+    Labeled { label: Box<str>, ty: DescriptorPlan },
+    Rest { kind: RestKindPlan, contract: RestContractPlan },
+    Assigned(DescriptorPlan),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RestKindPlan {
+    Positional,
+    Labeled,
+    Complete,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RestContractPlan {
+    Unconstrained,
+    Element(DescriptorPlan),
+    Lane(DescriptorPlan),
+}
+
 /// Why a published slot or form has no exact `TypeDescriptor`.
 ///
 /// This is an explicit outcome, not an error: callers surface it as an
@@ -184,6 +236,12 @@ pub enum UnsupportedForm {
     TypedRecordTail,
     /// A rest parameter whose collection lane is not exact in this node shape.
     RestParameterLane,
+    /// Schema-18 callable parameter role metadata is absent.
+    CallableParameterRole,
+    /// A rest parameter retained an invalid source contract.
+    InvalidRestContract,
+    /// Schema-18 declaration-owned callable contract metadata is absent.
+    CallableContractUnavailable,
     /// A type parameter owned by a callable or impl, which needs a binder depth.
     NonDeclarationParameter,
     /// A static value or general-row generic argument.
@@ -214,14 +272,26 @@ pub fn plan_published_slot(bundle: &SemanticMetadataBundle, slot: &PublishedType
 
 /// Plans the descriptor of one type node of `bundle`.
 pub fn plan_type_node(bundle: &SemanticMetadataBundle, node: TypeNodeId) -> Result<DescriptorPlan, ReifyBlock> {
-    Planner { bundle }.node(node, 0)
+    Planner { bundle, binder_owner: None }.node(node, 0)
 }
 
 struct Planner<'a> {
     bundle: &'a SemanticMetadataBundle,
+    /// Active canonical binder whose parameters may appear in planned nodes.
+    /// Declaration parameters remain globally identified and do not use this.
+    binder_owner: Option<&'a StableTypeParameterOwnerRef>,
 }
 
 impl Planner<'_> {
+    fn slot(&self, slot: &PublishedTypeSlot) -> Result<DescriptorPlan, ReifyBlock> {
+        match slot {
+            PublishedTypeSlot::Known { form, .. } => self.node(*form, 0),
+            PublishedTypeSlot::Dynamic { reason } => Err(ReifyBlock::Dynamic(*reason)),
+            PublishedTypeSlot::Unknown { reason } => Err(ReifyBlock::Unknown(*reason)),
+            PublishedTypeSlot::Unavailable { reason } => Err(ReifyBlock::Unavailable(*reason)),
+        }
+    }
+
     fn form(&self, id: TypeNodeId) -> Result<&TypeNode, ReifyBlock> {
         self.bundle.types.get(id.0 as usize).map(|entry| &entry.form).ok_or(ReifyBlock::DanglingNode(id))
     }
@@ -333,6 +403,10 @@ impl Planner<'_> {
             TypeNode::Parameter(parameter) => match &parameter.owner {
                 StableTypeParameterOwnerRef::Declaration(owner) => Ok(DescriptorPlan::Parameter {
                     owner: owner.clone(),
+                    index: parameter.index,
+                }),
+                owner if self.binder_owner.is_some_and(|binder| binder == owner) => Ok(DescriptorPlan::BinderParameter {
+                    depth: 0,
                     index: parameter.index,
                 }),
                 StableTypeParameterOwnerRef::Callable(_) | StableTypeParameterOwnerRef::Impl(_) => {
@@ -512,13 +586,141 @@ pub enum BoundPlan {
     Subtype(DescriptorPlan),
 }
 
+/// Plans a declaration-owned callable signature from schema-18 metadata.
+///
+/// The planner consumes explicit parameter-role metadata; it never infers an
+/// assigned lane from selector spelling and never widens an invalid rest
+/// contract. Callable-owned type parameters are reified as binder identities.
+pub fn plan_callable_signature(bundle: &SemanticMetadataBundle, record: &CallableSemanticRecord) -> Result<CallableSignaturePlan, ReifyBlock> {
+    let binder_owner = StableTypeParameterOwnerRef::Callable(record.callable.clone());
+    let planner = Planner {
+        bundle,
+        binder_owner: Some(&binder_owner),
+    };
+
+    let mut generics = Vec::new();
+    if let Some(signature_id) = record.generic_signature {
+        let signature = bundle
+            .generic_signatures
+            .get(signature_id.0 as usize)
+            .ok_or(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))?;
+        if signature.owner != binder_owner {
+            return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape));
+        }
+        for id in signature.parameters.iter() {
+            let parameter = bundle
+                .parameters
+                .iter()
+                .find(|candidate| &candidate.id == id)
+                .ok_or_else(|| ReifyBlock::DanglingParameter(Box::new(id.clone())))?;
+            if parameter.mode != GenericParameterModeRef::Single {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::PackParameter));
+            }
+            generics.push(GenericParameterPlan {
+                index: parameter.id.index,
+                kind: planner.kind(parameter.kind, 0)?,
+                variance: match parameter.variance {
+                    VarianceRef::Covariant => VariancePlan::Covariant,
+                    VarianceRef::Contravariant => VariancePlan::Contravariant,
+                    VarianceRef::Invariant => VariancePlan::Invariant,
+                },
+                bounds: Vec::new(),
+            });
+        }
+        for constraint in signature.constraints.iter() {
+            let (subject, bound) = match constraint {
+                GenericConstraintRef::Subtype { lower, upper } => (*lower, BoundPlan::Subtype(planner.node(*upper, 0)?)),
+                GenericConstraintRef::Conforms { subject, trait_application } => (
+                    *subject,
+                    BoundPlan::Conforms {
+                        head: trait_application.declaration.clone(),
+                        arguments: trait_application
+                            .arguments
+                            .iter()
+                            .map(|argument| planner.node(*argument, 0))
+                            .collect::<Result<Vec<_>, _>>()?,
+                    },
+                ),
+                GenericConstraintRef::Equivalent { .. } => return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape)),
+            };
+            let TypeNode::Parameter(subject) = planner.form(subject)? else {
+                return Err(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape));
+            };
+            let slot = signature
+                .parameters
+                .iter()
+                .position(|candidate| candidate == subject)
+                .ok_or(ReifyBlock::Unsupported(UnsupportedForm::ConstraintShape))?;
+            generics[slot].bounds.push(bound);
+        }
+    }
+
+    let mut parameters = Vec::with_capacity(record.parameters.len());
+    for parameter in record.parameters.iter() {
+        let role = parameter.role.as_ref().ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableParameterRole))?;
+        let planned = match role {
+            CallableParameterRoleRef::Positional => SignatureParameterPlan::Positional(planner.slot(&parameter.ty)?),
+            CallableParameterRoleRef::Labeled => {
+                let label = parameter
+                    .external_label
+                    .clone()
+                    .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableParameterRole))?;
+                SignatureParameterPlan::Labeled {
+                    label,
+                    ty: planner.slot(&parameter.ty)?,
+                }
+            }
+            CallableParameterRoleRef::Assigned => SignatureParameterPlan::Assigned(planner.slot(&parameter.ty)?),
+            CallableParameterRoleRef::Rest { mode, contract } => {
+                let kind = match mode {
+                    RestModeRef::Positional => RestKindPlan::Positional,
+                    RestModeRef::Labeled => RestKindPlan::Labeled,
+                    RestModeRef::Complete => RestKindPlan::Complete,
+                    RestModeRef::None | RestModeRef::Anonymous | RestModeRef::Named => {
+                        return Err(ReifyBlock::Unsupported(UnsupportedForm::RestParameterLane));
+                    }
+                };
+                let contract = match contract {
+                    RestContractRef::Unconstrained => RestContractPlan::Unconstrained,
+                    RestContractRef::Element(slot) => RestContractPlan::Element(planner.slot(slot)?),
+                    RestContractRef::Lane(node) => RestContractPlan::Lane(planner.node(*node, 0)?),
+                    RestContractRef::Invalid => return Err(ReifyBlock::Unsupported(UnsupportedForm::InvalidRestContract)),
+                };
+                SignatureParameterPlan::Rest { kind, contract }
+            }
+        };
+        parameters.push(planned);
+    }
+
+    let result = planner.slot(
+        record
+            .declared_return_type
+            .as_ref()
+            .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableContractUnavailable))?,
+    )?;
+    let is_const = match record
+        .static_call_contract
+        .ok_or(ReifyBlock::Unsupported(UnsupportedForm::CallableContractUnavailable))?
+    {
+        StaticCallContractRef::RuntimeOrdinary => false,
+        StaticCallContractRef::DeclaredConst => true,
+    };
+
+    Ok(CallableSignaturePlan {
+        generics,
+        parameters,
+        result,
+        is_const,
+    })
+}
+
 /// Plans the `TypeConstructor` of one nominal declaration.
 ///
 /// Fails with an explicit block, never a partial constructor, when the
 /// declaration is a trait or carries a kind, parameter or constraint shape the
 /// descriptor cannot express exactly.
 pub fn plan_constructor(bundle: &SemanticMetadataBundle, declaration: &StableDeclarationRef) -> Result<ConstructorPlan, ReifyBlock> {
-    let planner = Planner { bundle };
+    let planner = Planner { bundle, binder_owner: None };
     let record = bundle
         .declarations
         .iter()
