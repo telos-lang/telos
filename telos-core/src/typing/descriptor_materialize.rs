@@ -22,8 +22,9 @@ use std::collections::{HashMap, HashSet};
 use crate::error::RuntimeError;
 use crate::primitive::route_reflection::{construct_variant, positional_pack, universe_declaration};
 use crate::typing::descriptor_plan::{
-    BinderPlan, BoundPlan, CallablePlan, ConstructorPlan, DescriptorPlan, FormPlan, KindPlan, ParameterPlan, PresencePlan, RecordFieldPlan, ReifyBlock,
-    RowTailPlan, TypeParameterPlan, VariancePlan, plan_constructor, plan_published_slot,
+    BinderPlan, BoundPlan, CallablePlan, CallableSignaturePlan, ConstructorPlan, DescriptorPlan, FormPlan, GenericParameterPlan, KindPlan, ParameterPlan,
+    PresencePlan, RecordFieldPlan, ReifyBlock, RestContractPlan, RestKindPlan, RowTailPlan, SignatureParameterPlan, TypeParameterPlan, VariancePlan,
+    plan_callable_signature, plan_constructor, plan_published_slot,
 };
 use crate::typing::handle::{RuntimeCallableParameterRef, RuntimeCallableSignatureRef};
 use crate::value::Value;
@@ -112,6 +113,65 @@ pub fn reify_callable_return_type(vm: &mut VM, handle: RuntimeCallableSignatureR
         .return_type
         .clone();
     reify_published_slot(vm, &loaded.bundle, &slot)
+}
+
+/// Reifies the complete declaration-owned signature of one callable.
+///
+/// Unlike the legacy typing reflection path, this retains canonical generic
+/// binder identity, assigned-value roles, exact rest lanes/contracts, the
+/// declared return contract, and declaration-owned `const` state.
+pub fn reify_callable_signature(vm: &mut VM, handle: RuntimeCallableSignatureRef) -> Outcome<Value> {
+    let callable = reject_specialization(handle)?;
+    let loaded = vm.typing_registry.get_pool(callable.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+    let record = loaded
+        .bundle
+        .callables
+        .get(callable.record.0 as usize)
+        .cloned()
+        .ok_or(MaterializeError::MissingMetadata)?;
+    let plan = plan_callable_signature(&loaded.bundle, &record)?;
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle: &loaded.bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .reflected_callable_signature(&plan);
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Reifies a declaration as the open nominal type seen from its own binder.
+/// Generic parameters are represented by declaration-owned parameter identity;
+/// no runtime class inspection is used to infer arguments.
+pub fn reify_declaration_type(vm: &mut VM, declaration: &StableDeclarationRef) -> Outcome<Value> {
+    let metadata = vm
+        .typing_registry
+        .lookup_declaration_metadata(declaration)
+        .ok_or(MaterializeError::MissingMetadata)?;
+    let loaded = vm.typing_registry.get_pool(metadata.pool).cloned().ok_or(MaterializeError::MissingMetadata)?;
+    let constructor = plan_constructor(&loaded.bundle, declaration)?;
+    let arguments = (0..constructor.parameters.len())
+        .map(|index| DescriptorPlan::Parameter {
+            owner: declaration.clone(),
+            index: index as u32,
+        })
+        .collect();
+    let plan = DescriptorPlan::Applied {
+        head: declaration.clone(),
+        arguments,
+    };
+    let rooted = vm.stack.len();
+    let result = Materializer {
+        vm,
+        bundle: &loaded.bundle,
+        constructors: HashMap::new(),
+        in_progress: HashSet::new(),
+    }
+    .descriptor(&plan);
+    vm.stack.truncate(rooted);
+    result
 }
 
 /// Descriptors of specialized handles need receiver substitution, which the
@@ -206,6 +266,14 @@ impl Materializer<'_> {
                 let identity = self.variant(descriptor_owner("ParameterIdentity"), "Declaration", vec![constructor, Value::int(i64::from(*index))])?;
                 self.variant(owner, "Parameter", vec![identity])
             }
+            DescriptorPlan::BinderParameter { depth, index } => {
+                let identity = self.variant(
+                    descriptor_owner("ParameterIdentity"),
+                    "Binder",
+                    vec![Value::int(i64::from(*depth)), Value::int(i64::from(*index))],
+                )?;
+                self.variant(owner, "Parameter", vec![identity])
+            }
         }
     }
 
@@ -262,6 +330,100 @@ impl Materializer<'_> {
             "CallableSignature",
             vec![("generics", generics), ("parameters", parameters), ("result", result), ("isConst", Value::bool(false))],
         )
+    }
+
+    fn reflected_callable_signature(&mut self, callable: &CallableSignaturePlan) -> Outcome<Value> {
+        let generics = callable
+            .generics
+            .iter()
+            .map(|parameter| self.generic_parameter(parameter))
+            .collect::<Outcome<Vec<_>>>()?;
+        let generics = self.pack(generics)?;
+
+        let parameters = callable
+            .parameters
+            .iter()
+            .map(|parameter| self.signature_parameter(parameter))
+            .collect::<Outcome<Vec<_>>>()?;
+        let parameters = self.pack(parameters)?;
+        let result = self.descriptor(&callable.result)?;
+        self.data(
+            "CallableSignature",
+            vec![
+                ("generics", generics),
+                ("parameters", parameters),
+                ("result", result),
+                ("isConst", Value::bool(callable.is_const)),
+            ],
+        )
+    }
+
+    fn generic_parameter(&mut self, parameter: &GenericParameterPlan) -> Outcome<Value> {
+        let kind = self.kind(&parameter.kind)?;
+        let variance_name = match parameter.variance {
+            VariancePlan::Covariant => "Covariant",
+            VariancePlan::Contravariant => "Contravariant",
+            VariancePlan::Invariant => "Invariant",
+        };
+        let variance = self.variant(universe_declaration(&["reflect", "type_parameter"], "Variance"), variance_name, vec![])?;
+        let bounds = parameter
+            .bounds
+            .iter()
+            .map(|bound| self.bound(bound))
+            .collect::<Outcome<Vec<_>>>()?;
+        let bounds = self.pack(bounds)?;
+        self.data(
+            "GenericParameterDescriptor",
+            vec![
+                ("index", Value::int(i64::from(parameter.index))),
+                ("kind", kind),
+                ("variance", variance),
+                ("bounds", bounds),
+            ],
+        )
+    }
+
+    fn signature_parameter(&mut self, parameter: &SignatureParameterPlan) -> Outcome<Value> {
+        let owner = descriptor_owner("ParameterDescriptor");
+        match parameter {
+            SignatureParameterPlan::Positional(ty) => {
+                let ty = self.descriptor(ty)?;
+                self.variant(owner, "Positional", vec![ty])
+            }
+            SignatureParameterPlan::Labeled { label, ty } => {
+                let label = Value::symbol(self.vm.get_or_intern(label));
+                let ty = self.descriptor(ty)?;
+                self.variant(owner, "Labeled", vec![label, ty])
+            }
+            SignatureParameterPlan::Assigned(ty) => {
+                let ty = self.descriptor(ty)?;
+                self.variant(owner, "Assigned", vec![ty])
+            }
+            SignatureParameterPlan::Rest { kind, contract } => {
+                let rest_kind = self.variant(
+                    descriptor_owner("RestKind"),
+                    match kind {
+                        RestKindPlan::Positional => "Positional",
+                        RestKindPlan::Labeled => "Labeled",
+                        RestKindPlan::Complete => "Complete",
+                    },
+                    vec![],
+                )?;
+                let contract_owner = descriptor_owner("RestContractDescriptor");
+                let contract = match contract {
+                    RestContractPlan::Unconstrained => self.variant(contract_owner, "Unconstrained", vec![])?,
+                    RestContractPlan::Element(descriptor) => {
+                        let descriptor = self.descriptor(descriptor)?;
+                        self.variant(contract_owner, "Element", vec![descriptor])?
+                    }
+                    RestContractPlan::Lane(descriptor) => {
+                        let descriptor = self.descriptor(descriptor)?;
+                        self.variant(contract_owner, "Lane", vec![descriptor])?
+                    }
+                };
+                self.variant(owner, "Rest", vec![rest_kind, contract])
+            }
+        }
     }
 
     /// Resolves, or builds once per call, the `TypeConstructor` of `declaration`.
