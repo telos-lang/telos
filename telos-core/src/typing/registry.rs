@@ -131,6 +131,18 @@ impl RuntimeTypingRegistry {
         self.stable_modules.get(module)
     }
 
+    /// Returns the stable metadata identity of one live runtime module.
+    ///
+    /// The registry is normally queried stable-to-runtime; this reverse lookup
+    /// is needed only when runtime-owned synthetic behavior (for example a
+    /// module function holder) must be projected back into source-owned
+    /// reflection data.
+    pub fn stable_module_identity(&self, module: &telos_modules::ModuleId) -> Option<&StableModuleRef> {
+        self.stable_modules
+            .iter()
+            .find_map(|(stable, runtime)| (runtime == module).then_some(stable))
+    }
+
     /// Returns the weak cached constructor handle for `declaration`, if any.
     pub fn type_constructor_handle(&self, declaration: &StableDeclarationRef) -> Option<crate::heap::ObjRef> {
         self.type_constructors.get(declaration).copied()
