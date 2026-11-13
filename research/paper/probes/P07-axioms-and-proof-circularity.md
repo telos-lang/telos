@@ -115,7 +115,7 @@ After a pinned Rocq/Coq toolchain and actual proof sources exist:
 
 1. Check every source file with the pinned kernel. Preserve compiler output and revision hashes.
 2. Print assumptions for each top-level theorem: call-check soundness, certificate-generation soundness, candidate-check soundness, registry invariant, preservation, progress, mixed-world safety, exact direct-binding soundness, and locality.
-3. Reject unreviewed `Axiom`, `Admitted`, `admit`, `Abort`, opaque proof escapes, or external assumptions. Treat section `Variable`/`Parameter` declarations separately: they are acceptable only as explicit theorem parameters during scaffolding, must appear in the theorem's assumptions, and must be instantiated or carried honestly into the final statement. In particular, the current key encoder, body checker, and code/world link checker may not silently remain abstract in an end-to-end safety claim. Inspect generated dependencies rather than relying on text search alone.
+3. Reject unreviewed `Axiom`, `Admitted`, `admit`, `Abort`, opaque proof escapes, or external assumptions. Treat section `Variable`/`Parameter` declarations separately: they are acceptable only as explicit theorem parameters during scaffolding, must appear in theorem assumptions, and must be instantiated or carried honestly into the final statement. The runtime key encoder, body checker, and code/world linker are now executable definitions rather than abstract parameters; audit their soundness theorems instead of treating their names as evidence. Inspect generated dependencies rather than relying on text search alone.
 4. Run the kernel's independent checking command for the built proof objects where supported. Record its trust base.
 5. Execute finite positive/negative examples and mutation controls. A proof assistant success does not establish that examples cover implementation correspondence.
 6. Audit extraction or cross-language refinement separately. Record every unverified parser, codec, runtime, synchronization, hash, GC, and native-code component.
@@ -161,3 +161,16 @@ The machine layer now removes the former abstract runtime key encoder and bare n
 - encoded-domain membership at capture must come from generated/projected certificate completeness plus key injectivity, not from a premise that the runtime key is already in the certificate;
 - body invocation must derive parameter compatibility and result typing from checked binding/body linkage; do not add those facts as premises to `S_Invoke` or `S_ReturnToCaller`;
 - fixed-universe equality must ensure that old bodies remain typed under the same nominal relation after publication.
+
+
+### Body/link checker circularity checks
+
+The new executable linker reduces an important proof gap but creates concrete audit targets:
+
+- `call_cert_eqb` must reflect actual `CallCert` equality; otherwise a body may typecheck against a different dependency with colliding metadata;
+- expression inference must be proved sound for every branch, especially `Let` and `Send`;
+- `find_body` is safe only together with the checked body-ID uniqueness invariant;
+- binding input-domain inclusion must be oriented correctly: the selected binding's admitted receiver/argument domain must be contained in the body's accepted parameter domain;
+- body return covariance must be derived as `body.return <: binding.result`, never the reverse;
+- repeated rows with one binding identity may vary by exact receiver row, but may not silently change body/digest, argument domain, or result type;
+- projection of binding input-domain metadata must be proved to come from the actual selected semantic arm, not artifact-supplied replacement metadata.
