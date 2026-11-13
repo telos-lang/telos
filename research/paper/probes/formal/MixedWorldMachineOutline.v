@@ -94,9 +94,11 @@ Record Body := {
 }.
 
 Definition BodyTyped (g : FiniteTypes) (body : Body) : Prop :=
-  ExprTyped g (body_dependencies body)
-    (receiver_bound body :: argument_bounds body)
-    (body_expression body) (return_bound body).
+  exists actual_result,
+    ExprTyped g (body_dependencies body)
+      (receiver_bound body :: argument_bounds body)
+      (body_expression body) actual_result /\
+    subtypeb g actual_result (return_bound body) = true.
 
 Definition registration_of (body : Body) : CodeRegistration :=
   {| registered_code_id := code_identity body;
@@ -172,19 +174,202 @@ Definition LeaseCertified (lease : Lease) : Prop :=
 
 Section Machine.
 
-(* Explicit unfinished bridges, not axioms asserted as proven:
-   check_body and code_world_linkb must be implemented and proved sound.
-   Exact-call key construction is no longer abstract: S_Capture constructs an
-   ExactCall from runtime value tags plus the certificate selector/generic and
-   uses SemanticProjection.encode_exact_call directly. *)
-Variable check_body : FiniteTypes -> Body -> bool.
-Variable code_world_linkb : DispatchWorld -> list Body -> bool.
+(* Executable body checking for the bounded ANF language. The checker infers
+   one principal static type for each expression shape, verifies send
+   dependencies and operand admission, then requires the inferred body result
+   to be below the declared return bound. *)
+
+Definition call_cert_eqb (left right : CallCert) : bool :=
+  Nat.eqb (cert_id left) (cert_id right) &&
+  Nat.eqb (cert_receiver_bound left) (cert_receiver_bound right) &&
+  Nat.eqb (cert_selector left) (cert_selector right) &&
+  nat_list_eqb (cert_argument_bounds left) (cert_argument_bounds right) &&
+  Nat.eqb (cert_generic left) (cert_generic right) &&
+  nat_list_eqb (cert_finite_domain left) (cert_finite_domain right) &&
+  Nat.eqb (cert_result_bound left) (cert_result_bound right).
+
+Definition call_dependency_inb
+    (cert : CallCert) (deps : list Dependency) : bool :=
+  existsb
+    (fun dep =>
+       match dep with
+       | CallDependency candidate => call_cert_eqb candidate cert
+       | DirectDependency _ => false
+       end)
+    deps.
+
+Definition infer_operand_typeb
+    (g : FiniteTypes) (gamma : TypeEnvironment) (op : Operand)
+    : option TypeId :=
+  match op with
+  | Literal value =>
+      if runtime_typeb g (value_type value) &&
+         subtypeb g (value_type value) (value_type value)
+      then Some (value_type value)
+      else None
+  | Local index =>
+      match nth_error gamma index with
+      | Some source =>
+          if subtypeb g source source then Some source else None
+      | None => None
+      end
+  end.
+
+Definition operand_acceptsb
+    (g : FiniteTypes) (gamma : TypeEnvironment)
+    (op : Operand) (bound : TypeId) : bool :=
+  match infer_operand_typeb g gamma op with
+  | Some actual => subtypeb g actual bound
+  | None => false
+  end.
+
+Fixpoint operands_acceptb
+    (g : FiniteTypes) (gamma : TypeEnvironment)
+    (ops : list Operand) (bounds : list TypeId) : bool :=
+  match ops, bounds with
+  | [], [] => true
+  | op :: op_tail, bound :: bound_tail =>
+      operand_acceptsb g gamma op bound &&
+      operands_acceptb g gamma op_tail bound_tail
+  | _, _ => false
+  end.
+
+Fixpoint infer_expr_typeb
+    (g : FiniteTypes) (deps : list Dependency)
+    (gamma : TypeEnvironment) (expr : Expr) : option TypeId :=
+  match expr with
+  | Return op => infer_operand_typeb g gamma op
+  | Let first next =>
+      match infer_expr_typeb g deps gamma first with
+      | Some middle =>
+          infer_expr_typeb g deps (middle :: gamma) next
+      | None => None
+      end
+  | Send cert receiver arguments =>
+      if call_dependency_inb cert deps &&
+         operand_acceptsb g gamma receiver (cert_receiver_bound cert) &&
+         operands_acceptb g gamma arguments (cert_argument_bounds cert)
+      then Some (cert_result_bound cert)
+      else None
+  end.
+
+Definition body_bounds_knownb (g : FiniteTypes) (body : Body) : bool :=
+  type_knownb g (receiver_bound body) &&
+  forallb (type_knownb g) (argument_bounds body) &&
+  type_knownb g (return_bound body).
+
+Definition check_body (g : FiniteTypes) (body : Body) : bool :=
+  body_bounds_knownb g body &&
+  match infer_expr_typeb
+          g
+          (body_dependencies body)
+          (receiver_bound body :: argument_bounds body)
+          (body_expression body) with
+  | Some actual_result => subtypeb g actual_result (return_bound body)
+  | None => false
+  end.
+
+Definition body_ids_uniqueb (bodies : list Body) : bool :=
+  let ids := map body_identity bodies in
+  Nat.eqb (length ids) (length (nodup Nat.eq_dec ids)).
+
+Definition code_ids_uniqueb (bodies : list Body) : bool :=
+  let ids := map code_identity bodies in
+  Nat.eqb (length ids) (length (nodup Nat.eq_dec ids)).
+
+Definition binding_same_executableb
+    (left right : Binding) : bool :=
+  Nat.eqb (binding_body_id left) (binding_body_id right) &&
+  Nat.eqb (binding_body_digest left) (binding_body_digest right) &&
+  option_nat_eqb (binding_inline_digest left) (binding_inline_digest right) &&
+  nat_list_eqb
+    (binding_argument_bounds left)
+    (binding_argument_bounds right) &&
+  Nat.eqb (binding_result left) (binding_result right).
+
+Definition binding_identity_consistentb
+    (left right : Binding) : bool :=
+  if Nat.eqb (binding_id left) (binding_id right)
+  then binding_same_executableb left right
+  else true.
+
+Definition binding_ids_consistentb
+    (routes : list (nat * Binding)) : bool :=
+  forallb
+    (fun left =>
+       forallb
+         (fun right =>
+            binding_identity_consistentb (snd left) (snd right))
+         routes)
+    routes.
+
+Definition body_matches_bindingb
+    (g : FiniteTypes) (body : Body) (binding : Binding) : bool :=
+  Nat.eqb (body_identity body) (binding_body_id binding) &&
+  Nat.eqb (body_digest body) (binding_body_digest binding) &&
+  option_nat_eqb (body_inline_digest body) (binding_inline_digest binding) &&
+  subtypeb g (binding_receiver_bound binding) (receiver_bound body) &&
+  vector_subtypeb g
+    (binding_argument_bounds binding)
+    (argument_bounds body) &&
+  subtypeb g (return_bound body) (binding_result binding).
+
+Definition binding_link_okb
+    (g : FiniteTypes) (bodies : list Body) (binding : Binding) : bool :=
+  match find_body bodies (binding_body_id binding) with
+  | Some body => body_matches_bindingb g body binding
+  | None => false
+  end.
+
+Definition code_world_linkb
+    (world : DispatchWorld) (bodies : list Body) : bool :=
+  let g := world_types world in
+  body_ids_uniqueb bodies &&
+  code_ids_uniqueb bodies &&
+  forallb (check_body g) bodies &&
+  binding_ids_consistentb (world_routes world) &&
+  forallb
+    (fun row => binding_link_okb g bodies (snd row))
+    (world_routes world).
+
+Definition BindingLinked
+    (g : FiniteTypes) (bodies : list Body) (binding : Binding) : Prop :=
+  exists body,
+    find_body bodies (binding_body_id binding) = Some body /\
+    body_identity body = binding_body_id binding /\
+    body_digest body = binding_body_digest binding /\
+    body_inline_digest body = binding_inline_digest binding /\
+    subtypeb g (binding_receiver_bound binding) (receiver_bound body) = true /\
+    vector_subtypeb g
+      (binding_argument_bounds binding)
+      (argument_bounds body) = true /\
+    subtypeb g (return_bound body) (binding_result binding) = true /\
+    BodyTyped g body.
+
+Definition WorldLinked
+    (world : DispatchWorld) (bodies : list Body) : Prop :=
+  NoDup (map body_identity bodies) /\
+  NoDup (map code_identity bodies) /\
+  Forall (BodyTyped (world_types world)) bodies /\
+  (forall key binding,
+     In (key, binding) (world_routes world) ->
+     BindingLinked (world_types world) bodies binding).
 
 Definition BodyCheckerSound : Prop :=
   forall g body,
     finite_types_validb g = true ->
     check_body g body = true ->
     BodyTyped g body.
+
+Definition WorldLinkCheckerSound : Prop :=
+  forall world bodies,
+    world_validb world = true ->
+    code_world_linkb world bodies = true ->
+    WorldLinked world bodies.
+
+(* Exact-call key construction is not abstract: S_Capture constructs an
+   ExactCall from runtime value tags plus the certificate selector/generic and
+   uses SemanticProjection.encode_exact_call directly. *)
 
 Definition EncodingDomainComplete : Prop :=
   forall world cert receiver arguments,
@@ -219,7 +404,6 @@ Definition publish_with_code (c : Configuration) (candidate : DispatchWorld)
   if finite_types_eqb
        (world_types (state_world (runtime c))) (world_types candidate) &&
      world_validb candidate &&
-     forallb (check_body (world_types candidate)) new_bodies &&
      code_world_linkb candidate all_bodies &&
      registry_okb candidate registry
   then Some
@@ -233,8 +417,11 @@ Definition publish_with_code (c : Configuration) (candidate : DispatchWorld)
        continuation := continuation c |}
   else None.
 
-(* code_world_linkb must also reject reused code/body IDs with different
-   content. This outline keeps all old code; no reclamation rule is present. *)
+(* code_world_linkb checks all retained old + new bodies together, rejects
+   duplicate body/code identities, rejects incompatible binding-ID reuse, and
+   requires every resolved row to link to a checked body whose input domain is
+   broad enough and whose declared return is below the binding result. This
+   outline keeps all old code; no reclamation rule is present. *)
 
 (* Program execution and publication are deliberately separate relations.
    Progress/no-stuck quantifies only over ProgramStep: an unrelated publication
