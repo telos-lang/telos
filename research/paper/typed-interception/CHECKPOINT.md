@@ -63,7 +63,7 @@ Authored but unrun:
 - exact argument admission;
 - Arm result refinement;
 - Proceed target refinement plus paired target-return evidence;
-- stack-parent Site = outer Arm;
+- stack-parent Site = outer Arm;\n- nested `parent_proceed_id` identity and uniqueness;\n- child lifecycle nesting between parent `proceed_select` and matching parent resume `target_return`;\n- child completion dynamic result equality with the result used to resume the parent;\n- transformed child caller-result bounds refining the parent retained source Arm;
 - entry-target Arm correspondence for finality classification;
 - final bypass with no handler/Proceed lifecycle and one direct target return;
 - handler-result-to-caller-contract checking;
@@ -71,14 +71,14 @@ Authored but unrun:
 
 ## Deliberately unresolved
 
-`MapArguments` remains outside the first theorem because transformed caller Site and source target Arm inhabit different surfaces. The concrete finite bridge to `FiniteDispatchCore` is authored, including P1/P3 evidence derivation, finite-alternative TI-P2 caller semantics, safe/exact concrete Result representation contracts, arbitrary-depth ordinary same-surface unwind, and staged result-only transformed-stack composition. Still open are proof-assistant certification, production evidence that Telos's actual transformed static Result satisfies at least the safe representation contract, an arbitrary-depth formal operational theorem for transformed stacks, production nested-unwind tracing, compiler/VM CallKey construction, reflection/authority closure, P1-backed live-world Proceed, and performance evidence.
+`MapArguments` remains outside the first theorem because transformed caller Site and source target Arm inhabit different surfaces. The concrete finite bridge to `FiniteDispatchCore` is authored, including P1/P3 evidence derivation, finite-alternative TI-P2 caller semantics, safe/exact concrete Result representation contracts, arbitrary-depth ordinary same-surface unwind, and staged result-only transformed-stack composition. Still open are proof-assistant certification, production evidence that Telos's actual transformed static Result satisfies at least the safe representation contract, an arbitrary-depth formal operational theorem for transformed stacks, **actual production instrumentation/VM correspondence** for the now-authored nested-unwind trace contract, compiler/VM CallKey construction, reflection/authority closure, P1-backed live-world Proceed, and performance evidence.
 
 ## Next sequence after this checkpoint
 
 1. Statically review/certify the complete P3 formal dependency slice when execution is permitted; do not weaken statements to obtain a green proof gate.
 2. Locate and specify the actual Telos compiler representation of transformed static caller Result, then prove/trace the **safe containment** contract; claim exactness only if the concrete representation has no extra known inhabitants.
 3. Certify the staged transformed-stack source and extend the two-frame formal boundary result to arbitrary-depth operational correspondence. Preserve the source-Arm/HandlerBound distinction; do not replace it with a blanket `F(G(R))` law.
-4. Specify exact compiler IR and VM trace points that produce Site, source Arm, entry target Arm, Rekey Arm, semantic caller bounds, concrete caller Result, and Proceed target evidence.
+4. Specify exact compiler IR and VM trace points that produce Site, source Arm, entry target Arm, Rekey Arm, semantic caller bounds, concrete caller Result, Proceed target evidence, child invocation identity, and the child-return-to-parent-resume link required by `parent_proceed_id`.
 5. Author production Telos probe programs once those implementation points stabilize.
 6. Add reflection/authority attack probes and allocation/materialization instrumentation requirements.
 7. Compose escaped/live Proceed with the certified P1 behavior-world theorem only after that dependency is available.
