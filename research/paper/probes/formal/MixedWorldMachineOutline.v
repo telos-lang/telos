@@ -862,15 +862,25 @@ Proof.
     + subst left.
       exfalso.
       apply Hfresh.
-      apply in_map.
-      rewrite Heq.
-      exact Hright.
+      assert (HinId :
+        In (body_identity right) (map body_identity tail)).
+      {
+        apply in_map.
+        exact Hright.
+      }
+      rewrite <- Heq in HinId.
+      exact HinId.
     + subst right.
       exfalso.
       apply Hfresh.
-      apply in_map.
-      rewrite <- Heq.
-      exact Hleft.
+      assert (HinId :
+        In (body_identity left) (map body_identity tail)).
+      {
+        apply in_map.
+        exact Hleft.
+      }
+      rewrite Heq in HinId.
+      exact HinId.
     + eapply IH; eauto.
 Qed.
 
