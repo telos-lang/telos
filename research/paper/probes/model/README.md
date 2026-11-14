@@ -66,7 +66,7 @@ injectivity.
 | `generators.py` | Deterministic nested nominal worlds and complete certificate fixtures for bounded differential testing. |
 | `mutations.py` | Named adversarial input mutations for domain omission, key collision, route loss, result changes, and binding-metadata corruption. |
 | `mutants.py` | Deliberately unsound checker/selector variants used to prove the negative controls distinguish the intended semantics from common shortcuts. |
-| `codec.py` | Canonical JSON serialization for semantic worlds, binding metadata, and retained Call/Direct/Absent dependencies. |
+| `codec.py` | Canonical JSON serialization for semantic worlds, binding metadata, and retained Call/Direct/Inline/Absent/Final dependencies. |
 | `shrink.py` | Deterministic greedy reduction of failing model vectors under a caller-supplied interestingness predicate. |
 | `scenarios.py` | Canonical old-activation scenario with two sends, a compatible `W1`, and a result-widening candidate. |
 | `structural_sweep.py` | Deterministic generated full-vs-incremental differential sweep across six candidate classes per baseline. |
@@ -79,6 +79,8 @@ injectivity.
 | `dynamic_boundary.py` | Checked vs trusted dynamic-result boundaries for native/reflective/foreign/serialized producers. |
 | `scope.py` | Fixed-universe/type-hierarchy/runtime-type/generic scope diagnostics for P20. |
 | `scaling.py` | Deterministic structural scaling matrix with full/incremental work-budget counts, projection-domain size, and controlled refusal. |
+| `artifact.py` | Portable research-artifact codec/verifier for checked bodies, registrations, dependencies, schema/size limits, and source-free root reconstruction. |
+| `provenance.py` | Per-`Send` obligation-origin extraction and body dependency-completeness audit for the toy compiler. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
@@ -96,6 +98,8 @@ injectivity.
 | `test_assumptions_model.py` | Direct vs Call, Inline content, Final-family shape, and full/incremental invalidation controls. |
 | `test_scope_model.py` | New subtype, hierarchy rewire, runtime exact-type growth, generic growth, and non-guaranteed behavior-identity controls. |
 | `test_scaling_model.py` | Domain-cardinality, sparse/dense invalidation, controlled budget refusal, and small-matrix agreement controls. |
+| `test_artifact_model.py` | Source-free round trip, schema/size limits, duplicate identities, payload tampering, and dependency-stripping controls. |
+| `test_provenance_model.py` | Exact send-origin paths, emitted dependency retention, stripping attribution, and extra optimization-assumption controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -197,6 +201,37 @@ For every raw `Send`, it:
 
 Thus the research machine can be exercised without treating a producer-supplied
 certificate as trusted theorem evidence.
+
+## Portable research artifacts and source-send provenance
+
+`artifact.py` defines a research-only portable artifact for the bounded
+calculus. It serializes the semantic world, binding metadata, checked ANF
+bodies, code registrations, and retained dependency records. Its source-free
+loader has no source/compiler callback and reconstructs authority only after
+re-running body typing, body/registration dependency agreement, semantic
+candidate validation, projection, and body linkage.
+
+The verifier independently scans executable `Send` syntax and requires every
+embedded `StructuralCallCert` to survive in the owning body's dependency set.
+It then requires every body dependency to survive in the owning
+`CodeRegistration`. Mutation controls deliberately strip those sections,
+recompute all SHA-256 integrity fields, and still require semantic rejection.
+The hashes are explicitly **not authentication**; an attacker can recompute
+them, so verifier correctness cannot be replaced by checksum success.
+
+The artifact format has explicit schema/version and resource limits for byte
+size, routes, binding metadata, bodies, registrations, dependency count, and
+body-expression depth. Successful load reports zero source fallbacks and zero
+compiler invocations by construction of the loader API. This is a research
+artifact, not `.telosc`, and does not establish production relocation,
+authentication, source isolation, or separate-process behavior.
+
+`provenance.py` walks the toy checked-body AST and records one exact origin row
+for each live `Send`, including its expression path and emitted certificate.
+This closes the model-level bridge for source sends only. Flow narrowing,
+trait/surface proofs, generic inference, reflective constant folding,
+optimization-generated Direct/Inline/Absent/Final assumptions, callbacks, and
+native code still require independent producer provenance in the real compiler.
 
 ## Incremental validation
 
@@ -363,6 +398,8 @@ python3 -m unittest model.test_dynamic_boundary
 python3 -m unittest model.test_assumptions_model
 python3 -m unittest model.test_scope_model
 python3 -m unittest model.test_scaling_model
+python3 -m unittest model.test_artifact_model
+python3 -m unittest model.test_provenance_model
 ```
 
 Two additional executable model probes are authored for local acquisition:
@@ -404,7 +441,7 @@ They are listed as procedures, not recorded results.
 ## Model boundary
 
 The research model deliberately remains finite and closed over exact runtime
-types. It does not implement production Telos parsing, lowering, artifacts,
+types. It does not implement production Telos parsing, lowering, `.telosc` artifacts,
 native code, reflection, proxies, production cache storage/eviction,
 garbage collection, object-layout migration, runtime type creation, arbitrary
 structural types, or the real concurrency/memory model.

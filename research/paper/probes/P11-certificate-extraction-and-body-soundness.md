@@ -1,10 +1,32 @@
 # P11 — Are the certificates complete, and do bodies obey them?
 
-**Status:** NOT RUN. Source/compiler verification plan; production tests not yet written because the publication certificate product does not exist.
+**Status:** NOT RUN. The bounded Python toy compiler now emits source-send certificates, exposes exact send-origin provenance, and has a research artifact verifier; production compiler/projection/body-soundness tests remain pending.
 
 ## Reasoning
 
 A sound compatibility checker is irrelevant if the compiler omits an assumption or metadata lies about a body's result. The paper's theorem relies on two bridges: typed code emits all required dependencies, and executable code obeys the checked derivation. Neither follows from a declaration that says `returns Description`.
+
+## Current bounded-model artifact
+
+The structural Python model no longer treats all bodies as opaque. Its tiny raw
+language elaborates `Send` into checked ANF with a generated
+`StructuralCallCert`, and `provenance.py` records the exact body/expression
+path that produced each live source-send obligation. `artifact.py` serializes
+those bodies/dependencies and independently requires every embedded Send
+certificate to remain in the body dependency set and every body dependency to
+remain in its owning code registration before reconstructing a published root.
+
+The authored negative controls strip one body certificate or one registration
+dependency, recompute the artifact integrity hashes, and require semantic
+verification to reject the artifact. This is stronger than a checksum-only
+control. The toy body checker also rechecks the result type of serialized
+bodies before visibility.
+
+This only closes P11 for the **toy source-send transformation**. The model does
+not derive producer provenance for flow narrowing, conformance/witness facts,
+generic inference, reflective folding, Direct/Inline/Absent/Final optimizer
+assumptions, native bodies, callbacks, or the actual Telos lowering pipeline.
+No model control was executed in this continuation.
 
 ## Procedure
 
@@ -18,7 +40,7 @@ Create a body declaring `Description` that actually returns `Socket` through eac
 
 Remove one certificate from an artifact whose old code later needs it. The loader must detect incomplete correspondence, or the trust model must explicitly state that compiler-authenticated artifacts are assumed honest. Tampering detection alone does not prove compiler completeness. Replace a body while preserving its stable arm ID; P14 checks whether the stronger executable identity is retained.
 
-The finite Python model treats bodies as opaque and cannot discharge this probe. Do not report its metadata tests as executable-body safety. The Coq seed must expose the same limit.
+The legacy metadata-only Python layer still treats bodies as opaque. The newer structural toy calculus has checked ANF bodies and can exercise source-send dependency/body correspondence inside that bounded model. It must not be reported as proof that the production Telos compiler emits every consumed assumption or that native/optimized bodies obey their contracts.
 
 ## Acceptance and evidence
 

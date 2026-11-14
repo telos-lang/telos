@@ -1,10 +1,36 @@
 # P12 — Portable certificates and source-free loading
 
-**Status:** NOT RUN. Requires a completed artifact format carrying route and publication dependencies.
+**Status:** NOT RUN. A bounded source-free Python research-artifact codec/verifier is authored; the production `.telosc` dependency transport, relocation, and isolated loader remain incomplete.
 
 ## Why this is a separate probe
 
 An in-process map indexed by arena IDs can look correct while every serialized artifact silently drops its obligations. Separate compilation claims require certificates to survive process boundaries, relocation, deduplication, and version validation. The current `telos-core/src/artifact/project.rs` reading shows `send_site_contracts` ignored during projection; that is a prerequisite gap, not a test result.
+
+## Current bounded-model artifact
+
+`model/artifact.py` defines a versioned research artifact carrying the finite
+semantic world, binding metadata, checked machine bodies, code registrations,
+and Call/Direct/Inline/Absent/Final dependencies. The loader accepts only the
+artifact payload plus explicit resource limits: it has no source path and no
+compiler callback. On successful load it reconstructs the checked root only
+after body/dependency completeness, all-body typing, semantic candidate
+validation, projection, and body linkage succeed.
+
+The authored controls cover a semantic round trip, unknown schema version,
+missing required sections, duplicate body identity, per-body payload tampering,
+explicit byte/body limits, stripping a live Send certificate, stripping its
+owning registration dependency, and a registered but currently unselected body
+whose declared result is corrupted. The stripping controls recompute all
+research SHA fields before loading, so rejection depends on semantic
+verification rather than checksum mismatch. Successful model loads record zero
+source fallback and zero compiler invocation by construction.
+
+The SHA-256 fields are integrity checks, not artifact authentication. The model
+also has no process-local arena-ID relocation because its semantic identities
+are already canonical strings. Therefore these controls do **not** discharge
+the production requirements for `.telosc` relocation, owner-qualified type
+identity, isolated fresh-process loading, file-access instrumentation, or
+cryptographic/provenance policy. None was executed in this continuation.
 
 ## Procedure and fixtures
 

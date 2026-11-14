@@ -369,6 +369,34 @@ def _dependency_from_obj(obj: dict[str, Any]) -> ResearchDependency:
     raise ValueError(f"unsupported dependency kind: {kind!r}")
 
 
+def world_to_document(world: DispatchWorld) -> dict[str, Any]:
+    return _world_to_obj(world)
+
+
+def world_from_document(document: dict[str, Any]) -> DispatchWorld:
+    return _world_from_obj(document)
+
+
+def metadata_to_document(metadata: BindingMetadata) -> dict[str, Any]:
+    return _metadata_to_obj(metadata)
+
+
+def metadata_from_document(document: dict[str, Any]) -> BindingMetadata:
+    return _metadata_from_obj(document)
+
+
+def dependency_to_document(
+    dependency: ResearchDependency,
+) -> dict[str, Any]:
+    return _dependency_to_obj(dependency)
+
+
+def dependency_from_document(
+    document: dict[str, Any],
+) -> ResearchDependency:
+    return _dependency_from_obj(document)
+
+
 def to_document(vector: ModelVector) -> dict[str, Any]:
     return {
         "schema": SCHEMA,
