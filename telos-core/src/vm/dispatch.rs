@@ -3227,10 +3227,22 @@ impl VM {
                         .super_anchor
                         .ok_or_else(|| RuntimeError::Internal("super send missing closure anchor".into()))?;
                     let parent = self.heap.class(anchor).superclass;
+                    // Receiver and arguments have already been evaluated. Capture
+                    // one immutable world now and keep exact/rest/dNU lookup inside it.
+                    let dispatch_world = self.capture_dispatch_world();
+                    let caller_authority = self.current_caller_authority();
 
-                    let method = parent.and_then(|p| crate::heap::lookup_method_in_hierarchy(&self.heap, p, selector_sym));
+                    let exact = parent.and_then(|class| {
+                        dispatch_world
+                            .world()
+                            .lookup_method(&self.heap, class, selector_sym)
+                    });
 
-                    if let Some(method) = method {
+                    if let Some(binding) = exact {
+                        let method = match self.resolve_world_binding_method(&binding, argc, caller_authority)? {
+                            super::send::WorldBindingResolution::Selected(method) => method,
+                            super::send::WorldBindingResolution::Consumed => continue,
+                        };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
                         self.call_method(&receiver, method, argc, source_range)?;
@@ -3245,19 +3257,52 @@ impl VM {
                             .filter_map(|slot| slot.as_ref())
                             .map(|label| self.interner.intern(label))
                             .collect::<Vec<_>>();
-                        let rest = matches!(kind, SignatureKind::Method(_))
-                            .then(|| self.interner.intern(&name))
-                            .and_then(|base| parent.and_then(|class| self.lookup_rest_method(class, base, positional_count, &labels)));
-                        if let Some(method) = rest {
+                        let rest = if matches!(kind, SignatureKind::Method(_)) {
+                            let base = self.interner.intern(&name);
+                            parent
+                                .and_then(|class| {
+                                    dispatch_world
+                                        .world()
+                                        .lookup_rest_method(&self.heap, class, base)
+                                })
+                                .filter(|binding| {
+                                    InvocationLayout::validate_signature_shape(
+                                        &self.heap.method(binding.head()).signature,
+                                        positional_count,
+                                        &labels,
+                                        false,
+                                    )
+                                    .is_ok()
+                                })
+                        } else {
+                            None
+                        };
+                        if let Some(binding) = rest {
                             let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                             let frames_before = self.frames.len();
-                            self.activate_rest_method(&receiver, method, receiver_idx, positional_count, &labels, selector_sym, source_range)?;
+                            self.activate_rest_world_binding_as(
+                                &receiver,
+                                &binding,
+                                receiver_idx,
+                                positional_count,
+                                &labels,
+                                selector_sym,
+                                source_range,
+                                caller_authority,
+                            )?;
                             if self.frames.len() > frames_before {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
                             let contract = callable.chunk.send_site_contract_at(ip).cloned();
-                            self.forward_does_not_understand_at_site(receiver_idx, selector_sym, source_range, contract)?;
+                            self.forward_does_not_understand_with_contract_in_world(
+                                receiver_idx,
+                                selector_sym,
+                                source_range,
+                                caller_authority,
+                                contract,
+                                &dispatch_world,
+                            )?;
                         }
                     }
                 }
@@ -4623,8 +4668,21 @@ impl VM {
                     self.stack.extend(values);
                     let parent = self.heap.class(anchor).superclass;
                     let range = callable.chunk.span_at(ip);
-                    let exact = parent.and_then(|class| crate::heap::lookup_method_in_hierarchy(&self.heap, class, selector));
-                    if let Some(method) = exact {
+                    // Pack expansion and selector synthesis are complete before
+                    // capture. Resolution from here through terminal dNU uses
+                    // exactly one immutable dispatch world.
+                    let dispatch_world = self.capture_dispatch_world();
+                    let caller_authority = self.current_caller_authority();
+                    let exact = parent.and_then(|class| {
+                        dispatch_world
+                            .world()
+                            .lookup_method(&self.heap, class, selector)
+                    });
+                    if let Some(binding) = exact {
+                        let method = match self.resolve_world_binding_method(&binding, arity, caller_authority)? {
+                            super::send::WorldBindingResolution::Selected(method) => method,
+                            super::send::WorldBindingResolution::Consumed => continue,
+                        };
                         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                         let frames_before = self.frames.len();
                         self.call_method(&receiver, method, arity, range)?;
@@ -4639,19 +4697,52 @@ impl VM {
                             .filter_map(|slot| slot.as_ref())
                             .map(|label| self.interner.intern(label))
                             .collect::<Vec<_>>();
-                        let rest = matches!(kind, SignatureKind::Method(_))
-                            .then(|| self.interner.intern(&name))
-                            .and_then(|base| parent.and_then(|class| self.lookup_rest_method(class, base, positional_count, &labels)));
-                        if let Some(method) = rest {
+                        let rest = if matches!(kind, SignatureKind::Method(_)) {
+                            let base = self.interner.intern(&name);
+                            parent
+                                .and_then(|class| {
+                                    dispatch_world
+                                        .world()
+                                        .lookup_rest_method(&self.heap, class, base)
+                                })
+                                .filter(|binding| {
+                                    InvocationLayout::validate_signature_shape(
+                                        &self.heap.method(binding.head()).signature,
+                                        positional_count,
+                                        &labels,
+                                        false,
+                                    )
+                                    .is_ok()
+                                })
+                        } else {
+                            None
+                        };
+                        if let Some(binding) = rest {
                             let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                             let frames_before = self.frames.len();
-                            self.activate_rest_method(&receiver, method, receiver_idx, positional_count, &labels, selector, range)?;
+                            self.activate_rest_world_binding_as(
+                                &receiver,
+                                &binding,
+                                receiver_idx,
+                                positional_count,
+                                &labels,
+                                selector,
+                                range,
+                                caller_authority,
+                            )?;
                             if self.frames.len() > frames_before {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }
                         } else {
                             let contract = callable.chunk.send_site_contract_at(ip).cloned();
-                            self.forward_does_not_understand_at_site(receiver_idx, selector, range, contract)?;
+                            self.forward_does_not_understand_with_contract_in_world(
+                                receiver_idx,
+                                selector,
+                                range,
+                                caller_authority,
+                                contract,
+                                &dispatch_world,
+                            )?;
                         }
                     }
                 }

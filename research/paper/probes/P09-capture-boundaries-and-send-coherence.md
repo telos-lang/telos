@@ -1,6 +1,6 @@
 # P09 — Capture timing and one-send coherence
 
-**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for the ordinary method/rest/DNU + typed-route path; runtime trace hooks and non-ordinary dispatch correspondence remain pending. Offline trace checker is authored and unrun.
+**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for ordinary method/rest/DNU, typed-route, and exact/rest/DNU `super` paths; runtime trace hooks and Family/trait/witness correspondence remain pending. Offline trace checker is authored and unrun.
 
 ## Why this matters
 
@@ -31,6 +31,13 @@ selection is repeated against the captured world's frozen arm table. If an old
 capture is resolved after a newer world becomes current, it does not overwrite
 the newer call-site cache entry. DNU lookup likewise remains inside the
 originating send's captured world.
+
+Fixed-selector `SuperSend` and dynamic-pack `SuperSendPack` now follow the
+same rule. Their receiver and arguments are already evaluated before capture;
+lookup then starts at the lexical super anchor's parent while exact lookup,
+typed-route arm selection, rest fallback, and terminal dNU all consume that
+single retained world. A publication after capture can therefore neither swap
+the selected super target nor make terminal forwarding recapture a newer world.
 
 Superclass links are not snapshotted in this first production cut: P20's
 fixed-type-universe scope already forbids hierarchy mutation as a compatible
