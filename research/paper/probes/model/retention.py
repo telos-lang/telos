@@ -30,6 +30,7 @@ class OwnerKind(Enum):
     FRAME = "frame"
     CALLBACK = "callback"
     CONTINUATION = "continuation"
+    PROXY = "proxy"
 
 
 @dataclass(frozen=True)

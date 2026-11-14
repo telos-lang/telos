@@ -62,10 +62,11 @@ def wilson_interval(
         )
         / denominator
     )
-    return (
-        max(0.0, center - radius),
-        min(1.0, center + radius),
-    )
+    # The Wilson bounds are exactly 0 and 1 at the boundary counts; floating
+    # point leaves 1 ulp of residue there, so pin them.
+    lower = 0.0 if successes == 0 else max(0.0, center - radius)
+    upper = 1.0 if successes == total else min(1.0, center + radius)
+    return (lower, upper)
 
 
 def _required(row, field: str) -> str:

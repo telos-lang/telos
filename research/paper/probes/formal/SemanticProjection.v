@@ -19,35 +19,11 @@
 *)
 
 From Coq Require Import List Bool Arith.
-Require Import FiniteDispatchCore BehaviorWorldSeed.
+Require Import FiniteDispatchCore ExactCallEncoding BehaviorWorldSeed.
 Import ListNotations.
 
-(*
-  Canonical structural encoding of ExactCall into nat.
-
-  pair_nat uses the unique factorization 2^left * odd(right), shifted by one.
-  encode_type_list tags [] with 0 and cons with S(...), so list boundaries are
-  structural rather than concatenated decimal/string encodings.
-
-  Injectivity is an explicit open theorem below; no proof is supplied here.
-*)
-Definition pair_nat (left right : nat) : nat :=
-  Nat.pred ((Nat.pow 2 left) * (2 * right + 1)).
-
-Fixpoint encode_type_list (types : list TypeId) : nat :=
-  match types with
-  | [] => 0
-  | head :: tail => S (pair_nat head (encode_type_list tail))
-  end.
-
-Definition encode_exact_call (call : ExactCall) : nat :=
-  pair_nat
-    (call_receiver call)
-    (pair_nat
-      (call_selector call)
-      (pair_nat
-        (encode_type_list (call_arguments call))
-        (call_generic call))).
+(* Canonical ExactCall encoding now lives in ExactCallEncoding.v so that
+   BehaviorWorldSeed.v can use it without a dependency cycle. *)
 
 (*
   Arm semantics intentionally does not carry executable body metadata.
@@ -862,7 +838,7 @@ Qed.
 
   1. Coq-check the entire five-file formal chain and assumption audit.
   2. Add a theorem-backed FirstResults example.
-  3. Prove global encoder injectivity independently if useful.
+  3. (Done) global encoder injectivity: ExactCallEncoding.encode_exact_call_injective.
   4. Investigate canonical NoDup finite runtime domains.
   5. Lift correspondence through dependency and publication registry checks.
   6. Prove semantic world validity and the mixed-world machine obligations.

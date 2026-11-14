@@ -17,7 +17,7 @@
 *)
 
 From Coq Require Import List Bool Arith.
-Require Import FiniteDispatchCore BehaviorWorldSeed SemanticProjection.
+Require Import FiniteDispatchCore ExactCallEncoding BehaviorWorldSeed SemanticProjection.
 Import ListNotations.
 
 Definition TTop : TypeId := 0.

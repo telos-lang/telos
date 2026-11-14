@@ -1,5 +1,6 @@
 """Authored codec/generator/shrinker controls. Intentionally not executed here."""
 
+import dataclasses
 import unittest
 
 from .checker import (
@@ -105,7 +106,11 @@ class ModelArtifactTests(unittest.TestCase):
         left = generate_chain_case(1)
         right = generate_chain_case(2)
         self.assertEqual(left.graph, right.graph)
-        self.assertEqual(left.certificate, right.certificate)
+        # cert_id embeds the generator seed; compare everything else.
+        self.assertEqual(
+            dataclasses.replace(left.certificate, cert_id="cert"),
+            dataclasses.replace(right.certificate, cert_id="cert"),
+        )
 
         left_result = validate_candidate(
             left.world,

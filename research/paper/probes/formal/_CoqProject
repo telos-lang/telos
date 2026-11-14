@@ -1,5 +1,7 @@
 FiniteDispatchCore.v
+ExactCallEncoding.v
 BehaviorWorldSeed.v
 SemanticProjection.v
 MixedWorldMachineOutline.v
 FirstResults.v
+AssumptionAudit.v

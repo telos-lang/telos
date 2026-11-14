@@ -6,7 +6,7 @@
    remain open.  See MACHINE-OBLIGATIONS.md for the current boundary.
 *)
 From Coq Require Import List Bool Arith.
-Require Import FiniteDispatchCore BehaviorWorldSeed SemanticProjection.
+Require Import FiniteDispatchCore ExactCallEncoding BehaviorWorldSeed SemanticProjection.
 Import ListNotations.
 
 Module MixedWorldOutline.
@@ -127,7 +127,9 @@ Proof.
     apply Nat.eqb_eq in Hgeneric.
     subst. reflexivity.
   - intro Heq. inversion Heq; subst.
-    apply exact_call_eqb_refl.
+    repeat rewrite Nat.eqb_refl.
+    rewrite nat_list_eqb_refl.
+    reflexivity.
 Qed.
 
 Fixpoint exact_call_list_eqb
@@ -254,7 +256,7 @@ Proof.
   apply Forall_forall.
   intros dependency Hin.
   apply dependency_domain_exactb_sound.
-  apply forallb_forall in Hcheck.
+  rewrite forallb_forall in Hcheck.
   apply Hcheck. exact Hin.
 Qed.
 
@@ -487,7 +489,9 @@ Proof.
     apply Nat.eqb_eq in Hresult.
     subst. reflexivity.
   - intro H. inversion H; subst.
-    apply call_cert_eqb_refl.
+    exact (call_cert_eqb_refl
+      (Build_CallCert rid rreceiver rselector rarguments rgeneric
+         rexact rencoded rresult)).
 Qed.
 
 Definition call_dependency_inb
@@ -1121,8 +1125,8 @@ Proof.
   apply andb_true_iff in Hbefore as [Hbefore Hconsistent].
   apply andb_true_iff in Hbefore as [Hbefore HbodyChecks].
   apply andb_true_iff in Hbefore as [HbodyIds HcodeIds].
-  apply forallb_forall in HbodyChecks.
-  apply forallb_forall in Hlinks.
+  rewrite forallb_forall in HbodyChecks.
+  rewrite forallb_forall in Hlinks.
   unfold WorldLinked.
   split.
   - apply body_ids_uniqueb_sound. exact HbodyIds.
@@ -1982,6 +1986,7 @@ Proof.
         | exact Hcontinuation ]
       | ];
       rewrite HcurrentCandidateEq in HcontinuationAfter;
+      rewrite Hcontrol;
       eapply CT_Captured;
       [ rewrite <- HcurrentCandidateEq; exact HleaseTypes
       | exact HhistoricalValid
@@ -2277,8 +2282,10 @@ Proof.
   destruct Htyped as [Hworld [Hregistry [Hcurrent [Hlinked Hcontroltyped]]]].
   rewrite Hcontrol in Hcontroltyped.
   inversion Hcontroltyped; subst; clear Hcontroltyped.
-  rewrite Hstack in H0.
-  inversion H0; subst; clear H0.
+  match goal with
+  | Hk : ContinuationTyped _ _ (continuation c) _ _ |- _ =>
+      rewrite Hstack in Hk; inversion Hk; subst; clear Hk
+  end.
   split; [exact Hworld |].
   split; [exact Hregistry |].
   split; [exact Hcurrent |].
@@ -2418,7 +2425,7 @@ Proof.
              pose proof Hregistry as HregistryBodies;
              unfold RegistryCodeAgreement in HregistryBodies;
              destruct HregistryBodies as [HallBodies _];
-             apply Forall_forall in HallBodies;
+             rewrite Forall_forall in HallBodies;
              apply HallBodies; exact HbodyIn);
           assert (Hdomain :
             CallCertDomainExact
@@ -2460,8 +2467,7 @@ Proof.
             split; [reflexivity |];
             split; [reflexivity |];
             split; [exact HexactIn |];
-            split; [exact HkeyIn |].
-            exact Hcall
+            split; [exact HkeyIn | exact Hcall]
           | exact HreceiverValue
           | exact HargumentValues
           | exact Hlinked
@@ -2655,6 +2661,10 @@ Proof.
   rewrite Hcontrol in Hcontroltyped.
   inversion Hcontroltyped; subst; clear Hcontroltyped.
   match goal with
+  | Hk : ContinuationTyped _ _ (continuation c) _ _ |- _ =>
+      rewrite Hstack in Hk
+  end.
+  match goal with
   | Hvalue : ValueTyped _ value ?hole,
     Hcontinuation :
       ContinuationTyped _ (bodies c)
@@ -2830,8 +2840,7 @@ Proof.
   destruct (control c) as [owner env expr | value | lease]
     eqn:Hcontrol.
   - destruct expr as [op | first next | cert receiver arguments].
-    + rewrite Hcontrol in HcontrolTyped.
-      inversion HcontrolTyped; subst; clear HcontrolTyped.
+    + inversion HcontrolTyped; subst; clear HcontrolTyped.
       match goal with
       | Henv : EnvironmentTyped ?g env ?gamma,
         Hexpr : ExprTyped ?g ?deps ?gamma (Return op) ?result_type
@@ -2854,8 +2863,7 @@ Proof.
       eexists.
       eapply S_Let.
       exact Hcontrol.
-    + rewrite Hcontrol in HcontrolTyped.
-      inversion HcontrolTyped; subst; clear HcontrolTyped.
+    + inversion HcontrolTyped; subst; clear HcontrolTyped.
       match goal with
       | Henv : EnvironmentTyped ?g env ?gamma,
         Hexpr :
@@ -2906,8 +2914,7 @@ Proof.
         eapply S_ReturnToCaller.
         -- exact Hcontrol.
         -- exact Hstack.
-  - rewrite Hcontrol in HcontrolTyped.
-    inversion HcontrolTyped; subst; clear HcontrolTyped.
+  - inversion HcontrolTyped; subst; clear HcontrolTyped.
     match goal with
     | HleaseCertified : LeaseCertified lease,
       HhistoricalLinked :

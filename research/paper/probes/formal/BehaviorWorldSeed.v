@@ -15,7 +15,7 @@
 *)
 
 From Coq Require Import List Bool Arith.
-Require Import FiniteDispatchCore.
+Require Import FiniteDispatchCore ExactCallEncoding.
 Import ListNotations.
 
 Record Binding := {
@@ -243,7 +243,7 @@ Proof.
   apply andb_true_iff in Hbefore as [Hreceiver Harguments].
   apply Nat.eqb_eq in Hreceiver.
   exists target.
-  split; [exact Hresolve |].
+  split; [reflexivity |].
   split; [exact Hreceiver |].
   split; assumption.
 Qed.
