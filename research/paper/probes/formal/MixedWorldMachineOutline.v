@@ -1253,16 +1253,20 @@ Lemma continuation_typed_extend
   ContinuationTyped g after stack hole final_bound.
 Proof.
   intros Hextend Htyped.
-  induction Htyped.
-  - apply KT_Empty. exact H.
+  induction Htyped as
+    [hole0 final0 Hsub
+    | owner0 env0 next0 tail0 hole0 gamma0 result0 final0 body0
+      Howner Henv Hexpr Htail IH
+    | bound0 tail0 hole0 final0 Hsub Htail IH].
+  - apply KT_Empty. exact Hsub.
   - eapply KT_ResumeLet.
     + eapply owner_body_extend; eauto.
-    + exact H0.
-    + exact H1.
-    + exact IHHtyped.
+    + exact Henv.
+    + exact Hexpr.
+    + exact IH.
   - eapply KT_ReturnBound.
-    + exact H.
-    + exact IHHtyped.
+    + exact Hsub.
+    + exact IH.
 Qed.
 
 Lemma world_linked_retained_under_extension
@@ -1399,6 +1403,115 @@ Definition CapturedTypingPublicationObligation : Prop :=
       (control next)
       (continuation next)
       final_bound.
+
+Theorem captured_typing_publication :
+  CapturedTypingPublicationObligation.
+Proof.
+  unfold CapturedTypingPublicationObligation.
+  intros c candidate new_bodies next lease final_bound
+    Hpublish Hcontrol Htyped.
+  unfold TypedConfiguration in Htyped.
+  destruct Htyped as
+    [HcurrentValid
+      [Hregistry [HcurrentInvariant [HcurrentLinked HcontrolTyped]]]].
+  rewrite Hcontrol in HcontrolTyped.
+  inversion HcontrolTyped; subst; clear HcontrolTyped.
+  unfold publish_with_code in Hpublish.
+  destruct
+    (finite_types_eqb
+       (world_types (state_world (runtime c))) (world_types candidate) &&
+     world_validb candidate &&
+     code_world_linkb candidate (new_bodies ++ bodies c) &&
+     registry_okb candidate
+       (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+    eqn:Haccepted; try discriminate.
+  inversion Hpublish; subst next. simpl.
+  apply andb_true_iff in Haccepted as [Hbefore _].
+  apply andb_true_iff in Hbefore as [Hbefore Hlink].
+  apply andb_true_iff in Hbefore as [HcurrentCandidate HcandidateValid].
+  pose proof
+    (finite_types_eqb_sound_local
+      (world_types (state_world (runtime c)))
+      (world_types candidate)
+      HcurrentCandidate) as HcurrentCandidateEq.
+  pose proof
+    (world_link_checker_sound
+      candidate (new_bodies ++ bodies c)
+      HcandidateValid Hlink) as HcandidateLinked.
+  match goal with
+  | HleaseTypes :
+      finite_types_eqb
+        (world_types (state_world (runtime c)))
+        (world_types (lease_world lease)) = true,
+    HhistoricalValid : world_validb (lease_world lease) = true,
+    HleaseCertified : LeaseCertified lease,
+    HreceiverTyped :
+      ValueTyped
+        (world_types (state_world (runtime c)))
+        (lease_receiver lease)
+        (cert_receiver_bound (lease_certificate lease)),
+    HargumentsTyped :
+      Forall2
+        (ValueTyped (world_types (state_world (runtime c))))
+        (lease_arguments lease)
+        (cert_argument_bounds (lease_certificate lease)),
+    HhistoricalLinked :
+      WorldLinked (lease_world lease) (bodies c),
+    Hcontinuation :
+      ContinuationTyped
+        (world_types (state_world (runtime c)))
+        (bodies c)
+        (continuation c)
+        (cert_result_bound (lease_certificate lease))
+        final_bound
+    |- _ =>
+      pose proof
+        (finite_types_eqb_sound_local
+          (world_types (state_world (runtime c)))
+          (world_types (lease_world lease))
+          HleaseTypes) as HcurrentHistoricalEq;
+      assert (HhistoricalCandidate :
+        world_types (lease_world lease) = world_types candidate);
+      [ transitivity (world_types (state_world (runtime c)));
+        [ symmetry; exact HcurrentHistoricalEq
+        | exact HcurrentCandidateEq ]
+      | ];
+      assert (Hextend :
+        BodiesExtend (bodies c) (new_bodies ++ bodies c));
+      [ intros body Hin; apply in_or_app; right; exact Hin
+      | ];
+      assert (HhistoricalLinkedAfter :
+        WorldLinked
+          (lease_world lease)
+          (new_bodies ++ bodies c));
+      [ eapply world_linked_retained_under_extension;
+        [ exact HhistoricalCandidate
+        | exact Hextend
+        | exact HhistoricalLinked
+        | exact HcandidateLinked ]
+      | ];
+      assert (HcontinuationAfter :
+        ContinuationTyped
+          (world_types (state_world (runtime c)))
+          (new_bodies ++ bodies c)
+          (continuation c)
+          (cert_result_bound (lease_certificate lease))
+          final_bound);
+      [ eapply continuation_typed_extend;
+        [ exact Hextend
+        | exact Hcontinuation ]
+      | ];
+      rewrite HcurrentCandidateEq in HcontinuationAfter;
+      eapply CT_Captured;
+      [ rewrite <- HcurrentCandidateEq; exact HleaseTypes
+      | exact HhistoricalValid
+      | exact HleaseCertified
+      | rewrite <- HcurrentCandidateEq; exact HreceiverTyped
+      | rewrite <- HcurrentCandidateEq; exact HargumentsTyped
+      | exact HhistoricalLinkedAfter
+      | exact HcontinuationAfter ]
+  end.
+Qed.
 
 (* Small semantic lemmas required by the transition proofs. They are named
    separately so failures in finite-subtype transport or operand evaluation are
