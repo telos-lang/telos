@@ -22,7 +22,7 @@ A typed-interception trace should be able to record, at minimum:
 
 Expected Site/Arm relationships must come from an independent model/manifest, not from a second rendering of the runtime's own selected-arm field.
 
-`interception_trace_oracle.py` is the authored P3 offline checker. Schema v2 validates Site/Arm/exact-call identity, the independently expected entry target Arm used for finality classification, ordinary versus mapped handler contracts, independent Rekey correspondence, Proceed target refinement and paired target returns, stack parentage, final-route bypass/direct return, semantic caller-result bounds, the concrete `caller_result_type`, optional safe-versus-exact representation claims, and explicit untyped-dispatch/cast/forgery events. `test_interception_trace_oracle.py` contains synthetic controls only; neither file has been run in this workstream. See `../../typed-interception/trace-contract.md` for the event contract.
+`interception_trace_oracle.py` is the authored P3 offline checker. Schema v2 validates Site/Arm/exact-call identity, the independently expected entry target Arm used for finality classification, ordinary versus mapped handler contracts, independent Rekey correspondence, Proceed target refinement and paired target returns, stack parentage, `parent_proceed_id` identity, nested child completion -> parent resume ordering/result equality, transformed child-caller containment within the parent source Arm, final-route bypass/direct return, semantic caller-result bounds, the concrete `caller_result_type`, optional safe-versus-exact representation claims, and explicit untyped-dispatch/cast/forgery events. `test_interception_trace_oracle.py` contains synthetic controls only; neither file has been run in this workstream. See `../../typed-interception/trace-contract.md` for the event contract.
 
 ## Correspondence rule
 
@@ -33,4 +33,4 @@ A runtime trace proves only the observed execution. The paper still needs a comp
 No runtime oracle or Telos binary was run for this reorganization.
 
 
-Full nested stack unwind ordering is not yet a v2 runtime-trace claim. The model/formal unwind semantics are authored first; production evidence will need an explicit child-return-to-parent event or equivalent VM correspondence before TI-P6 is promoted as runtime-observed composition.
+Nested stack unwind ordering is now an authored v2 oracle claim: a nested invocation names the exact parent `proceed_id`, its lifecycle must occur between that `proceed_select` and the matching parent `target_return`, and the child's caller-visible dynamic result type must equal the result type used to resume the parent. The oracle source and synthetic controls remain unrun, and production instrumentation/VM correspondence is still required before TI-P6/TI-P6T are promoted as runtime-observed composition.
