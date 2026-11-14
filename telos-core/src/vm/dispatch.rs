@@ -3751,8 +3751,7 @@ impl VM {
                     let method_ref = method_val.as_obj().ok_or("method value is not an object")?;
                     let runtime_var_id = self.adt_registry.variant_by_semantic(&variant_id).ok_or("unregistered variant")?;
                     let case_class_id = self.adt_registry.variant_descriptor(runtime_var_id).unwrap().behavior_class;
-                    self.heap.class_mut(case_class_id).methods.insert(selector_sym, method_ref);
-                    self.publish_dispatch_class(case_class_id);
+                    self.install_method_binding(case_class_id, selector_sym, method_ref)?;
                 }
                 Bytecode::FinalizeEnum(spec_idx) => {
                     let spec = callable.chunk.executable_semantics.enum_spec(spec_idx);
