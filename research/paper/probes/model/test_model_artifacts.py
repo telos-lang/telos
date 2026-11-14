@@ -2,9 +2,15 @@
 
 import unittest
 
-from .checker import AbsentDependency, validate_candidate
+from .checker import (
+    AbsentDependency,
+    FinalDependency,
+    InlineDependency,
+    validate_candidate,
+)
 from .codec import ModelVector, dumps, loads
 from .core import RouteKey
+from .projection import BindingMetadata
 from .generators import generate_chain_case
 from .scenarios import build_paper_scenario
 from .shrink import greedy_shrink
@@ -36,6 +42,46 @@ class ModelArtifactTests(unittest.TestCase):
             dependencies=(
                 scenario.initial_configuration.root.all_dependencies()
                 + (absent,)
+            ),
+        )
+        self.assertEqual(loads(dumps(vector)), vector)
+
+    def test_inline_and_final_dependencies_round_trip(self):
+        scenario = build_paper_scenario()
+        current = scenario.initial_configuration.root.current
+        call = scenario.old_caller.dependencies[0].exact_domain[-1]
+        binding = current.resolved.resolve_exact(call)
+        self.assertIsNotNone(binding)
+        assert binding is not None
+
+        inline = InlineDependency(
+            cert_id="inline-vector",
+            exact_call=call,
+            binding_id=binding.binding_id,
+            body_id=binding.body_id,
+            body_digest=binding.body_digest,
+            inline_digest="inline-v1",
+        )
+        final = FinalDependency.emit(
+            current.semantic,
+            cert_id="final-vector",
+            receiver_bound="Animal",
+            selector="describe",
+        )
+        vector = ModelVector(
+            world=current.semantic,
+            metadata=(
+                BindingMetadata(
+                    binding_id=binding.binding_id,
+                    body_id=binding.body_id,
+                    body_digest=binding.body_digest,
+                    inline_digest="inline-v1",
+                ),
+            ),
+            dependencies=(
+                scenario.old_caller.dependencies[0],
+                inline,
+                final,
             ),
         )
         self.assertEqual(loads(dumps(vector)), vector)

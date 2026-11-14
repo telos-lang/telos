@@ -14,6 +14,8 @@ from .checker import (
     AbsentDependency,
     CandidateValidation,
     DirectDependency,
+    FinalDependency,
+    InlineDependency,
     ResearchDependency,
     check_resolved_dependency,
     check_semantic_dependency,
@@ -41,6 +43,10 @@ def dependency_footprint(
         )
     if isinstance(dependency, AbsentDependency):
         return frozenset((dependency.route,))
+    if isinstance(dependency, FinalDependency):
+        return frozenset(
+            row.route for row in dependency.expected_shape
+        )
     return frozenset(
         (
             RouteKey(
@@ -141,16 +147,19 @@ def validate_candidate_incremental(
         return CandidateValidation(projection.decision)
 
     # Binding/body metadata is intentionally separate from semantic route
-    # structure. A Direct dependency must therefore be rechecked when its
-    # projected executable binding changes even if no RouteKey changed.
-    direct_changes = {
+    # structure. Direct and Inline dependencies must therefore be rechecked
+    # when their projected executable binding changes even if no RouteKey
+    # changed.
+    executable_changes = {
         dependency_index
         for dependency_index, dependency in enumerate(dependencies)
-        if isinstance(dependency, DirectDependency)
+        if isinstance(dependency, (DirectDependency, InlineDependency))
         and current.resolved.resolve_exact(dependency.exact_call)
         != projection.world.resolved.resolve_exact(dependency.exact_call)
     }
-    affected_indexes = frozenset(set(affected_indexes) | direct_changes)
+    affected_indexes = frozenset(
+        set(affected_indexes) | executable_changes
+    )
 
     resolved_checks = tuple(
         check_resolved_dependency(

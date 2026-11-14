@@ -11,7 +11,15 @@ from dataclasses import dataclass
 import json
 from typing import Any
 
-from .checker import AbsentDependency, DirectDependency, ResearchDependency
+from .checker import (
+    AbsentDependency,
+    DirectDependency,
+    FinalArmShape,
+    FinalDependency,
+    FinalRouteShape,
+    InlineDependency,
+    ResearchDependency,
+)
 from .core import (
     Arm,
     DispatchKey,
@@ -96,6 +104,48 @@ def _guard_from_obj(obj: list[dict[str, Any]] | None) -> Guard | None:
             )
             for row in obj
         )
+    )
+
+
+def _final_arm_shape_to_obj(shape: FinalArmShape) -> dict[str, Any]:
+    return {
+        "arm_id": shape.arm_id,
+        "parameters": list(shape.parameters),
+        "result": shape.result,
+        "guard": _guard_to_obj(shape.guard),
+    }
+
+
+def _final_arm_shape_from_obj(obj: dict[str, Any]) -> FinalArmShape:
+    return FinalArmShape(
+        arm_id=str(obj["arm_id"]),
+        parameters=tuple(str(item) for item in obj["parameters"]),
+        result=str(obj["result"]),
+        guard=_guard_from_obj(obj.get("guard")),
+    )
+
+
+def _final_route_shape_to_obj(shape: FinalRouteShape) -> dict[str, Any]:
+    return {
+        "receiver": shape.route.receiver,
+        "selector": shape.route.selector,
+        "arms": [
+            _final_arm_shape_to_obj(arm)
+            for arm in shape.arms
+        ],
+    }
+
+
+def _final_route_shape_from_obj(obj: dict[str, Any]) -> FinalRouteShape:
+    return FinalRouteShape(
+        route=RouteKey(
+            str(obj["receiver"]),
+            str(obj["selector"]),
+        ),
+        arms=tuple(
+            _final_arm_shape_from_obj(arm)
+            for arm in obj["arms"]
+        ),
     )
 
 
@@ -228,11 +278,32 @@ def _dependency_to_obj(dependency: ResearchDependency) -> dict[str, Any]:
             "body_digest": dependency.body_digest,
             "inline_digest": dependency.inline_digest,
         }
+    if isinstance(dependency, InlineDependency):
+        return {
+            "kind": "inline",
+            "cert_id": dependency.cert_id,
+            "exact_call": _exact_call_to_obj(dependency.exact_call),
+            "binding_id": dependency.binding_id,
+            "body_id": dependency.body_id,
+            "body_digest": dependency.body_digest,
+            "inline_digest": dependency.inline_digest,
+        }
+    if isinstance(dependency, AbsentDependency):
+        return {
+            "kind": "absent",
+            "cert_id": dependency.cert_id,
+            "receiver": dependency.route.receiver,
+            "selector": dependency.route.selector,
+        }
     return {
-        "kind": "absent",
+        "kind": "final",
         "cert_id": dependency.cert_id,
-        "receiver": dependency.route.receiver,
-        "selector": dependency.route.selector,
+        "receiver_bound": dependency.receiver_bound,
+        "selector": dependency.selector,
+        "expected_shape": [
+            _final_route_shape_to_obj(shape)
+            for shape in dependency.expected_shape
+        ],
     }
 
 
@@ -268,12 +339,31 @@ def _dependency_from_obj(obj: dict[str, Any]) -> ResearchDependency:
                 else str(obj["inline_digest"])
             ),
         )
+    if kind == "inline":
+        return InlineDependency(
+            cert_id=str(obj["cert_id"]),
+            exact_call=_exact_call_from_obj(obj["exact_call"]),
+            binding_id=str(obj["binding_id"]),
+            body_id=str(obj["body_id"]),
+            body_digest=str(obj["body_digest"]),
+            inline_digest=str(obj["inline_digest"]),
+        )
     if kind == "absent":
         return AbsentDependency(
             cert_id=str(obj["cert_id"]),
             route=RouteKey(
                 str(obj["receiver"]),
                 str(obj["selector"]),
+            ),
+        )
+    if kind == "final":
+        return FinalDependency(
+            cert_id=str(obj["cert_id"]),
+            receiver_bound=str(obj["receiver_bound"]),
+            selector=str(obj["selector"]),
+            expected_shape=tuple(
+                _final_route_shape_from_obj(shape)
+                for shape in obj["expected_shape"]
             ),
         )
     raise ValueError(f"unsupported dependency kind: {kind!r}")

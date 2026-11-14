@@ -1,10 +1,33 @@
 # P14 — Direct calls, inlining, finality, and absence assumptions
 
-**Status:** NOT RUN. Requires emitted optimization assumptions and publication support; finite exact-binding tests belong to P02.
+**Status:** NOT RUN. Bounded Python Direct/Inline/Absent/Final assumption semantics and incremental invalidation are authored; emitted production optimization assumptions and publication correspondence remain pending.
 
 ## Reasoning
 
 A new arm can preserve every caller result type yet require a different executable target. If an unguarded optimized caller keeps invoking the old body, it violates live-dispatch semantics without necessarily violating typing. Finality, unique target, stable arm identity, immutable body identity, and absence of a more-specific arm are different assumptions.
+
+## Current model artifact
+
+The structural Python checker now distinguishes `DirectDependency`,
+`InlineDependency`, `AbsentDependency`, and `FinalDependency` rather than
+treating all optimizer assumptions as one target pin. Direct retains exact
+binding/body identity; Inline additionally retains the consumed inline digest;
+Absent retains a missing exact route key; Final retains the semantic family
+shape across every exact runtime subtype below a receiver bound while
+intentionally excluding body metadata.
+
+The authored controls in `model/test_assumptions_model.py` require a compatible
+Dog specialization to remain valid for Call but invalidate an old exact Direct
+target; require same-signature body replacement to remain Call-compatible but
+invalidate Direct; require inline-digest changes to invalidate Inline; require a
+covariant new specialization to invalidate Final; and require an unrelated
+selector to preserve Final. Full and incremental checking are compared on the
+Final cases. None of these controls was executed in this continuation.
+
+This remains a model of the dependency semantics. It does not establish that
+the Telos optimizer emitted the right dependency, that the optimized machine
+code actually used the assumed target/content, or that deoptimization/guard
+slow paths are correct.
 
 ## Experiment matrix
 

@@ -59,7 +59,7 @@ injectivity.
 | `semantic.py` | Structural `ExactCall`, complete finite call-domain generation, canonical research key encoding, and `StructuralCallCert` formation checks. |
 | `decisions.py` | Explicit `Accept` / `Reject` / `Unknown` algebra, reason codes, and deterministic work budgets. |
 | `projection.py` | Explicit binding metadata and domain-relative projection from semantic arms to immutable resolved rows. |
-| `checker.py` | Semantic and resolved certificate checking, live Call contracts, exact Direct dependencies, negative/absence dependencies, projection-domain collection, and full candidate validation. |
+| `checker.py` | Semantic and resolved checking for Call, Direct, Inline, Absent, and Final assumptions, plus projection-domain collection and full candidate validation. |
 | `machine.py` | Typed ANF research syntax, checked bodies, retained code registry, immutable leases, program steps, and atomic abstract publication. |
 | `compiler.py` | Tiny raw syntax and certificate-producing elaboration into the checked machine syntax. |
 | `incremental.py` | Structural dependency footprints, reverse index, and changed-key selective dependency revalidation with global world/projection checks retained. |
@@ -76,6 +76,7 @@ injectivity.
 | `retention.py` | Abstract executable-root ownership, dependency lifetime, retired-world retention, and conservative body/world reclamation. |
 | `staging.py` | Private candidate staging, structured failure/cancellation/stale outcomes, and one atomic authority-changing publication boundary. |
 | `dynamic_boundary.py` | Checked vs trusted dynamic-result boundaries for native/reflective/foreign/serialized producers. |
+| `scope.py` | Fixed-universe/type-hierarchy/runtime-type/generic scope diagnostics for P20. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
@@ -89,6 +90,8 @@ injectivity.
 | `test_retention_model.py` | Public-code ownership, escaped-handle dependency retention, body reclamation, and frozen-world lifetime controls. |
 | `test_staging_model.py` | Fault-matrix atomicity, cancellation, stale generation, budget exhaustion, recovery, and successful commit controls. |
 | `test_dynamic_boundary.py` | Checked dynamic-result subtype/mismatch cases plus explicit trusted-boundary assumption classification. |
+| `test_assumptions_model.py` | Direct vs Call, Inline content, Final-family shape, and full/incremental invalidation controls. |
+| `test_scope_model.py` | New subtype, hierarchy rewire, runtime exact-type growth, generic growth, and non-guaranteed behavior-identity controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -200,11 +203,43 @@ The structural incremental path keeps two expensive operations global:
 
 Only dependency revalidation is restricted by the changed route-key reverse
 index. Call dependencies index every exact receiver/selector in their generated
-domain; Direct dependencies index their exact call; Absent dependencies index
-the missing route key itself so later insertion cannot escape invalidation.
+domain; Direct and Inline dependencies index their exact call; Absent
+dependencies index the missing route key itself; Final dependencies index every
+exact receiver/selector in their closed family shape so a later specialization
+cannot escape invalidation.
 This is deliberately conservative. The intended local test is equality
 of full and incremental verdict/state over generated histories before any
 performance interpretation.
+
+## Optimization assumptions and fixed-universe scope
+
+The structural checker now models five distinct retained assumption classes:
+
+- `Call`: coverage, unique least selection, and result covariance over the
+  generated exact domain; selected target/body may change.
+- `Direct`: one exact call must keep its binding/body identity.
+- `Inline`: Direct identity plus the consumed inline-content digest.
+- `Absent`: one exact receiver/selector entry must remain absent.
+- `Final`: the semantic arm shape of one selector family across every runtime
+  subtype below a receiver bound must remain unchanged.
+
+`Final` deliberately excludes executable body metadata, so body replacement is
+not conflated with family closure. `Direct` deliberately ignores inline content
+unless an older vector explicitly populated its compatibility field; new
+inline-sensitive assumptions use `InlineDependency`.
+
+`scope.py` makes the fixed-core theorem boundary explicit. It diagnoses added
+or removed nominal types, subtype-parent rewiring, runtime exact-type-set
+changes, and generic-descriptor changes. `enforce_fixed_scope` remains
+conservative: any type-graph identity change is `TYPE_UNIVERSE_CHANGED`, and
+any generic-descriptor-universe change is `GENERIC_UNIVERSE_CHANGED`. No
+open-world revalidation algorithm is claimed.
+
+The authored P20 controls also encode an intended non-guarantee: replacing a
+body with observably different behavior of the same declared result type can
+remain compatible with a Call-only contract. The bounded theorem preserves the
+stated type/dispatch contract, not value-level contextual equivalence,
+termination, or application invariants.
 
 ## World-aware cache model
 
@@ -320,6 +355,8 @@ python3 -m unittest model.test_handles_model
 python3 -m unittest model.test_retention_model
 python3 -m unittest model.test_staging_model
 python3 -m unittest model.test_dynamic_boundary
+python3 -m unittest model.test_assumptions_model
+python3 -m unittest model.test_scope_model
 ```
 
 Two additional executable model probes are authored for local acquisition:

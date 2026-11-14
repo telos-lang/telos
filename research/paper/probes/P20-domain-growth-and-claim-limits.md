@@ -1,10 +1,30 @@
 # P20 — Type-universe growth and guarantees the paper does not make
 
-**Status:** NOT RUN. Finite-model boundary cases plus specification review; full open-world extension is not implemented.
+**Status:** NOT RUN. Fixed-universe Python scope diagnostics and boundary controls are authored in `model/scope.py`; full open-world extension remains intentionally unimplemented.
 
 ## Why test exclusions?
 
 A bounded theorem can be correct while its prose implies a stronger false result. The fixed exact-type universe, stable subtype relation, and absence of layout evolution are hypotheses. Tests at their boundary show whether the loader enforces those hypotheses or silently admits unsupported updates.
+
+## Current model artifact
+
+The structural candidate checker already refuses any change to the finite
+`TypeGraph` or generic-descriptor universe. `model/scope.py` now exposes that
+boundary as machine-readable diagnostics: added/removed types, parent rewiring,
+runtime exact-type-set changes, and generic-descriptor changes are reported
+separately while the actual fixed-core gate remains conservatively rejecting.
+
+The authored controls in `model/test_scope_model.py` cover a new
+`Fox <: Animal`, hierarchy rewiring without a new type, runtime exact-type
+growth, and generic-descriptor growth. They also encode a non-guarantee:
+Call-only validation may admit a replacement body with a different behavior
+marker when its declared result type remains compatible. None of these controls
+was executed in this continuation.
+
+The model does not attempt the alternative allowed by this packet—expanding
+universal obligations and revalidating them for an enlarged universe. Such an
+algorithm would require its own theorem and is deliberately outside the current
+bounded artifact.
 
 ## Type-growth cases
 
