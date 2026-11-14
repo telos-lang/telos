@@ -25,6 +25,9 @@ pub const EXECUTABLE_SCHEMA_V5: u32 = 5;
 /// Executable image schema 6 with portable bytecode ABI 5, which adds the
 /// `LoadCallKeySelector` instruction for typed interception call keys.
 pub const EXECUTABLE_SCHEMA_V6: u32 = 6;
+/// Executable image schema 7. Prototype rows retain portable typed send-site
+/// caller contracts as instruction-to-semantic-construction relocations.
+pub const EXECUTABLE_SCHEMA_V7: u32 = 7;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.

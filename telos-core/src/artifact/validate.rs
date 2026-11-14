@@ -482,12 +482,14 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
-/// Executable images must be schema 5 or 6: older schemas decode for inspection only.
-/// Schema 5 preserves probe-control behavior while carrying explicit class policy;
-/// schema 6 adds the call-key selector instruction on the same layout.
+/// Executable images must be schema 5, 6, or 7: older schemas decode for inspection only.
+/// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6};
-    if !matches!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6) {
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7};
+    if !matches!(
+        image.compatibility.executable_schema,
+        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7
+    ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
     Ok(())
@@ -5419,6 +5421,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
             spans: vec![],
         };
         let root = PortablePrototypeV1 {
@@ -5438,6 +5441,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
             spans: vec![],
         };
         let child = PortablePrototypeV1 {
@@ -5460,6 +5464,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
             spans: vec![],
         };
         let mut image = empty_image();
@@ -6138,6 +6143,7 @@ mod tests {
                 local_names: vec![],
                 source: SourceMapId(0),
                 semantics: SemanticPoolId(0),
+                send_site_contracts: Vec::new(),
                 spans: vec![],
             };
             validate_prototype_control_flow(&image, &context, 0, &prototype).unwrap();
@@ -6185,6 +6191,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_pack_proto).unwrap_err();
@@ -6210,6 +6217,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_operands(&image, &context, 0, &oob_invoke_proto).unwrap_err();
@@ -6235,6 +6243,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_pack_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6260,6 +6269,7 @@ mod tests {
             local_names: vec![],
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
             spans: vec![],
         };
         let err = validate_prototype_stack(&image, 0, &underflow_invoke_proto, PrototypeActivationRoles::default()).unwrap_err();
@@ -6576,6 +6586,7 @@ mod tests {
             local_names: Vec::new(),
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
+            send_site_contracts: Vec::new(),
         }
     }
 

@@ -1,10 +1,25 @@
 # P12 — Portable certificates and source-free loading
 
-**Status:** NOT RUN. A bounded source-free Python research-artifact codec/verifier is authored; the production `.telosc` dependency transport, relocation, and isolated loader remain incomplete.
+**Status:** NOT RUN. Production executable schema V7 now authors portable transport for `Chunk::send_site_contracts` (typed DNU `Message<A,R>` caller contracts), in addition to the bounded Python artifact verifier. Full publication-certificate transport and isolated source-free evidence remain incomplete.
 
 ## Why this is a separate probe
 
-An in-process map indexed by arena IDs can look correct while every serialized artifact silently drops its obligations. Separate compilation claims require certificates to survive process boundaries, relocation, deduplication, and version validation. The current `telos-core/src/artifact/project.rs` reading shows `send_site_contracts` ignored during projection; that is a prerequisite gap, not a test result.
+An in-process map indexed by arena IDs can look correct while every serialized artifact silently drops its obligations. Separate compilation claims require certificates to survive process boundaries, relocation, deduplication, and version validation.
+
+The previously identified concrete drop of `Chunk::send_site_contracts` in
+`telos-core/src/artifact/project.rs` is now addressed in source. Executable
+schema V7 adds a sorted prototype-local table from instruction IP to a
+`PortableSemanticPoolV1.data_constructions` index. Capture preloads each
+`DataConstructionLoweringSpec` through the existing portable semantic
+projection, and materialization reconstructs the runtime
+`Chunk::send_site_contracts` table from the relocated construction recipe.
+Schemas V1–V6 decode this table as empty; a nonempty table cannot be downgraded
+below V7. Portable bytecode ABI remains V5 because no instruction changed.
+
+This transport currently covers the typed caller contract used to reify
+`Message<A,R>` at dNU/interception boundaries. It is **not** the complete
+behavior-publication dependency product required by the paper's Call/Direct/
+Inline/Absent/Final model.
 
 ## Current bounded-model artifact
 
@@ -49,3 +64,15 @@ Compare source-loaded and source-free selection/certificate outcomes against the
 PASS requires equivalent canonical obligations and target behavior, no source/compiler fallback, correct module identity, and previsibility rejection of malformed candidates. Save artifacts, schema versions, decoded records, relocation maps, file-access trace, loader diagnostics, and the fresh-process command line. A round trip that only compares bytes is insufficient when relocations legitimately change; a semantic test without source isolation is insufficient for source-free loading.
 
 The artifact checker and its trust model are part of the result. This probe does not establish arbitrary compiler correctness or trust in native implementations; P11/P19 own those obligations.
+
+
+## Production schema V7 source controls
+
+Authored, unexecuted controls now cover the V7 prototype row codec, rejection
+of send-site metadata under an older executable schema, and rejection of a V7
+prototype whose construction index is outside its semantic pool. The source-free
+materializer resolves each retained construction through the existing P7-backed
+portable type-recipe path; it does not reopen source metadata.
+
+No codec, compiler, loader, or runtime command was executed while authoring
+this slice.

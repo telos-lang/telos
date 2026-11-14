@@ -62,6 +62,14 @@ pub struct ParameterShapeV1 {
     pub fixed_labels: Vec<String>,
     pub rest: Option<RestKindV1>,
 }
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PortableSendSiteContractV1 {
+    /// Instruction index of the unbound send's Invoke site.
+    pub instruction: u32,
+    /// Index into the prototype's PortableSemanticPoolV1.data_constructions.
+    pub construction: u32,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PortablePrototypeV1 {
     /// Nested template must inherit its enclosing lexical member context.
@@ -78,6 +86,8 @@ pub struct PortablePrototypeV1 {
     pub source: SourceMapId,
     pub semantics: SemanticPoolId,
     pub spans: Vec<SpanV1>,
+    /// Sorted, unique caller-contract relocations. Present from executable schema 7.
+    pub send_site_contracts: Vec<PortableSendSiteContractV1>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -88,6 +98,7 @@ pub struct ExecutablePrototypeLimitsV1 {
     pub max_labels: usize,
     pub max_local_names: usize,
     pub max_spans: usize,
+    pub max_send_site_contracts: usize,
     pub max_frame_slots: u32,
     pub max_string_bytes: usize,
 }
@@ -100,6 +111,7 @@ impl Default for ExecutablePrototypeLimitsV1 {
             max_labels: 65_536,
             max_local_names: 65_536,
             max_spans: 1_000_000,
+            max_send_site_contracts: 1_000_000,
             max_frame_slots: 65_536,
             max_string_bytes: 16 * 1024 * 1024,
         }
@@ -216,12 +228,15 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V4)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V7)
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
         if schema < super::EXECUTABLE_SCHEMA_V4 && self.needs_intrinsic_context {
             return Err(invalid("intrinsic context metadata requires executable schema 4"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V7 && !self.send_site_contracts.is_empty() {
+            return Err(invalid("send-site caller contracts require executable schema 7"));
         }
         let caps = ExecutablePrototypeLimitsV1::default();
         validate_shape(self, &caps)?;
@@ -292,13 +307,20 @@ impl PortablePrototypeV1 {
         if schema >= super::EXECUTABLE_SCHEMA_V4 {
             out.write_u8(u8::from(self.needs_intrinsic_context));
         }
+        if schema >= super::EXECUTABLE_SCHEMA_V7 {
+            put_count(self.send_site_contracts.len(), &mut out)?;
+            for contract in &self.send_site_contracts {
+                out.write_u32(contract.instruction);
+                out.write_u32(contract.construction);
+            }
+        }
         Ok(out.into_vec())
     }
 
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V4)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V7)
     }
 
     pub(crate) fn decode_for_schema(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget, schema: u32) -> Result<Self, ArtifactError> {
@@ -417,6 +439,24 @@ fn decode_inner(
     } else {
         false
     };
+    let send_site_contracts = if schema >= super::EXECUTABLE_SCHEMA_V7 {
+        let count = count(
+            &mut input.reader,
+            caps.max_send_site_contracts,
+            8,
+            "prototype send-site contracts",
+        )?;
+        let mut contracts = input.allocations.vector(count)?;
+        for _ in 0..count {
+            contracts.push(PortableSendSiteContractV1 {
+                instruction: input.reader.read_u32()?,
+                construction: input.reader.read_u32()?,
+            });
+        }
+        contracts
+    } else {
+        Vec::new()
+    };
     if input.reader.has_remaining() {
         return Err(CodecError::CorruptedData("trailing prototype bytes".into()).into());
     }
@@ -438,6 +478,7 @@ fn decode_inner(
         source,
         semantics,
         spans,
+        send_site_contracts,
     };
     validate_shape(&row, caps)?;
     Ok(row)
@@ -449,6 +490,7 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         || row.parameters.fixed_labels.len() > caps.max_labels
         || row.local_names.len() > caps.max_local_names
         || row.spans.len() > caps.max_spans
+        || row.send_site_contracts.len() > caps.max_send_site_contracts
     {
         return Err(invalid("prototype count exceeds executable limit"));
     }
@@ -460,6 +502,20 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
     }
     if row.spans.iter().any(|s| s.start > s.end) {
         return Err(invalid("prototype span has reversed range"));
+    }
+    if row
+        .send_site_contracts
+        .iter()
+        .any(|contract| contract.instruction as usize >= row.code.len())
+    {
+        return Err(invalid("prototype send-site contract instruction is out of bounds"));
+    }
+    if row
+        .send_site_contracts
+        .windows(2)
+        .any(|pair| pair[0].instruction >= pair[1].instruction)
+    {
+        return Err(invalid("prototype send-site contracts must be strictly sorted by instruction"));
     }
     if row.name.len() > caps.max_string_bytes
         || row

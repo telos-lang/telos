@@ -10,7 +10,8 @@ use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
 use telos_compiler_artifact::executable::module::{PortableBootstrapModuleV1, PortableBootstrapPlanV1, PortableModuleV1, PortableSourceMapV1};
 use telos_compiler_artifact::executable::module::{PortableClassAllocationV1, PortableClassRecipeV2};
 use telos_compiler_artifact::executable::prototype::{
-    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PrototypeId, PrototypeOwnerV1, RestKindV1, SemanticPoolId, SourceMapId,
+    ConstantId, ExecutablePrototypeLimitsV1, ParameterShapeV1, PortablePrototypeV1, PortableSendSiteContractV1, PrototypeId, PrototypeOwnerV1, RestKindV1,
+    SemanticPoolId, SourceMapId,
     UpvalueCaptureV1,
 };
 use telos_compiler_artifact::executable::semantic::{
@@ -112,6 +113,7 @@ fn image() -> ExecutableImageV1 {
             source: SourceMapId(0),
             semantics: SemanticPoolId(0),
             spans: vec![SpanV1 { start: 0, end: 0 }],
+            send_site_contracts: Vec::new(),
         }],
         constants: Vec::new(),
         semantic_pools: vec![empty_semantic_pool()],
@@ -159,6 +161,51 @@ fn container_header(capabilities: TeloscCapabilities) -> TeloscHeaderV2 {
         artifact_digest: ArtifactDigest::ZERO,
         section_count: 0,
     }
+}
+
+#[test]
+fn prototype_send_site_contracts_round_trip_in_schema_seven_row_codec() {
+    let mut prototype = image().prototypes.remove(0);
+    prototype.send_site_contracts = vec![PortableSendSiteContractV1 {
+        instruction: 0,
+        construction: 7,
+    }];
+    let bytes = prototype.encode().unwrap();
+    let mut budget = AllocationBudget::new(1024 * 1024);
+    let decoded = PortablePrototypeV1::decode(
+        &bytes,
+        &ValidationLimits::default(),
+        &ExecutablePrototypeLimitsV1::default(),
+        &mut budget,
+    )
+    .unwrap();
+    assert_eq!(decoded, prototype);
+}
+
+#[test]
+fn executable_schema_below_seven_rejects_send_site_contract_metadata() {
+    let mut image = image();
+    image.prototypes[0].send_site_contracts = vec![PortableSendSiteContractV1 {
+        instruction: 0,
+        construction: 0,
+    }];
+    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
+}
+
+#[test]
+fn executable_schema_seven_rejects_absent_send_site_construction() {
+    let mut image = image();
+    image.compatibility = ExecutableCompatibilityV1::current_v7(
+        CompilationProfileV1::Debug,
+        &image.native_anchors,
+        &image.primordial_roles,
+    )
+    .unwrap();
+    image.prototypes[0].send_site_contracts = vec![PortableSendSiteContractV1 {
+        instruction: 0,
+        construction: 0,
+    }];
+    assert!(image.validate_structure(&ExecutableImageLimitsV1::default()).is_err());
 }
 
 #[test]

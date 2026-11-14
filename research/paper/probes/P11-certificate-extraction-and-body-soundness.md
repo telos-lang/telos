@@ -1,6 +1,6 @@
 # P11 — Are the certificates complete, and do bodies obey them?
 
-**Status:** NOT RUN. The bounded Python toy compiler now emits source-send certificates, exposes exact send-origin provenance, and has a research artifact verifier; production compiler/projection/body-soundness tests remain pending.
+**Status:** NOT RUN. The bounded Python toy compiler emits source-send certificates/provenance, and production executable schema V7 now retains typed dNU caller contracts. Full production behavior-assumption extraction and body-soundness tests remain pending.
 
 ## Reasoning
 
@@ -45,3 +45,18 @@ The legacy metadata-only Python layer still treats bodies as opaque. The newer s
 ## Acceptance and evidence
 
 Save the obligation provenance matrix, expected/emitted records, executable disassembly, rejected artifacts, verifier diagnostics, and exact trust assumptions. PASS is scoped to the audited transformation set. Missing compiler/verifier support is BLOCKED; an unrecorded consumed assumption is FAIL for the claimed compilation path. Place formal identity tests in `telos-semantic/tests/semantic/`, projection tests in compiler tests, and executable return-boundary tests in core runtime tests. Follow each owning README and confirm actual test selection when these tests are eventually added.
+
+
+## Production transport increment
+
+The compiler/runtime already produced IP-indexed typed send-site caller
+contracts for `Message<A,R>`, but executable projection discarded them. The
+V7 artifact increment now preserves this one concrete consumed semantic fact
+through capture, portable semantic construction, prototype relocation, and
+source-free materialization. This fills one row of the future obligation
+provenance matrix.
+
+It does not show that every behavior-sensitive transformation emits a retained
+publication dependency. In particular, the production artifact still lacks the
+paper's general Call/Direct/Inline/Absent/Final certificate product. Therefore
+P11 remains unpassed.

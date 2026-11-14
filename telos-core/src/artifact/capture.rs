@@ -717,6 +717,7 @@ impl ExecutableImageCapture {
             source,
             semantics,
             spans: Vec::new(),
+            send_site_contracts: Vec::new(),
         });
         self.prototype_by_closure.insert(closure_ref, prototype_id);
 
@@ -724,15 +725,26 @@ impl ExecutableImageCapture {
         for (index, value) in callable.chunk.constants.iter().copied().enumerate() {
             constants.push(self.capture_constant(vm, value, &module_id, &owner, index)?);
         }
-        let semantic_pool = crate::artifact::semantic::project_semantic_pool(vm, &self.semantic_snapshot, &callable.chunk.executable_semantics, &constants)
-            .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
-                module: stable_module.clone(),
-                owner: Box::new(owner.clone()),
-                family: error.family,
-                reason: error.reason,
-            })?;
-        self.image.semantic_pools[semantics.0 as usize] = semantic_pool;
-        let relocations = crate::artifact::project::PrototypeRelocations { constants, source, semantics };
+        let projected_semantics = crate::artifact::semantic::project_semantic_pool(
+            vm,
+            &self.semantic_snapshot,
+            &callable.chunk.executable_semantics,
+            &constants,
+            &callable.chunk.send_site_contracts,
+        )
+        .map_err(|error| ExecutableCaptureError::UnsupportedSemanticProduct {
+            module: stable_module.clone(),
+            owner: Box::new(owner.clone()),
+            family: error.family,
+            reason: error.reason,
+        })?;
+        self.image.semantic_pools[semantics.0 as usize] = projected_semantics.pool;
+        let relocations = crate::artifact::project::PrototypeRelocations {
+            constants,
+            source,
+            semantics,
+            send_site_contracts: projected_semantics.send_site_contracts,
+        };
         let mut projected = crate::artifact::project::project_callable_prototype(&callable, &vm.interner, owner, relocations)
             .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
         projected.needs_intrinsic_context = needs_intrinsic_context;
@@ -1222,7 +1234,7 @@ impl ExecutableImageCapture {
         // bottom intrinsics, and explicit class policy, so capture publishes schema 5,
         // or schema 6 when the image contains call-key selector instructions.
         self.image.compatibility = if self.image.requires_executable_schema_v6() {
-            ExecutableCompatibilityV1::current_v6(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+            ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else {
             ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         }

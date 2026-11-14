@@ -11,6 +11,7 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
+    EXECUTABLE_SCHEMA_V7,
     NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5,
     VM_OPERAND_FRAME_ABI_V1,
 };
@@ -214,7 +215,7 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V2,
             EXECUTABLE_SCHEMA_V3 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V3,
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
-            EXECUTABLE_SCHEMA_V6 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
+            EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             _ => false,
         };
         if !compatible_abi
@@ -243,6 +244,11 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V6 && self.requires_executable_schema_v6() {
             return Err(invalid("call-key selector instructions require schema 6 and portable bytecode ABI 5"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V7
+            && self.prototypes.iter().any(|prototype| !prototype.send_site_contracts.is_empty())
+        {
+            return Err(invalid("send-site caller contracts require executable schema 7"));
         }
         if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V5 && self.classes.iter().any(|class| class.sealed && !class.is_base) {
             return Err(invalid("sealed class recipes must also be eligible base classes"));
@@ -373,7 +379,15 @@ impl ExecutableImageV1 {
         for (index, prototype) in self.prototypes.iter().enumerate() {
             prototype.validate_structure(&caps.prototypes)?;
             self.source_map(prototype.source.0, "prototype source map")?;
-            self.semantic_pool(prototype.semantics.0, "prototype semantic pool")?;
+            let semantic_pool = self.semantic_pool(prototype.semantics.0, "prototype semantic pool")?;
+            for contract in &prototype.send_site_contracts {
+                if contract.construction as usize >= semantic_pool.data_constructions.len() {
+                    return Err(invalid(format!(
+                        "prototype row {index} send-site contract references absent data construction {}",
+                        contract.construction
+                    )));
+                }
+            }
             for constant in &prototype.constants {
                 self.constant(constant.0, "prototype constant")?;
             }
@@ -756,7 +770,16 @@ fn decode_inner(
         semantic_world_schema: None,
     };
     let schema = input.reader.read_u32()?;
-    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3 | EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6) {
+    if !matches!(
+        schema,
+        EXECUTABLE_SCHEMA_V1
+            | EXECUTABLE_SCHEMA_V2
+            | EXECUTABLE_SCHEMA_V3
+            | EXECUTABLE_SCHEMA_V4
+            | EXECUTABLE_SCHEMA_V5
+            | EXECUTABLE_SCHEMA_V6
+            | EXECUTABLE_SCHEMA_V7
+    ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
     let compatibility = ExecutableCompatibilityV1::read(&mut input)?;
