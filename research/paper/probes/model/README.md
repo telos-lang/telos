@@ -72,6 +72,8 @@ injectivity.
 | `structural_sweep.py` | Deterministic generated full-vs-incremental differential sweep across six candidate classes per baseline. |
 | `trace_vectors.py` | Drives the executable mixed-world model and emits JSON in the offline runtime trace-oracle schema. |
 | `cache.py` | World-aware semantic resolution cache keyed by `(world_id, ExactCall)`, with structural world-ID reuse detection and an intentionally broken unversioned mutant. |
+| `handles.py` | Exact-method handles and frozen-family snapshots with distinct frozen-target vs live-nested-send temporal semantics. |
+| `retention.py` | Abstract executable-root ownership, dependency lifetime, retired-world retention, and conservative body/world reclamation. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
@@ -81,6 +83,8 @@ injectivity.
 | `test_structural_sweep.py` | Small generated differential-sweep controls, including zero-arity routes. |
 | `test_trace_vectors.py` | Model-derived trace ordering, world capture, selected arm, rejection, and caller-identity controls. |
 | `test_cache_model.py` | Cold/warm equivalence, cross-world specialization, generic-key separation, world-ID reuse, and stale unversioned-cache controls. |
+| `test_handles_model.py` | Exact-handle freezing, frozen-family selection, live resolution, and nested live-send freshness from an old frozen body. |
+| `test_retention_model.py` | Public-code ownership, escaped-handle dependency retention, body reclamation, and frozen-world lifetime controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -215,6 +219,37 @@ The cache model does not yet include evidence/access-context discriminators that
 the bounded `ExactCall` type does not represent. Those remain explicit scope
 limits rather than implicit cache-key claims.
 
+## Frozen handles and retention
+
+`handles.py` separates three temporal categories instead of treating every
+callable alike:
+
+- `ExactMethodHandle` freezes one selected binding and exact body.
+- `FrozenFamilySnapshot` resolves through its acquired immutable projected
+  world.
+- ordinary `machine.Send` remains live and captures the current world at the
+  send boundary.
+
+An exact handle invocation deliberately keeps the invocation-time published
+root even while entering the frozen old body. Consequently, a nested ordinary
+send executed by that old body remains live and can capture a newer world.
+
+`retention.py` models semantic ownership independently of Python reference
+counts. Loaded code, exact handles, frozen families, frames/callbacks, and
+continuations are represented as owners of body identities, live-send
+dependencies, and (when required) historical worlds. Candidate publication is
+validated against the union of dependencies owned by reachable roots.
+
+Collection is deliberately conservative: current projected bindings and
+retention owners root bodies; only frozen-world owners root retired worlds.
+The model can therefore express the P17 sequence "public code unloaded, escaped
+handle remains, incompatible update still rejected, handle released, body/world
+become reclaimable" without pretending to specify a production GC algorithm.
+
+This extension does not model proxies, `Proceed`, weak references, cycles,
+native roots, or the concurrent acquire/reclaim race. Those remain separate
+P16/P17 obligations.
+
 ## Canonical paper scenario
 
 `scenarios.build_paper_scenario()` constructs source data for the decisive
@@ -250,6 +285,8 @@ python3 -m unittest model.test_mutation_controls
 python3 -m unittest model.test_structural_sweep
 python3 -m unittest model.test_trace_vectors
 python3 -m unittest model.test_cache_model
+python3 -m unittest model.test_handles_model
+python3 -m unittest model.test_retention_model
 ```
 
 Two additional executable model probes are authored for local acquisition:

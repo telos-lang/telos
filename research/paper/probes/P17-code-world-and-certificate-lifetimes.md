@@ -1,10 +1,30 @@
 # P17 — Retention, unloading, and world reclamation
 
-**Status:** NOT RUN. Lifetime design and runtime instrumentation required.
+**Status:** NOT RUN. An abstract Python executable-root ownership/reclamation model is authored in `model/retention.py`; production lifetime design, concurrency proof, and runtime instrumentation remain required.
 
 ## Hypothesis
 
 A world may stop being current while an in-flight send still needs it. A body may disappear from current tables while a frame, closure, callback, exact method, frozen family, or escaped continuation can still execute it. Its live-send dependencies remain obligations until that executable reachability ends.
+
+## Current model artifact
+
+The Python model represents loaded code and escaped executable references as
+explicit `RetentionOwner` values. Owners root body identities, live-send
+dependencies, and optionally historical worlds. `publish_retained` validates a
+candidate against the union of dependencies owned by all reachable roots, while
+`collect_unreachable` removes only bodies/worlds no longer reachable from the
+current projected world or retained owners.
+
+The authored controls in `model/test_retention_model.py` cover the central
+semantic lifetime case: unload the public owner of an old caller, retain an
+exact handle to it, reject a result-widening candidate while the handle remains,
+release the handle, then permit the candidate and reclaim the no-longer-rooted
+body. Frozen-family ownership separately keeps W0 retired-but-live across W1
+publication until the snapshot is released.
+
+This is an ownership model, not a claim about Python GC or Telos GC. It does not
+model weak references, cycles, native roots, allocator failure, or the
+concurrent lease-acquisition/reclamation race.
 
 ## Controlled cases
 

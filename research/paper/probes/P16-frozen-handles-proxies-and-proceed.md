@@ -1,10 +1,24 @@
 # P16 — Reflection, frozen snapshots, proxies, and live continuations
 
-**Status:** NOT RUN. Extension beyond the paper's completed core proof; runtime support is partial or pending.
+**Status:** NOT RUN. Bounded Python exact-handle and frozen-family semantics are authored in `model/handles.py`; proxies, `Proceed`, formal extension proofs, and production runtime support remain pending.
 
 ## Why a separate extension proof is needed
 
 “Callable” does not determine temporal semantics. An acquired exact method retains its implementation, a frozen family retains its arms, and an ordinary virtual activation is live. A proxy retains its external shape while forwarding/proceed can initiate new live sends. Collapsing these distinctions either breaks snapshots or freezes behavior that is supposed to evolve.
+
+## Current model artifact
+
+The bounded reference model now distinguishes exact frozen handles, frozen
+family snapshots, and ordinary live sends. The authored controls in
+`model/test_handles_model.py` acquire a Dog exact handle and family snapshot in
+W0, publish the compatible Dog specialization W1, and require the exact handle
+and frozen family to keep the W0 target while ordinary live resolution uses W1.
+A separate control enters an old frozen caller body after publication and
+requires its nested ordinary send to capture W1.
+
+This is model-level source only and has not been executed in this continuation.
+It does not implement proxy shape freezing, forwarding, `Proceed`, generic
+continuation substitution, or production reflection descriptors.
 
 ## Scenarios
 
