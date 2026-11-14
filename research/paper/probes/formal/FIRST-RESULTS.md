@@ -230,3 +230,36 @@ research: correct selector uniqueness equality orientation
 ```
 
 The branch now uses `symmetry; exact Heq` in that branch. No later formal file or assumption audit was executed in this run.
+
+
+## Execution record — 2026-11-14 / fourth local probe
+
+Environment:
+
+- opam switch: `telos-coq`
+- Coq: **8.20.1**
+- OCaml: **5.2.1**
+- repository HEAD tested: `7e731bd27bb80eb760d1fb43c3da2ead731f898f`
+
+`FiniteDispatchCore.v` progressed further and stopped in `call_result_okb_sound`:
+
+```text
+File "./FiniteDispatchCore.v", line 615, characters 24-34:
+Error: No such assumption.
+```
+
+Classification: **proof-script rewrite-state issue**. After destructing `select_arms`, Coq had already rewritten the goal selector occurrence to `Selected winner`, so the first conjunct was reflexive equality and no matching assumption remained.
+
+Repairs:
+
+```text
+8d2981174cf52975cb6c1d7db00d685f12ee7aac
+research: fix call result soundness rewritten selector equality
+
+19d872fc1acd93ef389ced8f2d385b316c7be27f
+research: harden semantic call point soundness proof for Coq rewrites
+```
+
+The first proof now discharges the selector-equality conjunct with `reflexivity` and the result conjunct with the explicit result hypothesis. The same pattern was proactively repaired in `semantic_call_point_okb_sound`.
+
+No later formal file or assumption audit was executed in this run.
