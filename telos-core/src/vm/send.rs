@@ -2316,20 +2316,82 @@ impl VM {
         let dnu_sym = self.get_or_intern(&dnu_str);
         let receiver_class = receiver.class(self);
         match capture.world().lookup_method(&self.heap, receiver_class, dnu_sym) {
-            Some(binding) => self.call_world_binding_with_selector_as(
-                &receiver,
-                &binding,
-                1,
-                dnu_sym,
-                None,
-                source_range,
-                caller_authority,
-            ),
+            Some(binding) => {
+                let method = match self.resolve_world_binding_method(&binding, 1, caller_authority)? {
+                    WorldBindingResolution::Selected(method) => method,
+                    WorldBindingResolution::Consumed => return Ok(()),
+                };
+                let type_environment = self.does_not_understand_type_environment(method, message, selector, args.len())?;
+                self.call_method_with_selector_as_and_environments(
+                    &receiver,
+                    method,
+                    1,
+                    dnu_sym,
+                    None,
+                    source_range,
+                    caller_authority,
+                    type_environment,
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                )
+            }
             None => Err(RuntimeError::Internal(
                 "doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into(),
             )
             .into()),
         }
+    }
+
+    fn does_not_understand_type_environment(
+        &mut self,
+        method: ObjRef,
+        message: Value,
+        selector: Symbol,
+        arg_count: usize,
+    ) -> Result<crate::typing::RuntimeTypeEnvironmentId, RuntimeError> {
+        self.ensure_method_semantics(method)?;
+        let Some(callable) = self.typing_registry.method_semantics.get(method) else {
+            return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        };
+        let params = {
+            let Some(loaded) = self.typing_registry.get_pool(callable.pool) else {
+                return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+            };
+            let Some(record) = loaded.bundle.callables.get(callable.record.0 as usize) else {
+                return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+            };
+            let Some(generic_signature) = record.generic_signature else {
+                return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+            };
+            let Some(signature) = loaded.bundle.generic_signatures.get(generic_signature.0 as usize) else {
+                return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+            };
+            signature.parameters.clone()
+        };
+        let [param_a, param_r] = params.as_ref() else {
+            return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+        };
+        let (arg_pack_type, result_type) = match self.message_runtime_type_arguments(message)? {
+            Some((a, r)) => (a, r),
+            None => {
+                let any_type = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, self.universe.classes.any_class);
+                let (_, slots, _) = crate::method::decode_selector(self.resolve_symbol(selector));
+                let elements = (0..arg_count)
+                    .map(|index| crate::typing::overlay::RuntimeTupleElement {
+                        label: slots.get(index).and_then(|slot| slot.as_deref()).map(Box::<str>::from),
+                        ty: any_type,
+                    })
+                    .collect::<Vec<_>>();
+                let pack_type = self
+                    .runtime_typing_context
+                    .overlay
+                    .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()));
+                (pack_type, any_type)
+            }
+        };
+        Ok(self.runtime_type_environments.intern(crate::typing::RuntimeTypeEnvironment::new(vec![
+            (param_a.clone(), arg_pack_type),
+            (param_r.clone(), result_type),
+        ])))
     }
     /// Sends `selector` to `receiver` with `args`, runs the resolved method to
     /// completion, and returns its result value (messages-and-selectors.md §5).

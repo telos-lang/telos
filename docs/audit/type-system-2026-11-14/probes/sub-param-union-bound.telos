@@ -1,0 +1,5 @@
+// `T <: Int | String` must give `T <: Int | String`.
+// Hypothesis from reading relation.rs: the target-union arm precedes the
+// parameter arm in `check_subtype_impl`, so this would be falsely refuted.
+// Observed: accepted. The hypothesis is refuted; the mechanism is untraced.
+class Probe { Self.f<T>(_ x: T) -> Int | String where T <: Int | String { x } }

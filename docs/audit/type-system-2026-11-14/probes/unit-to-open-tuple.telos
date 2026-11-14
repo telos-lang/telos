@@ -1,0 +1,4 @@
+// Same question as empty-tuple-to-open-tuple through the `Unit` spelling.
+// T0105 requires the same answer for both spellings.
+// Observed: rejected, type.return.mismatch.
+class Probe { Self.check(_ s: Unit) -> (*: Int) { s } }

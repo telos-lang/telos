@@ -1,0 +1,6 @@
+// Control: a package that declares a class compiles and runs.
+// Before the package_executable.rs scope fix this failed at compile with
+// exit 70, `stable project requires an exact StableOwnerCatalog binding`.
+// Expect: 0 / 0 / 0, stdout `3`.
+class P { Self.a() -> Int { 3 } }
+System.print(P.a())

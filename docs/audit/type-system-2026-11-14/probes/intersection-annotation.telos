@@ -1,0 +1,5 @@
+// type.intersection.md (T0500-T0515) is marked Normative. Does `A & B` exist?
+// Observed: syntax.unrecognized_token. `TypeData` has no intersection form.
+class A {}
+class B {}
+class Probe { Self.f(_ x: A & B) -> A { x } }

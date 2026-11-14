@@ -1,0 +1,20 @@
+ctl-class-run	0	4	-	artifact.executable.invalid
+ctl-reject	3	-	-	type.return.mismatch
+ctl-run	0	0	0	stdout: 3
+empty-tuple-to-open-tuple	3	-	-	type.return.mismatch
+empty-tuple-to-unit	0	4	-	artifact.executable.invalid
+expansive-inheritance	0	4	-	artifact.executable.invalid
+intersection-annotation	3	-	-	syntax.unrecognized_token
+override-narrows-dynamic	0	4	-	artifact.executable.invalid
+product-label-unknown-in-method	0	4	-	artifact.executable.invalid
+product-label-unknown	0	0	5	Tuple does not understand nope
+product-label-wrong-type-in-method	0	4	-	artifact.executable.invalid
+product-label-wrong-type	0	0	5	Tuple does not understand x
+recursive-structural-alias	70	-	-	compiler.program_compile.failed
+sub-member-of-union	0	4	-	artifact.executable.invalid
+sub-never-bottom	0	4	-	artifact.executable.invalid
+sub-param-bound	0	4	-	artifact.executable.invalid
+sub-param-union-bound-wider	0	4	-	artifact.executable.invalid
+sub-param-union-bound	0	4	-	artifact.executable.invalid
+unit-to-empty-tuple	0	4	-	artifact.executable.invalid
+unit-to-open-tuple	3	-	-	type.return.mismatch

@@ -1,0 +1,3 @@
+// product-label-wrong-type inside a method with a declared `Int` result.
+class Probe { Self.a() -> Int { (x: "s").x } }
+System.print(Probe.a())

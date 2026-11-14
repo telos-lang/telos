@@ -7,6 +7,10 @@ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterat
 from universe.diagnostic.argument import IndexError, KeyError
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.diagnostic.iteration import ZipLengthMismatchError
+from universe.diagnostic.type_error import TypeCheckSite, TypeError
+from universe.message import Message
+from universe.pack import Pack
+from universe.reflect.type_descriptor import TypeDescriptor
 
 export intrinsic type data TypePack
 
@@ -287,11 +291,23 @@ impl<***Es> Tuple<***Es> {
   /// @param message Message to resolve against tuple labels.
   /// @returns The element for the matching label.
   /// @raises MessageNotUnderstood — When the message has arguments or its label is absent.
-  doesNotUnderstand(_ message: Dynamic) -> Dynamic {
+  /// @raises TypeError — When the element does not satisfy `R`.
+  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
     if message.selector.kind == #getter {
       let mut idx = self.findLabel(message.selector.base)
       return idx.match(
-        some: |i| { self.rawAtChecked(i) },
+        some: |i| {
+          let value: Any = self.rawAtChecked(i)
+          if value is R {
+            value
+          } else {
+            throw TypeError(
+              expected: message.expects,
+              actual: TypeDescriptor.of(value),
+              site: TypeCheckSite.Result(message.selector)
+            )
+          }
+        },
         none: || { throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString) }
       )
     }

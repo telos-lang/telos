@@ -1,0 +1,3 @@
+// Control: harness must reject. `Int` is not a `String`.
+// Expect: check 3, type.return.mismatch.
+class Probe { Self.a(_ x: Int) -> String { x } }

@@ -281,8 +281,20 @@ fn freeze_full_package(
     let decoded = Arc::new(ExecutableImageV1::decode(staged.payload(), limits, &executable_limits, &mut budget)?);
     let expected = decoded.modules.iter().map(|module| module.identity.clone()).collect::<BTreeSet<_>>();
     let prefixes = prefix.executable_prefixes(universe, None)?;
-    crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &image.snapshot, &executable_limits)
-        .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
+    {
+        // Validation resolves package-owned stable class identities back to
+        // native declarations of `image.snapshot` (class policy authority), so
+        // it needs a publishing scope too. The capture scope above has already
+        // dropped; this one binds the published identity to the snapshot's own
+        // project id, with the compiled project as an alias of it.
+        let _identity = ArtifactIdentityScope::enter_with_aliases(
+            compiled.project_universe.as_ref(),
+            Some((image.project, compiler.identity.clone())),
+            vec![project],
+        );
+        crate::artifact::validate::validate_package_executable_image(decoded, &expected, &prefixes, &admitted, &image.snapshot, &executable_limits)
+            .map_err(|error| TeloscArtifactError::GeneratedExecutableValidation(error.into()))?;
+    }
 
     let view = TeloscContainerView::parse(&compiler.bytes, limits)?;
     let mut header = view.header().clone();

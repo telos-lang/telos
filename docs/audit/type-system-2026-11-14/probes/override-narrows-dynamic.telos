@@ -1,0 +1,8 @@
+// An override narrows a `Dynamic` parameter to `Int`; the call goes through
+// the base type with a `String`. Bound narrowing is rejected elsewhere
+// (buildwork probe DC-01), so acceptance here is an inconsistent override rule.
+// Expect: static rejection of the override, or a checked boundary at the call.
+base class A { f(_ x: Dynamic) -> Int { 0 } }
+class B is A { f(_ x: Int) -> Int { x } }
+class Probe { Self.go(_ a: A) -> Int { a.f("s") } }
+System.print(Probe.go(B()))

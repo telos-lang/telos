@@ -1,0 +1,5 @@
+// A label the product does not have. Expect: static rejection.
+// Observed: check 0, compile 0, run 5 `Tuple does not understand nope`.
+let r = (x: 1)
+let v: Int = r.nope
+System.print(v)

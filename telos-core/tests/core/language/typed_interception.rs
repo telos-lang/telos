@@ -63,7 +63,7 @@ let handler = Handler()
         RuntimeTupleElement { label: Some("debug".into()), ty: bool_type },
     ])));
     let message = telos_semantic::caller_contract::message_declaration();
-    let message_class = vm.data_registry.declaration(&message).expect("Message declaration").behavior_class;
+    let message_class = vm.data_registry.behavior_class_for_declaration(&message).expect("Message declaration");
     let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: message_class });
     let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
         origin: message_type,

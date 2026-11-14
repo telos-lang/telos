@@ -1,0 +1,3 @@
+// Law: type.union upper bound, `A <: A | B`.
+// Expect: accepted.
+class Probe { Self.check(_ s: Int) -> Int | String { s } }

@@ -1826,7 +1826,7 @@ mod tests {
         )
         .expect("signature fixture analysis");
         let owner = DeclarationId::new(module.clone(), "Owner".into());
-        let required = crate::traits::TraitRef::new(DeclarationId::new(module.clone(), "Required".into()), Box::new([]));
+        let required = crate::traits::TraitRef::new(DeclarationId::new(module.clone(), "Required".into()), Vec::new());
         let mut store = (*analysis.snapshot.store).clone();
         let constraints = (0..=u16::MAX as usize + 1)
             .map(|index| GenericConstraint::Conforms {

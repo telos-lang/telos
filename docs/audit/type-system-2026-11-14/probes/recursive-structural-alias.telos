@@ -1,0 +1,6 @@
+// Two structurally identical recursive record aliases. Any verdict is fine
+// except an internal error.
+// Observed: exit 70, `semantic update blocked: SuppressedDependency`.
+type L = { next?: L }
+type M = { next?: M }
+class Probe { Self.a(_ x: L) -> M { x } }

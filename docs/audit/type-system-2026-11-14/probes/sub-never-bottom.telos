@@ -1,0 +1,3 @@
+// Law: type.never, `Never <: A`.
+// Expect: accepted.
+class Probe { Self.check(_ s: Never) -> Int { s } }

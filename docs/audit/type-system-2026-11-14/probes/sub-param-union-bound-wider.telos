@@ -1,0 +1,4 @@
+// As sub-param-union-bound, with a target that is not the same TypeId as the
+// bound, to rule out an identity shortcut.
+// Observed: accepted.
+class Probe { Self.f<T>(_ x: T) -> Int | String | Bool where T <: Int | String { x } }

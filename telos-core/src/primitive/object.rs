@@ -355,18 +355,32 @@ pub fn object_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRes
 
 /// Signature: `Any::doesNotUnderstand(_)` — the *default* miss handler
 ///
-/// The argument is the reified `Message<A, R>`. `Message` is a source-owned
-/// `data` declaration with no Universe class slot, so the native surface
-/// states the parameter as `Object`.
+/// The source declaration in `universe.any` publishes the canonical generic
+/// form `doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any>`.
+/// The native runtime boundary stays ABI-erased on `Object`.
 #[telos_native_macros::primitive(
     Any,
     "doesNotUnderstand(_)",
     params = [Object],
-    returns = Never,
-    types = "(Object) -> Never",
+    returns = Object,
+    types = "(Object) -> Object",
+    signature = abi_erased,
     raises = [MessageNotUnderstood],
-    flow = never
+    flow = never,
+    abi = shape
 )]
+pub fn object_does_not_understand_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
+    let message = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
+        signature: "doesNotUnderstand(_)",
+        expected: 1,
+        found: args.positional_count(),
+    })?;
+    object_does_not_understand(vm, &receiver, &[message])
+        .map(CallOutcome::Returned)
+        .map_err(Into::into)
+}
+
+/// Raises the default `MessageNotUnderstood` error for `receiver`.
 pub fn object_does_not_understand(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let selector = vm.message_selector_symbol(args[0]);
     Err(message_not_understood(vm, receiver, selector, args[0]).into())

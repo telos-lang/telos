@@ -1,0 +1,3 @@
+// A bounded parameter is usable at its bound: `T <: Int` gives `T <: Int`.
+// Expect: accepted.
+class Probe { Self.f<T>(_ x: T) -> Int where T <: Int { x } }

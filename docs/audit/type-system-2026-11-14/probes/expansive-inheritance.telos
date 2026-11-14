@@ -1,0 +1,8 @@
+// Kennedy-Pierce: expansive inheritance plus a contravariant constructor can
+// make `<:` undecidable. Spec expectation (buildwork probe DC-03): reject the
+// declaration or report a clean budget diagnostic.
+// Observed: accepted. The derivation of `C<Int> <: N<C<Int>>` is untraced, so
+// this is an open soundness question, not a confirmed bug.
+base class N<-Z> {}
+class C<X> is N<N<C<C<X>>>> {}
+class Probe { Self.a(_ x: C<Int>) -> N<C<Int>> { x } }

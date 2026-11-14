@@ -1,0 +1,3 @@
+// product-label-unknown inside a method with a declared `Int` result.
+class Probe { Self.a() -> Int { (x: 1).nope } }
+System.print(Probe.a())

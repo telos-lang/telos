@@ -1,0 +1,4 @@
+// Is the closed empty tuple a subtype of an open tuple with an `Int`
+// positional remainder? Buildwork probe NV-04 says the spec requires it.
+// Observed: rejected, type.return.mismatch. Open: spec bug or checker bug.
+class Probe { Self.check(_ s: ()) -> (*: Int) { s } }

@@ -1,0 +1,6 @@
+// A labeled product entry of type `String` read through its label and bound
+// to `Int`. Expect: a static rejection, or a checked boundary.
+// Observed: check 0, compile 0, run 5 `Tuple does not understand x`.
+let r = (x: "s")
+let v: Int = r.x
+System.print(v + 1)

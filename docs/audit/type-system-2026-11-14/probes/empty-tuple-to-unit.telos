@@ -1,0 +1,3 @@
+// Law: T0651, direction () -> Unit.
+// Expect: accepted.
+class Probe { Self.check(_ s: ()) -> Unit { s } }

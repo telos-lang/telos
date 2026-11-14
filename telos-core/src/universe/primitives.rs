@@ -47,7 +47,7 @@ use crate::primitive::list::{
 use crate::primitive::map::{map_class_new, map_raw_get, map_raw_has, map_raw_key_at, map_raw_put, map_raw_remove, map_raw_size, map_raw_value_at};
 use crate::primitive::method::{method_bind, method_class_new, method_holder, method_invoke_on_shape, method_selector};
 use crate::primitive::method_family::{method_family_bind, method_family_method_for_shape, method_family_selectors, method_family_size};
-use crate::primitive::module::{module_class_new, module_does_not_understand};
+use crate::primitive::module::{module_class_new, module_does_not_understand_shape};
 use crate::primitive::mutable_bag::{
     mutable_bag_class_new, mutable_bag_raw_add, mutable_bag_raw_at, mutable_bag_raw_clear, mutable_bag_raw_count, mutable_bag_raw_count_at,
     mutable_bag_raw_distinct_count, mutable_bag_raw_remove, mutable_bag_raw_size,
@@ -57,7 +57,7 @@ use crate::primitive::number::{
     number_mod, number_mul, number_negate, number_pow, number_sub, number_to_string, number_unary_plus,
 };
 use crate::primitive::object::{
-    object_class, object_does_not_understand, object_eq, object_hash, object_invariant_enter,
+    object_class, object_does_not_understand_shape, object_eq, object_hash, object_invariant_enter,
     object_invariant_exit, object_matches, object_method_for, object_name, object_neq, object_perform_shape, object_responds_to,
     object_to_string, object_understands,
 };
@@ -129,7 +129,7 @@ impl Universe {
             object_perform_shape
         );
         primitive!(vm, any_cls, "respondsTo", SignatureKind::Method(1), object_responds_to);
-        primitive!(vm, any_cls, "doesNotUnderstand", SignatureKind::Method(1), object_does_not_understand);
+        primitive_shape!(vm, any_cls, "doesNotUnderstand", SignatureKind::Method(1), object_does_not_understand_shape);
         // `Method` reflection surface (U-CORE-3, ADR-0028): reifies the
         // resolved `MethodObject` for a selector, a pure probe like
         // `respondsTo` (never fires dNU on a miss).
@@ -467,7 +467,7 @@ impl Universe {
 
         let module_cls = vm.universe.classes.module_class;
         primitive_static!(vm, module_cls, "call", SignatureKind::Method(0), module_class_new);
-        primitive!(vm, module_cls, "doesNotUnderstand", SignatureKind::Method(1), module_does_not_understand);
+        primitive_shape!(vm, module_cls, "doesNotUnderstand", SignatureKind::Method(1), module_does_not_understand_shape);
         primitive!(vm, module_cls, "name", SignatureKind::Getter, module_name);
         primitive!(vm, module_cls, "namespace", SignatureKind::Getter, module_namespace);
         primitive!(vm, module_cls, "package", SignatureKind::Getter, module_package);
