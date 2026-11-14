@@ -1,6 +1,6 @@
 # P16 — Reflection, frozen snapshots, proxies, and live continuations
 
-**Status:** NOT RUN. Bounded Python exact-handle, frozen-family, proxy-shape/live-forwarding, and `Proceed` semantics are authored. Production `MethodFamily` snapshots now freeze typed-route arm arrays as well as direct method identities; formal extension proofs and live `Family`/proxy/`Proceed` runtime correspondence remain pending.
+**Status:** NOT RUN. Bounded Python exact-handle, frozen-family, proxy-shape/live-forwarding, and `Proceed` semantics are authored. Production `MethodFamily` snapshots now acquire one immutable behavior world and freeze typed-route arm arrays/direct method identities; ordinary live `Family` activation is world-threaded. Formal extension proofs and proxy/`Proceed` runtime correspondence remain pending.
 
 ## Why a separate extension proof is needed
 
@@ -16,11 +16,18 @@ and GC tracing roots every retained arm. Consequently, later in-place mutation
 of a route head cannot change an older MethodFamily snapshot or collect an arm
 that the snapshot can still invoke.
 
-Reflection APIs continue to expose the captured route head as the Method
-identity for `selectors`/`methodFor`; the frozen arm array is execution
-metadata, not a new public selector. This increment is source-authored only and
-was not executed in this continuation. It does not yet make live `Family`
-routing world-relative, nor does it implement proxy/`Proceed` retention.
+MethodFamily acquisition now captures one immutable `DispatchWorld` before
+enumerating behavior. Exact entries and rest candidates are copied from that
+world rather than from mutable heap dictionaries, so a snapshot cannot combine
+rows from different publications. Reflection APIs continue to expose the
+captured route head as the Method identity for `selectors`/`methodFor`; the
+frozen arm array is execution metadata, not a new public selector.
+
+Ordinary live `Family` activation is separately world-threaded at its
+invocation boundary, preserving the temporal distinction between live Family
+and frozen MethodFamily. These increments are source-authored only and were not
+executed in this continuation. Proxy/`Proceed` production retention remains
+unimplemented.
 
 ## Current model artifact
 

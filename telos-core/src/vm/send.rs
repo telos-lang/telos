@@ -103,12 +103,17 @@ impl VM {
             current = self.heap.class(class).superclass;
         }
 
+        // Reflection is itself a temporal operation. Capture once before
+        // behavior discovery so one MethodFamily cannot combine rows from two
+        // publications while it is being constructed.
+        let capture = self.capture_dispatch_world();
+
         let mut exact_methods = IndexMap::new();
         let mut seen_selectors = std::collections::HashSet::new();
         for class in &hierarchy {
-            let methods = self.heap.class(*class).methods.values().copied().collect::<Vec<_>>();
-            for method in methods {
-                let selector = self.heap.method(method).signature.selector;
+            let methods = capture.world().local_methods(*class).collect::<Vec<_>>();
+            for (selector, binding) in methods {
+                let method = binding.head();
                 if !seen_selectors.insert(selector) {
                     continue;
                 }
@@ -117,7 +122,7 @@ impl VM {
                 }
                 let structural = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
                 if pattern.matches(&structural) && self.authorize_method_access_as(method, caller_authority.0, caller_authority.1).is_ok() {
-                    exact_methods.insert(selector, FrozenMethodBinding::capture(&self.heap, method));
+                    exact_methods.insert(selector, binding);
                 }
             }
         }
@@ -133,11 +138,12 @@ impl VM {
             let base = self.interner.intern(base);
             let mut seen = std::collections::HashSet::new();
             for class in &hierarchy {
-                let Some(method) = self.heap.class(*class).get_rest_method(base) else {
+                let Some(binding) = capture.world().local_rest_method(*class, base) else {
                     continue;
                 };
+                let method = binding.head();
                 if seen.insert(method) && self.authorize_method_access_as(method, caller_authority.0, caller_authority.1).is_ok() {
-                    rest_candidates.push(FrozenMethodBinding::capture(&self.heap, method));
+                    rest_candidates.push(binding);
                 }
             }
         }
