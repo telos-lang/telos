@@ -8,7 +8,7 @@ use crate::heap::ClosureObject;
 use crate::heap::Upvalue;
 use crate::heap::{ObjRef, Object, is_strict_subclass, lookup_method_with_definer};
 use crate::interner::Symbol;
-use crate::method::{ArgumentView, InvocationLayout, SignatureKind, decode_selector, encode_selector};
+use crate::method::{ArgumentView, InvocationLayout, MethodKind, SignatureKind, decode_selector, encode_selector};
 use crate::value::Value;
 use crate::value::{FALSE, TRUE};
 use crate::vm::control::{ControlStepOutcome, Transfer};
@@ -5522,6 +5522,7 @@ mod tests {
             .heap
             .alloc(Object::Method(Box::new(MethodObject::new_single(signature, MethodKind::Closure(body)))));
         vm.heap.class_mut(subclass).add_method(selector, override_method);
+        vm.publish_dispatch_class(subclass);
         let receiver = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(subclass, 0))));
         vm.classes.insert(crate::vm::ClassKey { module, name: declaring_name }, base);
 

@@ -2638,6 +2638,7 @@ mod tests {
             .heap
             .alloc(Object::Method(Box::new(MethodObject::new_single(signature, MethodKind::Closure(closure)))));
         vm.heap.class_mut(subclass).add_method(selector, override_method);
+        vm.publish_dispatch_class(subclass);
         let receiver = Value::obj(vm.heap.alloc(Object::Instance(InstanceObject::new(subclass, 0))));
         let fallback_environment = vm
             .runtime_conformance_environments
@@ -2665,8 +2666,9 @@ mod tests {
             crate::method::RuntimeAccessOrigin::none(),
         );
 
+        let capture = vm.capture_dispatch_world();
         let outcome = vm
-            .dispatch_conditional_family_entry(0, receiver, &entry, view, telos_common::range::SourceRange::default(), None)
+            .dispatch_conditional_family_entry(0, receiver, &entry, view, telos_common::range::SourceRange::default(), None, &capture)
             .expect("strict subclass override should activate");
 
         assert_eq!(outcome, CallOutcome::EnteredFrame);
@@ -2808,6 +2810,7 @@ mod tests {
             owner,
         ))));
         vm.heap.class_mut(owner).add_method(selector, method);
+        vm.publish_dispatch_class(owner);
         let family_id = vm.heap.alloc(Object::Family(FamilyObject {
             receiver,
             spec: FamilySpec::Exact(selector),

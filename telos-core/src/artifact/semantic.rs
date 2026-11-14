@@ -25,6 +25,7 @@ fn fail<T>(family: &'static str, reason: impl Into<String>) -> ProjectionResult<
     Err(SemanticProjectionError { family, reason: reason.into() })
 }
 
+#[derive(Debug)]
 pub(crate) struct ProjectedSemanticPool {
     pub pool: PortableSemanticPoolV1,
     pub send_site_contracts: Vec<PortableSendSiteContractV1>,
@@ -1747,8 +1748,14 @@ mod type_recipe_canonicalization_tests {
         });
         let mut source = ExecutableSemanticPool::new();
         source.add_data_construction(spec, Default::default()).expect("construction fits in pool");
-        let error = project_semantic_pool(&crate::vm::VM::new_kernel(), &snapshot, &source, &[])
-            .expect_err("a source-only type recipe cannot be persisted");
+        let error = project_semantic_pool(
+            &crate::vm::VM::new_kernel(),
+            &snapshot,
+            &source,
+            &[],
+            &std::collections::HashMap::new(),
+        )
+        .expect_err("a source-only type recipe cannot be persisted");
         assert_eq!(error.family, "type_recipes");
         assert!(error.reason.contains("unresolved"), "unexpected error: {error:?}");
     }
@@ -1789,9 +1796,9 @@ mod type_recipe_canonicalization_tests {
         let first = source.add_call_environment_recipe(recipe.clone(), span).unwrap();
         let second = source.add_call_environment_recipe(recipe, span).unwrap();
         assert_ne!(first, second);
-        let projected = project_semantic_pool(&vm, &snapshot, &source, &[]).unwrap();
-        assert_eq!(projected.call_environments.len(), 2);
-        assert_eq!(projected.call_environments[first as usize], projected.call_environments[second as usize]);
+        let projected = project_semantic_pool(&vm, &snapshot, &source, &[], &std::collections::HashMap::new()).unwrap();
+        assert_eq!(projected.pool.call_environments.len(), 2);
+        assert_eq!(projected.pool.call_environments[first as usize], projected.pool.call_environments[second as usize]);
     }
 
     fn canonical(digest: u8) -> PortableTypeRecipeV1 {
