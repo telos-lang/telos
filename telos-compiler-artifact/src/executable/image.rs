@@ -29,6 +29,19 @@ fn is_canonical_message_constructor(constructor: &StableDeclarationRef) -> bool 
         && constructor.path.iter().map(AsRef::as_ref).eq(["Message"])
 }
 
+fn has_canonical_message_construction_shape(construction: &PortableDataConstructionV1) -> bool {
+    const MESSAGE_COMPONENTS: [u32; 3] = [0, 1, 2];
+    construction.argument_to_component.as_slice() == MESSAGE_COMPONENTS
+        && construction.component_to_logical.as_slice() == MESSAGE_COMPONENTS
+        && construction.layout.components.len() == MESSAGE_COMPONENTS.len()
+        && construction
+            .layout
+            .components
+            .iter()
+            .zip(MESSAGE_COMPONENTS)
+            .all(|(component, logical_index)| component.logical_index == logical_index)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExecutableImageLimitsV1 {
     pub max_modules: usize,
@@ -402,6 +415,11 @@ impl ExecutableImageV1 {
                 if !is_canonical_message_constructor(&construction.constructor) {
                     return Err(invalid(format!(
                         "prototype row {index} send-site contract must reference canonical universe.message::Message"
+                    )));
+                }
+                if !has_canonical_message_construction_shape(construction) {
+                    return Err(invalid(format!(
+                        "prototype row {index} send-site Message construction must preserve the canonical three-component mapping"
                     )));
                 }
             }
@@ -1542,7 +1560,7 @@ fn conformance_slot_rows(slot: &PortableConformanceSlotV1) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ExecutableImageLimitsV1, ExecutableImageV1, is_canonical_message_constructor};
+    use super::{ExecutableImageLimitsV1, ExecutableImageV1, has_canonical_message_construction_shape, is_canonical_message_constructor};
     use crate::executable::compatibility::{CompilationProfileV1, ExecutableCompatibilityV1};
     use crate::executable::module::PortableBootstrapPlanV1;
     use crate::executable::{PORTABLE_BYTECODE_ABI_V1, PORTABLE_BYTECODE_ABI_V2};
@@ -1586,6 +1604,52 @@ mod tests {
             "message",
             "Message",
         )));
+    }
+
+    #[test]
+    fn send_contract_message_construction_requires_identity_component_mapping() {
+        use crate::executable::semantic::{
+            PortableDataConstructionV1, PortableProductComponentV1, PortableProductLayoutV1,
+            PortableProductSlotReprV1, PortableRuntimeTypeRecipeV1, PortableTypeRecipeId,
+        };
+        use telos_type_meta::identity::{StableDeclarationRef, StableModuleRef, StableProjectRef};
+
+        let constructor = StableDeclarationRef {
+            module: StableModuleRef {
+                project: StableProjectRef::Builtin {
+                    namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
+                    version: telos_common::identity::BUILTIN_UNIVERSE.version.into(),
+                },
+                path: Box::new(["message".into()]),
+            },
+            path: Box::new(["Message".into()]),
+        };
+        let component = |logical_index| PortableProductComponentV1 {
+            logical_index,
+            repr: PortableProductSlotReprV1::Value,
+        };
+        let mut construction = PortableDataConstructionV1 {
+            constructor,
+            exact_type_digest: [0; 32],
+            type_recipe: PortableRuntimeTypeRecipeV1::Closed {
+                ty: PortableTypeRecipeId(0),
+            },
+            layout: PortableProductLayoutV1 {
+                components: vec![component(0), component(1), component(2)],
+            },
+            argument_to_component: vec![0, 1, 2],
+            component_to_logical: vec![0, 1, 2],
+        };
+        assert!(has_canonical_message_construction_shape(&construction));
+
+        construction.argument_to_component.swap(1, 2);
+        assert!(!has_canonical_message_construction_shape(&construction));
+        construction.argument_to_component.swap(1, 2);
+        construction.component_to_logical.swap(0, 1);
+        assert!(!has_canonical_message_construction_shape(&construction));
+        construction.component_to_logical.swap(0, 1);
+        construction.layout.components[2].logical_index = 3;
+        assert!(!has_canonical_message_construction_shape(&construction));
     }
 
     #[test]

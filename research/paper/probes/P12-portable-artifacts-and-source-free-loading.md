@@ -79,9 +79,13 @@ is therefore not a valid transport location. Full-image validation additionally
 requires the construction to name the exact builtin
 `universe.message::Message` declaration, including the canonical builtin
 project version; a same-named declaration, wrong module, or wrong builtin
-version cannot stand in for the caller contract. The source-free materializer
-resolves each retained construction through the existing P7-backed portable
-type-recipe path; it does not reopen source metadata.
+version cannot stand in for the caller contract. Because the authored Message
+constructor has exactly three non-expanded components, V7 also requires the
+portable construction to preserve the canonical `[0,1,2]` argument/component
+mapping and dense logical layout. Slot representation remains specialization
+dependent and is not frozen by this check. The source-free materializer resolves
+each retained construction through the existing P7-backed portable type-recipe
+path; it does not reopen source metadata.
 
 No codec, compiler, loader, or runtime command was executed while authoring
 this slice.
