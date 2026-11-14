@@ -199,3 +199,34 @@ research: remove remaining global boolean rewrites for Coq 8.20
 ```
 
 No later formal file or assumption audit was executed in this run.
+
+
+## Execution record — 2026-11-14 / third local probe
+
+Environment:
+
+- opam switch: `telos-coq`
+- Coq: **8.20.1**
+- OCaml: **5.2.1**
+- repository HEAD tested: `785e0d5be54be8b799fa3fe25a20c6a190ce99b1`
+
+`FiniteDispatchCore.v` progressed past the previous Boolean-rewrite issue and stopped at the selector uniqueness proof:
+
+```text
+File "./FiniteDispatchCore.v", line 458, characters 12-15:
+...
+Heq : winner = candidate
+The term "Heq" has type "winner = candidate"
+while it is expected to have type "candidate = winner".
+```
+
+Classification: **proof-script equality-orientation issue**. The proof had already established uniqueness membership; only the final equality direction was reversed.
+
+Repair:
+
+```text
+edabc31bb87393a47fd80e04b642983b5561998b
+research: correct selector uniqueness equality orientation
+```
+
+The branch now uses `symmetry; exact Heq` in that branch. No later formal file or assumption audit was executed in this run.
