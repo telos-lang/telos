@@ -1,6 +1,6 @@
 # P24 — Statistical analysis and evidence integrity
 
-**Status:** NOT RUN. Analysis code and controls authored, unrun. Templates contain no measurements.
+**Status:** NOT RUN. Statistical analysis, run-record validation, and controls are authored but unrun. Templates contain no measurements.
 
 ## Reasoning
 
@@ -20,6 +20,23 @@ python3 summarize_samples.py /absolute/path/to/process-samples.csv --resamples 1
 ```
 
 Use [evidence/process-samples.csv](evidence/process-samples.csv) as the header-only schema. Keep raw inner-loop measurements separately. Exclude a run only under predeclared rules, retaining its data and reason. Analyze failures, timeouts, and refused candidates as outcomes, not missing fast samples.
+
+## Run-record validator
+
+`evidence/validate_run_record.py` now checks evidence-record integrity before a
+record can support a claim classification. It distinguishes template
+`NOT_RUN` records from executed records and requires an executed `PASS` to
+carry source revision, dirty-diff identity, nonempty tool versions, exact
+command/working directory, ordered ISO timestamps, integer zero exit status,
+and at least one preserved raw artifact. If a test count is supplied, zero
+tests cannot be PASS and the count must match the listed selected tests.
+
+The validator does not decide whether the experiment is scientifically
+sufficient or whether the semantic conclusion is correct. It only prevents
+malformed bookkeeping from being promoted as evidence. Authored controls cover
+a complete PASS, zero-test PASS, missing raw evidence, nonzero exit, NOT_RUN
+template, missing BLOCKED reason, and reversed timestamps. None was executed in
+this continuation.
 
 ## Evidence manifest
 

@@ -1,10 +1,31 @@
 # P22 — Publication cost, incremental locality, and adversarial complexity
 
-**Status:** NOT RUN. Finite-model runs can study algorithm shape; native-system timings require the implemented validator.
+**Status:** NOT RUN. A deterministic Python structural scaling/work-count driver is authored in `model/scaling.py`; native-system timings still require the implemented validator.
 
 ## Hypothesis
 
 Semantic admission is useful only if it can complete within practical resources. The finite decision procedure terminates, but its exhaustive domain can grow exponentially with arity. Reverse indexes may help sparse changes while adding maintenance cost and risks of unsound omission.
+
+## Current model artifact
+
+`model/scaling.py` generates nested finite worlds across receiver depth,
+argument-domain depth, arity, and arm count. For each valid baseline it compares
+zero-change, sparse unrelated-change, and dense route-order-change candidates
+under full and incremental validation. It records exact call-domain cells,
+changed route keys, affected dependency indexes, active projection-domain size,
+and explicit checker `WorkBudget` units. A configured refusal budget produces a
+structured non-accepting outcome rather than publication.
+
+The driver deliberately does not report elapsed time. Its work-budget counter
+covers explicit dependency-check units only; world-formation and projection
+cost are not hidden but represented separately by structural dimensions and
+`projection_exact_calls`. This makes it suitable for algorithm-shape evidence,
+not for claims about production publication latency.
+
+`model/test_scaling_model.py` authors controls for the expected
+receiver-by-argument-domain cardinality, sparse reverse-index behavior, dense
+full/incremental agreement, zero-budget refusal, and a small generated matrix.
+None was executed in this continuation.
 
 ## Experimental design
 

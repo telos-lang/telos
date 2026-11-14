@@ -77,6 +77,7 @@ injectivity.
 | `staging.py` | Private candidate staging, structured failure/cancellation/stale outcomes, and one atomic authority-changing publication boundary. |
 | `dynamic_boundary.py` | Checked vs trusted dynamic-result boundaries for native/reflective/foreign/serialized producers. |
 | `scope.py` | Fixed-universe/type-hierarchy/runtime-type/generic scope diagnostics for P20. |
+| `scaling.py` | Deterministic structural scaling matrix with full/incremental work-budget counts, projection-domain size, and controlled refusal. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
@@ -92,6 +93,7 @@ injectivity.
 | `test_dynamic_boundary.py` | Checked dynamic-result subtype/mismatch cases plus explicit trusted-boundary assumption classification. |
 | `test_assumptions_model.py` | Direct vs Call, Inline content, Final-family shape, and full/incremental invalidation controls. |
 | `test_scope_model.py` | New subtype, hierarchy rewire, runtime exact-type growth, generic growth, and non-guaranteed behavior-identity controls. |
+| `test_scaling_model.py` | Domain-cardinality, sparse/dense invalidation, controlled budget refusal, and small-matrix agreement controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -357,6 +359,7 @@ python3 -m unittest model.test_staging_model
 python3 -m unittest model.test_dynamic_boundary
 python3 -m unittest model.test_assumptions_model
 python3 -m unittest model.test_scope_model
+python3 -m unittest model.test_scaling_model
 ```
 
 Two additional executable model probes are authored for local acquisition:
@@ -364,12 +367,17 @@ Two additional executable model probes are authored for local acquisition:
 ```sh
 python3 -m model.structural_sweep --start-seed 0 --cases 32 --arity 1
 python3 -m model.trace_vectors > /tmp/behavior-world-model-trace.json
+python3 -m model.scaling --receiver-depths 1,2,4 --argument-depths 1,2,4 --arities 0,1,2 --arm-counts 1,2,4 --refusal-budget 0
 ```
 
 The first emits a JSON differential summary and exits nonzero on any baseline
 failure or full/incremental mismatch. The second drives the canonical mixed-
 world machine and emits the same wire schema consumed by
-`runtime/trace_oracle.py`. Because that trace is generated from the model, it
+`runtime/trace_oracle.py`. The third emits structural scaling rows: exact-domain
+cells, changed keys, affected dependency indexes, global projection-call count,
+and explicit checker `WorkBudget` units for full/incremental validation. It is
+not a wall-clock benchmark and intentionally reports projection size separately
+because projection remains global. Because that trace is generated from the model, it
 is correspondence evidence between research artifacts, not independent Telos
 runtime evidence.
 
