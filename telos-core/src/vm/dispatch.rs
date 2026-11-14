@@ -167,26 +167,34 @@ impl VM {
             .copied()
             .map(|class| if class_side { self.heap.class(class).class } else { class });
 
-        let outcome = if let Some(declaring_class) = declaring_class_id {
-            self.select_conditional_method(receiver, selector_sym, declaring_class, fallback_method_ref)
-        } else {
-            super::send::ConditionalSelectionOutcome::SelectedFallback(fallback_method_ref)
-        };
-        let (method_to_call, type_environment, conformance_environment) = match outcome {
-            super::send::ConditionalSelectionOutcome::OrdinaryOverride(method) => (
+        let source_range = callable.chunk.span_at(ip);
+        let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
+        let override_binding = declaring_class_id.and_then(|declaring_class| {
+            dispatch_world
+                .world()
+                .lookup_method_with_definer(&self.heap, receiver.class(self), selector_sym)
+                .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, declaring_class))
+                .map(|(binding, _)| binding)
+        });
+
+        let (method_to_call, type_environment, conformance_environment) = if let Some(binding) = override_binding {
+            let method = match self.resolve_world_binding_method(&binding, arity, self.current_caller_authority())? {
+                super::send::WorldBindingResolution::Selected(method) => method,
+                super::send::WorldBindingResolution::Consumed => return Ok(()),
+            };
+            (
                 method,
                 crate::typing::RuntimeTypeEnvironmentId::EMPTY,
                 crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-            ),
-            super::send::ConditionalSelectionOutcome::SelectedFallback(method) => {
-                let recipe = callable.chunk.executable_semantics.call_environment_recipe(call_environment_recipe).clone();
-                self.validate_specialized_call(&recipe, method)?;
-                (
-                    method,
-                    self.materialize_call_environment(&recipe)?,
-                    self.materialize_conformance_environment(&recipe)?,
-                )
-            }
+            )
+        } else {
+            let recipe = callable.chunk.executable_semantics.call_environment_recipe(call_environment_recipe).clone();
+            self.validate_specialized_call(&recipe, fallback_method_ref)?;
+            (
+                fallback_method_ref,
+                self.materialize_call_environment(&recipe)?,
+                self.materialize_conformance_environment(&recipe)?,
+            )
         };
 
         let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
@@ -198,7 +206,7 @@ impl VM {
             arity,
             selector_sym,
             Some(layout),
-            callable.chunk.span_at(ip),
+            source_range,
             self.current_caller_authority(),
             type_environment,
             conformance_environment,
@@ -1119,6 +1127,7 @@ impl VM {
         self.close_upvalues_from(stack_len);
         self.frames.truncate(frames_len);
         self.stack.truncate(stack_len);
+        self.prune_bilateral_dispatch_world_owner();
     }
 
     /// Delivers a non-local return to the target home frame, closing escaping upvalues
@@ -1134,6 +1143,7 @@ impl VM {
         self.stack.truncate(home_stack_offset);
         self.stack.push(return_value);
         self.frames.truncate(token.frame_index);
+        self.prune_bilateral_dispatch_world_owner();
         Ok(())
     }
 
@@ -1966,8 +1976,10 @@ impl VM {
         let layout = self.invocation_layout_for_selector(selector_sym, arity)?;
         let source_range = callable.chunk.span_at(cache_ip);
         // Receiver and arguments are already evaluated and resident in the
-        // stack window. Capture exactly once before any lookup/cache probe.
-        let dispatch_world = self.capture_dispatch_world();
+        // stack window. A compiler-emitted bilateral candidate reuses the
+        // operator lease owned by this exact frame/site; every other send
+        // captures the then-current world here.
+        let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
 
         // A specialized call through Function.call on a behavioral Family is
         // still a live Family dispatch. Defer recipe validation and
@@ -2659,6 +2671,7 @@ impl VM {
         let mut hoisted: Option<(ObjRef, Rc<Callable>)> = None;
         loop {
             if self.frames.len() <= base_frames {
+                self.prune_bilateral_dispatch_world_owner();
                 // A drained frame stack with nothing left to yield means the
                 // top-level program (or a block activation) fell off its end:
                 // surface that absence as `None`, never the private sentinel.
@@ -3014,6 +3027,11 @@ impl VM {
                     }
                 }
                 Bytecode::ReserveScratchLocal(slot) => {
+                    // Bilateral lowering reserves its operand scratch slots
+                    // before evaluating either operand. Clearing a matching
+                    // stale lease here guarantees loop re-evaluation starts
+                    // from the world current after the new operands finish.
+                    self.finish_bilateral_dispatch_world(callable.chunk.span_at(ip));
                     let local_idx = stack_offset + slot as usize;
                     if local_idx > self.stack.len() {
                         return Err(RuntimeError::Internal(format!(
@@ -3054,6 +3072,7 @@ impl VM {
                         }
                         self.open_upvalues.insert(old_idx - 1, cell);
                     }
+                    self.finish_bilateral_dispatch_world(callable.chunk.span_at(ip));
                 }
                 Bytecode::Class(idx) => {
                     let name_val = callable.chunk.constants[idx as usize];
@@ -3594,8 +3613,12 @@ impl VM {
                     let reflected = callable.chunk.constants[selector_idx as usize].as_symbol().map_err(RuntimeError::Internal)?;
                     let lhs_class = lhs.class(self);
                     let rhs_class = rhs.class(self);
+                    let source_range = callable.chunk.span_at(ip);
+                    let dispatch_world = self.begin_bilateral_dispatch_world(source_range);
                     let prefer = is_strict_subclass(&self.heap, rhs_class, lhs_class)
-                        && lookup_method_with_definer(&self.heap, rhs_class, reflected)
+                        && dispatch_world
+                            .world()
+                            .lookup_method_with_definer(&self.heap, rhs_class, reflected)
                             .is_some_and(|(_, defining)| is_strict_subclass(&self.heap, defining, lhs_class));
                     self.stack.push(Value::bool(prefer));
                 }
@@ -3613,40 +3636,58 @@ impl VM {
                     let receiver = self.unwrap_existential(self.stack[receiver_idx]);
                     self.stack[receiver_idx] = receiver;
                     let selector = callable.chunk.constants[selector as usize].as_symbol().map_err(RuntimeError::Internal)?;
-                    if let Some(method) = receiver.lookup_method(self, selector) {
-                        // A native candidate refuses with a value-free decline;
-                        // consume it here exactly like a missing candidate. No
-                        // sentinel value is ever pushed.
+                    let span = callable.chunk.span_at(ip);
+                    let dispatch_world = self.ensure_bilateral_dispatch_world(span);
+                    if let Some(binding) = dispatch_world.world().lookup_method(&self.heap, receiver.class(self), selector) {
+                        // Route admission is part of the candidate probe. Arm
+                        // selection therefore runs under the same private native
+                        // decline boundary as the eventual target call.
                         let frames_before = self.frames.len();
                         let decline_ip = (self.frames.last().map_or(0, |frame| frame.ip) as i64 + i64::from(missing_offset)) as usize;
-                        let span = callable.chunk.span_at(ip);
                         self.native_candidate_boundary = Some(self.native_activation_depth + 1);
-                        let outcome = self.call_method(&receiver, method, arity, span);
-                        self.native_candidate_boundary = None;
-                        match outcome {
-                            Ok(()) => {
-                                // A source candidate entered a frame: it owns a
-                                // bilateral probe keyed by that exact activation,
-                                // so only its own lexical `unsupported()` can
-                                // decline to the next orientation.
-                                if self.frames.len() > frames_before
-                                    && let Some(candidate) = self.current_frame_token()
-                                {
-                                    self.push_bilateral_probe(
-                                        candidate,
-                                        decline_ip,
-                                        receiver_idx,
-                                        frames_before,
-                                        crate::vm::control::ControlDestination::StackOperand { target_index: receiver_idx },
-                                        span,
-                                    );
+                        let selected = self.resolve_world_binding_method(&binding, arity, self.current_caller_authority());
+                        match selected {
+                            Ok(super::send::WorldBindingResolution::Consumed) => {
+                                self.native_candidate_boundary = None;
+                            }
+                            Ok(super::send::WorldBindingResolution::Selected(method)) => {
+                                let outcome = self.call_method(&receiver, method, arity, span);
+                                self.native_candidate_boundary = None;
+                                match outcome {
+                                    Ok(()) => {
+                                        // A source candidate entered a frame: it owns a
+                                        // bilateral probe keyed by that exact activation,
+                                        // so only its own lexical `unsupported()` can
+                                        // decline to the next orientation.
+                                        if self.frames.len() > frames_before
+                                            && let Some(candidate) = self.current_frame_token()
+                                        {
+                                            self.push_bilateral_probe(
+                                                candidate,
+                                                decline_ip,
+                                                receiver_idx,
+                                                frames_before,
+                                                crate::vm::control::ControlDestination::StackOperand { target_index: receiver_idx },
+                                                span,
+                                            );
+                                        }
+                                    }
+                                    Err(error) if error.is_native_decline() => {
+                                        self.stack.truncate(receiver_idx);
+                                        self.apply_jump_offset(missing_offset);
+                                    }
+                                    Err(error) => return Err(error),
                                 }
                             }
                             Err(error) if error.is_native_decline() => {
+                                self.native_candidate_boundary = None;
                                 self.stack.truncate(receiver_idx);
                                 self.apply_jump_offset(missing_offset);
                             }
-                            Err(error) => return Err(error),
+                            Err(error) => {
+                                self.native_candidate_boundary = None;
+                                return Err(error);
+                            }
                         }
                     } else {
                         self.stack.truncate(receiver_idx);
@@ -3684,6 +3725,7 @@ impl VM {
                     self.stack.push(Value::bool(self.semantic_same(lhs, rhs)));
                 }
                 Bytecode::RaiseUnsupported { operator: _, direct, reflected: _ } => {
+                    self.finish_bilateral_dispatch_world(callable.chunk.span_at(ip));
                     // Bilateral exhaustion: the error carries the original
                     // operands in source order and the direct operator selector.
                     let rhs = self.pop()?;
@@ -3692,6 +3734,8 @@ impl VM {
                     return Err(self.unsupported_operands_error(direct, lhs, rhs)?.into());
                 }
                 Bytecode::ArmBilateralCandidate { arity, decline_offset } => {
+                    let source_range = callable.chunk.span_at(ip);
+                    let _ = self.ensure_bilateral_dispatch_world(source_range);
                     let frame_ip = self.frames.last().map_or(0, |frame| frame.ip);
                     let stack_base = self
                         .stack
@@ -3702,7 +3746,7 @@ impl VM {
                         decline_ip: (frame_ip as i64 + i64::from(decline_offset)) as usize,
                         stack_base,
                         frames_before: self.frames.len(),
-                        source_range: callable.chunk.span_at(ip),
+                        source_range,
                     });
                 }
                 Bytecode::DisarmBilateralCandidate => {
@@ -4192,6 +4236,7 @@ impl VM {
                     let return_value = self.stack.pop().unwrap_or(Value::nil());
                     let return_value = self.surface_absence(return_value);
                     let popped = self.frames.pop().unwrap();
+                    self.prune_bilateral_dispatch_world_owner();
                     let return_value = if let Some(evidence_id) = popped.erases_self_result_with_evidence {
                         if !return_value.is_existential() {
                             let carrier_ref = self.heap.alloc(crate::heap::Object::Existential(Box::new(

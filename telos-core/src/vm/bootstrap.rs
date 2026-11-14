@@ -76,6 +76,7 @@ impl VM {
                 native_candidate_boundary: None,
                 lifecycle: crate::vm::fatal::VmLifecycle::Live,
                 pending_candidate_probe: None,
+                bilateral_dispatch_world: None,
                 compiler_internal_dispatch_depth: 0,
                 native_method_contexts: Vec::new(),
                 native_reentry_owners: Vec::new(),

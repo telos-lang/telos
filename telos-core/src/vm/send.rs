@@ -1,6 +1,6 @@
 use crate::error::VmDriveResult;
 use crate::error::{PhResult, RuntimeError};
-use crate::heap::{ClassId, ObjRef, Object, is_strict_subclass, lookup_method_with_definer};
+use crate::heap::{ClassId, ObjRef, Object, is_strict_subclass};
 use crate::interner::Symbol;
 use crate::method::{
     ArgumentView, CallOutcome, InvocationLayout, MemberVisibility, MethodKind, PrimitiveFn, RuntimeAccessOrigin, SignatureKind, decode_selector,
@@ -48,20 +48,13 @@ pub(crate) enum FamilyInvocationKind {
     SubscriptSet,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ConditionalSelectionOutcome {
-    OrdinaryOverride(ObjRef),
-    SelectedFallback(ObjRef),
-}
-
 impl VM {
-    /// Captures the current behavior generation for one already-evaluated send.
+    /// Captures the current immutable behavior world for one already-evaluated send.
     ///
-    /// The caller must capture only after receiver/arguments are available and
-    /// must validate this token before entering a selected target. The current
-    /// VM is single-threaded, so a mismatch means some selection path mutated
-    /// dispatch authority while the send was being resolved; fail closed
-    /// rather than silently combining two generations.
+    /// The caller captures only after receiver/arguments are available. Once
+    /// retained, this world remains valid execution authority even if a newer
+    /// world publishes before target entry; currentness is relevant only to
+    /// publishing cache entries into the current call-site cache.
     pub(crate) fn capture_dispatch_world(&self) -> DispatchWorldCapture {
         DispatchWorldCapture {
             world: std::sync::Arc::clone(&self.dispatch_world),
@@ -73,12 +66,78 @@ impl VM {
             && std::sync::Arc::ptr_eq(&capture.world, &self.dispatch_world)
     }
 
+    fn bilateral_dispatch_capture_for_site(&self, source_range: SourceRange) -> Option<DispatchWorldCapture> {
+        let owner = self.current_frame_token()?;
+        let lease = self.bilateral_dispatch_world.as_ref()?;
+        (lease.owner == owner && lease.source_range == source_range).then(|| DispatchWorldCapture {
+            world: std::sync::Arc::clone(lease.world_arc()),
+        })
+    }
+
+    /// Starts a fresh bilateral operator world after the operator operands are
+    /// already staged. `BilateralPreferReflected` always uses this path so a
+    /// loop re-evaluation cannot inherit a previous iteration's world.
+    pub(crate) fn begin_bilateral_dispatch_world(&mut self, source_range: SourceRange) -> DispatchWorldCapture {
+        let capture = self.capture_dispatch_world();
+        if let Some(owner) = self.current_frame_token() {
+            self.bilateral_dispatch_world = Some(super::BilateralDispatchWorldLease::new(
+                owner,
+                source_range,
+                std::sync::Arc::clone(&capture.world),
+            ));
+        }
+        capture
+    }
+
+    /// Reuses the owning frame's bilateral world when this site is part of an
+    /// already-started operator dispatch, otherwise starts a fresh lease. Child
+    /// frames never match the owner token and therefore capture independently.
+    pub(crate) fn ensure_bilateral_dispatch_world(&mut self, source_range: SourceRange) -> DispatchWorldCapture {
+        self.bilateral_dispatch_capture_for_site(source_range)
+            .unwrap_or_else(|| self.begin_bilateral_dispatch_world(source_range))
+    }
+
+    /// Ordinary Invoke candidates emitted inside a bilateral operator reuse
+    /// the outer operator world; all other sends capture the current world.
+    pub(crate) fn capture_dispatch_world_for_send_site(&self, source_range: SourceRange) -> DispatchWorldCapture {
+        self.bilateral_dispatch_capture_for_site(source_range)
+            .unwrap_or_else(|| self.capture_dispatch_world())
+    }
+
+    pub(crate) fn prune_bilateral_dispatch_world_owner(&mut self) {
+        let Some(lease) = self.bilateral_dispatch_world.as_ref() else {
+            return;
+        };
+        let owner_live = self
+            .frames
+            .get(lease.owner.frame_index)
+            .is_some_and(|frame| frame.generation == lease.owner.generation);
+        if !owner_live {
+            self.bilateral_dispatch_world = None;
+        }
+    }
+
+    /// Compiler bilateral lowering exits through scratch cleanup. Only the
+    /// owning frame at the owning source span can end the lease.
+    pub(crate) fn finish_bilateral_dispatch_world(&mut self, source_range: SourceRange) {
+        let Some(owner) = self.current_frame_token() else {
+            return;
+        };
+        let should_clear = self
+            .bilateral_dispatch_world
+            .as_ref()
+            .is_some_and(|lease| lease.owner == owner && lease.source_range == source_range);
+        if should_clear {
+            self.bilateral_dispatch_world = None;
+        }
+    }
+
     /// Captures the currently effective methods selected by `pattern`.
     ///
     /// This is deliberately a VM operation rather than primitive-local lookup:
-    /// it walks live method dictionaries, applies the same visibility relation
-    /// used by reflection, and snapshots both exact bindings and rest fallback
-    /// candidates without invoking the receiver or `doesNotUnderstand`.
+    /// it captures one immutable DispatchWorld, applies the same visibility
+    /// relation used by reflection, and snapshots exact bindings plus rest
+    /// fallback candidates without invoking the receiver or `doesNotUnderstand`.
     pub(crate) fn capture_method_family(
         &mut self,
         behavior: ClassId,
@@ -1495,23 +1554,6 @@ impl VM {
             entry.type_environment,
             entry.conformance_environment,
         )
-    }
-
-    /// Applies the single runtime rule shared by direct and reified
-    /// conditional dispatch: a strict-subclass ordinary override wins;
-    /// otherwise execution uses the semantic layer's selected fallback.
-    pub(crate) fn select_conditional_method(
-        &self,
-        receiver: Value,
-        selector: Symbol,
-        declaring_class: ClassId,
-        fallback_method: ObjRef,
-    ) -> ConditionalSelectionOutcome {
-        let actual_class = receiver.class(self);
-        lookup_method_with_definer(&self.heap, actual_class, selector)
-            .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, declaring_class))
-            .map(|(method, _)| ConditionalSelectionOutcome::OrdinaryOverride(method))
-            .unwrap_or(ConditionalSelectionOutcome::SelectedFallback(fallback_method))
     }
 
     fn selectors_for_bound_method_family(&mut self, pattern_id: ObjRef, view: ArgumentView) -> PhResult<Vec<(Symbol, InvocationLayout)>> {

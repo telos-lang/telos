@@ -275,6 +275,9 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(*receiver);
             }
             fiber.control_stack.trace_roots(push);
+            if let Some(lease) = &fiber.bilateral_dispatch_world {
+                lease.trace_handles(push);
+            }
         }
         // `Set` shares `MapObject`; its `.1` slots are always `Value::Nil`, which
         // `gc_obj_ref` filters out — so one arm body is correct for both.

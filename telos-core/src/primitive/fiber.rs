@@ -31,6 +31,7 @@ pub(crate) fn store_live_into(vm: &mut VM, fiber_ref: ObjRef) {
     let stack = std::mem::take(&mut vm.stack);
     let open_upvalues = std::mem::take(&mut vm.open_upvalues);
     let control_stack = std::mem::take(&mut vm.control_stack);
+    let bilateral_dispatch_world = vm.bilateral_dispatch_world.take().map(Box::new);
     // `checking` (ADR-0052 Fix 1, U-ANNOT-CONTRACTS) swaps alongside the
     // three fields above for the same reason: an `@invariant`-guarded call
     // can `yield` mid-body, so this fiber's in-flight guard bookkeeping must
@@ -41,6 +42,7 @@ pub(crate) fn store_live_into(vm: &mut VM, fiber_ref: ObjRef) {
     fiber.stack = stack;
     fiber.open_upvalues = open_upvalues;
     fiber.control_stack = control_stack;
+    fiber.bilateral_dispatch_world = bilateral_dispatch_world;
     fiber.checking = checking;
 }
 
@@ -54,11 +56,13 @@ pub(crate) fn load_live_from(vm: &mut VM, fiber_ref: ObjRef) {
     let stack = std::mem::take(&mut fiber.stack);
     let open_upvalues = std::mem::take(&mut fiber.open_upvalues);
     let control_stack = std::mem::take(&mut fiber.control_stack);
+    let bilateral_dispatch_world = fiber.bilateral_dispatch_world.take().map(|lease| *lease);
     let checking = std::mem::take(&mut fiber.checking);
     vm.frames = frames;
     vm.stack = stack;
     vm.open_upvalues = open_upvalues;
     vm.control_stack = control_stack;
+    vm.bilateral_dispatch_world = bilateral_dispatch_world;
     vm.checking = checking;
 }
 

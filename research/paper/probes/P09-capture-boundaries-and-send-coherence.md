@@ -1,6 +1,6 @@
 # P09 — Capture timing and one-send coherence
 
-**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for ordinary method/rest/DNU, typed-route, `super`, and live behavioral `Family` paths; runtime trace hooks and AssociatedFamily/trait/witness correspondence remain pending. Offline trace checker is authored and unrun.
+**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for ordinary method/rest/DNU, typed-route, `super`, live behavioral `Family`, conditional override dispatch, and bilateral operator candidate paths; runtime trace hooks and AssociatedFamily/trait/witness correspondence remain pending. Offline trace checker is authored and unrun.
 
 ## Why this matters
 
@@ -13,9 +13,9 @@ The design authority is `TD-WORLD-CAPTURE-AFTER-ARGS` and `TD-WORLD-NO-RECAPTURE
 The VM now has an explicit `DispatchWorldCapture` taken only after an invocation
 stack window has already been shaped. For shared dynamic selector dispatch,
 ordinary lookup, rest fallback, and dNU forwarding consume the same captured
-generation. The bytecode `Invoke` path likewise captures once before the inline
+world. The bytecode `Invoke` path likewise captures once before the inline
 cache probe; cache-hit validation, cache refill after exact lookup, rest refill,
-and terminal-miss forwarding are tied to that same generation.
+and terminal-miss forwarding are tied to that same immutable authority.
 
 The production VM now also owns an immutable `DispatchWorld` snapshot. Each
 published behavior mutation advances `world_version` and replaces exactly one
@@ -49,9 +49,11 @@ the selected super target nor make terminal forwarding recapture a newer world.
 
 Superclass links are not snapshotted in this first production cut: P20's
 fixed-type-universe scope already forbids hierarchy mutation as a compatible
-behavior update. Escaped historical-world retention/reclamation is also not yet
-a production feature; the current snapshot is a GC root and each synchronous
-send owns its captured `Arc` through lookup/select/bind.
+behavior update. General historical-world retirement/reclamation is not yet a
+production feature. The current snapshot is a GC root, synchronous sends retain
+their captured `Arc` through lookup/select/bind, and bilateral operator
+dispatch additionally roots its fiber-owned historical-world lease across
+candidate frames and suspension.
 
 Authored source controls retain an old exact binding across replacement and
 freeze an old route arm array across in-place route-head mutation. None has
@@ -62,14 +64,37 @@ already owned by its outer send. Exact and rest lookup, typed-route arm
 selection, conditional strict-subclass override lookup, specialized-call
 selection, and terminal dNU all stay in that world; Family helpers entered
 directly from native protocol gateways capture once after their argument window
-is already staged. `AssociatedFamily` activation and trait/witness dispatch
-still use separate runtime resolution paths and remain outside this slice.
+is already staged.
+
+Ordinary `InvokeConditional` now follows the same temporal rule. Its
+strict-subclass override is resolved from one captured world; the statically
+selected fallback remains an exact compiled target. When the conditional invoke
+is a bilateral candidate, it reuses the bilateral operation's retained world
+instead of recapturing.
+
+Bilateral operator dispatch now has a fiber-owned world lease keyed by the
+owning frame token and source range. Reflected-preference probing,
+`TryInvokeExact` target/route-arm selection, evidence-backed ordinary
+`Invoke` candidates, and fallback therefore observe one world across the
+compiler-emitted multi-bytecode protocol. Candidate child frames do not inherit
+that lease as send authority, so nested sends still capture the then-current
+world. The lease parks with a yielding fiber, roots its historical world for GC,
+and ends at the owning bilateral scratch cleanup. A new bilateral scratch
+reservation clears a stale same-site lease before operand evaluation, while
+frame return/truncation and nonlocal unwind prune leases whose owning activation
+has disappeared. The running VM holds the lease inline; a fiber boxes it only
+when suspension actually parks that operation, avoiding a large per-FiberObject
+shell increase and avoiding allocation on ordinary bilateral execution. No
+lease check is added to the ordinary per-opcode hot loop.
+
+`AssociatedFamily` activation and trait/witness dispatch still use separate
+runtime resolution paths and remain outside this slice.
 
 ## Deterministic schedules
 
 Use barriers rather than sleeps. Publish after each of: receiver evaluation, first argument evaluation, final argument evaluation, capture, lookup, conditional filtering, generic fixing, arm selection, binding, and body entry. Log receiver/argument evaluation counts and side-effect order. Every operand must be evaluated once; arguments remain left to right. Updates before capture affect the outer send; updates after capture do not affect its resolution. A nested language send captures afresh.
 
-Repeat for ordinary exact selector calls, module functions, `super`, rest fallback, trait/existential witnesses, dynamic inference, and dNU lookup. Preserve the distinction between selector absence and an existing route with no admitting arm. A route miss must not be reclassified as dNU merely to find a successful target. Separate nested forwarding/proceed sends from helpers participating in the original send.
+Repeat for ordinary exact selector calls, module functions, `super`, rest fallback, conditional overrides, bilateral direct/reflected candidates (including route-arm decline), trait/existential witnesses, dynamic inference, and dNU lookup. Preserve the distinction between selector absence and an existing route with no admitting arm. A route miss must not be reclassified as dNU merely to find a successful target. Separate nested forwarding/proceed sends from helpers participating in the original send.
 
 ## Controls and oracle
 

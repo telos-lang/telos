@@ -96,6 +96,10 @@ impl VM {
             // handles that may not be recoverable by walking mutable class
             // dictionaries after a future publication.
             dispatch_world,
+            // A bilateral operator may retain an older immutable world across
+            // candidate frames and fiber suspension. It is execution authority
+            // and therefore roots every method/route handle in that world.
+            bilateral_dispatch_world,
 
             // --- Non-roots (§2.2): Symbols, integers, flags, and Rust-side state.
             // Symbols live in the interner, never the heap, and are never collected.
@@ -177,6 +181,9 @@ impl VM {
         out.extend(temp_roots.iter().copied());
         out.extend(native_method_contexts.iter().map(|context| context.method));
         dispatch_world.trace_handles(&mut |id| out.push(id));
+        if let Some(lease) = bilateral_dispatch_world {
+            lease.trace_handles(&mut |id| out.push(id));
+        }
         out.extend(runtime_conformance_environments.handles());
         out.extend(runtime_existential_evidence.handles());
         out.extend(self.detached_method_objects.values().copied());

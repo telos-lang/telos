@@ -120,6 +120,11 @@ pub struct FiberObject {
     pub resume_destination: Option<crate::vm::control::ControlDestination>,
     /// The VM-owned control continuation stack parked with this fiber.
     pub control_stack: crate::vm::control::ControlStack,
+    /// Active bilateral-dispatch world lease parked with this fiber. Empty
+    /// while the fiber is running because `VM::bilateral_dispatch_world`
+    /// is the live mirror. Boxed only while parked so the lease does not widen
+    /// every FiberObject shell or allocate on ordinary bilateral execution.
+    pub(crate) bilateral_dispatch_world: Option<Box<crate::vm::BilateralDispatchWorldLease>>,
     /// The `run_until` nesting depth captured when the fiber last began
     /// running — the fiber floor the restricted-yield guard compares against
     /// (ADR-0030 §4): a `yield` is legal iff no native re-entrant `run_until`
@@ -177,6 +182,7 @@ impl FiberObject {
             resume_slot: 0,
             resume_destination: None,
             control_stack: crate::vm::control::ControlStack::new(),
+            bilateral_dispatch_world: None,
             floor_depth: 0,
             checking: HashSet::new(),
             seq: 0,
@@ -206,6 +212,7 @@ impl FiberObject {
             resume_slot: 0,
             resume_destination: None,
             control_stack: crate::vm::control::ControlStack::new(),
+            bilateral_dispatch_world: None,
             floor_depth: 0,
             checking: HashSet::new(),
             seq: 0,
@@ -234,6 +241,7 @@ impl FiberObject {
             resume_slot: 0,
             resume_destination: None,
             control_stack: crate::vm::control::ControlStack::new(),
+            bilateral_dispatch_world: None,
             floor_depth: 0,
             checking: HashSet::new(),
             // The root fiber is always display id 1 (traceback implementation

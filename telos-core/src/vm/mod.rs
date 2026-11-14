@@ -30,7 +30,7 @@ use crate::heap::Object;
 pub use output::{BufferedOutput, OutputHandle, RuntimeOutput, StdoutOutput};
 
 use crate::error::{PhResult, RuntimeError};
-use crate::frame::CallFrame;
+use crate::frame::{CallFrame, FrameToken};
 use crate::heap::{ClassId, FiberStatus, Heap, ObjRef};
 use crate::interner::{Interner, Symbol};
 use crate::universe::Universe;
@@ -213,6 +213,39 @@ pub struct UniverseBootstrapMeasurement {
     pub executed_units: usize,
 }
 
+/// One bilateral operator dispatch's retained immutable behavior world.
+///
+/// Bilateral preference, direct/reflected candidate lookup, and fallback are
+/// one language dispatch operation spread across several bytecodes. The lease
+/// is fiber-owned because a candidate may yield; the running fiber mirrors it
+/// in `VM` exactly like its frames/control stack. Child frames do not inherit
+/// the lease as send authority: only the owning frame token and source range
+/// may reuse it.
+#[derive(Clone, Debug)]
+pub(crate) struct BilateralDispatchWorldLease {
+    pub(crate) owner: FrameToken,
+    pub(crate) source_range: SourceRange,
+    world: Arc<dispatch_world::DispatchWorld>,
+}
+
+impl BilateralDispatchWorldLease {
+    pub(crate) fn new(owner: FrameToken, source_range: SourceRange, world: Arc<dispatch_world::DispatchWorld>) -> Self {
+        Self {
+            owner,
+            source_range,
+            world,
+        }
+    }
+
+    pub(crate) fn world_arc(&self) -> &Arc<dispatch_world::DispatchWorld> {
+        &self.world
+    }
+
+    pub(crate) fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
+        self.world.trace_handles(push);
+    }
+}
+
 /// The bytecode virtual machine: owns the [`Heap`], the operand stack, and the
 /// call stack, and drives dispatch.
 ///
@@ -288,6 +321,10 @@ pub struct VM {
     pub(crate) lifecycle: fatal::VmLifecycle,
     /// Probe armed by `ArmBilateralCandidate` for the next source frame push.
     pub(crate) pending_candidate_probe: Option<control::PendingCandidateProbe>,
+    /// Immutable behavior world retained by the current fiber's active
+    /// bilateral operator dispatch, if any. Parked fibers store this alongside
+    /// their frames/control stack.
+    pub(crate) bilateral_dispatch_world: Option<BilateralDispatchWorldLease>,
     /// Nesting depth of a compiler-emitted internal helper send currently
     /// being authorized. This is nonzero for the single dispatch operation
     /// only; called code never inherits it as ambient authority.
