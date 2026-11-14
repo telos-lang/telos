@@ -1,6 +1,6 @@
 # First mechanized-results gate
 
-**Current status: AUTHORED, NOT EXECUTED.** No Rocq/Coq command has been run in this authoring session. The declarations below are intended to become the first genuinely useful formal results for the paper once the proof assistant accepts them.
+**Current status: FIVE-FILE CHAIN CHECKED; ASSUMPTION-AUDITED (Coq 8.20.1).** The declarations below have passed the first mechanized gate in the recorded local source state. General projection correspondence and operational preservation remain open.
 
 ## Why these are useful
 
@@ -124,6 +124,26 @@ A failure is still research evidence if classified precisely:
 - **assumption audit failure:** narrow the claim or remove the dependency before describing the result as mechanized.
 
 Do not weaken a negative control merely to get a green run.
+
+
+## Execution record — 2026-11-14 / first checked gate
+
+The five formal files compile with Coq 8.20.1 and OCaml 5.2.1. All 16 closed examples in `FirstResults.v`, including the widening and ambiguity negative controls, compile. The assumption audit printed `Closed under the global context` for all 19 audited declarations.
+
+The run used branch `next` at HEAD `1f291d1e7823361924e75ea733ee975002ac6b47`, with local proof edits in four formal sources. The SHA-256 of the binary diff for those files is recorded in [`execution-2026-11-14.log`](execution-2026-11-14.log). The source files were copied to a temporary directory for compilation, leaving Coq build products out of the shared worktree. The log retains the commands, compiler version, warnings, and audit output.
+
+Repairs made:
+
+- `FiniteDispatchCore.v`: made the mapped-call membership proof explicit with `in_map_iff`.
+- `BehaviorWorldSeed.v`: used reflexive equalities after destructing resolved targets, and removed a redundant rewrite in the inline-digest proof.
+- `SemanticProjection.v`: used reflexive equalities after destructing projection results and supplied the reduced equality to the recursive proof.
+- `MixedWorldMachineOutline.v`: imported `FiniteDispatchCore` directly and changed `intro _` to the accepted `intros _` syntax.
+
+`FirstResults.v` emitted two warnings that large natural-number literals are interpreted through `Init.Nat.of_num_uint`; both examples compiled. No active `Axiom`, `Admitted`, `admit`, or `Abort` declaration was found in the five-file chain.
+
+This gate checks the finite-domain, selector, route-result, semantic-call, seed-checker, projection-provenance, typing, and body-checker declarations named in the audit. It does not prove general encoding injectivity, general projection resolve correspondence, mixed-world preservation, progress, or production correspondence. Those remain open.
+
+Verification state: **FIVE-FILE CHAIN CHECKED; ASSUMPTION-AUDITED**. The local repairs are uncommitted; HEAD remains the source revision named above.
 
 
 ## Execution record — 2026-11-14 / first local probe

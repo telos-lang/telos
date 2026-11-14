@@ -114,7 +114,7 @@ Proof.
   inversion Hbinding; subst binding.
   exists metadata.
   split.
-  { exact Hmetadata. }
+  { reflexivity. }
   split.
   { reflexivity. }
   split.
@@ -178,7 +178,7 @@ Proof.
                 [Hreceiver [Harguments Hresult]]]]]]]].
   exists arm.
   split.
-  { exact Hresolve. }
+  { reflexivity. }
   split.
   { reflexivity. }
   split.
@@ -254,7 +254,7 @@ Proof.
       split.
       { exact Harguments. }
       exact Hresult.
-    + specialize (IH tail_rows Htail key binding HtailIn).
+    + specialize (IH tail_rows eq_refl key binding HtailIn).
       destruct IH as
         [source [arm
           [HinSource

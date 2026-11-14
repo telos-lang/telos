@@ -1,0 +1,45 @@
+Repository: telos-lang/telos
+Branch: next
+HEAD: 1f291d1e7823361924e75ea733ee975002ac6b47
+Working-tree source patch SHA256: 7d7c2e9bcb40a7960ea2d5b6a5996ddacb121e3d258ebc585802429f320cd338
+
+Toolchain:
+The Coq Proof Assistant, version 8.20.1
+compiled with OCaml 5.2.1
+
+$ coqc FiniteDispatchCore.v
+
+$ coqc BehaviorWorldSeed.v
+
+$ coqc SemanticProjection.v
+
+$ coqc MixedWorldMachineOutline.v
+
+$ coqc FirstResults.v
+File "./FirstResults.v", line 224, characters 0-197:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+File "./FirstResults.v", line 285, characters 0-228:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+
+$ coqc AssumptionAudit.v
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context
+Closed under the global context

@@ -122,7 +122,7 @@ Lemma call_point_okb_sound (w : DispatchWorld) (c : CallCert) (key : nat) :
 Proof.
   unfold call_point_okb.
   destruct (resolve w key) as [target |] eqn:Hresolve.
-  - simpl. intro H. exists target. split; [exact Hresolve | exact H].
+  - simpl. intro H. exists target. split; [reflexivity | exact H].
   - simpl. discriminate.
 Qed.
 
@@ -195,7 +195,7 @@ Proof.
     apply andb_true_iff in Hrest as [Hbody_digest Hinline].
     exists target.
     split.
-    { exact Hresolve. }
+    { reflexivity. }
     split.
     { apply Nat.eqb_eq. exact Hid. }
     split.
@@ -204,7 +204,7 @@ Proof.
     { apply Nat.eqb_eq. exact Hbody_digest. }
     apply option_nat_eqb_sound in Hinline.
     destruct (direct_inline_digest d) as [expected |] eqn:Hexpected.
-    + rewrite Hexpected in Hinline. exact Hinline.
+    + exact Hinline.
     + exact I.
   - simpl. discriminate.
 Qed.

@@ -5,7 +5,7 @@
    See MACHINE-OBLIGATIONS.md before attempting to finish the development.
 *)
 From Coq Require Import List Bool Arith.
-Require Import BehaviorWorldSeed SemanticProjection.
+Require Import FiniteDispatchCore BehaviorWorldSeed SemanticProjection.
 Import ListNotations.
 
 Module MixedWorldOutline.
@@ -361,7 +361,7 @@ Proof.
   revert bounds.
   induction ops as [|op ops IH]; intros bounds;
     destruct bounds as [|bound bounds]; simpl; try discriminate.
-  - intro _. constructor.
+  - intros _. constructor.
   - intro H.
     apply andb_true_iff in H as [Hop Htail].
     constructor.

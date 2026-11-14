@@ -875,9 +875,11 @@ Proof.
   apply in_flat_map.
   exists receiver. split.
   - apply runtime_subtypes_complete; assumption.
-  - apply in_map.
-    apply runtime_argument_vectors_complete.
-    exact Harguments.
+  - apply in_map_iff.
+    exists arguments. split.
+    + reflexivity.
+    + apply runtime_argument_vectors_complete.
+      exact Harguments.
 Qed.
 
 Theorem generate_call_domain_exact
