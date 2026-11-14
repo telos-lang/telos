@@ -672,6 +672,108 @@ Proof.
   reflexivity.
 Qed.
 
+
+(* Lift the pointwise theorem over any sublist of the successfully projected
+   input domain, without assuming global key injectivity or NoDup. *)
+Lemma projected_forallb_correspondence
+    (projected_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (resolved_world : DispatchWorld)
+    (result_bound : TypeId) :
+  project_world projected_id semantic_world metadata calls =
+    Some resolved_world ->
+  forall xs,
+    (forall call, In call xs -> In call calls) ->
+    forallb
+      (fun call => semantic_call_point_okb
+        semantic_world call result_bound) xs =
+    forallb
+      (fun key =>
+        match resolve resolved_world key with
+        | Some target =>
+            subtypeb (world_types resolved_world)
+              (binding_result target) result_bound
+        | None => false
+        end)
+      (map encode_exact_call xs).
+Proof.
+  intros Hworld xs.
+  induction xs as [|head tail IH]; intro Hsubset.
+  - reflexivity.
+  - simpl.
+    rewrite (projected_call_point_correspondence
+      projected_id semantic_world metadata calls resolved_world
+      head result_bound Hworld).
+    2: { apply Hsubset. left. reflexivity. }
+    specialize (IH (fun call Hin => Hsubset call (or_intror Hin))).
+    rewrite IH. reflexivity.
+Qed.
+
+(* Generic certificate bridge, stated with explicit domain consistency.
+   The project_call_cert constructor below discharges both equalities. *)
+Theorem project_world_cert_domain_correspondence
+    (projected_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (cert : ProjectedCallCert)
+    (resolved_world : DispatchWorld) :
+  projected_exact_domain cert =
+    generate_call_domain
+      (semantic_types semantic_world)
+      (projected_receiver_bound cert)
+      (projected_selector cert)
+      (projected_argument_bounds cert)
+      (projected_generic cert) ->
+  projected_encoded_domain cert =
+    map encode_exact_call (projected_exact_domain cert) ->
+  project_world projected_id semantic_world metadata
+    (projected_exact_domain cert) = Some resolved_world ->
+  ProjectionCallCorrespondence semantic_world resolved_world cert.
+Proof.
+  intros Hdomain Hencoded Hworld.
+  unfold ProjectionCallCorrespondence, semantic_call_okb,
+    projected_seed_call_okb, call_cert_okb, to_seed_call_cert.
+  simpl.
+  rewrite <- Hdomain.
+  rewrite Hencoded.
+  unfold call_point_okb.
+  simpl.
+  apply projected_forallb_correspondence
+    with (calls := projected_exact_domain cert)
+         (projected_id := projected_id)
+         (metadata := metadata).
+  - exact Hworld.
+  - intros call Hin. exact Hin.
+Qed.
+
+Theorem project_world_call_correspondence
+    (projected_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (cert_id : nat)
+    (receiver_bound : TypeId)
+    (selector : SelectorId)
+    (argument_bounds : list TypeId)
+    (generic : GenericId)
+    (result_bound : TypeId)
+    (resolved_world : DispatchWorld) :
+  let cert := project_call_cert
+    (semantic_types semantic_world) cert_id receiver_bound
+    selector argument_bounds generic result_bound in
+  project_world projected_id semantic_world metadata
+    (projected_exact_domain cert) = Some resolved_world ->
+  ProjectionCallCorrespondence semantic_world resolved_world cert.
+Proof.
+  simpl.
+  intro Hworld.
+  eapply project_world_cert_domain_correspondence.
+  - reflexivity.
+  - reflexivity.
+  - exact Hworld.
+Qed.
+
 (*
   Next proof order:
 
