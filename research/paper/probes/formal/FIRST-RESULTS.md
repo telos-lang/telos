@@ -124,3 +124,32 @@ A failure is still research evidence if classified precisely:
 - **assumption audit failure:** narrow the claim or remove the dependency before describing the result as mechanized.
 
 Do not weaken a negative control merely to get a green run.
+
+
+## Execution record — 2026-11-14 / first local probe
+
+Environment reported by the user:
+
+- opam switch: `telos-coq`
+- Coq: **8.20.1**
+- OCaml: **5.2.1**
+- repository HEAD tested: `ff7e777850f3864b16ecc3ca5cc383550fb9c2ce`
+- default user environment left unchanged
+
+The probe reached the compiler and stopped at the first requested failure:
+
+```text
+FiniteDispatchCore.v:213:20-28
+Error: Unexpected name (no introduction patterns were expected in the branch).
+```
+
+Classification: **proof-script compatibility/parsing issue** in the introduction pattern of `finite_types_eqb_exact`. This run did not establish that the theorem is false. No later formal file and no assumption audit was executed.
+
+The source was subsequently repaired on `next` by replacing the nested `intros [...] ` destructuring at that location with explicit `intro` / `destruct` steps. The repair commit is:
+
+```text
+4a82f21bb0d8397f8f48cdbb34b5073f6f8ddb53
+research: make finite type equality proof Coq 8.20 compatible
+```
+
+Next execution should restart from `FiniteDispatchCore.v` at or after that commit and again stop on the first failure.
