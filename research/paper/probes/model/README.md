@@ -81,6 +81,7 @@ injectivity.
 | `scaling.py` | Deterministic structural scaling matrix with full/incremental work-budget counts, projection-domain size, and controlled refusal. |
 | `artifact.py` | Portable research-artifact codec/verifier for checked bodies, registrations, dependencies, schema/size limits, and source-free root reconstruction. |
 | `provenance.py` | Per-`Send` obligation-origin extraction and body dependency-completeness audit for the toy compiler. |
+| `reification.py` | Canonical exact type/generic/witness/lookup-context descriptors plus a fail-closed projection into the bounded `ExactCall` subset. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
@@ -100,6 +101,7 @@ injectivity.
 | `test_scaling_model.py` | Domain-cardinality, sparse/dense invalidation, controlled budget refusal, and small-matrix agreement controls. |
 | `test_artifact_model.py` | Source-free round trip, schema/size limits, duplicate identities, payload tampering, and dependency-stripping controls. |
 | `test_provenance_model.py` | Exact send-origin paths, emitted dependency retention, stripping attribution, and extra optimization-assumption controls. |
+| `test_reification_model.py` | Generic-instance/module/variant/proxy identity, generic-environment, witness/context, and complete receiver-domain controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -201,6 +203,37 @@ For every raw `Send`, it:
 
 Thus the research machine can be exercised without treating a producer-supplied
 certificate as trusted theorem evidence.
+
+## Exact reification descriptors
+
+`reification.py` adds a structural descriptor layer above the bounded string
+`TypeId` model. Exact type identity includes module, nominal constructor,
+recursive generic arguments, optional sum variant, and optional generated proxy
+identity. Generic environments are owner-qualified maps from binder identity to
+exact type descriptors. Rich reified calls may additionally carry witness
+evidence and lookup context.
+
+Canonical research identities use the full deterministic structural encoding,
+not a hash, so semantic equality does not depend on an assumed collision-free
+digest. A deliberately lossy nominal-only key is retained only for negative
+controls.
+
+The current `ExactCall` can represent exact receiver/argument identities and
+one canonical generic-environment identity. It cannot represent witness evidence
+or non-default lookup context. `to_bounded_exact_call` therefore raises
+`UnsupportedBoundedProjection` for those cases rather than dropping a semantic
+discriminator.
+
+The authored P13 controls distinguish `Box<Int>` from `Box<Text>`, same-spelled
+types in different modules, variants, generated proxy identities, owner-qualified
+generic environments, and witness identities. A finite receiver-domain fixture
+also places both exact Box instances below one static `Box` bound and requires
+the generated Call domain to cover both; removing one exact route becomes an
+uncovered-tuple rejection.
+
+This remains a representation model. It does not prove that the Telos runtime
+can recover these descriptors from actual values, witnesses, proxies, or
+execution contexts.
 
 ## Portable research artifacts and source-send provenance
 
@@ -400,6 +433,7 @@ python3 -m unittest model.test_scope_model
 python3 -m unittest model.test_scaling_model
 python3 -m unittest model.test_artifact_model
 python3 -m unittest model.test_provenance_model
+python3 -m unittest model.test_reification_model
 ```
 
 Two additional executable model probes are authored for local acquisition:

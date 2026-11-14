@@ -1,10 +1,40 @@
 # P13 — Exact runtime admission and complete receiver domains
 
-**Status:** NOT RUN. Finite cases can be represented in P01; full Telos tests await exact descriptor support.
+**Status:** NOT RUN. A bounded structural exact-descriptor/reified-call model and controls are authored; full Telos tests still await production exact descriptor recovery.
 
 ## Hypothesis and reasoning
 
 The runtime observation used for dispatch must distinguish every exact specialization that can change applicability or arm choice. A nominal-class-only cache or descriptor can collapse `Box<Int>` and `Box<Text>` and defeat an otherwise sound publication proof. Static subtyping also must not restrict the call domain to one annotated receiver when runtime subtypes are admitted.
+
+## Current bounded-model artifact
+
+`model/reification.py` now gives the finite model a canonical exact descriptor
+layer rather than representing all interesting distinctions as hand-named
+atoms. Exact type descriptors retain module identity, nominal constructor,
+recursive generic arguments, optional variant identity, and optional generated
+proxy identity. Generic environments retain owner-qualified binder/value pairs;
+rich call observations can additionally retain witness evidence and lookup
+context.
+
+For the subset representable by the current bounded dispatch core, the
+descriptor layer projects exact receiver/argument identities plus a canonical
+generic-environment identity into `ExactCall`. Witness evidence or non-default
+lookup context cause an explicit `UnsupportedBoundedProjection` instead of
+being erased. This records a concrete boundary in the current model rather than
+silently claiming P13 coverage.
+
+The authored controls distinguish generic instantiations with one nominal
+constructor, same-spelled types in different modules, Option/variant identity,
+generated proxy identities, distinct generic environments, and distinct witness
+evidence. A static `Box` receiver bound is also given two exact runtime
+subtypes, `Box<Int>` and `Box<Text>`; the emitted Call domain contains both,
+and deleting either exact route causes coverage failure. None of these controls
+was executed in this continuation.
+
+This still does not establish runtime descriptor recovery. The production
+system must demonstrate that real values, existential evidence, proxies,
+generic substitutions, and lookup contexts yield the corresponding exact
+observations.
 
 ## Matrix
 
