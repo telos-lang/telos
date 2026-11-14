@@ -1310,6 +1310,102 @@ Proof.
       exact HbodyTyped.
 Qed.
 
+Lemma control_typed_publish_extension
+    (current candidate : DispatchWorld)
+    (before after : list Body)
+    (current_control : Control)
+    (stack : list Continuation)
+    (final_bound : TypeId) :
+  world_types current = world_types candidate ->
+  BodiesExtend before after ->
+  WorldLinked candidate after ->
+  ControlTyped
+    (world_types current) before current_control stack final_bound ->
+  ControlTyped
+    (world_types candidate) after current_control stack final_bound.
+Proof.
+  intros Htypes Hextend HcandidateLinked Htyped.
+  rewrite <- Htypes.
+  inversion Htyped; subst; clear Htyped.
+  - match goal with
+    | Howner : OwnerBody before ?owner ?body,
+      Henv : EnvironmentTyped (world_types current) ?env ?gamma,
+      Hexpr :
+        ExprTyped (world_types current) (body_dependencies ?body)
+          ?gamma ?expr ?result,
+      Hcontinuation :
+        ContinuationTyped
+          (world_types current) before ?stack0 ?result ?final0
+      |- _ =>
+        eapply CT_Evaluate;
+        [ eapply owner_body_extend; eauto
+        | exact Henv
+        | exact Hexpr
+        | eapply continuation_typed_extend; eauto ]
+    end.
+  - match goal with
+    | Hvalue : ValueTyped (world_types current) ?value ?hole,
+      Hcontinuation :
+        ContinuationTyped
+          (world_types current) before ?stack0 ?hole ?final0
+      |- _ =>
+        eapply CT_Returned;
+        [ exact Hvalue
+        | eapply continuation_typed_extend; eauto ]
+    end.
+  - match goal with
+    | HleaseTypes :
+        finite_types_eqb
+          (world_types current)
+          (world_types (lease_world ?lease)) = true,
+      HhistoricalValid : world_validb (lease_world ?lease) = true,
+      HleaseCertified : LeaseCertified ?lease,
+      HreceiverTyped :
+        ValueTyped
+          (world_types current)
+          (lease_receiver ?lease)
+          (cert_receiver_bound (lease_certificate ?lease)),
+      HargumentsTyped :
+        Forall2
+          (ValueTyped (world_types current))
+          (lease_arguments ?lease)
+          (cert_argument_bounds (lease_certificate ?lease)),
+      HhistoricalLinked : WorldLinked (lease_world ?lease) before,
+      Hcontinuation :
+        ContinuationTyped
+          (world_types current) before ?stack0
+          (cert_result_bound (lease_certificate ?lease)) ?final0
+      |- _ =>
+        pose proof
+          (finite_types_eqb_sound_local
+            (world_types current)
+            (world_types (lease_world lease))
+            HleaseTypes) as HcurrentHistorical;
+        assert (HhistoricalCandidate :
+          world_types (lease_world lease) = world_types candidate);
+        [ transitivity (world_types current);
+          [ symmetry; exact HcurrentHistorical
+          | exact Htypes ]
+        | ];
+        assert (HhistoricalLinkedAfter :
+          WorldLinked (lease_world lease) after);
+        [ eapply world_linked_retained_under_extension;
+          [ exact HhistoricalCandidate
+          | exact Hextend
+          | exact HhistoricalLinked
+          | exact HcandidateLinked ]
+        | ];
+        eapply CT_Captured;
+        [ exact HleaseTypes
+        | exact HhistoricalValid
+        | exact HleaseCertified
+        | exact HreceiverTyped
+        | exact HargumentsTyped
+        | exact HhistoricalLinkedAfter
+        | eapply continuation_typed_extend; eauto ]
+    end.
+Qed.
+
 Definition PublicationBodyExtensionObligation : Prop :=
   forall c candidate new_bodies next,
     publish_with_code c candidate new_bodies = Some next ->
@@ -1332,6 +1428,104 @@ Proof.
     eqn:Haccepted; try discriminate.
   inversion Hpublish; subst next. simpl.
   apply in_or_app. right. exact Hbody.
+Qed.
+
+Definition PublicationWorldLinkedObligation : Prop :=
+  forall c candidate new_bodies next,
+    publish_with_code c candidate new_bodies = Some next ->
+    WorldLinked (state_world (runtime next)) (bodies next).
+
+Theorem publication_world_linked :
+  PublicationWorldLinkedObligation.
+Proof.
+  unfold PublicationWorldLinkedObligation.
+  intros c candidate new_bodies next Hpublish.
+  unfold publish_with_code in Hpublish.
+  destruct
+    (finite_types_eqb
+       (world_types (state_world (runtime c))) (world_types candidate) &&
+     world_validb candidate &&
+     code_world_linkb candidate (new_bodies ++ bodies c) &&
+     registry_okb candidate
+       (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+    eqn:Haccepted; try discriminate.
+  inversion Hpublish; subst next. simpl.
+  apply andb_true_iff in Haccepted as [Hbefore _].
+  apply andb_true_iff in Hbefore as [Hbefore Hlink].
+  apply andb_true_iff in Hbefore as [_ HcandidateValid].
+  eapply world_link_checker_sound; eauto.
+Qed.
+
+Definition PublicationRegistryAgreementObligation : Prop :=
+  forall c candidate new_bodies next,
+    publish_with_code c candidate new_bodies = Some next ->
+    RegistryCodeAgreement c ->
+    RegistryCodeAgreement next.
+
+Theorem publication_registry_code_agreement :
+  PublicationRegistryAgreementObligation.
+Proof.
+  unfold PublicationRegistryAgreementObligation.
+  intros c candidate new_bodies next Hpublish Hagreement.
+  unfold publish_with_code in Hpublish.
+  destruct
+    (finite_types_eqb
+       (world_types (state_world (runtime c))) (world_types candidate) &&
+     world_validb candidate &&
+     code_world_linkb candidate (new_bodies ++ bodies c) &&
+     registry_okb candidate
+       (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+    eqn:Haccepted; try discriminate.
+  inversion Hpublish; subst next. simpl.
+  apply andb_true_iff in Haccepted as [Hbefore _].
+  apply andb_true_iff in Hbefore as [Hbefore Hlink].
+  apply andb_true_iff in Hbefore as [_ HcandidateValid].
+  pose proof
+    (world_link_checker_sound
+      candidate (new_bodies ++ bodies c)
+      HcandidateValid Hlink) as Hlinked.
+  unfold RegistryCodeAgreement in Hagreement |-.
+  simpl.
+  destruct Hagreement as [_ [_ [_ HregisteredOld]]].
+  unfold WorldLinked in Hlinked.
+  destruct Hlinked as
+    [HbodyIds [HcodeIds [HtypedBodies [_ _]]]].
+  split; [exact HtypedBodies |].
+  split; [exact HbodyIds |].
+  split; [exact HcodeIds |].
+  intros body Hin.
+  apply in_app_or in Hin.
+  destruct Hin as [Hnew | Hold].
+  - apply in_or_app. left.
+    apply in_map. exact Hnew.
+  - apply in_or_app. right.
+    apply HregisteredOld. exact Hold.
+Qed.
+
+Definition PublicationCurrentWorldInvariantObligation : Prop :=
+  forall c candidate new_bodies next,
+    publish_with_code c candidate new_bodies = Some next ->
+    CurrentWorldInvariant next.
+
+Theorem publication_current_world_invariant :
+  PublicationCurrentWorldInvariantObligation.
+Proof.
+  unfold PublicationCurrentWorldInvariantObligation.
+  intros c candidate new_bodies next Hpublish.
+  unfold publish_with_code in Hpublish.
+  destruct
+    (finite_types_eqb
+       (world_types (state_world (runtime c))) (world_types candidate) &&
+     world_validb candidate &&
+     code_world_linkb candidate (new_bodies ++ bodies c) &&
+     registry_okb candidate
+       (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+    eqn:Haccepted; try discriminate.
+  inversion Hpublish; subst next. simpl.
+  unfold CurrentWorldInvariant. simpl.
+  apply registry_okb_sound.
+  apply andb_true_iff in Haccepted as [_ Hregistry].
+  exact Hregistry.
 Qed.
 
 Definition CapturedHistoricalLinkRetentionObligation : Prop :=
@@ -1511,6 +1705,56 @@ Proof.
       | exact HhistoricalLinkedAfter
       | exact HcontinuationAfter ]
   end.
+Qed.
+
+Definition PublicationControlTypingObligation : Prop :=
+  forall c candidate new_bodies next final_bound,
+    publish_with_code c candidate new_bodies = Some next ->
+    TypedConfiguration c final_bound ->
+    ControlTyped
+      (world_types (state_world (runtime next)))
+      (bodies next)
+      (control next)
+      (continuation next)
+      final_bound.
+
+Theorem publication_control_typing :
+  PublicationControlTypingObligation.
+Proof.
+  unfold PublicationControlTypingObligation.
+  intros c candidate new_bodies next final_bound Hpublish Htyped.
+  unfold TypedConfiguration in Htyped.
+  destruct Htyped as
+    [HcurrentValid
+      [Hregistry [HcurrentInvariant [HcurrentLinked HcontrolTyped]]]].
+  pose proof Hpublish as HpublishShape.
+  unfold publish_with_code in HpublishShape.
+  destruct
+    (finite_types_eqb
+       (world_types (state_world (runtime c))) (world_types candidate) &&
+     world_validb candidate &&
+     code_world_linkb candidate (new_bodies ++ bodies c) &&
+     registry_okb candidate
+       (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+    eqn:Haccepted; try discriminate.
+  inversion HpublishShape; subst next. simpl.
+  apply andb_true_iff in Haccepted as [Hbefore _].
+  apply andb_true_iff in Hbefore as [Hbefore Hlink].
+  apply andb_true_iff in Hbefore as [HcurrentCandidate HcandidateValid].
+  pose proof
+    (finite_types_eqb_sound_local
+      (world_types (state_world (runtime c)))
+      (world_types candidate)
+      HcurrentCandidate) as Htypes.
+  pose proof
+    (world_link_checker_sound
+      candidate (new_bodies ++ bodies c)
+      HcandidateValid Hlink) as HcandidateLinked.
+  eapply control_typed_publish_extension.
+  - exact Htypes.
+  - intros body Hin. apply in_or_app. right. exact Hin.
+  - exact HcandidateLinked.
+  - exact HcontrolTyped.
 Qed.
 
 (* Small semantic lemmas required by the transition proofs. They are named
@@ -1891,6 +2135,46 @@ Definition PublicationStepPreservationObligation : Prop :=
     TypedConfiguration c final_bound ->
     PublicationStep c next ->
     TypedConfiguration next final_bound.
+
+Theorem publication_step_preservation :
+  PublicationStepPreservationObligation.
+Proof.
+  unfold PublicationStepPreservationObligation.
+  intros c next final_bound Htyped Hstep.
+  inversion Hstep as [c0 candidate new_bodies next0 Hpublish];
+    subst c0 next0.
+  unfold TypedConfiguration.
+  split.
+  - unfold publish_with_code in Hpublish.
+    destruct
+      (finite_types_eqb
+         (world_types (state_world (runtime c))) (world_types candidate) &&
+       world_validb candidate &&
+       code_world_linkb candidate (new_bodies ++ bodies c) &&
+       registry_okb candidate
+         (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+      eqn:Haccepted; try discriminate.
+    inversion Hpublish; subst next. simpl.
+    apply andb_true_iff in Haccepted as [Hbefore _].
+    apply andb_true_iff in Hbefore as [Hbefore _].
+    apply andb_true_iff in Hbefore as [_ HcandidateValid].
+    exact HcandidateValid.
+  - split.
+    + eapply publication_registry_code_agreement.
+      * exact Hpublish.
+      * unfold TypedConfiguration in Htyped.
+        destruct Htyped as [_ [Hregistry _]].
+        exact Hregistry.
+    + split.
+      * eapply publication_current_world_invariant.
+        exact Hpublish.
+      * split.
+        -- eapply publication_world_linked.
+           exact Hpublish.
+        -- eapply publication_control_typing.
+           ++ exact Hpublish.
+           ++ exact Htyped.
+Qed.
 
 (* These are proof targets, not completed theorems. In particular,
    preservation of CT_Captured across publication requires retention of
