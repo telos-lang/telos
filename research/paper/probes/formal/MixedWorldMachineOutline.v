@@ -94,21 +94,96 @@ Record Body := {
   body_expression : Expr
 }.
 
+Definition exact_call_eqb (left right : ExactCall) : bool :=
+  Nat.eqb (call_receiver left) (call_receiver right) &&
+  (Nat.eqb (call_selector left) (call_selector right) &&
+   (nat_list_eqb (call_arguments left) (call_arguments right) &&
+    Nat.eqb (call_generic left) (call_generic right))).
+
+Lemma exact_call_eqb_refl (call : ExactCall) :
+  exact_call_eqb call call = true.
+Proof.
+  destruct call as [receiver selector arguments generic].
+  unfold exact_call_eqb. simpl.
+  repeat rewrite Nat.eqb_refl.
+  rewrite nat_list_eqb_refl.
+  reflexivity.
+Qed.
+
+Lemma exact_call_eqb_exact (left right : ExactCall) :
+  exact_call_eqb left right = true <-> left = right.
+Proof.
+  destruct left as [lr ls la lg].
+  destruct right as [rr rs ra rg].
+  unfold exact_call_eqb. simpl.
+  split.
+  - intro Hcheck.
+    apply andb_true_iff in Hcheck as [Hreceiver Hrest].
+    apply andb_true_iff in Hrest as [Hselector Hrest].
+    apply andb_true_iff in Hrest as [Harguments Hgeneric].
+    apply Nat.eqb_eq in Hreceiver.
+    apply Nat.eqb_eq in Hselector.
+    apply nat_list_eqb_exact in Harguments.
+    apply Nat.eqb_eq in Hgeneric.
+    subst. reflexivity.
+  - intro Heq. inversion Heq; subst.
+    apply exact_call_eqb_refl.
+Qed.
+
+Fixpoint exact_call_list_eqb
+    (left right : list ExactCall) : bool :=
+  match left, right with
+  | [], [] => true
+  | l :: left_tail, r :: right_tail =>
+      exact_call_eqb l r &&
+      exact_call_list_eqb left_tail right_tail
+  | _, _ => false
+  end.
+
+Lemma exact_call_list_eqb_refl (calls : list ExactCall) :
+  exact_call_list_eqb calls calls = true.
+Proof.
+  induction calls as [|head tail IH]; simpl.
+  - reflexivity.
+  - rewrite exact_call_eqb_refl, IH. reflexivity.
+Qed.
+
+Lemma exact_call_list_eqb_exact
+    (left right : list ExactCall) :
+  exact_call_list_eqb left right = true <-> left = right.
+Proof.
+  revert right.
+  induction left as [|left_head left_tail IH];
+    intros right; destruct right as [|right_head right_tail]; simpl.
+  - split; auto.
+  - split; intro H; discriminate.
+  - split; intro H; discriminate.
+  - rewrite andb_true_iff.
+    split.
+    + intros [Hhead Htail].
+      apply exact_call_eqb_exact in Hhead.
+      apply IH in Htail.
+      subst. reflexivity.
+    + intro Heq. inversion Heq; subst.
+      split.
+      * apply exact_call_eqb_refl.
+      * apply exact_call_list_eqb_refl.
+Qed.
+
 (* A seed CallCert is executable metadata, not an authority for its own finite
-   domain.  The encoded domain must be exactly the projection of the semantic
-   exact-call generator for the certificate's declared bounds.  This makes
-   domain completeness a checked producer invariant rather than an assumption
-   made by S_Capture. *)
+   domain.  The structural exact-call domain must equal the semantic generator,
+   and the encoded domain must be exactly its runtime lookup projection. *)
 Definition CallCertDomainExact
     (g : FiniteTypes) (cert : CallCert) : Prop :=
+  cert_exact_domain cert =
+    generate_call_domain
+      g
+      (cert_receiver_bound cert)
+      (cert_selector cert)
+      (cert_argument_bounds cert)
+      (cert_generic cert) /\
   cert_finite_domain cert =
-    map encode_exact_call
-      (generate_call_domain
-        g
-        (cert_receiver_bound cert)
-        (cert_selector cert)
-        (cert_argument_bounds cert)
-        (cert_generic cert)).
+    map encode_exact_call (cert_exact_domain cert).
 
 Definition DependencyDomainExact
     (g : FiniteTypes) (dependency : Dependency) : Prop :=
@@ -123,15 +198,17 @@ Definition DependenciesDomainsExact
 
 Definition call_cert_domain_exactb
     (g : FiniteTypes) (cert : CallCert) : bool :=
+  exact_call_list_eqb
+    (cert_exact_domain cert)
+    (generate_call_domain
+      g
+      (cert_receiver_bound cert)
+      (cert_selector cert)
+      (cert_argument_bounds cert)
+      (cert_generic cert)) &&
   nat_list_eqb
     (cert_finite_domain cert)
-    (map encode_exact_call
-      (generate_call_domain
-        g
-        (cert_receiver_bound cert)
-        (cert_selector cert)
-        (cert_argument_bounds cert)
-        (cert_generic cert))).
+    (map encode_exact_call (cert_exact_domain cert)).
 
 Definition dependency_domain_exactb
     (g : FiniteTypes) (dependency : Dependency) : bool :=
@@ -150,7 +227,11 @@ Lemma call_cert_domain_exactb_sound
   CallCertDomainExact g cert.
 Proof.
   unfold call_cert_domain_exactb, CallCertDomainExact.
-  apply nat_list_eqb_exact.
+  intro Hcheck.
+  apply andb_true_iff in Hcheck as [Hexact Hencoded].
+  split.
+  - apply exact_call_list_eqb_exact. exact Hexact.
+  - apply nat_list_eqb_exact. exact Hencoded.
 Qed.
 
 Lemma dependency_domain_exactb_sound
@@ -290,6 +371,9 @@ Definition LeaseCertified (lease : Lease) : Prop :=
       (lease_receiver lease)
       (lease_arguments lease) /\
   lease_key lease = encode_exact_call (lease_exact_call lease) /\
+  In
+    (lease_exact_call lease)
+    (cert_exact_domain (lease_certificate lease)) /\
   In (lease_key lease) (cert_finite_domain (lease_certificate lease)) /\
   CallSatisfied (lease_world lease) (lease_certificate lease).
 
@@ -306,17 +390,21 @@ Definition call_cert_eqb (left right : CallCert) : bool :=
    (Nat.eqb (cert_selector left) (cert_selector right) &&
     (nat_list_eqb (cert_argument_bounds left) (cert_argument_bounds right) &&
      (Nat.eqb (cert_generic left) (cert_generic right) &&
-      (nat_list_eqb (cert_finite_domain left) (cert_finite_domain right) &&
-       Nat.eqb (cert_result_bound left) (cert_result_bound right)))))).
+      (exact_call_list_eqb
+         (cert_exact_domain left) (cert_exact_domain right) &&
+       (nat_list_eqb (cert_finite_domain left) (cert_finite_domain right) &&
+        Nat.eqb (cert_result_bound left) (cert_result_bound right))))))).
 
 
 Lemma call_cert_eqb_refl (cert : CallCert) :
   call_cert_eqb cert cert = true.
 Proof.
-  destruct cert as [id receiver selector arguments generic domain result].
+  destruct cert as
+    [id receiver selector arguments generic exact_domain encoded_domain result].
   unfold call_cert_eqb. simpl.
   repeat rewrite Nat.eqb_refl.
-  rewrite nat_list_eqb_refl, nat_list_eqb_refl.
+  rewrite nat_list_eqb_refl, exact_call_list_eqb_refl,
+    nat_list_eqb_refl.
   reflexivity.
 Qed.
 
@@ -349,45 +437,31 @@ Qed.
 Lemma call_cert_eqb_exact_lemma (left right : CallCert) :
   call_cert_eqb left right = true <-> left = right.
 Proof.
-  destruct left as [lid lreceiver lselector larguments lgeneric ldomain lresult].
-  destruct right as [rid rreceiver rselector rarguments rgeneric rdomain rresult].
+  destruct left as
+    [lid lreceiver lselector larguments lgeneric lexact lencoded lresult].
+  destruct right as
+    [rid rreceiver rselector rarguments rgeneric rexact rencoded rresult].
   unfold call_cert_eqb. simpl.
   split.
   - intro H.
-    apply andb_true_iff in H.
-    destruct H as [Hid H].
-    apply andb_true_iff in H.
-    destruct H as [Hreceiver H].
-    apply andb_true_iff in H.
-    destruct H as [Hselector H].
-    apply andb_true_iff in H.
-    destruct H as [Harguments H].
-    apply andb_true_iff in H.
-    destruct H as [Hgeneric H].
-    apply andb_true_iff in H.
-    destruct H as [Hdomain Hresult].
+    apply andb_true_iff in H as [Hid H].
+    apply andb_true_iff in H as [Hreceiver H].
+    apply andb_true_iff in H as [Hselector H].
+    apply andb_true_iff in H as [Harguments H].
+    apply andb_true_iff in H as [Hgeneric H].
+    apply andb_true_iff in H as [Hexact H].
+    apply andb_true_iff in H as [Hencoded Hresult].
     apply Nat.eqb_eq in Hid.
     apply Nat.eqb_eq in Hreceiver.
     apply Nat.eqb_eq in Hselector.
     apply nat_list_eqb_exact in Harguments.
     apply Nat.eqb_eq in Hgeneric.
-    apply nat_list_eqb_exact in Hdomain.
+    apply exact_call_list_eqb_exact in Hexact.
+    apply nat_list_eqb_exact in Hencoded.
     apply Nat.eqb_eq in Hresult.
     subst. reflexivity.
-  - intro H. inversion H. subst.
-    apply andb_true_iff. split.
-    + apply Nat.eqb_refl.
-    + apply andb_true_iff. split.
-      * apply Nat.eqb_refl.
-      * apply andb_true_iff. split.
-        -- apply Nat.eqb_refl.
-        -- apply andb_true_iff. split.
-           ++ apply nat_list_eqb_refl.
-           ++ apply andb_true_iff. split.
-              ** apply Nat.eqb_refl.
-              ** apply andb_true_iff. split.
-                 --- apply nat_list_eqb_refl.
-                 --- apply Nat.eqb_refl.
+  - intro H. inversion H; subst.
+    apply call_cert_eqb_refl.
 Qed.
 
 Definition call_dependency_inb
