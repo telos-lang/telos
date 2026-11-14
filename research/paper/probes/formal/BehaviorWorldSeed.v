@@ -1,20 +1,17 @@
 (*
-  STATUS: UNCHECKED ROCQ/COQ SEED.
+  STATUS: CURRENT CONTINUATION UNCHECKED.
 
-  This file is a small executable specification and proof sketch made for the
-  paper probe. It has NOT been passed to coqc or any other checker. It models
-  finite call-key enumerations and the already-resolved dispatch table. The
-  seed now carries the same finite nominal subtype environment used by
-  FiniteDispatchCore.v and checks declared results with subtypeb rather than
-  numeric Nat.le. It still does not prove Telos route
-  planning, compiler certificate generation, or runtime
-  correspondence.
+  This file is the executable resolved-row seed for the paper probe. Historical
+  revisions have been checked as recorded in FIRST-RESULTS.md, but the current
+  continuation has not been rerun through Coq. The seed carries the finite
+  nominal subtype environment from FiniteDispatchCore.v and checks result
+  bounds with subtypeb.
 
-  A call key is an opaque finite encoding of one exact tuple
-  (receiver, selector, argument tags, generic descriptor, evidence). CallCert
-  retains the generic descriptor explicitly, but the producer is still
-  responsible for enumerating the complete Call(T,s,A,G,R) domain;
-  that bridge is an explicit open obligation in P05/P06.
+  CallCert now retains both the structural exact-call domain and its encoded
+  runtime-key projection. call_cert_okb resolves each encoded structural call
+  and checks exact receiver provenance, argument admission, and result
+  covariance. Compiler certificate generation and production runtime
+  correspondence remain separate bridge obligations.
 *)
 
 From Coq Require Import List Bool Arith.
