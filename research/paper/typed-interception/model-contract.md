@@ -30,6 +30,10 @@ A Site/Arm pair plus the exact runtime call that caused selection. Model constru
 
 Armwise result mapping retaining source arm identity. This is the finite correspondence counterpart of `Rekey<Arm,T>`. A mapped route is admitted only when its target results preserve route-result monotonicity.
 
+### CallerResultRepresentation
+
+Analyzes how one concrete caller Result type represents the finite armwise semantic result alternatives. `sound` means every semantic bound is below the concrete Result. `exact` additionally means the concrete Result's finite downward closure has no extra known types. Exactness is precision; soundness is the preservation gate. Neither changes the Arm-indexed handler bound.
+
 ### ProceedSelection
 
 A fresh ordinary target selection under a retained Arm contract. The target-selected arm must retain selector/G, admit the replacement exact arguments, refine the retained Arm parameter pack, and return below the retained Arm result.
@@ -53,7 +57,7 @@ The canonical negative fixture connects them by requiring the nominal mapped rou
 
 ## Required controls
 
-A promoted P3 model record must cover broad Site versus narrow source Arm, result refinement, unique Rekey, incomplete mapping rejection, mapped-route monotonicity rejection, the admitted canonical negative witness, a join-preserving control, entry target selection that may be narrower than the source Arm, target-based finality classification, fresh Proceed reselection, Proceed argument bounds, stack chaining, fixed G, exact rest selectors, final bypass/direct return, nonidentity mapped-final rejection at the caller boundary, and identity mapped-final acceptance.
+A promoted P3 model record must cover broad Site versus narrow source Arm, result refinement, unique Rekey, incomplete mapping rejection, mapped-route monotonicity rejection, the admitted canonical negative witness, a join-preserving control, safe-but-imprecise versus exact caller Result representation, entry target selection that may be narrower than the source Arm, target-based finality classification, fresh Proceed reselection, Proceed argument bounds, arbitrary-depth same-surface stack unwind, fixed G, exact rest selectors, final bypass/direct return, nonidentity mapped-final rejection at the caller boundary, and identity mapped-final acceptance.
 
 ## Nonclaims
 

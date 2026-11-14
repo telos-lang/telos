@@ -77,9 +77,20 @@ For every machine-created invocation:
 
 For a well-formed result-mapped surface `T = MapResults<S,F>`, every interceptable source arm has one corresponding target arm preserving selector, generic descriptor, and argument pack, with target result `F(Arm.Result)`.
 
-Prove that the selected arm's rekeyed result is contained in the transformed static caller result.
+Prove that the selected arm's rekeyed result is accepted by the transformed caller contract.
 
-In the finite bridge, the transformed caller is represented semantically by a downward-closed set of armwise reachable mapped result alternatives. The selected rekeyed Arm result is a member of that set by construction. Production correspondence must additionally relate that finite acceptance predicate to Telos's concrete transformed static Result type.
+In the finite bridge, the transformed caller is represented semantically by a downward-closed set of armwise reachable mapped result alternatives. The selected rekeyed Arm result is a member of that set by construction.
+
+For a concrete Telos static caller Result `C`, distinguish two obligations:
+
+- **safe representation:** every semantically accepted armwise mapped result is a subtype of `C`;
+- **exact representation:** on the finite known type universe, `R <: C` iff `R` is semantically accepted by the armwise caller contract.
+
+Only safe representation is required for preservation because the handler remains bounded by `Rekey<Arm,T>.Result`. Exact representation is a stronger precision property.
+
+### TI-P2P — caller-result precision
+
+Exact transformed caller Result representation is not part of the preservation theorem. If claimed, prove that the concrete Result type's known finite downward closure equals the armwise semantic caller acceptance relation. A safe but broader caller Result is permitted by TI-P2 as long as handler typing remains Arm-indexed.
 
 ### TI-P3 — target reselection
 
@@ -127,7 +138,7 @@ For outer then inner interception of the same surface:
 - inner sees `Site1 = Arm0, Arm1`;
 - target result is below `Arm1.Result <: Arm0.Result <: Site0.Result`.
 
-The finite bridge proves the two-layer result chain and literal machine-key equality for the same-surface handoff. The Python operational model now contains an explicit outer-to-inner stack handoff transition for the untransformed fragment. Full nested unwind and transformed stacks still require the corresponding Rekey composition law.
+The finite bridge proves literal machine-key equality for the same-surface handoff. The Python operational model now supports arbitrary-depth ordinary same-surface stacks: nested Proceed suspends each outer handler, the deepest layer runs normally, and each inner `Done` result resumes its parent handler only if it remains within the retained outer Arm. `TypedInterceptionFiniteStack.v` lifts the two-layer result chain to arbitrary-depth unwind and proves the result remains below every enclosing Arm/Site. Transformed stacks still require the corresponding Rekey composition law.
 
 ### TI-P7 — fixed-world identity transparency
 

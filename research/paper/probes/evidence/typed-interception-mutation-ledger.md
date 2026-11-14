@@ -16,7 +16,10 @@
 | TI-M16 | classify finality from retained source/proxy Arm instead of actual entry target Arm | TI-OP-06 / TI-TRACE-07 | broad nonfinal source Arm hides a more-specific final target Arm |
 | TI-M17 | reuse original broad Site for inner same-surface stack handoff | TI-STACK / fixed-surface stack handoff | inner Site no longer equals outer selected Arm |
 | TI-M18 | reconstruct or re-infer generic descriptor between stack layers | TI-GENERIC / stack handoff | inner Site G differs from outer Arm G |
-| TI-M19 | model mapped caller as `F(Site.Result)` instead of finite armwise caller acceptance | TI-NEG / TI-REKEY | site-only mixed witness becomes spuriously admissible |
+| TI-M19 | use concrete broad caller Result as the handler bound instead of `Rekey<Arm>.Result` | TI-NEG / TI-REKEY | site-only mixed witness becomes spuriously admissible |
+| TI-M20 | concrete caller Result fails to contain one armwise mapped caller bound | TI-RESULT-REP / trace representation gate | selected rekeyed result is not admitted by caller static Result |
+| TI-M21 | claim exact caller Result representation despite a spurious known subtype | TI-RESULT-PRECISION | exact representation equivalence fails |
+| TI-M22 | resume outer stacked handler with result wider than retained outer Arm | TI-STACK-UNWIND | unwind escapes enclosing Arm result contract |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |

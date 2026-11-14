@@ -8,13 +8,15 @@ The paper's focus is not “proxies can be typed.” The focal claim is a precis
 
 ## Negative claim
 
-Let a static call site cover selected arm results `R1 ... Rn`; let the site's result be their static join/bound `R`; let a structural result mapping apply type constructor/operator `F` armwise. The transformed route set promises the caller a result in
+Let a static call site cover selected arm results `R1 ... Rn`; let the site's result be their static join/bound `R`; let a structural result mapping apply type constructor/operator `F` armwise. The transformed route family has armwise result obligations `F(Ri)`. Their exact semantic envelope is
 
 `join_i F(Ri)`.
 
-A handler parameterized only by the static site may be typed to return `F(R)`. This is sound only if:
+A handler parameterized only by the static site may be typed to return `F(R)`. For that one handler type to be valid for every runtime-selected arm, it must satisfy:
 
 `F(R) <: join_i F(Ri)`.
+
+This statement is about selected-arm/armwise surface preservation. A production compiler may expose a concrete caller Result wider than the exact envelope. Such broad packaging does not rescue Site-only handler typing: the handler must still satisfy the selected transformed Arm result. Conversely, broad caller packaging is not itself unsound when the handler remains Arm-indexed.
 
 When `R = join_i Ri`, a non-join-preserving `F` supplies a counterexample. The paper must give both:
 
@@ -39,7 +41,7 @@ The runtime/compiler may construct `Invocation<S,Site,Arm>` only when:
 5. `Arm::Result <: Site::Result`;
 6. the invocation capability cannot be source-forged.
 
-An interceptor returns `Arm::Result`. A transformer returns `Rekey<Arm,T>::Result`.
+An interceptor returns `Arm::Result`. A transformer returns `Rekey<Arm,T>::Result`. The concrete caller Result may be a safe supertype of the armwise semantic envelope; it must never replace the Arm-indexed handler bound.
 
 ## Scope of the first positive theorem
 

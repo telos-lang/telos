@@ -364,6 +364,33 @@ MachineState: TypeAlias = (
 
 
 @dataclass(frozen=True)
+class StackContinuation:
+    """Suspended outer handler while a deeper same-surface proxy runs."""
+
+    depth: int
+    context: MachineContext
+    remaining: tuple[HandlerInstruction, ...]
+    last_before_proceed: TypeId | None = None
+
+
+@dataclass(frozen=True)
+class StackMachineState:
+    """Arbitrary-depth same-surface stack execution state."""
+
+    specs: tuple[MachineSpec, ...]
+    depth: int
+    active: MachineState
+    continuations: tuple[StackContinuation, ...] = ()
+
+
+@dataclass(frozen=True)
+class StackStepOutcome:
+    state: StackMachineState
+    advanced: bool
+    event: str
+
+
+@dataclass(frozen=True)
 class StepOutcome:
     state: MachineState
     advanced: bool
@@ -671,6 +698,299 @@ def step(state: MachineState) -> StepOutcome:
         )
 
     return _reject("HANDLER_UNKNOWN_INSTRUCTION")
+
+
+def start_stack(
+    specs: tuple[MachineSpec, ...],
+) -> StackMachineState:
+    """Create an arbitrary-depth same-surface stack execution.
+
+    Layer 0 is the caller-visible outer proxy. A Proceed at layer i enters
+    layer i+1 while one remains; the deepest layer's Proceed reaches its normal
+    target. This driver is authored for later probes and has not been run.
+    """
+
+    if not specs:
+        raise ValueError("stack execution needs at least one layer")
+    return StackMachineState(
+        specs=specs,
+        depth=0,
+        active=StubState(specs[0]),
+    )
+
+
+def stack_state_invariant(
+    state: StackMachineState,
+) -> bool:
+    if not state.specs:
+        return False
+    if state.depth < 0 or state.depth >= len(state.specs):
+        return False
+    if not state_invariant(state.active):
+        return False
+    if any(
+        continuation.depth < 0
+        or continuation.depth >= state.depth
+        or not continuation.context.invariant()
+        for continuation in state.continuations
+    ):
+        return False
+    if tuple(
+        continuation.depth
+        for continuation in state.continuations
+    ) != tuple(
+        sorted(
+            continuation.depth
+            for continuation in state.continuations
+        )
+    ):
+        return False
+    return True
+
+
+def _enter_next_stack_layer(
+    state: StackMachineState,
+    handler: HandlerState,
+    instruction: Proceed,
+) -> StackStepOutcome:
+    next_depth = state.depth + 1
+    if next_depth >= len(state.specs):
+        raise ValueError("no next stack layer")
+
+    next_spec = state.specs[next_depth]
+    expected_arguments = (
+        handler.context.spec.exact_call.arguments
+        if instruction.arguments is None
+        else instruction.arguments
+    )
+
+    reasons: list[str] = []
+    if (
+        next_spec.exact_call.receiver
+        != handler.context.spec.target_receiver
+    ):
+        reasons.append("STACK_EXACT_RECEIVER_NOT_OUTER_TARGET")
+    if (
+        next_spec.exact_call.selector
+        != handler.context.invocation.arm.selector
+    ):
+        reasons.append("STACK_EXACT_SELECTOR_NOT_OUTER_ARM")
+    if (
+        next_spec.exact_call.generic
+        != handler.context.invocation.arm.generic
+    ):
+        reasons.append("STACK_EXACT_GENERIC_NOT_OUTER_ARM")
+    if next_spec.exact_call.arguments != expected_arguments:
+        reasons.append("STACK_EXACT_ARGUMENTS_NOT_PROCEED_ARGUMENTS")
+
+    if reasons:
+        return StackStepOutcome(
+            StackMachineState(
+                state.specs,
+                state.depth,
+                RejectedState(tuple(sorted(set(reasons)))),
+                state.continuations,
+            ),
+            True,
+            "stack_reject",
+        )
+
+    built = build_stack_handoff(
+        handler.context,
+        next_spec,
+    )
+    if not built.ok or built.context is None:
+        return StackStepOutcome(
+            StackMachineState(
+                state.specs,
+                state.depth,
+                RejectedState(built.reasons),
+                state.continuations,
+            ),
+            True,
+            "stack_reject",
+        )
+
+    continuation = StackContinuation(
+        depth=state.depth,
+        context=handler.context,
+        remaining=handler.remaining[1:],
+        last_before_proceed=handler.last_target_result,
+    )
+    continuations = state.continuations + (continuation,)
+    inner_context = built.context
+
+    if built.bypass:
+        if not inner_context.caller_accepts(
+            inner_context.entry_target_arm.result,
+        ):
+            active: MachineState = RejectedState(
+                ("STACK_FINAL_BYPASS_RESULT_OUTSIDE_CALLER",)
+            )
+            event = "stack_reject"
+        else:
+            active = TargetState(
+                context=inner_context,
+                remaining=(),
+                target_arm=inner_context.entry_target_arm,
+                return_to_caller=True,
+            )
+            event = "stack_final_bypass"
+    else:
+        active = HandlerState(
+            context=inner_context,
+            remaining=inner_context.spec.program.instructions,
+        )
+        event = "stack_interception_enter"
+
+    return StackStepOutcome(
+        StackMachineState(
+            specs=state.specs,
+            depth=next_depth,
+            active=active,
+            continuations=continuations,
+        ),
+        True,
+        event,
+    )
+
+
+def stack_step(
+    state: StackMachineState,
+) -> StackStepOutcome:
+    """Take one step of nested same-surface interception.
+
+    The only stack-specific rules are:
+      * Proceed enters the next proxy layer while one remains; and
+      * an inner Done result resumes the suspended outer handler.
+
+    All intra-layer transitions continue to use step().
+    """
+
+    active = state.active
+
+    if isinstance(active, RejectedState):
+        return StackStepOutcome(state, False, "terminal")
+
+    if isinstance(active, DoneState):
+        if not state.continuations:
+            return StackStepOutcome(state, False, "terminal")
+
+        continuation = state.continuations[-1]
+        graph = continuation.context.spec.source_world.graph
+        if not graph.is_subtype(
+            active.result_type,
+            continuation.context.invocation.arm.result,
+        ):
+            rejected = StackMachineState(
+                state.specs,
+                continuation.depth,
+                RejectedState(
+                    ("STACK_RETURN_WIDENS_OUTER_ARM",)
+                ),
+                state.continuations[:-1],
+            )
+            return StackStepOutcome(
+                rejected,
+                True,
+                "stack_reject",
+            )
+
+        resumed = HandlerState(
+            context=continuation.context,
+            remaining=continuation.remaining,
+            last_target_result=active.result_type,
+        )
+        return StackStepOutcome(
+            StackMachineState(
+                specs=state.specs,
+                depth=continuation.depth,
+                active=resumed,
+                continuations=state.continuations[:-1],
+            ),
+            True,
+            "stack_return_to_outer_handler",
+        )
+
+    if (
+        isinstance(active, HandlerState)
+        and active.remaining
+        and isinstance(active.remaining[0], Proceed)
+        and state.depth + 1 < len(state.specs)
+    ):
+        return _enter_next_stack_layer(
+            state,
+            active,
+            active.remaining[0],
+        )
+
+    outcome = step(active)
+    return StackStepOutcome(
+        StackMachineState(
+            specs=state.specs,
+            depth=state.depth,
+            active=outcome.state,
+            continuations=state.continuations,
+        ),
+        outcome.advanced,
+        outcome.event,
+    )
+
+
+@dataclass(frozen=True)
+class StackMachineRun:
+    terminal: StackMachineState
+    events: tuple[str, ...]
+    invariant_holds: bool
+    steps: int
+
+
+def run_stack_to_terminal(
+    specs: tuple[MachineSpec, ...],
+    *,
+    max_steps: int = 256,
+) -> StackMachineRun:
+    """Convenience driver for future arbitrary-depth stack probes.
+
+    Authored only; no stack execution was performed in this workstream.
+    """
+
+    state = start_stack(specs)
+    events: list[str] = []
+    invariant_holds = stack_state_invariant(state)
+
+    for index in range(max_steps):
+        outcome = stack_step(state)
+        if not outcome.advanced:
+            return StackMachineRun(
+                terminal=state,
+                events=tuple(events),
+                invariant_holds=invariant_holds,
+                steps=index,
+            )
+        state = outcome.state
+        events.append(outcome.event)
+        invariant_holds = (
+            invariant_holds
+            and stack_state_invariant(state)
+        )
+        if (
+            isinstance(state.active, (DoneState, RejectedState))
+            and not state.continuations
+        ):
+            return StackMachineRun(
+                terminal=state,
+                events=tuple(events),
+                invariant_holds=invariant_holds,
+                steps=index + 1,
+            )
+
+    return StackMachineRun(
+        terminal=state,
+        events=tuple(events),
+        invariant_holds=False,
+        steps=max_steps,
+    )
 
 
 @dataclass(frozen=True)

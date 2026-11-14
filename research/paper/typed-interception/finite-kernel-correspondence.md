@@ -273,11 +273,28 @@ HandlerBound = F(Arm.Result)
 
 without manufacturing a synthetic `F(Site.Result)` or assuming a union constructor.
 
-### Remaining production bridge
+### Concrete Result representation
 
-Telos itself has a concrete static Result type for the transformed call. Production correspondence must prove that the finite acceptance predicate is represented by, or soundly embedded in, that Telos Result type.
+`TypedInterceptionResultRepresentation.v` separates two claims about Telos's concrete transformed static Result `C`.
 
-The finite theorem intentionally does not guess how that packaging is encoded.
+**Safe representation** requires:
+
+```text
+forall semantic armwise bound B:
+  B <: C
+```
+
+and, by downward closure, every semantically accepted result also inhabits `C`. This is sufficient for preservation because the handler bound remains `Rekey<Arm>.Result`.
+
+**Exact representation** additionally requires, for every known finite type `R`:
+
+```text
+R <: C
+iff
+R is accepted by the armwise semantic caller contract
+```
+
+Exactness is a precision theorem. A broad nominal `C` may be safe but imprecise without making interception unsound. The negative theorem reappears only if that broad caller Result is reused as the handler bound.
 
 ## 8. Result-only Rekey
 
@@ -332,7 +349,7 @@ Arm_inner.Result
   <: Site_outer.Result
 ```
 
-The Python operational model now also contains `StackHandoffState`.
+The Python operational model contains `StackHandoffState` plus an arbitrary-depth `StackMachineState` driver.
 
 A valid handoff requires:
 
@@ -340,7 +357,7 @@ A valid handoff requires:
 - both layers are currently in the same-surface/non-transforming stack fragment;
 - inner Site selector/G/argument bounds/result equal the outer selected Arm.
 
-The transition enters the inner handler or takes the inner final bypass. Full nested unwind/return composition remains a later slice.
+Nested Proceed pushes a suspended outer-handler continuation. When a deeper layer completes, unwind checks the result against the retained outer Arm before restoring that handler. `TypedInterceptionFiniteStack.v` formalizes the arbitrary-depth result chain and proves the returned result refines every enclosing Arm and Site. Full abnormal-control-flow semantics and transformed stacks remain later work.
 
 ## 10. Generic identity
 
@@ -416,14 +433,15 @@ Even after this bridge, the following are not proved:
 - compiler/runtime encoding of `CallKey`;
 - equality between production route selection and `FiniteDispatchCore.resolve_call`;
 - production mapped-surface generation;
-- production transformed caller Result packaging;
+- production proof/trace that the concrete transformed caller Result satisfies safe representation; exactness only if claimed;
 - inline-cache correctness;
 - reflection opacity / no-forgery;
 - allocation and GC-root safety;
 - live-world escaped Proceed;
 - argument-changing mappings;
 - transformed stack composition;
-- full nested stack unwind semantics.
+- effects/exceptions and exactly-once abnormal unwind semantics;
+- production nested stack unwind tracing.
 
 Those require separate correspondence or extension theorems.
 

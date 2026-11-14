@@ -4,6 +4,7 @@
   "paper": "typed-interception",
   "revision": "",
   "shared_model_revision": "",
+  "type_universe": [],
   "subtype_pairs": [],
   "calls": {
     "replace-with-independent-invocation-id": {
@@ -39,6 +40,8 @@
       "handler_mode": "ordinary",
       "handler_result_bound": "",
       "caller_result_bounds": [],
+      "caller_result_type": "",
+      "caller_representation_claim": "safe",
       "rekey_arm": null
     }
   },

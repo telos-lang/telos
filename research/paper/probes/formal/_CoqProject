@@ -12,3 +12,5 @@ TypedInterceptionMachine.v
 TypedInterceptionFiniteBridge.v
 TypedInterceptionFiniteMachineBridge.v
 TypedInterceptionFiniteExtensions.v
+TypedInterceptionResultRepresentation.v
+TypedInterceptionFiniteStack.v

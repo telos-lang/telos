@@ -79,9 +79,27 @@ def _exact_call_shape(value: Any, where: str) -> dict[str, Any]:
 
 
 class Subtyping:
-    def __init__(self, pairs: list[Any]) -> None:
+    def __init__(
+        self,
+        pairs: list[Any],
+        declared_types: list[Any] | None = None,
+    ) -> None:
         self.parents: dict[str, set[str]] = defaultdict(set)
         self.types: set[str] = set()
+        self.complete_type_universe_declared = bool(declared_types)
+
+        if declared_types is not None:
+            for index, type_id in enumerate(declared_types):
+                if not isinstance(type_id, str) or not type_id:
+                    raise TraceError(
+                        f"type_universe[{index}]: expected nonempty string"
+                    )
+                if type_id in self.types:
+                    raise TraceError(
+                        f"type_universe[{index}]: duplicate type identity"
+                    )
+                self.types.add(type_id)
+
         for index, pair in enumerate(pairs):
             if (
                 not isinstance(pair, list)
@@ -236,6 +254,63 @@ def _check_manifest_call(
             f"{invocation_id}: caller_result_bounds must be nonempty strings"
         )
 
+    caller_result_type = spec.get(
+        "caller_result_type",
+        site["result"],
+    )
+    if (
+        not isinstance(caller_result_type, str)
+        or not caller_result_type
+    ):
+        raise TraceError(
+            f"{invocation_id}: caller_result_type must be nonempty string"
+        )
+    if caller_result_type not in subtype.types:
+        raise TraceError(
+            f"{invocation_id}: caller_result_type is outside declared subtype universe"
+        )
+
+    representation_claim = spec.get(
+        "caller_representation_claim",
+        "safe",
+    )
+    if representation_claim not in ("safe", "exact"):
+        raise TraceError(
+            f"{invocation_id}: caller_representation_claim must be safe or exact"
+        )
+
+    uncovered_caller_bounds = tuple(
+        bound
+        for bound in caller_bounds
+        if not subtype.is_subtype(
+            bound,
+            caller_result_type,
+        )
+    )
+    if uncovered_caller_bounds:
+        raise TraceError(
+            f"{invocation_id}: concrete caller Result does not cover semantic bounds"
+        )
+
+    if representation_claim == "exact":
+        if not subtype.complete_type_universe_declared:
+            raise TraceError(
+                f"{invocation_id}: exact caller Result claim needs nonempty type_universe"
+            )
+        for candidate in sorted(subtype.types):
+            semantic_accepts = any(
+                subtype.is_subtype(candidate, bound)
+                for bound in caller_bounds
+            )
+            concrete_accepts = subtype.is_subtype(
+                candidate,
+                caller_result_type,
+            )
+            if semantic_accepts != concrete_accepts:
+                raise TraceError(
+                    f"{invocation_id}: exact caller Result representation has mismatch at {candidate}"
+                )
+
     rekey_arm = spec.get("rekey_arm")
     if handler_mode == "ordinary":
         if rekey_arm is not None:
@@ -295,6 +370,8 @@ def _check_manifest_call(
         "handler_mode": handler_mode,
         "handler_result_bound": handler_bound,
         "caller_result_bounds": tuple(caller_bounds),
+        "caller_result_type": caller_result_type,
+        "caller_representation_claim": representation_claim,
         "rekey_arm": rekey_arm,
     }
 
@@ -309,7 +386,11 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
     if trace.get("template_only") is True:
         raise TraceError("trace is still template_only")
     subtype = Subtyping(
-        _require_list(manifest.get("subtype_pairs", []), "subtype_pairs")
+        _require_list(manifest.get("subtype_pairs", []), "subtype_pairs"),
+        _require_list(
+            manifest.get("type_universe", []),
+            "type_universe",
+        ),
     )
     raw_calls = _require_object(manifest.get("calls"), "calls")
     calls = {

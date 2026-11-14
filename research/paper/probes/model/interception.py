@@ -240,6 +240,120 @@ def transformed_static_result_alternatives(
     return tuple(sorted(results))
 
 
+@dataclass(frozen=True)
+class CallerResultRepresentation:
+    """Finite analysis of one concrete caller Result representation.
+
+    `semantic_bounds` are the armwise reachable mapped results. A concrete
+    represented_result is preservation-safe when every semantic bound refines
+    it. It is exact only when its finite downward closure equals the semantic
+    caller acceptance relation.
+
+    Safety is sufficient for preservation because handlers remain Arm-indexed.
+    Exactness is a precision property and must not be confused with the
+    caller-site-only handler rule rejected by TI-N1.
+    """
+
+    semantic_bounds: tuple[TypeId, ...]
+    represented_result: TypeId
+    sound: bool
+    exact: bool
+    spurious_types: tuple[TypeId, ...]
+    uncovered_bounds: tuple[TypeId, ...]
+
+
+def analyze_caller_result_representation(
+    graph: TypeGraph,
+    semantic_bounds: tuple[TypeId, ...],
+    represented_result: TypeId,
+) -> CallerResultRepresentation:
+    """Compare finite semantic caller acceptance with one nominal Result type."""
+
+    unique_bounds = tuple(sorted(set(semantic_bounds)))
+    if not unique_bounds:
+        raise ValueError("caller result representation needs semantic bounds")
+    if represented_result not in graph.types:
+        raise ValueError("represented caller result is outside the type universe")
+    if any(bound not in graph.types for bound in unique_bounds):
+        raise ValueError("semantic caller bound is outside the type universe")
+
+    uncovered = tuple(
+        bound
+        for bound in unique_bounds
+        if not graph.is_subtype(bound, represented_result)
+    )
+    spurious = tuple(
+        candidate
+        for candidate in graph.types
+        if graph.is_subtype(candidate, represented_result)
+        and not any(
+            graph.is_subtype(candidate, bound)
+            for bound in unique_bounds
+        )
+    )
+    sound = not uncovered
+    return CallerResultRepresentation(
+        semantic_bounds=unique_bounds,
+        represented_result=represented_result,
+        sound=sound,
+        exact=sound and not spurious,
+        spurious_types=spurious,
+        uncovered_bounds=uncovered,
+    )
+
+
+def analyze_transformed_caller_result_representation(
+    world: DispatchWorld,
+    cert: CallCert,
+    mapping: ResultRekey,
+    represented_result: TypeId,
+) -> CallerResultRepresentation:
+    """Analyze the production-style Result type for an armwise mapped call."""
+
+    return analyze_caller_result_representation(
+        world.graph,
+        transformed_static_result_alternatives(
+            world,
+            cert,
+            mapping,
+        ),
+        represented_result,
+    )
+
+
+def exact_nominal_caller_result_representatives(
+    graph: TypeGraph,
+    semantic_bounds: tuple[TypeId, ...],
+) -> tuple[TypeId, ...]:
+    """Return finite nominal types whose downward closure is exactly semantic."""
+
+    return tuple(
+        candidate
+        for candidate in graph.types
+        if analyze_caller_result_representation(
+            graph,
+            semantic_bounds,
+            candidate,
+        ).exact
+    )
+
+
+def transformed_result_representation_is_safe(
+    world: DispatchWorld,
+    cert: CallCert,
+    mapping: ResultRekey,
+    represented_result: TypeId,
+) -> bool:
+    """Preservation gate for a concrete transformed static caller Result."""
+
+    return analyze_transformed_caller_result_representation(
+        world,
+        cert,
+        mapping,
+        represented_result,
+    ).sound
+
+
 def rekey_result_within_transformed_site(
     graph: TypeGraph,
     world: DispatchWorld,

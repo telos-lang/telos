@@ -8,19 +8,19 @@ Let one statically typed call site cover a finite family of runtime-selected arm
 R_S = \bigvee_i R_i,
 \]
 
-an armwise result mapping produces a transformed overload family whose caller result is
+an armwise result mapping produces transformed Arm results `F(R_i)`. Their exact semantic result envelope is
 
 \[
 R_T = \bigvee_i F(R_i).
 \]
 
-A hypothetical caller-site-only transformer is instead allowed to return \(F(R_S)\). Type preservation therefore requires:
+A hypothetical caller-site-only transformer is instead allowed to return \(F(R_S)\). For that handler type to be valid regardless of which transformed Arm is selected, preservation therefore requires:
 
 \[
 F\left(\bigvee_i R_i\right) <: \bigvee_i F(R_i).
 \]
 
-If that inclusion fails, a handler can construct a value legal at its own declared return type but illegal at the transformed call site.
+If that inclusion fails, a handler can construct a value legal at its Site-derived return type but outside the selected transformed Arm contract and outside the exact armwise semantic envelope. If the concrete caller Result is represented exactly by that envelope, the value is also outside the caller's static Result. If the compiler deliberately chooses a broader safe caller Result, the selected-Arm violation remains even though caller packaging alone may not expose it.
 
 ## Why monotonicity does not save the rule
 
@@ -31,6 +31,12 @@ Assume \(F\) is monotone. Since every branch result satisfies \(R_i <: \bigvee_j
 \]
 
 Thus, when the static result is the exact finite join, caller-site-only safety requires equality up to subtype equivalence. This is a **join-preservation** boundary, not merely a monotonicity boundary.
+
+## Important qualification: semantic envelope versus concrete caller packaging
+
+The join above is the exact armwise semantic envelope, not necessarily the concrete nominal/structural Result type chosen by the compiler for the caller. A concrete caller Result `C` is preservation-safe when every armwise mapped result is below `C`. It may therefore be broader than the exact envelope.
+
+This does **not** make Site-only handler typing sound. The handler still executes for one actual selected Arm and must return within that Arm's mapped result. The P3 repair is Arm-indexed handler typing; exact caller-result packaging is a separate precision question.
 
 ## Important qualification: upper bound versus exact join
 
@@ -55,7 +61,7 @@ The shared model now contains a canonical two-branch fixture:
 
 `Node` is deliberately not an exact runtime inhabitant in the finite fixture. Every exact call in the static domain therefore selects either the `Expr` or `Stmt` arm. The broad arm still makes the source route and static result bound explicit.
 
-The mapped route is admitted by the same result-monotonicity discipline. The denotation of `BoxResult`, however, includes `box-expr`, `box-stmt`, and `box-mixed`, while the two selected branch images contain only `box-expr` and `box-stmt`. A site-only handler may return `box-mixed`; the armwise transformed caller cannot.
+The mapped route is admitted by the same result-monotonicity discipline. The denotation of `BoxResult`, however, includes `box-expr`, `box-stmt`, and `box-mixed`, while the two selected branch images contain only `box-expr` and `box-stmt`. A site-only handler may return `box-mixed`; no selected mapped branch permits that result. A precise caller envelope rejects it as well. A broader safe caller Result may contain it, but that does not change the selected-Arm violation.
 
 ## Why this is stronger than an invariant-container example
 

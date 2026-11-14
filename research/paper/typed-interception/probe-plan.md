@@ -20,11 +20,13 @@ Acquire compiler/runtime evidence for TI-KEY-01 through TI-KEY-07. Dumps/traces 
 
 Gate: every Invocation construction path proves the same Site/Arm relation.
 
-## Phase C — mapped surfaces and Rekey
+## Phase C — mapped surfaces, Rekey, and caller Result representation
 
 Cover identity mapping, result mapping, corresponding-arm uniqueness, final/sacred skipping, generic/rest preservation, and transform composition. Generate random valid route sets and reject non-monotone mapped results before proxy creation.
 
-Gate: no call path computes transformed result from Site when the spec requires Arm.
+For each mapped call, independently compute armwise semantic caller bounds and inspect the concrete compiler-emitted caller Result. Require safe containment. Where exact precision is claimed, enumerate the frozen finite type universe and reject any spurious concrete Result inhabitant.
+
+Gate: no call path computes the **handler bound** from Site when the spec requires Arm; every concrete caller Result safely contains the semantic mapped outcomes.
 
 ## Phase D — Proceed and stacking
 
@@ -32,7 +34,7 @@ Test direct Proceed, changed arguments within `Arm.Arguments`, target more-speci
 
 The reference model now has a first operational stack handoff state. Add controls that kill: reusing the original broad Site for the inner layer; reconstructing/re-inferring G; handing off across a mismatched target/source world; or treating a transformed stack as if the same-surface untransformed rule applied.
 
-Gate: inner same-surface Site equals outer Arm, the handoff uses the outer target surface as the inner source surface, and target result remains within every enclosing retained bound. Full stack acceptance additionally requires return/unwind composition, not only entry handoff.
+Gate: inner same-surface Site equals outer Arm, the handoff uses the outer target surface as the inner source surface, and the deepest returned result remains within every enclosing retained Arm/Site during unwind. Production acceptance requires a nested return timeline or equivalent VM correspondence, not only structural parent IDs.
 
 ## Phase E — generics and rest
 

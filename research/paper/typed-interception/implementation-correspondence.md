@@ -148,3 +148,29 @@ See [finite-kernel-correspondence.md](finite-kernel-correspondence.md) for the e
 The Python fixed-surface machine now contains an explicit bounded stack-handoff transition. It requires the outer target world to be the inner source world and requires the inner Site selector, fixed `G`, arguments, and result to equal the outer selected Arm. Reusing the original broad Site or reconstructing `G` is an explicit rejection.
 
 This is not yet full stack semantics: return/unwind through nested handlers and transformed stack composition remain separate obligations.
+
+
+## 16. Concrete caller Result representation
+
+The implementation must expose two different objects to correspondence tooling:
+
+- semantic `caller_result_bounds`: the armwise reachable mapped result alternatives used by the finite theorem;
+- concrete `caller_result_type`: the actual static Result type emitted/exposed by Telos for the transformed call.
+
+For preservation, every semantic bound must subtype the concrete caller Result. This is the **safe representation** requirement. The handler bound remains `Rekey<Arm,T>.Result` regardless of how broad the caller Result is.
+
+A stronger **exact representation** claim is optional. It requires a frozen finite type universe and equivalence between the concrete Result's downward closure and the semantic armwise caller acceptance relation. Broad-but-safe caller Results are therefore permitted, but they must not be used to type the handler.
+
+The v2 manifest/oracle now has `caller_result_type` and `caller_representation_claim` (`safe` or `exact`).
+
+## 17. Stack unwind correspondence
+
+The reference stack machine now models nested same-surface return/unwind, not only entry handoff. Each outer Proceed suspends:
+
+- the outer machine contract;
+- the remaining handler program;
+- the prior last-result state.
+
+When an inner layer completes with `R`, the stack driver requires `R <: outer Arm.Result` before resuming the suspended outer handler with `R` as its last target result.
+
+The finite formal stack relation proves this bound through arbitrary depth. Production runtime correspondence still needs an explicit nested child-return-to-parent observation or VM-level construction argument; the current trace schema's structural `parent_invocation_id` check alone is not sufficient to promote the full unwind claim.

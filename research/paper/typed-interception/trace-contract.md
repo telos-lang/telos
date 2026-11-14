@@ -18,7 +18,8 @@ The typed-interception manifest and trace use schema version 2.
 The v2 schema separates:
 
 - source Site/Arm;
-- caller result bounds;
+- semantic caller result bounds;
+- concrete caller Result type and representation claim;
 - handler result bound;
 - mapped Rekey Arm;
 - Proceed target selections;
@@ -41,7 +42,9 @@ Each invocation record contains:
 | `expected_proceed_count` | expected number of Proceed target selections |
 | `handler_mode` | `ordinary` or `mapped` |
 | `handler_result_bound` | precise bound under which the handler returns |
-| `caller_result_bounds` | accepted result alternatives/bounds at the caller boundary |
+| `caller_result_bounds` | semantic armwise accepted result alternatives/bounds at the caller boundary |
+| `caller_result_type` | concrete static Result type exposed by the implementation |
+| `caller_representation_claim` | `safe` or `exact`; exact requires a declared finite `type_universe` |
 | `rekey_arm` | expected mapped Arm for mapped interception; null otherwise |
 
 For an ordinary handler:
@@ -59,7 +62,17 @@ RekeyArm.G = Arm.G
 RekeyArm.arguments = Arm.arguments
 ```
 
-The mapped handler bound must refine at least one caller result bound.
+The mapped handler bound must refine at least one semantic caller result bound. Independently, every semantic caller bound must refine `caller_result_type`. This is the preservation-safe representation gate.
+
+If `caller_representation_claim = exact`, the manifest must provide a nonempty finite `type_universe`, and the oracle checks every declared type `T`:
+
+```text
+T <: caller_result_type
+iff
+exists bound in caller_result_bounds: T <: bound
+```
+
+Exactness is a precision claim. A `safe` caller Result may be broader.
 
 ## 4. Lifecycle events
 
@@ -166,3 +179,8 @@ Promotion additionally requires:
 - explicit conclusion.
 
 The generic P3 run-record template captures these fields.
+
+
+## 9. Nested unwind evidence status
+
+The current v2 parent relation proves structural stack entry correspondence (`Site_inner = Arm_outer`) but does not yet establish a true nested child-return-to-parent timeline. Model/formal unwind semantics are authored; production promotion of TI-P6 still requires an explicit runtime event or VM correspondence showing the child's returned result is what resumes the suspended parent handler and remains inside the parent's retained Arm bound.

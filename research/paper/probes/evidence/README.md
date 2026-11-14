@@ -14,7 +14,7 @@ See [../EVIDENCE-CONTRACT.md](../EVIDENCE-CONTRACT.md) for the cross-paper statu
 - corpus protocol/sampling files — preregistration and deterministic sample selection.
 - benchmark protocol/raw CSV schemas — acquisition contracts.
 - [claim-ledger.md](claim-ledger.md) — cross-paper claim-to-evidence index.
-- `typed-interception-manifest-template.json` — v2 independently reviewed Site/Arm/Rekey/handler/caller/Proceed expectations for runtime traces.
+- `typed-interception-manifest-template.json` — v2 independently reviewed Site/Arm/Rekey/handler/caller/Proceed expectations, finite type universe when exact representation is claimed, semantic caller bounds, and concrete caller Result representation.
 - `typed-interception-trace-template.json` — v2 production trace container.
 - `typed-interception-run-template.json` — P3 claim/probe provenance record.
 - [typed-interception-mutation-ledger.md](typed-interception-mutation-ledger.md) — required defect-injection controls.

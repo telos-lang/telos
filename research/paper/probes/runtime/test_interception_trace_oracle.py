@@ -10,6 +10,15 @@ def fixture():
     manifest = {
         "schema_version": 2,
         "template_only": False,
+        "type_universe": [
+            "Builder",
+            "Node",
+            "Expr",
+            "Result",
+            "ExprId",
+            "WrappedResult",
+            "WrappedExprId",
+        ],
         "subtype_pairs": [
             ["Expr", "Node"],
             ["ExprId", "Result"],
@@ -49,6 +58,8 @@ def fixture():
                 "handler_mode": "mapped",
                 "handler_result_bound": "WrappedExprId",
                 "caller_result_bounds": ["WrappedResult"],
+                "caller_result_type": "WrappedResult",
+                "caller_representation_claim": "safe",
                 "rekey_arm": {
                     "arm_id": "mapped-add-expr",
                     "selector": "add",
@@ -90,11 +101,14 @@ def fixture():
                 "handler_mode": "ordinary",
                 "handler_result_bound": "ExprId",
                 "caller_result_bounds": ["ExprId"],
+                "caller_result_type": "ExprId",
+                "caller_representation_claim": "exact",
                 "rekey_arm": None,
             },
         },
     }
     trace = {
+        "schema_version": 2,
         "events": [
             {
                 "seq": 1,
@@ -249,6 +263,8 @@ class InterceptionTraceOracleTests(unittest.TestCase):
         call["handler_mode"] = "ordinary"
         call["handler_result_bound"] = "ExprId"
         call["caller_result_bounds"] = ["Result"]
+        call["caller_result_type"] = "Result"
+        call["caller_representation_claim"] = "safe"
         call["rekey_arm"] = None
         with self.assertRaisesRegex(
             TraceError,
@@ -286,6 +302,62 @@ class InterceptionTraceOracleTests(unittest.TestCase):
             validate(manifest, trace)
 
 
+    def test_concrete_caller_result_must_cover_semantic_bounds(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        call = manifest["calls"]["outer"]
+        call["caller_result_bounds"] = ["WrappedExprId"]
+        call["caller_result_type"] = "Result"
+        with self.assertRaisesRegex(
+            TraceError,
+            "does not cover semantic bounds",
+        ):
+            validate(manifest, trace)
+
+    def test_safe_broad_caller_result_may_be_imprecise(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        call = manifest["calls"]["outer"]
+        call["caller_result_bounds"] = ["WrappedExprId"]
+        call["caller_result_type"] = "WrappedResult"
+        call["caller_representation_claim"] = "safe"
+
+        observations = validate(manifest, trace)
+        self.assertEqual(len(observations), 2)
+
+    def test_exact_caller_result_claim_rejects_spurious_known_type(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        manifest["type_universe"].append("WrappedOther")
+        manifest["subtype_pairs"].append(
+            ["WrappedOther", "WrappedResult"]
+        )
+        call = manifest["calls"]["outer"]
+        call["caller_result_bounds"] = ["WrappedExprId"]
+        call["caller_result_type"] = "WrappedResult"
+        call["caller_representation_claim"] = "exact"
+
+        with self.assertRaisesRegex(
+            TraceError,
+            "exact caller Result representation has mismatch",
+        ):
+            validate(manifest, trace)
+
+    def test_exact_caller_result_claim_requires_declared_type_universe(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        manifest["type_universe"] = []
+        call = manifest["calls"]["outer"]
+        call["caller_result_bounds"] = ["WrappedExprId"]
+        call["caller_result_type"] = "WrappedExprId"
+        call["caller_representation_claim"] = "exact"
+
+        with self.assertRaisesRegex(
+            TraceError,
+            "needs nonempty type_universe",
+        ):
+            validate(manifest, trace)
+
     def test_valid_final_bypass_returns_direct_target_to_caller(self):
         manifest, trace = fixture()
         manifest = copy.deepcopy(manifest)
@@ -295,6 +367,8 @@ class InterceptionTraceOracleTests(unittest.TestCase):
         call["handler_mode"] = "ordinary"
         call["handler_result_bound"] = "ExprId"
         call["caller_result_bounds"] = ["Result"]
+        call["caller_result_type"] = "Result"
+        call["caller_representation_claim"] = "safe"
         call["rekey_arm"] = None
         manifest["calls"] = {"outer": call}
 

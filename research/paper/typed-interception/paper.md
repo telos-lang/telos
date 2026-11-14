@@ -134,10 +134,10 @@ For a result-mapped handler:
 
 ```text
 HandlerBound = Rekey<Arm,T>::Result
-HandlerBound <: TransformedCallerResult
+caller_accepts(HandlerBound)
 ```
 
-The second line is a mapped-surface obligation; it is not replaced by `F(Site::Result)`.
+The caller may expose a broader concrete static Result so long as that type safely contains every armwise mapped outcome. Exact caller-result representation is a precision property. The unsound rule is to reuse the broad caller/Site-derived Result as the handler bound; that is not repaired by merely choosing a broad-but-safe caller type.
 
 The small-step control states are generated-stub entry, handler execution, target send, and completion. Handler `proceed` performs an ordinary target selection and resumes the handler with a result bounded by the selected target Arm. A direct handler return must remain below the handler bound and be accepted by a downward-closed caller-result contract, while final target routes skip handler entry and take the direct target path. In the finite result-mapping proof this caller contract is the armwise set of reachable mapped result alternatives; production Telos must relate that semantic contract to its concrete transformed static Result type.
 
@@ -151,13 +151,11 @@ For same-surface proxies:
 
 `Proxy.of(Proxy.of(x, inner), outer)`
 
-execution enters outer, then inner, then the target. The crucial typing relation is that the inner caller site is the arm selected by the outer layer:
+execution enters outer, then inner, then the target. The crucial entry relation is:
 
-`Site_inner = Arm_outer`
+`Site_inner = Arm_outer`.
 
-for the modeled same-surface handoff. This prevents the original broad caller Site from being reused at every layer.
-
-Transformed stacks require a corresponding Rekey composition theorem. The theorem should be stated only for surface mappings that preserve route well-formedness and have unique corresponding arms.
+The return relation is equally important: an inner completion resumes the suspended outer handler only with a result below `Arm_outer.Result`. The authored finite stack theorem iterates this invariant through arbitrary depth, so the deepest result remains below every enclosing selected Arm and the original outer Site. This prevents both broad-Site reuse on entry and result widening during unwind. Transformed stacks require a corresponding Rekey composition theorem. The theorem should be stated only for surface mappings that preserve route well-formedness and have unique corresponding arms.
 
 ## 7. Generics, rest selectors, and finality
 

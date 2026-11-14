@@ -45,14 +45,16 @@ HandlerBound <: CallerSite.Result
 For a result-mapped transformer:
 
 ```text
-CallerSite = transformed static caller contract
+CallerSite = transformed static caller metadata
 HandlerBound = Rekey<Arm_source,T>.Result
-HandlerBound <: CallerSite.Result
+caller_accepts(HandlerBound)
 ```
+
+A concrete production caller Result type may be a safe supertype of the semantic armwise caller contract. Exact equality is a precision property, not a preservation premise.
 
 The mapped case must **not** define `HandlerBound` as `F(Site_source.Result)`. That would reintroduce the negative theorem.
 
-The Python model represents a finite transformed caller contract as a set of reachable mapped result bounds. The formal machine now mirrors that structure semantically with a downward-closed `caller_accepts` predicate while retaining `caller_site` as call-key metadata. Production Telos must prove that this semantic acceptance predicate agrees with the concrete transformed static Result type.
+The Python model represents a finite transformed caller contract as a set of reachable mapped result bounds. The formal machine mirrors that structure with a downward-closed `caller_accepts` predicate while retaining `caller_site` as call-key metadata. Production Telos needs only to prove **safe containment** for soundness: every semantically accepted mapped result must inhabit the concrete transformed static Result. If the paper claims the concrete Result is maximally precise, it must additionally prove exact representation.
 
 ## 3. Control states
 
@@ -250,7 +252,8 @@ The Python machine additionally:
 - rejects malformed handler programs explicitly;
 - checks final mapping identity;
 - exposes deterministic event names suitable for later differential probes;
-- models a same-surface `StackHandoffState` from an outer selected Arm into the inner proxy Site, rejecting reuse of the original broad Site and generic reconstruction.
+- models a same-surface `StackHandoffState` from an outer selected Arm into the inner proxy Site, rejecting reuse of the original broad Site and generic reconstruction;
+- provides an arbitrary-depth `StackMachineState`: nested Proceed pushes a suspended outer-handler continuation, inner completion is checked against the retained outer Arm, and unwind resumes the parent handler with that result.
 
 Its tests are authored controls, not evidence until executed and recorded.
 
@@ -267,3 +270,21 @@ The production bridge must establish at least:
 7. no typed path substituted an untyped universal message/result cast for these relations.
 
 Those checks are represented in the v2 typed-interception manifest/trace contract.
+
+
+## 12. Same-surface stack unwind
+
+For ordinary same-surface stacks, entry alignment alone is insufficient. The return path is:
+
+```text
+inner Done(R)
+R <: Arm_inner.Result
+Arm_inner.Result <: Site_inner.Result
+Site_inner = Arm_outer
+--------------------------------
+R <: Arm_outer.Result
+```
+
+The same argument repeats inductively through arbitrary depth. `TypedInterceptionFiniteStack.v` represents one frame with concrete `FiniteInvocationEvidence`, one link with `FiniteStackLink`, and an unwind relation whose authored theorems place the innermost result below every enclosing Arm and Site.
+
+The Python stack driver mirrors that relation operationally by storing one continuation per suspended handler and checking `inner_result <: outer Arm.Result` before restoring it. Effects/exceptions, exactly-once continuation semantics under abnormal exits, and transformed stacks remain outside this result-only unwind theorem.

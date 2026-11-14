@@ -14,7 +14,7 @@ The Python modules in this directory form a common research model for both paper
 
 ### Interception extension
 
-`interception.py` adds P3-only concepts on top of the shared kernel: Site/Arm keys, machine-constructed invocation evidence, mapped-route correspondence, arm-indexed Rekey, Proceed reselection, stack chains, finality/rest boundaries, and finite result-transform/join witnesses. `interception_examples.py` contains the canonical admitted site-only counterexample fixture. `interception_machine.py` adds the fixed-surface Stub/Handler/Target/Done operational layer and delegates every source/target selection back to the shared selector. It now also contains a bounded `StackHandoffState` transition: for same-surface ordinary stacks, the next inner Site must equal the outer selected Arm in selector, fixed G, arguments, and result. Transformed stack handoff and full nested unwind remain explicit later work. These modules must not implement a second route selector.
+`interception.py` adds P3-only concepts on top of the shared kernel: Site/Arm keys, machine-constructed invocation evidence, mapped-route correspondence, arm-indexed Rekey, Proceed reselection, stack chains, finality/rest boundaries, finite result-transform/join witnesses, and analysis of safe versus exact concrete caller-Result representations. `interception_examples.py` contains the canonical admitted site-only counterexample fixture. `interception_machine.py` adds the fixed-surface Stub/Handler/Target/Done operational layer and delegates every source/target selection back to the shared selector. It contains the bounded `StackHandoffState` entry relation and an arbitrary-depth `StackMachineState` driver. The stack driver suspends outer handlers across nested Proceed, enters each next layer with Site equal to the previous selected Arm, and unwinds inner completion results back through the suspended handlers while checking every enclosing Arm bound. Transformed stacks remain explicit later work. These modules must not implement a second route selector.
 
 `proxy.py` predates the P3 split and models bounded fixed-shape forwarding/`Proceed` for the behavior-world paper. P3 should reuse only the parts whose semantics agree with the typed-interception specification; otherwise the interception extension owns the stricter rule.
 
@@ -28,6 +28,8 @@ The model distinguishes:
 - positive dual-index construction.
 
 Do not create an `InvocationEvidence` directly in a paper example and then treat its invariants as tested. Production correspondence must show that the compiler/runtime derives it from the actual selected arm.
+
+`test_interception_result_representation.py` contains authored controls showing that a broad nominal caller Result can be preservation-safe while imprecise, and that a narrowed one-branch caller can have an exact nominal representation.
 
 ## Execution status
 

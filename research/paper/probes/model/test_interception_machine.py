@@ -17,11 +17,17 @@ from .interception_machine import (
     RejectedState,
     ReturnLast,
     ReturnType,
+    StackContinuation,
     StackHandoffState,
+    StackMachineState,
     StubState,
     TargetState,
     build_machine_context,
     build_stack_handoff,
+    run_stack_to_terminal,
+    stack_state_invariant,
+    stack_step,
+    start_stack,
     state_invariant,
     step,
 )
@@ -602,6 +608,237 @@ class FixedSurfaceInterceptionMachineTests(unittest.TestCase):
         self.assertIn(
             "STACK_TRANSFORMED_HANDOFF_OUT_OF_SCOPE",
             built.reasons,
+        )
+
+    def test_two_layer_stack_unwinds_inner_result_to_outer_handler(self):
+        example = canonical_site_only_counterexample()
+        outer = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        inner = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=expr_arm_site_cert(),
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+
+        state = start_stack((outer, inner))
+        self.assertTrue(stack_state_invariant(state))
+
+        events = []
+        for _ in range(7):
+            outcome = stack_step(state)
+            self.assertTrue(outcome.advanced)
+            events.append(outcome.event)
+            state = outcome.state
+            self.assertTrue(stack_state_invariant(state))
+
+        self.assertEqual(
+            events,
+            [
+                "interception_enter",
+                "stack_interception_enter",
+                "proceed_select",
+                "target_return_to_handler",
+                "handler_return_last",
+                "stack_return_to_outer_handler",
+                "handler_return_last",
+            ],
+        )
+        self.assertIsInstance(state.active, DoneState)
+        self.assertEqual(state.depth, 0)
+        self.assertEqual(state.continuations, ())
+        self.assertEqual(state.active.result_type, "ExprId")
+
+        terminal = stack_step(state)
+        self.assertFalse(terminal.advanced)
+        self.assertEqual(terminal.event, "terminal")
+
+    def test_three_layer_stack_unwinds_through_every_suspended_handler(self):
+        example = canonical_site_only_counterexample()
+        outer = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        middle = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=expr_arm_site_cert(),
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        inner = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=expr_arm_site_cert(),
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+
+        run = run_stack_to_terminal(
+            (outer, middle, inner),
+        )
+
+        self.assertTrue(run.invariant_holds)
+        self.assertIsInstance(
+            run.terminal.active,
+            DoneState,
+        )
+        self.assertEqual(
+            run.terminal.active.result_type,
+            "ExprId",
+        )
+        self.assertEqual(
+            run.terminal.continuations,
+            (),
+        )
+        self.assertEqual(
+            run.events.count(
+                "stack_interception_enter"
+            ),
+            2,
+        )
+        self.assertEqual(
+            run.events.count(
+                "stack_return_to_outer_handler"
+            ),
+            2,
+        )
+
+    def test_stack_proceed_arguments_must_match_inner_exact_call(self):
+        example = canonical_site_only_counterexample()
+        outer = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(arguments=("Expr",)),
+                    ReturnLast(),
+                )
+            ),
+        )
+        inner = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=expr_arm_site_cert(),
+            exact_call=DispatchKey(
+                "Builder",
+                "add",
+                ("Stmt",),
+            ),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("ExprId"),)
+            ),
+        )
+
+        state = start_stack((outer, inner))
+        entered = stack_step(state)
+        self.assertEqual(
+            entered.event,
+            "interception_enter",
+        )
+        rejected = stack_step(entered.state)
+        self.assertEqual(
+            rejected.event,
+            "stack_reject",
+        )
+        self.assertIsInstance(
+            rejected.state.active,
+            RejectedState,
+        )
+        self.assertIn(
+            "STACK_EXACT_ARGUMENTS_NOT_PROCEED_ARGUMENTS",
+            rejected.state.active.reasons,
+        )
+
+    def test_stack_unwind_rejects_result_wider_than_outer_arm(self):
+        example = canonical_site_only_counterexample()
+        outer_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        outer = build_machine_context(outer_spec)
+        self.assertTrue(outer.ok)
+        assert outer.context is not None
+
+        continuation = StackContinuation(
+            depth=0,
+            context=outer.context,
+            remaining=(ReturnLast(),),
+        )
+        mutated = StackMachineState(
+            specs=(outer_spec, outer_spec),
+            depth=1,
+            active=DoneState(
+                outer.context,
+                "Result",
+            ),
+            continuations=(continuation,),
+        )
+
+        rejected = stack_step(mutated)
+        self.assertEqual(
+            rejected.event,
+            "stack_reject",
+        )
+        self.assertIsInstance(
+            rejected.state.active,
+            RejectedState,
+        )
+        self.assertIn(
+            "STACK_RETURN_WIDENS_OUTER_ARM",
+            rejected.state.active.reasons,
         )
 
     def test_empty_handler_program_is_not_a_well_typed_context(self):

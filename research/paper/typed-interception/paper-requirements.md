@@ -9,10 +9,10 @@ Primary-source comparison against typed aspect systems, Join Point Interfaces, t
 Minimal reproducible caller-site-only counterexample plus mechanized formulation. Include the finite-join safety boundary, not only one example.
 
 ### G3 — positive metatheory
-Mechanized Site/Arm alignment, functional armwise Rekey safety, entry-target finality classification, Proceed reselection, fixed-surface preservation/progress, and stack composition for the stated core. No central `Admitted`/sorry. The finite instantiation must derive source/target selection from `FiniteDispatchCore`; transformed caller safety may use a downward-closed semantic result contract, but production correspondence must relate it to the actual Telos static Result type.
+Mechanized Site/Arm alignment, functional armwise Rekey safety, entry-target finality classification, Proceed reselection, fixed-surface preservation/progress, and arbitrary-depth ordinary same-surface stack unwind for the stated core. No central `Admitted`/sorry. The finite instantiation must derive source/target selection from `FiniteDispatchCore`. Production transformed caller Result packaging must satisfy at least the safe containment contract; exact representation is required only for a precision claim.
 
 ### G4 — Telos construction correspondence
-Compiler/runtime evidence that Invocation capabilities are constructed only from real selected source arms, generated stubs carry exact Site information, entry-time target selection is exposed for finality classification, mapped handlers use the rekeyed Arm result rather than `F(Site.Result)`, the transformed static Result implements the armwise caller acceptance relation used by the finite theorem, and Proceed performs fresh ordinary target selection.
+Compiler/runtime evidence that Invocation capabilities are constructed only from real selected source arms, generated stubs carry exact Site information, entry-time target selection is exposed for finality classification, mapped handlers use the rekeyed Arm result rather than the concrete broad caller Result, the transformed static Result safely contains every armwise caller outcome, and Proceed performs fresh ordinary target selection. Any exact-result precision claim requires the stronger no-spurious-inhabitant representation check.
 
 ### G5 — dispatch agreement
 Differential/generative evidence that direct dispatch, proxied dispatch, reference selection, and cache paths agree on selected arms for the covered fragment.
@@ -33,11 +33,12 @@ The paper must clearly separate:
 1. static caller Site from runtime selected Arm;
 2. transformed caller result from `F(Site.Result)`;
 3. proxy-selected source Arm from entry target Arm used for finality and from later target-reselected Proceed arm;
-4. fixed-world transparency from live-world type safety;
-5. formal core from generic/rest implementation extensions;
-6. type preservation from authority security;
-7. source-only proof scripts from checked theorems;
-8. model/runtime evidence from production correctness.
+4. semantic armwise caller-result bounds from the concrete static caller Result type, and safe representation from exact representation;
+5. fixed-world transparency from live-world type safety;
+6. formal core from generic/rest implementation extensions;
+7. type preservation from authority security;
+8. source-only proof scripts from checked theorems;
+9. model/runtime evidence from production correctness.
 
 ## Evaluation corpus
 
