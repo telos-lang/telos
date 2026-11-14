@@ -153,3 +153,49 @@ research: make finite type equality proof Coq 8.20 compatible
 ```
 
 Next execution should restart from `FiniteDispatchCore.v` at or after that commit and again stop on the first failure.
+
+
+## Execution record — 2026-11-14 / second local probe
+
+Environment remained:
+
+- opam switch: `telos-coq`
+- Coq: **8.20.1**
+- OCaml: **5.2.1**
+- repository HEAD tested: `eddf0377f32addf4d91405f3883135be21299c1a`
+
+The rerun again reached `FiniteDispatchCore.v` and stopped at the first failure:
+
+```text
+File "./FiniteDispatchCore.v", line 215, characters 4-40:
+Warning: Unused introduction patterns: Hruntime Hpairs
+[unused-intro-pattern,tactics,default]
+File "./FiniteDispatchCore.v", line 216, characters 10-28:
+Error: Unable to apply lemma of type
+ "forall left right : list nat,
+  nat_list_eqb left right = true <-> left = right" on hypothesis of type
+ "nat_list_eqb left_types right_types =
+  nat_pair_list_eqb left_pairs right_pairs /\
+  nat_list_eqb left_runtime right_runtime =
+  nat_pair_list_eqb left_pairs right_pairs".
+```
+
+Classification: **proof-script Boolean-rewrite issue**. The theorem was not shown false. The preceding global `repeat rewrite andb_true_iff` was rewriting the goal into an unintended equality/conjunction shape under Coq 8.20.
+
+Repairs subsequently authored on `next`:
+
+- make `finite_types_eqb` grouping explicit;
+- replace global rewriting with local `apply andb_true_iff` decomposition;
+- proactively remove the remaining `repeat rewrite andb_true_iff` uses from `MixedWorldMachineOutline.v`.
+
+Relevant repair commits:
+
+```text
+d8d78711d5c609296e5a117bf2a0b0e604ae2ae1
+research: avoid global boolean rewrite in finite type equality proof
+
+4180368934727705ae890c0ce787b61712cdba69
+research: remove remaining global boolean rewrites for Coq 8.20
+```
+
+No later formal file or assumption audit was executed in this run.
