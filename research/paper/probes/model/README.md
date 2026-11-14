@@ -74,6 +74,7 @@ injectivity.
 | `linearizability_vectors.py` | Derives P10 abstract world-compatibility sets from structural Call/Direct validation and emits bounded history JSON. |
 | `cache.py` | World-aware semantic resolution cache keyed by `(world_id, ExactCall)`, with structural world-ID reuse detection and an intentionally broken unversioned mutant. |
 | `handles.py` | Exact-method handles and frozen-family snapshots with distinct frozen-target vs live-nested-send temporal semantics. |
+| `proxy.py` | Frozen proxy shapes, live forwarding stubs, retained proxy obligations, and explicit single-/multi-shot live `Proceed` tokens. |
 | `retention.py` | Abstract executable-root ownership, dependency lifetime, retired-world retention, and conservative body/world reclamation. |
 | `staging.py` | Private candidate staging, structured failure/cancellation/stale outcomes, and one atomic authority-changing publication boundary. |
 | `dynamic_boundary.py` | Checked vs trusted dynamic-result boundaries for native/reflective/foreign/serialized producers. |
@@ -93,6 +94,7 @@ injectivity.
 | `test_linearizability_vectors.py` | Model-derived compatibility partition plus stale/reject/capture history-shape controls. |
 | `test_cache_model.py` | Cold/warm equivalence, cross-world specialization, generic-key separation, world-ID reuse, and stale unversioned-cache controls. |
 | `test_handles_model.py` | Exact-handle freezing, frozen-family selection, live resolution, and nested live-send freshness from an old frozen body. |
+| `test_proxy_model.py` | Frozen shape/live target forwarding, retained proxy contracts, proxy result bounds, and post-publication `Proceed` controls. |
 | `test_retention_model.py` | Public-code ownership, escaped-handle dependency retention, body reclamation, and frozen-world lifetime controls. |
 | `test_staging_model.py` | Fault-matrix atomicity, cancellation, stale generation, budget exhaustion, recovery, and successful commit controls. |
 | `test_dynamic_boundary.py` | Checked dynamic-result subtype/mismatch cases plus explicit trusted-boundary assumption classification. |
@@ -357,9 +359,24 @@ The model can therefore express the P17 sequence "public code unloaded, escaped
 handle remains, incompatible update still rejected, handle released, body/world
 become reclaimable" without pretending to specify a production GC algorithm.
 
-This extension does not model proxies, `Proceed`, weak references, cycles,
-native roots, or the concurrent acquire/reclaim race. Those remain separate
-P16/P17 obligations.
+The bounded extension now also models proxies and `Proceed`, but they remain
+outside the Coq core theorem. `proxy.py` freezes the proxy's external stub shape
+at creation while each existing stub performs a fresh live target send in the
+invocation-time current world. Proxy creation emits one retained Call
+certificate per stub; a proxy ownership root therefore keeps those obligations
+active even after the code that created it unloads.
+
+`ProceedToken` retains receiver, arguments, and Call contract but deliberately
+does not retain a behavior world. Invoking it later starts a fresh live send in
+the then-current world. Single-shot is the default; multi-shot must be
+explicitly requested. Proxy direct-return results are checked against the
+frozen stub result contract before typed consumption.
+
+This proxy model does not implement arbitrary interceptor bodies, generic
+continuation substitution, argument-shape rewriting beyond replacement values,
+reflective proxy descriptors, weak references, cycles, native roots, or the
+concurrent acquire/reclaim race. Separate typing/continuation/retention/formal
+lemmas are still required before claiming full P16 soundness.
 
 ## Private staging and dynamic trust boundaries
 
@@ -425,6 +442,7 @@ python3 -m unittest model.test_trace_vectors
 python3 -m unittest model.test_linearizability_vectors
 python3 -m unittest model.test_cache_model
 python3 -m unittest model.test_handles_model
+python3 -m unittest model.test_proxy_model
 python3 -m unittest model.test_retention_model
 python3 -m unittest model.test_staging_model
 python3 -m unittest model.test_dynamic_boundary

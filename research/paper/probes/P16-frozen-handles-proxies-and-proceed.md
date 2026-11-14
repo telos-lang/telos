@@ -1,6 +1,6 @@
 # P16 — Reflection, frozen snapshots, proxies, and live continuations
 
-**Status:** NOT RUN. Bounded Python exact-handle and frozen-family semantics are authored in `model/handles.py`; proxies, `Proceed`, formal extension proofs, and production runtime support remain pending.
+**Status:** NOT RUN. Bounded Python exact-handle, frozen-family, proxy-shape/live-forwarding, and `Proceed` semantics are authored; formal extension proofs and production runtime support remain pending.
 
 ## Why a separate extension proof is needed
 
@@ -16,9 +16,28 @@ and frozen family to keep the W0 target while ordinary live resolution uses W1.
 A separate control enters an old frozen caller body after publication and
 requires its nested ordinary send to capture W1.
 
-This is model-level source only and has not been executed in this continuation.
-It does not implement proxy shape freezing, forwarding, `Proceed`, generic
-continuation substitution, or production reflection descriptors.
+The bounded model now also includes `model/proxy.py`. Proxy creation freezes a
+set of exposed stubs and emits one retained Call certificate per stub. An
+existing stub does not retain W0: invocation creates a fresh lease in the
+invocation-time current world, so the canonical Dog proxy forwards to the old
+binding in W0 and the compatible Dog specialization in W1 without changing its
+external shape. A proxy retention owner keeps those Call obligations alive
+after the original caller owner unloads.
+
+`Proceed` retains its receiver, argument values, and Call certificate but not a
+world. Invoking an escaped token after W1 publication therefore creates a new
+live W1 send. Single-shot is the default and a second invocation is rejected;
+multi-shot requires an explicit policy. Direct proxy-return values are checked
+against the stub's frozen result bound.
+
+Authored controls cover frozen shape/live target selection, incompatible-update
+rejection through a retained proxy root, result-bound checking, post-publication
+Proceed selection, single-shot replay rejection, and explicit multi-shot
+permission. None was executed in this continuation.
+
+This remains model-level source only. It does not implement arbitrary
+interceptor code, generic continuation substitution, production reflection
+descriptors, or the separate formal extension lemmas required by this packet.
 
 ## Scenarios
 
