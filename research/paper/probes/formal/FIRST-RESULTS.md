@@ -1,6 +1,35 @@
 # First mechanized-results gate
 
-**Current status: FIVE-FILE CHAIN CHECKED; ASSUMPTION-AUDITED (Coq 8.20.1).** The declarations below have passed the first mechanized gate in the recorded local source state. General projection correspondence and operational preservation remain open.
+**Current status: FIVE-FILE CHAIN CHECKED; ASSUMPTION-AUDITED (Coq 8.20.1).** The declarations below have passed the first mechanized gate in the recorded local source state. General projection correspondence was not part of this checked gate; new proof scripts are pending verification.
+
+## Post-gate projection correspondence authoring (not yet checked)
+
+The first checked gate above is historical evidence for the source state committed
+at `0deac9ae9b1e2681f116d45d3dcc28853303392a`; it does **not** certify
+subsequent changes.
+
+The continuation authored on branch `next` through
+`d59811cc9bb6145576f210e39ece1298444c8469` introduces:
+
+- resolved-row lookup membership and unique-key completeness;
+- `project_rows_complete` and `project_world_success_inv`;
+- `project_world_selected_row`;
+- `project_world_resolve_sound` and `project_world_resolve_complete`;
+- `projected_call_point_correspondence`;
+- `projected_forallb_correspondence`;
+- `project_world_cert_domain_correspondence` and
+  `project_world_call_correspondence`.
+
+**Verification status:** AUTHORED, NOT COQ-EXECUTED for these new declarations.
+The five-file compilation sequence, all old examples, any new theorem-backed
+examples, and `Print Assumptions` remain to be checked for the continuation.
+The new proof scripts may require correction; do not cite these declarations as
+kernel-accepted results before a recorded successful run.
+
+The success-conditioned correspondence argument uses the row projected from
+the specific source call and the resolved table's unique-key invariant. It
+does not assume global injectivity of `encode_exact_call`. The separate
+global encoding theorem and production correspondence remain open.
 
 ## Why these are useful
 
