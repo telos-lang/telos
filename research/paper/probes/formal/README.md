@@ -2,18 +2,18 @@
 
 `BehaviorWorldSeed.v` is a proposed Rocq/Coq standard-library seed for the paper's finite model. It contains an executable Boolean validator for enumerated call domains and code registrations, soundness lemmas for those checks, an atomic state transition for registration and world publication, and a theorem that publication preserves the identities recorded by frozen methods.
 
-**Status: UNCHECKED.** The source has not been compiled, linted, or syntax-checked. Its proofs are not reported as machine checked. No package was installed and no generated output was produced.
+**Status:** the historical five-file gate is recorded separately in [FIRST-RESULTS.md](FIRST-RESULTS.md). The **current post-gate continuation is unexecuted**: no Coq/Rocq command, test, syntax checker, or probe was run while authoring the latest operational changes. Treat every newly authored theorem below as source-only until a fresh gate checks the current branch revision.
 
 The seed intentionally treats each integer call key as an opaque member of a finite static domain. It does not establish that a compiler's enumeration covers every value admitted by `Call(T,s,A,R)`. Its world route table already contains one resolved binding per exact call key. It therefore does not prove that this binding is the unique least admitting arm under Telos's route-subtyping relation. Those interfaces are the main proof obligations in P05 and P06.
 
-The rank-based `nat` result order is only a total-chain toy for demonstrating result-bound checking. No theorem about a general nominal subtype relation or Telos result covariance follows from it. A production model should use a finite subtype graph and prove that its Boolean relation agrees with the semantic subtype judgment. Direct certificates compare binding, body, body digest, and optional inline-body digest. The finite core avoids any cryptographic assumption by representing digests as structural identifiers; an implementation correspondence must separately justify digest collision handling.
+The resolved seed now shares `FiniteDispatchCore.subtypeb` with the semantic kernel; the earlier rank-based result-order toy is no longer the active result-checking model. Direct certificates still compare binding, body, body digest, and optional inline-body digest. The finite core avoids any cryptographic assumption by representing digests as structural identifiers; an implementation correspondence must separately justify digest collision handling.
 
 
 ## Operational outline boundary
 
 `MixedWorldMachineOutline.v` now distinguishes `ProgramStep` from `PublicationStep`. The combined `Step` relation is reserved for arbitrary interleavings used by preservation and mixed-world safety; the no-stuck target quantifies only over `ProgramStep`. This prevents a publication transition from serving as fake progress for a computation whose send cannot proceed.
 
-This repair is **unchecked source only**. It does not establish preservation or progress, and the outline still has explicit parametric interfaces for key encoding, body checking, and code/world linkage that must be implemented or instantiated before an end-to-end theorem can be claimed.
+This separation remains **source-only at the current continuation**, but body checking, certificate-domain checking, and code/world linkage are now executable rather than abstract interfaces. Publication preservation and several program-step cases have authored proof scripts. End-to-end program preservation is reduced to invocation preservation; progress remains open.
 
 
 ## Finite dispatch semantic kernel
@@ -68,7 +68,7 @@ The body checker infers a principal static result for the small ANF expression l
 
 The world-link checker validates all retained bodies together. It rejects duplicate body/code identities, incompatible reuse of the same binding identity, unresolved body references, body/digest/inline mismatches, parameter-domain mismatch, and body returns wider than the selected binding's declared result. Resolved `Binding` rows now retain receiver and argument-domain bounds specifically so this validation does not depend on decoding the opaque call key.
 
-The definitions are still **unchecked**. Their main proof targets are `CallCertEqbExact`, `ExprInferenceSound`, `BodyCheckerSound`, and `WorldLinkCheckerSound`.
+The current continuation additionally checks that every call dependency's encoded certificate domain is exactly the projection of `generate_call_domain`. Authored source proofs cover exact certificate equality, expression inference, body checking, and `world_link_checker_sound`. None of these latest scripts has been rerun through Coq in this continuation.
 
 
 ## Concrete configuration typing
@@ -77,14 +77,14 @@ The operational outline now fixes the configuration-typing predicate instead of 
 
 Captured-control typing explicitly retains the historical lease world's validity and `WorldLinked` evidence, in addition to exact-call/certificate evidence and fixed finite-type-environment equality. This is necessary because publication validates the new current world, but `S_Invoke` still resolves and invokes through the world captured before publication.
 
-The outline also names source-level obligations for publication body extension, historical-link retention, and captured-control typing preservation. None has been machine checked.
+The outline now has authored proofs for publication body extension, historical-link retention, captured-control typing preservation, candidate world linkage, registry/code agreement, current dependency satisfaction, and full publication-step preservation. These proofs have not been machine checked at the current revision.
 
 
 ## Preservation case scaffold
 
 The operational outline now exposes one proof target per `ProgramStep` constructor plus separate program/publication preservation targets. This is intentionally diagnostic: a failure in capture-domain completeness, historical linkage, or continuation composition should surface in the corresponding case instead of being obscured inside one large theorem.
 
-No preservation case is proved. The source only fixes the statements that later Rocq/Coq proofs must establish.
+Authored preservation scripts now cover `Return`, `Let`, `ResumeLet`, `Capture`, `ReturnToCaller`, and publication. `program_step_preservation_from_invoke` shows that `S_Invoke` is the sole remaining program-step preservation lane. `mixed_world_safety_from_preservation` and `mixed_world_safety_from_invoke` reduce finite-prefix result safety to that preservation result. The unresolved architectural issue is proving that the resolved row selected by an encoded lease key admits the lease's structural exact receiver/arguments without assuming global key injectivity or adding an oracle premise to `S_Invoke`.
 
 
 ## First-results gate
