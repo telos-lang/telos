@@ -422,6 +422,7 @@ Definition to_seed_call_cert
      cert_selector := projected_selector cert;
      cert_argument_bounds := projected_argument_bounds cert;
      cert_generic := projected_generic cert;
+     cert_exact_domain := projected_exact_domain cert;
      cert_finite_domain := projected_encoded_domain cert;
      cert_result_bound := projected_result_bound cert |}.
 
@@ -585,6 +586,8 @@ Theorem project_world_selected_row
     resolve_call semantic_world call = Selected arm /\
     resolve resolved_world (encode_exact_call call) = Some target /\
     binding_id target = arm_binding arm /\
+    binding_receiver_bound target = call_receiver call /\
+    binding_argument_bounds target = arm_parameters arm /\
     binding_result target = arm_result arm.
 Proof.
   intros Hworld Hin.
@@ -597,14 +600,46 @@ Proof.
   pose proof (project_call_row_sound
     semantic_world metadata call (encode_exact_call call)
     target Hrow)
-    as [arm [Hselected [_ [Hid [_ [_ Hresult]]]]]].
+    as
+      [arm
+        [Hselected
+          [_ [Hid [Hreceiver [Harguments Hresult]]]]]].
   exists arm, target.
   split; [exact Hselected |].
   split.
   - apply resolve_unique_member.
     + rewrite Hroutes. exact Hunique.
     + rewrite Hroutes. exact Hmember.
-  - split; assumption.
+  - split; [exact Hid |].
+    split; [exact Hreceiver |].
+    split; assumption.
+Qed.
+
+Lemma resolve_call_selected_admits
+    (semantic_world : SemanticWorld)
+    (call : ExactCall)
+    (arm : Arm) :
+  resolve_call semantic_world call = Selected arm ->
+  arm_admitsb (semantic_types semantic_world) call arm = true.
+Proof.
+  unfold resolve_call.
+  destruct
+    (exact_entry
+       (semantic_routes semantic_world)
+       (call_receiver call)
+       (call_selector call))
+    as [entry |] eqn:Hentry; try discriminate.
+  intro Hselected.
+  pose proof
+    (select_arms_selected_least
+      (semantic_types semantic_world)
+      call
+      (route_arms entry)
+      arm
+      Hselected) as Hleast.
+  unfold SelectedLeast in Hleast.
+  destruct Hleast as [_ [Hadmits _]].
+  exact Hadmits.
 Qed.
 
 Theorem project_world_resolve_sound
@@ -621,7 +656,11 @@ Proof.
   destruct (project_world_selected_row
     projected_id semantic_world metadata calls resolved_world call
     Hworld Hin)
-    as [selected [target [Hsemantic [Hlookup [Hid Hresult]]]]].
+    as
+      [selected
+        [target
+          [Hsemantic
+            [Hlookup [Hid [_ [_ Hresult]]]]]]].
   rewrite Hselected in Hsemantic.
   inversion Hsemantic; subst selected.
   exists target. repeat split; assumption.
@@ -641,7 +680,11 @@ Proof.
   destruct (project_world_selected_row
     projected_id semantic_world metadata calls resolved_world call
     Hworld Hin)
-    as [arm [selected [Hsemantic [Hselected [Hid Hresult]]]]].
+    as
+      [arm
+        [selected
+          [Hsemantic
+            [Hselected [Hid [_ [_ Hresult]]]]]]].
   rewrite Hlookup in Hselected.
   inversion Hselected; subst selected.
   exists arm. repeat split; assumption.
@@ -661,8 +704,17 @@ Theorem projected_call_point_correspondence
   semantic_call_point_okb semantic_world call result_bound =
   match resolve resolved_world (encode_exact_call call) with
   | Some target =>
-      subtypeb (world_types resolved_world)
-        (binding_result target) result_bound
+      Nat.eqb
+        (call_receiver call)
+        (binding_receiver_bound target) &&
+      vector_subtypeb
+        (world_types resolved_world)
+        (call_arguments call)
+        (binding_argument_bounds target) &&
+      subtypeb
+        (world_types resolved_world)
+        (binding_result target)
+        result_bound
   | None => false
   end.
 Proof.
@@ -670,12 +722,22 @@ Proof.
   destruct (project_world_selected_row
     projected_id semantic_world metadata calls resolved_world call
     Hworld Hin)
-    as [arm [target [Hselected [Hlookup [_ Hresult]]]]].
+    as
+      [arm
+        [target
+          [Hselected
+            [Hlookup
+              [_ [Hreceiver [Harguments Hresult]]]]]]].
+  pose proof
+    (resolve_call_selected_admits
+      semantic_world call arm Hselected) as Hadmits.
   pose proof (project_world_success_inv
     projected_id semantic_world metadata calls resolved_world Hworld)
     as [_ [rows [_ [_ [_ [Htypes _]]]]]].
   unfold semantic_call_point_okb, call_result_okb.
-  rewrite Hselected, Hlookup, Hresult, Htypes.
+  unfold arm_admitsb in Hadmits.
+  rewrite Hselected, Hlookup, Hreceiver, Harguments, Hresult, Htypes.
+  rewrite Nat.eqb_refl, Hadmits.
   reflexivity.
 Qed.
 
@@ -697,14 +759,23 @@ Lemma projected_forallb_correspondence
       (fun call => semantic_call_point_okb
         semantic_world call result_bound) xs =
     forallb
-      (fun key =>
-        match resolve resolved_world key with
+      (fun call =>
+        match resolve resolved_world (encode_exact_call call) with
         | Some target =>
-            subtypeb (world_types resolved_world)
-              (binding_result target) result_bound
+            Nat.eqb
+              (call_receiver call)
+              (binding_receiver_bound target) &&
+            vector_subtypeb
+              (world_types resolved_world)
+              (call_arguments call)
+              (binding_argument_bounds target) &&
+            subtypeb
+              (world_types resolved_world)
+              (binding_result target)
+              result_bound
         | None => false
         end)
-      (map encode_exact_call xs).
+      xs.
 Proof.
   intros Hworld xs.
   induction xs as [|head tail IH]; intro Hsubset.
@@ -739,14 +810,12 @@ Theorem project_world_cert_domain_correspondence
     (projected_exact_domain cert) = Some resolved_world ->
   ProjectionCallCorrespondence semantic_world resolved_world cert.
 Proof.
-  intros Hdomain Hencoded Hworld.
+  intros Hdomain _ Hworld.
   unfold ProjectionCallCorrespondence, semantic_call_okb,
     projected_seed_call_okb, call_cert_okb, to_seed_call_cert.
   simpl.
   rewrite <- Hdomain.
-  rewrite Hencoded.
   unfold call_point_okb.
-  simpl.
   apply projected_forallb_correspondence
     with (calls := projected_exact_domain cert)
          (projected_id := projected_id)
