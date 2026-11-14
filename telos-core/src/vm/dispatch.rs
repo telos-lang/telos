@@ -762,7 +762,7 @@ impl VM {
     /// for a rest Method, its secondary base-family index. Validation runs
     /// before either mutation so a duplicate rest family cannot leave the
     /// two indexes out of sync.
-    fn install_method_binding(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
+    pub(crate) fn install_method_binding(&mut self, target_class: crate::heap::ClassId, selector: Symbol, method: ObjRef) -> PhResult<()> {
         if let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(method).route.as_deref() {
             let (rank, arm_count) = (usize::from(arm.rank), usize::from(arm.arm_count));
             return self.install_route_arm(target_class, selector, method, rank, arm_count);

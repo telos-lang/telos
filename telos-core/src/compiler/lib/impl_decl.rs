@@ -276,7 +276,9 @@ impl<'vm> Compiler<'vm> {
         }
 
         if callable.is_module_function() {
-            self.vm.install_module_behavior_method(self.module, method);
+            self.vm
+                .install_module_behavior_method(self.module, method)
+                .map_err(|error| CompilerError::Message(error.to_string()))?;
         }
 
         let stable_callable = if let Some(projects) = self.vm.pending_metadata_project_universe.as_deref() {

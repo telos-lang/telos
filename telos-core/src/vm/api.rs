@@ -94,7 +94,11 @@ impl VM {
     }
 
     /// Installs an authored or projected module method onto `module_ref`'s behavior holder.
-    pub fn install_module_behavior_method(&mut self, module_ref: ObjRef, method: ObjRef) {
+    ///
+    /// Module behavior uses the same route/rest validation and one-entry
+    /// installation path as class behavior. In particular, a rejected route
+    /// arm is never retried as an ordinary direct selector row.
+    pub fn install_module_behavior_method(&mut self, module_ref: ObjRef, method: ObjRef) -> PhResult<()> {
         let holder = self.ensure_module_behavior_class(module_ref);
         let closure = {
             let method = self.heap.method_mut(method);
@@ -115,28 +119,9 @@ impl VM {
             self.heap.closure_mut(closure).super_anchor = Some(holder);
         }
         let selector = self.heap.method(method).signature.selector;
-        let route_arm = match self.heap.method(method).route.as_deref() {
-            Some(crate::method::MethodRoute::Arm(arm)) => Some((usize::from(arm.rank), usize::from(arm.arm_count))),
-            _ => None,
-        };
-        if let Some((rank, arm_count)) = route_arm
-            && self.install_route_arm(holder, selector, method, rank, arm_count).is_ok()
-        {
-            // A typed route arm fills its rank in the selector's single head
-            // row instead of replacing the row.
-            self.finalize_class_base_names(holder);
-            return;
-        }
-        if self.heap.method(method).signature.rest.is_some() {
-            let selector_str = self.resolve_symbol(selector).to_owned();
-            let (base_name, _, _) = decode_selector(&selector_str);
-            let base_sym = self.interner.intern(&base_name);
-            self.heap.class_mut(holder).rest_methods.insert(base_sym, method);
-        } else {
-            self.heap.class_mut(holder).add_method(selector, method);
-        }
+        self.install_method_binding(holder, selector, method)?;
         self.finalize_class_base_names(holder);
-        self.publish_dispatch_class(holder);
+        Ok(())
     }
 
     /// Allocates and installs a synthetic public projection method onto `module_ref`'s behavior holder.
@@ -156,7 +141,8 @@ impl VM {
         method_obj.visibility = crate::method::MemberVisibility::Public;
         method_obj.origin = origin;
         let method_ref = self.heap.alloc(crate::heap::Object::Method(Box::new(method_obj)));
-        self.install_module_behavior_method(module_ref, method_ref);
+        self.install_module_behavior_method(module_ref, method_ref)
+            .expect("synthetic module projection binding must satisfy ordinary method installation invariants");
         method_ref
     }
 
@@ -648,7 +634,7 @@ mod artifact_preallocation_tests {
             crate::method::MethodKind::Closure(closure),
         ))));
 
-        vm.install_module_behavior_method(module, method);
+        vm.install_module_behavior_method(module, method).expect("module behavior installs");
 
         let holder = vm.heap.module(module).behavior_class();
         assert_eq!(vm.heap.method(method).holder, Some(holder));

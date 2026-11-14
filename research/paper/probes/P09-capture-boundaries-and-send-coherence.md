@@ -26,6 +26,12 @@ the mutable heap route head.
 
 Native bootstrap/error-constructor, module-function, module-behavior, generated Data/ADT getter, and variant-method installation paths now use the same publication helper rather than mutating behavior authority independently. This closes concrete paths where `world_version` could advance without a matching immutable row, or where a new method could exist only in the legacy heap dictionary and remain invisible to captured-world dispatch.
 
+Module behavior installation also now delegates to the same route-aware
+method-binding transaction as class behavior. A malformed or conflicting typed
+module-function arm therefore fails at installation; it is not silently retried
+as an ordinary selector row, and rest-family indexing cannot diverge from the
+published exact entry.
+
 The bytecode inline cache remains a one-entry cache, but its version is compared
 to the captured world's generation. A matching cached direct method is safe to
 reuse because method identity is immutable. A cached route head is not enough:

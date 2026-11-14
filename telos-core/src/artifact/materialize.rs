@@ -212,7 +212,7 @@ impl<'a> ExecutableMaterializer<'a> {
             };
             if callable.is_module_function() {
                 if let Some(module_ref) = self.vm.module_registry.get(callable.owner.module()).map(|record| record.object) {
-                    self.vm.install_module_behavior_method(module_ref, method);
+                    self.vm.install_module_behavior_method(module_ref, method)?;
                 }
             }
             self.vm.bind_detached_callable_metadata(&detached.callable, method)?;
