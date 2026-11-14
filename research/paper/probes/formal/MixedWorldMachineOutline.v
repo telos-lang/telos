@@ -2814,6 +2814,113 @@ Definition ProgramProgressObligation
   forall c result, TypedConfiguration c result ->
     Terminal c \/ exists next, ProgramStep c next.
 
+Theorem program_progress :
+  ProgramProgressObligation.
+Proof.
+  unfold ProgramProgressObligation.
+  intros c result Htyped.
+  unfold TypedConfiguration in Htyped.
+  destruct Htyped as [_ [_ [_ [_ HcontrolTyped]]]].
+  destruct (control c) as [owner env expr | value | lease]
+    eqn:Hcontrol.
+  - destruct expr as [op | first next | cert receiver arguments].
+    + rewrite Hcontrol in HcontrolTyped.
+      inversion HcontrolTyped; subst; clear HcontrolTyped.
+      match goal with
+      | Henv : EnvironmentTyped ?g env ?gamma,
+        Hexpr : ExprTyped ?g ?deps ?gamma (Return op) ?result_type
+        |- _ =>
+          inversion Hexpr; subst; clear Hexpr;
+          match goal with
+          | Hop : OperandTyped g gamma op ?bound |- _ =>
+              destruct
+                (eval_operand_complete
+                  g gamma env op bound Henv Hop)
+                as [returned Hreturned];
+              right;
+              eexists;
+              eapply S_Return;
+              [ exact Hcontrol
+              | exact Hreturned ]
+          end
+      end.
+    + right.
+      eexists.
+      eapply S_Let.
+      exact Hcontrol.
+    + rewrite Hcontrol in HcontrolTyped.
+      inversion HcontrolTyped; subst; clear HcontrolTyped.
+      match goal with
+      | Henv : EnvironmentTyped ?g env ?gamma,
+        Hexpr :
+          ExprTyped ?g ?deps ?gamma
+            (Send cert receiver arguments) ?result_type
+        |- _ =>
+          inversion Hexpr; subst; clear Hexpr;
+          match goal with
+          | HreceiverTyped :
+              OperandTyped g gamma receiver
+                (cert_receiver_bound cert),
+            HargumentsTyped :
+              Forall2 (OperandTyped g gamma)
+                arguments (cert_argument_bounds cert)
+            |- _ =>
+              destruct
+                (eval_operand_complete
+                  g gamma env receiver
+                  (cert_receiver_bound cert)
+                  Henv HreceiverTyped)
+                as [rv HreceiverEval];
+              destruct
+                (eval_operands_complete
+                  g gamma env arguments
+                  (cert_argument_bounds cert)
+                  Henv HargumentsTyped)
+                as [av HargumentsEval];
+              right;
+              eexists;
+              eapply S_Capture;
+              [ exact Hcontrol
+              | exact HreceiverEval
+              | exact HargumentsEval ]
+          end
+      end.
+  - destruct (continuation c) as [|frame tail] eqn:Hstack.
+    + left.
+      exists value.
+      split; assumption.
+    + destruct frame as [owner env next | bound].
+      * right.
+        eexists.
+        eapply S_ResumeLet.
+        -- exact Hcontrol.
+        -- exact Hstack.
+      * right.
+        eexists.
+        eapply S_ReturnToCaller.
+        -- exact Hcontrol.
+        -- exact Hstack.
+  - rewrite Hcontrol in HcontrolTyped.
+    inversion HcontrolTyped; subst; clear HcontrolTyped.
+    match goal with
+    | HleaseCertified : LeaseCertified lease,
+      HhistoricalLinked :
+        WorldLinked (lease_world lease) (bodies c)
+      |- _ =>
+        destruct
+          (lease_certified_invocation_exists
+            lease (bodies c)
+            HleaseCertified HhistoricalLinked)
+          as [target [body [Hresolve Hfind]]];
+        right;
+        eexists;
+        eapply S_Invoke;
+        [ exact Hcontrol
+        | exact Hresolve
+        | exact Hfind ]
+    end.
+Qed.
+
 Definition MixedWorldSafetyObligation
     : Prop :=
   forall initial final bound value,
