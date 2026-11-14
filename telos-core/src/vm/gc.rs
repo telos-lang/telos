@@ -96,6 +96,10 @@ impl VM {
             // handles that may not be recoverable by walking mutable class
             // dictionaries after a future publication.
             dispatch_world,
+            // Weak historical-world records. They retain no world contents by
+            // themselves; entries that still upgrade correspond to an external
+            // send/fiber Arc lease and must trace that world's heap handles.
+            retired_dispatch_worlds,
             // A bilateral operator may retain an older immutable world across
             // candidate frames and fiber suspension. It is execution authority
             // and therefore roots every method/route handle in that world.
@@ -181,6 +185,9 @@ impl VM {
         out.extend(temp_roots.iter().copied());
         out.extend(native_method_contexts.iter().map(|context| context.method));
         dispatch_world.trace_handles(&mut |id| out.push(id));
+        for world in retired_dispatch_worlds.iter().filter_map(std::sync::Weak::upgrade) {
+            world.trace_handles(&mut |id| out.push(id));
+        }
         if let Some(lease) = bilateral_dispatch_world {
             lease.trace_handles(&mut |id| out.push(id));
         }

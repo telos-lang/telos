@@ -16,8 +16,11 @@
 //! rows exclusively from the captured world. P20 requires hierarchy mutation
 //! to be rejected before it can be a compatible behavior update.
 //!
-//! No escaped-world reclamation policy is implemented here. The VM retains
-//! the current world, while each in-flight send retains its captured Arc.
+//! Historical-world lifetime is lease-driven. The VM owns the current world;
+//! each in-flight send retains an Arc, publication records a Weak reference only
+//! when such an external lease exists, and GC upgrades live retired worlds to
+//! trace their heap handles. Once the last lease drops, the world contents are
+//! released automatically; dead Weak records are pruned on later publication.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -196,6 +199,15 @@ impl VM {
         let next = self
             .dispatch_world
             .with_recaptured_class(self.world_version, class, &self.heap);
-        self.dispatch_world = Arc::new(next);
+
+        // Weak retirement keeps historical worlds visible to the Telos GC only
+        // while some external Arc lease (an in-flight send or fiber-owned
+        // bilateral operation) can still execute through them. Expired weak
+        // records retain no world contents and are pruned opportunistically.
+        self.retired_dispatch_worlds.retain(|world| world.strong_count() != 0);
+        let previous = std::mem::replace(&mut self.dispatch_world, Arc::new(next));
+        if Arc::strong_count(&previous) > 1 {
+            self.retired_dispatch_worlds.push(Arc::downgrade(&previous));
+        }
     }
 }

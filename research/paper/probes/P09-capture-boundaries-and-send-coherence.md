@@ -49,11 +49,13 @@ the selected super target nor make terminal forwarding recapture a newer world.
 
 Superclass links are not snapshotted in this first production cut: P20's
 fixed-type-universe scope already forbids hierarchy mutation as a compatible
-behavior update. General historical-world retirement/reclamation is not yet a
-production feature. The current snapshot is a GC root, synchronous sends retain
-their captured `Arc` through lookup/select/bind, and bilateral operator
-dispatch additionally roots its fiber-owned historical-world lease across
-candidate frames and suspension.
+behavior update. Historical-world rooting is now production-visible for the current
+single-threaded VM. The current snapshot is a GC root; synchronous sends retain
+their captured `Arc` through lookup/select/bind; publication records a weak
+retirement row when such an external lease exists; and GC upgrades live retired
+rows to trace their method/route handles. Bilateral operator dispatch additionally
+roots its fiber-owned historical-world lease across candidate frames and
+suspension. This is not yet a concurrent hazard-pointer/memory-order proof.
 
 Authored source controls retain an old exact binding across replacement and
 freeze an old route arm array across in-place route-head mutation. None has

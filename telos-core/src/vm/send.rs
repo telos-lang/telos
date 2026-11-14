@@ -2396,6 +2396,51 @@ mod tests {
     }
 
     #[test]
+    fn retired_dispatch_world_is_weakly_rooted_only_while_capture_lives() {
+        let mut vm = VM::new_kernel();
+        let class = vm.heap.alloc_class(ClassObject::bare("WorldRetirement"));
+        let selector = vm.get_or_intern("value");
+
+        let old = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(1)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, old);
+        vm.publish_dispatch_class(class);
+        let capture = vm.capture_dispatch_world();
+
+        let new = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(2)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, new);
+        vm.publish_dispatch_class(class);
+
+        assert_eq!(vm.retired_dispatch_worlds.len(), 1);
+        assert!(
+            vm.retired_dispatch_worlds[0].upgrade().is_some(),
+            "publication must expose an externally leased historical world to GC root enumeration"
+        );
+
+        drop(capture);
+        assert!(
+            vm.retired_dispatch_worlds[0].upgrade().is_none(),
+            "a weak retirement row must not retain dead historical world contents"
+        );
+
+        let newest = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(3)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, newest);
+        vm.publish_dispatch_class(class);
+        assert!(
+            vm.retired_dispatch_worlds.is_empty(),
+            "a later publication must prune expired weak retirement rows"
+        );
+    }
+
+    #[test]
     fn dispatch_world_capture_freezes_route_arm_membership() {
         let mut vm = VM::new_kernel();
         let class = vm.heap.alloc_class(ClassObject::bare("WorldRoute"));

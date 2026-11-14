@@ -38,7 +38,7 @@ use crate::value::Value;
 use indexmap::IndexMap;
 use telos_common::range::SourceRange;
 use telos_semantic::identity::CallableId;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Instant;
 use std::{collections::BTreeMap, collections::HashMap, collections::VecDeque};
 
@@ -433,6 +433,11 @@ pub struct VM {
     /// here. The current fixed-universe paper scope keeps superclass links in
     /// the heap; behavior lookup reads class-local rows from this snapshot.
     pub(crate) dispatch_world: Arc<dispatch_world::DispatchWorld>,
+    /// Historical worlds that were current when a publication occurred while
+    /// another Arc lease still existed. Weak references do not retain the world
+    /// contents after the last send/fiber lease drops; GC upgrades live entries
+    /// only long enough to trace their retained method/route handles.
+    pub(crate) retired_dispatch_worlds: Vec<Weak<dispatch_world::DispatchWorld>>,
     /// Live **open** upvalue cells keyed by absolute value-stack index.
     ///
     /// Realizes the Lua-style shared-cell rule

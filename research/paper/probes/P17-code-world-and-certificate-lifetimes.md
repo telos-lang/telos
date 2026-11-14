@@ -1,10 +1,30 @@
 # P17 — Retention, unloading, and world reclamation
 
-**Status:** NOT RUN. Abstract Python executable-root ownership plus a bounded hazard-protected capture/reclamation race model are authored; production lifetime design, memory-order proof, and runtime instrumentation remain required.
+**Status:** NOT RUN. Abstract Python executable-root ownership plus a bounded hazard-protected capture/reclamation race model are authored. Production immutable-world leases now have GC-visible weak retirement/reclamation for the current single-threaded VM; executable/certificate-owner lifetime, concurrent memory-order proof, and runtime retention instrumentation remain required.
 
 ## Hypothesis
 
 A world may stop being current while an in-flight send still needs it. A body may disappear from current tables while a frame, closure, callback, exact method, frozen family, or escaped continuation can still execute it. Its live-send dependencies remain obligations until that executable reachability ends.
+
+## Production immutable-world lifetime increment
+
+The production VM now closes the gap between Rust-side `Arc<DispatchWorld>`
+leases and the Telos tracing collector. Publication replaces the current world
+atomically at the VM level and records a `Weak<DispatchWorld>` retirement row
+**only** when the replaced world has another strong `Arc` owner. That external
+owner is an in-flight send or a fiber-owned bilateral dispatch lease. During
+root enumeration, every retired weak row that still upgrades is traced exactly
+like the current world, so its captured method, route-head, and route-arm
+handles remain live even after mutable class dictionaries have moved on.
+
+The retirement row itself does not keep the historical world alive. Once the
+last external `Arc` lease drops, the `DispatchWorld` contents and shared-row
+references are released automatically; the stale weak record retains only its
+small control block until a later publication prunes expired rows. This is a
+lease/rooting scheme for the **current single-threaded VM**, not the paper
+model's future concurrent hazard-pointer implementation. It removes the
+use-after-GC hole for published-over synchronous sends and suspended bilateral
+operations without claiming a multithreaded memory-order proof.
 
 ## Current model artifact
 
