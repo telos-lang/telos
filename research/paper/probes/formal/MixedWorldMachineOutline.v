@@ -2748,15 +2748,11 @@ Proof.
            ++ exact Htyped.
 Qed.
 
-(* These are proof targets, not completed theorems. In particular,
-   preservation of CT_Captured across publication requires retention of
-   historical world validity and linkage; merely validating the new current
-   world is insufficient. The finite-type-environment equality gate is
-   intentionally stronger than necessary for a future world-extension
-   semantics. *)
-
-(* Named target propositions. No proof is supplied and no proposition is
-   declared as an axiom. *)
+(* Named theorem surfaces for the bounded machine. The current continuation
+   now authors preservation, progress, and finite-prefix safety proofs over
+   these propositions. They remain unverified until the current source is
+   rerun through Coq. The fixed finite-type-environment publication gate is
+   intentionally stronger than a future world-extension semantics. *)
 Definition PreservationObligation
     : Prop :=
   forall c next result,
