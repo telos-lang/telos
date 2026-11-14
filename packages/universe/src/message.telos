@@ -4,6 +4,7 @@
 //! containing the message selector, string name, label components, and arguments.
 
 from .reflect.type_descriptor import TypeDescriptor
+from universe.diagnostic.argument import ArgumentError
 from universe.pack import Pack, PositionalPack
 
 /// A send, typed by what the caller knows: A is its argument pack, R the result it

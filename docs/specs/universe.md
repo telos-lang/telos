@@ -84,7 +84,7 @@ The obsolete source package at `telos-core/core/universe/` has been retired and 
 | `Iterator` | `universe.iteration::Iterator` | `universe.iteration::Iterator` | Reached |
 | `Iterable` | `universe.iteration::Iterable` | `universe.iteration::Iterable` | Reached |
 
-The TARGET column records intended declaration owners. Rows marked *Reached* are authored at their target owner today; the pending System/concurrency rows remain subject to the phase-aware import decision and the source/runtime cycle with `System`. `Tracer` belongs to `universe.diagnostic`, and `OffBehavior` belongs to feature-flag policy. Iteration protocols and adapters share the root `universe.iteration` module. The migration ledgers retain historical staging records; see [`packages/universe/docs/migration-status.md`](../../packages/universe/docs/migration-status.md) and [`packages/universe/docs/identity-migration.md`](../../packages/universe/docs/identity-migration.md).
+The TARGET column records intended declaration owners. Rows marked *Reached* are authored at their target owner today; the pending System/concurrency rows remain subject to the phase-aware import decision and the source/runtime cycle with `System`. `Tracer` belongs to `universe.diagnostic`, and `OffBehavior` belongs to feature-flag policy. Iteration protocols and adapters share the root `universe.iteration` module. Package-level descriptions of the current source modules are indexed in [`packages/universe/docs/README.md`](../../packages/universe/docs/README.md).
 
 ---
 
