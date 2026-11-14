@@ -2177,6 +2177,39 @@ Proof.
   constructor; assumption.
 Qed.
 
+Lemma lease_certified_target_admission
+    (lease : Lease) (target : Binding) :
+  LeaseCertified lease ->
+  resolve (lease_world lease) (lease_key lease) = Some target ->
+  call_receiver (lease_exact_call lease) =
+    binding_receiver_bound target /\
+  vector_subtypeb
+    (world_types (lease_world lease))
+    (call_arguments (lease_exact_call lease))
+    (binding_argument_bounds target) = true /\
+  subtypeb
+    (world_types (lease_world lease))
+    (binding_result target)
+    (cert_result_bound (lease_certificate lease)) = true.
+Proof.
+  intros Hlease Hresolve.
+  destruct Hlease as
+    [Hexact
+      [Hkey
+        [HexactIn [_ Hsatisfied]]]].
+  specialize
+    (Hsatisfied (lease_exact_call lease) HexactIn).
+  destruct Hsatisfied as
+    [resolved
+      [Hresolved
+        [Hreceiver [Harguments Hresult]]]].
+  rewrite <- Hkey in Hresolved.
+  rewrite Hresolve in Hresolved.
+  inversion Hresolved; subst resolved.
+  split; [exact Hreceiver |].
+  split; assumption.
+Qed.
+
 Definition CaptureStepPreservationObligation : Prop :=
   forall c owner env cert receiver arguments rv av final_bound,
     TypedConfiguration c final_bound ->
@@ -2261,6 +2294,12 @@ Proof.
             CallSatisfied (state_world (runtime c)) cert)
           by
             (eapply current_call_dependency_satisfied; eauto);
+          pose proof
+            (encoding_domain_complete
+              (state_world (runtime c))
+              cert rv av
+              Hfinite Hdomain HreceiverValue HargumentValues)
+            as [HexactIn HkeyIn];
           split; [exact Hworld |];
           split; [exact Hregistry |];
           split; [exact Hcurrent |];
@@ -2271,9 +2310,9 @@ Proof.
           | unfold LeaseCertified; simpl;
             split; [reflexivity |];
             split; [reflexivity |];
-            split;
-            [ eapply encoding_domain_complete; eauto
-            | exact Hcall ]
+            split; [exact HexactIn |];
+            split; [exact HkeyIn |].
+            exact Hcall
           | exact HreceiverValue
           | exact HargumentValues
           | exact Hlinked
@@ -2298,6 +2337,152 @@ Definition InvokeStepPreservationObligation : Prop :=
            (cert_result_bound (lease_certificate lease))
          :: continuation c))
       final_bound.
+
+Theorem invoke_step_preservation :
+  InvokeStepPreservationObligation.
+Proof.
+  unfold InvokeStepPreservationObligation.
+  intros c lease target body final_bound
+    Htyped Hcontrol Hresolve Hfind.
+  unfold TypedConfiguration in Htyped |-.
+  simpl in Htyped |-.
+  destruct Htyped as
+    [Hworld [Hregistry [Hcurrent [HcurrentLinked HcontrolTyped]]]].
+  pose proof (world_validb_finite_types_valid _ Hworld) as Hfinite.
+  rewrite Hcontrol in HcontrolTyped.
+  inversion HcontrolTyped; subst; clear HcontrolTyped.
+  match goal with
+  | Htypes :
+      finite_types_eqb
+        (world_types (state_world (runtime c)))
+        (world_types (lease_world lease)) = true,
+    HleaseCertified : LeaseCertified lease,
+    HreceiverTyped :
+      ValueTyped
+        (world_types (state_world (runtime c)))
+        (lease_receiver lease)
+        (cert_receiver_bound (lease_certificate lease)),
+    HargumentsTyped :
+      Forall2
+        (ValueTyped (world_types (state_world (runtime c))))
+        (lease_arguments lease)
+        (cert_argument_bounds (lease_certificate lease)),
+    HhistoricalLinked :
+      WorldLinked (lease_world lease) (bodies c),
+    Hcontinuation :
+      ContinuationTyped
+        (world_types (state_world (runtime c)))
+        (bodies c)
+        (continuation c)
+        (cert_result_bound (lease_certificate lease))
+        final_bound
+    |- _ =>
+      pose proof
+        (finite_types_eqb_sound_local
+          (world_types (state_world (runtime c)))
+          (world_types (lease_world lease))
+          Htypes) as HtypesEq;
+      pose proof
+        (lease_certified_target_admission
+          lease target HleaseCertified Hresolve)
+        as [HreceiverExact [HcallArguments HcallResult]];
+      pose proof
+        (world_linked_resolved_body
+          (lease_world lease)
+          (bodies c)
+          (lease_key lease)
+          target body
+          HhistoricalLinked Hresolve Hfind)
+        as
+          [HbindingReceiver
+            [HbindingArguments [HbodyResult HbodyTyped]]];
+      rewrite <- HtypesEq in
+        HcallArguments, HcallResult,
+        HbindingReceiver, HbindingArguments,
+        HbodyResult, HbodyTyped;
+      let HleaseShape := fresh "HleaseShape" in
+      pose proof HleaseCertified as HleaseShape;
+      destruct HleaseShape as
+        [Hexact [_ [_ [_ _]]]];
+      rewrite Hexact in HreceiverExact, HcallArguments;
+      simpl in HreceiverExact, HcallArguments;
+      destruct HreceiverTyped as
+        [HreceiverRuntime HreceiverWithinCert];
+      assert (HreceiverBody :
+        ValueTyped
+          (world_types (state_world (runtime c)))
+          (lease_receiver lease)
+          (receiver_bound body));
+      [ unfold ValueTyped;
+        split;
+        [ exact HreceiverRuntime
+        | rewrite HreceiverExact;
+          exact HbindingReceiver ]
+      | ];
+      assert (HargumentsToBody :
+        vector_subtypeb
+          (world_types (state_world (runtime c)))
+          (map value_type (lease_arguments lease))
+          (argument_bounds body) = true);
+      [ eapply vector_subtypeb_transitive_local;
+        [ exact Hfinite
+        | exact HcallArguments
+        | exact HbindingArguments ]
+      | ];
+      pose proof
+        (values_rebound_from_vector
+          (world_types (state_world (runtime c)))
+          (lease_arguments lease)
+          (cert_argument_bounds (lease_certificate lease))
+          (argument_bounds body)
+          HargumentsTyped
+          HargumentsToBody) as HargumentsBody;
+      destruct HbodyTyped as
+        [Hdomains
+          [actual_result [Hexpression HactualReturn]]];
+      assert (HactualBinding :
+        subtypeb
+          (world_types (state_world (runtime c)))
+          actual_result
+          (binding_result target) = true);
+      [ eapply finite_types_subtypeb_transitive;
+        [ exact Hfinite
+        | exact HactualReturn
+        | exact HbodyResult ]
+      | ];
+      assert (HactualCertificate :
+        subtypeb
+          (world_types (state_world (runtime c)))
+          actual_result
+          (cert_result_bound (lease_certificate lease)) = true);
+      [ eapply finite_types_subtypeb_transitive;
+        [ exact Hfinite
+        | exact HactualBinding
+        | exact HcallResult ]
+      | ];
+      destruct
+        (find_body_sound
+          (bodies c)
+          (binding_body_id target)
+          body Hfind)
+        as [HbodyIn HbodyIdentity];
+      split; [exact Hworld |];
+      split; [exact Hregistry |];
+      split; [exact Hcurrent |];
+      split; [exact HcurrentLinked |];
+      eapply CT_Evaluate;
+      [ split;
+        [ exact HbodyIn
+        | reflexivity ]
+      | constructor;
+        [ exact HreceiverBody
+        | exact HargumentsBody ]
+      | exact Hexpression
+      | eapply KT_ReturnBound;
+        [ exact HactualCertificate
+        | exact Hcontinuation ] ]
+  end.
+Qed.
 
 Definition ReturnToCallerStepPreservationObligation : Prop :=
   forall c value bound tail final_bound,
