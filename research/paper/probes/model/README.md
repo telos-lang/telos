@@ -64,15 +64,24 @@ injectivity.
 | `compiler.py` | Tiny raw syntax and certificate-producing elaboration into the checked machine syntax. |
 | `incremental.py` | Structural dependency footprints, reverse index, and changed-key selective dependency revalidation with global world/projection checks retained. |
 | `generators.py` | Deterministic nested nominal worlds and complete certificate fixtures for bounded differential testing. |
-| `mutations.py` | Named adversarial mutations for domain omission, key collision, route loss, result changes, and binding-metadata corruption. |
+| `mutations.py` | Named adversarial input mutations for domain omission, key collision, route loss, result changes, and binding-metadata corruption. |
+| `mutants.py` | Deliberately unsound checker/selector variants used to prove the negative controls distinguish the intended semantics from common shortcuts. |
+| `codec.py` | Canonical JSON serialization for semantic worlds, binding metadata, and retained structural/direct dependencies. |
+| `shrink.py` | Deterministic greedy reduction of failing model vectors under a caller-supplied interestingness predicate. |
 | `scenarios.py` | Canonical old-activation scenario with two sends, a compatible `W1`, and a result-widening candidate. |
+| `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
+| `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
+| `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
+| `test_incremental_model.py` | Full/incremental verdict equivalence, unrelated edits, and metadata-only Direct invalidation. |
+| `test_model_artifacts.py` | Canonical codec, deterministic generator, and shrinking controls. |
+| `test_mutation_controls.py` | Counterexamples that kill source-order, no-covariance, and trusted-domain mutants. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
 
-The existing `test_*.py` files still target the original metadata layer. New
-structural/machine tests are intentionally left to the local validation pass
-requested for this continuation.
+The original `test_*.py` files remain unchanged. The v2 structural/model tests
+listed above are now authored as specification controls for the local validation
+pass. **None of them was executed while authoring this continuation.**
 
 ## Structural certificate discipline
 
@@ -200,7 +209,19 @@ The fixture also supplies a `Dog -> Socket` candidate that violates the old
 The scenario factory performs only model construction/validation when called;
 this continuation did not call it.
 
-## Original probe commands
+## Local validation commands
+
+The following v2 commands are authored entry points for the local validation
+pass. They are procedures, **not recorded results**:
+
+```sh
+python3 -m unittest model.test_structural_model
+python3 -m unittest model.test_compiler_model
+python3 -m unittest model.test_machine_model
+python3 -m unittest model.test_incremental_model
+python3 -m unittest model.test_model_artifacts
+python3 -m unittest model.test_mutation_controls
+```
 
 The previously documented commands remain the intended entry points for the
 legacy P01-P04 model once local testing resumes:
