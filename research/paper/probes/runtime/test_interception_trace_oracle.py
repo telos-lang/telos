@@ -53,6 +53,7 @@ def fixture():
                     "arguments": ["Expr"],
                 },
                 "parent_invocation_id": None,
+                "parent_proceed_id": None,
                 "target_final": False,
                 "expected_proceed_count": 1,
                 "handler_mode": "mapped",
@@ -96,6 +97,7 @@ def fixture():
                     "arguments": ["Expr"],
                 },
                 "parent_invocation_id": "outer",
+                "parent_proceed_id": "outer-p1",
                 "target_final": False,
                 "expected_proceed_count": 0,
                 "handler_mode": "ordinary",
@@ -141,20 +143,6 @@ def fixture():
             },
             {
                 "seq": 4,
-                "kind": "target_return",
-                "invocation_id": "outer",
-                "proceed_id": "outer-p1",
-                "return_to": "handler",
-                "result_type": "ExprId",
-            },
-            {
-                "seq": 5,
-                "kind": "handler_return",
-                "invocation_id": "outer",
-                "result_type": "WrappedExprId",
-            },
-            {
-                "seq": 6,
                 "kind": "interception_enter",
                 "invocation_id": "inner",
                 "site": manifest["calls"]["inner"]["site"],
@@ -163,10 +151,24 @@ def fixture():
                 "exact_call": manifest["calls"]["inner"]["exact_call"],
             },
             {
-                "seq": 7,
+                "seq": 5,
                 "kind": "handler_return",
                 "invocation_id": "inner",
                 "result_type": "ExprId",
+            },
+            {
+                "seq": 6,
+                "kind": "target_return",
+                "invocation_id": "outer",
+                "proceed_id": "outer-p1",
+                "return_to": "handler",
+                "result_type": "ExprId",
+            },
+            {
+                "seq": 7,
+                "kind": "handler_return",
+                "invocation_id": "outer",
+                "result_type": "WrappedExprId",
             },
         ]
     }
@@ -178,6 +180,75 @@ class InterceptionTraceOracleTests(unittest.TestCase):
         manifest, trace = fixture()
         observations = validate(manifest, trace)
         self.assertEqual(len(observations), 2)
+
+
+    def test_nested_invocation_requires_parent_proceed_id(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        manifest["calls"]["inner"]["parent_proceed_id"] = None
+        with self.assertRaisesRegex(
+            TraceError,
+            "needs nonempty parent_proceed_id",
+        ):
+            validate(manifest, trace)
+
+    def test_child_caller_contract_must_fit_parent_source_arm(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        child = manifest["calls"]["inner"]
+        child["handler_mode"] = "mapped"
+        child["handler_result_bound"] = "WrappedExprId"
+        child["caller_result_bounds"] = ["WrappedExprId"]
+        child["caller_result_type"] = "WrappedExprId"
+        child["caller_representation_claim"] = "exact"
+        child["rekey_arm"] = {
+            "arm_id": "mapped-add-expr-inner",
+            "selector": "add",
+            "generic": "G:Expr",
+            "arguments": ["Expr"],
+            "result": "WrappedExprId",
+        }
+        with self.assertRaisesRegex(
+            TraceError,
+            "child caller result exceeds parent source Arm",
+        ):
+            validate(manifest, trace)
+
+    def test_child_completion_must_equal_parent_resume_result_type(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        trace = copy.deepcopy(trace)
+        manifest["type_universe"].append("NarrowExprId")
+        manifest["subtype_pairs"].append(
+            ["NarrowExprId", "ExprId"]
+        )
+        trace["events"][4]["result_type"] = "NarrowExprId"
+        with self.assertRaisesRegex(
+            TraceError,
+            "child completion does not match parent resume result",
+        ):
+            validate(manifest, trace)
+
+    def test_child_lifecycle_must_be_nested_inside_parent_proceed(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        events = trace["events"]
+        trace["events"] = [
+            events[0],
+            events[1],
+            events[2],
+            events[5],
+            events[3],
+            events[4],
+            events[6],
+        ]
+        for index, event in enumerate(trace["events"], start=1):
+            event["seq"] = index
+        with self.assertRaisesRegex(
+            TraceError,
+            "not nested inside parent Proceed",
+        ):
+            validate(manifest, trace)
 
     def test_reusing_outer_site_for_inner_stack_is_rejected(self):
         manifest, trace = fixture()
@@ -198,7 +269,7 @@ class InterceptionTraceOracleTests(unittest.TestCase):
     def test_target_return_must_fit_selected_proceed_arm(self):
         manifest, trace = fixture()
         trace = copy.deepcopy(trace)
-        trace["events"][3]["result_type"] = "Result"
+        trace["events"][5]["result_type"] = "Result"
         with self.assertRaisesRegex(TraceError, "target return exceeds"):
             validate(manifest, trace)
 
@@ -288,11 +359,8 @@ class InterceptionTraceOracleTests(unittest.TestCase):
         trace["events"].append(
             {
                 "seq": 8,
-                "kind": "target_return",
+                "kind": "post_handler_marker",
                 "invocation_id": "outer",
-                "proceed_id": "outer-p1",
-                "return_to": "handler",
-                "result_type": "ExprId",
             }
         )
         with self.assertRaisesRegex(
