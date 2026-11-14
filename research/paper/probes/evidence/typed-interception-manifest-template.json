@@ -35,6 +35,7 @@
         "arguments": []
       },
       "parent_invocation_id": null,
+      "parent_proceed_id": null,
       "target_final": false,
       "expected_proceed_count": 0,
       "handler_mode": "ordinary",
