@@ -143,6 +143,10 @@ def _check_manifest_call(
         spec.get("exact_call"),
         f"calls.{invocation_id}.exact_call",
     )
+    entry_target_arm = _key_shape(
+        spec.get("entry_target_arm"),
+        f"calls.{invocation_id}.entry_target_arm",
+    )
     if "arm_id" not in arm or not isinstance(arm["arm_id"], str):
         raise TraceError(f"calls.{invocation_id}.arm.arm_id: required")
     if site["selector"] != arm["selector"]:
@@ -157,6 +161,40 @@ def _check_manifest_call(
         raise TraceError(f"{invocation_id}: exact arguments outside Site")
     if not subtype.is_subtype(arm["result"], site["result"]):
         raise TraceError(f"{invocation_id}: Arm result does not refine Site")
+
+    if "arm_id" not in entry_target_arm:
+        raise TraceError(
+            f"{invocation_id}: entry_target_arm.arm_id is required"
+        )
+    if entry_target_arm["selector"] != arm["selector"]:
+        raise TraceError(
+            f"{invocation_id}: entry target selector differs from retained Arm"
+        )
+    if entry_target_arm["generic"] != arm["generic"]:
+        raise TraceError(
+            f"{invocation_id}: entry target generic differs from retained Arm"
+        )
+    if not subtype.vector_leq(
+        entry_target_arm["arguments"],
+        arm["arguments"],
+    ):
+        raise TraceError(
+            f"{invocation_id}: entry target arguments do not refine retained Arm"
+        )
+    if not subtype.vector_leq(
+        exact["arguments"],
+        entry_target_arm["arguments"],
+    ):
+        raise TraceError(
+            f"{invocation_id}: exact arguments are outside entry target Arm"
+        )
+    if not subtype.is_subtype(
+        entry_target_arm["result"],
+        arm["result"],
+    ):
+        raise TraceError(
+            f"{invocation_id}: entry target result widens retained Arm"
+        )
 
     parent = spec.get("parent_invocation_id")
     if parent is not None and not isinstance(parent, str):
@@ -173,20 +211,103 @@ def _check_manifest_call(
     if not isinstance(handler_bound, str) or not handler_bound:
         raise TraceError(f"{invocation_id}: invalid handler_result_bound")
 
+    handler_mode = spec.get("handler_mode", "ordinary")
+    if handler_mode not in ("ordinary", "mapped"):
+        raise TraceError(
+            f"{invocation_id}: handler_mode must be ordinary or mapped"
+        )
+
+    caller_bounds = spec.get(
+        "caller_result_bounds",
+        [site["result"]],
+    )
+    caller_bounds = _require_list(
+        caller_bounds,
+        f"calls.{invocation_id}.caller_result_bounds",
+    )
+    if (
+        not caller_bounds
+        or any(
+            not isinstance(item, str) or not item
+            for item in caller_bounds
+        )
+    ):
+        raise TraceError(
+            f"{invocation_id}: caller_result_bounds must be nonempty strings"
+        )
+
+    rekey_arm = spec.get("rekey_arm")
+    if handler_mode == "ordinary":
+        if rekey_arm is not None:
+            raise TraceError(
+                f"{invocation_id}: ordinary handler must not declare rekey_arm"
+            )
+        if handler_bound != arm["result"]:
+            raise TraceError(
+                f"{invocation_id}: ordinary handler bound must equal Arm result"
+            )
+    else:
+        rekey_arm = _key_shape(
+            rekey_arm,
+            f"calls.{invocation_id}.rekey_arm",
+        )
+        if "arm_id" not in rekey_arm:
+            raise TraceError(
+                f"{invocation_id}: mapped rekey_arm.arm_id is required"
+            )
+        if rekey_arm["selector"] != arm["selector"]:
+            raise TraceError(
+                f"{invocation_id}: Rekey selector differs from source Arm"
+            )
+        if rekey_arm["generic"] != arm["generic"]:
+            raise TraceError(
+                f"{invocation_id}: Rekey generic differs from source Arm"
+            )
+        if rekey_arm["arguments"] != arm["arguments"]:
+            raise TraceError(
+                f"{invocation_id}: Rekey arguments differ from source Arm"
+            )
+        if handler_bound != rekey_arm["result"]:
+            raise TraceError(
+                f"{invocation_id}: handler bound must equal rekeyed Arm result"
+            )
+        if final and rekey_arm["result"] != arm["result"]:
+            raise TraceError(
+                f"{invocation_id}: final mapped Arm must preserve result identity"
+            )
+
+    if not any(
+        subtype.is_subtype(handler_bound, bound)
+        for bound in caller_bounds
+    ):
+        raise TraceError(
+            f"{invocation_id}: handler bound is outside caller result contract"
+        )
+
     return {
         "site": site,
         "arm": arm,
+        "entry_target_arm": entry_target_arm,
         "exact_call": exact,
         "parent_invocation_id": parent,
         "target_final": final,
         "expected_proceed_count": expected_proceed_count,
+        "handler_mode": handler_mode,
         "handler_result_bound": handler_bound,
+        "caller_result_bounds": tuple(caller_bounds),
+        "rekey_arm": rekey_arm,
     }
 
 
 def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]:
+    if manifest.get("schema_version") != 2:
+        raise TraceError("manifest schema_version must be 2")
+    if trace.get("schema_version") != 2:
+        raise TraceError("trace schema_version must be 2")
     if manifest.get("template_only") is True:
         raise TraceError("manifest is still template_only")
+    if trace.get("template_only") is True:
+        raise TraceError("trace is still template_only")
     subtype = Subtyping(
         _require_list(manifest.get("subtype_pairs", []), "subtype_pairs")
     )
@@ -250,27 +371,134 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
     observations: list[str] = []
     for invocation_id, spec in calls.items():
         invocation_events = by_invocation.get(invocation_id, [])
-        enters = [e for e in invocation_events if e.get("kind") == "interception_enter"]
-        bypasses = [e for e in invocation_events if e.get("kind") == "final_bypass"]
-        proceeds = [e for e in invocation_events if e.get("kind") == "proceed_select"]
-        returns = [e for e in invocation_events if e.get("kind") == "handler_return"]
+        enters = [
+            e for e in invocation_events
+            if e.get("kind") == "interception_enter"
+        ]
+        bypasses = [
+            e for e in invocation_events
+            if e.get("kind") == "final_bypass"
+        ]
+        rekeys = [
+            e for e in invocation_events
+            if e.get("kind") == "rekey"
+        ]
+        proceeds = [
+            e for e in invocation_events
+            if e.get("kind") == "proceed_select"
+        ]
+        target_returns = [
+            e for e in invocation_events
+            if e.get("kind") == "target_return"
+        ]
+        returns = [
+            e for e in invocation_events
+            if e.get("kind") == "handler_return"
+        ]
 
         if spec["target_final"]:
-            if len(bypasses) != 1 or enters:
+            if len(bypasses) != 1 or enters or returns or proceeds:
                 raise TraceError(
-                    f"{invocation_id}: final target must bypass exactly once"
+                    f"{invocation_id}: final target must bypass without handler/proceed"
                 )
         else:
             if len(enters) != 1 or bypasses:
                 raise TraceError(
                     f"{invocation_id}: interceptable target must enter exactly once"
                 )
+            if len(returns) != 1:
+                raise TraceError(
+                    f"{invocation_id}: intercepted call must have one handler_return"
+                )
+
+        if spec["handler_mode"] == "mapped" and not spec["target_final"]:
+            if len(rekeys) != 1:
+                raise TraceError(
+                    f"{invocation_id}: mapped interception must trace one Rekey"
+                )
+        elif rekeys:
+            raise TraceError(
+                f"{invocation_id}: Rekey event is not valid for this call"
+            )
 
         if len(proceeds) != spec["expected_proceed_count"]:
             raise TraceError(
                 f"{invocation_id}: expected {spec['expected_proceed_count']} "
                 f"Proceed selections, observed {len(proceeds)}"
             )
+
+        proceed_ids = []
+        for event in proceeds:
+            proceed_id = event.get("proceed_id")
+            if not isinstance(proceed_id, str) or not proceed_id:
+                raise TraceError(
+                    f"{invocation_id}: Proceed event needs nonempty proceed_id"
+                )
+            proceed_ids.append(proceed_id)
+        if len(set(proceed_ids)) != len(proceed_ids):
+            raise TraceError(
+                f"{invocation_id}: duplicate proceed_id"
+            )
+
+        for event in target_returns:
+            if event.get("return_to") not in ("handler", "caller"):
+                raise TraceError(
+                    f"{invocation_id}: target_return return_to must be handler or caller"
+                )
+
+        handler_target_returns = [
+            event
+            for event in target_returns
+            if event.get("return_to") == "handler"
+        ]
+        handler_return_ids = [
+            event.get("proceed_id")
+            for event in handler_target_returns
+        ]
+        if len(handler_return_ids) != len(set(handler_return_ids)):
+            raise TraceError(
+                f"{invocation_id}: duplicate target_return for proceed_id"
+            )
+        proceed_returns = {
+            event.get("proceed_id"): event
+            for event in handler_target_returns
+        }
+        if set(proceed_returns) != set(proceed_ids):
+            raise TraceError(
+                f"{invocation_id}: Proceed/target-return lifecycle mismatch"
+            )
+
+        caller_target_returns = [
+            event
+            for event in target_returns
+            if event.get("return_to") == "caller"
+        ]
+        if spec["target_final"]:
+            if len(caller_target_returns) != 1:
+                raise TraceError(
+                    f"{invocation_id}: final bypass needs one target return to caller"
+                )
+        elif caller_target_returns:
+            raise TraceError(
+                f"{invocation_id}: intercepted call cannot direct-return target to caller"
+            )
+
+        ordered = sorted(invocation_events, key=lambda event: event["seq"])
+        kinds = [event["kind"] for event in ordered]
+        if spec["target_final"]:
+            if not kinds or kinds[0] != "final_bypass":
+                raise TraceError(
+                    f"{invocation_id}: final_bypass must be first lifecycle event"
+                )
+        else:
+            if not kinds or kinds[0] != "interception_enter":
+                raise TraceError(
+                    f"{invocation_id}: interception_enter must be first lifecycle event"
+                )
+            if kinds[-1] != "handler_return":
+                raise TraceError(
+                    f"{invocation_id}: handler_return must be final lifecycle event"
+                )
 
         for event in enters + bypasses:
             site = _canonical_key(
@@ -293,7 +521,30 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
                 raise TraceError(
                     f"{invocation_id}: traced exact call differs from manifest"
                 )
+            entry_target = _key_shape(
+                event.get("entry_target_arm"),
+                f"{invocation_id}.{event.get('kind')}.entry_target_arm",
+            )
+            if entry_target != spec["entry_target_arm"]:
+                raise TraceError(
+                    f"{invocation_id}: traced entry target differs from manifest"
+                )
 
+        for event in rekeys:
+            target = _key_shape(
+                event.get("target_arm"),
+                f"{invocation_id}.rekey.target_arm",
+            )
+            if target != spec["rekey_arm"]:
+                raise TraceError(
+                    f"{invocation_id}: traced Rekey differs from manifest"
+                )
+            if event.get("source_arm_id") != spec["arm"]["arm_id"]:
+                raise TraceError(
+                    f"{invocation_id}: Rekey source arm identity mismatch"
+                )
+
+        proceed_targets: dict[str, dict[str, Any]] = {}
         for event in proceeds:
             target = _key_shape(
                 event.get("target_arm"),
@@ -319,6 +570,43 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
                 raise TraceError(
                     f"{invocation_id}: Proceed target result widens retained Arm"
                 )
+            proceed_targets[event["proceed_id"]] = target
+
+        for proceed_id, event in proceed_returns.items():
+            result_type = event.get("result_type")
+            if not isinstance(result_type, str) or not result_type:
+                raise TraceError(
+                    f"{invocation_id}: target_return result_type missing"
+                )
+            target = proceed_targets[proceed_id]
+            if not subtype.is_subtype(
+                result_type,
+                target["result"],
+            ):
+                raise TraceError(
+                    f"{invocation_id}: target return exceeds selected target Arm"
+                )
+
+        for event in caller_target_returns:
+            result_type = event.get("result_type")
+            if not isinstance(result_type, str) or not result_type:
+                raise TraceError(
+                    f"{invocation_id}: direct target_return result_type missing"
+                )
+            if not subtype.is_subtype(
+                result_type,
+                spec["entry_target_arm"]["result"],
+            ):
+                raise TraceError(
+                    f"{invocation_id}: direct target return exceeds entry target Arm"
+                )
+            if not any(
+                subtype.is_subtype(result_type, bound)
+                for bound in spec["caller_result_bounds"]
+            ):
+                raise TraceError(
+                    f"{invocation_id}: direct target return exceeds caller contract"
+                )
 
         for event in returns:
             result_type = event.get("result_type")
@@ -330,6 +618,13 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
             ):
                 raise TraceError(
                     f"{invocation_id}: handler result exceeds typed bound"
+                )
+            if not any(
+                subtype.is_subtype(result_type, bound)
+                for bound in spec["caller_result_bounds"]
+            ):
+                raise TraceError(
+                    f"{invocation_id}: handler result exceeds caller contract"
                 )
 
         observations.append(

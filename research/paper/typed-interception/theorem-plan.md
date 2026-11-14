@@ -87,15 +87,28 @@ This lemma is the key reason Proceed may be live without lying about its result 
 
 ### TI-P4 — handler preservation
 
-Typing rules for ordinary interceptors and result transformers guarantee that handler return values inhabit the caller's required result bound via TI-P1/TI-P2.
+The fixed-surface machine makes two handler bounds explicit:
+
+- ordinary: `HandlerBound = Arm.Result`;
+- mapped result transform: `HandlerBound = Rekey<Arm,T>.Result`.
+
+Both must refine the actual caller-result contract. Handler return preservation then follows by transitivity; the mapped proof must never substitute `F(Site.Result)` for the rekeyed Arm.
+
+Authored formal source: `TypedInterceptionMachine.v` (unchecked).
 
 ### TI-P5 — proxy extension preservation
 
-If the base configuration is well typed and generated stubs satisfy the construction relation, one proxy/interception step preserves typing.
+The authored small-step control relation contains generated-stub entry, handler return, Proceed target send/return, and final bypass. The local theorem target is:
+
+`WellTypedControl C /\ Step C C' -> WellTypedControl C'`.
+
+The current source includes a proof term for that local theorem, but it remains `AUTHORED_NOT_RUN` until Rocq/Coq checks it.
 
 ### TI-P5b — progress
 
-A well-typed generated stub either enters the handler, bypasses because the target route is final/sacred, performs ordinary dynamic-not-understood behavior outside the typed member set, or takes another explicitly modeled language transition. It does not get stuck because a typed Site lacks a runtime Arm.
+The fixed-surface calculus also contains a local progress theorem. It makes ordinary final-route dispatch an explicit progress premise rather than manufacturing a target selection inside the interception proof.
+
+Production Telos progress remains broader: dynamic-not-understood behavior outside the typed generated member set, allocation/promotion failure policy, guest exceptions/effects, and live publication are not in this local machine.
 
 ## 6. Composition
 
@@ -126,7 +139,7 @@ Rest declaration resolution preserves the exact incoming selector in Site/Arm ke
 
 ### TI-P10 — finality
 
-Exact target-final routes bypass handlers. A transformed surface cannot change the semantics of a final route, and later compatible worlds cannot invalidate the finality assumption.
+Stub entry performs ordinary target selection to obtain an entry target Arm used for finality classification. Finality is checked on that target Arm, not on the retained source/proxy Arm; the entry target may be strictly more specific. Exact target-final routes bypass handlers and return directly within the caller contract. A transformed surface cannot use a handler that never runs to change the semantics/result of the final path, and later compatible worlds cannot invalidate the finality assumption.
 
 ### TI-P11 — no forgery
 

@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "template_only": true,
   "paper": "typed-interception",
   "revision": "",
@@ -20,6 +20,13 @@
         "arguments": [],
         "result": ""
       },
+      "entry_target_arm": {
+        "arm_id": "",
+        "selector": "",
+        "generic": null,
+        "arguments": [],
+        "result": ""
+      },
       "exact_call": {
         "receiver": "",
         "selector": "",
@@ -29,7 +36,10 @@
       "parent_invocation_id": null,
       "target_final": false,
       "expected_proceed_count": 0,
-      "handler_result_bound": ""
+      "handler_mode": "ordinary",
+      "handler_result_bound": "",
+      "caller_result_bounds": [],
+      "rekey_arm": null
     }
   },
   "review": {

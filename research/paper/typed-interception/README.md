@@ -17,6 +17,8 @@ where `Site` records the caller's static call key and `Arm` records the actual s
 - [paper.md](paper.md) — manuscript seed with the negative example and contribution structure.
 - [negative-result.md](negative-result.md) — precise safety inclusion, join-preservation characterization, and admitted canonical witness.
 - [model-contract.md](model-contract.md) — finite reference-model authority and nonclaims.
+- [operational-semantics.md](operational-semantics.md) — fixed-surface small-step machine, handler typing, preservation/progress boundary.
+- [trace-contract.md](trace-contract.md) — v2 independent manifest/runtime-trace correspondence contract.
 - [CHECKPOINT.md](CHECKPOINT.md) — current authored status and next execution/implementation sequence.
 - [research-contract.md](research-contract.md) — exact claims, nonclaims, novelty threats, and acceptance gates.
 - [theorem-plan.md](theorem-plan.md) — formal objects, theorem dependency order, and mechanization requirements.

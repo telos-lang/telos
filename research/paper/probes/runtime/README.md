@@ -22,7 +22,7 @@ A typed-interception trace should be able to record, at minimum:
 
 Expected Site/Arm relationships must come from an independent model/manifest, not from a second rendering of the runtime's own selected-arm field.
 
-`interception_trace_oracle.py` is the authored P3 offline checker. It validates Site/Arm/exact-call identity, result refinement, Proceed target refinement, stack parentage, final-route bypass, and rejects explicit untyped-dispatch/cast/forgery events. `test_interception_trace_oracle.py` contains synthetic controls only; neither file has been run in this workstream.
+`interception_trace_oracle.py` is the authored P3 offline checker. Schema v2 validates Site/Arm/exact-call identity, the independently expected entry target Arm used for finality classification, ordinary versus mapped handler contracts, independent Rekey correspondence, Proceed target refinement and paired target returns, stack parentage, final-route bypass/direct return, caller-result bounds, and explicit untyped-dispatch/cast/forgery events. `test_interception_trace_oracle.py` contains synthetic controls only; neither file has been run in this workstream. See `../../typed-interception/trace-contract.md` for the event contract.
 
 ## Correspondence rule
 

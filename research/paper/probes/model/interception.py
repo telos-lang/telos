@@ -743,7 +743,14 @@ def construct_interception_entry(
     exact_call: DispatchKey,
     finality: FinalityIndex = FinalityIndex(),
 ) -> InterceptionEntry:
-    """Construct invocation evidence or bypass an exact target-final arm."""
+    """Construct invocation evidence or bypass a final arm in this same world.
+
+    This helper predates the two-surface fixed-surface machine. It is valid for
+    probes where the selected source/proxy arm is also the arm whose finality
+    governs bypass. When proxy/source and target surfaces can select different
+    arms, use interception_machine.build_machine_context(), which performs an
+    ordinary target selection first and classifies finality on that target arm.
+    """
 
     built = construct_invocation(world, cert, exact_call)
     if not built.ok or built.evidence is None:
@@ -774,7 +781,12 @@ def mapped_route_preserves_final_arms(
     mapped: ResultMappedRoute,
     finality: FinalityIndex,
 ) -> bool:
-    """A result transform may not semantically alter an exact final arm."""
+    """Check same-route final-arm result identity under a result mapping.
+
+    This is a bounded same-surface structural control. The operational machine
+    does not use it to decide target finality when source and target surfaces
+    differ; there the selected entry target arm is authoritative.
+    """
 
     mapped_by_id = {
         arm.source_arm_id: arm

@@ -8,7 +8,7 @@ from .interception_trace_oracle import TraceError, validate
 
 def fixture():
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "template_only": False,
         "subtype_pairs": [
             ["Expr", "Node"],
@@ -30,6 +30,13 @@ def fixture():
                     "arguments": ["Expr"],
                     "result": "ExprId",
                 },
+                "entry_target_arm": {
+                    "arm_id": "target-expr",
+                    "selector": "add",
+                    "generic": "G:Expr",
+                    "arguments": ["Expr"],
+                    "result": "ExprId",
+                },
                 "exact_call": {
                     "receiver": "Builder",
                     "selector": "add",
@@ -39,7 +46,16 @@ def fixture():
                 "parent_invocation_id": None,
                 "target_final": False,
                 "expected_proceed_count": 1,
-                "handler_result_bound": "WrappedResult",
+                "handler_mode": "mapped",
+                "handler_result_bound": "WrappedExprId",
+                "caller_result_bounds": ["WrappedResult"],
+                "rekey_arm": {
+                    "arm_id": "mapped-add-expr",
+                    "selector": "add",
+                    "generic": "G:Expr",
+                    "arguments": ["Expr"],
+                    "result": "WrappedExprId",
+                },
             },
             "inner": {
                 "site": {
@@ -55,6 +71,13 @@ def fixture():
                     "arguments": ["Expr"],
                     "result": "ExprId",
                 },
+                "entry_target_arm": {
+                    "arm_id": "target-expr-inner",
+                    "selector": "add",
+                    "generic": "G:Expr",
+                    "arguments": ["Expr"],
+                    "result": "ExprId",
+                },
                 "exact_call": {
                     "receiver": "Builder",
                     "selector": "add",
@@ -64,7 +87,10 @@ def fixture():
                 "parent_invocation_id": "outer",
                 "target_final": False,
                 "expected_proceed_count": 0,
+                "handler_mode": "ordinary",
                 "handler_result_bound": "ExprId",
+                "caller_result_bounds": ["ExprId"],
+                "rekey_arm": None,
             },
         },
     }
@@ -76,12 +102,21 @@ def fixture():
                 "invocation_id": "outer",
                 "site": manifest["calls"]["outer"]["site"],
                 "arm": manifest["calls"]["outer"]["arm"],
+                "entry_target_arm": manifest["calls"]["outer"]["entry_target_arm"],
                 "exact_call": manifest["calls"]["outer"]["exact_call"],
             },
             {
                 "seq": 2,
+                "kind": "rekey",
+                "invocation_id": "outer",
+                "source_arm_id": "add-expr",
+                "target_arm": manifest["calls"]["outer"]["rekey_arm"],
+            },
+            {
+                "seq": 3,
                 "kind": "proceed_select",
                 "invocation_id": "outer",
+                "proceed_id": "outer-p1",
                 "target_arm": {
                     "arm_id": "target-expr",
                     "selector": "add",
@@ -91,21 +126,30 @@ def fixture():
                 },
             },
             {
-                "seq": 3,
+                "seq": 4,
+                "kind": "target_return",
+                "invocation_id": "outer",
+                "proceed_id": "outer-p1",
+                "return_to": "handler",
+                "result_type": "ExprId",
+            },
+            {
+                "seq": 5,
                 "kind": "handler_return",
                 "invocation_id": "outer",
                 "result_type": "WrappedExprId",
             },
             {
-                "seq": 4,
+                "seq": 6,
                 "kind": "interception_enter",
                 "invocation_id": "inner",
                 "site": manifest["calls"]["inner"]["site"],
                 "arm": manifest["calls"]["inner"]["arm"],
+                "entry_target_arm": manifest["calls"]["inner"]["entry_target_arm"],
                 "exact_call": manifest["calls"]["inner"]["exact_call"],
             },
             {
-                "seq": 5,
+                "seq": 7,
                 "kind": "handler_return",
                 "invocation_id": "inner",
                 "result_type": "ExprId",
@@ -133,8 +177,39 @@ class InterceptionTraceOracleTests(unittest.TestCase):
     def test_proceed_result_widening_is_rejected(self):
         manifest, trace = fixture()
         trace = copy.deepcopy(trace)
-        trace["events"][1]["target_arm"]["result"] = "Result"
+        trace["events"][2]["target_arm"]["result"] = "Result"
         with self.assertRaisesRegex(TraceError, "widens retained Arm"):
+            validate(manifest, trace)
+
+    def test_target_return_must_fit_selected_proceed_arm(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        trace["events"][3]["result_type"] = "Result"
+        with self.assertRaisesRegex(TraceError, "target return exceeds"):
+            validate(manifest, trace)
+
+    def test_proceed_requires_matching_target_return(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        trace["events"] = [
+            event
+            for event in trace["events"]
+            if event["kind"] != "target_return"
+        ]
+        for index, event in enumerate(trace["events"], start=1):
+            event["seq"] = index
+        with self.assertRaisesRegex(TraceError, "lifecycle mismatch"):
+            validate(manifest, trace)
+
+    def test_entry_target_must_admit_exact_runtime_arguments(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        manifest["subtype_pairs"].append(["NarrowExpr", "Expr"])
+        manifest["calls"]["outer"]["entry_target_arm"]["arguments"] = ["NarrowExpr"]
+        with self.assertRaisesRegex(
+            TraceError,
+            "exact arguments are outside entry target Arm",
+        ):
             validate(manifest, trace)
 
     def test_site_arm_generic_mismatch_is_rejected(self):
@@ -144,12 +219,112 @@ class InterceptionTraceOracleTests(unittest.TestCase):
         with self.assertRaisesRegex(TraceError, "generic descriptor mismatch"):
             validate(manifest, trace)
 
-    def test_target_final_must_bypass_handler(self):
+    def test_rekey_must_preserve_arm_arguments(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        manifest["calls"]["outer"]["rekey_arm"]["arguments"] = ["Node"]
+        with self.assertRaisesRegex(TraceError, "Rekey arguments"):
+            validate(manifest, trace)
+
+    def test_traced_rekey_must_match_independent_manifest(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        trace["events"][1]["target_arm"]["result"] = "WrappedResult"
+        with self.assertRaisesRegex(TraceError, "traced Rekey differs"):
+            validate(manifest, trace)
+
+    def test_mapped_handler_bound_must_be_rekeyed_arm_result(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        manifest["calls"]["outer"]["handler_result_bound"] = "WrappedResult"
+        with self.assertRaisesRegex(TraceError, "rekeyed Arm result"):
+            validate(manifest, trace)
+
+    def test_final_target_must_bypass_handler(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        call = manifest["calls"]["outer"]
+        call["target_final"] = True
+        call["expected_proceed_count"] = 0
+        call["handler_mode"] = "ordinary"
+        call["handler_result_bound"] = "ExprId"
+        call["caller_result_bounds"] = ["Result"]
+        call["rekey_arm"] = None
+        with self.assertRaisesRegex(
+            TraceError,
+            "final target must bypass",
+        ):
+            validate(manifest, trace)
+
+    def test_final_mapped_arm_cannot_change_result_identity(self):
         manifest, trace = fixture()
         manifest = copy.deepcopy(manifest)
         manifest["calls"]["outer"]["target_final"] = True
-        with self.assertRaisesRegex(TraceError, "final target must bypass"):
+        with self.assertRaisesRegex(
+            TraceError,
+            "final mapped Arm must preserve result identity",
+        ):
             validate(manifest, trace)
+
+    def test_handler_return_must_be_last_lifecycle_event(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        trace["events"].append(
+            {
+                "seq": 8,
+                "kind": "target_return",
+                "invocation_id": "outer",
+                "proceed_id": "outer-p1",
+                "return_to": "handler",
+                "result_type": "ExprId",
+            }
+        )
+        with self.assertRaisesRegex(
+            TraceError,
+            "handler_return must be final",
+        ):
+            validate(manifest, trace)
+
+
+    def test_valid_final_bypass_returns_direct_target_to_caller(self):
+        manifest, trace = fixture()
+        manifest = copy.deepcopy(manifest)
+        call = manifest["calls"]["outer"]
+        call["target_final"] = True
+        call["expected_proceed_count"] = 0
+        call["handler_mode"] = "ordinary"
+        call["handler_result_bound"] = "ExprId"
+        call["caller_result_bounds"] = ["Result"]
+        call["rekey_arm"] = None
+        manifest["calls"] = {"outer": call}
+
+        trace = {
+            "schema_version": 2,
+            "events": [
+                {
+                    "seq": 1,
+                    "kind": "final_bypass",
+                    "invocation_id": "outer",
+                    "site": call["site"],
+                    "arm": call["arm"],
+                    "entry_target_arm": call["entry_target_arm"],
+                    "exact_call": call["exact_call"],
+                },
+                {
+                    "seq": 2,
+                    "kind": "target_return",
+                    "invocation_id": "outer",
+                    "return_to": "caller",
+                    "result_type": "ExprId",
+                },
+            ],
+        }
+
+        observations = validate(manifest, trace)
+        self.assertEqual(
+            observations,
+            ("outer:final-bypass:proceed=0",),
+        )
 
     def test_untyped_dispatch_event_is_rejected(self):
         manifest, trace = fixture()

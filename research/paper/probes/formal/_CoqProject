@@ -7,3 +7,5 @@ FirstResults.v
 AssumptionAudit.v
 TypedInterceptionSeed.v
 TypedInterceptionNegative.v
+TypedInterceptionRekey.v
+TypedInterceptionMachine.v

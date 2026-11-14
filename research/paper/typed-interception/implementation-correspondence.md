@@ -93,3 +93,39 @@ The implementation bridge should eventually justify:
 > For every production typed interception entry event, the emitted trace decodes to a calculus invocation whose Site and Arm satisfy TI-P1, whose mapped target key satisfies TI-P2 when applicable, and whose Proceed target transition is simulated by the ordinary-send rule.
 
 This is narrower and more defensible than claiming the entire Telos compiler is proved correct.
+
+
+## 12. Fixed-surface machine correspondence
+
+The first operational bridge is now specified by [operational-semantics.md](operational-semantics.md) and mirrored in `probes/model/interception_machine.py`.
+
+The compiler/runtime adapter must distinguish four bounds/keys rather than emitting one overloaded "call type":
+
+1. source caller `Site`;
+2. selected source `Arm`;
+3. handler result bound — `Arm.Result` for ordinary interception or `Rekey<Arm,T>.Result` for mapped interception;
+4. caller result contract after transformation.
+
+For mapped interception, the handler bound must be obtained from the selected Arm correspondence. Deriving it from `F(Site.Result)` is explicitly non-corresponding.
+
+The fixed-surface operational model admits the following implementation transitions:
+
+- generated stub entry -> typed handler entry;
+- handler -> fresh ordinary target send through Proceed;
+- target return -> handler continuation;
+- handler result -> caller;
+- target-final stub -> direct target path without handler entry.
+
+Each production trace used for TI-P4/TI-P5 must expose enough information to discriminate these transitions.
+
+## 13. Trace schema v2
+
+The production-facing contract is [trace-contract.md](trace-contract.md). In addition to Site/Arm/exact-call evidence, mapped handlers record the independently expected rekeyed Arm and a caller-result contract distinct from the handler result bound.
+
+Every invocation also records `entry_target_arm`: the ordinary target selection used to classify finality at stub entry. It may be more specific than the retained source Arm. This prevents finality evidence from being inferred from the proxy/source arm alone.
+
+Proceed events carry a unique `proceed_id` and must be paired with a target-return event. This prevents a trace from demonstrating target selection without demonstrating that the selected target result is what flows back into the handler.
+
+Final-route traces must show bypass without handler entry, handler return, or Proceed activity, followed by exactly one direct target return that fits both the entry target Arm and caller result contract.
+
+The offline oracle remains observational evidence only. It cannot replace the compiler/runtime construction proof.

@@ -1,0 +1,426 @@
+"""Authored controls for the fixed-surface interception machine.
+
+Intentionally not executed in the no-run research workstream.
+"""
+
+import unittest
+
+from .core import DispatchKey, DispatchWorld, RouteEntry
+from .interception import FinalityIndex, ResultRekey
+from .interception_examples import canonical_site_only_counterexample
+from .interception_machine import (
+    DoneState,
+    HandlerProgram,
+    HandlerState,
+    MachineSpec,
+    Proceed,
+    RejectedState,
+    ReturnLast,
+    ReturnType,
+    StubState,
+    TargetState,
+    build_machine_context,
+    state_invariant,
+    step,
+)
+
+
+def exact_expr_call():
+    return DispatchKey(
+        "Builder",
+        "add",
+        ("Expr",),
+    )
+
+
+class FixedSurfaceInterceptionMachineTests(unittest.TestCase):
+    def test_identity_handler_proceed_then_return_last_preserves_site(self):
+        example = canonical_site_only_counterexample()
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+
+        state = StubState(spec)
+        self.assertTrue(state_invariant(state))
+
+        entered = step(state)
+        self.assertEqual(entered.event, "interception_enter")
+        self.assertIsInstance(entered.state, HandlerState)
+        self.assertTrue(state_invariant(entered.state))
+
+        proceeded = step(entered.state)
+        self.assertEqual(proceeded.event, "proceed_select")
+        self.assertIsInstance(proceeded.state, TargetState)
+        self.assertEqual(
+            proceeded.state.target_arm.result,
+            "ExprId",
+        )
+        self.assertTrue(state_invariant(proceeded.state))
+
+        resumed = step(proceeded.state)
+        self.assertEqual(
+            resumed.event,
+            "target_return_to_handler",
+        )
+        self.assertIsInstance(resumed.state, HandlerState)
+        self.assertEqual(
+            resumed.state.last_target_result,
+            "ExprId",
+        )
+        self.assertTrue(state_invariant(resumed.state))
+
+        returned = step(resumed.state)
+        self.assertEqual(
+            returned.event,
+            "handler_return_last",
+        )
+        self.assertIsInstance(returned.state, DoneState)
+        self.assertEqual(returned.state.result_type, "ExprId")
+        self.assertTrue(state_invariant(returned.state))
+
+    def test_proceed_can_reselect_narrower_target_than_source_arm(self):
+        example = canonical_site_only_counterexample()
+        broad = example.source_entry.arms[0]
+        source_world = DispatchWorld(
+            graph=example.graph,
+            entries=(
+                RouteEntry(
+                    example.source_entry.key,
+                    (broad,),
+                ),
+            ),
+        )
+        spec = MachineSpec(
+            source_world=source_world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+
+        built = build_machine_context(spec)
+        self.assertTrue(built.ok)
+        assert built.context is not None
+        self.assertEqual(
+            built.context.invocation.arm.arm_id,
+            "add-node",
+        )
+        self.assertEqual(
+            built.context.invocation.arm.result,
+            "Result",
+        )
+
+        entered = step(StubState(spec))
+        proceeded = step(entered.state)
+        self.assertIsInstance(proceeded.state, TargetState)
+        self.assertEqual(
+            proceeded.state.target_arm.result,
+            "ExprId",
+        )
+        self.assertEqual(
+            proceeded.state.target_arm.arm_id,
+            "add-expr",
+        )
+
+    def test_mapped_handler_bound_is_rekeyed_arm_not_mapped_site(self):
+        example = canonical_site_only_counterexample()
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnType("BoxExprId"),
+                )
+            ),
+            result_mapping=example.mapping,
+        )
+
+        built = build_machine_context(spec)
+        self.assertTrue(built.ok)
+        assert built.context is not None
+        self.assertEqual(
+            built.context.handler_result_bound,
+            "BoxExprId",
+        )
+        self.assertIn(
+            "BoxExprId",
+            built.context.caller_result_bounds,
+        )
+        self.assertNotEqual(
+            built.context.handler_result_bound,
+            example.mapping.apply(
+                built.context.invocation.site.result
+            ),
+        )
+
+        entered = step(StubState(spec))
+        proceeded = step(entered.state)
+        resumed = step(proceeded.state)
+        returned = step(resumed.state)
+
+        self.assertIsInstance(returned.state, DoneState)
+        self.assertEqual(
+            returned.state.result_type,
+            "BoxExprId",
+        )
+        self.assertTrue(state_invariant(returned.state))
+
+    def test_mapped_handler_cannot_return_untransformed_proceed_value(self):
+        example = canonical_site_only_counterexample()
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+            result_mapping=example.mapping,
+        )
+
+        entered = step(StubState(spec))
+        proceeded = step(entered.state)
+        resumed = step(proceeded.state)
+        rejected = step(resumed.state)
+
+        self.assertIsInstance(rejected.state, RejectedState)
+        self.assertIn(
+            "HANDLER_LAST_RESULT_EXCEEDS_BOUND",
+            rejected.state.reasons,
+        )
+
+    def test_zero_proceed_handler_can_return_selected_arm_value(self):
+        example = canonical_site_only_counterexample()
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("ExprId"),)
+            ),
+        )
+
+        entered = step(StubState(spec))
+        returned = step(entered.state)
+        self.assertIsInstance(returned.state, DoneState)
+        self.assertEqual(returned.state.result_type, "ExprId")
+        self.assertTrue(state_invariant(returned.state))
+
+    def test_final_source_arm_bypasses_handler_program(self):
+        example = canonical_site_only_counterexample()
+        finality = FinalityIndex(
+            ((example.source_entry.key, "add-expr"),)
+        )
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("ExprId"),)
+            ),
+            finality=finality,
+        )
+
+        bypass = step(StubState(spec))
+        self.assertEqual(bypass.event, "final_bypass")
+        self.assertIsInstance(bypass.state, TargetState)
+        self.assertTrue(bypass.state.return_to_caller)
+
+        returned = step(bypass.state)
+        self.assertEqual(
+            returned.event,
+            "target_return_to_caller",
+        )
+        self.assertIsInstance(returned.state, DoneState)
+        self.assertTrue(returned.state.bypassed)
+        self.assertEqual(returned.state.result_type, "ExprId")
+
+
+    def test_finality_is_decided_from_more_specific_target_arm(self):
+        example = canonical_site_only_counterexample()
+        broad = example.source_entry.arms[0]
+        source_world = DispatchWorld(
+            graph=example.graph,
+            entries=(
+                RouteEntry(
+                    example.source_entry.key,
+                    (broad,),
+                ),
+            ),
+        )
+        finality = FinalityIndex(
+            ((example.source_entry.key, "add-expr"),)
+        )
+        spec = MachineSpec(
+            source_world=source_world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+            finality=finality,
+        )
+
+        built = build_machine_context(spec)
+        self.assertTrue(built.ok)
+        assert built.context is not None
+        self.assertEqual(
+            built.context.invocation.arm.arm_id,
+            "add-node",
+        )
+        self.assertEqual(
+            built.context.entry_target_arm.arm_id,
+            "add-expr",
+        )
+        self.assertTrue(built.context.target_final)
+        self.assertTrue(built.bypass)
+
+        bypass = step(StubState(spec))
+        self.assertEqual(bypass.event, "final_bypass")
+        self.assertIsInstance(bypass.state, TargetState)
+        self.assertEqual(
+            bypass.state.target_arm.arm_id,
+            "add-expr",
+        )
+
+    def test_nonidentity_mapping_cannot_accept_direct_final_result(self):
+        example = canonical_site_only_counterexample()
+        finality = FinalityIndex(
+            ((example.source_entry.key, "add-expr"),)
+        )
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("BoxExprId"),)
+            ),
+            finality=finality,
+            result_mapping=example.mapping,
+        )
+
+        built = build_machine_context(spec)
+        self.assertTrue(built.ok)
+        self.assertTrue(built.bypass)
+
+        rejected = step(StubState(spec))
+        self.assertIsInstance(rejected.state, RejectedState)
+        self.assertIn(
+            "MACHINE_FINAL_BYPASS_RESULT_OUTSIDE_CALLER",
+            rejected.state.reasons,
+        )
+
+    def test_identity_mapping_allows_final_bypass(self):
+        example = canonical_site_only_counterexample()
+        finality = FinalityIndex(
+            ((example.source_entry.key, "add-expr"),)
+        )
+        identity = ResultRekey(
+            (
+                ("Result", "Result"),
+                ("ExprId", "ExprId"),
+                ("StmtId", "StmtId"),
+            )
+        )
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("ExprId"),)
+            ),
+            finality=finality,
+            result_mapping=identity,
+        )
+
+        built = build_machine_context(spec)
+        self.assertTrue(built.ok)
+        self.assertTrue(built.bypass)
+
+        bypass = step(StubState(spec))
+        returned = step(bypass.state)
+        self.assertIsInstance(returned.state, DoneState)
+        self.assertTrue(returned.state.bypassed)
+        self.assertTrue(state_invariant(returned.state))
+
+    def test_replacement_arguments_outside_arm_contract_reject(self):
+        example = canonical_site_only_counterexample()
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(("Node",)),
+                    ReturnLast(),
+                )
+            ),
+        )
+
+        entered = step(StubState(spec))
+        rejected = step(entered.state)
+        self.assertIsInstance(rejected.state, RejectedState)
+        self.assertIn(
+            "PROCEED_ARGUMENT_OUTSIDE_ARM",
+            rejected.state.reasons,
+        )
+
+    def test_empty_handler_program_is_not_a_well_typed_context(self):
+        example = canonical_site_only_counterexample()
+        spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(()),
+        )
+        built = build_machine_context(spec)
+        self.assertFalse(built.ok)
+        self.assertIn(
+            "MACHINE_CONTEXT_INVARIANT_FAILED",
+            built.reasons,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

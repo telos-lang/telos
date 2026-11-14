@@ -1,0 +1,588 @@
+"""Fixed-surface small-step machine for typed interception research.
+
+This is a type-level operational model. It deliberately does not execute Telos
+method bodies or user handler code. Instead, a finite HandlerProgram exposes
+the control decisions relevant to the P3 metatheory:
+
+* return a value of a declared type;
+* issue Proceed with unchanged or replacement argument types; or
+* return the most recent target result.
+
+All route selection is delegated to the shared dispatch model through
+construct_interception_entry() and proceed_reselect(). There is no second
+selector in this file.
+
+"Fixed world" here means the source/proxy surface and target surface inputs are
+immutable for one machine run. They may be distinct surface projections over
+one fixed type/generic universe. Live publication and escaped Proceed are P1
+composition work, not modeled here.
+
+Status: AUTHORED_NOT_RUN.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TypeAlias
+
+from .core import (
+    CallCert,
+    DispatchKey,
+    DispatchWorld,
+    RouteEntry,
+    RouteKey,
+    TypeId,
+    check_call,
+)
+from .interception import (
+    ArmKey,
+    FinalityIndex,
+    InvocationEvidence,
+    ResultMappedRoute,
+    ResultRekey,
+    build_result_mapped_route,
+    construct_invocation,
+    proceed_reselect,
+    rekey_in_mapped_route,
+    transformed_static_result_alternatives,
+)
+
+
+@dataclass(frozen=True)
+class ReturnType:
+    result_type: TypeId
+
+
+@dataclass(frozen=True)
+class Proceed:
+    arguments: tuple[TypeId, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ReturnLast:
+    pass
+
+
+HandlerInstruction: TypeAlias = ReturnType | Proceed | ReturnLast
+
+
+@dataclass(frozen=True)
+class HandlerProgram:
+    instructions: tuple[HandlerInstruction, ...]
+
+    def locally_well_typed(
+        self,
+        world: DispatchWorld,
+        handler_result_bound: TypeId,
+    ) -> bool:
+        """Check the context-free part of handler typing.
+
+        ReturnLast is context-sensitive because its type is supplied by the
+        immediately preceding target return. The transition rule checks it at
+        the point where it executes.
+        """
+
+        if not self.instructions:
+            return False
+        return all(
+            not isinstance(instruction, ReturnType)
+            or world.graph.is_subtype(
+                instruction.result_type,
+                handler_result_bound,
+            )
+            for instruction in self.instructions
+        )
+
+
+@dataclass(frozen=True)
+class MachineSpec:
+    source_world: DispatchWorld
+    target_world: DispatchWorld
+    site_cert: CallCert
+    exact_call: DispatchKey
+    target_receiver: TypeId
+    program: HandlerProgram
+    finality: FinalityIndex = FinalityIndex()
+    result_mapping: ResultRekey | None = None
+
+
+@dataclass(frozen=True)
+class MachineContext:
+    spec: MachineSpec
+    invocation: InvocationEvidence
+    entry_target_arm: ArmKey
+    target_final: bool
+    handler_result_bound: TypeId
+    caller_result_bounds: tuple[TypeId, ...]
+    mapped_route: ResultMappedRoute | None = None
+
+    def caller_accepts(self, result_type: TypeId) -> bool:
+        graph = self.spec.source_world.graph
+        return any(
+            graph.is_subtype(result_type, bound)
+            for bound in self.caller_result_bounds
+        )
+
+    def invariant(self) -> bool:
+        graph = self.spec.source_world.graph
+        if self.spec.source_world.graph != self.spec.target_world.graph:
+            return False
+        if (
+            self.spec.source_world.generic_descriptors
+            != self.spec.target_world.generic_descriptors
+        ):
+            return False
+        if not graph.is_subtype(
+            self.invocation.arm.result,
+            self.invocation.site.result,
+        ):
+            return False
+        if not graph.is_subtype(
+            self.entry_target_arm.result,
+            self.invocation.arm.result,
+        ):
+            return False
+        if (
+            self.entry_target_arm.selector
+            != self.invocation.arm.selector
+            or self.entry_target_arm.generic
+            != self.invocation.arm.generic
+        ):
+            return False
+        if not self.caller_accepts(self.handler_result_bound):
+            return False
+        if not self.spec.program.locally_well_typed(
+            self.spec.source_world,
+            self.handler_result_bound,
+        ):
+            return False
+        return True
+
+
+@dataclass(frozen=True)
+class ContextConstruction:
+    ok: bool
+    context: MachineContext | None = None
+    bypass: bool = False
+    reasons: tuple[str, ...] = ()
+
+
+def _selected_entry(
+    world: DispatchWorld,
+    call: DispatchKey,
+) -> RouteEntry | None:
+    return world.entry(call.receiver, call.selector)
+
+
+def build_machine_context(spec: MachineSpec) -> ContextConstruction:
+    """Construct the fixed-surface operational contract for one stub entry."""
+
+    reasons: list[str] = []
+    if spec.source_world.graph != spec.target_world.graph:
+        reasons.append("MACHINE_TYPE_UNIVERSE_MISMATCH")
+    if (
+        spec.source_world.generic_descriptors
+        != spec.target_world.generic_descriptors
+    ):
+        reasons.append("MACHINE_GENERIC_UNIVERSE_MISMATCH")
+
+    checked = check_call(spec.source_world, spec.site_cert)
+    if not checked.ok:
+        reasons.extend(checked.reasons)
+
+    built = construct_invocation(
+        spec.source_world,
+        spec.site_cert,
+        spec.exact_call,
+    )
+    if not built.ok or built.evidence is None:
+        reasons.extend(built.reasons)
+
+    if reasons or built.evidence is None:
+        return ContextConstruction(
+            False,
+            None,
+            False,
+            tuple(sorted(set(reasons))),
+        )
+
+    invocation = built.evidence
+    entry_target = proceed_reselect(
+        spec.target_world,
+        invocation,
+        target_receiver=spec.target_receiver,
+    )
+    if not entry_target.ok or entry_target.target_arm is None:
+        return ContextConstruction(
+            False,
+            reasons=entry_target.reasons,
+        )
+
+    target_route = RouteKey(
+        spec.target_receiver,
+        invocation.arm.selector,
+    )
+    target_final = spec.finality.is_final(
+        target_route,
+        entry_target.target_arm.arm_id,
+    )
+    mapped_route: ResultMappedRoute | None = None
+
+    if spec.result_mapping is None:
+        handler_bound = invocation.arm.result
+        caller_bounds = (invocation.site.result,)
+    else:
+        source_entry = _selected_entry(
+            spec.source_world,
+            spec.exact_call,
+        )
+        if source_entry is None:
+            return ContextConstruction(
+                False,
+                reasons=("MACHINE_SOURCE_ENTRY_MISSING",),
+            )
+        mapped = build_result_mapped_route(
+            spec.source_world.graph,
+            source_entry,
+            spec.result_mapping,
+        )
+        if not mapped.ok or mapped.route is None:
+            return ContextConstruction(
+                False,
+                reasons=mapped.reasons,
+            )
+        mapped_route = mapped.route
+        rekeyed = rekey_in_mapped_route(
+            invocation,
+            mapped_route,
+        )
+        if not rekeyed.ok or rekeyed.target is None:
+            return ContextConstruction(
+                False,
+                reasons=rekeyed.reasons,
+            )
+
+        handler_bound = rekeyed.target.result
+        try:
+            caller_bounds = transformed_static_result_alternatives(
+                spec.source_world,
+                spec.site_cert,
+                spec.result_mapping,
+            )
+        except (KeyError, ValueError) as error:
+            return ContextConstruction(
+                False,
+                reasons=(
+                    "MACHINE_TRANSFORMED_CALLER_RESULT_UNAVAILABLE:"
+                    + type(error).__name__,
+                ),
+            )
+
+        if not caller_bounds:
+            return ContextConstruction(
+                False,
+                reasons=("MACHINE_TRANSFORMED_CALLER_RESULT_EMPTY",),
+            )
+
+    context = MachineContext(
+        spec=spec,
+        invocation=invocation,
+        entry_target_arm=entry_target.target_arm,
+        target_final=target_final,
+        handler_result_bound=handler_bound,
+        caller_result_bounds=caller_bounds,
+        mapped_route=mapped_route,
+    )
+    if not context.invariant():
+        return ContextConstruction(
+            False,
+            reasons=("MACHINE_CONTEXT_INVARIANT_FAILED",),
+        )
+
+    return ContextConstruction(
+        True,
+        context,
+        bypass=target_final,
+        reasons=("TARGET_FINAL_BYPASS",) if target_final else (),
+    )
+
+
+@dataclass(frozen=True)
+class StubState:
+    spec: MachineSpec
+
+
+@dataclass(frozen=True)
+class HandlerState:
+    context: MachineContext
+    remaining: tuple[HandlerInstruction, ...]
+    last_target_result: TypeId | None = None
+
+
+@dataclass(frozen=True)
+class TargetState:
+    context: MachineContext
+    remaining: tuple[HandlerInstruction, ...]
+    target_arm: ArmKey
+    return_to_caller: bool
+    last_before_proceed: TypeId | None = None
+
+
+@dataclass(frozen=True)
+class DoneState:
+    context: MachineContext
+    result_type: TypeId
+    bypassed: bool = False
+
+
+@dataclass(frozen=True)
+class RejectedState:
+    reasons: tuple[str, ...]
+
+
+MachineState: TypeAlias = (
+    StubState
+    | HandlerState
+    | TargetState
+    | DoneState
+    | RejectedState
+)
+
+
+@dataclass(frozen=True)
+class StepOutcome:
+    state: MachineState
+    advanced: bool
+    event: str
+
+
+def state_invariant(state: MachineState) -> bool:
+    if isinstance(state, RejectedState):
+        return True
+    if isinstance(state, StubState):
+        return (
+            state.spec.source_world.graph
+            == state.spec.target_world.graph
+            and state.spec.source_world.generic_descriptors
+            == state.spec.target_world.generic_descriptors
+        )
+
+    context = state.context
+    if not context.invariant():
+        return False
+
+    graph = context.spec.source_world.graph
+    if isinstance(state, HandlerState):
+        return (
+            state.last_target_result is None
+            or graph.is_subtype(
+                state.last_target_result,
+                context.invocation.arm.result,
+            )
+        )
+    if isinstance(state, TargetState):
+        return (
+            state.target_arm.selector
+            == context.invocation.arm.selector
+            and state.target_arm.generic
+            == context.invocation.arm.generic
+            and graph.is_subtype(
+                state.target_arm.result,
+                context.invocation.arm.result,
+            )
+        )
+    if isinstance(state, DoneState):
+        return context.caller_accepts(state.result_type)
+    return False
+
+
+def _reject(*reasons: str) -> StepOutcome:
+    return StepOutcome(
+        RejectedState(tuple(sorted(set(reasons)))),
+        True,
+        "reject",
+    )
+
+
+def step(state: MachineState) -> StepOutcome:
+    """Take one deterministic type-level control step."""
+
+    if isinstance(state, (DoneState, RejectedState)):
+        return StepOutcome(state, False, "terminal")
+
+    if isinstance(state, StubState):
+        built = build_machine_context(state.spec)
+        if not built.ok or built.context is None:
+            return _reject(*built.reasons)
+
+        context = built.context
+        if built.bypass:
+            if not context.caller_accepts(
+                context.entry_target_arm.result,
+            ):
+                return _reject(
+                    "MACHINE_FINAL_BYPASS_RESULT_OUTSIDE_CALLER"
+                )
+            return StepOutcome(
+                TargetState(
+                    context=context,
+                    remaining=(),
+                    target_arm=context.entry_target_arm,
+                    return_to_caller=True,
+                ),
+                True,
+                "final_bypass",
+            )
+
+        return StepOutcome(
+            HandlerState(
+                context=context,
+                remaining=context.spec.program.instructions,
+            ),
+            True,
+            "interception_enter",
+        )
+
+    if isinstance(state, TargetState):
+        if state.return_to_caller:
+            return StepOutcome(
+                DoneState(
+                    state.context,
+                    state.target_arm.result,
+                    bypassed=True,
+                ),
+                True,
+                "target_return_to_caller",
+            )
+        return StepOutcome(
+            HandlerState(
+                state.context,
+                state.remaining,
+                last_target_result=state.target_arm.result,
+            ),
+            True,
+            "target_return_to_handler",
+        )
+
+    if not isinstance(state, HandlerState):
+        return _reject("MACHINE_UNKNOWN_STATE")
+
+    if not state.remaining:
+        return _reject("HANDLER_FELL_THROUGH")
+
+    instruction = state.remaining[0]
+    rest = state.remaining[1:]
+    context = state.context
+    graph = context.spec.source_world.graph
+
+    if isinstance(instruction, ReturnType):
+        if not graph.is_subtype(
+            instruction.result_type,
+            context.handler_result_bound,
+        ):
+            return _reject("HANDLER_RESULT_EXCEEDS_ARM_BOUND")
+        if not context.caller_accepts(instruction.result_type):
+            return _reject("HANDLER_RESULT_EXCEEDS_CALLER_BOUND")
+        return StepOutcome(
+            DoneState(context, instruction.result_type),
+            True,
+            "handler_return",
+        )
+
+    if isinstance(instruction, ReturnLast):
+        if state.last_target_result is None:
+            return _reject("HANDLER_LAST_RESULT_UNAVAILABLE")
+        if not graph.is_subtype(
+            state.last_target_result,
+            context.handler_result_bound,
+        ):
+            return _reject("HANDLER_LAST_RESULT_EXCEEDS_BOUND")
+        if not context.caller_accepts(
+            state.last_target_result,
+        ):
+            return _reject("HANDLER_LAST_RESULT_EXCEEDS_CALLER")
+        return StepOutcome(
+            DoneState(
+                context,
+                state.last_target_result,
+            ),
+            True,
+            "handler_return_last",
+        )
+
+    if isinstance(instruction, Proceed):
+        selected = proceed_reselect(
+            context.spec.target_world,
+            context.invocation,
+            target_receiver=context.spec.target_receiver,
+            arguments=instruction.arguments,
+        )
+        if not selected.ok or selected.target_arm is None:
+            return _reject(*selected.reasons)
+        return StepOutcome(
+            TargetState(
+                context=context,
+                remaining=rest,
+                target_arm=selected.target_arm,
+                return_to_caller=False,
+                last_before_proceed=state.last_target_result,
+            ),
+            True,
+            "proceed_select",
+        )
+
+    return _reject("HANDLER_UNKNOWN_INSTRUCTION")
+
+
+@dataclass(frozen=True)
+class MachineRun:
+    terminal: MachineState
+    events: tuple[str, ...]
+    invariant_holds: bool
+    steps: int
+
+
+def run_to_terminal(
+    spec: MachineSpec,
+    *,
+    max_steps: int = 64,
+) -> MachineRun:
+    """Convenience driver for later probes.
+
+    This function is authored for future execution. Adding it does not imply
+    that any machine run was performed in this workstream.
+    """
+
+    state: MachineState = StubState(spec)
+    events: list[str] = []
+    invariant_holds = state_invariant(state)
+
+    for index in range(max_steps):
+        outcome = step(state)
+        if not outcome.advanced:
+            return MachineRun(
+                terminal=state,
+                events=tuple(events),
+                invariant_holds=invariant_holds,
+                steps=index,
+            )
+        state = outcome.state
+        events.append(outcome.event)
+        invariant_holds = (
+            invariant_holds
+            and state_invariant(state)
+        )
+        if isinstance(state, (DoneState, RejectedState)):
+            return MachineRun(
+                terminal=state,
+                events=tuple(events),
+                invariant_holds=invariant_holds,
+                steps=index + 1,
+            )
+
+    return MachineRun(
+        terminal=RejectedState(("MACHINE_STEP_LIMIT",)),
+        events=tuple(events),
+        invariant_holds=False,
+        steps=max_steps,
+    )

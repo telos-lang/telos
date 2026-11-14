@@ -10,7 +10,7 @@ P3 extends the existing finite dispatch model rather than defining a second sele
 
 The shared kernel continues to own subtype relations, exact runtime domains, route arms, argument admission, unique-least selection, route-result monotonicity, finite call domains, and static result bounds.
 
-`interception.py` imports these operations and must not copy or weaken them.
+`interception.py` imports these operations and must not copy or weaken them. `interception_machine.py` is an operational layer over those same operations; it must delegate both source invocation construction and every target selection to the shared selector.
 
 ## P3 objects
 
@@ -34,9 +34,9 @@ Armwise result mapping retaining source arm identity. This is the finite corresp
 
 A fresh ordinary target selection under a retained Arm contract. The target-selected arm must retain selector/G, admit the replacement exact arguments, refine the retained Arm parameter pack, and return below the retained Arm result.
 
-### FinalityIndex
+### Entry target selection and FinalityIndex
 
-Models only the P3 finality question: whether the exact selected target arm bypasses interception. It does not duplicate P1 publication semantics.
+The fixed-surface machine performs an ordinary target selection at stub entry and records `entry_target_arm`. `FinalityIndex` classifies that exact target-selected arm, not the retained source/proxy Arm. The entry target may be strictly more specific. This does not duplicate P1 publication semantics; it is a fixed-surface classification input.
 
 ### RestClauseStub
 
@@ -53,8 +53,8 @@ The canonical negative fixture connects them by requiring the nominal mapped rou
 
 ## Required controls
 
-A promoted P3 model record must cover broad Site versus narrow Arm, result refinement, unique Rekey, incomplete mapping rejection, mapped-route monotonicity rejection, the admitted canonical negative witness, a join-preserving control, Proceed reselection, Proceed argument bounds, stack chaining, fixed G, exact rest selectors, final bypass, and final mapped-route identity.
+A promoted P3 model record must cover broad Site versus narrow source Arm, result refinement, unique Rekey, incomplete mapping rejection, mapped-route monotonicity rejection, the admitted canonical negative witness, a join-preserving control, entry target selection that may be narrower than the source Arm, target-based finality classification, fresh Proceed reselection, Proceed argument bounds, stack chaining, fixed G, exact rest selectors, final bypass/direct return, nonidentity mapped-final rejection at the caller boundary, and identity mapped-final acceptance.
 
 ## Nonclaims
 
-Model evidence alone does not establish compiler key generation, VM selection, escaping-capability GC safety, zero-allocation virtualization, reflection opacity, production finality enforcement, generic inference, or inline-cache correctness. Those belong to the implementation correspondence and runtime trace layers.
+Model evidence alone does not establish compiler key generation, VM selection, production finality lookup, escaping-capability GC safety, zero-allocation virtualization, reflection opacity, generic inference, or inline-cache correctness. The fixed-surface machine also does not prove live-world safety. Those belong to implementation correspondence, runtime trace evidence, P1 composition, and later certification.

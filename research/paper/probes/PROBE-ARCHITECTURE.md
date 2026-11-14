@@ -61,7 +61,7 @@ One symbolic rest stub serving many selectors, exact call key per incoming selec
 
 ### TI-FINAL / TI-REFL / TI-AUTH
 
-Final-route bypass; transformed final route identity; no view may erase target finality; generated proxy descriptor is reflectable but target/interceptor/captured invocation state is not; reflective `perform`, message conversion, families, or method acquisition must not provide an untyped bypass.
+Finality must be classified on the actual entry target-selected Arm, not merely the retained source/proxy Arm. Required controls include the case where a broad source Arm is nonfinal while a more-specific target Arm is final; that call must bypass every handler and return directly within the caller contract. Also cover transformed final-route result identity/compatibility, no view erasing target finality, generated proxy descriptor reflection without target/interceptor/captured-state exposure, and reflective `perform`, message conversion, families, or method acquisition not providing an untyped bypass.
 
 ### TI-ALLOC
 

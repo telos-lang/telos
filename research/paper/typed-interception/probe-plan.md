@@ -83,3 +83,15 @@ The submission evidence must show that probes kill, at minimum: Site-for-Arm Rek
 ## No-run status
 
 This plan is authored only. No probe listed here was executed during the repository reorganization.
+
+
+## Production trace v2 controls
+
+- **TI-TRACE-01:** independent manifest Site/Arm/entry-target tuple matches emitted stub-entry evidence.
+- **TI-TRACE-02:** mapped handler emits exactly one Rekey event matching the independently expected mapped Arm.
+- **TI-TRACE-03:** every Proceed has a unique `proceed_id` and exactly one matching target return to the handler.
+- **TI-TRACE-04:** target return type refines the actual target-selected Arm result.
+- **TI-TRACE-05:** handler result refines both its precise handler bound and the caller-result contract.
+- **TI-TRACE-06:** final bypass contains no handler entry/return or Proceed activity and has one direct target return.
+- **TI-TRACE-07:** finality is checked against the entry target Arm, not inferred from the retained source Arm.
+- **TI-TRACE-08:** explicit untyped-message dispatch, dynamic result cast, or forged invocation events fail the typed-path oracle.

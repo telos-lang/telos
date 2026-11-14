@@ -9,16 +9,16 @@ Primary-source comparison against typed aspect systems, Join Point Interfaces, t
 Minimal reproducible caller-site-only counterexample plus mechanized formulation. Include the finite-join safety boundary, not only one example.
 
 ### G3 — positive metatheory
-Mechanized Site/Arm alignment, Rekey safety, Proceed reselection, preservation, progress, and stack composition for the stated core. No central `Admitted`/sorry.
+Mechanized Site/Arm alignment, functional armwise Rekey safety, entry-target finality classification, Proceed reselection, fixed-surface preservation/progress, and stack composition for the stated core. No central `Admitted`/sorry. The local machine proof must import or be connected to the shared dispatch lemmas rather than duplicating selection as an axiom.
 
 ### G4 — Telos construction correspondence
-Compiler/runtime evidence that Invocation capabilities are constructed only from real selected arms and that generated stubs carry exact Site information.
+Compiler/runtime evidence that Invocation capabilities are constructed only from real selected source arms, generated stubs carry exact Site information, entry-time target selection is exposed for finality classification, mapped handlers use the rekeyed Arm result rather than `F(Site.Result)`, and Proceed performs fresh ordinary target selection.
 
 ### G5 — dispatch agreement
 Differential/generative evidence that direct dispatch, proxied dispatch, reference selection, and cache paths agree on selected arms for the covered fragment.
 
 ### G6 — opacity/finality
-Attack suite for reflection, typed perform/message paths, method/family acquisition, final routes, and proxy stacks.
+Attack suite for reflection, typed perform/message paths, method/family acquisition, final routes, and proxy stacks. Finality probes must include the case where the retained source/proxy Arm is broad/nonfinal but the more-specific entry target Arm is final, and must verify direct target return without handler/Proceed activity.
 
 ### G7 — performance
 At minimum: allocation counts and latency for direct, no-op proxy, transformed proxy, stack, escaped Proceed, generic, rest, and final bypass. Raw samples and frozen protocol required.
@@ -32,7 +32,7 @@ The paper must clearly separate:
 
 1. static caller Site from runtime selected Arm;
 2. transformed caller result from `F(Site.Result)`;
-3. proxy-selected Arm from target-reselected Proceed arm;
+3. proxy-selected source Arm from entry target Arm used for finality and from later target-reselected Proceed arm;
 4. fixed-world transparency from live-world type safety;
 5. formal core from generic/rest implementation extensions;
 6. type preservation from authority security;
@@ -61,7 +61,7 @@ Reconsider or narrow the paper if any of the following holds after implementatio
 - a sound useful transformer set collapses to join-preserving transforms, making Arm indexing unnecessary for the practical design;
 - common mapped surfaces require unchecked casts/manual arm enumeration;
 - the runtime cannot preserve Site/Arm identity through generic/rest dispatch;
-- finality or reflection provides an untyped bypass;
+- finality is classified from the wrong arm, a final path enters a handler, a final direct result escapes the caller contract, or reflection provides an untyped bypass;
 - no-op interception remains above the preregistered performance threshold after intended optimization;
 - the P1 live-world dependency cannot support escaped Proceed without changing the P3 contract.
 

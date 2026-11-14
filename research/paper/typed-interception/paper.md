@@ -119,6 +119,30 @@ The Arm index describes the arm selected to enter the interceptor. It is a resul
 
 This permits forwarding to remain open and live while preserving the interceptor's return type.
 
+### 5.1 Fixed-surface control semantics
+
+The first positive machine separates the source invocation contract from the caller/handler contract.
+
+For an ordinary handler:
+
+```text
+HandlerBound = Arm::Result
+Arm::Result <: Site::Result
+```
+
+For a result-mapped handler:
+
+```text
+HandlerBound = Rekey<Arm,T>::Result
+HandlerBound <: TransformedCallerResult
+```
+
+The second line is a mapped-surface obligation; it is not replaced by `F(Site::Result)`.
+
+The small-step control states are generated-stub entry, handler execution, target send, and completion. Handler `proceed` performs an ordinary target selection and resumes the handler with a result bounded by the selected target Arm. A direct handler return must remain below the handler bound, while final target routes skip handler entry and take the direct target path.
+
+The authored calculus contains local preservation and progress theorem source for this fixed-surface fragment. Those theorem sources are not certified until the proof-assistant gate is run.
+
 For escaped Proceed across later behavior worlds, the paper depends on the behavior-world refinement result: a later compatible world may select a different/new target arm, but publication must preserve the retained result obligation.
 
 ## 6. Stacking
@@ -141,7 +165,7 @@ Generic inference is outside overload-arm discrimination. The initiating call fi
 
 A symbolic rest declaration may generate one proxy stub, but every invocation key uses the exact incoming selector. Rest is a declaration/synthesis compression mechanism, not a wildcard call identity.
 
-Final target routes bypass interception. A narrow/protocol view cannot erase target finality, and result transformation cannot silently change a final route. These rules belong in both the implementation correspondence and the formal extension set.
+Stub entry classifies finality using the ordinary target-selected Arm, which may be more specific than the retained proxy/source Arm. Final target routes bypass interception. A narrow/protocol view cannot erase target finality, and a result transform cannot rely on a handler that never runs to change a final route's direct result. These rules belong in both the implementation correspondence and the formal extension set.
 
 ## 8. No erasure and no forgery
 
