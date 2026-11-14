@@ -612,7 +612,9 @@ Proof.
   destruct (select_arms g call arms) as [winner | |] eqn:Hselection;
     simpl; try discriminate.
   intro Hresult.
-  exists winner. split; assumption.
+  exists winner. split.
+  - reflexivity.
+  - exact Hresult.
 Qed.
 
 (*
