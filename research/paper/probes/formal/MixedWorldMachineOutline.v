@@ -1077,6 +1077,9 @@ Definition EncodingDomainComplete : Prop :=
       (ValueTyped (world_types world))
       arguments (cert_argument_bounds cert) ->
     In
+      (exact_call_of cert receiver arguments)
+      (cert_exact_domain cert) /\
+    In
       (encode_exact_call (exact_call_of cert receiver arguments))
       (cert_finite_domain cert).
 
@@ -1105,10 +1108,26 @@ Theorem encoding_domain_complete :
 Proof.
   unfold EncodingDomainComplete.
   intros world cert receiver arguments _ Hdomain Hreceiver Harguments.
-  rewrite Hdomain.
-  apply in_map.
-  apply generate_call_domain_complete.
-  apply exact_call_of_within_bounds; assumption.
+  destruct Hdomain as [Hexact Hencoded].
+  assert (Hgenerated :
+    In
+      (exact_call_of cert receiver arguments)
+      (generate_call_domain
+        (world_types world)
+        (cert_receiver_bound cert)
+        (cert_selector cert)
+        (cert_argument_bounds cert)
+        (cert_generic cert))).
+  {
+    apply generate_call_domain_complete.
+    apply exact_call_of_within_bounds; assumption.
+  }
+  split.
+  - rewrite Hexact. exact Hgenerated.
+  - rewrite Hencoded.
+    apply in_map.
+    rewrite Hexact.
+    exact Hgenerated.
 Qed.
 
 Theorem encoding_domain_sound :
@@ -1116,11 +1135,14 @@ Theorem encoding_domain_sound :
 Proof.
   unfold EncodingDomainSound.
   intros world cert key _ Hdomain Hin.
-  rewrite Hdomain in Hin.
+  destruct Hdomain as [Hexact Hencoded].
+  rewrite Hencoded in Hin.
   apply in_map_iff in Hin.
   destruct Hin as [call [Hkey Hin]].
   exists call. split.
-  - apply generate_call_domain_sound. exact Hin.
+  - apply generate_call_domain_sound.
+    rewrite <- Hexact.
+    exact Hin.
   - exact Hkey.
 Qed.
 
