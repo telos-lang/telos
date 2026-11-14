@@ -1014,15 +1014,16 @@ fn validate_data_construction_shapes(
         {
             return Err(invalid("data construction layout logical indexes must be canonical dense 0..N"));
         }
-        if construction.argument_to_component.len() != component_count {
-            return Err(invalid("data construction argument map must cover every product component exactly once"));
-        }
-
+        // Constructor arity and materialized component count diverge when a
+        // declared expansion unfolds into several physical product slots. Each
+        // source argument still names one unique product component, but expanded
+        // slots are intentionally not represented by additional source
+        // arguments here.
         seen[..component_count].fill(0);
         for &slot in &construction.argument_to_component {
             let slot = slot as usize;
             if slot >= component_count || seen[slot] != 0 {
-                return Err(invalid("data construction argument map must be a permutation of product components"));
+                return Err(invalid("data construction argument map must contain unique in-range product components"));
             }
             seen[slot] = 1;
         }

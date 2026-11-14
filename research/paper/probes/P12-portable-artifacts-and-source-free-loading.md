@@ -86,10 +86,14 @@ mapping and dense logical layout. Slot representation remains specialization
 dependent and is not frozen by this check. Independently of the Message-specific
 rule, full-image structural validation now checks every portable Data
 construction before materialization: layout logical indexes are dense and
-canonical, argument mappings are a permutation of all physical components, and
-fixed declaration-component mappings are unique and in range. The validator
-uses one allocation-budgeted scratch vector across the image rather than an
-attacker-sized unbudgeted set. The source-free materializer resolves each
+canonical, argument mappings contain unique in-range physical components, and
+fixed declaration-component mappings are unique and in range. The argument map
+is deliberately **not** required to cover every materialized component, because
+one declared expansion can unfold into multiple product slots while constructor
+arity remains source-level. The Message-specific V7 rule remains stricter
+because Message has no expansion. The validator uses one allocation-budgeted
+scratch vector across the image rather than an attacker-sized unbudgeted set.
+The source-free materializer resolves each
 retained construction through the existing P7-backed portable type-recipe path;
 it does not reopen source metadata.
 
