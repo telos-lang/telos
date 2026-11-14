@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import json
 from typing import Any
 
-from .checker import DirectDependency, ResearchDependency
+from .checker import AbsentDependency, DirectDependency, ResearchDependency
 from .core import (
     Arm,
     DispatchKey,
@@ -218,14 +218,21 @@ def _dependency_to_obj(dependency: ResearchDependency) -> dict[str, Any]:
             ],
             "encoded_domain": list(dependency.encoded_domain),
         }
+    if isinstance(dependency, DirectDependency):
+        return {
+            "kind": "direct",
+            "cert_id": dependency.cert_id,
+            "exact_call": _exact_call_to_obj(dependency.exact_call),
+            "binding_id": dependency.binding_id,
+            "body_id": dependency.body_id,
+            "body_digest": dependency.body_digest,
+            "inline_digest": dependency.inline_digest,
+        }
     return {
-        "kind": "direct",
+        "kind": "absent",
         "cert_id": dependency.cert_id,
-        "exact_call": _exact_call_to_obj(dependency.exact_call),
-        "binding_id": dependency.binding_id,
-        "body_id": dependency.body_id,
-        "body_digest": dependency.body_digest,
-        "inline_digest": dependency.inline_digest,
+        "receiver": dependency.route.receiver,
+        "selector": dependency.route.selector,
     }
 
 
@@ -259,6 +266,14 @@ def _dependency_from_obj(obj: dict[str, Any]) -> ResearchDependency:
                 None
                 if obj.get("inline_digest") is None
                 else str(obj["inline_digest"])
+            ),
+        )
+    if kind == "absent":
+        return AbsentDependency(
+            cert_id=str(obj["cert_id"]),
+            route=RouteKey(
+                str(obj["receiver"]),
+                str(obj["selector"]),
             ),
         )
     raise ValueError(f"unsupported dependency kind: {kind!r}")

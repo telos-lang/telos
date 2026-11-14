@@ -2,7 +2,8 @@
 
 import unittest
 
-from .checker import check_semantic_call, validate_candidate
+from .checker import AbsentDependency, check_semantic_call, validate_candidate
+from .core import RouteEntry, RouteKey
 from .decisions import DecisionKind, ReasonCode, WorkBudget
 from .mutations import (
     drop_encoded_domain_member,
@@ -117,6 +118,41 @@ class StructuralModelTests(unittest.TestCase):
         self.assertEqual(row.binding.receiver_bound, "Dog")
         self.assertEqual(row.binding.argument_bounds, ())
         self.assertEqual(row.binding.result, "DogText")
+
+
+    def test_absence_dependency_accepts_only_while_route_key_is_missing(self):
+        scenario = build_paper_scenario()
+        current = scenario.initial_configuration.root.current
+        absent = AbsentDependency(
+            cert_id="absent-new-selector",
+            route=RouteKey("Socket", "newSelector"),
+        )
+        accepted = validate_candidate(
+            current.semantic,
+            (),
+            (absent,),
+            current=current,
+        )
+        self.assertTrue(accepted.decision.accepted)
+
+        candidate = type(current.semantic)(
+            graph=current.semantic.graph,
+            entries=current.semantic.entries
+            + (RouteEntry(RouteKey("Socket", "newSelector"), ()),),
+            generic_descriptors=current.semantic.generic_descriptors,
+            world_id="W-absence-invalidated",
+        )
+        rejected = validate_candidate(
+            candidate,
+            (),
+            (absent,),
+            current=current,
+        )
+        self.assertEqual(rejected.decision.kind, DecisionKind.REJECT)
+        self.assertIn(
+            ReasonCode.ABSENCE_INVALIDATED.value,
+            rejected.decision.reasons,
+        )
 
     def test_widening_candidate_is_rejected_by_retained_call(self):
         scenario = build_paper_scenario()

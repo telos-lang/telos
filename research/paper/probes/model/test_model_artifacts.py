@@ -2,8 +2,9 @@
 
 import unittest
 
-from .checker import validate_candidate
+from .checker import AbsentDependency, validate_candidate
 from .codec import ModelVector, dumps, loads
+from .core import RouteKey
 from .generators import generate_chain_case
 from .scenarios import build_paper_scenario
 from .shrink import greedy_shrink
@@ -21,6 +22,23 @@ class ModelArtifactTests(unittest.TestCase):
         decoded = loads(payload)
         self.assertEqual(decoded, vector)
         self.assertEqual(dumps(decoded), payload)
+
+
+    def test_absence_dependency_round_trips_through_vector_codec(self):
+        scenario = build_paper_scenario()
+        absent = AbsentDependency(
+            cert_id="absent-vector",
+            route=RouteKey("Socket", "missing"),
+        )
+        vector = ModelVector(
+            world=scenario.initial_configuration.root.current.semantic,
+            metadata=scenario.safe_metadata,
+            dependencies=(
+                scenario.initial_configuration.root.all_dependencies()
+                + (absent,)
+            ),
+        )
+        self.assertEqual(loads(dumps(vector)), vector)
 
     def test_unknown_vector_schema_is_rejected(self):
         with self.assertRaises(ValueError):

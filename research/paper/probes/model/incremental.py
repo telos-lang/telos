@@ -11,11 +11,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .checker import (
+    AbsentDependency,
     CandidateValidation,
     DirectDependency,
     ResearchDependency,
     check_resolved_dependency,
-    check_semantic_call,
+    check_semantic_dependency,
     collect_exact_calls,
 )
 from .core import DispatchWorld, RouteKey
@@ -38,6 +39,8 @@ def dependency_footprint(
             RouteKey(call.receiver, call.selector)
             for call in dependency.exact_domain
         )
+    if isinstance(dependency, AbsentDependency):
+        return frozenset((dependency.route,))
     return frozenset(
         (
             RouteKey(
@@ -116,13 +119,14 @@ def validate_candidate_incremental(
     index = StructuralDependencyIndex.build(dependencies)
     affected_indexes = index.affected(changed)
 
-    semantic_checks = []
-    for dependency_index in sorted(affected_indexes):
-        dependency = dependencies[dependency_index]
-        if isinstance(dependency, StructuralCallCert):
-            semantic_checks.append(
-                check_semantic_call(candidate, dependency, budget)
-            )
+    semantic_checks = [
+        check_semantic_dependency(
+            candidate,
+            dependencies[dependency_index],
+            budget,
+        )
+        for dependency_index in sorted(affected_indexes)
+    ]
     semantic = combine_decisions(tuple(semantic_checks))
     if semantic.kind is not DecisionKind.ACCEPT:
         return CandidateValidation(semantic)

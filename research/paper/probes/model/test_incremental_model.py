@@ -2,7 +2,7 @@
 
 import unittest
 
-from .checker import DirectDependency, validate_candidate
+from .checker import AbsentDependency, DirectDependency, validate_candidate
 from .core import RouteEntry, RouteKey
 from .decisions import DecisionKind, ReasonCode
 from .incremental import validate_candidate_incremental
@@ -154,6 +154,59 @@ class StructuralIncrementalTests(unittest.TestCase):
         self.assertEqual(full.decision.kind, DecisionKind.REJECT)
         self.assertIn(
             ReasonCode.DIRECT_BODY_CHANGED.value,
+            full.decision.reasons,
+        )
+
+
+    def test_negative_lookup_insertion_invalidates_full_and_incremental(self):
+        scenario = build_paper_scenario()
+        current = scenario.initial_configuration.root.current
+        absent = AbsentDependency(
+            cert_id="absent-socket-new-selector",
+            route=RouteKey("Socket", "newSelector"),
+        )
+        dependencies = (
+            scenario.initial_configuration.root.all_dependencies() + (absent,)
+        )
+        base = current.semantic
+        candidate = type(base)(
+            graph=base.graph,
+            entries=base.entries
+            + (RouteEntry(RouteKey("Socket", "newSelector"), ()),),
+            generic_descriptors=base.generic_descriptors,
+            world_id="W-negative-invalidated",
+        )
+
+        old_row = current.resolved.row_for_exact(
+            ExactCall("Animal", "describe", (), None)
+        )
+        self.assertIsNotNone(old_row)
+        assert old_row is not None
+        metadata = (
+            BindingMetadata(
+                old_row.binding.binding_id,
+                old_row.binding.body_id,
+                old_row.binding.body_digest,
+                old_row.binding.inline_digest,
+            ),
+        )
+
+        full = validate_candidate(
+            candidate,
+            metadata,
+            dependencies,
+            current=current,
+        )
+        incremental = validate_candidate_incremental(
+            current,
+            candidate,
+            metadata,
+            dependencies,
+        )
+        self.assert_equivalent(full, incremental)
+        self.assertEqual(full.decision.kind, DecisionKind.REJECT)
+        self.assertIn(
+            ReasonCode.ABSENCE_INVALIDATED.value,
             full.decision.reasons,
         )
 
