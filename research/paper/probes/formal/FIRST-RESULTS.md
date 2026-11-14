@@ -1,6 +1,6 @@
 # First mechanized-results gate
 
-**Current status: FIVE-FILE CHAIN CHECKED; ASSUMPTION-AUDITED (Coq 8.20.1).** The declarations below have passed the first mechanized gate in the recorded local source state. General projection correspondence was not part of this checked gate; new proof scripts are pending verification.
+**Status: HISTORICAL FIVE-FILE GATE CHECKED; CURRENT CONTINUATION UNEXECUTED.** Coq 8.20.1 accepted and assumption-audited the recorded historical source state described below. That evidence does **not** certify the current `next` continuation. The latest projection and mixed-world operational proof scripts were authored without running Coq, tests, syntax checks, or probes.
 
 ## Post-gate projection correspondence authoring (not yet checked)
 
@@ -30,6 +30,51 @@ The success-conditioned correspondence argument uses the row projected from
 the specific source call and the resolved table's unique-key invariant. It
 does not assume global injectivity of `encode_exact_call`. The separate
 global encoding theorem and production correspondence remain open.
+
+
+## Post-audit operational continuation (source only; not checked)
+
+The subsequent `next` continuation through operational source commit
+`3974523f0383b98e9bef0443ee28d7f353b199d2` extends
+`MixedWorldMachineOutline.v` without executing the probe chain.
+
+Authored changes include:
+
+- certificate domains are no longer trusted arbitrary lists: `check_body`
+  verifies that each `CallDependency` domain is exactly
+  `map encode_exact_call (generate_call_domain ...)`;
+- `encoding_domain_complete` derives captured-key membership from typed
+  runtime receiver/arguments and the generated domain;
+- encoded-domain soundness deliberately returns an existential structural-call
+  witness instead of assuming global `encode_exact_call` injectivity;
+- `world_link_checker_sound` is authored for the executable
+  `code_world_linkb`;
+- declarative `BindingLinked` is monotone under retained body-set extension;
+- capture preservation and return-to-caller preservation are authored without
+  adding safety premises to their operational rules;
+- historical world linkage and captured-control typing are retained across
+  accepted publication;
+- candidate world linkage, registry/code agreement, current dependency
+  satisfaction, and full publication-step preservation are authored;
+- `program_step_preservation_from_invoke`,
+  `preservation_from_invoke`, and
+  `preservation_decomposition_from_invoke` reduce the remaining preservation
+  proof to `InvokeStepPreservationObligation`;
+- `mixed_world_safety_from_preservation` and
+  `mixed_world_safety_from_invoke` reduce finite-prefix result safety to the
+  same invocation-preservation lane.
+
+**Remaining architectural blocker:** a generic resolved `DispatchWorld` does
+not yet carry enough structural provenance to prove that the row found by an
+encoded `lease_key` is the row projected from that lease's
+`lease_exact_call`. `WorldLinked` proves that a resolved binding links to a
+checked body, but it does not by itself establish that the captured receiver
+and arguments inhabit that binding's receiver/argument domain. This must be
+resolved by a representation/provenance theorem or model refinement; it must
+not be patched by assuming the desired admission fact in `S_Invoke`.
+
+**Verification status:** all items in this section are authored source only.
+No Coq/Rocq command or probe was run for this continuation.
 
 ## Why these are useful
 
