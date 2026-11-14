@@ -483,6 +483,18 @@ fn decode_inner(
     validate_shape(&row, caps)?;
     Ok(row)
 }
+fn instruction_accepts_send_site_contract(instruction: &PortableInstructionV1) -> bool {
+    matches!(
+        instruction,
+        PortableInstructionV1::Invoke { .. }
+            | PortableInstructionV1::SuperSend { .. }
+            | PortableInstructionV1::InvokePack { .. }
+            | PortableInstructionV1::SuperSendPack { .. }
+            | PortableInstructionV1::InvokeAssociatedFamilyPack { .. }
+            | PortableInstructionV1::InvokeSubscriptSetPack { .. }
+    )
+}
+
 fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1) -> Result<(), ArtifactError> {
     if row.code.len() > caps.max_code
         || row.constants.len() > caps.max_constants
@@ -509,6 +521,11 @@ fn validate_shape(row: &PortablePrototypeV1, caps: &ExecutablePrototypeLimitsV1)
         .any(|contract| contract.instruction as usize >= row.code.len())
     {
         return Err(invalid("prototype send-site contract instruction is out of bounds"));
+    }
+    if row.send_site_contracts.iter().any(|contract| {
+        !instruction_accepts_send_site_contract(&row.code[contract.instruction as usize])
+    }) {
+        return Err(invalid("prototype send-site contract is attached to a non-send instruction"));
     }
     if row
         .send_site_contracts

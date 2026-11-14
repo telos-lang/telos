@@ -166,6 +166,10 @@ fn container_header(capabilities: TeloscCapabilities) -> TeloscHeaderV2 {
 #[test]
 fn prototype_send_site_contracts_round_trip_in_schema_seven_row_codec() {
     let mut prototype = image().prototypes.remove(0);
+    prototype.code[0] = PortableInstructionV1::Invoke {
+        operand0: 0,
+        operand1: 0,
+    };
     prototype.send_site_contracts = vec![PortableSendSiteContractV1 {
         instruction: 0,
         construction: 7,
@@ -180,6 +184,16 @@ fn prototype_send_site_contracts_round_trip_in_schema_seven_row_codec() {
     )
     .unwrap();
     assert_eq!(decoded, prototype);
+}
+
+#[test]
+fn prototype_send_site_contract_rejects_non_send_instruction() {
+    let mut prototype = image().prototypes.remove(0);
+    prototype.send_site_contracts = vec![PortableSendSiteContractV1 {
+        instruction: 0,
+        construction: 7,
+    }];
+    assert!(prototype.encode().is_err());
 }
 
 #[test]

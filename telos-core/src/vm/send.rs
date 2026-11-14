@@ -3,7 +3,7 @@ use crate::error::{PhResult, RuntimeError};
 use crate::heap::{ClassId, ObjRef, Object, is_strict_subclass, lookup_method_with_definer};
 use crate::interner::Symbol;
 use crate::method::{
-    ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, MemberVisibility, MethodKind, PrimitiveFn, RuntimeAccessOrigin, SignatureKind, decode_selector,
+    ArgumentView, CallOutcome, InvocationLayout, MemberVisibility, MethodKind, PrimitiveFn, RuntimeAccessOrigin, SignatureKind, decode_selector,
 };
 use crate::value::Value;
 use indexmap::IndexMap;
