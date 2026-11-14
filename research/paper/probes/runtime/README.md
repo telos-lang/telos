@@ -11,6 +11,21 @@ python3 -m unittest -v test_trace_oracle
 python3 trace_oracle.py /absolute/path/to/acquired-trace.json
 ```
 
+The structural reference model also authors a schema-compatible trace bridge.
+From `research/paper/probes`, a future local correspondence check can run:
+
+```sh
+python3 -m model.trace_vectors > /tmp/behavior-world-model-trace.json
+python3 runtime/trace_oracle.py /tmp/behavior-world-model-trace.json
+```
+
+That path is **not independent runtime evidence**: `model.trace_vectors` drives
+the Python research machine and serializes its behavior. Its purpose is to
+check agreement between the machine model and the offline trace schema/oracle
+before a Telos VM adapter exists. A production claim still requires a trace
+acquired from the actual Telos authority transitions and an independently
+reviewed manifest.
+
 The executable control's `fixture()` gives the wire format. A real trace must come from a VM adapter at the actual authority transitions. The manifest's `admissible` entries, expected targets, and return-domain tags must come from independent review or the finite reference model. Static result domains come from the independent `contracts[code][site]` manifest, never an operand event's claimed result bound. Copying the runtime's selections into the manifest would make the checker circular. `query` is an external canonical key for the exact receiver, selector/module, argument types, generic environment, evidence, and access/lookup context; never reuse one string for different semantic inputs. This seed fixes one query per site/scenario; exercise another exact tuple with a separate manifest or extend the manifest to an independently enumerated query domain.
 
 The accepted event order for a send is `operands`, `capture`, `lookup`, `applicability`, `select`, `bind`, `return`. Events of other sends and publications may interleave. Argument evaluation events are not modeled by this checker; P09 requires separate event counts for that property. Complete traces must end every activation and send. Interrupted traces are not evidence of a runtime defect merely because this checker cannot accept them.

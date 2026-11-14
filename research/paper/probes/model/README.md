@@ -69,12 +69,16 @@ injectivity.
 | `codec.py` | Canonical JSON serialization for semantic worlds, binding metadata, and retained Call/Direct/Absent dependencies. |
 | `shrink.py` | Deterministic greedy reduction of failing model vectors under a caller-supplied interestingness predicate. |
 | `scenarios.py` | Canonical old-activation scenario with two sends, a compatible `W1`, and a result-widening candidate. |
+| `structural_sweep.py` | Deterministic generated full-vs-incremental differential sweep across six candidate classes per baseline. |
+| `trace_vectors.py` | Drives the executable mixed-world model and emits JSON in the offline runtime trace-oracle schema. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
 | `test_incremental_model.py` | Full/incremental verdict equivalence, unrelated edits, and metadata-only Direct invalidation. |
 | `test_model_artifacts.py` | Canonical codec, deterministic generator, and shrinking controls. |
 | `test_mutation_controls.py` | Counterexamples that kill source-order, no-covariance, and trusted-domain mutants. |
+| `test_structural_sweep.py` | Small generated differential-sweep controls, including zero-arity routes. |
+| `test_trace_vectors.py` | Model-derived trace ordering, world capture, selected arm, rejection, and caller-identity controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -224,7 +228,23 @@ python3 -m unittest model.test_machine_model
 python3 -m unittest model.test_incremental_model
 python3 -m unittest model.test_model_artifacts
 python3 -m unittest model.test_mutation_controls
+python3 -m unittest model.test_structural_sweep
+python3 -m unittest model.test_trace_vectors
 ```
+
+Two additional executable model probes are authored for local acquisition:
+
+```sh
+python3 -m model.structural_sweep --start-seed 0 --cases 32 --arity 1
+python3 -m model.trace_vectors > /tmp/behavior-world-model-trace.json
+```
+
+The first emits a JSON differential summary and exits nonzero on any baseline
+failure or full/incremental mismatch. The second drives the canonical mixed-
+world machine and emits the same wire schema consumed by
+`runtime/trace_oracle.py`. Because that trace is generated from the model, it
+is correspondence evidence between research artifacts, not independent Telos
+runtime evidence.
 
 The previously documented commands remain the intended entry points for the
 legacy P01-P04 model once local testing resumes:
