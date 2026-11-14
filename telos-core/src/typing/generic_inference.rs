@@ -157,6 +157,38 @@ impl<'a> RuntimeGenericAlgebra<'a> {
     }
 
     /// Three-valued runtime subtype relation.
+    /// Compiler-derived `C |= Call<S>` / `C |= Intercepted<S>` for runtime call
+    /// keys. Other conformances stay undecided: no runtime conformance
+    /// authority is consulted here yet, and none is assumed.
+    fn call_key_conforms(
+        &mut self,
+        pool: crate::typing::handle::MetadataPoolId,
+        subject: RuntimeTypeRef,
+        trait_application: &telos_type_meta::generic::StableTraitApplicationRef,
+        arguments: &[RuntimeTypeRef],
+    ) -> Option<bool> {
+        let intercepted = crate::typing::environment::is_dispatch_declaration(&trait_application.declaration, "Intercepted");
+        if !intercepted && !crate::typing::environment::is_dispatch_declaration(&trait_application.declaration, "Call") {
+            return None;
+        }
+        let RuntimeTypeRef::Overlay(id) = subject else {
+            return None;
+        };
+        let Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) = self.context.overlay.type_node(id).cloned() else {
+            // Only interception builds keys at runtime; anything else stays
+            // undecided rather than claimed false.
+            return None;
+        };
+        let [surface] = trait_application.arguments.as_ref() else {
+            return None;
+        };
+        let surface = self.substitute(RuntimeTypeRef::Base { pool, node: *surface }, arguments)?;
+        if intercepted && !key.intercepted {
+            return Some(false);
+        }
+        Some(self.same_type(key.surface, surface))
+    }
+
     fn subtype(&mut self, lower: RuntimeTypeRef, upper: RuntimeTypeRef) -> Option<bool> {
         if inspect::subtype(self.context, self.registry, self.heap, lower, upper) {
             return Some(true);
@@ -322,9 +354,10 @@ impl GenericAlgebra for RuntimeGenericAlgebra<'_> {
                     _ => None,
                 }
             }
-            // No runtime conformance authority is consulted here yet; the
-            // bound is reported undecided rather than assumed.
-            GenericConstraintRef::Conforms { .. } => None,
+            GenericConstraintRef::Conforms { subject, trait_application } => {
+                let subject = self.substitute(RuntimeTypeRef::Base { pool, node: subject }, arguments).ok_or_else(|| unsupported.clone())?;
+                self.call_key_conforms(pool, subject, &trait_application, arguments)
+            }
         })
     }
 }

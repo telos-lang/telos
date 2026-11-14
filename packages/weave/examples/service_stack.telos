@@ -90,7 +90,7 @@ System.print(Mirror.of(service).render)
 let report = SurfaceCompat.between(
   Mirror.reflect<Shape>().descriptor,
   Mirror.reflect<Circle>().descriptor,
-  viewer: Viewer.library,
+  viewer: Viewer.library
 )
 System.print("Circle can replace Shape: \(report.isCompatible)")
 System.print(Inspector.render(Inspector.standard(depth: 2).snapshot(Circle(radius: 2))))

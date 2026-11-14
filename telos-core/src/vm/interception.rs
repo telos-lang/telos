@@ -12,7 +12,7 @@ use crate::heap::{ClassId, InterceptionCall, InterceptionObject, InterceptionPay
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, MethodKind, RuntimeAccessOrigin, SignatureKind};
 use crate::modules::semantic_lowering::DataConstructionLoweringSpec;
-use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership};
+use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership, route_binder_arity};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use super::VM;
@@ -36,8 +36,9 @@ pub struct InterceptionRequest {
     /// Caller `G` fixed before interception; `None` runs the shared Dynamic-G
     /// kernel once at this boundary (MSG-G-STATE).
     pub type_arguments: Option<Vec<RuntimeTypeRef>>,
-    /// Exposed surface `S`, checked for every `forward(to:)` target.
-    pub surface: Option<RuntimeTypeRef>,
+    /// Exposed surface `S`: the target must satisfy it, it indexes both call
+    /// keys, and every `forward(to:)` target is checked against it.
+    pub surface: RuntimeTypeRef,
     /// Initiating caller's `Message<A, R>` construction contract.
     pub site_contract: Arc<DataConstructionLoweringSpec>,
     /// Environment the caller contract is instantiated under. The stub passes
@@ -47,6 +48,31 @@ pub struct InterceptionRequest {
     pub access_class: Option<ClassId>,
     /// Creator authority origin carried by the stub.
     pub access_origin: RuntimeAccessOrigin,
+}
+
+/// How a resolved send obtains its generic arguments.
+enum GenericSupply {
+    /// Run the shared Dynamic-G kernel once (MSG-G-STATE).
+    Infer,
+    /// Already-fixed `G`.
+    Fixed(Vec<RuntimeTypeRef>),
+    /// A handler `around<Site, Arm>`; an impl-level `S` precedes them when the
+    /// published binder also carries it.
+    Handler { surface: RuntimeTypeRef, site: RuntimeTypeRef, arm: RuntimeTypeRef },
+}
+
+impl GenericSupply {
+    fn arguments(self, arity: usize, context: &str) -> PhResult<Option<Vec<RuntimeTypeRef>>> {
+        Ok(match self {
+            Self::Infer => None,
+            Self::Fixed(arguments) => Some(arguments),
+            Self::Handler { surface, site, arm } => Some(match arity {
+                2 => vec![site, arm],
+                3 => vec![surface, site, arm],
+                _ => return Err(RuntimeError::Message(format!("{context}: handler binder must be <Site, Arm> or <S, Site, Arm>")).into()),
+            }),
+        })
+    }
 }
 
 /// A fresh target send resolved under fixed `G`, before activation.
@@ -78,7 +104,7 @@ impl VM {
         target: Value,
         selector: Symbol,
         arguments: &[Value],
-        supplied: Option<Vec<RuntimeTypeRef>>,
+        supply: GenericSupply,
         access_class: Option<ClassId>,
         access_origin: RuntimeAccessOrigin,
         context: &str,
@@ -109,6 +135,7 @@ impl VM {
         };
         // Generic-before-arm: G is fixed once over the route; no arm is tested
         // before it is (ROUTE-G-FIRST), and every arm sees the same G.
+        let supplied = supply.arguments(route_binder_arity(self, &candidates)?, context)?;
         let generics = fix_route_generics(self, &candidates, supplied, arguments, context)?;
         let arm = if candidates.len() == 1 && candidates[0] == method {
             method
@@ -170,14 +197,12 @@ impl VM {
         let result = (|| {
             self.stack.push(request.target);
             self.stack.extend_from_slice(&request.arguments);
-            if let Some(surface) = request.surface {
-                self.check_interception_value(request.target, surface)?;
-            }
+            self.check_interception_value(request.target, request.surface)?;
             let resolved = self.resolve_interception_target(
                 request.target,
                 request.selector,
                 &request.arguments,
-                request.type_arguments.clone(),
+                request.type_arguments.clone().map_or(GenericSupply::Infer, GenericSupply::Fixed),
                 request.access_class,
                 request.access_origin,
                 "interception capture",
@@ -189,15 +214,23 @@ impl VM {
             let exact_type = self.data_spec_exact_type(&request.site_contract, request.caller_environment)?;
             let site_arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
                 .ok_or_else(|| RuntimeError::Internal("interception caller contract is not an applied Message".into()))?;
-            let [_, site_result] = site_arguments.as_slice() else {
+            let [site_pack, site_result] = site_arguments.as_slice() else {
                 return Err(RuntimeError::Internal("interception caller contract has no A/R indices".into()).into());
             };
-            if !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, *site_result) {
+            let (site_pack, site_result) = (*site_pack, *site_result);
+            if !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result) {
                 return Err(RuntimeError::Message("selected interception result does not refine the caller result".into()).into());
             }
             let mut contract = (*request.site_contract).clone();
             contract.exact_type = None;
             contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
+            // Ground keys (INT-REIFIED). Unpublished arm lanes take the exact
+            // runtime type of the evaluated argument, which the arm admitted.
+            let lanes = resolved.instantiated.argument_types.iter().zip(request.arguments.iter())
+                .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
+                .collect::<Box<[_]>>();
+            let site_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack), site_result, false);
+            let arm_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Lanes(lanes), result_type, true);
             let call = InterceptionCall {
                 target: request.target,
                 selector: request.selector,
@@ -207,6 +240,8 @@ impl VM {
                 argument_types: resolved.instantiated.argument_types,
                 result_type,
                 surface: request.surface,
+                site_key,
+                arm_key,
                 site_contract: Arc::new(contract),
                 access_class: request.access_class,
                 access_origin: request.access_origin,
@@ -214,6 +249,7 @@ impl VM {
             let class = self.interception_class(telos_native_meta::UniverseKey::Invocation)?;
             Ok(Value::obj(self.heap.alloc(Object::Interception(Box::new(InterceptionObject {
                 class,
+                indices: Box::new([call.surface, call.site_key, call.arm_key]),
                 payload: InterceptionPayload::Invocation { call: Arc::new(call), message: None },
             })))))
         })();
@@ -221,21 +257,42 @@ impl VM {
         result
     }
 
+    /// Exact selector of the call key bound to `parameter` in the active
+    /// runtime type environment (`P::Sel`). Non-key bindings fail closed.
+    pub(crate) fn call_key_selector_binding(&self, parameter: &telos_type_meta::StableTypeParameterRef) -> Result<Symbol, RuntimeError> {
+        let environment = self.frames.last().map(|frame| frame.type_environment).unwrap_or(RuntimeTypeEnvironmentId::EMPTY);
+        let binding = self.runtime_type_environments
+            .get(environment)
+            .and_then(|environment| environment.get(parameter))
+            .ok_or_else(|| RuntimeError::Internal(format!("no active runtime type binding for {parameter:?}")))?;
+        match crate::typing::inspect::overlay_node(&self.runtime_typing_context, binding) {
+            Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) => Ok(key.selector),
+            _ => Err(RuntimeError::Message(format!("runtime type binding for {parameter:?} is not a ground call key"))),
+        }
+    }
+
+    /// Interns a ground runtime `CallKey<S, Sel, G, A>`.
+    fn call_key_type(
+        &mut self,
+        surface: RuntimeTypeRef,
+        selector: Symbol,
+        generics: &[RuntimeTypeRef],
+        pack: crate::typing::overlay::RuntimeCallKeyPack,
+        result: RuntimeTypeRef,
+        intercepted: bool,
+    ) -> RuntimeTypeRef {
+        self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(Box::new(
+            crate::typing::overlay::RuntimeCallKey { surface, selector, generics: generics.into(), pack, result, intercepted },
+        )))
+    }
+
     /// Captures the call and delivers the invocation to `interceptor.around`.
     ///
-    /// `handler_type_arguments` are the handler's `<Site, Arm>` as ground
-    /// runtime types (INT-REIFIED). Until call keys have a runtime type
-    /// representation the stub cannot produce them, and delivery fails closed
-    /// instead of inferring an erased instantiation (INT-NO-ERASURE).
-    pub fn deliver_interception(
-        &mut self,
-        interceptor: Value,
-        request: InterceptionRequest,
-        handler_type_arguments: Option<Vec<RuntimeTypeRef>>,
-    ) -> VmDriveResult<Value> {
-        let Some(handler_type_arguments) = handler_type_arguments else {
-            return Err(RuntimeError::Message("interception handler requires reified Site and Arm call keys".into()).into());
-        };
+    /// The handler's `Site` and `Arm` are the ground call keys built at
+    /// capture (INT-REIFIED), so `around` runs under a fully fixed `G` and its
+    /// `Arm::Result` reduces through the key. No erased instantiation is ever
+    /// inferred (INT-NO-ERASURE).
+    pub fn deliver_interception(&mut self, interceptor: Value, request: InterceptionRequest) -> VmDriveResult<Value> {
         let access_class = request.access_class;
         let access_origin = request.access_origin;
         let roots = self.stack.len();
@@ -243,6 +300,7 @@ impl VM {
         let result = (|| {
             let invocation = self.capture_intercepted_call(request)?;
             self.stack.push(invocation);
+            let call = self.interception_call(invocation, false)?;
             let selector = self.interner.intern(AROUND_SELECTOR);
             let receiver_index = self.stack.len();
             self.stack.push(interceptor);
@@ -251,16 +309,16 @@ impl VM {
                 interceptor,
                 selector,
                 &[invocation],
-                Some(handler_type_arguments),
+                GenericSupply::Handler { surface: call.surface, site: call.site_key, arm: call.arm_key },
                 access_class,
                 access_origin,
                 "interception handler delivery",
             )?;
             let value = self.drive_interception_arm(interceptor, &resolved, receiver_index, selector, 1, access_class, access_origin)?;
-            if let Some(result_type) = resolved.instantiated.result_type {
-                self.stack.push(value);
-                self.check_interception_value(value, result_type)?;
-            }
+            self.stack.push(value);
+            // INT-PARAMETRIC holds statically; this re-check guards natives.
+            let expected = resolved.instantiated.result_type.unwrap_or(call.result_type);
+            self.check_interception_value(value, expected)?;
             Ok(value)
         })();
         self.stack.truncate(roots);
@@ -288,7 +346,9 @@ impl VM {
         let result = (|| {
             let class = self.interception_class(telos_native_meta::UniverseKey::Proceed)?;
             Ok(Value::obj(self.heap.alloc(Object::Interception(Box::new(InterceptionObject {
-                class, payload: InterceptionPayload::Proceed { call },
+                class,
+                indices: Box::new([call.surface, call.arm_key]),
+                payload: InterceptionPayload::Proceed { call },
             })))))
         })();
         self.stack.truncate(roots);
@@ -297,7 +357,7 @@ impl VM {
 
     /// `Site::Generics` as a `PositionalPack<TypeDescriptor>`. Leaves its
     /// temporaries on the stack; callers restore their saved length.
-    pub(crate) fn interception_type_argument_pack(&mut self, call: &InterceptionCall) -> Result<Value, RuntimeError> {
+    pub(crate) fn interception_type_argument_pack(&mut self, call: &InterceptionCall) -> PhResult<Value> {
         let mut generics = Vec::with_capacity(call.type_arguments.len());
         for &argument in &call.type_arguments {
             let descriptor = crate::typing::descriptor_materialize::reify_runtime_type(self, argument)
@@ -354,9 +414,7 @@ impl VM {
         let result = (|| {
             let target = match target {
                 Some(target) => {
-                    let surface = call.surface
-                        .ok_or_else(|| RuntimeError::Message("forward(to:) requires the interception surface contract".into()))?;
-                    self.check_interception_value(target, surface)?;
+                    self.check_interception_value(target, call.surface)?;
                     target
                 }
                 None => call.target,
@@ -380,7 +438,7 @@ impl VM {
                 target,
                 call.selector,
                 &arguments,
-                Some(call.type_arguments.to_vec()),
+                GenericSupply::Fixed(call.type_arguments.to_vec()),
                 call.access_class,
                 call.access_origin,
                 "interception target send",

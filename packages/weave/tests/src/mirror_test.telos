@@ -69,7 +69,7 @@ suite.case("effective methods include inherited arms and declared ones do not") 
   Test.expectEqual(
     effective.named(Symbol("interest")).at(0).holder,
     TypeDescriptor.of(savings),
-    "the override's holder is the subclass",
+    "the override's holder is the subclass"
   )
 }
 
@@ -95,7 +95,7 @@ suite.case("reflective resolution agrees with dispatch for exact, generic and re
           Test.expectEqual(
             Packs.types(resolution.typeArguments).at(0),
             TypeDescriptor.reflect<Int>(),
-            "T = Int (DSP-DYNAMIC-GENERIC-INFER)",
+            "T = Int (DSP-DYNAMIC-GENERIC-INFER)"
           )
         }
         Option::None => Test.expect(false, "echo(_) must resolve")

@@ -517,6 +517,7 @@ instructions! {
     138 => RouteArmSlot => Fallthrough { slot: u16 => Count, count: u16 => Count },
     134 => BottomIntrinsic => ExceptionalTermination { kind: PortableBottomIntrinsicV1 => BottomIntrinsic },
     133 => InvokeExistentialRequirement => Fallthrough { spec: u16 => ExistentialRequirementInvocation, arity: u8 => Arity },
+    139 => LoadCallKeySelector => Fallthrough { operand0: u16 => TypeParameterReceiver },
 }
 
 const _: () = {
@@ -543,7 +544,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 136);
+        assert_eq!(variants.len(), 139);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();

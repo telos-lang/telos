@@ -1,6 +1,6 @@
 //! Record and replay for differential testing.
 
-from universe.pack import PositionalPack
+from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
@@ -12,7 +12,7 @@ data Take(
   selector: Selector,
 
   /// Generic arguments fixed at the site.
-  typeArguments: PositionalPack<TypeDescriptor>,
+  typeArguments: Pack<*: TypeDescriptor>,
 
   /// Re-sends the caller-site message to a receiver through the Dynamic
   /// boundary and returns the answer as `Any`. It closes over the typed
@@ -73,7 +73,7 @@ impl<S> Interceptor<S> for Recording {
             typeArguments: inv.typeArguments,
             resend: resend,
             result: Option<Any>::Some(value),
-            failure: Option<String>::None,
+            failure: Option<String>::None
           )
         )
         value
@@ -85,7 +85,7 @@ impl<S> Interceptor<S> for Recording {
             typeArguments: inv.typeArguments,
             resend: resend,
             result: Option<Any>::None,
-            failure: Option<String>::Some(error.message),
+            failure: Option<String>::Some(error.message)
           )
         )
         throw error

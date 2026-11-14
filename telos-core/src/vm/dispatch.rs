@@ -4207,6 +4207,12 @@ impl VM {
                         .ok_or_else(|| RuntimeError::Internal(format!("runtime type binding for {parameter:?} has no nominal class object")))?;
                     self.stack.push(crate::value::Value::obj(class));
                 }
+                Bytecode::LoadCallKeySelector(index) => {
+                    let parameter = callable.chunk.executable_semantics.type_parameter_class_receiver(index).clone();
+                    let selector = self.call_key_selector_binding(&parameter)?;
+                    let value = self.selector_value(selector)?;
+                    self.stack.push(value);
+                }
                 Bytecode::NewArgumentPack => {
                     let id = self.heap.alloc(Object::PackBuilder(Box::new(crate::heap::ArgumentPackBuilderObject::new())));
                     self.stack.push(Value::obj(id));

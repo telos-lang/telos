@@ -2332,6 +2332,23 @@ impl TypeStore {
     }
 
     /// Returns a complete pack only from a complete pack or Tuple-shaped type.
+    /// Whether `ty` can stand as a whole-pack rest lane operand: an abstract
+    /// proper type (a type parameter, `Self`, or a projection) whose lanes are
+    /// unknown until instantiation. Concrete products project eagerly instead.
+    pub fn is_abstract_whole_pack_operand(&self, ty: TypeId) -> bool {
+        self.kind_of(ty) == KindId::TYPE
+            && matches!(
+                self.get(ty),
+                TypeData::Parameter(_) | TypeData::SelfType(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_)
+            )
+    }
+
+    /// Whether a rest lane contract holds a proper Pack-typed term rather than
+    /// a projected lane (see [`Self::is_abstract_whole_pack_operand`]).
+    pub fn is_whole_pack_lane(&self, lane: TypeId) -> bool {
+        self.kind_of(lane) == KindId::TYPE
+    }
+
     pub fn project_complete(&mut self, ty: TypeId) -> Result<TypeId, PackFormationError> {
         if self.kind_of(ty) == KindId::COMPLETE_TYPE_PACK {
             return Ok(ty);

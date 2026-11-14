@@ -1786,6 +1786,7 @@ fn build_data_to_string(class_name: &str, fields: &[FieldDef], range: SourceRang
                 },
                 range,
             }],
+            type_arguments: Vec::new(),
             invocation_authority: Default::default(),
             range,
         }));
@@ -1886,6 +1887,7 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
                         range,
                     },
                 ],
+                type_arguments: Vec::new(),
                 invocation_authority: Default::default(),
                 range,
             }));
@@ -1904,6 +1906,7 @@ fn build_data_with(class_name: &str, param_fields: &[&FieldDef], range: SourceRa
         method: "call".to_string(),
         method_range: None,
         args,
+        type_arguments: Vec::new(),
         invocation_authority: Default::default(),
         range,
     }))
@@ -2762,6 +2765,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                     method: "allocate".to_string(),
                     method_range: None,
                     args: Vec::new(),
+                    type_arguments: Vec::new(),
                     invocation_authority: telos_ast::ast::InvocationAuthority::CompilerInternal,
                     range,
                 }))),
@@ -2774,6 +2778,7 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                     method: initializer_name.clone(),
                     method_range: None,
                     args,
+                    type_arguments: Vec::new(),
                     invocation_authority: Default::default(),
                     range,
                 })),
@@ -2866,6 +2871,7 @@ fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: 
             expr: Expr::String { value: err_msg, range },
             range,
         }],
+        type_arguments: Vec::new(),
         invocation_authority: Default::default(),
         range,
     }));
@@ -2874,6 +2880,7 @@ fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: 
         method: "raise".to_string(),
         method_range: None,
         args: Vec::new(),
+        type_arguments: Vec::new(),
         invocation_authority: Default::default(),
         range,
     }));
@@ -2888,6 +2895,7 @@ fn build_check_stmt(predicate: Expr, error_class: &str, err_msg: String, range: 
         method: "ifFalse".to_string(),
         method_range: None,
         args: vec![PackItem::Positional { expr: block_expr, range }],
+        type_arguments: Vec::new(),
         invocation_authority: Default::default(),
         range,
     }));
@@ -2902,6 +2910,7 @@ fn self_send0(method: &str, range: SourceRange) -> Expr {
         method: method.to_string(),
         method_range: None,
         args: Vec::new(),
+        type_arguments: Vec::new(),
         invocation_authority: Default::default(),
         range,
     }))
@@ -3003,6 +3012,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
                     })),
                     range,
                 }],
+                type_arguments: Vec::new(),
                 invocation_authority: Default::default(),
                 range,
             })),
@@ -3037,6 +3047,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
                 })),
                 range,
             }],
+            type_arguments: Vec::new(),
             invocation_authority: Default::default(),
             range,
         })),
@@ -3054,6 +3065,7 @@ fn weave_invariant_checks(body: &mut Vec<Statement>, invariants: &[(Expr, Source
         method: "ensure".to_string(),
         method_range: None,
         args: vec![PackItem::Positional { expr: cleanup_block, range }],
+        type_arguments: Vec::new(),
         invocation_authority: Default::default(),
         range,
     }));

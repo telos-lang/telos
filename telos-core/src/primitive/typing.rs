@@ -333,6 +333,7 @@ fn descriptor_class_for_handle(vm: &VM, context: ObjRef, handle: RuntimeTypeRef)
                     RuntimeOverlayTypeNode::TypeLambda { .. } => "TypeLambda",
                     RuntimeOverlayTypeNode::Special(_) => "SpecialType",
                     RuntimeOverlayTypeNode::SelfType(_) => "SelfType",
+                    RuntimeOverlayTypeNode::CallKey(_) => "CallKey",
                     RuntimeOverlayTypeNode::Nominal { .. } => "TypeDescriptor",
                 }),
                 TypingPayload::Descriptor { .. } | TypingPayload::RuntimeDescriptor { .. } => None,

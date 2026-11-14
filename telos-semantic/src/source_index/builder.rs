@@ -587,7 +587,7 @@ impl TypeReferenceTargetCollector<'_> {
                 self.annotation(origin, bound);
                 for argument in arguments {
                     match argument {
-                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) => self.annotation(annotation, bound),
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => self.annotation(annotation, bound),
                         telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => self.annotation(&expansion.operand, bound),
                         telos_ast::ast::GenericArgumentSyntax::Remainder(remainder) => {
                             if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {
@@ -719,7 +719,7 @@ impl TypeReferenceTargetCollector<'_> {
                 self.trait_annotation(origin, bound);
                 for argument in arguments {
                     match argument {
-                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) => self.annotation(annotation, bound),
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => self.annotation(annotation, bound),
                         telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => self.annotation(&expansion.operand, bound),
                         telos_ast::ast::GenericArgumentSyntax::Remainder(remainder) => {
                             if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {
@@ -907,7 +907,7 @@ impl SourceScopeBuilder<'_> {
                 self.visit_annotation_projection_targets(origin);
                 for argument in arguments {
                     match argument {
-                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) => self.visit_annotation_projection_targets(annotation),
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => self.visit_annotation_projection_targets(annotation),
                         telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => self.visit_annotation_projection_targets(&expansion.operand),
                         telos_ast::ast::GenericArgumentSyntax::Remainder(remainder) => {
                             if let telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } = &remainder.remainder {

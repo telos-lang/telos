@@ -24,7 +24,7 @@ class Conformance {
     SurfaceCompat.check(
       required,
       TypeDescriptor.of(value).surface(viewedFrom: viewer),
-      viewer: viewer,
+      viewer: viewer
     )
   }
 

@@ -144,7 +144,7 @@ impl<S> Interceptor<S> for Tracing {
         expected: message.expects,
         actual: TypeDescriptor.reflect<Arm::Result>(),
         outcome: how,
-        elapsed: elapsed,
+        elapsed: elapsed
       )
     )
     match outcome {

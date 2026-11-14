@@ -1262,6 +1262,7 @@ impl<'vm> Compiler<'vm> {
                     method: "raise".to_string(),
                     method_range: None,
                     args: Vec::new(),
+                    type_arguments: Vec::new(),
                     invocation_authority: Default::default(),
                     range,
                 }));

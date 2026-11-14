@@ -474,6 +474,9 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                 RuntimeOverlayTypeNode::SelfType(_) => Err(MaterializeError::UnsupportedRuntimeType(
                     "Self types require lexical source scope and cannot be reconstructed from a runtime value".into(),
                 )),
+                RuntimeOverlayTypeNode::CallKey(_) => Err(MaterializeError::UnsupportedRuntimeType(
+                    "runtime call keys have no canonical TypeDescriptor case".into(),
+                )),
             }
         }
     }

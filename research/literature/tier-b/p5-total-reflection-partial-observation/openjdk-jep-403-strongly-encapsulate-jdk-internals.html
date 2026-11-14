@@ -1,0 +1,345 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml"><head><meta http-equiv="Content-Type" content="text/html; charset=us-ascii" /><meta http-equiv="Content-Type" content="text/html; charset=us-ascii" /><title>JEP 403: Strongly Encapsulate JDK Internals</title><link rel="shortcut icon" href="/images/nanoduke.ico" /><link rel="stylesheet" type="text/css" href="/page.css" /><script type="text/javascript" src="/page.js"><noscript></noscript></script><script src="https://cdn.usefathom.com/script.js" data-site="KCYJJPZX" defer="yes"></script><style type="text/css" xml:space="preserve">
+      TABLE { border-collapse: collapse; padding: 0px; margin: 1em 0 1em 2em; }
+      TR:first-child TH, TR:first-child TD { padding-top: 0; }
+      TH, TD { padding: 0px; padding-top: .5ex; vertical-align: baseline; text-align: left; }
+      TD + TD, TH + TH { padding-left: 1em; }
+      TD:first-child, TH:first-child, TD.jep { text-align: right; }
+      TABLE.head TD:first-child { font-style: italic; padding-left: 2em; white-space: nowrap; }
+      PRE { padding-left: 2em; margin: 1ex 0; font-size: inherit; }
+      TABLE PRE { padding-left: 0; margin: 0; }
+      TABLE.jeps TD:first-child + TD,
+      TABLE.jeps TD:first-child + TD + TD { padding-left: .5em; }
+      TABLE.jeps TD:first-child,
+      TABLE.jeps TD:first-child + TD,
+      TABLE.jeps TD:first-child + TD + TD { font-size: smaller; }
+      TABLE.jeps TD.cl { font-size: smaller; padding-right: 0; text-align: right; }
+      TABLE.jeps TD.cm { font-size: smaller; padding-left: .1em; padding-right: .1em; }
+      TABLE.jeps TD.cr { font-size: smaller; padding-left: 0; }
+      TABLE.jeps TD.z { padding-left: 0; padding-right: 0; }
+      TABLE.head TD { padding-top: 0; }
+    </style></head><body><div id="main"><h1>JEP 403: Strongly Encapsulate JDK Internals</h1><table class="head"><tr><td>Authors</td><td>Alex Buckley, Mark Reinhold</td></tr><tr><td>Owner</td><td>Mark Reinhold</td></tr><tr><td>Type</td><td>Feature</td></tr><tr><td>Scope</td><td>SE</td></tr><tr><td>Status</td><td>Closed&#8201;/&#8201;Delivered</td></tr><tr><td>Release</td><td>17</td></tr><tr><td>Discussion</td><td>jigsaw dash dev at openjdk dot java dot net</td></tr><tr><td>Effort</td><td>XS</td></tr><tr><td>Duration</td><td>XS</td></tr><tr><td>Relates to</td><td><a href="260">JEP 260: Encapsulate Most Internal APIs</a></td></tr><tr><td></td><td><a href="261">JEP 261: Module System</a></td></tr><tr><td></td><td><a href="396">JEP 396: Strongly Encapsulate JDK Internals by Default</a></td></tr><tr><td>Reviewed by</td><td>Alan Bateman, Chris Hegarty, Mandy Chung</td></tr><tr><td>Endorsed by</td><td>Brian Goetz</td></tr><tr><td>Created</td><td>2021/03/13 00:19</td></tr><tr><td>Updated</td><td>2025/08/21 10:02</td></tr><tr><td>Issue</td><td><a href="https://bugs.openjdk.org/browse/JDK-8263547">8263547</a></td></tr></table><div class="markdown"><h2 id="Summary">Summary</h2>
+<p>Strongly encapsulate all internal elements of the JDK, except for
+<a href="https://openjdk.java.net/jeps/260#Description">critical internal APIs</a> such as <code>sun.misc.Unsafe</code>.  It will no
+longer be possible to relax the strong encapsulation of internal elements
+via a single command-line option, as was possible in JDK&#160;9 through
+JDK&#160;16.</p>
+<h2 id="History">History</h2>
+<p>This JEP is the successor to <a href="https://openjdk.java.net/jeps/396">JEP 396</a>, which transitioned the
+JDK from a default of <em>relaxed strong encapsulation</em> to a default of
+<em>strong encapsulation</em>, while allowing users to return to the relaxed
+posture if they wished.  The Goals, Non-Goals, Motivation, and Risks and
+Assumptions section of this JEP are essentially identical to that of
+JEP&#160;396 but are reproduced here for the reader&#8217;s convenience.</p>
+<h2 id="Goals">Goals</h2>
+<ul>
+<li>
+<p>Continue to improve the security and maintainability of the JDK,
+which is one of the primary goals of <a href="https://openjdk.java.net/projects/jigsaw">Project Jigsaw</a>.</p>
+</li>
+<li>
+<p>Encourage developers to migrate from using internal elements to using
+standard APIs, so that both they and their users can upgrade without
+fuss to future Java releases.</p>
+</li>
+</ul>
+<h2 id="Non-Goals">Non-Goals</h2>
+<ul>
+<li>
+<p>It is not a goal to remove, encapsulate, or modify any <a href="https://openjdk.java.net/jeps/260#Description">critical
+internal APIs</a> of the JDK for which standard replacements do
+not yet exist. <strong>This means that <code>sun.misc.Unsafe</code> will remain
+available</strong>.</p>
+</li>
+<li>
+<p>It is not a goal to define new standard APIs to replace internal
+elements for which standard replacements do not yet exist, though
+such APIs could be suggested in response to this JEP.</p>
+</li>
+</ul>
+<h2 id="Motivation">Motivation</h2>
+<p>Over the years the developers of various libraries, frameworks, tools,
+and applications have used internal elements of the JDK in ways that
+compromise both security and maintainability.  In particular:</p>
+<ul>
+<li>
+<p>Some non-<code>public</code> classes, methods, and fields of <code>java.*</code> packages
+define privileged operations such as <a href="https://docs.oracle.com/en/java/javase/15/docs/api/java.base/java/lang/ClassLoader.html#defineClass(java.lang.String,byte%5B%5D,int,int)">the ability to define a new
+class in a specific class loader</a>, while others convey
+sensitive data such as <a href="https://youtu.be/Vxfd3ehdAZc?t=1248">cryptographic keys</a>.  These
+elements are internal to the JDK, despite being in <code>java.*</code> packages.
+The use of these internal elements by external code, via reflection,
+puts the security of the platform at risk.</p>
+</li>
+<li>
+<p>All classes, methods, and fields of <code>sun.*</code> packages are internal
+APIs of the JDK.  Most classes, methods, and fields of <code>com.sun.*</code>,
+<code>jdk.*</code>, and <code>org.*</code> packages are also internal APIs.  These APIs
+were never standard, never supported, and <a href="http://web.archive.org/web/19980215011039/http://java.sun.com/products/jdk/faq/faq-sun-packages.html">never intended for
+external use</a>.  The use of these internal elements by
+external code is an ongoing maintenance burden.  Time and effort
+spent preserving these APIs, so as not to break existing code, could
+be better spent moving the platform forward.</p>
+</li>
+</ul>
+<p>In Java&#160;9, we improved both the security and the maintainability of
+the JDK by leveraging modules to <a href="https://openjdk.java.net/jeps/260">limit access to its internal
+elements</a>.  Modules provide <em>strong encapsulation</em>, which means
+that</p>
+<ul>
+<li>
+<p>Code outside of a module can only access the <code>public</code> and <code>protected</code>
+elements of the packages exported by that module, and</p>
+</li>
+<li>
+<p><code>protected</code> elements can, further, only be accessed from subclasses
+of the classes that define them.</p>
+</li>
+</ul>
+<p>Strong encapsulation applies at both compile time and run time, including
+when compiled code attempts to access elements via reflection at run
+time.  The non-<code>public</code> elements of exported packages, and all elements
+of unexported packages, are said to be <em>strongly encapsulated</em>.</p>
+<p>In JDK 9 and later releases we strongly encapsulated all new internal
+elements, thereby limiting access to them.  As an aid to migration,
+however, we deliberately chose not to strongly encapsulate, at run time,
+the internal elements that had existed in JDK&#160;8.  Library and
+application code on the class path could thus continue to use reflection
+to access the non-<code>public</code> elements of <code>java.*</code> packages, and all
+elements of <code>sun.*</code> and other internal packages, for packages that
+existed in JDK&#160;8.  This arrangement is called <a href="https://openjdk.java.net/jeps/261#Relaxed-strong-encapsulation"><em>relaxed strong
+encapsulation</em></a>, and was the default behavior in JDK&#160;9.</p>
+<p>We released JDK&#160;9 back in September 2017.  Most of the commonly-used
+internal elements of the JDK now have <a href="https://wiki.openjdk.java.net/display/JDK8/Java+Dependency+Analysis+Tool#JavaDependencyAnalysisTool-ReplaceusesoftheJDK'sinternalAPIs">standard replacements</a>.
+Developers have had over three years in which to migrate away from
+internal elements of the JDK to standard APIs such as
+<code>java.lang.invoke.MethodHandles.Lookup::defineClass</code>, <code>java.util.Base64</code>,
+and <code>java.lang.ref.Cleaner</code>.  Many library, framework, and tool
+maintainers have completed that migration and released updated versions
+of their components.  The need for relaxed strong encapsulation is weaker
+now than it was in 2017, and it weakens further every year.</p>
+<p>In JDK&#160;16, released in March 2021, we took the next step toward
+strongly encapsulating all internal elements of the JDK.  <a href="https://openjdk.java.net/jeps/396">JEP
+396</a> made strong encapsulation the default behavior except for
+critical internal APIs such as <code>sun.misc.Unsafe</code>, which remained
+available.  In JDK&#160;16 it was still possible for end users to choose
+relaxed strong encapsulation in order to gain access to internal elements
+that existed in JDK&#160;8.</p>
+<p>We are now ready to take one more step in this journey by removing the
+ability to choose relaxed strong encapsulation.  This means that all
+internal elements of the JDK will be strongly encapsulated except for
+critical internal APIs such as <code>sun.misc.Unsafe</code>.</p>
+<h2 id="Description">Description</h2>
+<p>Relaxed strong encapsulation is controlled by the launcher option
+<code>--illegal-access</code>.  This option, introduced by <a href="https://openjdk.java.net/jeps/261#Relaxed-strong-encapsulation">JEP&#160;261</a>,
+was provocatively named in order to discourage its use.  In JDK&#160;16
+and earlier releases, it works as follows:</p>
+<ul>
+<li>
+<p><code>--illegal-access=permit</code> arranges for every package that existed in
+JDK&#160;8 to be <a href="https://docs.oracle.com/javase/specs/jls/se15/html/jls-7.html#jls-7.7.2">open</a> to code in unnamed modules.  Code
+on the class path can thus continue to use reflection to access the
+non-public elements of <code>java.*</code> packages, and all elements of <code>sun.*</code>
+and other internal packages, for packages that existed in JDK&#160;8.
+The first reflective-access operation to any such element causes a
+warning to be issued, but no warnings are issued after that point.</p>
+<p>This mode was the default from JDK&#160;9 through JDK&#160;15.</p>
+</li>
+<li>
+<p><code>--illegal-access=warn</code> is identical to <code>permit</code> except that a
+warning message is issued for every illegal reflective-access
+operation.</p>
+</li>
+<li>
+<p><code>--illegal-access=debug</code> is identical to <code>warn</code> except that both a
+warning message and a stack trace are issued for every illegal
+reflective-access operation.</p>
+</li>
+<li>
+<p><code>--illegal-access=deny</code> disables all illegal-access operations except
+for those enabled by other command-line options, <em>e.g.</em>,
+<code>--add-opens</code>.</p>
+<p>This mode was the default in JDK&#160;16.</p>
+</li>
+</ul>
+<p>As the next step toward strongly encapsulating all internal elements of
+the JDK, we propose to make the <code>--illegal-access</code> option obsolete.  Any
+use of this option, whether with <code>permit</code>, <code>warn</code>, <code>debug</code>, or <code>deny</code>,
+will have no effect other than to issue a warning message.  We expect to
+remove the <code>--illegal-access</code> option entirely in a future release.</p>
+<p>With this change, it will no longer be possible for end users to use the
+<code>--illegal-access</code> option to enable access to internal elements of the
+JDK.  (A list of the packages affected is available <a href="https://cr.openjdk.java.net/~mr/jigsaw/jdk8-packages-strongly-encapsulated">here</a>.)
+<strong>The <code>sun.misc</code> and <code>sun.reflect</code> packages will still be exported by the
+<code>jdk.unsupported</code> module, and will still be open so that code can access
+their non-public elements via reflection.</strong> No other JDK packages will be
+open in this way.</p>
+<p>It will still be possible to use the <a href="https://openjdk.java.net/jeps/261#Breaking-encapsulation"><code>--add-opens</code></a>
+command-line option, or the <a href="https://openjdk.java.net/jeps/261#Packaging:-Modular-JAR-files"><code>Add-Opens</code></a> JAR-file manifest
+attribute, to open specific packages.</p>
+<h3 id="Exported-com-sun-APIs">Exported <code>com.sun</code> APIs</h3>
+<p>Most <code>com.sun.*</code> packages in the JDK are for internal use, but a few are
+supported for external use.  These supported packages were exported in
+JDK&#160;9 and will continue to be exported, so you can continue to
+program against their public APIs.  They will, however, no longer be
+open.  Examples include</p>
+<ul>
+<li>The Compiler Tree API in the <a href="https://docs.oracle.com/en/java/javase/16/docs/api/jdk.compiler/module-summary.html"><code>jdk.compiler</code></a> module,</li>
+<li>The HTTP Server API in the <a href="https://docs.oracle.com/en/java/javase/16/docs/api/jdk.httpserver/module-summary.html"><code>jdk.httpserver</code></a> module,</li>
+<li>The SCTP API in the <a href="https://docs.oracle.com/en/java/javase/16/docs/api/jdk.sctp/module-summary.html"><code>jdk.sctp</code></a> module, and</li>
+<li>JDK-specific extensions to the NIO API in the <code>com.sun.nio.file</code>
+package of the <code>jdk.unsupported</code> module.</li>
+</ul>
+<h2 id="Risks-and-Assumptions">Risks and Assumptions</h2>
+<p>The primary risk of this proposal is that existing Java code will fail to
+run.  The kinds of code that will fail include, but are not limited, to:</p>
+<ul>
+<li>
+<p>Frameworks that use the <code>protected</code> <code>defineClass</code> methods of
+<code>java.lang.ClassLoader</code> in order to define new classes in existing
+class loaders.  Such frameworks should instead use
+<code>java.lang.invoke.MethodHandles.Lookup::defineClass</code>, which has been
+available since JDK&#160;9.</p>
+</li>
+<li>
+<p>Code that uses the <code>sun.util.calendar.ZoneInfo</code> class to manipulate
+time-zone information.  Such code should instead use the <code>java.time</code>
+API, available since JDK&#160;8.</p>
+</li>
+<li>
+<p>Code that uses the <code>com.sun.rowset</code> package to process SQL row sets.
+Such code should instead use the <code>javax.sql.rowset</code> package,
+available since JDK&#160;7.</p>
+</li>
+<li>
+<p>Tools that use the <code>com.sun.tools.javac.*</code> packages to process source
+code.  Such tools should instead use the <code>javax.tools</code>,
+<code>javax.lang.model</code>, and <code>com.sun.source.*</code> APIs, available since
+JDK&#160;6.</p>
+</li>
+<li>
+<p>Code that uses the <code>sun.security.tools.keytool.CertAndKeyGen</code> class
+to generate self-signed certificates.  There is not yet a standard
+API for this functionality (though a <a href="https://bugs.openjdk.java.net/browse/JDK-8058778">request has been
+submitted</a>); in the mean time, developers can use
+existing third-party libraries that include this functionality.</p>
+</li>
+</ul>
+<ul>
+<li>Code that uses the JDK&#8217;s internal copy of the Xerces XML processor.
+Such code should instead use a standalone copy of the Xerces library,
+<a href="https://search.maven.org/artifact/xerces/xercesImpl">available from Maven Central</a>.</li>
+</ul>
+<ul>
+<li>Code that uses the JDK's internal version of the ASM bytecode
+library.  Such code should instead use a standalone copy of the ASM
+library, <a href="https://search.maven.org/artifact/org.ow2.asm/asm">available from Maven Central</a>.</li>
+</ul>
+<p>We encourage all developers to:</p>
+<ul>
+<li>
+<p>Use the <code>jdeps</code> tool to identify code that depends upon internal
+elements of the JDK.</p>
+<ul>
+<li>
+<p>When <a href="https://wiki.openjdk.java.net/display/JDK8/Java+Dependency+Analysis+Tool#JavaDependencyAnalysisTool-ReplaceusesoftheJDK'sinternalAPIs">standard replacements</a> are available, switch to
+using those.</p>
+</li>
+<li>
+<p>Otherwise, we welcome strong cases for new standard APIs on the
+<a href="https://mail.openjdk.java.net/mailman/listinfo/jigsaw-dev">Project Jigsaw mailing list</a>.  Please understand,
+however, that we are unlikely to define new standard APIs for
+internal elements that are not broadly used.</p>
+</li>
+</ul>
+</li>
+<li>
+<p>Use an existing release, such as JDK&#160;11, to test existing code
+with <code>--illegal-access=warn</code> to identify any internal elements
+accessed via reflection, then use <code>--illegal-access=debug</code> to
+pinpoint the errant code, and then finally test with
+<code>--illegal-access=deny</code>.</p>
+</li>
+</ul>
+<h3 id="Secondary-risks">Secondary risks</h3>
+<ul>
+<li>
+<p>An existing application may fail to run not because the application
+itself makes use of internal APIs, but because the application uses
+libraries or frameworks which do so.  If you maintain such an
+application then we recommend that you update to the latest versions
+of the components upon which your application depends.  If those
+components have not yet been updated to remove dependencies upon
+internal elements then we suggest that you urge their maintainers to
+do so, or perhaps consider doing that work yourself and submitting a
+patch.</p>
+</li>
+<li>
+<p>The maintainers of some libraries, frameworks, and tools have been
+telling application developers that illegal reflective-access
+warnings can safely be ignored when using JDK&#160;9 and later.  This
+causes tension with application developers who always use the very
+latest JDK release and realize that the components upon which they
+depend will break as soon as the JDK&#8217;s internal elements are strongly
+encapsulated.  For these application developers, downgrading to
+JDK&#160;8 or not moving to the latest release is not a viable
+approach.</p>
+</li>
+</ul>
+<h3 id="Examples-of-the-impact-of-this-change">Examples of the impact of this change</h3>
+<ul>
+<li>
+<p>Code successfully compiled with earlier releases that directly
+accesses internal APIs of the JDK will no longer work.  For example,</p>
+<pre><code>System.out.println(sun.security.util.SecurityConstants.ALL_PERMISSION);</code></pre>
+<p>will fail with an exception of the form</p>
+<pre><code>Exception in thread "main" java.lang.IllegalAccessError: class Test
+  (in unnamed module @0x5e481248) cannot access class
+  sun.security.util.SecurityConstants (in module java.base) because
+  module java.base does not export sun.security.util to unnamed
+  module @0x5e481248</code></pre>
+</li>
+<li>
+<p>Code that uses reflection to access <code>private</code> fields of exported
+<code>java.*</code> APIs will no longer work.  For example,</p>
+<pre><code>var ks = java.security.KeyStore.getInstance("jceks");
+var f = ks.getClass().getDeclaredField("keyStoreSpi");
+f.setAccessible(true);</code></pre>
+<p>will fail with an exception of the form</p>
+<pre><code>Exception in thread "main" java.lang.reflect.InaccessibleObjectException:
+  Unable to make field private java.security.KeyStoreSpi
+  java.security.KeyStore.keyStoreSpi accessible: module java.base does
+  not "opens java.security" to unnamed module @6e2c634b</code></pre>
+</li>
+<li>
+<p>Code that uses reflection to invoke <code>protected</code> methods of exported
+<code>java.*</code> APIs will no longer work.  For example,</p>
+<pre><code>var dc = ClassLoader.class.getDeclaredMethod("defineClass",
+                                             String.class,
+                                             byte[].class,
+                                             int.class,
+                                             int.class);
+dc.setAccessible(true);</code></pre>
+<p>will fail with an exception of the form</p>
+<pre><code>Exception in thread "main" java.lang.reflect.InaccessibleObjectException:
+  Unable to make protected final java.lang.Class
+  java.lang.ClassLoader.defineClass(java.lang.String,byte[],int,int)
+  throws java.lang.ClassFormatError accessible: module java.base does
+  not "opens java.lang" to unnamed module @5e481248</code></pre>
+</li>
+</ul>
+</div></div><div id="sidebar"><div id="openjdk-sidebar-logo"><a href="/"><img alt="OpenJDK logo" width="91" height="25" src="/images/openjdk2.svg" /></a></div><div class="links"><div class="link"><a href="/install/">Installing</a></div><div class="link"><a href="/guide/#contributing-to-an-openjdk-project">Contributing</a></div><div class="link"><a href="/guide/#reviewing-and-sponsoring-a-change">Sponsoring</a></div><div class="link"><a href="/guide/">Developers' Guide</a></div><div class="link"><a href="/groups/vulnerability/report">Vulnerabilities</a></div><div class="link"><a href="https://jdk.java.net">JDK GA/EA Builds</a></div></div><div class="links"><div class="links"><a href="https://mail.openjdk.org">Mailing lists</a></div><div class="link"><a href="https://wiki.openjdk.org">Wiki</a>
+                      &#183; <a href="/irc">IRC</a></div><div class="link"><a href="https://mastodon.social/@openjdk" rel="me">Mastodon</a></div><div class="link"><a href="https://bsky.app/profile/openjdk.org">Bluesky</a></div></div><div class="links"><div class="links"><a href="/bylaws">Bylaws</a> &#183; <a href="/census">Census</a></div><div class="link"><a href="/legal/">Legal</a> &#183; <a href="/legal/ai">AI</a></div></div><div class="links"><div class="links"><a href="/workshop"><b>Workshop</b></a></div></div><div class="links"><div class="links"><a href="/jeps/0"><b>JEP Process</b></a></div></div><div class="links"><div class="about">Source code</div><div class="link"><a href="https://github.com/openjdk/">GitHub</a></div><div class="link"><a href="https://hg.openjdk.org">Mercurial</a></div></div><div class="links"><div class="about">Tools</div><div class="link"><a href="http://git-scm.org/">Git</a></div><div class="link"><a href="/jtreg/">jtreg harness</a></div></div><div class="links"><div class="about">Groups</div><div class="link"><a href="/groups/">(overview</a>,
+      <a href="/groups/archive">archive</a>)</div><div class="link"><a href="/groups/adoption">Adoption</a></div><div class="link"><a href="/groups/build">Build</a></div><div class="link"><a href="/groups/client-libs">Client Libraries</a></div><div class="link"><a href="/groups/csr">Compatibility &amp; Specification Review</a></div><div class="link"><a href="/groups/compiler">Compiler</a></div><div class="link"><a href="/groups/conformance">Conformance</a></div><div class="link"><a href="/groups/core-libs">Core Libraries</a></div><div class="link"><a href="/groups/gb">Governing Board</a></div><div class="link"><a href="/groups/hotspot">HotSpot</a></div><div class="link"><a href="/groups/ide-support">IDE Tooling &amp; Support</a></div><div class="link"><a href="/groups/i18n">Internationalization</a></div><div class="link"><a href="/groups/members">Members</a></div><div class="link"><a href="/groups/net">Networking</a></div><div class="link"><a href="/groups/porters">Porters</a></div><div class="link"><a href="/groups/quality">Quality</a></div><div class="link"><a href="/groups/security">Security</a></div><div class="link"><a href="/groups/serviceability">Serviceability</a></div><div class="link"><a href="/groups/vulnerability">Vulnerability</a></div><div class="link"><a href="/groups/web">Web</a></div></div><div class="links"><div class="about">Projects</div><div class="link">(<a href="/projects/">overview</a>,
+      <a href="/projects/archive">archive</a>)</div><div class="link"><a href="/projects/amber">Amber</a></div><div class="link"><a href="/projects/babylon">Babylon</a></div><div class="link"><a href="/projects/brisbane">Brisbane</a></div><div class="link"><a href="/projects/crac">CRaC</a></div><div class="link"><a href="/projects/code-tools">Code Tools</a></div><div class="link"><a href="/projects/coin">Coin</a></div><div class="link"><a href="/projects/cvmi">Common VM Interface</a></div><div class="link"><a href="/projects/detroit">Detroit</a></div><div class="link"><a href="/projects/guide">Developers' Guide</a></div><div class="link"><a href="/projects/duke">Duke</a></div><div class="link"><a href="/projects/icedtea">IcedTea</a></div><div class="link"><a href="/projects/jdk8u">JDK 8 Updates</a></div><div class="link"><a href="/projects/jdk9">JDK 9</a></div><div class="link"><a href="/projects/jdk">JDK</a>
+      (&#8230;,
+       <a href="/projects/jdk/26">26</a>,
+       <a href="/projects/jdk/27">27</a>,
+       <a href="/projects/jdk/28">28</a>)</div><div class="link"><a href="/projects/jdk-updates">JDK Updates</a></div><div class="link"><a href="/projects/jmc">JMC</a></div><div class="link"><a href="/projects/jigsaw">Jigsaw</a></div><div class="link"><a href="/projects/lanai">Lanai</a></div><div class="link"><a href="/projects/leyden">Leyden</a></div><div class="link"><a href="/projects/lilliput">Lilliput</a></div><div class="link"><a href="/projects/loom">Loom</a></div><div class="link"><a href="/projects/jmm">Memory Model Update</a></div><div class="link"><a href="/projects/mlvm">Multi-Language VM</a></div><div class="link"><a href="/projects/nashorn">Nashorn</a></div><div class="link"><a href="/projects/nio">New I/O</a></div><div class="link"><a href="/projects/openjfx">OpenJFX</a></div><div class="link"><a href="/projects/panama">Panama</a></div><div class="link"><a href="/projects/aarch32-port">Port: AArch32</a></div><div class="link"><a href="/projects/aarch64-port">Port: AArch64</a></div><div class="link"><a href="/projects/bsd-port">Port: BSD</a></div><div class="link"><a href="/projects/haiku-port">Port: Haiku</a></div><div class="link"><a href="/projects/mips-port">Port: MIPS</a></div><div class="link"><a href="/projects/mobile">Port: Mobile</a></div><div class="link"><a href="/projects/ppc-aix-port">Port: PowerPC/AIX</a></div><div class="link"><a href="/projects/riscv-port">Port: RISC-V</a></div><div class="link"><a href="/projects/s390x-port">Port: s390x</a></div><div class="link"><a href="/projects/sctp">SCTP</a></div><div class="link"><a href="/projects/shenandoah">Shenandoah</a></div><div class="link"><a href="/projects/skara">Skara</a></div><div class="link"><a href="/projects/sumatra">Sumatra</a></div><div class="link"><a href="/projects/tsan">Tsan</a></div><div class="link"><a href="/projects/valhalla">Valhalla</a></div><div class="link"><a href="/projects/wakefield">Wakefield</a></div><div class="link"><a href="/projects/zero">Zero</a></div><div class="link"><a href="/projects/zgc">ZGC</a></div></div><div class="buttons"><a href="https://oracle.com"><img alt="Oracle logo" width="100" height="13" src="/images/oracle.svg" /></a></div></div><div id="footer">
+
+        &#169; 2026 Oracle Corporation and/or its affiliates
+        <br /><a href="/legal/tou/">Terms of Use</a>
+        &#183;
+        
+            License: <a href="/legal/gplv2+ce.html">GPLv2</a>
+        &#183; <a href="https://www.oracle.com/us/legal/privacy/">Privacy</a>
+        &#183; <a href="https://openjdk.org/legal/openjdk-trademark-notice.html">Trademarks</a></div><script type="text/javascript"  src="/rRs64_/TI/oS/VgxV/RKp2wQuCVp0KY/ma5JJ4tz1zGccL/EzQmBQE/Gz/IPdhZyPQg"></script></body></html>

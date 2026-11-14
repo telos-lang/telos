@@ -1,7 +1,7 @@
 //! The four ways to send a message reflectively, side by side.
 
 from universe.message import Message
-from universe.pack import CompletePack
+from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution
 from universe.selector import Selector
 from universe.type.dispatch import Call
@@ -31,7 +31,7 @@ class Send {
   ///
   /// The message is built with `Message.of` (MSG-OF-CHECKED), so a selector
   /// whose slots do not match `arguments` is an `ArgumentError`, not a miss.
-  Self.erased<A: CompletePack<Type>, R>(
+  Self.erased<A: Pack<***: Type>, R>(
     _ receiver: Any,
     _ selector: Selector,
     ***arguments: A,
@@ -46,7 +46,7 @@ class Send {
   /// method table with Dynamic generic inference, then runs *that arm* with
   /// `DynamicMethod#invoke`, never re-dispatching (MTH-EXACT-ENTRY).
   /// `None` is returned when the table has no matching arm.
-  Self.exact<A: CompletePack<Type>, R>(
+  Self.exact<A: Pack<***: Type>, R>(
     _ receiver: Any,
     _ selector: Selector,
     ***arguments: A,
@@ -67,7 +67,7 @@ class Send {
   }
 
   /// The arm and generic arguments a Dynamic send of `selector` would use.
-  Self.resolve<A: CompletePack<Type>, R>(
+  Self.resolve<A: Pack<***: Type>, R>(
     _ receiver: Any,
     _ selector: Selector,
     ***arguments: A,

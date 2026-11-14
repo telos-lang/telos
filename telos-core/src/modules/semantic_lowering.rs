@@ -274,6 +274,9 @@ pub enum AssociatedLoweringSpec {
     MakeAssociatedFamily { descriptor: Arc<ExecutableFamilyDescriptor> },
     /// Dynamic associated invocation over frozen candidate set.
     DynamicInvoke { candidates: Box<[ExecutableFamilyCandidate]> },
+    /// `P::Sel`: the exact selector of the ground call key bound to stable
+    /// type parameter `P` in the active runtime type environment.
+    LoadCallKeySelector { parameter: telos_type_meta::StableTypeParameterRef },
 }
 
 /// Canonical data component lowering specification.
@@ -2362,7 +2365,7 @@ fn project_send_site_contract(
 pub(crate) const MESSAGE_COMPONENT_COUNT: u8 = 3;
 
 /// Projects every certified declared route arm owned by `module`.
-fn project_route_arms(
+pub(crate) fn project_route_arms(
     snapshot: &telos_semantic::snapshot::SemanticSnapshot,
     module: &ModuleId,
     runtime_type_roots: &BTreeMap<TypeId, RuntimeTypeRef>,
@@ -4075,8 +4078,32 @@ pub(crate) fn runtime_data_type_roots_from_metadata(
         .filter(|root| root.module == stable_module && root.local_key.0.starts_with(DATA_CONSTRUCTION_ROOT_PREFIX))
         .map(|root| (root.local_key.0.as_ref(), root.form))
         .collect::<Vec<_>>();
-    bind_data_construction_roots(module, &census, &module_roots)
+    bind_data_construction_roots(module, &census, &module_roots, data_construction_runtime_root_key)
 }
+
+/// Rebinds a module's canonical route expected-atom census
+/// ([`route_expected_type_roots`]) to the exact runtime roots carried by a
+/// validated artifact metadata bundle, with the same fail-closed shape check
+/// as the Data-construction census.
+pub(crate) fn runtime_route_type_roots_from_metadata(
+    module: &ModuleId,
+    snapshot: &SemanticSnapshot,
+    identity: &telos_semantic::metadata::stable_identity::StableIdentityContext<'_>,
+    metadata: &telos_type_meta::SemanticMetadataBundle,
+) -> Result<BTreeMap<TypeId, RuntimeTypeRef>, ProjectionError> {
+    let stable_module = telos_semantic::metadata::stable_identity::to_stable_module_with_context(module, identity);
+    let census = route_expected_type_roots(module, snapshot);
+    let module_roots = metadata
+        .runtime_roots
+        .iter()
+        .filter(|root| root.module == stable_module && root.local_key.0.starts_with(ROUTE_EXPECTED_ROOT_PREFIX))
+        .map(|root| (root.local_key.0.as_ref(), root.form))
+        .collect::<Vec<_>>();
+    bind_data_construction_roots(module, &census, &module_roots, route_expected_runtime_root_key)
+}
+
+/// Key prefix shared by every ordinal key from [`route_expected_runtime_root_key`].
+const ROUTE_EXPECTED_ROOT_PREFIX: &str = "route-expected-";
 
 /// Key prefix shared by every ordinal key from [`data_construction_runtime_root_key`].
 const DATA_CONSTRUCTION_ROOT_PREFIX: &str = "data-construction-";
@@ -4091,6 +4118,7 @@ fn bind_data_construction_roots(
     module: &ModuleId,
     census: &[TypeId],
     module_roots: &[(&str, TypeNodeId)],
+    root_key: fn(usize) -> String,
 ) -> Result<BTreeMap<TypeId, RuntimeTypeRef>, ProjectionError> {
     if module_roots.len() != census.len() {
         return Err(ProjectionError::RuntimeDataTypeRootCountMismatch {
@@ -4101,7 +4129,7 @@ fn bind_data_construction_roots(
     }
     let mut roots = BTreeMap::new();
     for (ordinal, &ty) in census.iter().enumerate() {
-        let key = data_construction_runtime_root_key(ordinal);
+        let key = root_key(ordinal);
         let (_, form) = module_roots
             .iter()
             .find(|(root_key, _)| *root_key == key.as_str())
@@ -4598,6 +4626,19 @@ fn project_associated_resolution(
         }
         AssociatedResolutionKind::StaticDomain { .. } | AssociatedResolutionKind::StaticTerm { .. } => {
             Err(ProjectionError::StaticAssociatedResultInRuntimeContext)
+        }
+        AssociatedResolutionKind::CallKeySelector { parameter, .. } => {
+            let parameter = telos_semantic::metadata::MetadataExporter::new(
+                &snapshot.store,
+                None,
+                None,
+                None,
+                telos_type_meta::header::MetadataProfile::RuntimePublic,
+            )
+            .with_project_universe(projects)
+            .export_type_parameter(*parameter)
+            .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+            Ok((LoweringSiteKind::AssociatedLookup, AssociatedLoweringSpec::LoadCallKeySelector { parameter }))
         }
     }
 }
@@ -6170,6 +6211,7 @@ mod tests {
             &module,
             &[unit, never],
             &[("data-construction-1", root_node(5)), ("data-construction-0", root_node(4))],
+            super::data_construction_runtime_root_key,
         )
         .expect("complete census binds");
 
@@ -6181,7 +6223,7 @@ mod tests {
     fn census_root_count_mismatch_fails_closed() {
         let module = ModuleId::universe_root();
         let (unit, never) = census_types();
-        let result = super::bind_data_construction_roots(&module, &[unit, never], &[("data-construction-0", root_node(4))]);
+        let result = super::bind_data_construction_roots(&module, &[unit, never], &[("data-construction-0", root_node(4))], super::data_construction_runtime_root_key);
         assert!(matches!(
             result,
             Err(ProjectionError::RuntimeDataTypeRootCountMismatch { expected: 2, found: 1, .. })
@@ -6191,6 +6233,7 @@ mod tests {
             &module,
             &[unit],
             &[("data-construction-0", root_node(4)), ("data-construction-1", root_node(5))],
+            super::data_construction_runtime_root_key,
         );
         assert!(matches!(
             extra,
@@ -6206,6 +6249,7 @@ mod tests {
             &module,
             &[unit, never],
             &[("data-construction-0", root_node(4)), ("data-construction-0", root_node(6))],
+            super::data_construction_runtime_root_key,
         );
         match result {
             Err(ProjectionError::MissingRuntimeDataTypeRoot { key, .. }) => assert_eq!(key, "data-construction-1"),

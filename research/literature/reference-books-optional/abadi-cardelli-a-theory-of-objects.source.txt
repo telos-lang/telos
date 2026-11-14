@@ -1,0 +1,7 @@
+# Source note: *A Theory of Objects*
+
+Citation: Martin Abadi and Luca Cardelli, *A Theory of Objects*. Springer, 1996. DOI: 10.1007/978-1-4419-8598-9.
+
+Official publisher page: https://link.springer.com/book/10.1007/978-1-4419-8598-9
+
+The Springer page lists an eBook PDF but reports “Open Access: No” and requires purchase or institutional access. No full book from an official or openly licensed source was found, so no book file is included.

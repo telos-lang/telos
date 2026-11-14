@@ -1,0 +1,8 @@
+# Source note: *Types and Programming Languages*
+
+Citation: Benjamin C. Pierce, *Types and Programming Languages*. MIT Press, 2002. ISBN 978-0-262-16209-8.
+
+Official author resource page: https://www.cis.upenn.edu/~bcpierce/tapl/
+Official publisher page: https://mitpress.mit.edu/9780262162098/types-and-programming-languages/
+
+The author's page links to a contents PDF and supplementary resources; it does not offer the complete book. No full book from an official or openly licensed source was found, so no book file is included.

@@ -1358,6 +1358,9 @@ impl SemanticPoolProjector<'_> {
                     crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(class) => PortableTypeRecipeV1::SelfType {
                         class: class.map(|class| stable_class(self.vm, class)).transpose()?,
                     },
+                    crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(_) => {
+                        return fail("type_recipes", "runtime call keys are not portable");
+                    }
                 };
                 self.intern_type_recipe(recipe)
             }

@@ -58,7 +58,7 @@ Bench.micro("SurfaceCompat.oracle Shape/Circle (Telos side)", body: || {
   SurfaceCompat.oracle(
     shapeType.surface(viewedFrom: Viewer.library),
     circleType.surface(viewedFrom: Viewer.library),
-    viewer: Viewer.library,
+    viewer: Viewer.library
   )
 })
 

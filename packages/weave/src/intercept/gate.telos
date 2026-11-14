@@ -68,7 +68,7 @@ class Grant {
     let revoker = Revoker()
     RevocableGrant<T::Surface>(
       proxy: Proxy.of(target, via: Gate(revoker)),
-      revoker: revoker,
+      revoker: revoker
     )
   }
 

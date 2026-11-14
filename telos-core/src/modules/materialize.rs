@@ -192,7 +192,8 @@ fn remap_associated_data_recipes(spec: &mut crate::modules::semantic_lowering::A
         | A::ConstructVariant { .. }
         | A::GetDataComponent { .. }
         | A::GetDataProductSlot { .. }
-        | A::MakeVariantConstructorThunk { .. } => {}
+        | A::MakeVariantConstructorThunk { .. }
+        | A::LoadCallKeySelector { .. } => {}
     }
 }
 

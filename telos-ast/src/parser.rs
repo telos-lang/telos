@@ -768,6 +768,57 @@ impl<'source> Parser<'source> {
         false
     }
 
+    /// Whether `<...>` method type arguments immediately follow the selector
+    /// `name` and end in a call's `(`.
+    ///
+    /// Requires an adjacent `<`, a lowercase-initial selector, a balanced
+    /// type-argument list, and `(` right after the closing `>`.
+    fn method_type_arguments_follow(&self, name: &str) -> bool {
+        if !matches!(self.peek(), Token::Less) || self.cur_start() != self.prev_end {
+            return false;
+        }
+        if !name.chars().next().is_some_and(|c| c.is_lowercase() || c == '_') {
+            return false;
+        }
+        if !self.is_type_arguments_ahead() {
+            return false;
+        }
+        let mut depth: i32 = 0;
+        let mut i = self.pos;
+        while let Some(lexeme) = self.tokens.get(i) {
+            match &lexeme.token {
+                Token::Less => depth += 1,
+                Token::ShiftLeft => depth += 2,
+                Token::Greater => depth -= 1,
+                Token::ShiftRight => depth -= 2,
+                _ => {}
+            }
+            if depth <= 0 {
+                return matches!(self.tokens.get(i + 1).map(|lexeme| &lexeme.token), Some(Token::LParen));
+            }
+            i += 1;
+        }
+        false
+    }
+
+    /// Parses `<T, U>` explicit method type arguments (cursor on `<`).
+    fn parse_method_type_arguments(&mut self) -> ParserResult<Vec<GenericArgumentSyntax>> {
+        self.eat_less();
+        self.skip_newlines();
+        let mut arguments = Vec::new();
+        while !matches!(self.peek(), Token::Greater | Token::ShiftRight | Token::Eof) {
+            arguments.push(self.parse_generic_argument()?);
+            if self.eat(&Token::Comma) {
+                self.skip_newlines();
+            } else {
+                break;
+            }
+        }
+        self.skip_newlines();
+        self.expect_greater()?;
+        Ok(arguments)
+    }
+
     /// Checks if a balanced angle bracket list `<...>` is ahead.
     fn is_type_arguments_ahead(&self) -> bool {
         let compact_type_lambda = matches!(self.peek(), Token::ShiftLeft);
@@ -2249,6 +2300,7 @@ impl<'source> Parser<'source> {
                     expr: cleanup,
                     range: cleanup_range,
                 }],
+                type_arguments: Vec::new(),
                 invocation_authority: Default::default(),
                 range,
             }));
@@ -2283,6 +2335,7 @@ impl<'source> Parser<'source> {
                     range: handler_range,
                 },
             ],
+            type_arguments: Vec::new(),
             invocation_authority: Default::default(),
             range,
         }))
@@ -2856,6 +2909,14 @@ impl<'source> Parser<'source> {
                 operand,
                 range,
             }))
+        } else if matches!(self.peek(), Token::Identifier(_)) && matches!(self.peek_next(), Token::Colon) {
+            let label_start = self.cur_start();
+            let label = self.expect_identifier(&["pack entry label"])?;
+            let label_range = (label_start..self.prev_end).into();
+            self.advance(); // ':'
+            self.skip_newlines();
+            let ty = self.parse_type_form()?;
+            Ok(GenericArgumentSyntax::Labeled { label, label_range, ty })
         } else if matches!(self.peek(), Token::Underscore) {
             let start = self.cur_start();
             self.advance();
@@ -9088,6 +9149,7 @@ impl<'source> Parser<'source> {
                 method: "orElse".to_string(),
                 method_range: None,
                 args: vec![PackItem::Positional { expr: block, range }],
+                type_arguments: Vec::new(),
                 invocation_authority: Default::default(),
                 range,
             })));
@@ -9682,6 +9744,14 @@ impl<'source> Parser<'source> {
                 let property_start = self.cur_start();
                 let property = self.parse_property_name()?;
                 let property_range = Some((property_start..self.prev_end).into());
+                // `value.method<T>(...)`: explicit method type arguments. Only a
+                // lowercase selector qualifies, so `Module.Type<T>(...)` keeps
+                // parsing as a qualified generic type application.
+                let type_arguments = if self.method_type_arguments_follow(&property) {
+                    self.parse_method_type_arguments()?
+                } else {
+                    Vec::new()
+                };
                 if self.eat(&Token::LParen) {
                     let args = self.parse_arg_list()?;
                     self.expect(&Token::RParen, &["\")\""])?;
@@ -9691,6 +9761,7 @@ impl<'source> Parser<'source> {
                         method: property,
                         method_range: property_range,
                         args,
+                        type_arguments,
                         invocation_authority: Default::default(),
                         range,
                     }));
@@ -9721,6 +9792,7 @@ impl<'source> Parser<'source> {
                         method: "call".to_string(),
                         method_range: None,
                         args,
+                        type_arguments: Vec::new(),
                         invocation_authority: Default::default(),
                         range,
                     })),
@@ -9770,7 +9842,8 @@ impl<'source> Parser<'source> {
                             .iter()
                             .map(|argument| match argument {
                                 GenericArgumentSyntax::Single(argument) => Some(argument.clone()),
-                                GenericArgumentSyntax::Expansion(_)
+                                GenericArgumentSyntax::Labeled { .. }
+                                | GenericArgumentSyntax::Expansion(_)
                                 | GenericArgumentSyntax::Remainder(_)
                                 | GenericArgumentSyntax::Value(_)
                                 | GenericArgumentSyntax::InferenceHole { .. } => None,
@@ -10014,6 +10087,7 @@ impl<'source> Parser<'source> {
                             method: name,
                             method_range: Some(name_range),
                             args,
+                            type_arguments: Vec::new(),
                             invocation_authority: Default::default(),
                             range,
                         }));
@@ -10163,6 +10237,7 @@ impl<'source> Parser<'source> {
                             method: "call".to_string(),
                             method_range: None,
                             args,
+                            type_arguments: Vec::new(),
                             invocation_authority: Default::default(),
                             range,
                         })),
@@ -10749,6 +10824,7 @@ impl<'source> Parser<'source> {
                 method: get.property,
                 method_range: get.property_range,
                 args,
+                type_arguments: Vec::new(),
                 invocation_authority: Default::default(),
                 range: (get.range.start..end).into(),
             }))),
@@ -10794,6 +10870,7 @@ impl<'source> Parser<'source> {
                 method: property,
                 method_range: None,
                 args,
+                type_arguments: Vec::new(),
                 invocation_authority: Default::default(),
                 range,
             }))
@@ -10817,6 +10894,7 @@ impl<'source> Parser<'source> {
             method: "map".to_string(),
             method_range: None,
             args: vec![PackItem::Positional { expr: mapper, range }],
+            type_arguments: Vec::new(),
             invocation_authority: Default::default(),
             range,
         })))
@@ -10850,6 +10928,9 @@ impl<'source> Parser<'source> {
             // `in` stays a keyword in expression position (`x in xs`) but is a
             // valid selector after `.` (`quantity.in(unit)`).
             Token::In => "in".to_string(),
+            // `type` is a declaration keyword but a valid selector after `.`
+            // (`field.type`).
+            Token::TypeKw => "type".to_string(),
             Token::Plus => "+".to_string(),
             Token::Minus => "-".to_string(),
             Token::Asterisk => "*".to_string(),
@@ -11525,7 +11606,7 @@ impl<'source> Parser<'source> {
                 self.advance();
                 "_".to_string()
             } else {
-                self.expect_identifier(&["label slot"])?
+                self.expect_component_identifier(&["label slot"])?
             };
             if positional {
                 if seen_label {
@@ -11758,7 +11839,7 @@ impl<'source> Parser<'source> {
                     telos_common::selector::SelectorSlot::Positional
                 } else {
                     seen_label = true;
-                    let label = self.expect_identifier(&["label slot"])?;
+                    let label = self.expect_component_identifier(&["label slot"])?;
                     if self.eat(&Token::Colon) {
                         self.expect(&Token::Underscore, &["\"_\""])?;
                     }
@@ -12344,6 +12425,12 @@ impl<'source> Parser<'source> {
             args.push(item);
             self.skip_newlines();
             if !self.eat(&Token::Comma) {
+                break;
+            }
+            // Trailing comma: allow before the closing delimiter, as
+            // declaration lists do.
+            self.skip_newlines();
+            if matches!(self.peek(), Token::RParen | Token::RBracket) {
                 break;
             }
         }
@@ -12954,6 +13041,44 @@ mod tests {
             assert_eq!(error.range, range);
             assert!(error.to_string().contains(message), "unexpected diagnostic: {error}");
         }
+    }
+
+    #[test]
+    fn method_call_accepts_explicit_type_arguments_after_a_lowercase_selector() {
+        let Statement::Expr { expr, .. } = only_statement("Probe.make<Int>()") else {
+            panic!()
+        };
+        let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
+        assert_eq!(call.type_arguments.len(), 1);
+        assert!(matches!(&call.type_arguments[0], GenericArgumentSyntax::Single(_)));
+
+        let Statement::Expr { expr, .. } = only_statement("value.convert<Int, String>(1)") else {
+            panic!()
+        };
+        let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
+        assert_eq!(call.type_arguments.len(), 2);
+    }
+
+    #[test]
+    fn qualified_type_application_call_is_not_a_method_type_argument_list() {
+        let Statement::Expr { expr, .. } = only_statement("Mod.Type<Int>(1)") else {
+            panic!()
+        };
+        let Expr::MethodCall(call) = expr else { return };
+        assert!(call.type_arguments.is_empty(), "an uppercase member keeps type-application meaning");
+    }
+
+    #[test]
+    fn generic_arguments_accept_labeled_pack_entries() {
+        let Statement::Expr { expr, .. } = only_statement("Probe.send<Pack<String, amount: Int>, Int>()") else {
+            panic!()
+        };
+        let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
+        assert_eq!(call.type_arguments.len(), 2);
+        let GenericArgumentSyntax::Single(annotation) = &call.type_arguments[0] else { panic!() };
+        let TypeAnnotationExpr::Application { arguments, .. } = &annotation.expr else { panic!() };
+        assert!(matches!(&arguments[0], GenericArgumentSyntax::Single(_)));
+        assert!(matches!(&arguments[1], GenericArgumentSyntax::Labeled { label, .. } if label == "amount"));
     }
 
     #[test]

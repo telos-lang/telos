@@ -603,6 +603,11 @@ fn parameter_fact(
                             };
                             match projected {
                                 Ok(p) => Some(p),
+                                // Whole-pack lane: `***xs: ***A` where `A` is an abstract proper
+                                // type (a parameter or projection bounded by a Pack top). The lane
+                                // keeps the proper type itself; the binding has type `A` and call
+                                // sites relate the captured Pack type to `A`.
+                                Err(_) if ctx.store.is_abstract_whole_pack_operand(operand_ty) => Some(operand_ty),
                                 Err(err) => {
                                     diagnostics.push(SemanticDiagnostic::error_in(
                                         ctx.current_module.clone(),
@@ -1638,6 +1643,7 @@ pub(crate) fn project_semantic_signature_with_allocation_budget(
         parameters,
         return_type,
         generics,
+        phantom_generic_arity: 0,
         kind,
         route: None,
     })

@@ -14,6 +14,10 @@ pub fn runtime_type_of_value(vm: &mut crate::vm::VM, value: Value) -> RuntimeTyp
     {
         return metadata.exact_type;
     }
+    if let Some(crate::heap::Object::Interception(object)) = value.as_obj().and_then(|id| vm.heap.try_get(id)) {
+        let object = (**object).clone();
+        return object.exact_type(&mut vm.runtime_typing_context);
+    }
     let data_id = value.as_data_singleton().or_else(|| {
         value.as_obj().and_then(|id| vm.heap.as_data(id).map(|data| data.descriptor))
     });

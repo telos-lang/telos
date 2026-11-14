@@ -134,7 +134,7 @@ impl VM {
     }
 
     /// Builds the first-class `Selector` data for an interned exact selector.
-    fn selector_value(&mut self, selector: Symbol) -> Result<Value, RuntimeError> {
+    pub(crate) fn selector_value(&mut self, selector: Symbol) -> Result<Value, RuntimeError> {
         self.selector_data_value_for_symbol(selector)
     }
 

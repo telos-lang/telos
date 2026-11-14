@@ -142,6 +142,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "DisarmBilateralCandidate",
     "RouteArm",
     "RouteArmSlot",
+    "LoadCallKeySelector",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -896,6 +897,12 @@ pub enum Bytecode {
     /// active runtime type environment. Missing or non-nominal bindings fail
     /// closed. The operand indexes the executable semantic pool.
     LoadTypeParameterClass(u16),
+
+    /// Pushes the exact `Selector` of the ground call key bound to a stable
+    /// type parameter (`P::Sel`, INT-REIFIED). Any other binding fails closed.
+    /// The operand indexes the executable semantic pool's type-parameter
+    /// receivers, shared with [`Bytecode::LoadTypeParameterClass`].
+    LoadCallKeySelector(u16),
 }
 
 const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
@@ -903,7 +910,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 138;
+    pub const VARIANTS: usize = 139;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1052,6 +1059,7 @@ impl Bytecode {
             Bytecode::DisarmBilateralCandidate => 135,
             Bytecode::RouteArm { .. } => 136,
             Bytecode::RouteArmSlot { .. } => 137,
+            Bytecode::LoadCallKeySelector(..) => 138,
         }
     }
 

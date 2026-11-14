@@ -95,7 +95,7 @@ class SurfaceCompat {
     SurfaceCompat.check(
       required.surface(viewedFrom: viewer),
       candidate.surface(viewedFrom: viewer),
-      viewer: viewer,
+      viewer: viewer
     )
   }
 

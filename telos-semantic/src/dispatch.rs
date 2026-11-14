@@ -140,6 +140,10 @@ pub struct CallableSignature {
     pub parameters: Vec<CallableParameter>,
     pub return_type: TypeKnowledge,
     pub generics: Option<crate::types::parameter::GenericSignature>,
+    /// Callable-owned type parameters that receiver specialization dropped because
+    /// the signature never mentions them. They cannot be inferred, but an explicit
+    /// `m<T>()` call may still supply them.
+    pub phantom_generic_arity: usize,
     pub kind: CallableSemanticKind,
     /// Certified typed route when this surface row has several typed arms.
     ///
@@ -182,6 +186,7 @@ impl CallableSignature {
                 .as_ref()
                 .map(|generics| generics.clone_with_allocation_budget(allocations))
                 .transpose()?,
+            phantom_generic_arity: self.phantom_generic_arity,
             kind: self.kind,
             route: self.route.clone(),
         })
@@ -193,6 +198,7 @@ impl CallableSignature {
             parameters,
             return_type,
             generics: None,
+            phantom_generic_arity: 0,
             kind: CallableSemanticKind::Ordinary,
             route: None,
         }

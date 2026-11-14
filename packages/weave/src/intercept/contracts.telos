@@ -1,6 +1,6 @@
 //! Design by contract over any surface, written against caller types.
 
-from universe.pack import CompletePack
+from universe.pack import Pack
 from universe.selector import Selector, SelectorPattern
 from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
 from universe.type.type import Type
@@ -44,7 +44,7 @@ class Contracts {
   }
 
   /// Adds a precondition over the selected arm's argument pack `B`.
-  requires<B: CompletePack<Type>>(
+  requires<B: Pack<***: Type>>(
     _ pattern: SelectorPattern,
     _ label: String,
     _ predicate: (B) -> Bool,
@@ -60,7 +60,7 @@ class Contracts {
           } else {
             true
           }
-        },
+        }
       )
     )
     self
@@ -83,7 +83,7 @@ class Contracts {
           } else {
             true
           }
-        },
+        }
       )
     )
     self

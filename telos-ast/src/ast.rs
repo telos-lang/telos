@@ -1335,6 +1335,15 @@ pub struct TypePackRemainderSyntax {
 #[derive(Debug, Clone)]
 pub enum GenericArgumentSyntax {
     Single(TypeAnnotation),
+    /// A labeled contribution `label: Type`, valid only as a structural `Pack` entry.
+    Labeled {
+        /// The label text.
+        label: String,
+        /// Range of the label token.
+        label_range: SourceRange,
+        /// The labeled entry's type.
+        ty: TypeAnnotation,
+    },
     Expansion(TypePackExpansionSyntax),
     Remainder(TypePackRemainderSyntax),
     /// Compile-time static value argument (e.g. `3`, `true`, `"foo"`, `#sym`).
@@ -1349,6 +1358,7 @@ impl PartialEq for GenericArgumentSyntax {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Single(a), Self::Single(b)) => a == b,
+            (Self::Labeled { label: la, ty: a, .. }, Self::Labeled { label: lb, ty: b, .. }) => la == lb && a == b,
             (Self::Expansion(a), Self::Expansion(b)) => a == b,
             (Self::Remainder(a), Self::Remainder(b)) => a == b,
             (Self::InferenceHole { range: a }, Self::InferenceHole { range: b }) => a == b,
@@ -1371,7 +1381,7 @@ impl GenericArgumentSyntax {
     pub fn as_single(&self) -> Option<&TypeAnnotation> {
         match self {
             Self::Single(ty) => Some(ty),
-            Self::Expansion(_) | Self::Remainder(_) | Self::Value(_) | Self::InferenceHole { .. } => None,
+            Self::Labeled { .. } | Self::Expansion(_) | Self::Remainder(_) | Self::Value(_) | Self::InferenceHole { .. } => None,
         }
     }
 
@@ -1385,6 +1395,7 @@ impl GenericArgumentSyntax {
     pub fn range(&self) -> SourceRange {
         match self {
             Self::Single(ty) => ty.range,
+            Self::Labeled { label_range, ty, .. } => (label_range.start..ty.range.end).into(),
             Self::Expansion(expansion) => expansion.range,
             Self::Remainder(rem) => rem.range,
             Self::Value(expr) => expr.range(),
@@ -3349,6 +3360,10 @@ pub struct MethodCallExpr {
     /// The written selector/property token, if this call came from source syntax.
     pub method_range: Option<SourceRange>,
     pub args: Vec<PackItem>,
+    /// Explicit method-level type arguments written between the selector name
+    /// and the argument list (`value.method<T>(...)`). Empty when the call
+    /// site supplies none; those are then inferred from arguments and context.
+    pub type_arguments: Vec<GenericArgumentSyntax>,
     /// Exact call-site authority; never inferred from selector spelling or the
     /// containing method.
     pub invocation_authority: InvocationAuthority,

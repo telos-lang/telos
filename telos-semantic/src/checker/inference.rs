@@ -3249,6 +3249,7 @@ impl InferenceSession {
         related_constraint_indices: &[u32],
     ) -> InferenceOutcome {
         self.mark_failure(&failure);
+        if std::env::var_os("DBG_INFER").is_some() { eprintln!("DBG_INFER failure={failure:?} origin={origin:?}"); }
         if matches!(failure, InferenceFailureReason::MissingVariableMetadata { .. }) {
             InferenceOutcome::InternalFailure(failure)
         } else {

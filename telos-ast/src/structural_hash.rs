@@ -773,6 +773,11 @@ impl StructuralHash for GenericArgumentSyntax {
             Self::InferenceHole { range: _ } => {
                 4u16.hash_structure(state);
             }
+            Self::Labeled { label, label_range: _, ty } => {
+                5u16.hash_structure(state);
+                label.hash_structure(state);
+                ty.hash_structure(state);
+            }
         }
     }
 }
@@ -1719,7 +1724,7 @@ impl StructuralHash for InvocationAuthority {
     }
 }
 
-structure!(MethodCallExpr { object, method, args, invocation_authority ; method_range, range });
+structure!(MethodCallExpr { object, method, args, type_arguments, invocation_authority ; method_range, range });
 structure!(GetPropertyExpr { object, property, interpolation_site ; property_range, range });
 impl StructuralHash for InterpolationSiteId {
     fn hash_structure(&self, state: &mut impl Hasher) {

@@ -133,8 +133,13 @@ fn project_universe_static_constants(vm: &mut VM, artifact: &crate::modules::can
             .get(id)
             .ok_or_else(|| crate::error::RuntimeError::Internal(format!("Universe artifact module {id} is not materialized")))?
             .object;
+        let runtime_route_type_roots = crate::modules::semantic_lowering::runtime_route_type_roots_from_metadata(id, snapshot, &identity, &artifact.metadata)
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact route type-root projection failed for {id}: {error}")))?;
+        let route_arms = crate::modules::semantic_lowering::project_route_arms(snapshot, id, &runtime_route_type_roots)
+            .map_err(|error| crate::error::RuntimeError::Internal(format!("Universe artifact typed-route projection failed for {id}: {error}")))?;
         let mut lowering = crate::modules::semantic_lowering::ModuleLoweringSemantics::new(id.clone());
         lowering.static_constants = static_constants;
+        lowering.route_arms = route_arms;
         vm.heap.module_mut(object).lowering = Some(Arc::new(lowering));
     }
     Ok(())
@@ -152,6 +157,7 @@ pub(crate) fn install_package_executable(vm: &mut VM, executable: &ValidatedExec
 
 struct ExecutableMaterializer<'a> {
     vm: &'a mut VM,
+    executable: &'a ValidatedExecutableImage,
     image: &'a telos_compiler_artifact::executable::image::ExecutableImageV1,
     constants: Vec<Option<Value>>,
     callables: Vec<Option<Rc<Callable>>>,
@@ -162,6 +168,7 @@ impl<'a> ExecutableMaterializer<'a> {
         let image = executable.image();
         Self {
             vm,
+            executable,
             image,
             constants: vec![None; image.constants.len()],
             callables: vec![None; image.prototypes.len()],
@@ -659,7 +666,10 @@ impl<'a> ExecutableMaterializer<'a> {
                 let super_anchor = super_anchor.as_ref().map(|class| self.resolve_class(class)).transpose()?;
                 Value::obj(self.materialize_closure(prototype, module, lexical_class, super_anchor)?)
             }
-            ConstantRecipeV1::Method { recipe } => Value::obj(self.materialize_method(recipe)?),
+            ConstantRecipeV1::Method { recipe } => match self.executable.route_arm(id.0).cloned() {
+                Some(arm) => Value::obj(self.materialize_route_arm_method(recipe, &arm)?),
+                None => Value::obj(self.materialize_method(recipe)?),
+            },
             ConstantRecipeV1::DetachedMethodRef { callable } => {
                 Value::obj(resolve_detached_method(self.vm, &callable).map_err(|error| internal(error.to_string()))?)
             }
@@ -734,6 +744,65 @@ impl<'a> ExecutableMaterializer<'a> {
             StableDispatchSide::Instance => class,
             StableDispatchSide::Class => self.vm.heap.class(class).class,
         })
+    }
+
+    /// Materializes the method of one validator-certified typed route arm and
+    /// seeds its arm state with the certified diagnostic product, which the
+    /// initializer's `RouteArm` instruction then retains.
+    ///
+    /// A native arm gets its own method object for its exact typed primitive;
+    /// the selector-level installed method belongs to no single arm.
+    fn materialize_route_arm_method(
+        &mut self,
+        recipe: MethodRecipeV1,
+        arm: &super::validate::CertifiedRouteArmRef,
+    ) -> PhResult<crate::heap::ObjRef> {
+        let method = match recipe.body {
+            MethodBodyV1::Native { anchor } => {
+                let anchor = self
+                    .image
+                    .native_anchors
+                    .get(anchor.0 as usize)
+                    .ok_or_else(|| internal("artifact native anchor is absent"))?;
+                let key = crate::native::registry::PRIMITIVES
+                    .iter()
+                    .map(|desc| desc.surface.key)
+                    .find(|key| key.is_typed_arm() && crate::native::primitive_binding_key(*key) == anchor.binding_key)
+                    .ok_or_else(|| internal(format!("typed route arm native anchor {} is not a typed primitive arm", anchor.binding_key)))?;
+                crate::native::install::typed_arm_method(self.vm, key)?
+            }
+            MethodBodyV1::Closure { .. } => self.materialize_method(recipe)?,
+        };
+        let entry = telos_semantic::metadata::stable_identity::from_stable_callable(&arm.entry).map_err(internal)?.entry();
+        let module = self
+            .vm
+            .module_registry
+            .get(entry.module())
+            .ok_or_else(|| internal(format!("typed route arm module {} is not materialized", entry.module())))?
+            .object;
+        let spec = self
+            .vm
+            .heap
+            .module(module)
+            .lowering
+            .as_ref()
+            .and_then(|lowering| {
+                lowering
+                    .route_arms
+                    .iter()
+                    .find(|(callable, spec)| callable.entry() == entry && spec.rank == arm.rank)
+                    .map(|(_, spec)| spec.clone())
+            })
+            .ok_or_else(|| internal(format!("typed route arm {} of {entry:?} has no certified lowering", arm.rank)))?;
+        let expected_slots = u16::try_from(spec.slots.len()).map_err(|_| internal("typed route arm has too many discriminating slots"))?;
+        self.vm.heap.method_mut(method).route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: spec.rank,
+            arm_count: spec.arm_count,
+            expected_slots,
+            slots: Vec::new(),
+            expected: Some(spec.expected),
+        })));
+        Ok(method)
     }
 
     fn materialize_method(&mut self, recipe: MethodRecipeV1) -> PhResult<crate::heap::ObjRef> {

@@ -124,6 +124,62 @@ pub fn instantiate_type_recipe(
     }
 }
 
+/// Outcome of reducing an associated projection against a runtime call key.
+pub(crate) enum CallKeyProjection {
+    /// The requirement reduced to a runtime type term.
+    Reduced(RuntimeTypeRef),
+    /// A `Call<S>` requirement whose value has no runtime type term yet.
+    Unrepresentable,
+    /// The subject is not a call key or the requirement is not owned by `Call<S>`.
+    NotCallKey,
+}
+
+/// Declaration-order indices of `Call<S>`'s associated requirements.
+pub(crate) const CALL_REQUIREMENT_SEL: u32 = 0;
+/// `Call<S>::Generics`.
+pub(crate) const CALL_REQUIREMENT_GENERICS: u32 = 1;
+/// `Call<S>::Pack`.
+pub(crate) const CALL_REQUIREMENT_PACK: u32 = 2;
+/// `Call<S>::Arguments`, equal to `Pack`.
+pub(crate) const CALL_REQUIREMENT_ARGUMENTS: u32 = 3;
+/// `Call<S>::Result`.
+pub(crate) const CALL_REQUIREMENT_RESULT: u32 = 4;
+
+/// Whether a stable declaration is Universe `type.dispatch` member `name`.
+pub(crate) fn is_dispatch_declaration(declaration: &telos_type_meta::StableDeclarationRef, name: &str) -> bool {
+    declaration.path.len() == 1
+        && &*declaration.path[0] == name
+        && declaration.module.path.iter().map(|component| &**component).eq(["type", "dispatch"])
+}
+
+/// Reduces `subject::requirement` when `subject` is a runtime call key and the
+/// requirement belongs to `Call<S>` (or its refinement `Intercepted<S>`).
+pub(crate) fn call_key_projection(
+    context: &crate::typing::context::TypingContextData,
+    subject: RuntimeTypeRef,
+    requirement: &telos_type_meta::generic::StableAssociatedTypeRequirementRef,
+) -> CallKeyProjection {
+    let RuntimeTypeRef::Overlay(id) = subject else {
+        return CallKeyProjection::NotCallKey;
+    };
+    let Some(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key)) = context.overlay.type_node(id) else {
+        return CallKeyProjection::NotCallKey;
+    };
+    if !is_dispatch_declaration(&requirement.owner, "Call") {
+        return CallKeyProjection::NotCallKey;
+    }
+    match (requirement.index, &key.pack) {
+        (CALL_REQUIREMENT_RESULT, _) => CallKeyProjection::Reduced(key.result),
+        (CALL_REQUIREMENT_PACK | CALL_REQUIREMENT_ARGUMENTS, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack)) => {
+            CallKeyProjection::Reduced(*pack)
+        }
+        // `Sel` and `Generics` are value-level requirements with no runtime
+        // type term; arm-lane packs have no overlay pack node yet.
+        (CALL_REQUIREMENT_SEL | CALL_REQUIREMENT_GENERICS, _) => CallKeyProjection::Unrepresentable,
+        _ => CallKeyProjection::Unrepresentable,
+    }
+}
+
 fn instantiate_type_ref(
     ty: RuntimeTypeRef,
     env: &RuntimeTypeEnvironment,
@@ -218,6 +274,26 @@ fn instantiate_type_ref(
                         return_type: new_return,
                     }))
                 }
+                crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key) => {
+                    let mut key = *key;
+                    key.surface = instantiate_type_ref(key.surface, env, context, registry, depth + 1)?;
+                    for generic in key.generics.iter_mut() {
+                        *generic = instantiate_type_ref(*generic, env, context, registry, depth + 1)?;
+                    }
+                    key.pack = match key.pack {
+                        crate::typing::overlay::RuntimeCallKeyPack::Caller(pack) => {
+                            crate::typing::overlay::RuntimeCallKeyPack::Caller(instantiate_type_ref(pack, env, context, registry, depth + 1)?)
+                        }
+                        crate::typing::overlay::RuntimeCallKeyPack::Lanes(mut lanes) => {
+                            for lane in lanes.iter_mut() {
+                                *lane = instantiate_type_ref(*lane, env, context, registry, depth + 1)?;
+                            }
+                            crate::typing::overlay::RuntimeCallKeyPack::Lanes(lanes)
+                        }
+                    };
+                    key.result = instantiate_type_ref(key.result, env, context, registry, depth + 1)?;
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(Box::new(key))))
+                }
                 crate::typing::overlay::RuntimeOverlayTypeNode::TypeLambda { .. }
                 | crate::typing::overlay::RuntimeOverlayTypeNode::Special(_)
                 | crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(_) => Some(ty),
@@ -241,6 +317,16 @@ fn instantiate_type_ref(
                             .overlay
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Dynamic".into()))
                     }))
+                }
+                telos_type_meta::type_node::TypeNode::AssociatedProjection { subject, requirement, .. } => {
+                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *subject }, env, context, registry, depth + 1)?;
+                    match call_key_projection(context, subject, requirement) {
+                        CallKeyProjection::Reduced(reduced) => Some(reduced),
+                        // A requirement of `Call<S>` that has no runtime type term yet.
+                        CallKeyProjection::Unrepresentable => None,
+                        // Not a call-key requirement: projections stay as published.
+                        CallKeyProjection::NotCallKey => Some(ty),
+                    }
                 }
                 telos_type_meta::type_node::TypeNode::Nominal { .. }
                 | telos_type_meta::type_node::TypeNode::Never
@@ -752,5 +838,87 @@ mod tests {
 
         assert!(open_tail.index > 0);
         assert_eq!(instantiate_type_recipe(open_recipe, &env, &mut context, &registry), None);
+    }
+
+    fn call_requirement(owner: &str, module: &[&str], index: u32) -> telos_type_meta::generic::StableAssociatedTypeRequirementRef {
+        telos_type_meta::generic::StableAssociatedTypeRequirementRef {
+            owner: StableDeclarationRef {
+                module: StableModuleRef {
+                    project: StableProjectRef::Builtin { namespace: "universe".into(), version: "1.0.0".into() },
+                    path: module.iter().map(|component| Box::<str>::from(*component)).collect(),
+                },
+                path: Box::new([owner.into()]),
+            },
+            index,
+        }
+    }
+
+    fn call_key(context: &mut TypingContextData, pack: crate::typing::overlay::RuntimeCallKeyPack) -> (RuntimeTypeRef, RuntimeTypeRef) {
+        let surface = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Surface".into()));
+        let result = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Result".into()));
+        let selector = crate::interner::Interner::with_capacity(1).intern("render(_)");
+        let key = context.overlay.type_ref(RuntimeOverlayTypeNode::CallKey(Box::new(crate::typing::overlay::RuntimeCallKey {
+            surface,
+            selector,
+            generics: Box::new([]),
+            pack,
+            result,
+            intercepted: true,
+        })));
+        (key, result)
+    }
+
+    /// `Arm::Result` reduces through a ground key; the caller pack reduces
+    /// for `Pack`/`Arguments`, and arm lanes stay unrepresentable.
+    #[test]
+    fn call_key_projection_reduces_call_requirements() {
+        let mut context = TypingContextData::new(Box::new([]));
+        let caller_pack = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("CallerPack".into()));
+        let (site, result) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(caller_pack));
+        let dispatch = ["type", "dispatch"];
+        assert!(matches!(
+            call_key_projection(&context, site, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_RESULT)),
+            CallKeyProjection::Reduced(reduced) if reduced == result
+        ));
+        assert!(matches!(
+            call_key_projection(&context, site, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_ARGUMENTS)),
+            CallKeyProjection::Reduced(reduced) if reduced == caller_pack
+        ));
+        assert!(matches!(
+            call_key_projection(&context, site, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_SEL)),
+            CallKeyProjection::Unrepresentable
+        ));
+        let (arm, _) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Lanes(Box::new([caller_pack])));
+        assert!(matches!(
+            call_key_projection(&context, arm, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_PACK)),
+            CallKeyProjection::Unrepresentable
+        ));
+    }
+
+    /// Requirements of other traits, or non-key subjects, are left alone.
+    #[test]
+    fn call_key_projection_ignores_foreign_requirements_and_subjects() {
+        let mut context = TypingContextData::new(Box::new([]));
+        let caller_pack = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("CallerPack".into()));
+        let (site, _) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(caller_pack));
+        assert!(matches!(
+            call_key_projection(&context, site, &call_requirement("Call", &["user", "dispatch"], CALL_REQUIREMENT_RESULT)),
+            CallKeyProjection::NotCallKey
+        ));
+        assert!(matches!(
+            call_key_projection(&context, caller_pack, &call_requirement("Call", &["type", "dispatch"], CALL_REQUIREMENT_RESULT)),
+            CallKeyProjection::NotCallKey
+        ));
+    }
+
+    /// Instantiation rebuilds a key component-wise and re-interns it.
+    #[test]
+    fn call_key_instantiation_is_identity_for_ground_keys() {
+        let mut context = TypingContextData::new(Box::new([]));
+        let registry = RuntimeTypingRegistry::new();
+        let caller_pack = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("CallerPack".into()));
+        let (site, _) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(caller_pack));
+        let env = RuntimeTypeEnvironment::new(Vec::new());
+        assert_eq!(instantiate_type_recipe(RuntimeTypeRecipe::Template(site), &env, &mut context, &registry), Some(site));
     }
 }

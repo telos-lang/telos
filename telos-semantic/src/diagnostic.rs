@@ -782,6 +782,16 @@ impl SemanticDiagnostic {
         )
     }
 
+    /// A source class names `SumData`, which only data sum roots may extend.
+    pub fn sum_data_superclass(subclass: crate::identity::DeclarationId, range: SourceRange) -> Self {
+        Self::error_in(
+            subclass.module.clone(),
+            DiagnosticCode::ClassNotBase,
+            format!("class `{}` cannot extend `SumData`; only data sum declarations may", subclass.name),
+            range,
+        )
+    }
+
     pub fn sealed_superclass_outside_module(
         subclass: crate::identity::DeclarationId,
         superclass: crate::identity::DeclarationId,

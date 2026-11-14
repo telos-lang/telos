@@ -235,11 +235,32 @@ impl From<ExecutableValidationError> for ExecutableValidationFailure {
 /// from a decoded DTO.
 pub(crate) struct ValidatedExecutableImage {
     image: Arc<ExecutableImageV1>,
+    /// Certified typed route arm of each method constant a `RouteArm`
+    /// instruction marks, keyed by image constant index.
+    route_arms: BTreeMap<u32, CertifiedRouteArmRef>,
+}
+
+/// Validator-certified identity of one portable typed route arm.
+///
+/// Stable callable references carry no source ordinal, so arms of one entry
+/// are told apart by their canonical rank in the snapshot route set.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct CertifiedRouteArmRef {
+    /// Route entry the arm belongs to.
+    pub(crate) entry: StableCallableRef,
+    /// Canonical rank of the arm within the entry's route set.
+    pub(crate) rank: u16,
 }
 
 impl ValidatedExecutableImage {
     pub(crate) fn image(&self) -> &ExecutableImageV1 {
         &self.image
+    }
+
+    /// Certified typed route arm whose method is image constant `constant`,
+    /// or `None` when that constant is not a route arm.
+    pub(crate) fn route_arm(&self, constant: u32) -> Option<&CertifiedRouteArmRef> {
+        self.route_arms.get(&constant)
     }
 }
 
@@ -259,6 +280,8 @@ struct ExecutableValidationContext<'a> {
     variant_field_counts: BTreeMap<StableVariantRef, usize>,
     variant_field_names: BTreeMap<StableVariantFieldRef, String>,
     enum_variants: BTreeMap<StableDeclarationRef, Vec<StableVariantRef>>,
+    /// Base constructor name of each sum variant (the name its generated class carries).
+    enum_variant_names: BTreeMap<StableVariantRef, Box<str>>,
     data_declarations: BTreeSet<StableDeclarationRef>,
     data_components: BTreeSet<StableDataComponentRef>,
     data_component_names: BTreeMap<StableDataComponentRef, String>,
@@ -322,6 +345,7 @@ impl<'a> ExecutableValidationContext<'a> {
         let mut variant_field_counts = BTreeMap::new();
         let mut variant_field_names = BTreeMap::new();
         let mut enum_variants = BTreeMap::new();
+        let mut enum_variant_names = BTreeMap::new();
         let mut data_declarations = BTreeSet::new();
         let mut data_components = BTreeSet::new();
         let mut data_component_names = BTreeMap::new();
@@ -342,6 +366,7 @@ impl<'a> ExecutableValidationContext<'a> {
                         continue;
                     };
                     let stable_variant = to_stable_variant(&variant.id);
+                    enum_variant_names.insert(stable_variant.clone(), variant.id.selector.name().unwrap_or_default().into());
                     variant_field_counts.insert(stable_variant.clone(), variant.fields.len());
                     variants.insert(stable_variant.clone());
                     stable_variants.push(stable_variant);
@@ -385,6 +410,7 @@ impl<'a> ExecutableValidationContext<'a> {
             variant_field_counts,
             variant_field_names,
             enum_variants,
+            enum_variant_names,
             data_declarations,
             data_components,
             data_component_names,
@@ -456,10 +482,12 @@ impl<'a> ExecutableValidationContext<'a> {
 /// owner named by its semantic pools must be in `admitted_conformance`, the
 /// conformance implementations of the composed world. Other semantic owner
 /// resolution is checked at installation.
-/// Executable images must be schema 5: older schemas decode for inspection only.
-/// Schema 5 preserves probe-control behavior while carrying explicit class policy.
+/// Executable images must be schema 5 or 6: older schemas decode for inspection only.
+/// Schema 5 preserves probe-control behavior while carrying explicit class policy;
+/// schema 6 adds the call-key selector instruction on the same layout.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
-    if image.compatibility.executable_schema != telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V5 {
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6};
+    if !matches!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
     Ok(())
@@ -551,7 +579,9 @@ pub(crate) fn validate_package_executable_image(
             "package executable schedules a foreign module".into(),
         ));
     }
-    Ok(ValidatedExecutableImage { image })
+    // Package route arms are not yet recertified here: they keep their
+    // dispatch predicates but carry no route-miss diagnostic product.
+    Ok(ValidatedExecutableImage { image, route_arms: BTreeMap::new() })
 }
 
 /// Conformance implementations published by admitted semantic snapshots: every
@@ -605,7 +635,8 @@ pub(crate) fn validate_executable_image(
     validate_required_declarations(&image, &context)?;
     validate_canonical_semantic_roots(&image, &context)?;
     validate_semantic_pools(&image, &context)?;
-    Ok(ValidatedExecutableImage { image })
+    let route_arms = validate_typed_routes(&image, &context)?;
+    Ok(ValidatedExecutableImage { image, route_arms })
 }
 
 fn validate_module_coverage(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
@@ -931,7 +962,13 @@ fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationCon
                 detail: format!("metaclass reference is not on the expected {expected_metaclass_side:?} dispatch side"),
             });
         }
-        if carries_class_policy && row.superclass.as_ref().is_some_and(|superclass| superclass.side != row.class.side) {
+        // B2-META-01: `Any.class.superclass == Class` crosses dispatch sides. It is
+        // legal only on the metaclass of a root (an instance row with no superclass).
+        let root_metaclass_edge = row.class.side == StableDispatchSide::Class
+            && class_index
+                .get(&(row.class.declaration.clone(), StableDispatchSide::Instance))
+                .is_some_and(|&index| image.classes[index].superclass.is_none());
+        if carries_class_policy && row.superclass.as_ref().is_some_and(|superclass| superclass.side != row.class.side) && !root_metaclass_edge {
             return Err(ExecutableValidationError::InvalidClassLayout {
                 class: row.class.clone(),
                 detail: "superclass edge must remain on the class recipe's dispatch side".to_owned(),
@@ -943,13 +980,19 @@ fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationCon
             };
             let parent = &image.classes[parent_index];
             if carries_class_policy && row.class.side == reference.side {
-                if !parent.is_base {
+                if reference.side == StableDispatchSide::Instance && is_sum_data(&reference.declaration) && !is_sum_root(context, &row.class.declaration) {
+                    return Err(ExecutableValidationError::InvalidClassLayout {
+                        class: row.class.clone(),
+                        detail: "only data sum roots may extend SumData".to_owned(),
+                    });
+                }
+                if !parent.is_base && !is_sum_variant_edge(context, reference, &row.class) {
                     return Err(ExecutableValidationError::InvalidClassLayout {
                         class: row.class.clone(),
                         detail: format!("superclass {:?} is not marked as a base class", reference.declaration),
                     });
                 }
-                if parent.sealed && parent.class.declaration.module != row.class.declaration.module {
+                if parent.sealed && !sealed_extension_allowed(&parent.class.declaration.module, &row.class.declaration.module) {
                     return Err(ExecutableValidationError::InvalidClassLayout {
                         class: row.class.clone(),
                         detail: format!("superclass {:?} is sealed to its declaring module", reference.declaration),
@@ -1071,23 +1114,30 @@ fn validate_class_policy_authority(
                     ),
                 });
             }
-            let instantiation = snapshot
-                .class_instantiation
-                .get(&declaration)
-                .ok_or_else(|| ExecutableValidationError::InvalidClassLayout {
-                    class: row.class.clone(),
-                    detail: "canonical class instantiation facts are missing for a current source-declared class".to_owned(),
-                })?;
-            if row.is_abstract != instantiation.is_effectively_abstract() {
-                return Err(ExecutableValidationError::InvalidClassLayout {
-                    class: row.class.clone(),
-                    detail: format!(
-                        "executable abstractness ({}) disagrees with canonical class instantiation (declared={}, unresolved requirements={})",
-                        row.is_abstract,
-                        instantiation.declared_abstract,
-                        instantiation.unresolved.len()
-                    ),
-                });
+            // `data` declarations (sum roots and products) are derived from their
+            // enum/data semantics and carry no class-instantiation row; only `class`
+            // declarations need canonical instantiation facts.
+            match snapshot.class_instantiation.get(&declaration) {
+                Some(instantiation) => {
+                    if row.is_abstract != instantiation.is_effectively_abstract() {
+                        return Err(ExecutableValidationError::InvalidClassLayout {
+                            class: row.class.clone(),
+                            detail: format!(
+                                "executable abstractness ({}) disagrees with canonical class instantiation (declared={}, unresolved requirements={})",
+                                row.is_abstract,
+                                instantiation.declared_abstract,
+                                instantiation.unresolved.len()
+                            ),
+                        });
+                    }
+                }
+                None if snapshot.enum_semantics.enum_info(&declaration).is_some() || snapshot.data_semantics.data_info(&declaration).is_some() => {}
+                None => {
+                    return Err(ExecutableValidationError::InvalidClassLayout {
+                        class: row.class.clone(),
+                        detail: "canonical class instantiation facts are missing for a current source-declared class".to_owned(),
+                    });
+                }
             }
         }
 
@@ -1151,13 +1201,23 @@ fn validate_class_policy_authority(
                     class: row.class.clone(),
                     detail: format!("canonical inheritance policy is missing for superclass {:?}", superclass.declaration),
                 })?;
-            if !policy.is_base {
+            // Variant edges are structural (see `is_sum_variant_edge`): a non-base sum
+            // root is extended only by its own generated variants.
+            let variant_edge = snapshot.enum_semantics.enum_info(&declaration).is_some_and(|info| {
+                superclass.declaration.module == row.class.declaration.module
+                    && info.variants.iter().any(|variant_id| {
+                        snapshot.enum_semantics.variant_info(variant_id).is_some_and(|variant| {
+                            variant.id.selector.name().is_some_and(|name| row.class.declaration.path.last().is_some_and(|last| last.as_ref() == name))
+                        })
+                    })
+            });
+            if !policy.is_base && !variant_edge {
                 return Err(ExecutableValidationError::InvalidClassLayout {
                     class: row.class.clone(),
                     detail: format!("semantic superclass {:?} is not marked as a base class", superclass.declaration),
                 });
             }
-            if policy.is_sealed && superclass.declaration.module != row.class.declaration.module {
+            if policy.is_sealed && !sealed_extension_allowed(&superclass.declaration.module, &row.class.declaration.module) {
                 return Err(ExecutableValidationError::InvalidClassLayout {
                     class: row.class.clone(),
                     detail: format!("semantic superclass {:?} is sealed to its declaring module", superclass.declaration),
@@ -1166,6 +1226,44 @@ fn validate_class_policy_authority(
         }
     }
     Ok(())
+}
+
+/// Whether a class declared in `child` may directly extend a sealed class declared
+/// in `parent`. Sealed means same-module, except that the VM lets privileged Universe
+/// modules extend sealed Universe classes (`vm/api.rs`, `is_privileged_universe_module`);
+/// the codec mirrors that, since the sealed callable family spans several Universe modules.
+fn sealed_extension_allowed(parent: &telos_type_meta::identity::StableModuleRef, child: &telos_type_meta::identity::StableModuleRef) -> bool {
+    fn is_universe(module: &telos_type_meta::identity::StableModuleRef) -> bool {
+        matches!(&module.project, telos_type_meta::identity::StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe")
+    }
+    parent == child || (is_universe(parent) && is_universe(child))
+}
+
+/// Whether `child` is a generated variant class of the `data` sum root `parent`.
+/// Variant classes extend their sum root structurally; they are never user subclasses,
+/// so the "superclass must be base" rule does not apply to them. The sum's variant list
+/// in the semantic snapshot is the authority: the child must live in the same module
+/// and be named by one of the root's variant selectors.
+fn is_sum_variant_edge(context: &ExecutableValidationContext<'_>, parent: &StableClassRefV1, child: &StableClassRefV1) -> bool {
+    context.enum_variants.get(&parent.declaration).is_some_and(|variants| {
+        child.declaration.module == parent.declaration.module
+            && variants.iter().any(|variant| {
+                variant.owner == parent.declaration
+                    && context.enum_variant_names.get(variant).is_some_and(|name| child.declaration.path.last().map(|last| last.as_ref()) == Some(name.as_ref()))
+            })
+    })
+}
+
+/// Whether `declaration` is a `data` sum root (an enum in the semantic snapshot).
+fn is_sum_root(context: &ExecutableValidationContext<'_>, declaration: &telos_type_meta::identity::StableDeclarationRef) -> bool {
+    context.enum_variants.contains_key(declaration)
+}
+
+/// Whether `declaration` is the canonical `SumData` class in the Universe project.
+fn is_sum_data(declaration: &telos_type_meta::identity::StableDeclarationRef) -> bool {
+    matches!(&declaration.module.project, telos_type_meta::identity::StableProjectRef::Builtin { namespace, .. } if namespace.as_ref() == "universe")
+        && declaration.path.len() == 1
+        && declaration.path[0].as_ref() == "SumData"
 }
 
 fn validate_prototype_owners(image: &ExecutableImageV1, context: &ExecutableValidationContext<'_>) -> Result<(), ExecutableValidationError> {
@@ -1533,6 +1631,261 @@ fn validate_closure_template_constants(image: &ExecutableImageV1, context: &Exec
     Ok(())
 }
 
+fn is_typed_route_instruction(instruction: &PortableInstructionV1) -> bool {
+    matches!(instruction, PortableInstructionV1::RouteArm { .. } | PortableInstructionV1::RouteArmSlot { .. })
+}
+
+/// Identity of one declared route entry as an executable image names it:
+/// holder declaration, dispatch side and encoded selector.
+type RouteEntryKey = (StableDeclarationRef, StableDispatchSide, String);
+
+/// One `RouteArm` certified against its snapshot route set.
+struct CertifiedRouteArm {
+    entry: RouteEntryKey,
+    rank: usize,
+    set: Arc<telos_semantic::routes::DeclaredRouteSet>,
+}
+
+/// Declaration route sets of the semantic snapshot, keyed as executable
+/// method recipes name their entry.
+fn snapshot_route_sets(snapshot: &telos_semantic::SemanticSnapshot) -> BTreeMap<RouteEntryKey, Arc<telos_semantic::routes::DeclaredRouteSet>> {
+    let mut sets = BTreeMap::new();
+    for (_, surface) in snapshot.surfaces.iter() {
+        for side in [telos_semantic::identity::DispatchSide::Instance, telos_semantic::identity::DispatchSide::Class] {
+            for signature in surface.surface(side).callable_signatures.values() {
+                let Some(route) = signature.route.as_ref() else { continue };
+                let Some(arm) = route.arms.first() else { continue };
+                let Some(owner) = arm.source_callable.try_declaration_owner() else { continue };
+                let stable_side = match arm.source_callable.side {
+                    telos_semantic::identity::DispatchSide::Instance => StableDispatchSide::Instance,
+                    telos_semantic::identity::DispatchSide::Class => StableDispatchSide::Class,
+                };
+                sets.insert((to_stable_declaration(owner), stable_side, arm.source_callable.selector.encode()), Arc::clone(route));
+            }
+        }
+    }
+    sets
+}
+
+/// Certifies every portable typed route instruction against the route sets
+/// the semantic snapshot formed, and returns the source callable realized by
+/// each marked arm method.
+///
+/// A `RouteArm` must directly follow the `Constant` push of a method recipe
+/// whose holder and selector name a snapshot route set; its rank, arm count
+/// and discriminating-slot count must equal that set's, and the arm's
+/// implementation kind must match the recipe body. A `RouteArmSlot` must
+/// follow the same method push and one class push per certified predicate
+/// class, in canonical order. Every arm of every touched set, and every
+/// discriminating slot of every arm, must be supplied exactly once. Only
+/// module initializers may carry route instructions.
+fn validate_typed_routes(
+    image: &ExecutableImageV1,
+    context: &ExecutableValidationContext<'_>,
+) -> Result<BTreeMap<u32, CertifiedRouteArmRef>, ExecutableValidationError> {
+    use telos_compiler_artifact::executable::constant::MethodBodyV1;
+    use telos_semantic::routes::RouteSlotPredicate;
+
+    if !image.prototypes.iter().any(|prototype| prototype.code.iter().any(is_typed_route_instruction)) {
+        return Ok(BTreeMap::new());
+    }
+    let Some(snapshot) = context.snapshot else {
+        return Err(ExecutableValidationError::InvalidExecutableReference {
+            table: "typed routes",
+            index: 0,
+            detail: "portable typed routes lack certified diagnostic metadata".into(),
+        });
+    };
+    let sets = snapshot_route_sets(snapshot);
+    let signatures = snapshot.callable_signatures();
+    let mut arms = BTreeMap::<u32, CertifiedRouteArm>::new();
+    let mut ranks = BTreeMap::<RouteEntryKey, BTreeSet<usize>>::new();
+    let mut supplied_slots = BTreeMap::<u32, BTreeSet<u16>>::new();
+
+    for (prototype_index, prototype) in image.prototypes.iter().enumerate() {
+        if !prototype.code.iter().any(is_typed_route_instruction) {
+            continue;
+        }
+        let invalid = |instruction: usize, detail: String| ExecutableValidationError::InvalidInstruction {
+            prototype: prototype_index,
+            instruction,
+            operand: "typed route",
+            detail,
+        };
+        let PrototypeOwnerV1::ModuleInitializer { module } = &prototype.owner else {
+            return Err(invalid(0, "typed route instructions are only certified in module initializers".into()));
+        };
+        let image_module = image
+            .modules
+            .iter()
+            .find(|entry| &entry.identity == module)
+            .ok_or_else(|| invalid(0, "typed route initializer module is absent from the image".into()))?;
+        let method_constant_at = |instruction: usize, at: Option<usize>| -> Result<u32, ExecutableValidationError> {
+            let Some(PortableInstructionV1::Constant { operand0 }) = at.and_then(|at| prototype.code.get(at)) else {
+                return Err(invalid(instruction, "typed route operand is not a pushed method constant".into()));
+            };
+            let constant = prototype
+                .constants
+                .get(usize::from(*operand0))
+                .ok_or_else(|| invalid(instruction, "typed route method constant is out of range".into()))?;
+            if !matches!(image.constants.get(constant.0 as usize), Some(ConstantRecipeV1::Method { .. })) {
+                return Err(invalid(instruction, "typed route operand is not a method recipe".into()));
+            }
+            Ok(constant.0)
+        };
+        let symbol_at = |operand: u16| -> Option<&str> {
+            prototype
+                .constants
+                .get(usize::from(operand))
+                .and_then(|constant| image.constants.get(constant.0 as usize))
+                .and_then(|constant| match constant {
+                    ConstantRecipeV1::Symbol { text } => Some(text.as_str()),
+                    _ => None,
+                })
+        };
+        let class_push_at = |instruction: usize, at: usize| -> Result<StableDeclarationRef, ExecutableValidationError> {
+            let (owner_module, name) = match prototype.code.get(at) {
+                Some(PortableInstructionV1::GetGlobal { operand0 }) => {
+                    let name = symbol_at(*operand0).ok_or_else(|| invalid(instruction, "typed route predicate global is not a symbol".into()))?;
+                    (module, name)
+                }
+                Some(PortableInstructionV1::GetLinked { operand0 }) => match image_module.linked_reads.get(usize::from(*operand0)) {
+                    Some(PortableLinkedReadV1::Binding { module, name }) => (module, name.as_str()),
+                    _ => return Err(invalid(instruction, "typed route predicate linked read is not a binding".into())),
+                },
+                _ => return Err(invalid(instruction, "typed route predicate is not a class reference".into())),
+            };
+            let module = telos_semantic::metadata::stable_identity::from_stable_module(owner_module).map_err(|error| invalid(instruction, error))?;
+            Ok(to_stable_declaration(&telos_modules::DeclarationId::new(module, name.into())))
+        };
+
+        // Declaration of the class block currently open in the initializer:
+        // a `Class` definition or a pushed class reference being reopened,
+        // closed by `FinalizeClass`.
+        let mut open_class: Option<StableDeclarationRef> = None;
+        for (instruction_index, instruction) in prototype.code.iter().enumerate() {
+            match *instruction {
+                PortableInstructionV1::Class { operand0 } => {
+                    let name = symbol_at(operand0).ok_or_else(|| invalid(instruction_index, "class definition name is not a symbol".into()))?;
+                    let module = telos_semantic::metadata::stable_identity::from_stable_module(module).map_err(|error| invalid(instruction_index, error))?;
+                    open_class = Some(to_stable_declaration(&telos_modules::DeclarationId::new(module, name.into())));
+                }
+                PortableInstructionV1::Constant { operand0 } => {
+                    if let Some(ConstantRecipeV1::Class { reference }) =
+                        prototype.constants.get(usize::from(operand0)).and_then(|constant| image.constants.get(constant.0 as usize))
+                        && reference.side == StableDispatchSide::Instance
+                    {
+                        open_class = Some(reference.declaration.clone());
+                    }
+                }
+                PortableInstructionV1::FinalizeClass {} => open_class = None,
+                PortableInstructionV1::RouteArm { rank, arm_count, slots } => {
+                    let constant = method_constant_at(instruction_index, instruction_index.checked_sub(1))?;
+                    let Some(ConstantRecipeV1::Method { recipe }) = image.constants.get(constant as usize) else { unreachable!() };
+                    // The next instruction installs the arm on the open class
+                    // block; it fixes the entry's holder, side and selector.
+                    let Some(PortableInstructionV1::Method { operand0, operand1: class_side }) = prototype.code.get(instruction_index + 1) else {
+                        return Err(invalid(instruction_index, "typed route arm is not installed by the next instruction".into()));
+                    };
+                    if symbol_at(*operand0) != Some(recipe.signature.selector.as_str()) {
+                        return Err(invalid(instruction_index, "typed route arm installation selector differs from its method".into()));
+                    }
+                    let declaration = open_class
+                        .clone()
+                        .ok_or_else(|| invalid(instruction_index, "typed route arm is installed outside a class definition".into()))?;
+                    if recipe.holder.as_ref().is_some_and(|holder| holder.declaration != declaration) {
+                        return Err(invalid(instruction_index, "typed route arm holder differs from its installing class".into()));
+                    }
+                    let side = if *class_side { StableDispatchSide::Class } else { StableDispatchSide::Instance };
+                    let entry = (declaration, side, recipe.signature.selector.clone());
+                    let set = sets
+                        .get(&entry)
+                        .ok_or_else(|| invalid(instruction_index, format!("no certified route set for `{}`", recipe.signature.selector)))?;
+                    let rank = usize::from(rank);
+                    if set.arms.len() != usize::from(arm_count) || rank >= set.arms.len() || set.discriminating_slots.len() != usize::from(slots) {
+                        return Err(invalid(instruction_index, "typed route arm shape differs from its certified route set".into()));
+                    }
+                    let callable = &set.arms[rank].source_callable;
+                    let native = signatures
+                        .get(callable)
+                        .map(|signature| signature.implementation == telos_common::modifier::ImplementationKind::Native)
+                        .ok_or_else(|| invalid(instruction_index, "certified route arm has no callable signature".into()))?;
+                    if native != matches!(recipe.body, MethodBodyV1::Native { .. }) {
+                        return Err(invalid(instruction_index, "typed route arm body kind differs from its certified callable".into()));
+                    }
+                    if !ranks.entry(entry.clone()).or_default().insert(rank) {
+                        return Err(invalid(instruction_index, "typed route arm rank is marked twice".into()));
+                    }
+                    if arms.insert(constant, CertifiedRouteArm { entry, rank, set: Arc::clone(set) }).is_some() {
+                        return Err(invalid(instruction_index, "typed route arm method is marked twice".into()));
+                    }
+                }
+                PortableInstructionV1::RouteArmSlot { slot, count } => {
+                    let count = usize::from(count);
+                    let constant = method_constant_at(instruction_index, instruction_index.checked_sub(count + 1))?;
+                    let arm = arms
+                        .get(&constant)
+                        .ok_or_else(|| invalid(instruction_index, "typed route predicate precedes its arm marker".into()))?;
+                    if !arm.set.discriminating_slots.contains(&slot) {
+                        return Err(invalid(instruction_index, "typed route predicate slot is not discriminating".into()));
+                    }
+                    let expected = match arm.set.arms[arm.rank].predicates.get(usize::from(slot)) {
+                        Some(RouteSlotPredicate::Always) => Vec::new(),
+                        Some(RouteSlotPredicate::NominalAncestry { first, rest }) => {
+                            std::iter::once(first).chain(rest.iter()).map(to_stable_declaration).collect()
+                        }
+                        None => return Err(invalid(instruction_index, "certified route arm has no predicate for its slot".into())),
+                    };
+                    let actual = (instruction_index - count..instruction_index)
+                        .map(|at| class_push_at(instruction_index, at))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    if actual != expected {
+                        return Err(invalid(instruction_index, "typed route predicate classes differ from the certified arm".into()));
+                    }
+                    if !supplied_slots.entry(constant).or_default().insert(slot) {
+                        return Err(invalid(instruction_index, "typed route predicate slot is supplied twice".into()));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    for (entry, marked) in &ranks {
+        if marked.len() != sets[entry].arms.len() {
+            return Err(ExecutableValidationError::InvalidExecutableReference {
+                table: "typed routes",
+                index: 0,
+                detail: format!("route set for `{}` is missing certified arms", entry.2),
+            });
+        }
+    }
+    arms.into_iter()
+        .map(|(constant, arm)| {
+            let supplied = supplied_slots.get(&constant).map(|slots| slots.len()).unwrap_or(0);
+            if supplied != arm.set.discriminating_slots.len() {
+                return Err(ExecutableValidationError::InvalidExecutableReference {
+                    table: "typed routes",
+                    index: constant as usize,
+                    detail: format!("route arm {} of `{}` is missing predicate slots", arm.rank, arm.entry.2),
+                });
+            }
+            let (declaration, side, selector) = arm.entry;
+            Ok((
+                constant,
+                CertifiedRouteArmRef {
+                    entry: StableCallableRef {
+                        owner: StableCallableOwnerRef::Declaration(declaration),
+                        side,
+                        selector: selector.into(),
+                    },
+                    rank: u16::try_from(arm.rank).expect("rank was checked against a u16 arm count"),
+                },
+            ))
+        })
+        .collect()
+}
+
 fn validate_prototype_operands(
     image: &ExecutableImageV1,
     context: &ExecutableValidationContext<'_>,
@@ -1540,7 +1893,10 @@ fn validate_prototype_operands(
     prototype: &PortablePrototypeV1,
 ) -> Result<(), ExecutableValidationError> {
     for (instruction_index, instruction) in prototype.code.iter().enumerate() {
-        if matches!(instruction, PortableInstructionV1::RouteArm { .. } | PortableInstructionV1::RouteArmSlot { .. }) {
+        // With a semantic snapshot, `validate_typed_routes` certifies route
+        // instructions against the snapshot's route sets; without one there
+        // is no authority for them.
+        if context.snapshot.is_none() && is_typed_route_instruction(instruction) {
             return Err(ExecutableValidationError::InvalidInstruction {
                 prototype: prototype_index,
                 instruction: instruction_index,
@@ -2001,7 +2357,8 @@ fn instruction_stack_transfer(
         | I::UninitializedBinding {}
         | I::GetLinked { .. }
         | I::LoadStaticConstant { .. }
-        | I::LoadTypeParameterClass { .. } => Ok(linear(0, 1)),
+        | I::LoadTypeParameterClass { .. }
+        | I::LoadCallKeySelector { .. } => Ok(linear(0, 1)),
         I::Pop {} => Ok(linear(1, 0)),
         I::GetLocal { operand0 } | I::GetLocalChecked { operand0, .. } => {
             require_live_local_slot(state, prototype, instruction_index, usize::from(operand0), false)?;

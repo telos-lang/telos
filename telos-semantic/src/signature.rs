@@ -118,6 +118,9 @@ impl ParameterContract {
                         Err(_) => DeclaredTypeFact::unknown(UnknownReason::SuppressedByInvalidCause),
                     }
                 }
+                RestValueContract::Lane(lane_id) if store.is_whole_pack_lane(*lane_id) => {
+                    DeclaredTypeFact::known(TypeTerm::Canonical(*lane_id), DeclaredTypeBasis::DeclarationSemantics)
+                }
                 RestValueContract::Lane(lane_id) => match mode {
                     RestMode::Positional => {
                         let Ok(empty_labeled) = store.labeled_type_pack(Box::default()) else {

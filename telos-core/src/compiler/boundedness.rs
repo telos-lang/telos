@@ -238,6 +238,7 @@ mod tests {
                 })),
                 range: EmptySourceRange,
             }],
+            type_arguments: Vec::new(),
             invocation_authority: Default::default(),
             range: EmptySourceRange,
         }))

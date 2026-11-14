@@ -1,0 +1,90 @@
+# Zig source snapshot: `@setEvalBranchQuota`
+
+Captured 2026-11-14 from the official `ziglang/zig` repository. Snapshot commit: `738d2be9d6b6ef3ff3559130c05159ef53336224` (master tip at capture; commit timestamp 2025-11-27).
+
+The reference explains the default compile-time branch budget and the builtin's effect. The implementation is included to pin the current compiler behavior.
+
+## Language reference: default budget
+
+Source: `doc/langref.html.in`
+Pinned URL: https://github.com/ziglang/zig/blob/738d2be9d6b6ef3ff3559130c05159ef53336224/doc/langref.html.in#L4036-L4044
+
+```text
+4037: 
+4038:       <p>
+4039:       The compiler is supposed to notice that evaluating this function at
+4040:       compile-time took more than 1000 branches, and thus emits an error and
+4041:       gives up. If the programmer wants to increase the budget for compile-time
+4042:       computation, they can use a built-in function called
+4043:       {#link|@setEvalBranchQuota#} to change the default number 1000 to
+```
+
+## Language reference: builtin
+
+Source: `doc/langref.html.in`
+Pinned URL: https://github.com/ziglang/zig/blob/738d2be9d6b6ef3ff3559130c05159ef53336224/doc/langref.html.in#L5329-L5345
+
+```text
+5329:       {#header_open|@setEvalBranchQuota#}
+5330:       <pre>{#syntax#}@setEvalBranchQuota(comptime new_quota: u32) void{#endsyntax#}</pre>
+5331:       <p>
+5332:       Increase the maximum number of backwards branches that compile-time code
+5333:       execution can use before giving up and making a compile error.
+5334:       </p>
+5335:       <p>
+5336:       If the {#syntax#}new_quota{#endsyntax#} is smaller than the default quota ({#syntax#}1000{#endsyntax#}) or
+5337:       a previously explicitly set quota, it is ignored.
+5338:       </p>
+5339:       <p>
+5340:       Example:
+5341:       </p>
+5342:       {#code|test_without_setEvalBranchQuota_builtin.zig#}
+5343: 
+5344:       <p>Now we use {#syntax#}@setEvalBranchQuota{#endsyntax#}:</p>
+5345:       {#code|test_setEvalBranchQuota_builtin.zig#}
+```
+
+## Builtin registration
+
+Source: `lib/std/zig/BuiltinFn.zig`
+Pinned URL: https://github.com/ziglang/zig/blob/738d2be9d6b6ef3ff3559130c05159ef53336224/lib/std/zig/BuiltinFn.zig#L735-L740
+
+```text
+735:         .{
+736:             "@setEvalBranchQuota",
+737:             .{
+738:                 .tag = .set_eval_branch_quota,
+739:                 .param_count = 1,
+740:             },
+```
+
+## Semantic implementation
+
+Source: `src/Sema.zig`
+Pinned URL: https://github.com/ziglang/zig/blob/738d2be9d6b6ef3ff3559130c05159ef53336224/src/Sema.zig#L5425-L5431
+
+```text
+5425: fn zirSetEvalBranchQuota(sema: *Sema, block: *Block, inst: Zir.Inst.Index) CompileError!void {
+5426:     const inst_data = sema.code.instructions.items(.data)[@intFromEnum(inst)].un_node;
+5427:     const src = block.nodeOffset(inst_data.src_node);
+5428:     const quota: u32 = @intCast(try sema.resolveInt(block, src, inst_data.operand, .u32, .{ .simple = .operand_setEvalBranchQuota }));
+5429:     sema.branch_quota = @max(sema.branch_quota, quota);
+5430:     sema.allow_memoize = false;
+```
+
+## Official example
+
+Source: `doc/langref/test_setEvalBranchQuota_builtin.zig`
+Pinned URL: https://github.com/ziglang/zig/blob/738d2be9d6b6ef3ff3559130c05159ef53336224/doc/langref/test_setEvalBranchQuota_builtin.zig#L1-L9
+
+```zig
+1: test "foo" {
+2:     comptime {
+3:         @setEvalBranchQuota(1001);
+4:         var i = 0;
+5:         while (i < 1001) : (i += 1) {}
+6:     }
+7: }
+8: 
+9: // test
+```

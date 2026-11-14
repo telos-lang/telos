@@ -147,6 +147,99 @@ Proof.
     split; apply Nat.eqb_refl.
 Qed.
 
+Lemma type_knownb_sound (g : FiniteTypes) (t : TypeId) :
+  type_knownb g t = true -> In t (finite_types g).
+Proof.
+  unfold type_knownb.
+  rewrite existsb_exists.
+  intros [candidate [Hin Heq]].
+  apply Nat.eqb_eq in Heq.
+  subst candidate. exact Hin.
+Qed.
+
+Lemma type_knownb_complete (g : FiniteTypes) (t : TypeId) :
+  In t (finite_types g) -> type_knownb g t = true.
+Proof.
+  unfold type_knownb.
+  rewrite existsb_exists.
+  intro Hin.
+  exists t. split; [exact Hin | apply Nat.eqb_refl].
+Qed.
+
+Lemma pair_inb_sound
+    (needle : nat * nat) (pairs : list (nat * nat)) :
+  pair_inb needle pairs = true -> In needle pairs.
+Proof.
+  unfold pair_inb.
+  rewrite existsb_exists.
+  intros [candidate [Hin Heq]].
+  apply nat_pair_eqb_exact in Heq.
+  subst candidate. exact Hin.
+Qed.
+
+Lemma subtypeb_known_endpoints
+    (g : FiniteTypes) (left right : TypeId) :
+  subtype_pairs_knownb g = true ->
+  subtypeb g left right = true ->
+  In left (finite_types g) /\ In right (finite_types g).
+Proof.
+  intros Hknown Hsub.
+  unfold subtype_pairs_knownb in Hknown.
+  unfold subtypeb in Hsub.
+  apply pair_inb_sound in Hsub.
+  pose proof
+    (finite_forallb_true_forall
+       (fun pair =>
+          type_knownb g (fst pair) && type_knownb g (snd pair))
+       (subtype_pairs g) Hknown (left, right) Hsub) as Hpair.
+  simpl in Hpair.
+  apply andb_true_iff in Hpair as [Hleft Hright].
+  split; apply type_knownb_sound; assumption.
+Qed.
+
+Lemma finite_types_subtypeb_transitive
+    (g : FiniteTypes) (left middle right : TypeId) :
+  finite_types_validb g = true ->
+  subtypeb g left middle = true ->
+  subtypeb g middle right = true ->
+  subtypeb g left right = true.
+Proof.
+  intros Hvalid Hleftmiddle Hmiddleright.
+  unfold finite_types_validb in Hvalid.
+  apply andb_true_iff in Hvalid as [Hbefore Htransitive].
+  apply andb_true_iff in Hbefore as [Hbefore _].
+  apply andb_true_iff in Hbefore as [_ Hpairs].
+  destruct
+    (subtypeb_known_endpoints g left middle Hpairs Hleftmiddle)
+    as [Hleft Hmiddle].
+  destruct
+    (subtypeb_known_endpoints g middle right Hpairs Hmiddleright)
+    as [_ Hright].
+  unfold transitive_subtypingb in Htransitive.
+  pose proof
+    (finite_forallb_true_forall
+       (fun candidate =>
+          forallb
+            (fun parent => transitive_atb g candidate parent)
+            (finite_types g))
+       (finite_types g) Htransitive left Hleft) as Hleftcheck.
+  pose proof
+    (finite_forallb_true_forall
+       (fun parent => transitive_atb g left parent)
+       (finite_types g) Hleftcheck middle Hmiddle) as Hpaircheck.
+  unfold transitive_atb in Hpaircheck.
+  pose proof
+    (finite_forallb_true_forall
+       (fun upper =>
+          if subtypeb g left middle && subtypeb g middle upper
+          then subtypeb g left upper
+          else true)
+       (finite_types g) Hpaircheck right Hright) as Hresult.
+  rewrite Hleftmiddle, Hmiddleright in Hresult.
+  simpl in Hresult.
+  exact Hresult.
+Qed.
+
 Lemma nat_list_eqb_refl (values : list nat) :
   nat_list_eqb values values = true.
 Proof.
@@ -950,6 +1043,97 @@ Definition semantic_world_validb (world : SemanticWorld) : bool :=
   forallb
     (route_coherentb (semantic_types world))
     (semantic_routes world).
+
+Definition RouteEntryWellFormed
+    (g : FiniteTypes) (entry : RouteEntry) : Prop :=
+  type_knownb g (route_receiver entry) = true /\
+  arm_ids_uniqueb (route_arms entry) = true /\
+  same_arityb (route_arms entry) = true /\
+  Forall
+    (fun arm => arm_types_knownb g arm = true)
+    (route_arms entry) /\
+  no_equivalent_distinct_domainsb g (route_arms entry) = true /\
+  route_result_monotoneb g (route_arms entry) = true.
+
+Definition RouteEntryCoherent
+    (g : FiniteTypes) (entry : RouteEntry) : Prop :=
+  forall arguments,
+    In arguments (route_runtime_argument_vectors g entry) ->
+    select_arms g
+      {| call_receiver := route_receiver entry;
+         call_selector := route_selector entry;
+         call_arguments := arguments;
+         call_generic := 0 |}
+      (route_arms entry) <> Ambiguous.
+
+Definition SemanticWorldValid (world : SemanticWorld) : Prop :=
+  finite_types_validb (semantic_types world) = true /\
+  route_keys_uniqueb (semantic_routes world) = true /\
+  Forall
+    (RouteEntryWellFormed (semantic_types world))
+    (semantic_routes world) /\
+  Forall
+    (RouteEntryCoherent (semantic_types world))
+    (semantic_routes world).
+
+Theorem semantic_world_validb_sound (world : SemanticWorld) :
+  semantic_world_validb world = true -> SemanticWorldValid world.
+Proof.
+  unfold semantic_world_validb.
+  intro Hvalid.
+  apply andb_true_iff in Hvalid as [Hshape Hcoherent].
+  unfold semantic_world_shape_validb in Hshape.
+  apply andb_true_iff in Hshape as [Htypes_keys Hroutes].
+  apply andb_true_iff in Htypes_keys as [Htypes Hkeys].
+  unfold SemanticWorldValid.
+  split; [exact Htypes |].
+  split; [exact Hkeys |].
+  split.
+  - apply Forall_forall.
+    intros entry Hin.
+    pose proof
+      (finite_forallb_true_forall
+        (route_entry_well_formedb (semantic_types world))
+        (semantic_routes world) Hroutes entry Hin) as Hentry.
+    unfold route_entry_well_formedb in Hentry.
+    apply andb_true_iff in Hentry as [Hreceiver Harm].
+    unfold route_arms_well_formedb in Harm.
+    apply andb_true_iff in Harm as [Hparts Hmonotone].
+    apply andb_true_iff in Hparts as [Hparts Hdomains].
+    apply andb_true_iff in Hparts as [Hids_arity HarmTypes].
+    apply andb_true_iff in Hids_arity as [Hids Harity].
+    split; [exact Hreceiver |].
+    split; [exact Hids |].
+    split; [exact Harity |].
+    split.
+    + apply Forall_forall.
+      intros arm HarmIn.
+      eapply finite_forallb_true_forall; eauto.
+    + split; assumption.
+  - apply Forall_forall.
+    intros entry Hin arguments Harguments.
+    pose proof
+      (finite_forallb_true_forall
+        (route_coherentb (semantic_types world))
+        (semantic_routes world) Hcoherent entry Hin) as Hentry.
+    unfold route_coherentb in Hentry.
+    pose proof
+      (finite_forallb_true_forall
+        (fun arguments =>
+           selection_coherentb
+             (select_arms (semantic_types world)
+               {| call_receiver := route_receiver entry;
+                  call_selector := route_selector entry;
+                  call_arguments := arguments;
+                  call_generic := 0 |}
+               (route_arms entry)))
+        (route_runtime_argument_vectors (semantic_types world) entry)
+        Hentry arguments Harguments) as Hselection.
+    unfold selection_coherentb in Hselection.
+    intro Hambiguous.
+    rewrite Hambiguous in Hselection.
+    discriminate.
+Qed.
 
 Definition resolve_call
     (world : SemanticWorld) (call : ExactCall) : Selection :=

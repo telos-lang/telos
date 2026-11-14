@@ -143,6 +143,27 @@ Definition EnvironmentTyped
     (g : FiniteTypes) (env : Environment) (gamma : TypeEnvironment) : Prop :=
   Forall2 (ValueTyped g) env gamma.
 
+Lemma forall2_nth_error {A B : Type} (relation : A -> B -> Prop)
+    (left : list A) (right : list B) (index : nat) (x : A) (y : B) :
+  Forall2 relation left right ->
+  nth_error left index = Some x ->
+  nth_error right index = Some y ->
+  relation x y.
+Proof.
+  intro Hrelated.
+  revert index x y.
+  induction Hrelated as [|head_left head_right tail_left tail_right
+                          Hhead Htail IH];
+    intros index x y Hleft Hright.
+  - destruct index; discriminate.
+  - destruct index as [|index].
+    + simpl in Hleft, Hright.
+      inversion Hleft; inversion Hright; subst.
+      exact Hhead.
+    + simpl in Hleft, Hright.
+      eapply IH; eassumption.
+Qed.
+
 Definition RegistryCodeAgreement (c : Configuration) : Prop :=
   let g := world_types (state_world (runtime c)) in
   Forall (BodyTyped g) (bodies c) /\
@@ -867,6 +888,51 @@ Definition CurrentCallDependencySatisfiedObligation : Prop :=
     In (CallDependency cert) (body_dependencies body) ->
     CallSatisfied (state_world (runtime c)) cert.
 
+Theorem value_typing_transitive :
+  ValueTypingTransitiveObligation.
+Proof.
+  unfold ValueTypingTransitiveObligation, ValueTyped.
+  intros g value middle upper Hvalid [Hruntime Hmiddle] Hupper.
+  split; [exact Hruntime |].
+  eapply finite_types_subtypeb_transitive; eauto.
+Qed.
+
+Theorem eval_operand_sound :
+  EvalOperandSoundObligation.
+Proof.
+  unfold EvalOperandSoundObligation.
+  intros g gamma env op bound value Hvalid Henv Htyped Heval.
+  inversion Htyped; subst; simpl in Heval.
+  - inversion Heval; subst. assumption.
+  - destruct (nth_error env index) as [actual |] eqn:Hactual;
+      try discriminate.
+    inversion Heval; subst value.
+    pose proof
+      (forall2_nth_error (ValueTyped g) env gamma index actual source
+         Henv Hactual H) as HactualTyped.
+    eapply value_typing_transitive; eauto.
+Qed.
+
+Theorem eval_operands_sound :
+  EvalOperandsSoundObligation.
+Proof.
+  unfold EvalOperandsSoundObligation.
+  intros g gamma env ops bounds values Hvalid Henv Htyped.
+  revert values.
+  induction Htyped as [|op bound ops bounds Hop Htail IH];
+    intros values Heval.
+  - simpl in Heval. inversion Heval. constructor.
+  - simpl in Heval.
+    destruct (eval_operand env op) as [head |] eqn:Hhead;
+      try discriminate.
+    destruct (eval_operands env ops) as [tail |] eqn:HtailEval;
+      try discriminate.
+    inversion Heval; subst values.
+    constructor.
+    + eapply eval_operand_sound; eauto.
+    + eapply IH. reflexivity.
+Qed.
+
 
 Theorem current_call_dependency_satisfied :
   CurrentCallDependencySatisfiedObligation.
@@ -900,6 +966,29 @@ Definition ReturnStepPreservationObligation : Prop :=
       (with_control c (Returned value) (continuation c))
       final_bound.
 
+Theorem return_step_preservation : ReturnStepPreservationObligation.
+Proof.
+  unfold ReturnStepPreservationObligation.
+  intros c owner env op value final_bound Htyped Hcontrol Heval.
+  unfold TypedConfiguration in Htyped |-.
+  simpl in Htyped |-.
+  destruct Htyped as [Hworld [Hregistry [Hcurrent [Hlinked Hcontroltyped]]]].
+  pose proof (world_validb_finite_types_valid _ Hworld) as Hfinite.
+  rewrite Hcontrol in Hcontroltyped.
+  inversion Hcontroltyped; subst; clear Hcontroltyped.
+  match goal with
+  | Hexpr : ExprTyped _ _ _ (Return op) _ |- _ =>
+      inversion Hexpr; subst; clear Hexpr
+  end.
+  split; [exact Hworld |].
+  split; [exact Hregistry |].
+  split; [exact Hcurrent |].
+  split; [exact Hlinked |].
+  eapply CT_Returned.
+  - eapply eval_operand_sound; eauto.
+  - eassumption.
+Qed.
+
 Definition LetStepPreservationObligation : Prop :=
   forall c owner env first next final_bound,
     TypedConfiguration c final_bound ->
@@ -910,6 +999,27 @@ Definition LetStepPreservationObligation : Prop :=
         (ResumeLet owner env next :: continuation c))
       final_bound.
 
+Theorem let_step_preservation : LetStepPreservationObligation.
+Proof.
+  unfold LetStepPreservationObligation.
+  intros c owner env first next final_bound Htyped Hcontrol.
+  unfold TypedConfiguration in Htyped |-.
+  simpl in Htyped |-.
+  destruct Htyped as [Hworld [Hregistry [Hcurrent [Hlinked Hcontroltyped]]]].
+  rewrite Hcontrol in Hcontroltyped.
+  inversion Hcontroltyped; subst; clear Hcontroltyped.
+  match goal with
+  | Hexpr : ExprTyped _ _ _ (Let first next) _ |- _ =>
+      inversion Hexpr; subst; clear Hexpr
+  end.
+  split; [exact Hworld |].
+  split; [exact Hregistry |].
+  split; [exact Hcurrent |].
+  split; [exact Hlinked |].
+  eapply CT_Evaluate; [eassumption | eassumption | eassumption |].
+  econstructor; eassumption.
+Qed.
+
 Definition ResumeLetStepPreservationObligation : Prop :=
   forall c value owner env next tail final_bound,
     TypedConfiguration c final_bound ->
@@ -918,6 +1028,26 @@ Definition ResumeLetStepPreservationObligation : Prop :=
     TypedConfiguration
       (with_control c (Evaluate owner (value :: env) next) tail)
       final_bound.
+
+Theorem resume_let_step_preservation :
+  ResumeLetStepPreservationObligation.
+Proof.
+  unfold ResumeLetStepPreservationObligation.
+  intros c value owner env next tail final_bound Htyped Hcontrol Hstack.
+  unfold TypedConfiguration in Htyped |-.
+  simpl in Htyped |-.
+  destruct Htyped as [Hworld [Hregistry [Hcurrent [Hlinked Hcontroltyped]]]].
+  rewrite Hcontrol in Hcontroltyped.
+  inversion Hcontroltyped; subst; clear Hcontroltyped.
+  rewrite Hstack in H0.
+  inversion H0; subst; clear H0.
+  split; [exact Hworld |].
+  split; [exact Hregistry |].
+  split; [exact Hcurrent |].
+  split; [exact Hlinked |].
+  eapply CT_Evaluate; [eassumption | | eassumption | eassumption].
+  constructor; assumption.
+Qed.
 
 Definition CaptureStepPreservationObligation : Prop :=
   forall c owner env cert receiver arguments rv av final_bound,

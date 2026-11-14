@@ -1,6 +1,6 @@
 //! Test doubles: spies and stubs written as typed interceptors.
 
-from universe.pack import PositionalPack
+from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
@@ -13,7 +13,7 @@ data Observed(
   selector: Selector,
 
   /// Generic arguments fixed at the site.
-  typeArguments: PositionalPack<TypeDescriptor>,
+  typeArguments: Pack<*: TypeDescriptor>,
 
   /// The selected arm's arguments, as the pack value.
   arguments: Any,
@@ -101,7 +101,7 @@ impl<S> Interceptor<S> for Spy {
             typeArguments: inv.typeArguments,
             arguments: arguments,
             result: Option<Any>::Some(value),
-            failure: Option<String>::None,
+            failure: Option<String>::None
           )
         )
         value
@@ -113,7 +113,7 @@ impl<S> Interceptor<S> for Spy {
             typeArguments: inv.typeArguments,
             arguments: arguments,
             result: Option<Any>::None,
-            failure: Option<String>::Some(error.message),
+            failure: Option<String>::Some(error.message)
           )
         )
         throw error

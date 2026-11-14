@@ -14,7 +14,7 @@
 //! - `Flaky`, `Counter`, `Pure`: deterministic stand-ins for retry, breaker,
 //!   limiter and memoization tests.
 
-from universe.pack import PositionalPack, PositionalPackView
+from universe.pack import Pack, PositionalPackView
 from universe.time.testing import ManualClock
 from universe.time.duration import Duration
 
@@ -97,7 +97,7 @@ base class Accounts {
   }
 
   /// Sums its positional arguments; a rest declaration.
-  sum(*values: PositionalPack<Int>) -> Int {
+  sum(*values: Pack<*: Int>) -> Int {
     let mut total = 0
     let mut view = values.positionalView
     let mut done = false

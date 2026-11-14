@@ -252,6 +252,10 @@ impl Value {
         }
     }
 
+    // `RESERVED_MASK` is currently zero: `SPEC_MASK` covers bits 40..=63, so the
+    // reserved-bit assert is constant-true. It stays so it bites if the layout
+    // ever leaves bits reserved.
+    #[allow(clippy::bad_bit_mask)]
     #[inline]
     pub(crate) const fn from_raw_words(payload: u64, meta: u64) -> Self {
         debug_assert!(meta & RESERVED_MASK == 0, "from_raw_words: reserved bits must be zero");
@@ -273,6 +277,9 @@ impl Value {
         ((self.meta & DEPTH_MASK) >> DEPTH_SHIFT) as u32
     }
 
+    // See `from_raw_words`: the reserved-bit assert is constant-true while
+    // `RESERVED_MASK` is zero.
+    #[allow(clippy::bad_bit_mask)]
     #[inline]
     pub(crate) fn with_some_depth(self, depth: u32) -> Self {
         let meta = (self.meta & !DEPTH_MASK) | ((depth as u64) << DEPTH_SHIFT);

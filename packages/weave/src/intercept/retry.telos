@@ -112,7 +112,7 @@ impl RetryPolicy {
       maxAttempts: attempts,
       backoff: Backoff::Immediate,
       retryable: |error| { not (error is WeaveError) },
-      pattern: Option<SelectorPattern>::None,
+      pattern: Option<SelectorPattern>::None
     )
   }
 

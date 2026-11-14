@@ -64,8 +64,18 @@ Definition world_validb (w : DispatchWorld) : bool :=
     (fun row => binding_types_knownb (world_types w) (snd row))
     (world_routes w).
 
+Lemma world_validb_finite_types_valid (w : DispatchWorld) :
+  world_validb w = true -> finite_types_validb (world_types w) = true.
+Proof.
+  unfold world_validb.
+  intro Hvalid.
+  apply andb_true_iff in Hvalid as [Hbefore _].
+  apply andb_true_iff in Hbefore as [Htypes _].
+  exact Htypes.
+Qed.
+
 Definition routes_for (w : DispatchWorld) (key : nat) :=
-  filter (fun entry => Nat.eqb (fst entry) key) (world_routes w).
+  filter (fun entry => Nat.eqb key (fst entry)) (world_routes w).
 
 (* A route resolves only when exactly one row exists. Thus duplicate rows fail
    closed here; the selector's least-arm proof is outside this seed. *)
@@ -83,14 +93,14 @@ Lemma resolve_sound_member (w : DispatchWorld) (key : nat)
   In (key, target) (world_routes w).
 Proof.
   unfold resolve, routes_for.
-  destruct (filter (fun entry => Nat.eqb (fst entry) key)
+  destruct (filter (fun entry => Nat.eqb key (fst entry))
                    (world_routes w))
     as [|[found_key found_target] tail] eqn:Hfiltered;
     try discriminate.
   destruct tail as [|second rest]; try discriminate.
   intro Hresolved. inversion Hresolved; subst found_target.
   assert (Hin : In (found_key, target)
-      (filter (fun entry => Nat.eqb (fst entry) key)
+      (filter (fun entry => Nat.eqb key (fst entry))
               (world_routes w))).
   { rewrite Hfiltered. simpl. left. reflexivity. }
   apply filter_In in Hin as [Hsource Hkey].
@@ -112,7 +122,7 @@ Lemma unique_rows_filter_member (routes : list (nat * Binding))
     (key : nat) (target : Binding) :
   route_keys_unique routes = true ->
   In (key, target) routes ->
-  filter (fun entry => Nat.eqb (fst entry) key) routes =
+  filter (fun entry => Nat.eqb key (fst entry)) routes =
     [(key, target)].
 Proof.
   induction routes as [|[head_key head_target] tail IH];
@@ -126,8 +136,8 @@ Proof.
       rewrite (existsb_false_filter_empty
         (fun entry => Nat.eqb key (fst entry)) tail Hfresh).
       reflexivity.
-    + assert (Hneq : Nat.eqb head_key key = false).
-      { destruct (Nat.eqb head_key key) eqn:Heq;
+    + assert (Hneq : Nat.eqb key head_key = false).
+      { destruct (Nat.eqb key head_key) eqn:Heq;
           [|reflexivity].
         apply Nat.eqb_eq in Heq. subst head_key.
         assert (Hfound :

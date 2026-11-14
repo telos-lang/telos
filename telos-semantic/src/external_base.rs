@@ -220,6 +220,19 @@ impl ExternalSemanticSessionSeed {
                 hierarchy.insert(owner.clone(), superclass.clone());
             }
 
+            // Subclassing policy is authority of its own: a root class (no
+            // superclass edge) or a base class still needs its policy copied,
+            // or every subclass of an imported declaration is rejected.
+            for (owner, policy) in snapshot.hierarchy.iter_inheritance_policies() {
+                validate_owner(&modules, generation_index, &owner.module, "inheritance policy")?;
+                if hierarchy.inheritance_policy(owner).is_some() {
+                    return Err(incomplete(format!(
+                        "inheritance policy is owned by multiple immutable artifact generations: {owner:?}"
+                    )));
+                }
+                hierarchy.insert_inheritance_policy(owner.clone(), *policy);
+            }
+
             for (ty, owner) in snapshot.dispatch.type_declarations().iter() {
                 validate_owner(&modules, generation_index, &owner.module, "dispatch type registration")?;
                 if let Some(existing) = dispatch.declaration_for_type(*ty) {

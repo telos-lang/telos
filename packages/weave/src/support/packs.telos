@@ -1,6 +1,6 @@
 //! Walking pack values at runtime.
 
-from universe.pack import Pack, PositionalPack, PositionalPackView
+from universe.pack import Pack, PositionalPackView
 from universe.reflect.type_descriptor import TypeDescriptor
 
 /// Runtime helpers that turn pack values into lists.
@@ -10,9 +10,9 @@ from universe.reflect.type_descriptor import TypeDescriptor
 /// so every package that reads reflection data needs one place that walks them.
 class Packs {
   /// The positional values of any pack, in slot order.
-  Self.values<***Es>(_ pack: Pack<***Es>) -> List<Dynamic> {
+  Self.values(_ pack: Pack<*: Dynamic>) -> List<Dynamic> {
     let out = List<Dynamic>()
-    let mut view = pack.positionalView
+    let mut view: PositionalPackView<Dynamic> = pack.positionalView
     let mut done = false
     while not done {
       match view {
@@ -29,9 +29,9 @@ class Packs {
   }
 
   /// The type descriptors of a descriptor pack, in slot order.
-  Self.types(_ pack: PositionalPack<TypeDescriptor>) -> List<TypeDescriptor> {
+  Self.types(_ pack: Pack<*: TypeDescriptor>) -> List<TypeDescriptor> {
     let out = List<TypeDescriptor>()
-    let mut view = pack.positionalView
+    let mut view: PositionalPackView<Dynamic> = pack.positionalView
     let mut done = false
     while not done {
       match view {
@@ -48,7 +48,7 @@ class Packs {
   }
 
   /// Number of positional values in `pack`.
-  Self.count<***Es>(_ pack: Pack<***Es>) -> Int {
+  Self.count(_ pack: Pack<*: Dynamic>) -> Int {
     pack.positionalSize
   }
 }

@@ -10,8 +10,9 @@ use super::module::{PortableBootstrapPlanV1, PortableClassRecipeV1, PortableClas
 use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, PrototypeOwnerV1};
 use super::semantic::*;
 use super::{
-    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, NATIVE_RUNTIME_ABI_V1,
-    PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, VM_OPERAND_FRAME_ABI_V1,
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
+    NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5,
+    VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
@@ -98,6 +99,15 @@ impl ExecutableImageV1 {
                     | PortableInstructionV1::RouteArmSlot { .. }
             )
         })
+    }
+
+    /// Reports whether any instruction belongs to portable bytecode ABI 5, which
+    /// requires schema 6 for the typed interception call-key selector.
+    pub fn requires_executable_schema_v6(&self) -> bool {
+        self.prototypes
+            .iter()
+            .flat_map(|prototype| &prototype.code)
+            .any(|instruction| matches!(instruction, PortableInstructionV1::LoadCallKeySelector { .. }))
     }
 
     /// Reports whether a class recipe closes a class to subclassing, which
@@ -204,6 +214,7 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V2,
             EXECUTABLE_SCHEMA_V3 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V3,
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
+            EXECUTABLE_SCHEMA_V6 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             _ => false,
         };
         if !compatible_abi
@@ -229,6 +240,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V5 && self.requires_executable_schema_v5() {
             return Err(invalid("class recipes with a non-base policy require schema 5 class-policy metadata"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V6 && self.requires_executable_schema_v6() {
+            return Err(invalid("call-key selector instructions require schema 6 and portable bytecode ABI 5"));
         }
         if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V5 && self.classes.iter().any(|class| class.sealed && !class.is_base) {
             return Err(invalid("sealed class recipes must also be eligible base classes"));
@@ -286,7 +300,11 @@ impl ExecutableImageV1 {
                         return Err(invalid(format!("class row {:?} and its metaclass disagree on inheritance policy", row.class)));
                     }
                 }
-                if row.superclass.as_ref().is_some_and(|superclass| superclass.side != row.class.side) {
+                // B2-META-01: `Any.class.superclass == Class` is the one edge that
+                // crosses dispatch sides. It is legal only on the metaclass of a root
+                // (an instance row with no superclass), i.e. `Any`.
+                let root_metaclass_edge = row.class.side == StableDispatchSide::Class && counterpart.superclass.is_none();
+                if row.superclass.as_ref().is_some_and(|superclass| superclass.side != row.class.side) && !root_metaclass_edge {
                     return Err(invalid(format!("class row {:?} has a superclass on the wrong dispatch side", row.class)));
                 }
             }
@@ -738,7 +756,7 @@ fn decode_inner(
         semantic_world_schema: None,
     };
     let schema = input.reader.read_u32()?;
-    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3 | EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5) {
+    if !matches!(schema, EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 | EXECUTABLE_SCHEMA_V3 | EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
     let compatibility = ExecutableCompatibilityV1::read(&mut input)?;

@@ -1068,6 +1068,10 @@ impl<'borrow, 'identity> Roots<'borrow, 'identity> {
                 }
                 result_type.map_or(Ok(()), |result_type| self.ty(result_type))
             }
+            AssociatedResolutionKind::CallKeySelector { parameter, value_type } => {
+                self.parameter(*parameter)?;
+                self.ty(*value_type)
+            }
         }
     }
     fn callable_reference_resolution(&mut self, resolution: &crate::checker::associated::CallableReferenceResolution) -> Result<(), ArtifactError> {

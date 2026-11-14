@@ -72,6 +72,13 @@ pub enum AssociatedResolutionKind {
         member: AssociatedMemberId,
         domain: crate::types::id::StaticDomainId,
     },
+    /// `P::Sel` for a type parameter `P |= Call<S>` (or `Intercepted<S>`): the
+    /// exact selector of the ground call key bound to `P` at runtime
+    /// (INT-REIFIED, CALL-SELECTOR-EXACT). The value has type `Selector`.
+    CallKeySelector {
+        parameter: crate::types::id::TypeParameterId,
+        value_type: TypeId,
+    },
     StaticTerm {
         domain: crate::types::id::StaticDomainId,
         case: crate::identity::StaticCaseId,

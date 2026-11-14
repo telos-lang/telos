@@ -107,7 +107,7 @@ class Bench {
       bestNanoseconds: sorted.at(0),
       medianNanoseconds: sorted.at(sorted.size ~/ 2),
       worstNanoseconds: sorted.at(sorted.size - 1),
-      driftPercent: drift,
+      driftPercent: drift
     )
   }
 

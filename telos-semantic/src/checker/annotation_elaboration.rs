@@ -67,7 +67,7 @@ pub fn annotation_contains_inference_hole(annotation: &TypeAnnotation) -> bool {
 pub fn argument_contains_inference_hole(arg: &GenericArgumentSyntax) -> bool {
     match arg {
         GenericArgumentSyntax::InferenceHole { .. } => true,
-        GenericArgumentSyntax::Single(ann) => annotation_contains_inference_hole(ann),
+        GenericArgumentSyntax::Single(ann) | GenericArgumentSyntax::Labeled { ty: ann, .. } => annotation_contains_inference_hole(ann),
         GenericArgumentSyntax::Expansion(e) => annotation_contains_inference_hole(&e.operand),
         GenericArgumentSyntax::Remainder(r) => match &r.remainder {
             telos_ast::ast::AnonymousRemainderSyntax::Typed { constraint, .. } => annotation_contains_inference_hole(constraint),
@@ -262,7 +262,7 @@ fn elaborate_annotation_inner(
                             _ => return Err(Vec::new()),
                         }
                     }
-                    GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) => {
+                    GenericArgumentSyntax::Labeled { .. } | GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) => {
                         return Err(Vec::new());
                     }
                 }

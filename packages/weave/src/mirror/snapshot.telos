@@ -104,7 +104,7 @@ class Inspector {
   }
 
   Self.isScalar(_ value: Any) -> Bool {
-    value is Int or value is Float or value is String or value is Bool or value is Symbol or value is Unit
+    value is Int or value is Float or value is String or value is Bool or value is Symbol or value == ()
   }
 
   walk(_ value: Any, _ depth: Int, _ path: List<Any>) -> Snapshot {

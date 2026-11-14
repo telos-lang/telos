@@ -1849,6 +1849,55 @@ fn lower_scoped_type_form(
                 scoped_origin,
                 IntrinsicTypeApplication::Pack,
                 VariadicApplicationDomain::Complete,
+            ) && !arguments.is_empty()
+                && arguments
+                    .iter()
+                    .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
+            {
+                // Concrete structural Pack type: `Pack<A, B, label: C>`.
+                let mut elements = Vec::with_capacity(arguments.len());
+                for argument in arguments {
+                    let (label, annotation) = match argument {
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) => (None, annotation),
+                        telos_ast::ast::GenericArgumentSyntax::Labeled { label, ty, .. } => (Some(label.as_str().into()), ty),
+                        _ => unreachable!("structural Pack entries are Single or Labeled"),
+                    };
+                    let ty = scoped_ready_or_propagate!(lower_scoped_type_form(store, declarations, resolver, site, binders, annotation, diagnostics,));
+                    scoped_ready_or_propagate!(require_scoped_proper(store, ty, binders, current_module, annotation.range, diagnostics,));
+                    elements.push(ScopedTupleElement { label, ty });
+                }
+                let mut seen_labels = std::collections::HashSet::new();
+                let mut seen_labeled = false;
+                for (element, argument) in elements.iter().zip(arguments) {
+                    let invalid = match &element.label {
+                        Some(label) => {
+                            seen_labeled = true;
+                            (!seen_labels.insert(label.clone())).then_some("duplicate label in a structural Pack type")
+                        }
+                        None => seen_labeled.then_some("positional Pack entries must precede labeled entries"),
+                    };
+                    if let Some(message) = invalid {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnsupported,
+                            message,
+                            argument.range(),
+                        ));
+                        return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
+                    }
+                }
+                return TypeFormationOutcome::Ready(store.arena_mut().intern_scoped(ScopedTypeData::Pack(ScopedPackType {
+                    elements: elements.into_boxed_slice(),
+                    positional_remainder: ScopedPackRemainder::None,
+                    labeled_remainder: ScopedPackRemainder::None,
+                })));
+            }
+            if intrinsic_application_has_domain(
+                store,
+                declarations,
+                scoped_origin,
+                IntrinsicTypeApplication::Pack,
+                VariadicApplicationDomain::Complete,
             ) && arguments
                 .iter()
                 .any(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Remainder(_)))
@@ -2058,7 +2107,7 @@ fn lower_scoped_type_form(
                 let mut labeled_segments = Vec::new();
                 for argument in arguments.iter().skip(fixed_count) {
                     match argument {
-                        telos_ast::ast::GenericArgumentSyntax::Single(argument) => {
+                        telos_ast::ast::GenericArgumentSyntax::Single(argument) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: argument, .. } => {
                             diagnostics.push(SemanticDiagnostic::error_in(
                                 current_module.clone(),
                                 DiagnosticCode::AnnotationUnsupported,
@@ -3687,6 +3736,42 @@ pub fn resolve_type_form(
                 origin_ty,
                 IntrinsicTypeApplication::Pack,
                 VariadicApplicationDomain::Complete,
+            ) && !arguments.is_empty()
+                && arguments
+                    .iter()
+                    .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
+            {
+                // Concrete structural Pack type: `Pack<A, B, label: C>`.
+                let mut elements = Vec::with_capacity(arguments.len());
+                for argument in arguments {
+                    let (label, annotation) = match argument {
+                        telos_ast::ast::GenericArgumentSyntax::Single(annotation) => (None, annotation),
+                        telos_ast::ast::GenericArgumentSyntax::Labeled { label, ty, .. } => (Some(label.as_str().into()), ty),
+                        _ => unreachable!("structural Pack entries are Single or Labeled"),
+                    };
+                    let ty = type_form_ready_or_return!(resolve_type_form(store, declarations, resolver, site, annotation, diagnostics));
+                    elements.push(super::store::PackTypeElement { label, ty });
+                }
+                return match store.pack(elements.into_boxed_slice()) {
+                    Ok(pack) => TypeFormResolution::Ready(pack),
+                    Err(error) => {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AnnotationUnsupported,
+                            format!("invalid structural Pack type: {error}"),
+                            annotation.range,
+                        ));
+                        TypeFormResolution::Invalid(TypeFormationInvalid::Syntax)
+                    }
+                };
+            }
+
+            if intrinsic_application_has_type_domain(
+                store,
+                declarations,
+                origin_ty,
+                IntrinsicTypeApplication::Pack,
+                VariadicApplicationDomain::Complete,
             ) && arguments
                 .iter()
                 .any(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Remainder(_)))
@@ -3777,6 +3862,15 @@ pub fn resolve_type_form(
                                 diagnostics,
                             ))));
                             continue;
+                        }
+                        telos_ast::ast::GenericArgumentSyntax::Labeled { ty, .. } => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::AnnotationUnsupported,
+                                "labeled generic arguments are only supported in structural Pack types",
+                                ty.range,
+                            ));
+                            return TypeFormationOutcome::Invalid(TypeFormationInvalid::Syntax);
                         }
                         telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => (expansion.mode, &expansion.operand, expansion.range),
                         telos_ast::ast::GenericArgumentSyntax::Value(expr) => {

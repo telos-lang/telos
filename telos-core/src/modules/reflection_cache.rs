@@ -52,6 +52,26 @@ impl ReflectionCache {
             .ok_or_else(|| RuntimeError::Internal(format!("canonical Universe variant {owner:?}::{variant_name} is not registered")))
     }
 
+    /// Resolves a canonical source variant carrying `arity` positional payload
+    /// fields. A payload variant is identified by its method selector, a
+    /// nullary one by its getter.
+    pub(crate) fn universe_variant_id_with_arity(
+        vm: &VM,
+        owner: telos_native_meta::UniverseKey,
+        variant_name: &str,
+        arity: usize,
+    ) -> Result<crate::adt::RuntimeVariantId, RuntimeError> {
+        if arity == 0 {
+            return Self::universe_variant_id(vm, owner, variant_name);
+        }
+        let selector = telos_common::selector::Selector::method(variant_name, vec![telos_common::selector::SelectorSlot::Positional; arity])
+            .map_err(|error| RuntimeError::Internal(format!("invalid canonical Universe variant `{variant_name}`: {error}")))?;
+        let identity = telos_semantic::identity::VariantId::new(telos_semantic::core_surface::universe_declaration(owner), selector);
+        vm.adt_registry
+            .variant_by_semantic(&identity)
+            .ok_or_else(|| RuntimeError::Internal(format!("canonical Universe variant {owner:?}::{variant_name} is not registered")))
+    }
+
     /// Constructs a nullary canonical Universe ADT variant through the runtime registry.
     pub(crate) fn construct_universe_variant(
         vm: &mut VM,

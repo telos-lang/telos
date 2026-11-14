@@ -29,6 +29,7 @@ mod getters;
 mod higher_kinded_generics;
 mod higher_order;
 mod index_generics;
+mod explicit_method_type_arguments;
 mod iteration;
 mod method_families;
 mod modules;

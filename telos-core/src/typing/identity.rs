@@ -307,6 +307,10 @@ impl Comparison<'_> {
                             scoped,
                         });
                     }
+                    // Call keys have no structural projection: `project` returning None makes
+                    // `compare_types` treat them as equal only to the same overlay id, so
+                    // distinct call keys never compare equal (fail-closed).
+                    RuntimeOverlayTypeNode::CallKey(_) => return None,
                 }
             }
         };

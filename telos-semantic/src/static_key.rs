@@ -76,7 +76,7 @@ pub fn type_record_key_expressions(annotation: &TypeAnnotation, first_ordinal: u
 
     fn visit_argument<'a>(argument: &'a GenericArgumentSyntax, next: &mut u32, sites: &mut Vec<TypeRecordKeyExpressionSite<'a>>) {
         match argument {
-            GenericArgumentSyntax::Single(annotation) => visit_annotation(annotation, next, sites),
+            GenericArgumentSyntax::Single(annotation) | GenericArgumentSyntax::Labeled { ty: annotation, .. } => visit_annotation(annotation, next, sites),
             GenericArgumentSyntax::Expansion(expansion) => visit_annotation(&expansion.operand, next, sites),
             GenericArgumentSyntax::Remainder(remainder) => visit_type_remainder(&remainder.remainder, next, sites),
             GenericArgumentSyntax::Value(expression) => {

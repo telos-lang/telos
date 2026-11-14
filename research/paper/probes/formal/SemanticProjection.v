@@ -289,7 +289,7 @@ Theorem project_rows_complete
   forall call,
     In call calls ->
     exists binding,
-      In (encode_exact_call call, binding) rows /\\
+      In (encode_exact_call call, binding) rows /\
       project_call_row world metadata call =
         Some (encode_exact_call call, binding).
 Proof.
@@ -313,7 +313,7 @@ Proof.
       split.
       * simpl. left. reflexivity.
       * exact Hhead.
-    + destruct (IH tail_rows Htail call HtailIn)
+    + destruct (IH tail_rows eq_refl call HtailIn)
         as [binding [Hmember Hrow]].
       exists binding.
       split.
@@ -350,12 +350,12 @@ Theorem project_world_success_inv
     (resolved_world : DispatchWorld) :
   project_world projected_world_id semantic_world metadata calls =
     Some resolved_world ->
-  semantic_world_validb semantic_world = true /\\
+  semantic_world_validb semantic_world = true /\
   exists rows,
-    project_rows semantic_world metadata calls = Some rows /\\
-    route_keys_unique rows = true /\\
-    world_id resolved_world = projected_world_id /\\
-    world_types resolved_world = semantic_types semantic_world /\\
+    project_rows semantic_world metadata calls = Some rows /\
+    route_keys_unique rows = true /\
+    world_id resolved_world = projected_world_id /\
+    world_types resolved_world = semantic_types semantic_world /\
     world_routes resolved_world = rows.
 Proof.
   unfold project_world.
@@ -368,9 +368,15 @@ Proof.
   intro Hresolved.
   inversion Hresolved; subst resolved_world.
   split.
-  - exact Hvalid.
+  - reflexivity.
   - exists rows.
-    repeat split; try assumption; reflexivity.
+    split.
+    + reflexivity.
+    + split.
+      * exact Hunique.
+      * split.
+        -- reflexivity.
+        -- split; reflexivity.
 Qed.
 
 (*

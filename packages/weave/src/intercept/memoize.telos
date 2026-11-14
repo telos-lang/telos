@@ -1,6 +1,6 @@
 //! Result caching keyed by selector, generic arguments, and the selected arm's arguments.
 
-from universe.pack import PositionalPack
+from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector, SelectorKind, SelectorPattern
 from universe.time.clock import Clock, Instant
@@ -27,7 +27,7 @@ data MemoKey(
   selector: Selector,
 
   /// Generic arguments fixed at the site.
-  typeArguments: PositionalPack<TypeDescriptor>,
+  typeArguments: Pack<*: TypeDescriptor>,
 
   /// Invalidation generation of `selector` when the entry was stored.
   epoch: Int,
@@ -168,7 +168,7 @@ impl<S> Interceptor<S> for Memoize {
           selector: selector,
           typeArguments: inv.typeArguments,
           epoch: self.epochOf(selector),
-          arguments: inv.arguments,
+          arguments: inv.arguments
         )
         match self.fresh(key) {
           Option::Some(cached) => {

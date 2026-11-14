@@ -1145,7 +1145,9 @@ impl ExecutableImageCapture {
             immutable_slots: std::mem::take(&mut immutable_slots),
             native_repr,
             sealed,
-            is_abstract,
+            // Abstractness belongs to the instance side only; the class object is
+            // never abstract (validate.rs: "abstractness kept off the class object").
+            is_abstract: is_abstract && reference.side == telos_type_meta::identity::StableDispatchSide::Instance,
             is_base,
         });
         if let Some(binding) = key {
@@ -1217,9 +1219,13 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Every executable image this VM emits carries the private probe control,
-        // bottom intrinsics, and explicit class policy, so capture publishes schema 5.
-        self.image.compatibility =
+        // bottom intrinsics, and explicit class policy, so capture publishes schema 5,
+        // or schema 6 when the image contains call-key selector instructions.
+        self.image.compatibility = if self.image.requires_executable_schema_v6() {
+            ExecutableCompatibilityV1::current_v6(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else {
             ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        }
         .map_err(|error| ExecutableCaptureError::Codec(error.to_string()))?;
         self.release_roots(vm);
         Ok(self.image.clone())
@@ -1278,6 +1284,12 @@ fn runtime_class_policy_owner(
 
     if reference.side == StableDispatchSide::Instance {
         return class;
+    }
+    // The exact owner of a metaclass is the instance class whose `.class` is it.
+    // Prefer that over name or declaration lookup so both rows of a pair share
+    // one policy owner (sealed/base/abstract) even for primordial Universe classes.
+    if let Some(owner) = vm.classes.values().copied().find(|candidate| *candidate != class && vm.heap.class(*candidate).class == class) {
+        return owner;
     }
     if let Some(instance) = vm.typing_registry.resolve_nominal(&reference.declaration) {
         return instance;

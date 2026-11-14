@@ -41,7 +41,7 @@ impl VM {
     }
 
     fn universe_variant_value(&mut self, owner: UniverseKey, name: &str, payload: Vec<Value>) -> Result<Value, RuntimeError> {
-        let variant = ReflectionCache::universe_variant_id(self, owner, name)?;
+        let variant = ReflectionCache::universe_variant_id_with_arity(self, owner, name, payload.len())?;
         self.construct_variant_value(variant, payload)
     }
 

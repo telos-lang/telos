@@ -618,6 +618,29 @@ pub(crate) fn reflected_method_is_intrinsic(vm: &VM, method: ObjRef) -> PhResult
         .ok_or_else(|| RuntimeError::Message("method intrinsic provenance is unavailable in pre-schema-18 metadata".into()).into())
 }
 
+/// Exact membership of an interception capability. `Invocation` and
+/// `Proceed` are invariant, so an applied target matches only when its origin
+/// is the capability class and every index is equivalent.
+fn interception_membership(vm: &VM, value: Value, target: crate::typing::RuntimeTypeRef) -> Option<ReflectedMembership> {
+    let Some(crate::heap::Object::Interception(object)) = value.as_obj().and_then(|id| vm.heap.try_get(id)) else {
+        return None;
+    };
+    let origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target)?;
+    if origin != object.class {
+        return None;
+    }
+    let arguments = crate::typing::inspect::arguments(&vm.runtime_typing_context, &vm.typing_registry, target)?;
+    if arguments.is_empty() {
+        // The unapplied capability class: ordinary nominal membership decides.
+        return None;
+    }
+    let exact = arguments.len() == object.indices.len()
+        && arguments.iter().zip(object.indices.iter()).all(|(expected, actual)| {
+            crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, *expected, *actual)
+        });
+    Some(if exact { ReflectedMembership::Member } else { ReflectedMembership::NotMember })
+}
+
 /// Runtime membership result for typed reflection filters.
 pub(crate) enum ReflectedMembership {
     Member,
@@ -651,6 +674,9 @@ pub(crate) fn reflected_value_membership(
             telos_type_meta::type_node::TypeNode::Never => return ReflectedMembership::NotMember,
             _ => {}
         }
+    }
+    if let Some(member) = interception_membership(vm, value, target) {
+        return member;
     }
     let actual = crate::typing::reify::runtime_type_of_value(vm, value);
     if crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, target) {
@@ -1124,21 +1150,21 @@ pub fn dynamic_method_route(vm: &mut VM, receiver: &Value, _args: &[Value]) -> P
 }
 
 /// Behavior that declares the exact implementation behind this handle.
-#[telos_native_macros::primitive(DynamicMethod, "holder")]
+#[telos_native_macros::primitive(DynamicMethod, "holder", types = "() -> TypeDescriptor", effects = pure)]
 pub fn dynamic_method_holder(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
     reify_method_holder(vm, method)
 }
 
 /// Source declaration signature of the exact implementation behind this handle.
-#[telos_native_macros::primitive(DynamicMethod, "signature")]
+#[telos_native_macros::primitive(DynamicMethod, "signature", types = "() -> Unknown", effects = pure)]
 pub fn dynamic_method_signature(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
     reify_method_signature(vm, method)
 }
 
 /// Whether the exact arm behind this handle is guarded per receiver type.
-#[telos_native_macros::primitive(DynamicMethod, "isConditional")]
+#[telos_native_macros::primitive(DynamicMethod, "isConditional", types = "() -> Bool", effects = pure)]
 pub fn dynamic_method_is_conditional(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let (method, _) = dynamic_method_parts_checked(vm, receiver)?;
     Ok(Value::bool(vm.typing_registry.method_is_conditional(method)))
@@ -1222,6 +1248,12 @@ pub(crate) fn fix_route_generics(
             Err(RuntimeError::Message(format!("{context}: generic arguments cannot be inferred for the route: {failure:?}")).into())
         }
     }
+}
+
+/// Arity of a route's uniform generic binder (zero when monomorphic).
+pub(crate) fn route_binder_arity(vm: &VM, candidates: &[ObjRef]) -> PhResult<usize> {
+    let binder = candidate_binder(vm, candidates)?;
+    Ok(if binder.signature.is_none() { 0 } else { binder.arm_binders.first().map_or(0, Vec::len) })
 }
 
 /// One selected arm instantiated under the route's already-fixed `G`.
@@ -1597,7 +1629,7 @@ pub fn dynamic_route_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> P
     let owner = routes_declaration("RouteMethodSelection");
     let fixed = type_arguments.iter().collect::<Vec<Value>>();
     let descriptors = arguments.iter().collect::<Vec<Value>>();
-    match fix_route_generics(vm, &snapshot.methods, Some(&fixed), &descriptors, "DynamicRoute#resolve(typeArguments:for:)")? {
+    match fix_descriptor_route_generics(vm, &snapshot.methods, Some(&fixed), &descriptors, "DynamicRoute#resolve(typeArguments:for:)")? {
         GenericPhase::Fixed(_) => {}
         GenericPhase::Instantiation(_) | GenericPhase::Inference(_) => {
             let failure = opaque_failure(vm);
@@ -1629,7 +1661,7 @@ pub fn dynamic_route_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Valu
     let arguments = type_view_argument(vm, args, 0, "resolveDynamic(for:)", vm.universe.classes.type_descriptor_view_class, "TypeDescriptorView")?;
     let owner = routes_declaration("DynamicRouteResolution");
     let descriptors = arguments.iter().collect::<Vec<Value>>();
-    let generics = match fix_route_generics(vm, &snapshot.methods, None, &descriptors, "DynamicRoute#resolveDynamic(for:)")? {
+    let generics = match fix_descriptor_route_generics(vm, &snapshot.methods, None, &descriptors, "DynamicRoute#resolveDynamic(for:)")? {
         GenericPhase::Fixed(generics) => generics,
         GenericPhase::Inference(_) | GenericPhase::Instantiation(_) => {
             let failure = opaque_failure(vm);
@@ -1801,7 +1833,7 @@ fn project_descriptors(vm: &mut VM, descriptors: &[Value], context: &str) -> Res
 /// validates `fixed` when supplied (fixed-`G`), otherwise infers once from the
 /// argument descriptors (Dynamic-`G`). Descriptors are projected only when the
 /// route is generic, so monomorphic resolution never depends on projection.
-fn fix_route_generics(vm: &mut VM, methods: &[ObjRef], fixed: Option<&[Value]>, arguments: &[Value], context: &str) -> Result<GenericPhase, RuntimeError> {
+fn fix_descriptor_route_generics(vm: &mut VM, methods: &[ObjRef], fixed: Option<&[Value]>, arguments: &[Value], context: &str) -> Result<GenericPhase, RuntimeError> {
     let binder = candidate_binder(vm, methods)?;
     if binder.signature.is_none() {
         return Ok(match fixed {
@@ -1935,7 +1967,7 @@ pub fn method_table_resolve(vm: &mut VM, receiver: &Value, args: &[Value]) -> Ph
     // Fixed-G: the supplied instantiation is validated against the uniform
     // binder before any arm is tested; route predicates are G-erased
     // certified nominal sets, so selection itself is the dispatch selection.
-    match fix_route_generics(vm, &methods, Some(&type_arguments), &arguments, "MethodTable#resolve(_:typeArguments:for:)")? {
+    match fix_descriptor_route_generics(vm, &methods, Some(&type_arguments), &arguments, "MethodTable#resolve(_:typeArguments:for:)")? {
         GenericPhase::Fixed(_) => {}
         GenericPhase::Instantiation(failure) => {
             return Err(RuntimeError::Message(format!("MethodTable#resolve(_:typeArguments:for:): generic arguments do not instantiate the route: {failure:?}")).into());
@@ -1975,7 +2007,7 @@ pub fn method_table_resolve_dynamic(vm: &mut VM, receiver: &Value, args: &[Value
     let methods = candidates.iter().map(|(_, method)| *method).collect::<Vec<_>>();
     // Dynamic-G: one inference over the whole candidate set through the
     // shared kernel, before arm selection and never retried (DYN-G-NO-BACKTRACK).
-    let generics = match fix_route_generics(vm, &methods, None, &arguments, "MethodTable#resolveDynamic(_:for:)")? {
+    let generics = match fix_descriptor_route_generics(vm, &methods, None, &arguments, "MethodTable#resolveDynamic(_:for:)")? {
         GenericPhase::Fixed(generics) => generics,
         GenericPhase::Inference(failure) => {
             return Err(RuntimeError::Message(format!("MethodTable#resolveDynamic(_:for:): generic arguments cannot be inferred: {failure:?}")).into());

@@ -1,0 +1,51 @@
+# GHC source snapshot: reduction-depth budget
+
+Captured 2026-11-14 from the official `ghc/ghc` repository. Snapshot commit: `1543f834476ca41338df87e74dfa3477279486a9` (master tip at capture; commit timestamp 2026-11-12).
+
+## Flag handling
+
+Source: `compiler/GHC/Driver/Session.hs`
+Pinned URL: https://github.com/ghc/ghc/blob/1543f834476ca41338df87e74dfa3477279486a9/compiler/GHC/Driver/Session.hs#L1778-L1780
+
+```haskell
+1778:   , make_ord_flag defFlag "freduction-depth"
+1779:       (intSuffix (\n d -> d { reductionDepth = treatZeroAsInf n }))
+1780:   , make_ord_flag defFlag "fconstraint-solver-iterations"
+```
+
+## Stored limit and default
+
+Source: `compiler/GHC/Driver/DynFlags.hs`
+Pinned URLs: https://github.com/ghc/ghc/blob/1543f834476ca41338df87e74dfa3477279486a9/compiler/GHC/Driver/DynFlags.hs#L245-L246 and https://github.com/ghc/ghc/blob/1543f834476ca41338df87e74dfa3477279486a9/compiler/GHC/Driver/DynFlags.hs#L591-L593
+
+```haskell
+244:   mainFunIs             :: Maybe String,
+245:   reductionDepth        :: IntWithInf,   -- ^ Typechecker maximum stack depth
+246:   solverIterations      :: IntWithInf,   -- ^ Number of iterations in the constraints solver
+
+591:         mainFunIs               = Nothing,
+592:         reductionDepth          = treatZeroAsInf mAX_REDUCTION_DEPTH,
+593:         solverIterations        = treatZeroAsInf mAX_SOLVER_ITERATIONS,
+```
+
+## Depth comparison and solver use
+
+Source: `compiler/GHC/Tc/Types/CtLoc.hs`
+Pinned URL: https://github.com/ghc/ghc/blob/1543f834476ca41338df87e74dfa3477279486a9/compiler/GHC/Tc/Types/CtLoc.hs#L123-L125
+
+```haskell
+123: subGoalDepthExceeded :: IntWithInf -> SubGoalDepth -> Bool
+124: subGoalDepthExceeded reductionDepth (SubGoalDepth d)
+125:   = mkIntWithInf d > reductionDepth
+```
+
+Source: `compiler/GHC/Tc/Solver/Monad.hs`
+Pinned URL: https://github.com/ghc/ghc/blob/1543f834476ca41338df87e74dfa3477279486a9/compiler/GHC/Tc/Solver/Monad.hs#L2204-L2208
+
+```haskell
+2204: bumpReductionDepth loc ty
+2205:   = do { dflags <- getDynFlags
+2206:        ; when (subGoalDepthExceeded (reductionDepth dflags) (ctLocDepth loc)) $
+2207:          wrapErrTcS $ solverDepthError loc ty
+2208:        ; return (bumpCtLocDepth loc) }
+```

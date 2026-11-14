@@ -76,6 +76,10 @@ pub struct HierarchyEdgeQueryInputs<'a> {
     pub declarations: &'a DeclarationTypeTable,
     pub import_products: &'a BTreeMap<telos_modules::identity::ImportSiteId, Arc<telos_modules::resolver::ImportResolutionProduct>>,
     pub store: Option<&'a TypeStore>,
+    /// Hierarchy published before this query, consulted for the inheritance
+    /// policy of a superclass whose edge this database does not own (for
+    /// example a source-free imported Universe class).
+    pub hierarchy: Option<&'a dyn TypeHierarchy>,
 }
 
 pub struct SignatureQueryInputs<'a> {
@@ -902,6 +906,7 @@ pub fn query_hierarchy_edge(
         declarations,
         import_products,
         store,
+        hierarchy,
     } = inputs;
     let key = QueryKey::HierarchyEdge(class_decl.clone());
     if unit.id != class_decl.module || linked_interface.module != class_decl.module {
@@ -1041,14 +1046,22 @@ pub fn query_hierarchy_edge(
             db.product(&QueryKey::HierarchyEdge(super_decl.clone()))
                 .and_then(|product| product.as_hierarchy_edge())
                 .map(|product| product.inheritance_policy())
+                // A superclass this database never queried (a source-free
+                // imported declaration) keeps its published policy.
+                .or_else(|| hierarchy.and_then(|hierarchy| hierarchy.inheritance_policy(super_decl)))
         }
     });
+    // `SumData` is a base class whose only subclasses are data sum roots,
+    // which never take this source-class path.
+    let sum_data = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::SumData);
+    let is_rejected_sum_data = class_def.is_some() && !is_rejected_data && super_decl.as_ref() == Some(&sum_data);
     let is_rejected_class_policy = class_def.is_some()
         && !is_rejected_data
         && super_decl.as_ref().is_some_and(|super_decl| {
             superclass_policy.is_none_or(|policy| !policy.is_base)
                 || superclass_policy.is_some_and(|policy| policy.is_sealed && super_decl.module != class_decl.module)
-        });
+        })
+        || is_rejected_sum_data;
 
     let (effective_super_decl, diagnostics) = if is_rejected_data {
         let id = super_decl.as_ref().unwrap();
@@ -1066,7 +1079,9 @@ pub fn query_hierarchy_edge(
                 .or_else(|| class_def.map(|class| class.name_range))
                 .unwrap_or(SourceRange::new(0, 0));
             let policy = superclass_policy.unwrap_or_default();
-            let diagnostic = if !policy.is_base {
+            let diagnostic = if is_rejected_sum_data {
+                SemanticDiagnostic::sum_data_superclass(class_decl.clone(), range)
+            } else if !policy.is_base {
                 SemanticDiagnostic::superclass_not_base(class_decl.clone(), id.clone(), range)
             } else {
                 SemanticDiagnostic::sealed_superclass_outside_module(class_decl.clone(), id.clone(), range)
@@ -2460,6 +2475,7 @@ pub(crate) fn ensure_formal_semantic_dependency_current(
                     declarations: inputs.declarations,
                     import_products: inputs.import_products,
                     store: Some(store),
+                    hierarchy: Some(inputs.hierarchy),
                 },
             ))
         }

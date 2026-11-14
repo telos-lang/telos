@@ -454,6 +454,20 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                     }
                 }
                 typed
+            } else if value.as_str() == "__module__" {
+                // Lexical context intrinsic: the module whose code is being
+                // checked, typed like a module descriptor (telos-core binds
+                // the same name at runtime).
+                let module_id = ctx.current_module.clone();
+                let key = if module_id.path.is_root() {
+                    telos_native_meta::UniverseKey::Package
+                } else {
+                    telos_native_meta::UniverseKey::Module
+                };
+                let decl = crate::core_surface::identity::universe_declaration(key);
+                let module_type = ctx.instance_type_of(&decl).unwrap_or_else(|| ctx.store.nominal(decl));
+                TypedExpression::established(module_type, EvidenceOrigin::DeclarationSemantics, *range)
+                    .with_denotation(SemanticDenotation::ModuleDescriptor(module_id))
             } else if let Some(decl) = ctx.resolve_type_name(value) {
                 if let Some(import_id) = ctx.resolver.resolve_import_binding_id(&ctx.current_module, value) {
                     ctx.record_import_phase(&import_id, telos_modules::graph::DependencyPhase::Runtime);
@@ -2040,7 +2054,7 @@ fn analyze_checked_static_application(ctx: &mut CheckingContext<'_>, annotation:
                             return Some(TypedExpression::unknown(UnknownReason::SuppressedByInvalidCause));
                         }
                     },
-                    GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) | GenericArgumentSyntax::InferenceHole { .. } => {
+                    GenericArgumentSyntax::Labeled { .. } | GenericArgumentSyntax::Expansion(_) | GenericArgumentSyntax::Remainder(_) | GenericArgumentSyntax::InferenceHole { .. } => {
                         ctx.emit_diagnostic(SemanticDiagnostic::error_in(
                             ctx.current_module.clone(),
                             DiagnosticCode::ApplicationArgumentKindMismatch,
@@ -2292,7 +2306,8 @@ fn static_application_argument_type_form(argument: &telos_ast::ast::GenericArgum
             Expr::TypeForm(annotation) => Some((**annotation).clone()),
             _ => None,
         },
-        telos_ast::ast::GenericArgumentSyntax::Expansion(_)
+        telos_ast::ast::GenericArgumentSyntax::Labeled { .. }
+        | telos_ast::ast::GenericArgumentSyntax::Expansion(_)
         | telos_ast::ast::GenericArgumentSyntax::Remainder(_)
         | telos_ast::ast::GenericArgumentSyntax::InferenceHole { .. } => None,
     }
@@ -2322,6 +2337,49 @@ fn synthesize_associated_lookup(ctx: &mut CheckingContext<'_>, lookup: &Associat
     synthesize_associated_lookup_with_receiver(ctx, lookup, expected, receiver)
 }
 
+/// `P::Sel` on a type parameter whose generic evidence proves `P |= Call<S>`
+/// or `P |= Intercepted<S>`. The selector is a runtime value carried by the
+/// ground key bound to `P`; it is never recovered from source spelling.
+fn synthesize_call_key_selector(ctx: &mut CheckingContext<'_>, lookup: &AssociatedLookupExpr, receiver: &TypedExpression) -> Option<TypedExpression> {
+    let Some(SemanticDenotation::TypeForm(subject)) = receiver.denotation.as_ref() else {
+        return None;
+    };
+    let subject = *subject;
+    let TypeData::Parameter(parameter) = ctx.store.get(subject) else {
+        return None;
+    };
+    let parameter = *parameter;
+    let AssociatedMemberSyntax::Named(member) = &lookup.member else {
+        return None;
+    };
+    if member.base != "Sel" || !matches!(member.mode, AssociatedNamedMode::Getter) {
+        return None;
+    }
+    let dispatch = crate::core_surface::identity::DispatchUniverseIds::new();
+    let subject_term = crate::types::parameter::TypeTerm::Canonical(subject);
+    let evidence = ctx.effective_generic_evidence();
+    let call_bound = evidence.conformances().keys().find(|key| {
+        (key.trait_ref.declaration == dispatch.call || key.trait_ref.declaration == dispatch.intercepted)
+            && (key.subject == subject_term
+                || evidence.are_equivalent(&key.subject, &subject_term) == crate::generic_evidence::GenericEquivalenceProof::Proven)
+    })?;
+    let lookup_owner = call_bound.trait_ref.declaration.clone();
+    drop(evidence);
+    let value_type = ctx.store.nominal(crate::core_surface::identity::universe_declaration(telos_native_meta::UniverseKey::Selector));
+    if let Some(expression) = ctx.current_expression_id() {
+        ctx.record_associated_resolution(
+            expression,
+            AssociatedResolution {
+                owner_form: subject,
+                lookup_owner,
+                family: None,
+                kind: AssociatedResolutionKind::CallKeySelector { parameter, value_type },
+            },
+        );
+    }
+    Some(TypedExpression::established(value_type, EvidenceOrigin::DeclarationSemantics, lookup.range))
+}
+
 fn synthesize_associated_lookup_with_receiver(
     ctx: &mut CheckingContext<'_>,
     lookup: &AssociatedLookupExpr,
@@ -2332,6 +2390,9 @@ fn synthesize_associated_lookup_with_receiver(
         let Some(result) = resolve_static_domain_case(ctx, *domain, &lookup.member, TypeId::DUMMY, None, lookup.range) else {
             return TypedExpression::unknown(UnknownReason::UncheckedExpression);
         };
+        return result;
+    }
+    if let Some(result) = synthesize_call_key_selector(ctx, lookup, &receiver) {
         return result;
     }
     let Ok(owner) = resolve_associated_owner(ctx, &receiver, lookup.range) else {
@@ -4444,8 +4505,36 @@ fn emit_missing_module_route(ctx: &mut CheckingContext<'_>, module: &ModuleId, s
     ));
 }
 
+/// Resolves the explicit type arguments of `value.method<T, ...>(...)` and
+/// publishes them under the call range for generic application to fix.
+///
+/// Only plain type arguments are supported; pack expansions, static values and
+/// inference holes leave the corresponding callee parameters to inference. An
+/// argument that fails to resolve has already been reported by annotation
+/// resolution, and aborts fixing for this call.
+fn record_explicit_method_type_arguments(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr) {
+    if call.type_arguments.is_empty() {
+        return;
+    }
+    let resolver = ctx.resolver.clone();
+    let mut resolved = Vec::with_capacity(call.type_arguments.len());
+    for argument in &call.type_arguments {
+        let telos_ast::ast::GenericArgumentSyntax::Single(annotation) = argument else {
+            return;
+        };
+        let (knowledge, _) = ctx.resolve_type_annotation(&resolver, annotation);
+        let Some(ty) = knowledge.ty() else {
+            return;
+        };
+        resolved.push(ty);
+    }
+    ctx.explicit_method_type_arguments.insert(call.range, resolved);
+}
+
+
 fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, expected: &ExpectedType) -> TypedExpression {
     let recv_typed = analyze_expression(ctx, &call.object, &ExpectedType::None);
+    record_explicit_method_type_arguments(ctx, call);
     if let Some(SemanticDenotation::ModuleDescriptor(target_module)) = recv_typed.denotation.clone() {
         let arguments = application_arguments(&call.args);
         let slots = static_call_shape(&arguments);
@@ -4512,6 +4601,7 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
                 method: "call".to_string(),
                 method_range: None,
                 args: call.args.clone(),
+                type_arguments: Vec::new(),
                 invocation_authority: call.invocation_authority,
                 range: call.range,
             };
@@ -5851,6 +5941,7 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 method: "call".to_string(),
                 method_range: None,
                 args: call.args.clone(),
+                type_arguments: Vec::new(),
                 invocation_authority: Default::default(),
                 range: call.range,
             };

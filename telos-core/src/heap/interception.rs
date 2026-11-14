@@ -33,7 +33,11 @@ pub struct InterceptionCall {
     /// `Arm::Result`, proved to refine the caller's `Site::Result`.
     pub(crate) result_type: RuntimeTypeRef,
     /// Exposed surface `S`; `forward(to:)` targets must satisfy it.
-    pub(crate) surface: Option<RuntimeTypeRef>,
+    pub(crate) surface: RuntimeTypeRef,
+    /// Ground `Site` key: caller pack and caller result.
+    pub(crate) site_key: RuntimeTypeRef,
+    /// Ground `Arm` key: selected-arm lanes and `Arm::Result`; `Intercepted<S>`.
+    pub(crate) arm_key: RuntimeTypeRef,
     /// Caller `Message<A, R>` recipe, closed before the capability escapes.
     pub(crate) site_contract: Arc<DataConstructionLoweringSpec>,
     /// Captured lexical authority class for every fresh target send.
@@ -64,5 +68,19 @@ pub enum InterceptionPayload {
 pub struct InterceptionObject {
     /// Source-owned capability class (`Invocation` or `Proceed`).
     pub class: ClassId,
+    /// Ground type indices: `[S, Site, Arm]` for `Invocation`, `[S, Arm]` for
+    /// `Proceed` (INT-REIFIED). The capability is invariant in each.
+    pub(crate) indices: Box<[RuntimeTypeRef]>,
     pub(crate) payload: InterceptionPayload,
+}
+
+impl InterceptionObject {
+    /// The capability's exact applied runtime type.
+    pub(crate) fn exact_type(&self, context: &mut crate::typing::TypingContextData) -> RuntimeTypeRef {
+        let origin = crate::typing::inspect::nominal_overlay(context, self.class);
+        context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Applied {
+            origin,
+            arguments: self.indices.iter().map(|index| crate::typing::overlay::RuntimeStaticArgument::Term(*index)).collect(),
+        })
+    }
 }

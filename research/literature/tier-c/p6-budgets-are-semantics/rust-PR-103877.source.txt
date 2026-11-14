@@ -1,0 +1,12 @@
+# Rust PR #103877 source metadata
+
+PR title: Replace const eval limit by a lint and add an exponential backoff warning
+Repository: `rust-lang/rust`
+Status: merged on 2023-06-01
+Merge commit: `23f93a1266e0530445db590c15e0bb5c1c624eb6`
+
+Official PR: https://github.com/rust-lang/rust/pull/103877
+Official patch: https://github.com/rust-lang/rust/pull/103877.patch
+Saved patch: `rust-PR-103877.patch`
+
+The patch is the upstream PR diff. Its first commit subject is “Remove const eval limit and implement an exponential backoff lint instead”; the PR title above is the title recorded by GitHub and appears in Rust 1.72.0 release notes.

@@ -109,7 +109,7 @@ suite.case("retry delivers again until success and records backoff") || {
     maxAttempts: 3,
     backoff: Backoff::Exponential(Duration.milliseconds(10), 2, Duration.milliseconds(30)),
     retryable: |error| { true },
-    pattern: Option<SelectorPattern>::None,
+    pattern: Option<SelectorPattern>::None
   )
   let retry = Retry(policy, sleeper: sleeper)
   let svc = Weave.of(flaky).with(retry).build
@@ -131,7 +131,7 @@ suite.case("retry exhaustion and non-retryable errors") || {
     maxAttempts: 5,
     backoff: Backoff::Immediate,
     retryable: |error| { false },
-    pattern: Option<SelectorPattern>::None,
+    pattern: Option<SelectorPattern>::None
   )
   let single = Flaky(failures: 5)
   let once = Weave.of(single).with(Retry(stubborn, sleeper: sleeper)).build
@@ -146,7 +146,7 @@ suite.case("a circuit opens, rejects without delivering, and probes after cooldo
     scope: BreakerScope::Whole,
     threshold: 2,
     cooldown: Duration.seconds(1),
-    clock: clock,
+    clock: clock
   )
   let svc = Weave.of(flaky).with(breaker).build
   Test.expectRaises("first failure", || { svc.fetch(1) })
@@ -169,7 +169,7 @@ suite.case("a successful probe closes the circuit") || {
     scope: BreakerScope::PerSelector,
     threshold: 2,
     cooldown: Duration.seconds(1),
-    clock: clock,
+    clock: clock
   )
   let svc = Weave.of(flaky).with(breaker).build
   Test.expectRaises("one", || { svc.fetch(1) })
@@ -216,7 +216,7 @@ suite.case("rewrite edits only packs of the registered type") || {
   let counter = Counter(clock: ManualClock(0), cost: Duration.milliseconds(1))
   let bump = Rewrite<Pack<Int>>(
     pattern: SelectorPattern.from(#double(_)),
-    edit: |arguments| { Args.incremented(arguments) },
+    edit: |arguments| { Args.incremented(arguments) }
   )
   let svc = Weave.of(counter).with(bump).build
   Test.expectEqual(svc.double(4), 10, "double(5)")

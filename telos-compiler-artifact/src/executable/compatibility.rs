@@ -2,8 +2,8 @@
 
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
 use crate::executable::{
-    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2,
-    PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4,
+    EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, NATIVE_RUNTIME_ABI_V1,
+    PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5,
     VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire, record, tagged};
@@ -101,6 +101,22 @@ impl ExecutableCompatibilityV1 {
             primordial_roles,
             EXECUTABLE_SCHEMA_V5,
             PORTABLE_BYTECODE_ABI_V4,
+        )
+    }
+
+    /// Builds schema 6 compatibility with portable bytecode ABI 5. Schema 6
+    /// adds the `LoadCallKeySelector` instruction for typed interception call keys.
+    pub fn current_v6(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(
+            compilation_profile,
+            native_anchors,
+            primordial_roles,
+            EXECUTABLE_SCHEMA_V6,
+            PORTABLE_BYTECODE_ABI_V5,
         )
     }
 

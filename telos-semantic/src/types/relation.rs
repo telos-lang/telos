@@ -26,6 +26,12 @@ pub trait TypeHierarchy {
         None
     }
 
+    /// Returns the published class-subclassing policy of a declaration, when
+    /// this hierarchy records one.
+    fn inheritance_policy(&self, _declaration: &DeclarationId) -> Option<ClassInheritancePolicy> {
+        None
+    }
+
     /// Returns the trait-surface and conformance authority used to relate
     /// existential types (`any Tr`), when the caller has one.
     ///
@@ -332,6 +338,10 @@ impl TypeHierarchy for MapTypeHierarchy {
 
     fn supertype_template(&self, declaration: &DeclarationId) -> Option<&GenericSupertypeTemplate> {
         MapTypeHierarchy::supertype_template(self, declaration)
+    }
+
+    fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<ClassInheritancePolicy> {
+        MapTypeHierarchy::inheritance_policy(self, declaration)
     }
 
     fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {

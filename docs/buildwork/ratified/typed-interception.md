@@ -247,6 +247,22 @@ representation need not allocate on every intercepted send.
 - **INT-GC-REENTRY-ROOT.** Runtime-native capability state is temporarily rooted
   across guest re-entry until reachable from ordinary GC roots.
 
+- **INT-KEY-RUNTIME.** At capture the VM builds `Site` and `Arm` as ground
+  runtime call keys (a runtime-only typing overlay node, never portable).
+  `Site` carries the caller's complete pack and result from the caller
+  `Message<A, R>`; `Arm` carries the selected arm's instantiated lanes and
+  declared result and also satisfies `Intercepted<S>`. Both share `S`, the
+  exact selector and the `G` fixed before arm selection. `around` runs under
+  `G = <Site, Arm>` (preceded by `S` when the published binder carries it),
+  so `Arm::Result` reduces through the key and `C |= Call<S>` is decided from
+  the key alone. Construction selects the arm itself; callers never supply
+  arm contracts.
+- **INT-KEY-SEL-VALUE.** `P::Sel` for a type parameter with `P |= Call<S>` is
+  an executable value: the checker records a call-key selector resolution, and
+  the compiler emits `LoadCallKeySelector`, which reads the selector from the
+  key bound to `P` and fails closed on any other binding. The instruction
+  belongs to executable schema 6 / portable bytecode ABI 5.
+
 A no-op nonescaping interceptor may therefore execute with zero heap
 allocations for Pack, Message, Invocation and Proceed. Observable `===`
 identity forces materialization.
@@ -298,6 +314,8 @@ class LoggingRenderer {
 | INT-PROCEED-REPEATABLE | Proceed remains zero-or-more-call |
 | INT-TARGET-RESELECTS | proceed/forward are ordinary live target sends |
 | INT-GC-REENTRY-ROOT | runtime-native capability state is rooted across guest re-entry |
+| INT-KEY-RUNTIME | Site and Arm are VM-built ground call keys sharing S, selector and fixed G |
+| INT-KEY-SEL-VALUE | `P::Sel` on a call-key parameter reads the bound key's exact selector |
 | REFL-NO-UNWRAP | no reflective path reaches proxy target/interceptor/continuation captures |
 | FIN-NOT-INTERCEPTED | target-effective final members bypass handlers |
 | PROXY-AUTHORITY | stubs carry creator authority and creating module is viewer |

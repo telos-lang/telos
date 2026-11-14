@@ -11,7 +11,7 @@ suite.case("a subclass surface covers its superclass surface") || {
   let report = SurfaceCompat.between(
     TypeDescriptor.reflect<Shape>(),
     TypeDescriptor.reflect<Circle>(),
-    viewer: Viewer.library,
+    viewer: Viewer.library
   )
   Test.expect(report.isCompatible, "Circle can stand in for Shape: \(report.render)")
   Test.expect(report.added.size >= 1, "and offers entries Shape lacks (radius)")
@@ -21,7 +21,7 @@ suite.case("an unrelated surface is reported with the missing selectors") || {
   let report = SurfaceCompat.between(
     TypeDescriptor.reflect<Shape>(),
     TypeDescriptor.reflect<Text>(),
-    viewer: Viewer.library,
+    viewer: Viewer.library
   )
   Test.expect(not report.isCompatible, "Text cannot stand in for Shape")
   Test.expectContains(report.render, "missing area", "the missing selector is named")
@@ -31,13 +31,13 @@ suite.case("a narrowed result is covered and a widened one is not") || {
   let narrowed = SurfaceCompat.between(
     TypeDescriptor.reflect<Accounts>(),
     TypeDescriptor.reflect<SavingsAccounts>(),
-    viewer: Viewer.library,
+    viewer: Viewer.library
   )
   Test.expect(narrowed.isCompatible, "interest -> Int covers interest -> Number: \(narrowed.render)")
   let widened = SurfaceCompat.between(
     TypeDescriptor.reflect<SavingsAccounts>(),
     TypeDescriptor.reflect<Accounts>(),
-    viewer: Viewer.library,
+    viewer: Viewer.library
   )
   Test.expect(not widened.isCompatible, "interest -> Number does not cover interest -> Int")
   Test.expectContains(widened.render, "interest", "the widened selector is named")
@@ -51,15 +51,15 @@ suite.case("the VM subtype relation and the Telos-side oracle agree") || {
   pairs.append((TypeDescriptor.reflect<Accounts>(), TypeDescriptor.reflect<SavingsAccounts>()))
   pairs.append((TypeDescriptor.reflect<SavingsAccounts>(), TypeDescriptor.reflect<Accounts>()))
   pairs.append((TypeDescriptor.reflect<Circle>(), TypeDescriptor.reflect<Square>()))
-  for pair in pairs {
-    let required = pair.0.surface(viewedFrom: Viewer.library)
-    let candidate = pair.1.surface(viewedFrom: Viewer.library)
+  for (requiredType, candidateType) in pairs {
+    let required = requiredType.surface(viewedFrom: Viewer.library)
+    let candidate = candidateType.surface(viewedFrom: Viewer.library)
     let byVm = SurfaceCompat.check(required, candidate, viewer: Viewer.library)
     let byOracle = SurfaceCompat.oracle(required, candidate, viewer: Viewer.library)
     Test.expectEqual(
       byVm.isCompatible,
       byOracle.isCompatible,
-      "VM and oracle must agree for \(pair.0) and \(pair.1)",
+      "VM and oracle must agree for \(requiredType) and \(candidateType)"
     )
   }
 }

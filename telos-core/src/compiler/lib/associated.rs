@@ -287,6 +287,17 @@ impl<'vm> Compiler<'vm> {
                     self.emit(Bytecode::MakeResolvedBoundMethod(target_idx), range);
                     return Ok(());
                 }
+                AssociatedLoweringSpec::LoadCallKeySelector { parameter } => {
+                    let index = self
+                        .functions
+                        .last_mut()
+                        .unwrap()
+                        .chunk
+                        .executable_semantics
+                        .add_type_parameter_class_receiver(parameter, range)?;
+                    self.emit(Bytecode::LoadCallKeySelector(index), range);
+                    return Ok(());
+                }
                 AssociatedLoweringSpec::MakeAssociatedFamily { descriptor } => {
                     let desc_idx = self
                         .functions

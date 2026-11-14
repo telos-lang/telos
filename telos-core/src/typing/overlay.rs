@@ -36,6 +36,36 @@ pub enum RuntimeOverlayTypeNode {
     },
     Special(Box<str>),
     SelfType(Option<ClassId>),
+    /// Ground `CallKey<S, Sel, G, A>` built only by typed interception.
+    /// Runtime-only: it never enters portable artifacts.
+    CallKey(Box<RuntimeCallKey>),
+}
+
+/// Argument pack carried by a runtime call key.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub enum RuntimeCallKeyPack {
+    /// The initiating caller's static complete pack `A` (a `Site` key).
+    Caller(RuntimeTypeRef),
+    /// Instantiated selected-arm lanes in physical selector order (an `Arm` key).
+    Lanes(Box<[RuntimeTypeRef]>),
+}
+
+/// One ground application of surface `S` at an exact selector, fixed `G` and
+/// pack `A` (CALL-KEY-UNIQUE). `result` is derived from that tuple.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct RuntimeCallKey {
+    /// Surface `S`.
+    pub surface: RuntimeTypeRef,
+    /// Exact call selector `Sel` (CALL-SELECTOR-EXACT).
+    pub selector: crate::interner::Symbol,
+    /// Fixed generic arguments `G`.
+    pub generics: Box<[RuntimeTypeRef]>,
+    /// Argument pack `A`.
+    pub pack: RuntimeCallKeyPack,
+    /// `ResultFor<S, Sel, G, A>`.
+    pub result: RuntimeTypeRef,
+    /// Whether this key also satisfies `Intercepted<S>`.
+    pub intercepted: bool,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

@@ -2,7 +2,7 @@
 
 from universe.message import Message
 from universe.module import Module
-from universe.pack import CompletePack
+from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.type.type import Type
 from weave.errors import AmbiguousDispatchError, NoHandlerError
@@ -188,7 +188,7 @@ class Multimethod<R> {
 
   /// Calls with the positional arguments of a message, using the message's
   /// caller-static argument types for the cache key but each value's exact type for selection.
-  call<A: CompletePack<Type>>(_ message: Message<A, R>) -> R {
+  call<A: Pack<***: Type>>(_ message: Message<A, R>) -> R {
     let values = Packs.values(message.arguments)
     let types = List<TypeDescriptor>()
     for value in values {

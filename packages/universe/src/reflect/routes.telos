@@ -255,14 +255,9 @@ intrinsic data DynamicRouteResolution {
 native primitive class DynamicMethod is Object {
   /// Classification of this concrete implementation.
   native kind -> ImplementationKind
-}
 
-impl DynamicMethod {
   /// Declaration route. Rest declarations appear once in a MethodTable.
   native route -> DispatchRoute
-
-  /// Exact selector when this handle came from an exact declaration.
-  selector -> Option<Selector> { route.exact }
 
   /// Behavior that declares this implementation.
   native holder -> TypeDescriptor
@@ -281,6 +276,11 @@ impl DynamicMethod {
     _ message: Message<A, R>,
     on receiver: Any,
   ) -> R
+}
+
+impl DynamicMethod {
+  /// Exact selector when this handle came from an exact declaration.
+  selector -> Option<Selector> { route.exact }
 }
 
 export (

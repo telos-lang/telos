@@ -3,7 +3,7 @@
 version = 2
 
 [workspace]
-resolution-digest = "blake3:6ef6a69463d5439e794404c0ad1c2e0a89c522d5583805603d6ec6a380fb9b80"
+resolution-digest = "blake3:7a81b852ce2e85f919111a5a7f92496746a712311cd35c5cb9facc148f43268c"
 
 [[member]]
 name = "experiments"
@@ -123,3 +123,10 @@ namespace = "uuid"
 version = "0.1.0"
 path = "packages/uuid"
 resolution-digest = "blake3:6928b10da3b18c1569a92686c390a39e1981351c2fd00d2a296ef149eb7f4307"
+
+[[member]]
+name = "weave"
+namespace = "weave"
+version = "0.1.0"
+path = "packages/weave"
+resolution-digest = "blake3:48b6549dde57c437abc4c9572b0d7248a8a2bc40f529383c2cd1a4e17d0a35ba"

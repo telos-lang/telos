@@ -2882,6 +2882,11 @@ fn hash_associated_resolution(resolution: &crate::checker::associated::Associate
             }
             result_type.map(|result| identity.ty(result)).hash(hasher);
         }
+        AssociatedResolutionKind::CallKeySelector { parameter, value_type } => {
+            8u8.hash(hasher);
+            identity.type_parameter(*parameter).hash(hasher);
+            identity.ty(*value_type).hash(hasher);
+        }
     }
 }
 

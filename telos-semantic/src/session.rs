@@ -5365,6 +5365,7 @@ impl SemanticWorkspaceSession {
                             declarations: &declarations,
                             import_products: &input.import_products,
                             store: Some(&self.store),
+                            hierarchy: Some(&hierarchy),
                         },
                     ) {
                         QueryOutcome::Ready(edge) => edge,
@@ -5409,6 +5410,7 @@ impl SemanticWorkspaceSession {
                             declarations: &declarations,
                             import_products: &input.import_products,
                             store: Some(&self.store),
+                            hierarchy: Some(&hierarchy),
                         },
                     ) {
                         QueryOutcome::Ready(edge) => edge,
@@ -11630,7 +11632,7 @@ fn collect_alias_dependencies(
             collect_alias_dependencies(origin, module, resolver, aliases, dependencies);
             for argument in arguments {
                 match argument {
-                    telos_ast::ast::GenericArgumentSyntax::Single(annotation) => {
+                    telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => {
                         collect_alias_dependencies(annotation, module, resolver, aliases, dependencies);
                     }
                     telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => {
@@ -11783,7 +11785,7 @@ fn collect_associated_projection_targets(
             collect_associated_projection_targets(origin, module, surface, targets);
             for argument in arguments {
                 match argument {
-                    telos_ast::ast::GenericArgumentSyntax::Single(annotation) => {
+                    telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => {
                         collect_associated_projection_targets(annotation, module, surface, targets);
                     }
                     telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => {
@@ -11953,7 +11955,7 @@ fn collect_type_annotation_declarations(
             collect_type_annotation_declarations(origin, module, resolver, dependencies);
             for argument in arguments {
                 match argument {
-                    telos_ast::ast::GenericArgumentSyntax::Single(annotation) => {
+                    telos_ast::ast::GenericArgumentSyntax::Single(annotation) | telos_ast::ast::GenericArgumentSyntax::Labeled { ty: annotation, .. } => {
                         collect_type_annotation_declarations(annotation, module, resolver, dependencies);
                     }
                     telos_ast::ast::GenericArgumentSyntax::Expansion(expansion) => {
@@ -12358,7 +12360,7 @@ fn collect_static_case_signature_dependencies(
             collect_static_case_signature_dependencies(origin, module, resolver, catalogs, dependencies);
             for argument in arguments {
                 match argument {
-                    GenericArgumentSyntax::Single(argument) => collect_static_case_signature_dependencies(argument, module, resolver, catalogs, dependencies),
+                    GenericArgumentSyntax::Single(argument) | GenericArgumentSyntax::Labeled { ty: argument, .. } => collect_static_case_signature_dependencies(argument, module, resolver, catalogs, dependencies),
                     GenericArgumentSyntax::Expansion(expansion) => {
                         collect_static_case_signature_dependencies(&expansion.operand, module, resolver, catalogs, dependencies)
                     }
@@ -12750,7 +12752,7 @@ fn collect_source_member_projection_dependencies(
             collect_source_member_projection_dependencies(origin, module, resolver, members, dependencies);
             for argument in arguments {
                 match argument {
-                    GenericArgumentSyntax::Single(argument) => {
+                    GenericArgumentSyntax::Single(argument) | GenericArgumentSyntax::Labeled { ty: argument, .. } => {
                         collect_source_member_projection_dependencies(argument, module, resolver, members, dependencies);
                     }
                     GenericArgumentSyntax::Expansion(expansion) => {

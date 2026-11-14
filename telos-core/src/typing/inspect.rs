@@ -3,7 +3,7 @@
 use crate::heap::{ClassId, Heap};
 use crate::typing::context::TypingContextData;
 use crate::typing::handle::{RuntimeKindRef, RuntimeOverlayTypeId, RuntimeTypeRef};
-use crate::typing::overlay::{RuntimeOverlayKindNode, RuntimeOverlayTypeNode, RuntimeStaticArgument};
+use crate::typing::overlay::{RuntimeCallKeyPack, RuntimeOverlayKindNode, RuntimeOverlayTypeNode, RuntimeStaticArgument};
 use crate::typing::registry::RuntimeTypingRegistry;
 use crate::universe::Universe;
 use telos_type_meta::type_node::TypeNode;
@@ -43,6 +43,16 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
             }
             RuntimeOverlayTypeNode::TypeLambda { body, .. } => Some(vec![*body]),
             RuntimeOverlayTypeNode::Special(_) | RuntimeOverlayTypeNode::SelfType(_) => Some(Vec::new()),
+            RuntimeOverlayTypeNode::CallKey(key) => {
+                let mut children = vec![key.surface];
+                children.extend(key.generics.iter().copied());
+                match &key.pack {
+                    RuntimeCallKeyPack::Caller(ty) => children.push(*ty),
+                    RuntimeCallKeyPack::Lanes(lanes) => children.extend(lanes.iter().copied()),
+                }
+                children.push(key.result);
+                Some(children)
+            }
         },
         RuntimeTypeRef::Base { pool, node } => {
             let entry = &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form;
@@ -130,7 +140,10 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
             RuntimeOverlayTypeNode::Tuple(elements) => Some(elements.iter().map(|element| element.ty).collect()),
             RuntimeOverlayTypeNode::Record(fields) => Some(fields.iter().map(|f| f.ty).collect()),
             RuntimeOverlayTypeNode::Callable { parameters, .. } => Some(parameters.iter().map(|parameter| parameter.ty).collect()),
-            RuntimeOverlayTypeNode::TypeLambda { .. } | RuntimeOverlayTypeNode::Special(_) | RuntimeOverlayTypeNode::SelfType(_) => Some(Vec::new()),
+            RuntimeOverlayTypeNode::TypeLambda { .. }
+            | RuntimeOverlayTypeNode::Special(_)
+            | RuntimeOverlayTypeNode::SelfType(_)
+            | RuntimeOverlayTypeNode::CallKey(_) => Some(Vec::new()),
         },
         RuntimeTypeRef::Base { pool, node } => match &registry.get_pool(pool)?.bundle.types.get(node.0 as usize)?.form {
             TypeNode::Applied { .. } => static_arguments(context, registry, handle)?
@@ -196,6 +209,7 @@ pub fn remaining_parameter_count(context: &TypingContextData, registry: &Runtime
             | Some(RuntimeOverlayTypeNode::TypeLambda { .. })
             | Some(RuntimeOverlayTypeNode::Special(_))
             | Some(RuntimeOverlayTypeNode::SelfType(_))
+            | Some(RuntimeOverlayTypeNode::CallKey(_))
             | None => 0,
         },
         RuntimeTypeRef::Base { pool, node } => match registry.get_pool(pool).and_then(|loaded| loaded.bundle.types.get(node.0 as usize)) {
@@ -299,6 +313,7 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
             }
             Some(RuntimeOverlayTypeNode::Special(name)) => name.to_string(),
             Some(RuntimeOverlayTypeNode::SelfType(_)) => "Self".to_string(),
+            Some(RuntimeOverlayTypeNode::CallKey(key)) => format!("CallKey<{}, ...>", display_inner(context, registry, heap, key.surface, depth + 1)),
             None => "<invalid-type>".to_string(),
         },
         RuntimeTypeRef::Base { pool, node } => match registry.get_pool(pool).and_then(|pool| pool.bundle.types.get(node.0 as usize)) {

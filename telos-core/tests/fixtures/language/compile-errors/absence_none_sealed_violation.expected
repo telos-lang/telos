@@ -1,1 +1,1 @@
-attr.sealed_violation: `MyNone` extends sealed class `None`, but was not declared in the same module
+class.not_base: class `None` is not declared as a base class

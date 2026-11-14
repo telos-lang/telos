@@ -1,6 +1,6 @@
 //! Call observations shared by timing, tracing, and testing interceptors.
 
-from universe.pack import PositionalPack
+from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.selector import Selector
 from universe.time.duration import Duration
@@ -32,10 +32,10 @@ data CallRecord(
   selector: Selector,
 
   /// Generic arguments already fixed at the site (MSG-G-STATE).
-  typeArguments: PositionalPack<TypeDescriptor>,
+  typeArguments: Pack<*: TypeDescriptor>,
 
   /// Caller-static argument types, in slot order (MSG-CALLER-TYPED).
-  argumentTypes: PositionalPack<TypeDescriptor>,
+  argumentTypes: Pack<*: TypeDescriptor>,
 
   /// Result type the caller expects.
   expected: TypeDescriptor,

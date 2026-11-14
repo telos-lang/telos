@@ -1,6 +1,6 @@
 //! Canonical text for reified types, signatures, and surfaces.
 
-from universe.pack import PositionalPack
+from universe.pack import Pack
 from universe.reflect.routes import RestSurfaceEntry, SurfaceDescriptor, SurfaceEntry
 from universe.reflect.structural import Presence
 from universe.reflect.type_descriptor import (
@@ -80,12 +80,12 @@ class TypeText {
   }
 
   /// Comma-separated types.
-  Self.list(_ types: PositionalPack<TypeDescriptor>) -> String {
+  Self.list(_ types: Pack<*: TypeDescriptor>) -> String {
     TypeText.list(types, ", ")
   }
 
   /// Types joined with `separator`.
-  Self.list(_ types: PositionalPack<TypeDescriptor>, _ separator: String) -> String {
+  Self.list(_ types: Pack<*: TypeDescriptor>, _ separator: String) -> String {
     let parts = List<String>()
     for item in Packs.types(types) {
       parts.append(TypeText.render(item))
@@ -136,7 +136,7 @@ class TypeText {
   }
 
   /// Text for a generic binder list such as `<T0 |= Eq, T1>`; empty when monomorphic.
-  Self.generics(_ generics: PositionalPack<GenericParameterDescriptor>) -> String {
+  Self.generics(_ generics: Pack<*: GenericParameterDescriptor>) -> String {
     let binders = Packs.values(generics)
     if binders.size == 0 {
       return ""

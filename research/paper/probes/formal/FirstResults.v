@@ -282,6 +282,22 @@ Proof.
     rewrite Hworld in Hprojection. discriminate.
 Qed.
 
+Example first_result_projected_world_call_correspondence :
+  exists resolved,
+    projected_safe_world = Some resolved /\
+    ProjectionCallCorrespondence
+      safe_refined_world resolved projected_old_contract.
+Proof.
+  destruct projected_safe_world as [resolved |] eqn:Hworld.
+  - exists resolved. split; [reflexivity |].
+    unfold projected_safe_world in Hworld.
+    unfold projected_old_contract.
+    eapply project_world_call_correspondence.
+    exact Hworld.
+  - pose proof first_result_safe_projection_succeeds as Hprojection.
+    rewrite Hworld in Hprojection. discriminate.
+Qed.
+
 Definition bad_binding_metadata : list BindingMetadata :=
   [broad_binding_metadata;
    {| metadata_binding_id := 102;

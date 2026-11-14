@@ -760,6 +760,11 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
         false
     }
 
+    fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<crate::types::relation::ClassInheritancePolicy> {
+        record_hierarchy_dependency(&self.dependencies, declaration);
+        self.inner.inheritance_policy(declaration)
+    }
+
     fn supertype_template(&self, declaration: &DeclarationId) -> Option<&crate::declarations::GenericSupertypeTemplate> {
         record_hierarchy_dependency(&self.dependencies, declaration);
         self.inner
@@ -920,6 +925,10 @@ pub struct CheckingContext<'a> {
     pub(crate) sequence_publication: super::sequence_publication::SequencePublication,
     pub(crate) deferred_applications: BTreeMap<super::sequence_publication::PublicationOwner, super::sequence_publication::DeferredApplicationRequirements>,
     pub(crate) call_publication_owners: BTreeMap<ExpressionId, Vec<(super::sequence_publication::PublicationOwner, bool)>>,
+    /// Resolved explicit method type arguments (`value.method<T>(...)`) keyed by
+    /// call-site range. Application fixes the callee's own generic parameters to
+    /// these types instead of inferring them.
+    pub(crate) explicit_method_type_arguments: BTreeMap<SourceRange, Vec<TypeId>>,
     pub associated_resolutions: crate::checker::associated::AssociatedResolutionIndex,
     pub callable_reference_resolutions: crate::checker::associated::CallableReferenceResolutionIndex,
     pub family_applications: crate::checker::associated::FamilyApplicationResolutionIndex,
@@ -1131,6 +1140,7 @@ impl<'a> CheckingContext<'a> {
             sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
+            explicit_method_type_arguments: BTreeMap::new(),
             deferred_applications: BTreeMap::new(),
             associated_resolutions: crate::checker::associated::AssociatedResolutionIndex::new(),
             callable_reference_resolutions: crate::checker::associated::CallableReferenceResolutionIndex::new(),
@@ -1271,6 +1281,7 @@ impl<'a> CheckingContext<'a> {
             sequence_literals: Default::default(),
             sequence_publication: Default::default(),
             call_publication_owners: BTreeMap::new(),
+            explicit_method_type_arguments: BTreeMap::new(),
             deferred_applications: BTreeMap::new(),
             associated_resolutions: crate::checker::associated::AssociatedResolutionIndex::new(),
             callable_reference_resolutions: crate::checker::associated::CallableReferenceResolutionIndex::new(),
@@ -1390,6 +1401,7 @@ impl<'a> CheckingContext<'a> {
             sequence_literals: self.sequence_literals.clone(),
             sequence_publication: self.sequence_publication.clone(),
             call_publication_owners: self.call_publication_owners.clone(),
+            explicit_method_type_arguments: self.explicit_method_type_arguments.clone(),
             deferred_applications: self.deferred_applications.clone(),
             associated_resolutions: self.associated_resolutions.clone(),
             callable_reference_resolutions: self.callable_reference_resolutions.clone(),
@@ -4410,7 +4422,9 @@ impl<'a> CheckingContext<'a> {
             // generic class constructor requiring `I |= Iterator`). Keep that
             // contract through receiver specialization so call checking can
             // discharge and publish its proof even when `parameters` is empty.
-            signature.generics = (remains_in_signature || !generics.constraints.is_empty()).then_some(generics);
+            let retained = remains_in_signature || !generics.constraints.is_empty();
+            signature.phantom_generic_arity = if retained { 0 } else { generics.parameters.len() };
+            signature.generics = retained.then_some(generics);
         }
         Ok((signature, specialization))
     }

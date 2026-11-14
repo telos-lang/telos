@@ -1,7 +1,7 @@
 //! Indexed queries over a behavior's executable method table.
 
 from universe.behavior import Behavior
-from universe.pack import PositionalPack
+from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution, MethodTable
 from universe.reflect.routes import DispatchRoute, DynamicMethod, ImplementationKind
 from universe.reflect.type_descriptor import TypeDescriptor
@@ -51,9 +51,23 @@ class MethodIndex {
 
   /// The base symbol that a method serves, for exact and rest declarations alike.
   Self.baseOf(_ method: DynamicMethod) -> Symbol {
-    match method.route {
+    MethodIndex.routeBase(method.route)
+  }
+
+  /// The base symbol of `route`. `DynamicMethod#route` is native and reaches
+  /// callers as Dynamic, so the match lives behind a typed parameter.
+  Self.routeBase(_ route: DispatchRoute) -> Symbol {
+    match route {
       DispatchRoute::Exact(selector) => selector.baseName.unwrapOr(Symbol("[]"))
       DispatchRoute::RestMethod(base, _) => base
+    }
+  }
+
+  /// Whether `route` names one exact selector. Typed parameter for the same reason as `routeBase`.
+  Self.isExactRoute(_ route: DispatchRoute) -> Bool {
+    match route {
+      DispatchRoute::Exact(_) => true
+      DispatchRoute::RestMethod(_, _) => false
     }
   }
 
@@ -90,9 +104,8 @@ class MethodIndex {
   exact -> List<DynamicMethod> {
     let out = List<DynamicMethod>()
     for method in _methods {
-      match method.route {
-        DispatchRoute::Exact(_) => out.append(method)
-        DispatchRoute::RestMethod(_, _) => {}
+      if MethodIndex.isExactRoute(method.route) {
+        out.append(method)
       }
     }
     out
@@ -102,9 +115,8 @@ class MethodIndex {
   rest -> List<DynamicMethod> {
     let out = List<DynamicMethod>()
     for method in _methods {
-      match method.route {
-        DispatchRoute::Exact(_) => {}
-        DispatchRoute::RestMethod(_, _) => out.append(method)
+      if not MethodIndex.isExactRoute(method.route) {
+        out.append(method)
       }
     }
     out
@@ -216,7 +228,7 @@ class MethodIndex {
 
   /// Resolves `selector` for runtime argument types exactly as a Dynamic send
   /// would, including generic inference (MTH-RESOLVE-SAME-KERNEL).
-  resolve(_ selector: Selector, for arguments: PositionalPack<TypeDescriptor>) -> Option<MethodResolution> {
+  resolve(_ selector: Selector, for arguments: Pack<*: TypeDescriptor>) -> Option<MethodResolution> {
     _table.resolveDynamic(selector, for: arguments)
   }
 }

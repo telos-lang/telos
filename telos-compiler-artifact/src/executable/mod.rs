@@ -22,6 +22,9 @@ pub const EXECUTABLE_SCHEMA_V3: u32 = 3;
 pub const EXECUTABLE_SCHEMA_V4: u32 = 4;
 /// Class-recipe schema with explicit `is_base` runtime metadata.
 pub const EXECUTABLE_SCHEMA_V5: u32 = 5;
+/// Executable image schema 6 with portable bytecode ABI 5, which adds the
+/// `LoadCallKeySelector` instruction for typed interception call keys.
+pub const EXECUTABLE_SCHEMA_V6: u32 = 6;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -31,6 +34,9 @@ pub const PORTABLE_BYTECODE_ABI_V3: u32 = 3;
 /// Portable instruction set including bottom intrinsics and bilateral probe arm/disarm.
 /// `JumpIfUnsupported` is not valid in this instruction set.
 pub const PORTABLE_BYTECODE_ABI_V4: u32 = 4;
+/// Portable instruction set adding `LoadCallKeySelector` for typed interception
+/// call keys. Paired with executable schema 6.
+pub const PORTABLE_BYTECODE_ABI_V5: u32 = 5;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

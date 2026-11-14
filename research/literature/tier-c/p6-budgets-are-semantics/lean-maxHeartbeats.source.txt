@@ -1,0 +1,38 @@
+# Lean source snapshot: `maxHeartbeats`
+
+Captured 2026-11-14 from the official `leanprover/lean4` repository. Snapshot commit: `62e0cf067af1febf28eee560a43bd4f72d23bfaa` (master tip at capture; commit timestamp 2026-11-13).
+
+## Option declaration
+
+Source: `src/Lean/CoreM.lean`
+Pinned URL: https://github.com/leanprover/lean4/blob/62e0cf067af1febf28eee560a43bd4f72d23bfaa/src/Lean/CoreM.lean#L30-L33
+
+```lean
+30: register_builtin_option maxHeartbeats : Nat := {
+31:   defValue := 200000
+32:   descr := "maximum amount of heartbeats per command. A heartbeat is number of (small) memory allocations (in thousands), 0 means no limit"
+33: }
+```
+
+## User-facing to internal scale
+
+Source: `src/Lean/CoreM.lean`
+Pinned URL: https://github.com/leanprover/lean4/blob/62e0cf067af1febf28eee560a43bd4f72d23bfaa/src/Lean/CoreM.lean#L287-L288
+
+```lean
+287: def getMaxHeartbeats (opts : Options) : Nat :=
+288:   maxHeartbeats.get opts * 1000
+```
+
+The heartbeat utility documents the same scale distinction:
+
+Source: `src/Lean/Util/Heartbeats.lean`
+Pinned URL: https://github.com/leanprover/lean4/blob/62e0cf067af1febf28eee560a43bd4f72d23bfaa/src/Lean/Util/Heartbeats.lean#L21-L27
+
+```lean
+22: Counts the number of heartbeats used during a monadic function.
+23: 
+24: Remember that user facing heartbeats (e.g. as used in `set_option maxHeartbeats`)
+25: differ from the internally tracked heartbeats by a factor of 1000,
+26: so you need to divide the results here by 1000 before comparing with user facing numbers.
+```

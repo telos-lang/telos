@@ -724,44 +724,23 @@ impl VM {
         add_class!(closure_class);
         add_class!(bound_method_class);
         add_class!(family_class);
-        // The callable surface is VM-owned and closed. This protects the
-        // common `Function#call...` gateway from user-defined subclasses and
-        // keeps all five runtime representations on the sealed hierarchy.
-        for class_id in [
-            self.universe.classes.function_class,
-            self.universe.classes.closure_class,
-            self.universe.classes.bound_method_class,
-            self.universe.classes.family_class,
-            self.universe.classes.method_class,
-        ] {
-            let name_sym = self.interner.intern(&self.heap.class(class_id).name.clone());
-            self.sealed_classes.insert(crate::vm::ClassKey { module: m, name: name_sym }, m);
-        }
+        // Callable classes carry no VM-side sealing. Their policy is the source
+        // policy (`Function` is `abstract base`; `Closure`, `BoundMethod`, `Family`,
+        // `Method` are plain non-base classes, packages/universe/src/callable/*),
+        // which the semantic checker enforces for user subclasses.
         // Absence type (ADR-0007/PDR-0033). `Option` and `Some` are ordinary
         // class globals. `None`, however, is a *value* global bound to the
         // immediate variant — not the `None` class — so `None` in source resolves
         // to the immediate value (values-and-absence.md §3.1).
         //
-        // All three (`Option`/`Some`/`None`) are sealed to the Universe package at
-        // bootstrap (U-ANNOT-LAYOUT §3.4, `attr.sealed_violation`): user `.telos`
-        // code must not extend them. This is registered directly in
-        // `self.sealed_classes` here (rather than via the `@sealed` decorator)
-        // because `None` has no `.telos` class reopen to carry the annotation —
-        // see the singleton-binding note below.
+        // `Option`/`Some`/`None` are closed `data` sum variants (source: `native data
+        // Option<T>`, non-base). No VM sealing is registered for them: the closed-sum
+        // rule (variant edges are structural, `validate.rs::is_sum_variant_edge`) and
+        // the source non-base policy already forbid user subclasses.
         add_class!(option_class);
-        {
-            let option_sym = self.interner.intern(&self.heap.class(self.universe.classes.option_class).name.clone());
-            let option_key = crate::vm::ClassKey { module: m, name: option_sym };
-            self.sealed_classes.insert(option_key, m);
-        }
         add_class!(some_class);
         add_class!(result_class);
         add_class!(ordering_class);
-        {
-            let some_sym = self.interner.intern(&self.heap.class(self.universe.classes.some_class).name.clone());
-            let some_key = crate::vm::ClassKey { module: m, name: some_sym };
-            self.sealed_classes.insert(some_key, m);
-        }
         add_class!(list_class);
         // `Map`/`Set` (ADR-0039, U-COLLTYPES Phase 1): ordinary class globals,
         // native heap arms mirroring `List`.
@@ -839,14 +818,6 @@ impl VM {
         };
         self.classes.insert(nil_class_key, nil_class);
         self.kernel_class_names.insert(nil_class_sym);
-        // Seal `None` to the Universe package too (see the sealing note above the
-        // `Option`/`Some` rows): `class MyNone is None {}` in user code
-        // must raise `attr.sealed_violation` the same as the other two.
-        let none_class_key_sealed = crate::vm::ClassKey {
-            module: m,
-            name: none_class_sym,
-        };
-        self.sealed_classes.insert(none_class_key_sealed, m);
 
         // Bind the `None` global to immediate absence.
         let none_global_sym = self.interner.intern("None");
@@ -868,42 +839,9 @@ impl VM {
             self.kernel_class_names.insert(name_sym);
         }
 
-        // User superclass resolution follows the canonical source-module
-        // identity above, not the compatibility bindings in the Universe
-        // root. Mirror callable sealing at those canonical keys so a user
-        // declaration cannot evade the VM-owned closed hierarchy by resolving
-        // `Function`/`Closure`/etc. through its source presentation.
-        for key in [
-            telos_native_meta::UniverseKey::Function,
-            telos_native_meta::UniverseKey::Closure,
-            telos_native_meta::UniverseKey::BoundMethod,
-            telos_native_meta::UniverseKey::Method,
-            telos_native_meta::UniverseKey::Family,
-        ] {
-            let owner_id = Self::canonical_universe_module_id(key)?;
-            let owner = self
-                .module_registry
-                .get(&owner_id)
-                .ok_or_else(|| crate::error::VmBootstrapError::Invariant(format!("canonical callable owner module {owner_id} is not registered")))?
-                .object;
-            let name = self.interner.intern(key.name());
-            self.sealed_classes.insert(crate::vm::ClassKey { module: owner, name }, owner);
-        }
-
-        for key in [
-            telos_native_meta::UniverseKey::Option,
-            telos_native_meta::UniverseKey::Some,
-            telos_native_meta::UniverseKey::None,
-        ] {
-            let owner_id = Self::canonical_universe_module_id(key)?;
-            let owner = self
-                .module_registry
-                .get(&owner_id)
-                .ok_or_else(|| crate::error::VmBootstrapError::Invariant(format!("canonical Option owner module {owner_id} is not registered")))?
-                .object;
-            let name = self.interner.intern(key.name());
-            self.sealed_classes.insert(crate::vm::ClassKey { module: owner, name }, m);
-        }
+        // User superclass resolution follows the canonical source-module identity
+        // above. No callable sealing is registered at canonical keys either: source
+        // policy governs these classes (see the callable note above).
 
         // The private `nil` sentinel has no surface class global: there is no
         // `Nil` name reachable from user code (Invariant 4). The `Nil` class row

@@ -497,7 +497,10 @@ fn add_associated_resolution_owner_requirements(
                 add_specialized_member(importer, candidate, range, requirements);
             }
         }
-        AssociatedResolutionKind::DataExpansionField { .. } | AssociatedResolutionKind::StaticDomain { .. } | AssociatedResolutionKind::StaticTerm { .. } => {}
+        AssociatedResolutionKind::DataExpansionField { .. }
+        | AssociatedResolutionKind::StaticDomain { .. }
+        | AssociatedResolutionKind::StaticTerm { .. }
+        | AssociatedResolutionKind::CallKeySelector { .. } => {}
     }
 }
 

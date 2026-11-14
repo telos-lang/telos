@@ -1,0 +1,27 @@
+# TypeScript instantiation-limit source pointer
+
+Repository: `microsoft/TypeScript`
+Current branch: `main`
+Snapshot commit: `2244019f63dd796034a86f4024b84685a442736b` (captured 2026-11-14).
+
+Current compiler source: `tsc/internal/checker/checker.go`, lines 22831-22842.
+Pinned URL: https://github.com/microsoft/TypeScript/blob/2244019f63dd796034a86f4024b84685a442736b/tsc/internal/checker/checker.go#L22831-L22842
+
+Relevant current implementation excerpt:
+
+```go
+22831: 	if len(c.instantiationStack) == 100 || c.instantiationCount >= 5_000_000 {
+22832: 		// We have reached 100 recursive type instantiations, or 5M type instantiations caused by the same statement
+22833: 		// or expression. There is a very high likelihood we're dealing with a combination of infinite generic types
+22834: 		// that perpetually generate new type identities, so we stop the recursion here by yielding the error type.
+22835: 		if tr := c.tracer; tr != nil {
+22836: 			tr.Instant(tracing.PhaseCheckTypes, "instantiateType_DepthLimit", map[string]any{"typeId": t.id, "instantiationDepth": len(c.instantiationStack), "instantiationCount": c.instantiationCount})
+22837: 		}
+22838: 		circularTypeNames := c.getCircularTypeNames()
+22839: 		switch {
+22840: 		case len(circularTypeNames) == 1:
+22841: 			c.error(c.currentNode, diagnostics.Instantiations_of_type_0_appear_infinitely_circular, circularTypeNames[0])
+22842: 		case len(circularTypeNames) > 1:
+```
+
+The current source checks for 100 recursive type instantiations or 5,000,000 instantiations caused by the same statement or expression, then emits a diagnostic and yields the error type. This file records a source pointer and short excerpt, not a vendored compiler snapshot.

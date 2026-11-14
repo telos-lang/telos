@@ -1,0 +1,10 @@
+# Rust 1.72 release notes source metadata
+
+Title: Rust 1.72.0 release notes
+Release date: 2023-08-24
+Source: https://github.com/rust-lang/rust/blob/1.72.0/RELEASES.md#1.72.0-Language
+Raw source: https://raw.githubusercontent.com/rust-lang/rust/1.72.0/RELEASES.md
+Tag commit: `5680fa18feaa87f3ff04063800aec256c3d4b4be`
+Saved section: `rust-1.72-release-notes.md` (Version 1.72.0 through the next release heading).
+
+The Language section cites PR #103877 by its GitHub title.

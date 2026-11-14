@@ -1270,6 +1270,165 @@ fn apply_structural_lane_conformance<'a>(
     }
 }
 
+/// Projects a concrete whole-pack lane to a closed lane of exact entries.
+/// Abstract operands and open remainders (`Pack<***: Any>`) stay whole-pack
+/// lanes and are related by subtyping instead.
+fn project_lane(store: &mut crate::types::store::TypeStore, lane: TypeId, mode: RestMode) -> Result<TypeId, ()> {
+    let projected = match mode {
+        RestMode::Positional => store.project_positionals(lane),
+        RestMode::Labeled => store.project_labeled(lane),
+        RestMode::Complete | RestMode::None => store.project_complete(lane),
+    }
+    .map_err(|_| ())?;
+    let closed = |store: &crate::types::store::TypeStore, ty: TypeId| matches!(store.get(ty), TypeData::TypePack(_) | TypeData::LabeledTypePack(_));
+    let is_closed = match store.get(projected) {
+        TypeData::CompleteTypePack { positionals, labeled } => closed(store, *positionals) && closed(store, *labeled),
+        _ => closed(store, projected),
+    };
+    if is_closed { Ok(projected) } else { Err(()) }
+}
+
+/// The single expansion argument that forwards a whole pack into a whole-pack
+/// lane, as in `target(***arguments)`.
+fn whole_pack_forwarded_argument<'a, 'b>(
+    lane_args: &'b [(usize, ApplicationArgument<'a>, TypedExpression)],
+    mode: RestMode,
+) -> Option<&'b TypedExpression> {
+    let [(_, ApplicationArgument::Expansion { mode: expansion, .. }, typed)] = lane_args else {
+        return None;
+    };
+    let matches = matches!(
+        (mode, expansion),
+        (RestMode::Positional, ExpansionMode::Positional) | (RestMode::Labeled, ExpansionMode::Labeled) | (RestMode::Complete, ExpansionMode::Complete)
+    );
+    matches.then_some(typed)
+}
+
+/// Relates the arguments captured by an abstract whole-pack rest lane to its
+/// proper Pack type: a forwarded `***pack` contributes its own type, and
+/// individual arguments contribute `Pack<positionals..., label: labeled...>`.
+fn apply_whole_pack_lane<'a>(
+    ctx: &mut CheckingContext<'_>,
+    lane_args: &[(usize, ApplicationArgument<'a>, TypedExpression)],
+    pack_term: InferenceTerm,
+    mode: RestMode,
+    origin: ConstraintOrigin,
+    context: crate::checker::inference::InferenceContextId,
+    session: &std::rc::Rc<std::cell::RefCell<crate::checker::inference::InferenceCoordinator>>,
+) {
+    let captured = if let Some(typed) = whole_pack_forwarded_argument(lane_args, mode) {
+        let Some(term) = lane_argument_term(ctx, typed, context, session) else {
+            return;
+        };
+        term
+    } else {
+        let mut positionals = Vec::new();
+        let mut labeled = Vec::new();
+        for (_, argument, typed) in lane_args {
+            if matches!(argument, ApplicationArgument::Expansion { .. } | ApplicationArgument::DynamicLabel { .. }) {
+                ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                return;
+            }
+            let Some(term) = lane_argument_term(ctx, typed, context, session) else {
+                return;
+            };
+            match argument.label() {
+                Some(label) => labeled.push(InferenceLabeledTypePackElement { label: label.into(), term }),
+                None => positionals.push(term),
+            }
+        }
+        ground_pack_term(ctx.store, &positionals, &labeled).unwrap_or_else(|| InferenceTerm::PackFromPacks {
+            positionals: Box::new(InferenceTerm::TypePack(positionals.into_boxed_slice())),
+            labeled: Box::new(InferenceTerm::LabeledTypePack(labeled.into_boxed_slice())),
+        })
+    };
+    let mut session = session.borrow_mut();
+    let relation = if matches!(pack_term, InferenceTerm::Var(_)) {
+        InferenceRelation::Equivalent(captured, pack_term)
+    } else {
+        InferenceRelation::Subtype(captured, pack_term)
+    };
+    session.add_constraint(relation, origin, None);
+}
+
+/// The canonical Pack type for captured lane terms that are all ground; the
+/// solver relates canonical Pack types, not symbolic `PackFromPacks` terms.
+fn ground_pack_term(
+    store: &mut crate::types::store::TypeStore,
+    positionals: &[InferenceTerm],
+    labeled: &[InferenceLabeledTypePackElement],
+) -> Option<InferenceTerm> {
+    let positionals = positionals
+        .iter()
+        .map(|term| match term {
+            InferenceTerm::Canonical(ty) => Some(*ty),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let labeled = labeled
+        .iter()
+        .map(|element| match &element.term {
+            InferenceTerm::Canonical(ty) => Some(crate::types::store::LabeledTypePackElement {
+                label: element.label.clone(),
+                element: *ty,
+            }),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let pos = store.type_pack(positionals.into_boxed_slice()).ok()?;
+    let lab = store.labeled_type_pack(labeled.into_boxed_slice()).ok()?;
+    store.pack_from_packs(pos, lab).ok().map(InferenceTerm::Canonical)
+}
+
+/// Non-generic counterpart of [`apply_whole_pack_lane`]: the lane is a rigid
+/// proper Pack type, so the captured Pack type must be assignable to it.
+fn check_whole_pack_lane_non_generic<'a>(
+    ctx: &mut CheckingContext<'_>,
+    lane_args: &[(usize, ApplicationArgument<'a>, TypedExpression)],
+    lane: TypeId,
+    mode: RestMode,
+    call_range: SourceRange,
+) {
+    let captured = if let Some(typed) = whole_pack_forwarded_argument(lane_args, mode) {
+        typed.knowledge.clone()
+    } else {
+        let mut positionals = Vec::new();
+        let mut labeled = Vec::new();
+        for (_, argument, typed) in lane_args {
+            if matches!(argument, ApplicationArgument::Expansion { .. } | ApplicationArgument::DynamicLabel { .. }) {
+                ctx.record_call_status(AnalysisStatus::Blocked(crate::types::outcome::BlockReason::UnknownType(UnknownReason::InferenceBlocked)));
+                return;
+            }
+            let Some(ty) = typed.knowledge.ty() else {
+                return;
+            };
+            match argument.label() {
+                Some(label) => labeled.push(crate::types::store::LabeledTypePackElement {
+                    label: label.into(),
+                    element: ty,
+                }),
+                None => positionals.push(ty),
+            }
+        }
+        let built = ctx
+            .store
+            .type_pack(positionals.into_boxed_slice())
+            .and_then(|pos| ctx.store.labeled_type_pack(labeled.into_boxed_slice()).map(|lab| (pos, lab)))
+            .and_then(|(pos, lab)| ctx.store.pack_from_packs(pos, lab));
+        let Ok(ty) = built else {
+            return;
+        };
+        TypeKnowledge::established(ty, EvidenceOrigin::DeclarationSemantics)
+    };
+    ctx.apply_assignability(
+        &captured,
+        &TypeKnowledge::established(lane, EvidenceOrigin::DeveloperAnnotation),
+        DiagnosticCode::ArgumentMismatch,
+        "rest arguments do not match the parameter's Pack type".to_string(),
+        call_range,
+    );
+}
+
 fn check_concrete_lane_conformance_non_generic<'a>(
     ctx: &mut CheckingContext<'_>,
     lane_args: &[(usize, ApplicationArgument<'a>, TypedExpression)],
@@ -1442,6 +1601,17 @@ fn apply_non_generic_callable(
     arguments: &[ApplicationArgument<'_>],
     call_range: SourceRange,
 ) -> TypeKnowledge {
+    if let Some(explicit) = ctx.explicit_method_type_arguments.get(&call_range)
+        && explicit.len() > target.signature.phantom_generic_arity
+    {
+        let (supplied, accepted) = (explicit.len(), target.signature.phantom_generic_arity);
+        ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::ApplicationTooManyArguments,
+            format!("method takes {accepted} type argument(s), but {supplied} were supplied"),
+            call_range,
+        ));
+    }
     let plan = match bind_static_arguments(arguments, &target.signature.parameters) {
         Ok(plan) => Some(plan),
         Err(failures) => {
@@ -1538,7 +1708,11 @@ fn apply_non_generic_callable(
                     })
                     .cloned()
                     .collect();
-                check_concrete_lane_conformance_non_generic(ctx, &lane_args, *lane_id, *mode, call_range);
+                if ctx.store.is_whole_pack_lane(*lane_id) && project_lane(ctx.store, *lane_id, *mode).is_err() {
+                    check_whole_pack_lane_non_generic(ctx, &lane_args, *lane_id, *mode, call_range);
+                } else {
+                    check_concrete_lane_conformance_non_generic(ctx, &lane_args, *lane_id, *mode, call_range);
+                }
             }
         }
     }
@@ -2367,11 +2541,28 @@ fn apply_generic_callable_in_context(
             } = &parameter.contract
             {
                 let lane_args = &lane_args_by_param[param_idx];
-                let lane_param_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
                 let origin = ConstraintOrigin::RestLane {
                     call: call_id,
                     parameter_index: param_idx as u16,
                 };
+                // A whole-pack lane (`***xs: ***A`, `A` a proper Pack-typed term) that is
+                // concrete after receiver specialization projects to an ordinary lane.
+                // An abstract one relates the captured Pack type to `A` directly.
+                let lane_id = if ctx.store.is_whole_pack_lane(*lane_id) {
+                    match project_lane(ctx.store, *lane_id, *mode) {
+                        Ok(projected) => projected,
+                        Err(_) => {
+                            let pack_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
+                            if std::env::var_os("DBG_INFER").is_some() { eprintln!("DBG lane={:?} map={:?}", ctx.store.get(*lane_id), var_map); }
+                            apply_whole_pack_lane(ctx, lane_args, pack_term, *mode, origin, context, &session_handle);
+                            continue;
+                        }
+                    }
+                } else {
+                    *lane_id
+                };
+                let lane_id = &lane_id;
+                let lane_param_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
                 let whole_lane_variable =
                     matches!(&lane_param_term, InferenceTerm::Var(variable) if session_handle.borrow().variable_has_kind(*variable, lane_kind(*mode)));
                 if whole_lane_variable {
@@ -3847,6 +4038,38 @@ fn effective_declaration_generics(ctx: &CheckingContext<'_>, target: &CallableAp
     (used_by_signature || fixed_by_receiver).then_some(declaration_generics)
 }
 
+/// Rewrites a callable signature's return and parameter types under
+/// `instantiation`, leaving a type unchanged when it cannot be materialized.
+fn substitute_signature_types(
+    ctx: &mut CheckingContext<'_>,
+    signature: &mut CallableSignature,
+    instantiation: &crate::types::instantiation::GenericInstantiation,
+) {
+    fn substitute(
+        store: &mut crate::types::store::TypeStore,
+        knowledge: &TypeKnowledge,
+        instantiation: &crate::types::instantiation::GenericInstantiation,
+    ) -> TypeKnowledge {
+        knowledge.map_type(|ty| {
+            crate::types::materialize_type(store, ty, instantiation, crate::types::RowMaterializationMode::RequireSolvedTail).unwrap_or(ty)
+        })
+    }
+    signature.return_type = substitute(ctx.store, &signature.return_type, instantiation);
+    for parameter in &mut signature.parameters {
+        parameter.ty = substitute(ctx.store, &parameter.ty, instantiation);
+        parameter.contract = match &parameter.contract {
+            CallableParameterContract::Fixed(ty) => CallableParameterContract::Fixed(substitute(ctx.store, ty, instantiation)),
+            CallableParameterContract::Rest { mode, contract } => CallableParameterContract::Rest {
+                mode: *mode,
+                contract: match contract {
+                    RestValueContractKnowledge::Element(ty) => RestValueContractKnowledge::Element(substitute(ctx.store, ty, instantiation)),
+                    other => other.clone(),
+                },
+            },
+        };
+    }
+}
+
 fn apply_generic_callable(
     ctx: &mut CheckingContext<'_>,
     target: &CallableApplicationTarget,
@@ -3860,7 +4083,38 @@ fn apply_generic_callable(
         declaration: declaration_generics.as_ref(),
         callable: target.signature.generics.as_ref(),
     };
-    let fixed_generics = fixed_generics_with_impl_parameters(ctx, target);
+    let mut fixed_generics = fixed_generics_with_impl_parameters(ctx, target);
+    let mut explicit_target: Option<CallableApplicationTarget> = None;
+    if let Some(explicit) = ctx.explicit_method_type_arguments.get(&call_range).cloned()
+        && let Some(generics) = target.signature.generics.as_ref()
+    {
+        if explicit.len() > generics.parameters.len() {
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::ApplicationTooManyArguments,
+                format!(
+                    "method takes {} type argument(s), but {} were supplied",
+                    generics.parameters.len(),
+                    explicit.len()
+                ),
+                call_range,
+            ));
+        } else {
+            let mut instantiation = crate::types::instantiation::GenericInstantiation::default();
+            for (&parameter, &ty) in generics.parameters.iter().zip(explicit.iter()) {
+                if !fixed_generics.iter().any(|(fixed, _)| *fixed == parameter) {
+                    fixed_generics.push((parameter, ty));
+                    instantiation.bind_type(parameter, ty);
+                }
+            }
+            // Fixed parameters are excluded from inference, so the signature's
+            // own types must already mention the explicit arguments.
+            let mut substituted = target.clone();
+            substitute_signature_types(ctx, &mut substituted.signature, &instantiation);
+            explicit_target = Some(substituted);
+        }
+    }
+    let target = explicit_target.as_ref().unwrap_or(target);
     apply_generic_callable_inner(
         ctx,
         target,

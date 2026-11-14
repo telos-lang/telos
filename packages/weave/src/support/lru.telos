@@ -87,6 +87,7 @@ class Lru<K, V> {
   /// Drops one entry.
   remove(_ key: K) -> Unit {
     _entries.remove(key)
+    return ()
   }
 
   /// Drops every entry and resets counters.
