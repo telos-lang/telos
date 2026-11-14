@@ -181,12 +181,12 @@ Section Machine.
 
 Definition call_cert_eqb (left right : CallCert) : bool :=
   Nat.eqb (cert_id left) (cert_id right) &&
-  Nat.eqb (cert_receiver_bound left) (cert_receiver_bound right) &&
-  Nat.eqb (cert_selector left) (cert_selector right) &&
-  nat_list_eqb (cert_argument_bounds left) (cert_argument_bounds right) &&
-  Nat.eqb (cert_generic left) (cert_generic right) &&
-  nat_list_eqb (cert_finite_domain left) (cert_finite_domain right) &&
-  Nat.eqb (cert_result_bound left) (cert_result_bound right).
+  (Nat.eqb (cert_receiver_bound left) (cert_receiver_bound right) &&
+   (Nat.eqb (cert_selector left) (cert_selector right) &&
+    (nat_list_eqb (cert_argument_bounds left) (cert_argument_bounds right) &&
+     (Nat.eqb (cert_generic left) (cert_generic right) &&
+      (nat_list_eqb (cert_finite_domain left) (cert_finite_domain right) &&
+       Nat.eqb (cert_result_bound left) (cert_result_bound right)))))).
 
 
 Lemma call_cert_eqb_refl (cert : CallCert) :
@@ -205,9 +205,20 @@ Proof.
   destruct left as [lid lreceiver lselector larguments lgeneric ldomain lresult].
   destruct right as [rid rreceiver rselector rarguments rgeneric rdomain rresult].
   unfold call_cert_eqb. simpl.
-  repeat rewrite andb_true_iff.
   split.
-  - intros [Hid [Hreceiver [Hselector [Harguments [Hgeneric [Hdomain Hresult]]]]]].
+  - intro H.
+    apply andb_true_iff in H.
+    destruct H as [Hid H].
+    apply andb_true_iff in H.
+    destruct H as [Hreceiver H].
+    apply andb_true_iff in H.
+    destruct H as [Hselector H].
+    apply andb_true_iff in H.
+    destruct H as [Harguments H].
+    apply andb_true_iff in H.
+    destruct H as [Hgeneric H].
+    apply andb_true_iff in H.
+    destruct H as [Hdomain Hresult].
     apply Nat.eqb_eq in Hid.
     apply Nat.eqb_eq in Hreceiver.
     apply Nat.eqb_eq in Hselector.
@@ -217,9 +228,19 @@ Proof.
     apply Nat.eqb_eq in Hresult.
     subst. reflexivity.
   - intro H. inversion H. subst.
-    repeat split;
-      try apply Nat.eqb_refl;
-      try apply nat_list_eqb_refl.
+    apply andb_true_iff. split.
+    + apply Nat.eqb_refl.
+    + apply andb_true_iff. split.
+      * apply Nat.eqb_refl.
+      * apply andb_true_iff. split.
+        -- apply Nat.eqb_refl.
+        -- apply andb_true_iff. split.
+           ++ apply nat_list_eqb_refl.
+           ++ apply andb_true_iff. split.
+              ** apply Nat.eqb_refl.
+              ** apply andb_true_iff. split.
+                 --- apply nat_list_eqb_refl.
+                 --- apply Nat.eqb_refl.
 Qed.
 
 Definition call_dependency_inb
@@ -361,8 +382,8 @@ Fixpoint infer_expr_typeb
       end
   | Send cert receiver arguments =>
       if call_dependency_inb cert deps &&
-         operand_acceptsb g gamma receiver (cert_receiver_bound cert) &&
-         operands_acceptb g gamma arguments (cert_argument_bounds cert)
+         (operand_acceptsb g gamma receiver (cert_receiver_bound cert) &&
+          operands_acceptb g gamma arguments (cert_argument_bounds cert))
       then Some (cert_result_bound cert)
       else None
   end.
@@ -520,12 +541,14 @@ Proof.
   - simpl in Hinfer.
     destruct
       (call_dependency_inb cert deps &&
-       operand_acceptsb g gamma receiver (cert_receiver_bound cert) &&
-       operands_acceptb g gamma arguments (cert_argument_bounds cert))
+       (operand_acceptsb g gamma receiver (cert_receiver_bound cert) &&
+        operands_acceptb g gamma arguments (cert_argument_bounds cert)))
       eqn:Hcheck; try discriminate.
     inversion Hinfer; subst result.
-    repeat rewrite andb_true_iff in Hcheck.
-    destruct Hcheck as [Hdep [Hreceiver Harguments]].
+    apply andb_true_iff in Hcheck.
+    destruct Hcheck as [Hdep Hrest].
+    apply andb_true_iff in Hrest.
+    destruct Hrest as [Hreceiver Harguments].
     apply ET_Send.
     + apply call_dependency_inb_sound. exact Hdep.
     + apply operand_acceptsb_sound. exact Hreceiver.
