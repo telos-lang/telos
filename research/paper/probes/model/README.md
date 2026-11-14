@@ -1,82 +1,238 @@
-# Finite dispatch reference model
+# Finite dispatch and mixed-world reference models
 
-**Status:** planned executable probes; none of the commands below has been run. This package uses only the Python standard library. It is a small reference artifact for the research claims, not a Telos runtime, compiler, or proof assistant model.
+**Status:** source authored; **not executed in this continuation**. No Python
+interpreter, unit test, linter, type checker, probe, benchmark, or Coq command
+was run while producing the current model sources.
 
-Run commands from this directory (`research/paper/probes`) with Python 3.10 or later. Each command is listed separately so the smoke checks can be run narrowly. There is intentionally no run-all script.
+This package contains two deliberately distinct layers:
+
+1. the original metadata-only finite oracle in `core.py`, retained for the
+   existing P01-P04 probes and their stable imports; and
+2. a Coq-aligned structural model that connects exact call domains,
+   semantic-to-resolved projection, checked bodies, certificate-producing
+   elaboration, and a send-local mixed-world machine.
+
+Neither layer is the Telos compiler or runtime. Results from these modules must
+be reported as reference-model evidence, never as production Telos evidence.
+
+## Architecture
+
+```text
+core.TypeGraph / core.DispatchWorld
+              |
+              v
+semantic.ExactCall
+semantic.StructuralCallCert
+              |
+       +------+------+
+       |             |
+       v             v
+ checker       compiler
+       |             |
+       +------+------+
+              v
+       projection
+              |
+              v
+      ProjectedWorld
+              |
+              v
+          machine
+              |
+       +------+------+
+       |             |
+       v             v
+ incremental     scenarios
+```
+
+Structural exact calls are the semantic authority. Encoded keys are a
+length-delimited lookup projection and are never decoded to recover semantic
+facts. This mirrors the current formal development, where invocation safety
+uses retained structural call provenance rather than assuming global key
+injectivity.
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| [`core.py`](core.py) | Immutable finite type graph, route/world values, independent selectors, call/direct/absence certificates, atomic code registration/publication, and a route-key dependency index. |
-| [`fixtures.py`](fixtures.py) | Fixed nominal hierarchy and valid starting worlds used by examples. |
-| [`test_selector.py`](test_selector.py) | Specificity, incomparable minima, meet-arm, unknown-guard, duplicate-domain, and selector differential cases. |
-| [`test_certificates.py`](test_certificates.py) | Coverage, caller result covariance, world-level result monotonicity, empty domains, callable parameter contravariance/result covariance, exact receiver and generic identities, unknown guards, and direct-body identity. |
-| [`test_transactions.py`](test_transactions.py) | Atomic load/publication, exact old-state preservation on rejection, duplicate-code rejection, direct-body dependency protection, epoch behavior, and retention of newly registered dependencies. |
-| [`test_incremental.py`](test_incremental.py) | Full/indexed verdict/reason/state equivalence, changed-key locality, negative-lookup insertion, exact-binding mutation, global world-invalid controls, and fixed-universe rejection. |
-| [`test_history.py`](test_history.py) | Reproducible safe/unsafe candidate-history control. |
-| [`enumerate.py`](enumerate.py) | Exhaustive selector comparison over bounded unary route families; emits one JSON object. |
-| [`history.py`](history.py) | Seeded edit history; emits a JSON object with each attempted edit and verdict. |
+| `core.py` | Original immutable finite type graph, exact receiver route tables, independent selectors, metadata certificates, sequential publication, and route-key dependency index. |
+| `semantic.py` | Structural `ExactCall`, complete finite call-domain generation, canonical research key encoding, and `StructuralCallCert` formation checks. |
+| `decisions.py` | Explicit `Accept` / `Reject` / `Unknown` algebra, reason codes, and deterministic work budgets. |
+| `projection.py` | Explicit binding metadata and domain-relative projection from semantic arms to immutable resolved rows. |
+| `checker.py` | Semantic and resolved certificate checking, direct dependencies, projection-domain collection, and full candidate validation. |
+| `machine.py` | Typed ANF research syntax, checked bodies, retained code registry, immutable leases, program steps, and atomic abstract publication. |
+| `compiler.py` | Tiny raw syntax and certificate-producing elaboration into the checked machine syntax. |
+| `incremental.py` | Structural dependency footprints, reverse index, and changed-key selective dependency revalidation with global world/projection checks retained. |
+| `generators.py` | Deterministic nested nominal worlds and complete certificate fixtures for bounded differential testing. |
+| `mutations.py` | Named adversarial mutations for domain omission, key collision, route loss, result changes, and binding-metadata corruption. |
+| `scenarios.py` | Canonical old-activation scenario with two sends, a compatible `W1`, and a result-widening candidate. |
+| `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
+| `enumerate.py` | Original bounded selector differential enumerator. |
+| `history.py` | Original seeded metadata-edit history. |
 
-`select_reference` defines the denotational rule directly: among admitting arms, a selected arm must be a subtype of every other admitting arm. `select_minima` separately computes pairwise strict dominance and retains the undominated set. It accepts only one minimum. The tests compare these definitions and include an incomparable-minima example with and without a meet arm; no false counterexample is asserted between a unique minimum and a least element in a finite partial order.
+The existing `test_*.py` files still target the original metadata layer. New
+structural/machine tests are intentionally left to the local validation pass
+requested for this continuation.
 
-## Planned commands
+## Structural certificate discipline
 
-Run the smallest focused selector and certificate checks:
+A structural call certificate stores both:
+
+```text
+exact_domain
+    = generate_call_domain(
+        finite type universe,
+        static receiver bound,
+        selector,
+        static argument bounds,
+        generic descriptor
+      )
+
+encoded_domain
+    = map(encode_exact_call, exact_domain)
+```
+
+`StructuralCallCert.formation_errors` recomputes both equalities and rejects
+duplicate structural calls or encoded-key collisions. Candidate checking then
+performs the semantic selection check and independently rechecks the projected
+resolved rows.
+
+A missing route, ambiguous least arm, result widening, malformed domain,
+projection mismatch, changed direct target/body, or exhausted work budget is
+non-accepting. Budget exhaustion is `Unknown`, never compatibility.
+
+## Semantic-to-resolved projection
+
+`project_world` takes:
+
+- one valid semantic `DispatchWorld`;
+- an explicit table of immutable `BindingMetadata`; and
+- the finite set of exact calls that active dependencies require.
+
+For every exact call it selects the semantic arm first, then projects the
+selected binding/body metadata. The resulting `ResolvedBinding` retains:
+
+- selected arm identity;
+- binding identity;
+- body identity and digest;
+- optional inline digest;
+- exact receiver provenance for the projected row;
+- selected arm argument bounds; and
+- selected arm result type.
+
+The resolved checker therefore does not need to decode the encoded key to
+recover input-domain facts.
+
+## Mixed-world machine
+
+`machine.py` provides the bounded executable counterpart of the current Coq
+operational outline.
+
+The expression language contains:
+
+```text
+Return operand
+Let bound body
+Send cert receiver arguments
+```
+
+A `Send` evaluates its already-ANF operands and captures the current
+`ProjectedWorld` exactly once. The resulting immutable `Lease` stores the
+captured world, structural exact call, encoded key, receiver/arguments, and
+retained certificate. Invocation later resolves only through that lease's
+historical world.
+
+Bodies do not carry an inherited world. A later `Send` executed by an old
+body therefore captures the then-current published world. Publication preserves
+the current control and continuation and conservatively retains all old bodies.
+
+`ReturnBound` is intentionally not a dynamic type check. The program step
+consumes it structurally, matching the formal machine: result safety is meant
+to follow from body typing, binding linkage, and the caller certificate rather
+than from adding the desired property as a transition premise.
+
+## Certificate-producing elaboration
+
+`compiler.py` is not a Telos compiler. It is a small executable elaborator for
+the research calculus.
+
+For every raw `Send`, it:
+
+1. obtains the receiver and argument static types from the local type
+   environment;
+2. computes the complete finite exact call domain;
+3. constructs a `StructuralCallCert`;
+4. checks that certificate in the compile-time semantic world; and
+5. emits the checked `Send` plus the dependency record.
+
+Thus the research machine can be exercised without treating a producer-supplied
+certificate as trusted theorem evidence.
+
+## Incremental validation
+
+The structural incremental path keeps two expensive operations global:
+
+- candidate world coherence; and
+- projection of the complete active exact-call domain.
+
+Only dependency revalidation is restricted by the changed route-key reverse
+index. This is deliberately conservative. The intended local test is equality
+of full and incremental verdict/state over generated histories before any
+performance interpretation.
+
+## Canonical paper scenario
+
+`scenarios.build_paper_scenario()` constructs source data for the decisive
+mixed-world history:
+
+```text
+old report body starts under W0
+  -> first describe send captures W0
+  -> compatible W1 is published
+  -> same report activation continues
+  -> second describe send captures W1
+  -> Dog-specific body can execute
+```
+
+The fixture also supplies a `Dog -> Socket` candidate that violates the old
+`Text` result contract and should be rejected by candidate validation.
+
+The scenario factory performs only model construction/validation when called;
+this continuation did not call it.
+
+## Original probe commands
+
+The previously documented commands remain the intended entry points for the
+legacy P01-P04 model once local testing resumes:
 
 ```sh
 python3 -m unittest model.test_selector
 python3 -m unittest model.test_certificates
-```
-
-The transaction and incremental checks are separate. They are still model-level controls: transaction tests exercise sequential atomic state values, while incremental tests compare the selective dependency path with the full validator and retain a full world-coherence check:
-
-```sh
 python3 -m unittest model.test_transactions
 python3 -m unittest model.test_incremental
-```
-
-The history control is deterministic for a chosen seed:
-
-```sh
 python3 -m unittest model.test_history
+python3 -m model.enumerate --max-arms 3
+python3 -m model.enumerate --max-arms 9
 python3 -m model.history --seed 314159 --steps 40
 ```
 
-The small exhaustive bound is the initial smoke-sized selector check; a larger bound covers every subset of the nine unary parameter/result arm shapes in the fixture:
-
-```sh
-python3 -m model.enumerate --max-arms 3
-python3 -m model.enumerate --max-arms 9
-```
-
-At `--max-arms 3`, the enumerator visits 130 arm subsets and compares seven exact argument tags for each (910 selector comparisons). At `--max-arms 9`, it visits all 512 subsets and compares 3,584 selector cases. These are planned bounds, not acquired results. The larger command is still small; it is not a benchmark.
-
-## Output schemas
-
-`model.enumerate` writes one JSON object with these fields:
-
-```json
-{
-  "artifact": "finite-selector-enumerator-v1",
-  "status": "executed",
-  "type_graph": "demo_graph",
-  "runtime_types": 7,
-  "possible_unary_arms": 9,
-  "max_arms": 3,
-  "worlds_checked": 130,
-  "invalid_worlds": "computed integer",
-  "selector_cases_compared": 910,
-  "oracle_algorithm_disagreements": "computed integer"
-}
-```
-
-The integer examples reflect configured bounds, not a recorded execution. When run, the CLI includes `status: "executed"`; `model.history` writes that field plus `artifact`, `seed`, `steps`, accepted-covariant and rejected-widening counts, final epoch, and a per-step history containing the operation, verdict, reasons, and epoch. Preserve the JSON verbatim if commands are later run; add source revision, Python version, exact command, and timestamp in the experiment manifest that consumes it. Do not report a model output as a Telos result.
+They are listed as procedures, not recorded results.
 
 ## Model boundary
 
-The finite subtype universe is fixed across a publication history. Route entries are keyed by exact receiver type and selector; this model does not implement inherited receiver-table construction or the production dispatch pipeline. Argument route specificity uses componentwise nominal subtyping. World formation also requires covariant declared results along comparable arm domains: a more-specific arm's result must be a subtype of every broader comparable arm's result. The finite condition table returns `unknown` for absent evidence, and all validators fail closed. Exact generic descriptor identity is part of each selection key. World coherence is checked over the fixture's finite exact argument types.
+The research model deliberately remains finite and closed over exact runtime
+types. It does not implement production Telos parsing, lowering, artifacts,
+native code, reflection, proxies, caches, garbage collection, object-layout
+migration, runtime type creation, arbitrary structural types, or the real
+concurrency/memory model.
 
-Arms contain a declared result type, binding identity, and body digest, but their bodies are opaque. This package cannot prove that a body returns the declared type, that bytecode matches the metadata, or that a compiler emitted a complete dependency certificate. It does not model parsing, source typechecking, object layouts, state migration, structural types, unbounded generic inference, reflective handles, proxies, caches, concurrency, garbage collection, or actual send capture. The finite reference model therefore supports bounded selector and metadata-validation hypotheses only.
+The structural model also retains the current bounded route representation:
+semantic entries are keyed by exact receiver and selector. Receiver-first
+effective-route composition from the full Telos language remains a production
+and richer-model correspondence obligation.
 
-`publish_incremental` deliberately retains a full world-coherence check and selectively rechecks dependencies by changed route key. `SelectorAbsentCert` makes missing keys explicit in the reverse index so insertion of a previously absent route is visible. The model does not benchmark this path, prove index completeness for arbitrary future dependency kinds, or replace the separate implementation-level concurrency and artifact-conformance plans.
+The Python model can provide bounded executable evidence for selection,
+certificate completeness, projection, abstract publication, mixed-world
+execution, mutation controls, and incremental locality. It cannot establish
+that the Telos compiler emits complete dependencies or that the Telos VM
+implements these transitions.
