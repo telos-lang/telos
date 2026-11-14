@@ -114,18 +114,18 @@ Proof.
   inversion Hbinding; subst binding.
   exists metadata.
   split.
-  - exact Hmetadata.
-  - split.
-    + reflexivity.
-    + split.
-      * reflexivity.
-      * split.
-        -- reflexivity.
-        -- split.
-           ++ reflexivity.
-           ++ split.
-              ** reflexivity.
-              ** split; reflexivity.
+  { exact Hmetadata. }
+  split.
+  { reflexivity. }
+  split.
+  { reflexivity. }
+  split.
+  { reflexivity. }
+  split.
+  { reflexivity. }
+  split.
+  { reflexivity. }
+  split; reflexivity.
 Qed.
 
 Definition project_call_row
@@ -178,16 +178,16 @@ Proof.
                 [Hreceiver [Harguments Hresult]]]]]]]].
   exists arm.
   split.
-  - exact Hresolve.
-  - split.
-    + reflexivity.
-    + split.
-      * exact Hid.
-      * split.
-        -- exact Hreceiver.
-        -- split.
-           ++ exact Harguments.
-           ++ exact Hresult.
+  { exact Hresolve. }
+  split.
+  { reflexivity. }
+  split.
+  { exact Hid. }
+  split.
+  { exact Hreceiver. }
+  split.
+  { exact Harguments. }
+  exact Hresult.
 Qed.
 
 Fixpoint project_rows
@@ -242,18 +242,18 @@ Proof.
         [arm [Hresolve [Hkey [Hid [Hreceiver [Harguments Hresult]]]]]].
       exists call, arm.
       split.
-      * left. reflexivity.
-      * split.
-        -- exact Hresolve.
-        -- split.
-           ++ exact Hkey.
-           ++ split.
-              ** exact Hid.
-              ** split.
-                 --- exact Hreceiver.
-                 --- split.
-                     +++ exact Harguments.
-                     +++ exact Hresult.
+      { left. reflexivity. }
+      split.
+      { exact Hresolve. }
+      split.
+      { exact Hkey. }
+      split.
+      { exact Hid. }
+      split.
+      { exact Hreceiver. }
+      split.
+      { exact Harguments. }
+      exact Hresult.
     + specialize (IH tail_rows Htail key binding HtailIn).
       destruct IH as
         [source [arm
@@ -261,18 +261,18 @@ Proof.
             [Hresolve [Hkey [Hid [Hreceiver [Harguments Hresult]]]]]]]].
       exists source, arm.
       split.
-      * right. exact HinSource.
-      * split.
-        -- exact Hresolve.
-        -- split.
-           ++ exact Hkey.
-           ++ split.
-              ** exact Hid.
-              ** split.
-                 --- exact Hreceiver.
-                 --- split.
-                     +++ exact Harguments.
-                     +++ exact Hresult.
+      { right. exact HinSource. }
+      split.
+      { exact Hresolve. }
+      split.
+      { exact Hkey. }
+      split.
+      { exact Hid. }
+      split.
+      { exact Hreceiver. }
+      split.
+      { exact Harguments. }
+      exact Hresult.
 Qed.
 
 Definition project_world
