@@ -1,6 +1,6 @@
 # Operational proof-assistant continuation
 
-**Status: UNCHECKED OUTLINE.** `MixedWorldMachineOutline.v` has not been parsed, compiled, or proved by Coq/Rocq. Its named `...Obligation` definitions state research targets; they are not theorems. The authoring session ran no proof assistant, test, syntax checker, or probe.
+**Status: CURRENT CONTINUATION UNCHECKED.** The historical five-file gate recorded in [FIRST-RESULTS.md](FIRST-RESULTS.md) does not certify the current continuation. The source through the post-audit operational work has **not** been parsed or compiled in this continuation: no proof assistant, test, syntax checker, or probe was run. Several former `...Obligation` targets now have authored theorem scripts, but they remain source claims until a fresh Coq 8.20.1 gate accepts them.
 
 ## What the extension adds
 
@@ -15,10 +15,10 @@ One body may execute a send, survive publication, and execute another send. Each
 1. **Finite types and domain generation.** The first executable layer is authored in `FiniteDispatchCore.v`: finite type identities, runtime exact types, an explicit finite subtype closure, runtime-subtype filtering, and cartesian exact-domain generation. It remains unchecked and still needs reflection theorems: relation validity, membership iff bounds, duplicate treatment, and a bridge from Telos's canonical parent graph to the finite closure. `BehaviorWorldSeed.cert_finite_domain` must ultimately be generated/projected from this semantics rather than trusted from artifact input.
 2. **Effective route formation and selection.** `FiniteDispatchCore.v` now provides unconditional arm admission, componentwise specificity, unique-least selection, result monotonicity, exact route-key uniqueness, same-arity checks, and finite ambiguity rejection. Still missing are receiver-first effective-route composition, guards/conditional evidence, generic-sensitive applicability, and a proof that projection into `BehaviorWorldSeed.world_routes` preserves the selected binding. A unique resolved row is not itself that proof.
 3. **Semantic projection.** `SemanticProjection.v` authors a domain-relative projection from exact semantic calls to resolved seed rows. It requires an explicit binding metadata table for body/digest fields, rejects duplicate encoded keys, and defines route-resolution soundness/completeness targets. `BehaviorWorldSeed` now shares the same `subtypeb` result relation, so the old numeric-result-order blocker is gone. Still open: prove exact-call key injectivity, generated-domain exactness, projection soundness/completeness, and lift call correspondence through dependency/registry validation.
-4. **Body checker.** The executable `check_body` is now authored. It structurally infers operand/expression types for the bounded ANF language, verifies exact `CallDependency` membership, checks receiver/argument admission, requires known declared bounds, and checks the inferred result below the body return bound. Open proofs: `CallCertEqbExact`, `ExprInferenceSound`, and `BodyCheckerSound`; completeness is optional unless later required.
-5. **Link checker.** The executable `code_world_linkb` is now authored. Resolved bindings retain receiver/argument input-domain metadata. The checker validates all retained old+new bodies, unique body/code identities, compatible reuse of a binding identity, exact body/digest/inline metadata, input-domain inclusion into the body parameters, and body-return covariance into the selected binding result. `WorldLinkCheckerSound` remains open. Do not weaken the linker by using equal names or stable arm identity as evidence of equal executable bodies.
-6. **Operational exact-tag typing.** `MixedWorldMachineOutline.v` now represents each runtime value as an exact `TypeId` plus opaque payload, types operands/environments with `subtypeb`, constructs `ExactCall` directly from captured runtime tags plus selector/generic identity, and uses `encode_exact_call` instead of an abstract runtime key encoder. `LeaseCertified` now binds the stored exact call to the captured receiver/arguments as well as to the encoded key and active certificate. Still open: prove operand/environment evaluation soundness, derive encoded-domain membership from projected certificate generation, and prove that invoke/linkage starts a body under parameter bounds compatible with the selected binding.
-7. **Configuration typing.** Concrete `ContinuationTyped`, `ControlTyped`, and `TypedConfiguration` judgments are now authored. They cover owner-scoped expression typing, typed saved environments, `ResumeLet`/`ReturnBound` composition, certified captured leases, current-world registry satisfaction, and retained-world/body linkage. These are unchecked definitions, not preservation proofs. The next step is to establish admissible weakening/retention and prove operand evaluation, capture, invoke, and publication preservation.
+4. **Body checker.** `check_body` now also verifies that every `CallDependency` carries exactly `map encode_exact_call (generate_call_domain ...)` for its declared receiver/argument bounds, selector, and generic identity. `BodyTyped` retains that producer invariant. Authored source proofs now include exact certificate equality, expression-inference soundness, body-checker soundness, generated-domain completeness for captured values, and existential encoded-domain soundness without assuming global encoder injectivity.
+5. **Link checker.** `code_world_linkb` validates retained bodies, body/code identity uniqueness, compatible binding-ID reuse, exact body/digest/inline metadata, input-domain inclusion, and body-return covariance. `world_link_checker_sound` is now authored. Declarative `BindingLinked` uses retained membership plus stable identity/metadata rather than procedural lookup order, which makes historical linkage monotone under safe body extension.
+6. **Operational exact-tag typing.** Exact runtime tags, operand/environment evaluation, exact-call reconstruction, and encoded-domain membership at capture now have authored source lemmas. `capture_step_preservation` and `return_to_caller_step_preservation` are authored without adding safety premises to the transition rules. The remaining operational defect is **invocation admission/provenance**: a generic resolved `DispatchWorld` does not yet prove that the row found for an encoded lease key was projected from that lease's structural exact call, so the selected binding's receiver/argument bounds cannot yet be connected to the captured operands without an additional representation invariant.
+7. **Configuration typing and publication.** `ContinuationTyped`, `ControlTyped`, and `TypedConfiguration` remain the concrete judgments. Body extension, historical `WorldLinked` retention, captured-control typing across publication, registry/code agreement, current-world dependency satisfaction, candidate world linkage, and `publication_step_preservation` now have authored proofs. All program-step preservation and finite-prefix mixed-world result safety are reduced by theorem to `InvokeStepPreservationObligation`.
 
 ## Configuration typing authored; proof obligations next
 
@@ -38,21 +38,17 @@ The source now names three specific publication obligations rather than burying 
 - `CapturedHistoricalLinkRetentionObligation`: adding code/publishing a candidate preserves linkage for a captured historical world;
 - `CapturedTypingPublicationObligation`: a captured control state remains typed after publication.
 
-These are definitions of proof targets, not proved theorems. The current no-reclamation policy is deliberately conservative; unload/GC must come later with a reachability theorem.
+All three publication targets above now have authored theorem scripts, and the source additionally derives candidate world linkage, registry/code agreement, current-world dependency satisfaction, control-typing transport, and full `PublicationStepPreservationObligation`. None of these new scripts has been executed in the current continuation. The no-reclamation policy remains deliberately conservative; unload/GC still requires a later reachability theorem.
 
 ## Lemma order and actual proof work
 
-1. `value/operand/environment soundness`: exact runtime tags inhabit their declared nominal bounds under `subtypeb`; typed local lookup and operand evaluation do not fail.
-2. `generated_domain_exact` and `capture_domain_member`: connect captured exact value tags to `generate_call_domain`, `project_call_cert`, and encoded certificate membership. This should use `ExactCallEncodingInjective` rather than an abstract `encode_key` premise.
-3. `resolve_least_correct` and `link_body_admission`: connect the selected target to the checked body's input/output types.
-4. `call_cert_eqb_exact`, `expr_inference_sound`, `body_checker_sound`, and `world_link_checker_sound`: derive typing, identity, admission, and result-link properties from the authored executable checks, not caller-provided assertions.
-5. `publication_registry_union`: accepted publication validates old and new dependencies together and extends immutable body identity without replacing old records.
-6. `capture_typed`: preserve the original call proof inside a lease and prove the lease's `ExactCall` is exactly reconstructed from captured receiver/argument tags plus certificate selector/generic identity. This proof depends on current-world registry satisfaction and projected-domain completeness at capture.
-7. `invoke_typed`: use the lease's world, obtain argument admission, start the retained selected body, and compose its return bound with the old caller's continuation.
-8. `publication_preserves_control_typing`: preserve active old control and lease evidence while replacing only current-world obligations and adding code.
-9. `program_step_preservation` and `publication_step_preservation`: prove each relation separately, including `S_ReturnToCaller` without assuming the desired bound; derive combined `step_preservation` for `Step`.
-10. `program_progress`: prove a `ProgramStep` or a terminal value without using `PublicationStep` to hide stuck computation.
-11. `mixed_world_safety`: induction over finite execution prefixes, then canonical forms at normal return. No termination or fairness claim follows.
+1. **Fresh Coq gate.** Compile and assumption-audit the current source before treating any continuation theorem as evidence. No probe was run while authoring this continuation.
+2. **Invocation provenance.** Close the representation gap between a lease's structural `ExactCall` and the resolved row selected by its encoded key. The proof must establish receiver/argument admission for the selected binding without assuming global `encode_exact_call` injectivity and without adding the desired admission fact as an oracle premise to `S_Invoke`.
+3. **Invoke preservation.** Once provenance supplies binding input admission, use historical `WorldLinked` to start the retained body under its checked parameter environment and compose `body return <: binding result <: certificate result`.
+4. **Program/combined preservation.** `program_step_preservation_from_invoke`, `preservation_from_invoke`, and `preservation_decomposition_from_invoke` are already authored; the invoke case is now the only missing program-step lane.
+5. **Finite-prefix safety.** `mixed_world_safety_from_preservation` and `mixed_world_safety_from_invoke` are authored, so result safety closes once invocation preservation is proved and accepted by Coq.
+6. **Program progress.** Prove a real `ProgramStep` or terminal state; publication may not witness progress. Progress still requires the invocation/provenance result and canonical-form/existence reasoning.
+7. **Production correspondence.** Only after the finite machine closes should the paper claim compiler/runtime correspondence, concurrency/linearizability, reclamation safety, or broader route semantics.
 
 **Progress relation repair now authored, still unchecked:** the outline separates `ProgramStep` from `PublicationStep` and defines combined `Step` only for interleaving/preservation. `ProgramProgressObligation` quantifies over `ProgramStep`, so an unrelated publication cannot witness progress for a stuck computation. This is source preparation only: until Rocq/Coq checks the file and the concrete typing relation is proved, it is not evidence that progress holds.
 
@@ -97,7 +93,7 @@ The same binding identity may occur in multiple resolved rows, but its body iden
 
 The machine now fixes the typing predicate in `PreservationObligation`, `ProgramProgressObligation`, and `MixedWorldSafetyObligation` to `TypedConfiguration`, rather than accepting an arbitrary predicate that could be instantiated with `False`. `ContinuationTyped` is indexed by input-hole and final-result bounds. `ControlTyped` separately covers evaluating expressions, returned values, and captured leases. A captured lease carries `LeaseCertified`, typed captured operands, equality of its historical finite type environment, and `WorldLinked` for the historical target against the retained bodies.
 
-**Important remaining issue:** the current `WorldLinked` relation only quantifies resolved bindings in the given world and does not itself prove every historical binding survives code registration or that all historical bodies remain retained. Prove publication monotonicity for immutable body/code identities and historical linkage; do not assume it in `S_Invoke`. The current judgments have not been parsed by Coq/Rocq. The next stage must establish a successful parser/typechecker gate before claiming theorem progress.
+**Important remaining issue:** historical linkage retention is now authored and no longer the architectural blocker. The unresolved issue is exact-call-to-row provenance at invocation. `WorldLinked` can prove that a resolved binding links to a checked body, but a generic `DispatchWorld` still lacks enough structural evidence to prove that the binding found at `lease_key` admits the particular `lease_exact_call`. Solve that representation problem explicitly; do not hide it behind an `S_Invoke` premise. The current continuation has not been parsed by Coq/Rocq.
 
 
 ## Per-transition preservation scaffold
@@ -157,15 +153,22 @@ combined Step preservation
 
 ## Foundational proofs authored in the first-results slice
 
-The following obligations now have concrete proof scripts in source:
+The following additional machine results now have concrete proof scripts in source:
 
-- `finite_types_eqb_exact`;
-- `call_cert_eqb_exact`;
-- `expr_inference_sound`;
-- `body_checker_sound`;
-- `current_call_dependency_satisfied`;
-- `publication_body_extension`.
+- certificate-domain exactness checking for every call dependency;
+- `encoding_domain_complete` and non-injective `encoding_domain_sound`;
+- `world_link_checker_sound`;
+- `publication_body_extension`;
+- `captured_historical_link_retention`;
+- `captured_typing_publication`;
+- publication world-link, registry-agreement, current-invariant, and control-typing lemmas;
+- `return_step_preservation`, `let_step_preservation`, `resume_let_step_preservation`;
+- `capture_step_preservation`;
+- `return_to_caller_step_preservation`;
+- `publication_step_preservation`;
+- conditional program/combined preservation from `InvokeStepPreservationObligation`;
+- conditional finite-prefix `MixedWorldSafetyObligation` from preservation/invoke preservation.
 
-They are still unverified until the proof assistant checks them.
+They are all **unverified in the current continuation** until the proof assistant checks them.
 
 Proof authoring also exposed and corrected one statement defect: historical-link retention across publication requires equality between the current finite type environment and the captured lease world's finite type environment. That premise is already present in `CT_Captured`; it is now explicit in `CapturedHistoricalLinkRetentionObligation`. Without it, newly added bodies could be typed under the candidate/current universe but not under an unrelated historical universe, so the prior obligation was unjustifiably strong.
