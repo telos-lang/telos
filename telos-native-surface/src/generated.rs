@@ -120,7 +120,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 labeled: &[],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Class),
+            returns: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Behavior),
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
@@ -128,7 +128,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                     labeled: &[],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Class),
+                return_type: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Behavior),
                 constraints: &[],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
@@ -145,12 +145,12 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Any::class` — returns the receiver's class."),
+            docs: Some(" Signature: `Any::class` — returns the receiver's behavior (REFL: `Any#class -> Behavior`)."),
             conceptual: None,
         },
         kind: NativeMemberKind::Getter,
         abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Instance("Class"),
+        return_shape: NativeReturnShape::Instance("Behavior"),
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {

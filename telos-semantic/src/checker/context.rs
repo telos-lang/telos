@@ -4360,6 +4360,9 @@ impl<'a> CheckingContext<'a> {
                     }
                 }
                 TypeData::ExactCase { enum_type, .. } => self.dispatch_owner_for_lookup(*enum_type, lookup),
+                // The top type owns the universal `Any` surface (`class`,
+                // `toString`, `==`, `perform`, ...): every value answers it.
+                TypeData::Any => Some((crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any), DispatchSide::Instance)),
                 _ => None,
             },
         }

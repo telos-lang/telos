@@ -633,6 +633,16 @@ fn parameter_fact(
                         }
                         _ => None,
                     };
+                    if lane_id.is_none() && std::env::var_os("TELOS_DBG_LANE").is_some() {
+                        eprintln!(
+                            "DBGLANE {:?} {} operand={:?} constraints={:?} diags={:?}",
+                            callable.selector.encode(),
+                            parameter.name,
+                            match crate::types::annotation::resolve_type_form(ctx.store, ctx.declarations, resolver, site, &lane.operand, &mut Vec::new()) { TypeFormResolution::Ready(t) => format!("{} {:?} {:?}", ctx.store.format_type(t), t, ctx.store.get(t)), _ => "-".into() },
+                            site.generic_evidence.as_ref().map(|env| env.constraints().iter().map(|c| match c { crate::types::parameter::GenericConstraint::Subtype { lower: crate::types::parameter::TypeTerm::Canonical(l), upper: crate::types::parameter::TypeTerm::Canonical(u) } => format!("{} {:?} {:?} <: {}", ctx.store.format_type(*l), l, ctx.store.get(*l), ctx.store.format_type(*u)), other => format!("{other:?}") }).collect::<Vec<_>>()),
+                            diagnostics.iter().map(|d| d.message.clone()).collect::<Vec<_>>()
+                        );
+                    }
                     ctx.publish_diagnostics(diagnostics);
                     match lane_id {
                         Some(lane_ty) => ParameterContract::Rest {
@@ -769,7 +779,7 @@ pub(crate) fn semantic_signature_for_initializer(
     );
     let member_site = formation_site
         .clone()
-        .with_generic_evidence(compose_signature_evidence(ctx, owner, generic_signature.as_ref()));
+        .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, owner, generic_signature.as_ref()));
     let initializer_type_parameters = generic_signature
         .as_ref()
         .map(|signature| signature.parameters.to_vec())
@@ -1012,6 +1022,38 @@ pub(crate) fn semantic_signature_for_syntax_with_resolver(
     semantic_signature_for_syntax_with_owner(ctx, owner, &declaration_owner, declaration_resolver, syntax, declared_side)
 }
 
+/// Builds an inherent-impl member signature whose annotations are formed under
+/// the impl's own `where` clauses (`impl<A> T<A> where A <: Pack<***: Any>`).
+///
+/// The impl's parameters are distinct from the target declaration's, so the
+/// declaration owner's constraints alone cannot bound an impl parameter; the
+/// impl evidence is layered under the member's formation site.
+pub(crate) fn semantic_signature_for_impl_member_syntax(
+    ctx: &mut CheckingContext<'_>,
+    owner: &CallableOwnerId,
+    impl_resolver: &dyn crate::types::annotation::TypeResolver,
+    impl_signature: Option<&crate::types::parameter::GenericSignature>,
+    syntax: CallableSyntaxRef<'_>,
+    declared_side: DispatchSide,
+) -> Option<CallableSemanticSignature> {
+    let declaration_owner = owner.declaration().clone();
+    let mut formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), declaration_owner.clone(), declared_side));
+    if let Some(impl_signature) = impl_signature.filter(|signature| !signature.constraints.is_empty()) {
+        let empty_surfaces = crate::traits::TraitSurfaceTable::default();
+        let trait_surfaces = ctx
+            .conformance_semantics
+            .map(|v| v.trait_surfaces)
+            .or(ctx.trait_surface_table)
+            .unwrap_or(&empty_surfaces);
+        if let Ok(env) =
+            crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&impl_signature.constraints, impl_signature.owner.clone(), trait_surfaces)
+        {
+            formation_site = formation_site.with_generic_evidence(env);
+        }
+    }
+    semantic_signature_for_syntax_with_owner_and_site(ctx, owner, &declaration_owner, impl_resolver, &formation_site, syntax, declared_side)
+}
+
 /// Builds a callable signature with an explicit nominal/presentation owner.
 ///
 /// Conformance witnesses use a conformance-owned [`CallableId`], but the
@@ -1095,8 +1137,13 @@ fn is_bounded_by_pack_top(
     false
 }
 
+/// Composes the evidence a member signature is formed under: any evidence the
+/// formation site already carries (an inherent or conformance impl's
+/// `where` clauses over its own parameters), the declaration owner's
+/// constraints, and the callable's local generic constraints.
 fn compose_signature_evidence(
     ctx: &CheckingContext<'_>,
+    site: &TypeFormationSite,
     declaration_owner: &DeclarationId,
     generic_signature: Option<&crate::types::parameter::GenericSignature>,
 ) -> crate::generic_evidence::GenericEvidenceEnvironment {
@@ -1119,7 +1166,11 @@ fn compose_signature_evidence(
         .declaration_generic_signature(declaration_owner)
         .and_then(|sig| crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&sig.constraints, sig.owner.clone(), trait_surfaces).ok())
         .unwrap_or_default();
-    owner_env.try_compose(&method_env, trait_surfaces).unwrap_or(method_env)
+    let composed = owner_env.try_compose(&method_env, trait_surfaces).unwrap_or(method_env);
+    match site.generic_evidence.as_ref() {
+        Some(base) => base.try_compose(&composed, trait_surfaces).unwrap_or(composed),
+        None => composed,
+    }
 }
 
 pub(crate) fn semantic_signature_for_syntax_with_owner_and_site(
@@ -1161,7 +1212,7 @@ fn signature_for_callable_syntax(
             );
             let member_site = formation_site
                 .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, declaration_owner, generic_signature.as_ref()));
+                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
             let method_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())
@@ -1208,7 +1259,7 @@ fn signature_for_callable_syntax(
             );
             let member_site = formation_site
                 .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, declaration_owner, generic_signature.as_ref()));
+                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
             let getter_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())
@@ -1251,7 +1302,7 @@ fn signature_for_callable_syntax(
             );
             let member_site = formation_site
                 .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, declaration_owner, generic_signature.as_ref()));
+                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
             let setter_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())
@@ -1295,7 +1346,7 @@ fn signature_for_callable_syntax(
             );
             let member_site = formation_site
                 .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, declaration_owner, generic_signature.as_ref()));
+                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
             let index_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())

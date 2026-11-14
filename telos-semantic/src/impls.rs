@@ -7311,13 +7311,6 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             catalog_typed_record = callable_id_for_syntax(&target_owner, syntax, side)
                 .and_then(|source| untyped_exact_catalog_record(target_owner.declaration(), side, &source.selector));
         }
-        if target_owner.declaration().name.as_ref() == "MethodTable" && !syntax.has_body() {
-            let src = callable_id_for_syntax(&target_owner, syntax, side).map(|c| c.selector.encode());
-            eprintln!("DBGMT src={:?} impl={:?} typed={} anchor={}", src, syntax.implementation(), catalog_typed_record.is_some(), native_anchor_record.is_some());
-            for r in telos_native_surface::NATIVE_SURFACES.iter().filter(|r| universe_declaration(r.owner()) == *target_owner.declaration()) {
-                eprintln!("DBGMT   row {} mode={:?} side={:?}", r.selector(), r.surface.signature_mode, r.side());
-            }
-        }
         if is_exact_case {
             if side == DispatchSide::Class {
                 diagnostics.push(SemanticDiagnostic::error_in(
@@ -7409,7 +7402,14 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 projections,
             });
         let signature_resolver: &dyn TypeResolver = projected_resolver.as_ref().map_or(&impl_resolver, |resolver| resolver as &dyn TypeResolver);
-        let raw_sig = semantic_signature_for_syntax_with_resolver(ctx, &target_owner, signature_resolver, syntax, side);
+        let raw_sig = crate::checker::declaration_signature::semantic_signature_for_impl_member_syntax(
+            ctx,
+            &target_owner,
+            signature_resolver,
+            resolved_target.generic_signature.as_ref(),
+            syntax,
+            side,
+        );
         // Signature formation owns annotation errors even when the body never
         // reads the invalid parameter. Publish them with the contribution.
         diagnostics.extend(ctx.diagnostics[diagnostic_start..].iter().cloned());

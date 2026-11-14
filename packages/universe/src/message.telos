@@ -5,7 +5,9 @@
 
 from .reflect.type_descriptor import TypeDescriptor
 from universe.diagnostic.argument import ArgumentError
+from .diagnostic.type_error import TypeError
 from universe.pack import Pack, PositionalPack
+from universe.selector import Selector
 
 /// A send, typed by what the caller knows: A is its argument pack, R the result it
 /// expects. Covariant in A and R. The data constructor stays internal.

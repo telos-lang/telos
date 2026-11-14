@@ -206,6 +206,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 None => None,
             };
 
+            if std::env::var_os("TELOS_DBG_LET").is_some() {
+                eprintln!("DBGLET {:?} {:?} => {}", ctx.current_module, binding.range, ctx.store.format_knowledge(&val_typed.knowledge));
+            }
             let contract = if let Some(declared_k) = declared_k.as_ref().and_then(TypeKnowledge::ty) {
                 Some(BindingContract {
                     ty: declared_k,

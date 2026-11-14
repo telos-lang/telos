@@ -4751,13 +4751,25 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
             .collect::<Vec<_>>();
         return apply_union_resolved_call(ctx, &premise, &arms, &arguments, expected, call.range, &selector).into();
     }
-    match ctx.resolve_dispatch_target_with_specialization(
+    let dbg_dispatch = ctx.resolve_dispatch_target_with_specialization(
         receiver_ty,
         receiver_form,
         receiver_trait_dispatch_side(&recv_typed),
         &selector,
         recv_typed.dispatch_lookup.clone(),
-    ) {
+    );
+    if std::env::var_os("TELOS_DBG_SEND").is_some() {
+        let kind = match &dbg_dispatch {
+            ResolvedDispatchResult::Found(r) => format!("Found params={:?} bind={:?}", r.signature.parameters.iter().map(|p| (p.rest, p.ty.ty().map(|t| ctx.store.format_type(t)), match &p.contract { crate::dispatch::CallableParameterContract::Rest { contract: crate::dispatch::RestValueContractKnowledge::Lane(l), .. } => format!("lane {} {:?}", ctx.store.format_type(*l), ctx.store.get(*l)), other => format!("{other:?}").chars().take(60).collect() })).collect::<Vec<_>>(), super::call::bind_static_arguments(&arguments, &r.signature.parameters).is_ok()),
+            ResolvedDispatchResult::Missing { .. } => "Missing".into(),
+            ResolvedDispatchResult::Ambiguous(_) => "Ambiguous".into(),
+            ResolvedDispatchResult::TraitTerminal(t) => format!("Terminal {t:?}"),
+            ResolvedDispatchResult::Dynamic => "Dynamic".into(),
+        };
+        let ret = match &dbg_dispatch { ResolvedDispatchResult::Found(r) => format!("{:?} generics={:?}", r.signature.return_type.ty().map(|t| ctx.store.format_type(t)), r.signature.generics.as_ref().map(|g| g.parameters.iter().map(|p| (ctx.store.type_parameter(*p).name.to_string(), *p)).collect::<Vec<_>>())), _ => String::new() };
+        eprintln!("DBGSEND {:?} recv={} {:?} sel={} => {kind} ret={ret}", call.range, ctx.store.format_type(receiver_ty), ctx.store.get(receiver_ty), selector.encode());
+    }
+    match dbg_dispatch {
         ResolvedDispatchResult::Found(resolved) => {
             if let Some(reason) = expansion_fallback
                 && super::call::bind_static_arguments(&arguments, &resolved.signature.parameters).is_err()

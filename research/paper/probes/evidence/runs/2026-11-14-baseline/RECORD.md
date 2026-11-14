@@ -92,3 +92,24 @@ Scope caveat. "Compiles and closed" does not mean the theorems say what the pape
 - **Coq**: encoder moved to leaf `ExactCallEncoding.v` (not into FiniteDispatchCore). New proofs: `pow2_odd_unique`, `pair_nat_injective`, `encode_type_list_injective`, `encode_exact_call_injective`. Gate 6/6 files, audit 148/148 closed. No safety theorem depends on injectivity (structural provenance remains authority).
 - **Rust (new)**: `vm::control::tests::bilateral_dispatch_world_lease_pins_one_world_until_the_operation_ends` passes (W0 pinned across publication; child frame captures W1; lease end releases the pin).
 - **Not done**: send-site-contract relocation integration test (needs a universe-backed compile + capture + materialize fixture; the Chunk -> artifact -> `Chunk::send_site_contract_at` path is `capture.rs:736`/`semantic.rs:205` -> `materialize.rs:564`). Only codec-level V7 evidence exists.
+
+## Addendum 3: `core` integration target (PARTIAL, run stopped by user)
+
+- Branch moved during the session: HEAD is now `2742a93ea` (3 commits over `8acd163`: `cbfb90352` system host/runtime hardening, `28815a70b` universe docs, `2742a93ea` research/Coq record). The `core` run below used the working tree at that point (HEAD `2742a93ea` + uncommitted: `artifacts/universe.telosc`, `packages/universe/src/{any,message}.telos`, `telos-core/src/primitive/object.rs`, `telos-native-surface/src/generated.rs`, plus my two test fixes). Those non-research edits are another workstream's, not mine.
+- **Compile defect, reproduced on clean `8acd163`**: `cargo test -p telos-core --test core` did not compile (non-exhaustive `MethodKind::ProxyStub` in `tests/core/language/compiler/lowering_scenarios.rs:429` and `tests/core/execution/compiler_authority.rs:64`). The lane never ran before. Fixed by adding the arm in both (uncommitted).
+- **Partial run** (`rust-core-integration.log`, killed before the summary line; `RUST_TEST_THREADS=2 -j 2`): 879 of 1130 tests reported: **471 ok, 381 failed** (remaining ~27 reported as neither at kill time; ~251 not started). Failures by group: `rust-core-integration-failures-by-group.txt` (top: language 92, audit_probes 58, outgoing_packs_completion 16, range_map 15, package_chain_matrix 14, declaration_dispatch 12, modules_universe 11, family_runtime 11, collections 11).
+- **Cause: only one identified, by single probe.** Capturing the canonical Universe executable fails with `Codec("runtime class `Module<float>` has no canonical declaration authority")`. Failure groups (language corpus, modules_*, package_*) all need the Universe image, so a shared Universe/bootstrap cause is *likely* but **not verified per test**. Not compared against clean HEAD (clean-HEAD `core` run not done; it needs the ProxyStub fix applied to the control worktree).
+- Same Universe cause blocks the planned **send-site-contract relocation test**: no Universe-free fixture exists for compile -> capture -> materialize -> `Chunk::send_site_contract_at`.
+- New passing test (lib): `vm::control::tests::bilateral_dispatch_world_lease_pins_one_world_until_the_operation_ends`.
+
+## Status table after this session
+
+| item | status |
+|---|---|
+| Coq 6-file gate + audit (148/148 closed) | checked, committed `2742a93ea` |
+| Python model/runtime/evidence/analysis | all green, committed |
+| Rust lib, DispatchWorld + V7 codec tests | pass; 18 pre-existing lib failures identical on clean HEAD |
+| Rust `core` integration lane | did not compile at HEAD; compiles with fix; 381+ failures unclassified |
+| bilateral lease test | passes (committed in `cbfb90352` or earlier; verify) |
+| relocation test | NOT written, blocked on Universe |
+| production correspondence, Call publication, P08 | not started |

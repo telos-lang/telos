@@ -32,13 +32,13 @@ pub fn object_name(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<V
     Ok(vm.alloc_string_value(name))
 }
 
-/// Signature: `Any::class` — returns the receiver's class.
+/// Signature: `Any::class` — returns the receiver's behavior (REFL: `Any#class -> Behavior`).
 #[telos_native_macros::primitive(
     Any,
     "class",
     params = [],
-    returns = Class,
-    types = "() -> Class",
+    returns = Behavior,
+    types = "() -> Behavior",
     effects = pure
 )]
 pub fn object_class(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
