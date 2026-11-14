@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TypeAlias
 
-from .core import DispatchWorld, SelectionKind
+from .core import DispatchWorld, RouteKey, SelectionKind
 from .decisions import (
     Decision,
     DecisionKind,
@@ -33,7 +33,15 @@ class DirectDependency:
     inline_digest: str | None = None
 
 
-ResearchDependency: TypeAlias = StructuralCallCert | DirectDependency
+@dataclass(frozen=True)
+class AbsentDependency:
+    cert_id: str
+    route: RouteKey
+
+
+ResearchDependency: TypeAlias = (
+    StructuralCallCert | DirectDependency | AbsentDependency
+)
 
 
 @dataclass(frozen=True)
@@ -158,6 +166,37 @@ def check_resolved_call(
     return Decision.accept()
 
 
+def check_absent_dependency(
+    world: DispatchWorld,
+    dependency: AbsentDependency,
+    budget: WorkBudget | None = None,
+) -> Decision:
+    budget = _budget_or_default(budget)
+    if not budget.consume():
+        return Decision.unknown(ReasonCode.RESOURCE_EXHAUSTED)
+    if dependency.route.receiver not in world.graph.types:
+        return Decision.reject(ReasonCode.UNKNOWN_TYPE)
+    entry = world.entry(
+        dependency.route.receiver,
+        dependency.route.selector,
+    )
+    if entry is not None:
+        return Decision.reject(ReasonCode.ABSENCE_INVALIDATED)
+    return Decision.accept()
+
+
+def check_semantic_dependency(
+    world: DispatchWorld,
+    dependency: ResearchDependency,
+    budget: WorkBudget | None = None,
+) -> Decision:
+    if isinstance(dependency, StructuralCallCert):
+        return check_semantic_call(world, dependency, budget)
+    if isinstance(dependency, AbsentDependency):
+        return check_absent_dependency(world, dependency, budget)
+    return Decision.accept()
+
+
 def check_direct_dependency(
     world: ResolvedWorld,
     dependency: DirectDependency,
@@ -188,7 +227,11 @@ def check_resolved_dependency(
 ) -> Decision:
     if isinstance(dependency, StructuralCallCert):
         return check_resolved_call(world, dependency, budget)
-    return check_direct_dependency(world, dependency, budget)
+    if isinstance(dependency, DirectDependency):
+        return check_direct_dependency(world, dependency, budget)
+    # Absence is a semantic route-table fact and was already checked before
+    # projection. It has no resolved row to validate.
+    return Decision.accept()
 
 
 def check_resolved_dependencies(
@@ -213,11 +256,12 @@ def collect_exact_calls(
     ordered: list[ExactCall] = []
     seen: set[ExactCall] = set()
     for dependency in dependencies:
-        calls = (
-            dependency.exact_domain
-            if isinstance(dependency, StructuralCallCert)
-            else (dependency.exact_call,)
-        )
+        if isinstance(dependency, StructuralCallCert):
+            calls = dependency.exact_domain
+        elif isinstance(dependency, DirectDependency):
+            calls = (dependency.exact_call,)
+        else:
+            calls = ()
         for call in calls:
             if call not in seen:
                 seen.add(call)
@@ -257,12 +301,10 @@ def validate_candidate(
     if not candidate.well_formed():
         return CandidateValidation(Decision.reject(ReasonCode.WORLD_INVALID))
 
-    semantic_decisions: list[Decision] = []
-    for dependency in dependencies:
-        if isinstance(dependency, StructuralCallCert):
-            semantic_decisions.append(
-                check_semantic_call(candidate, dependency, budget)
-            )
+    semantic_decisions = [
+        check_semantic_dependency(candidate, dependency, budget)
+        for dependency in dependencies
+    ]
     semantic = combine_decisions(tuple(semantic_decisions))
     if semantic.kind is not DecisionKind.ACCEPT:
         return CandidateValidation(semantic)

@@ -59,20 +59,33 @@ injectivity.
 | `semantic.py` | Structural `ExactCall`, complete finite call-domain generation, canonical research key encoding, and `StructuralCallCert` formation checks. |
 | `decisions.py` | Explicit `Accept` / `Reject` / `Unknown` algebra, reason codes, and deterministic work budgets. |
 | `projection.py` | Explicit binding metadata and domain-relative projection from semantic arms to immutable resolved rows. |
-| `checker.py` | Semantic and resolved certificate checking, direct dependencies, projection-domain collection, and full candidate validation. |
+| `checker.py` | Semantic and resolved certificate checking, live Call contracts, exact Direct dependencies, negative/absence dependencies, projection-domain collection, and full candidate validation. |
 | `machine.py` | Typed ANF research syntax, checked bodies, retained code registry, immutable leases, program steps, and atomic abstract publication. |
 | `compiler.py` | Tiny raw syntax and certificate-producing elaboration into the checked machine syntax. |
 | `incremental.py` | Structural dependency footprints, reverse index, and changed-key selective dependency revalidation with global world/projection checks retained. |
 | `generators.py` | Deterministic nested nominal worlds and complete certificate fixtures for bounded differential testing. |
-| `mutations.py` | Named adversarial mutations for domain omission, key collision, route loss, result changes, and binding-metadata corruption. |
+| `mutations.py` | Named adversarial input mutations for domain omission, key collision, route loss, result changes, and binding-metadata corruption. |
+| `mutants.py` | Deliberately unsound checker/selector variants used to prove the negative controls distinguish the intended semantics from common shortcuts. |
+| `codec.py` | Canonical JSON serialization for semantic worlds, binding metadata, and retained Call/Direct/Absent dependencies. |
+| `shrink.py` | Deterministic greedy reduction of failing model vectors under a caller-supplied interestingness predicate. |
 | `scenarios.py` | Canonical old-activation scenario with two sends, a compatible `W1`, and a result-widening candidate. |
+| `structural_sweep.py` | Deterministic generated full-vs-incremental differential sweep across six candidate classes per baseline. |
+| `trace_vectors.py` | Drives the executable mixed-world model and emits JSON in the offline runtime trace-oracle schema. |
+| `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
+| `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
+| `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
+| `test_incremental_model.py` | Full/incremental verdict equivalence, unrelated edits, and metadata-only Direct invalidation. |
+| `test_model_artifacts.py` | Canonical codec, deterministic generator, and shrinking controls. |
+| `test_mutation_controls.py` | Counterexamples that kill source-order, no-covariance, and trusted-domain mutants. |
+| `test_structural_sweep.py` | Small generated differential-sweep controls, including zero-arity routes. |
+| `test_trace_vectors.py` | Model-derived trace ordering, world capture, selected arm, rejection, and caller-identity controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
 
-The existing `test_*.py` files still target the original metadata layer. New
-structural/machine tests are intentionally left to the local validation pass
-requested for this continuation.
+The original `test_*.py` files remain unchanged. The v2 structural/model tests
+listed above are now authored as specification controls for the local validation
+pass. **None of them was executed while authoring this continuation.**
 
 ## Structural certificate discipline
 
@@ -98,8 +111,8 @@ performs the semantic selection check and independently rechecks the projected
 resolved rows.
 
 A missing route, ambiguous least arm, result widening, malformed domain,
-projection mismatch, changed direct target/body, or exhausted work budget is
-non-accepting. Budget exhaustion is `Unknown`, never compatibility.
+projection mismatch, changed direct target/body, invalidated negative lookup,
+or exhausted work budget is non-accepting. Budget exhaustion is `Unknown`, never compatibility.
 
 ## Semantic-to-resolved projection
 
@@ -176,7 +189,10 @@ The structural incremental path keeps two expensive operations global:
 - projection of the complete active exact-call domain.
 
 Only dependency revalidation is restricted by the changed route-key reverse
-index. This is deliberately conservative. The intended local test is equality
+index. Call dependencies index every exact receiver/selector in their generated
+domain; Direct dependencies index their exact call; Absent dependencies index
+the missing route key itself so later insertion cannot escape invalidation.
+This is deliberately conservative. The intended local test is equality
 of full and incremental verdict/state over generated histories before any
 performance interpretation.
 
@@ -200,7 +216,35 @@ The fixture also supplies a `Dog -> Socket` candidate that violates the old
 The scenario factory performs only model construction/validation when called;
 this continuation did not call it.
 
-## Original probe commands
+## Local validation commands
+
+The following v2 commands are authored entry points for the local validation
+pass. They are procedures, **not recorded results**:
+
+```sh
+python3 -m unittest model.test_structural_model
+python3 -m unittest model.test_compiler_model
+python3 -m unittest model.test_machine_model
+python3 -m unittest model.test_incremental_model
+python3 -m unittest model.test_model_artifacts
+python3 -m unittest model.test_mutation_controls
+python3 -m unittest model.test_structural_sweep
+python3 -m unittest model.test_trace_vectors
+```
+
+Two additional executable model probes are authored for local acquisition:
+
+```sh
+python3 -m model.structural_sweep --start-seed 0 --cases 32 --arity 1
+python3 -m model.trace_vectors > /tmp/behavior-world-model-trace.json
+```
+
+The first emits a JSON differential summary and exits nonzero on any baseline
+failure or full/incremental mismatch. The second drives the canonical mixed-
+world machine and emits the same wire schema consumed by
+`runtime/trace_oracle.py`. Because that trace is generated from the model, it
+is correspondence evidence between research artifacts, not independent Telos
+runtime evidence.
 
 The previously documented commands remain the intended entry points for the
 legacy P01-P04 model once local testing resumes:
