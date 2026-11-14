@@ -1,6 +1,6 @@
 # P09 — Capture timing and one-send coherence
 
-**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for ordinary method/rest/DNU, typed-route, and exact/rest/DNU `super` paths; runtime trace hooks and Family/trait/witness correspondence remain pending. Offline trace checker is authored and unrun.
+**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for ordinary method/rest/DNU, typed-route, `super`, and live behavioral `Family` paths; runtime trace hooks and AssociatedFamily/trait/witness correspondence remain pending. Offline trace checker is authored and unrun.
 
 ## Why this matters
 
@@ -51,8 +51,13 @@ Authored source controls retain an old exact binding across replacement and
 freeze an old route arm array across in-place route-head mutation. None has
 been executed in this continuation.
 
-Behavioral `Family` activation and trait/witness dispatch still use their own
-runtime resolution paths and are explicitly outside this completed slice.
+Live behavioral `Family` activation now consumes the invocation-time capture
+already owned by its outer send. Exact and rest lookup, typed-route arm
+selection, conditional strict-subclass override lookup, specialized-call
+selection, and terminal dNU all stay in that world; Family helpers entered
+directly from native protocol gateways capture once after their argument window
+is already staged. `AssociatedFamily` activation and trait/witness dispatch
+still use separate runtime resolution paths and remain outside this slice.
 
 ## Deterministic schedules
 

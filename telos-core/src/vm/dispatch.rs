@@ -1979,7 +1979,14 @@ impl VM {
         {
             let authority = self.current_caller_authority();
             let view = ArgumentView::from_layout(receiver_idx, layout, authority.0, authority.1);
-            self.activate_family_with_kind_and_recipe(view, super::send::FamilyInvocationKind::Method, source_range, Some(recipe))?;
+            self.activate_family_with_kind_and_recipe_in_world(
+                view,
+                super::send::FamilyInvocationKind::Method,
+                source_range,
+                Some(recipe),
+                callable.chunk.send_site_contract_at(cache_ip).cloned(),
+                &dispatch_world,
+            )?;
             return Ok(());
         }
 
@@ -1997,13 +2004,14 @@ impl VM {
                 .as_obj()
                 .is_some_and(|id| matches!(self.heap.get(id), Object::Family(_) | Object::AssociatedFamily(_)))
         {
-            self.dispatch_selector_window_as_at_site(
+            self.dispatch_selector_window_as_at_site_in_world(
                 receiver_idx,
                 selector_sym,
                 layout.clone(),
                 callable.chunk.span_at(cache_ip),
                 self.current_caller_authority(),
                 callable.chunk.send_site_contract_at(cache_ip).cloned(),
+                dispatch_world.clone(),
             )?;
             return Ok(());
         }

@@ -131,6 +131,24 @@ impl DispatchWorld {
         }
     }
 
+    /// Looks up a selector and retains the class whose immutable row supplied it.
+    ///
+    /// The superclass graph is fixed in the current behavior-world theorem scope,
+    /// so only the method rows need to come from the captured world.
+    pub(crate) fn lookup_method_with_definer(
+        &self,
+        heap: &Heap,
+        mut class: ClassId,
+        selector: Symbol,
+    ) -> Option<(WorldMethodBinding, ClassId)> {
+        loop {
+            if let Some(binding) = self.local_method(class, selector) {
+                return Some((binding, class));
+            }
+            class = heap.class(class).superclass?;
+        }
+    }
+
     pub(crate) fn lookup_rest_method(
         &self,
         heap: &Heap,

@@ -1084,6 +1084,29 @@ impl VM {
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
         let capture = self.capture_dispatch_world();
+        self.dispatch_selector_window_as_at_site_in_world(
+            receiver_idx,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            site_contract,
+            capture,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn dispatch_selector_window_as_at_site_in_world(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        layout: InvocationLayout,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        capture: DispatchWorldCapture,
+    ) -> VmDriveResult<CallOutcome> {
+        layout.validate_window(receiver_idx, self.stack.len())?;
         let receiver = self.stack[receiver_idx];
         let (_, _, kind) = decode_selector(self.resolve_symbol(selector));
         if matches!(kind, SignatureKind::SubscriptGet(_) | SignatureKind::SubscriptSet(_))
@@ -1096,9 +1119,15 @@ impl VM {
             } else {
                 FamilyInvocationKind::SubscriptGet
             };
-            self.require_current_dispatch_world(&capture)?;
             let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
-            return self.activate_family_with_kind(view, invocation, source_range);
+            return self.activate_family_with_kind_and_recipe_in_world(
+                view,
+                invocation,
+                source_range,
+                None,
+                site_contract,
+                &capture,
+            );
         }
         self.dispatch_shape_at_as_in_world(
             receiver_idx,
@@ -1430,21 +1459,50 @@ impl VM {
         view: ArgumentView,
         source_range: SourceRange,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
+        capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
-        let outcome = self.select_conditional_method(receiver, entry.selector, entry.declaring_class, entry.fallback_method);
         self.stack[receiver_idx] = receiver;
-        if let Some(recipe) = call_environment {
-            let method = match outcome {
-                ConditionalSelectionOutcome::OrdinaryOverride(method) | ConditionalSelectionOutcome::SelectedFallback(method) => method,
+        let actual_class = receiver.class(self);
+        let override_binding = capture
+            .world()
+            .lookup_method_with_definer(&self.heap, actual_class, entry.selector)
+            .filter(|(_, defining)| is_strict_subclass(&self.heap, *defining, entry.declaring_class))
+            .map(|(binding, _)| binding);
+
+        if let Some(binding) = override_binding {
+            let before = self.frames.len();
+            let method = match self.resolve_world_binding_method(
+                &binding,
+                view.physical_arity(),
+                view.caller_authority(),
+            )? {
+                WorldBindingResolution::Selected(method) => method,
+                WorldBindingResolution::Consumed => {
+                    return if self.frames.len() > before {
+                        Ok(CallOutcome::EnteredFrame)
+                    } else {
+                        Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+                    };
+                }
             };
-            return self.activate_specialized_family_method(receiver, method, view, source_range, recipe);
+            return if let Some(recipe) = call_environment {
+                self.activate_specialized_family_method(receiver, method, view, source_range, recipe)
+            } else {
+                self.activate_captured_method_as(receiver, method, view, source_range)
+            };
         }
-        match outcome {
-            ConditionalSelectionOutcome::OrdinaryOverride(method) => self.activate_captured_method_as(receiver, method, view, source_range),
-            ConditionalSelectionOutcome::SelectedFallback(method) => {
-                self.activate_captured_method_as_with_environment(receiver, method, view, source_range, entry.type_environment, entry.conformance_environment)
-            }
+
+        if let Some(recipe) = call_environment {
+            return self.activate_specialized_family_method(receiver, entry.fallback_method, view, source_range, recipe);
         }
+        self.activate_captured_method_as_with_environment(
+            receiver,
+            entry.fallback_method,
+            view,
+            source_range,
+            entry.type_environment,
+            entry.conformance_environment,
+        )
     }
 
     /// Applies the single runtime rule shared by direct and reified
@@ -1647,7 +1705,15 @@ impl VM {
         invocation: FamilyInvocationKind,
         source_range: SourceRange,
     ) -> VmDriveResult<CallOutcome> {
-        self.activate_family_with_kind_and_recipe(view, invocation, source_range, None)
+        let capture = self.capture_dispatch_world();
+        self.activate_family_with_kind_and_recipe_in_world(
+            view,
+            invocation,
+            source_range,
+            None,
+            None,
+            &capture,
+        )
     }
 
     /// Activates a Family after a specialized call site has selected its
@@ -1659,6 +1725,27 @@ impl VM {
         invocation: FamilyInvocationKind,
         source_range: SourceRange,
         call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
+    ) -> VmDriveResult<CallOutcome> {
+        let capture = self.capture_dispatch_world();
+        self.activate_family_with_kind_and_recipe_in_world(
+            view,
+            invocation,
+            source_range,
+            call_environment,
+            None,
+            &capture,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_family_with_kind_and_recipe_in_world(
+        &mut self,
+        view: ArgumentView,
+        invocation: FamilyInvocationKind,
+        source_range: SourceRange,
+        call_environment: Option<&crate::typing::RuntimeCallEnvironmentRecipe>,
+        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         view.layout().validate_window(view.receiver_index(), self.stack.len())?;
         let expects_setter = matches!(invocation, FamilyInvocationKind::Setter | FamilyInvocationKind::SubscriptSet);
@@ -1831,7 +1918,15 @@ impl VM {
         };
         let conditional = family.conditional.iter().find(|entry| entry.selector == selector).cloned();
         if let Some(entry) = conditional {
-            return self.dispatch_conditional_family_entry(receiver_idx, family.receiver, &entry, view, source_range, call_environment);
+            return self.dispatch_conditional_family_entry(
+                receiver_idx,
+                family.receiver,
+                &entry,
+                view,
+                source_range,
+                call_environment,
+                capture,
+            );
         }
         if let Some(recipe) = call_environment {
             let (name, slots, kind) = decode_selector(self.resolve_symbol(selector));
@@ -1841,17 +1936,57 @@ impl VM {
                 .filter_map(|slot| slot.as_ref())
                 .map(|label| self.interner.intern(label))
                 .collect::<Vec<_>>();
-            let method = family.receiver.lookup_method(self, selector).or_else(|| {
-                matches!(kind, SignatureKind::Method(_))
-                    .then(|| self.interner.intern(&name))
-                    .and_then(|base| self.lookup_rest_method(family.receiver.class(self), base, positional_count, &labels))
-            });
-            if let Some(method) = method {
+            let receiver_class = family.receiver.class(self);
+            let binding = capture
+                .world()
+                .lookup_method(&self.heap, receiver_class, selector)
+                .or_else(|| {
+                    if !matches!(kind, SignatureKind::Method(_)) {
+                        return None;
+                    }
+                    let base = self.interner.intern(&name);
+                    capture
+                        .world()
+                        .lookup_rest_method(&self.heap, receiver_class, base)
+                        .filter(|binding| {
+                            InvocationLayout::validate_signature_shape(
+                                &self.heap.method(binding.head()).signature,
+                                positional_count,
+                                &labels,
+                                false,
+                            )
+                            .is_ok()
+                        })
+                });
+            if let Some(binding) = binding {
+                let before = self.frames.len();
+                let method = match self.resolve_world_binding_method(
+                    &binding,
+                    view.physical_arity(),
+                    view.caller_authority(),
+                )? {
+                    WorldBindingResolution::Selected(method) => method,
+                    WorldBindingResolution::Consumed => {
+                        return if self.frames.len() > before {
+                            Ok(CallOutcome::EnteredFrame)
+                        } else {
+                            Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+                        };
+                    }
+                };
                 return self.activate_specialized_family_method(family.receiver, method, view, source_range, recipe);
             }
         }
         self.stack[receiver_idx] = family.receiver;
-        self.dispatch_shape_at_as(receiver_idx, selector, view.layout().clone(), source_range, view.caller_authority(), None)
+        self.dispatch_shape_at_as_in_world(
+            receiver_idx,
+            selector,
+            view.layout().clone(),
+            source_range,
+            view.caller_authority(),
+            site_contract,
+            capture.clone(),
+        )
     }
 
     fn activate_specialized_family_method(
