@@ -170,26 +170,51 @@ Record CallCert := {
   cert_selector : nat;
   cert_argument_bounds : list TypeId;
   cert_generic : GenericId;
+  (* Structural exact calls remain the semantic authority.  The encoded
+     domain below is retained as the runtime lookup projection. *)
+  cert_exact_domain : list ExactCall;
   cert_finite_domain : list nat;
   cert_result_bound : TypeId
 }.
 
-Definition call_point_okb (w : DispatchWorld) (c : CallCert) (key : nat) : bool :=
-  match resolve w key with
+Definition call_point_okb
+    (w : DispatchWorld) (c : CallCert) (call : ExactCall) : bool :=
+  match resolve w (encode_exact_call call) with
   | Some target =>
-      subtypeb (world_types w) (binding_result target) (cert_result_bound c)
+      subtypeb
+        (world_types w)
+        (call_receiver call)
+        (binding_receiver_bound target) &&
+      vector_subtypeb
+        (world_types w)
+        (call_arguments call)
+        (binding_argument_bounds target) &&
+      subtypeb
+        (world_types w)
+        (binding_result target)
+        (cert_result_bound c)
   | None => false
   end.
 
 Definition call_cert_okb (w : DispatchWorld) (c : CallCert) : bool :=
-  forallb (call_point_okb w c) (cert_finite_domain c).
+  forallb (call_point_okb w c) (cert_exact_domain c).
 
 Definition CallSatisfied (w : DispatchWorld) (c : CallCert) : Prop :=
-  forall key, In key (cert_finite_domain c) ->
+  forall call, In call (cert_exact_domain c) ->
     exists target,
-      resolve w key = Some target /\
-      subtypeb (world_types w)
-        (binding_result target) (cert_result_bound c) = true.
+      resolve w (encode_exact_call call) = Some target /\
+      subtypeb
+        (world_types w)
+        (call_receiver call)
+        (binding_receiver_bound target) = true /\
+      vector_subtypeb
+        (world_types w)
+        (call_arguments call)
+        (binding_argument_bounds target) = true /\
+      subtypeb
+        (world_types w)
+        (binding_result target)
+        (cert_result_bound c) = true.
 
 Lemma forallb_true_forall {A : Type} (f : A -> bool) (xs : list A) :
   forallb f xs = true -> forall x, In x xs -> f x = true.
@@ -202,27 +227,45 @@ Proof.
     + eapply IH; eauto.
 Qed.
 
-Lemma call_point_okb_sound (w : DispatchWorld) (c : CallCert) (key : nat) :
-  call_point_okb w c key = true ->
+Lemma call_point_okb_sound
+    (w : DispatchWorld) (c : CallCert) (call : ExactCall) :
+  call_point_okb w c call = true ->
   exists target,
-    resolve w key = Some target /\
-    subtypeb (world_types w)
-      (binding_result target) (cert_result_bound c) = true.
+    resolve w (encode_exact_call call) = Some target /\
+    subtypeb
+      (world_types w)
+      (call_receiver call)
+      (binding_receiver_bound target) = true /\
+    vector_subtypeb
+      (world_types w)
+      (call_arguments call)
+      (binding_argument_bounds target) = true /\
+    subtypeb
+      (world_types w)
+      (binding_result target)
+      (cert_result_bound c) = true.
 Proof.
   unfold call_point_okb.
-  destruct (resolve w key) as [target |] eqn:Hresolve.
-  - simpl. intro H. exists target. split; [reflexivity | exact H].
-  - simpl. discriminate.
+  destruct (resolve w (encode_exact_call call))
+    as [target |] eqn:Hresolve; try discriminate.
+  intro Hcheck.
+  apply andb_true_iff in Hcheck as [Hbefore Hresult].
+  apply andb_true_iff in Hbefore as [Hreceiver Harguments].
+  exists target.
+  split; [exact Hresolve |].
+  split; [exact Hreceiver |].
+  split; assumption.
 Qed.
 
 Theorem call_cert_okb_sound (w : DispatchWorld) (c : CallCert) :
   call_cert_okb w c = true -> CallSatisfied w c.
 Proof.
   unfold call_cert_okb, CallSatisfied.
-  intros H key Hkey.
+  intros H call Hcall.
   pose proof
-    (forallb_true_forall (call_point_okb w c) (cert_finite_domain c)
-       H key Hkey) as Hpoint.
+    (forallb_true_forall
+       (call_point_okb w c) (cert_exact_domain c)
+       H call Hcall) as Hpoint.
   eapply call_point_okb_sound. exact Hpoint.
 Qed.
 
