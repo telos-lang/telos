@@ -1098,7 +1098,7 @@ impl VM {
                     continue;
                 }
                 self.heap.class_mut(metaclass).add_method(*selector, *method);
-                self.world_version += 1;
+                self.publish_dispatch_class(metaclass);
             }
         }
 
@@ -1114,7 +1114,7 @@ impl VM {
             );
             let method = self.heap.alloc(crate::heap::Object::Method(Box::new(method)));
             self.heap.class_mut(metaclass).add_method(selector, method);
-            self.world_version += 1;
+            self.publish_dispatch_class(metaclass);
         }
     }
 

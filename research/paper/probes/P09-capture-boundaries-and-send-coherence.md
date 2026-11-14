@@ -24,6 +24,8 @@ snapshot by `Arc`. Local exact/rest bindings come from the captured world, and
 typed route bindings freeze the route-head arm array rather than retaining only
 the mutable heap route head.
 
+Native bootstrap/error-constructor and module-function installation paths now use the same publication helper rather than incrementing the cache generation independently. This closes concrete mutation paths where `world_version` could previously advance while the immutable dispatch row remained stale.
+
 The bytecode inline cache remains a one-entry cache, but its version is compared
 to the captured world's generation. A matching cached direct method is safe to
 reuse because method identity is immutable. A cached route head is not enough:

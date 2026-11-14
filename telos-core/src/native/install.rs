@@ -72,6 +72,7 @@ pub fn install_module_function_primitive(
             source: Some(descriptor.source),
         },
     );
+    vm.publish_dispatch_class(holder);
     Ok(method)
 }
 
