@@ -150,12 +150,12 @@ fn class_satisfies_surface_row(
     let mut current = Some(runtime_class);
     while let Some(class_id) = current {
         let class_obj = vm.heap.class(class_id);
-        for (sym, method_ref) in class_obj.methods.iter() {
-            let selector = vm.resolve_symbol(*sym);
+        for (sym, binding) in vm.dispatch_world.local_methods(class_id) {
+            let selector = vm.resolve_symbol(sym);
             if visible_methods.contains_key(selector) {
                 continue;
             }
-            let method = vm.heap.method(*method_ref);
+            let method = vm.heap.method(binding.head());
             if method_visible_to_viewer(method, viewer_module_obj) {
                 let owner_class = method.holder.unwrap_or(class_id);
                 let owner_is_class_side = is_class_side && class_id == runtime_class;

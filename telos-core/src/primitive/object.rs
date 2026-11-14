@@ -237,7 +237,9 @@ pub fn object_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
         expected: "Symbol",
         found: args.first().map_or("missing", Value::type_name),
     })?;
-    if receiver.lookup_method(vm, selector).is_some() {
+    let receiver_class = receiver.class(vm);
+    let capture = vm.capture_dispatch_world();
+    if capture.world().lookup_method(&vm.heap, receiver_class, selector).is_some() {
         return Ok(Value::bool(true));
     }
     let (name, slots, kind) = decode_selector(vm.resolve_symbol(selector));
@@ -248,8 +250,19 @@ pub fn object_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
         .map(|label| vm.interner.intern(label))
         .collect::<Vec<_>>();
     let base = vm.interner.intern(&name);
-    let receiver_class = receiver.class(vm);
-    let accepts_rest = matches!(kind, SignatureKind::Method(_)) && vm.lookup_rest_method(receiver_class, base, positional_count, &labels).is_some();
+    let accepts_rest = matches!(kind, SignatureKind::Method(_))
+        && capture
+            .world()
+            .lookup_rest_method(&vm.heap, receiver_class, base)
+            .is_some_and(|binding| {
+                crate::method::InvocationLayout::validate_signature_shape(
+                    &vm.heap.method(binding.head()).signature,
+                    positional_count,
+                    &labels,
+                    false,
+                )
+                .is_ok()
+            });
     Ok(Value::bool(accepts_rest))
 }
 
@@ -311,9 +324,12 @@ pub fn object_perform_shape(vm: &mut VM, receiver: Value, args: ArgumentView) ->
 )]
 pub fn object_responds_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let selector = expect_value!(&args[0], Symbol);
-    let responds = receiver
-        .lookup_method(vm, selector)
-        .is_some_and(|method| vm.authorize_method_access(method).is_ok());
+    let receiver_class = receiver.class(vm);
+    let capture = vm.capture_dispatch_world();
+    let responds = capture
+        .world()
+        .lookup_method(&vm.heap, receiver_class, selector)
+        .is_some_and(|binding| vm.authorize_method_access(binding.head()).is_ok());
     Ok(Value::bool(responds))
 }
 
@@ -328,8 +344,10 @@ pub fn object_responds_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
 )]
 pub fn object_method_for(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let selector = expect_value!(&args[0], Symbol);
-    match receiver.lookup_method(vm, selector) {
-        Some(method_id) if vm.authorize_method_access(method_id).is_ok() => Ok(Value::obj(method_id)),
+    let receiver_class = receiver.class(vm);
+    let capture = vm.capture_dispatch_world();
+    match capture.world().lookup_method(&vm.heap, receiver_class, selector) {
+        Some(binding) if vm.authorize_method_access(binding.head()).is_ok() => Ok(Value::obj(binding.head())),
         None => Ok(vm.none_value()),
         Some(_) => Ok(vm.none_value()),
     }
@@ -371,14 +389,14 @@ pub(crate) fn message_not_understood(vm: &mut VM, receiver: &Value, selector: Op
     let rendered = format!("{receiver_name} does not understand '{selector}'");
 
     // Collect candidates from receiver's class and ancestors
+    let capture = vm.capture_dispatch_world();
     let mut cand_strings = Vec::new();
     let mut current_class_id = Some(receiver.class(vm));
     while let Some(cls_id) = current_class_id {
-        let class_obj = vm.heap.class(cls_id);
-        for &sym in class_obj.methods.keys() {
+        for (sym, _) in capture.world().local_methods(cls_id) {
             cand_strings.push(vm.resolve_symbol(sym).to_string());
         }
-        current_class_id = class_obj.superclass;
+        current_class_id = vm.heap.class(cls_id).superclass;
     }
     cand_strings.sort();
     cand_strings.dedup();

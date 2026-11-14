@@ -128,6 +128,16 @@ impl DispatchWorld {
             .flat_map(|row| row.methods.iter().map(|(&selector, binding)| (selector, binding.clone())))
     }
 
+    pub(crate) fn local_rest_methods(
+        &self,
+        class: ClassId,
+    ) -> impl Iterator<Item = (Symbol, WorldMethodBinding)> + '_ {
+        self.classes
+            .get(&class)
+            .into_iter()
+            .flat_map(|row| row.rest_methods.iter().map(|(&base, binding)| (base, binding.clone())))
+    }
+
     /// Looks up a selector through the fixed superclass graph while consulting
     /// only immutable world rows for local behavior.
     pub(crate) fn lookup_method(

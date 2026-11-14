@@ -144,8 +144,11 @@ pub fn module_understands(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhRe
         return Ok(Value::bool(true));
     }
 
-    let understands_method = crate::heap::lookup_method_in_hierarchy(&vm.heap, holder, name_sym)
-        .is_some_and(|method| vm.authorize_method_access(method).is_ok());
+    let capture = vm.capture_dispatch_world();
+    let understands_method = capture
+        .world()
+        .lookup_method(&vm.heap, holder, name_sym)
+        .is_some_and(|binding| vm.authorize_method_access(binding.head()).is_ok());
 
     Ok(Value::bool(understands_method))
 }

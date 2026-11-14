@@ -271,31 +271,31 @@ fn visible_methods(
     include_inherited: bool,
     authority: (Option<ClassId>, RuntimeAccessOrigin),
 ) -> PhResult<Vec<ObjRef>> {
+    let capture = vm.capture_dispatch_world();
     let mut exact_seen = HashSet::<String>::new();
     let mut rest_seen = HashSet::<String>::new();
     let mut captured = Vec::<(String, u16, ObjRef)>::new();
     let mut current = Some(behavior);
 
     while let Some(owner) = current {
-        let class = vm.heap.class(owner);
-        let superclass = class.superclass;
-        let mut exact = class
-            .methods
-            .iter()
-            .map(|(&selector, &method)| (vm.resolve_symbol(selector).to_owned(), method))
+        let superclass = vm.heap.class(owner).superclass;
+        let mut exact = capture
+            .world()
+            .local_methods(owner)
+            .map(|(selector, binding)| (vm.resolve_symbol(selector).to_owned(), binding))
             .collect::<Vec<_>>();
         exact.sort_by(|left, right| left.0.cmp(&right.0));
-        for (selector_text, entry) in exact {
+        for (selector_text, binding) in exact {
             if include_inherited && !exact_seen.insert(selector_text.clone()) {
                 continue;
             }
-            let arms = match vm.heap.method(entry).route.as_deref() {
-                Some(crate::method::MethodRoute::Head { arms }) => arms
+            let arms = match binding {
+                crate::vm::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
                     .iter()
                     .copied()
                     .collect::<Option<Vec<_>>>()
                     .ok_or_else(|| RuntimeError::Internal(format!("typed route `{selector_text}` has an uninstalled arm")))?,
-                _ => vec![entry],
+                crate::vm::dispatch_world::WorldMethodBinding::Direct(method) => vec![method],
             };
             for method in arms {
                 if vm.authorize_method_access_as(method, authority.0, authority.1).is_err() {
@@ -309,10 +309,10 @@ fn visible_methods(
             }
         }
 
-        let mut rest = class
-            .rest_methods
-            .iter()
-            .map(|(&base, &method)| (vm.resolve_symbol(base).to_owned(), method))
+        let mut rest = capture
+            .world()
+            .local_rest_methods(owner)
+            .map(|(base, binding)| (vm.resolve_symbol(base).to_owned(), binding.head()))
             .collect::<Vec<_>>();
         rest.sort_by(|left, right| left.0.cmp(&right.0));
         for (base, method) in rest {

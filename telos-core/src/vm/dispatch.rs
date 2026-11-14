@@ -6,7 +6,7 @@ use crate::frame::{CallContext, CallFrame, FrameToken};
 use crate::heap::BlockObject;
 use crate::heap::ClosureObject;
 use crate::heap::Upvalue;
-use crate::heap::{ObjRef, Object, is_strict_subclass, lookup_method_with_definer};
+use crate::heap::{ObjRef, Object, is_strict_subclass};
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, InvocationLayout, MethodKind, SignatureKind, decode_selector, encode_selector};
 use crate::value::Value;
@@ -252,7 +252,7 @@ impl VM {
             // the iteration entry point; canonical compiled programs fail
             // closed before reaching this probe.
             let iterator = self.interner.intern("iter");
-            if lookup_method_with_definer(&self.heap, source.class(self), iterator).is_none() {
+            if self.dispatch_world.lookup_method(&self.heap, source.class(self), iterator).is_none() {
                 return Err(RuntimeError::NonIterableStarOperand { found: source.type_name() });
             }
             return Ok(false);
@@ -389,27 +389,6 @@ impl VM {
         let layout = self.invocation_layout_for_selector(selector, arity)?;
         self.dispatch_selector_window_as_at_site(receiver_idx, selector, layout, source_range, self.current_caller_authority(), site_contract)
             .map(|_| ())
-    }
-
-    /// Finds an accepting rest method after an already-complete exact walk has
-    /// failed. `start` is the first class eligible for lookup (the receiver
-    /// class for ordinary sends, the defining class's parent for `super`).
-    pub(crate) fn lookup_rest_method(
-        &self,
-        mut start: crate::heap::ClassId,
-        base: Symbol,
-        positional_count: usize,
-        labels: &[Symbol],
-    ) -> Option<crate::heap::ObjRef> {
-        loop {
-            let class = self.heap.class(start);
-            if let Some(method) = class.get_rest_method(base)
-                && crate::method::InvocationLayout::validate_signature_shape(&self.heap.method(method).signature, positional_count, labels, false).is_ok()
-            {
-                return Some(method);
-            }
-            start = class.superclass?;
-        }
     }
 
     /// Rewrites an accepted incoming pack into declaration-local slots before

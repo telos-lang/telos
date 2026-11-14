@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InterceptionCall, InterceptionObject, InterceptionPayload, ObjRef, Object};
 use crate::interner::Symbol;
-use crate::method::{ArgumentView, MethodKind, RuntimeAccessOrigin, SignatureKind};
+use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
 use crate::modules::semantic_lowering::DataConstructionLoweringSpec;
 use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership, route_binder_arity};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
@@ -110,40 +110,52 @@ impl VM {
         context: &str,
     ) -> PhResult<ResolvedTarget> {
         let layout = self.invocation_layout_for_selector(selector, arguments.len())?;
-        let method = match target.lookup_method(self, selector) {
-            Some(method) => method,
+        let target_class = target.class(self);
+        let capture = self.capture_dispatch_world();
+        let binding = match capture.world().lookup_method(&self.heap, target_class, selector) {
+            Some(binding) => binding,
             None => {
                 let (name, _, kind) = crate::method::decode_selector(self.resolve_symbol(selector));
                 if !matches!(kind, SignatureKind::Method(_)) {
                     return Err(RuntimeError::Message(format!("{context}: target has no matching selector")).into());
                 }
                 let base = self.interner.intern(&name);
-                self.lookup_rest_method(target.class(self), base, layout.structural_positionals(), layout.labels())
+                capture
+                    .world()
+                    .lookup_rest_method(&self.heap, target_class, base)
+                    .filter(|binding| {
+                        crate::method::InvocationLayout::validate_signature_shape(
+                            &self.heap.method(binding.head()).signature,
+                            layout.structural_positionals(),
+                            layout.labels(),
+                            false,
+                        )
+                        .is_ok()
+                    })
                     .ok_or_else(|| RuntimeError::Message(format!("{context}: target has no matching route")))?
             }
         };
+        let method = binding.head();
         self.authorize_method_access_as(method, access_class, access_origin)?;
-        let candidates = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
-            let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(method).route.as_deref() else {
-                return Err(RuntimeError::Internal("route head has no arm table".into()).into());
-            };
-            arms.iter()
+        let candidates = match &binding {
+            super::dispatch_world::WorldMethodBinding::Route { arms, .. } => arms
+                .iter()
                 .map(|arm| arm.ok_or_else(|| RuntimeError::Internal("typed route arm is not installed".into())))
-                .collect::<Result<Vec<_>, _>>()?
-        } else {
-            vec![method]
+                .collect::<Result<Vec<_>, _>>()?,
+            super::dispatch_world::WorldMethodBinding::Direct(method) => vec![*method],
         };
         // Generic-before-arm: G is fixed once over the route; no arm is tested
         // before it is (ROUTE-G-FIRST), and every arm sees the same G.
         let supplied = supply.arguments(route_binder_arity(self, &candidates)?, context)?;
         let generics = fix_route_generics(self, &candidates, supplied, arguments, context)?;
-        let arm = if candidates.len() == 1 && candidates[0] == method {
-            method
-        } else {
-            match self.select_route_arm(method, arguments.len())? {
-                super::dispatch::RouteSelection::Selected(arm) => arm,
-                super::dispatch::RouteSelection::NoAdmittingArm(_) => {
-                    return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());
+        let arm = match &binding {
+            super::dispatch_world::WorldMethodBinding::Direct(method) => *method,
+            super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
+                match self.select_route_arms(*head, arms, arguments.len())? {
+                    super::dispatch::RouteSelection::Selected(arm) => arm,
+                    super::dispatch::RouteSelection::NoAdmittingArm(_) => {
+                        return Err(RuntimeError::Message(format!("{context}: target route admits no arm for the arguments")).into());
+                    }
                 }
             }
         };

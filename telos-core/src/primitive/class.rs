@@ -4,7 +4,6 @@ use crate::error::PhResult;
 use crate::error::RuntimeError;
 use crate::heap::InstanceObject;
 use crate::heap::Object;
-use crate::heap::lookup_method_in_hierarchy;
 use crate::method::{ArgumentView, CallOutcome};
 use crate::primitive::expect_class;
 use crate::value::Value;
@@ -115,7 +114,9 @@ fn behavior_extract_as(
     caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
 ) -> PhResult<Value> {
     if let Some(selector) = rhs.symbol_value() {
-        if let Some(method) = lookup_method_in_hierarchy(&vm.heap, behavior, selector) {
+        let capture = vm.capture_dispatch_world();
+        if let Some(binding) = capture.world().lookup_method(&vm.heap, behavior, selector) {
+            let method = binding.head();
             vm.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
             return Ok(Value::obj(method));
         }
@@ -130,7 +131,8 @@ fn behavior_extract_as(
         }
         Ok(vm.none_value())
     } else if let Some(selector) = vm.selector_value_symbol(*rhs) {
-        match lookup_method_in_hierarchy(&vm.heap, behavior, selector) {
+        let capture = vm.capture_dispatch_world();
+        match capture.world().lookup_method(&vm.heap, behavior, selector).map(|binding| binding.head()) {
             Some(method) => {
                 vm.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
                 Ok(Value::obj(method))

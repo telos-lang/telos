@@ -21,7 +21,6 @@ pub(crate) use option::OptionCase;
 pub use repr::Value;
 
 use crate::frame::CallContext;
-use crate::heap::lookup_method_in_hierarchy;
 use crate::heap::{ClassId, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::vm::VM;
@@ -228,7 +227,7 @@ impl Value {
     /// just as it resolves any other class-side call.
     pub fn lookup_method(&self, vm: &VM, selector: Symbol) -> Option<ObjRef> {
         let class = self.class(vm);
-        lookup_method_in_hierarchy(&vm.heap, class, selector)
+        vm.dispatch_world.lookup_method(&vm.heap, class, selector).map(|binding| binding.head())
     }
 
     /// Builds the [`CallContext`] a closure-backed method call against `self`
