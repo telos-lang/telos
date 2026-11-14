@@ -41,7 +41,7 @@ Positive controls: the base `Animal → Text` route and the `Dog → HtmlText` s
 
 ## Evidence to retain
 
-Keep the unittest transcript and, for the exhaustive procedure, the JSON output described in [`model/README.md`](model/README.md). Record exact command, Python version, source revision, bounds, and status. No outcome is presently acquired.
+Keep the unittest transcript and, for the exhaustive procedure, the JSON output described in [`model/README.md`](../../probes/model/README.md). Record exact command, Python version, source revision, bounds, and status. No outcome is presently acquired.
 
 ## Limitations
 
@@ -49,6 +49,6 @@ These tests concern finite route metadata only. They do not typecheck method bod
 
 ## Code map
 
-- Selector definitions: [`model/core.py`](model/core.py), `select_reference` and `select_minima`.
-- Certificate domain/checker: [`model/core.py`](model/core.py), `CallCert.domain` and `check_call`.
-- Focused cases: [`model/test_selector.py`](model/test_selector.py), [`model/test_certificates.py`](model/test_certificates.py).
+- Selector definitions: [`model/core.py`](../../probes/model/core.py), `select_reference` and `select_minima`.
+- Certificate domain/checker: [`model/core.py`](../../probes/model/core.py), `CallCert.domain` and `check_call`.
+- Focused cases: [`model/test_selector.py`](../../probes/model/test_selector.py), [`model/test_certificates.py`](../../probes/model/test_certificates.py).

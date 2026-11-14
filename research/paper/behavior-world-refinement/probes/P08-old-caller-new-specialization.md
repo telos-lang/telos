@@ -16,7 +16,7 @@ Next propose `Dog -> Socket`; it must be rejected before visibility. Because Tel
 
 ## Oracle and controls
 
-The expected selection table is reviewed from the input route sets, independently of runtime logs. [runtime/trace_oracle.py](runtime/trace_oracle.py) checks a serialized trace. Its [controls](runtime/test_trace_oracle.py) include stale-world capture, wrong body, out-of-contract result, rejected candidate visibility, and changed code digest.
+The expected selection table is reviewed from the input route sets, independently of runtime logs. [runtime/trace_oracle.py](../../probes/runtime/trace_oracle.py) checks a serialized trace. Its [controls](../../probes/runtime/test_trace_oracle.py) include stale-world capture, wrong body, out-of-contract result, rejected candidate visibility, and changed code digest.
 
 Future offline commands, from `probes/runtime/`:
 

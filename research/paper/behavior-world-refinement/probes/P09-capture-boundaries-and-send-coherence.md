@@ -125,7 +125,7 @@ Repeat for ordinary exact selector calls, module functions, `super`, rest fallba
 
 Give old/new tables different arm ordinals and different bodies while keeping both internally valid. This catches accidental reuse of an ordinal under another world's table. Mutate a test implementation to recapture once; the probe must detect it. Mutate capture timing to before arguments; an argument that publishes must detect it. A no-publication run controls ordinary dispatch behavior.
 
-[runtime/trace_oracle.py](runtime/trace_oracle.py) checks explicit phase identities for serialized traces, using the command in P08. It does not check operand side effects; attach the ordered operand event log and compare it independently with the source evaluation order. Do not let instrumentation re-run dispatch to discover a selected target.
+[runtime/trace_oracle.py](../../probes/runtime/trace_oracle.py) checks explicit phase identities for serialized traces, using the command in P08. It does not check operand side effects; attach the ordered operand event log and compare it independently with the source evaluation order. Do not let instrumentation re-run dispatch to discover a selected target.
 
 ## Acceptance and interpretation
 

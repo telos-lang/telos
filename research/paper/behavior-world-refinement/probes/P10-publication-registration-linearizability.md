@@ -36,7 +36,7 @@ not production concurrency evidence. None was executed in this continuation.
 
 ## Executable bounded oracle
 
-[runtime/linearizability.py](runtime/linearizability.py) searches sequential orders preserving completed-before-invoked constraints. [Controls](runtime/test_linearizability.py) define the JSON input. Compatibility is a supplied independent finite-world oracle; the search checks atomic-object behavior, not the correctness of that oracle.
+[runtime/linearizability.py](../../probes/runtime/linearizability.py) searches sequential orders preserving completed-before-invoked constraints. [Controls](../../probes/runtime/test_linearizability.py) define the JSON input. Compatibility is a supplied independent finite-world oracle; the search checks atomic-object behavior, not the correctness of that oracle.
 
 Future commands from `probes/runtime/`:
 

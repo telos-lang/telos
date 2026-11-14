@@ -54,6 +54,6 @@ The model is sequential; it does not establish CAS linearizability or cover load
 
 ## Code map
 
-- Atomic registration/publication: [`model/core.py`](model/core.py), `register_code` and `publish`.
-- Certificate cases: [`model/test_certificates.py`](model/test_certificates.py).
-- State-transition cases: [`model/test_transactions.py`](model/test_transactions.py).
+- Atomic registration/publication: [`model/core.py`](../../probes/model/core.py), `register_code` and `publish`.
+- Certificate cases: [`model/test_certificates.py`](../../probes/model/test_certificates.py).
+- State-transition cases: [`model/test_transactions.py`](../../probes/model/test_transactions.py).

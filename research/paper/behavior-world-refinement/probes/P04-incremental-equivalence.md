@@ -49,6 +49,6 @@ Retain command transcript, old/new route-key sets, indexed code IDs, complete de
 
 ## Code map
 
-- Footprints/index: [`model/core.py`](model/core.py), `DependencyIndex`, `CallCert.footprint`, and `SelectorAbsentCert.footprint`.
-- Full and changed-key publication: [`model/core.py`](model/core.py), `publish` and `publish_incremental`.
-- Equivalence controls: [`model/test_incremental.py`](model/test_incremental.py).
+- Footprints/index: [`model/core.py`](../../probes/model/core.py), `DependencyIndex`, `CallCert.footprint`, and `SelectorAbsentCert.footprint`.
+- Full and changed-key publication: [`model/core.py`](../../probes/model/core.py), `publish` and `publish_incremental`.
+- Equivalence controls: [`model/test_incremental.py`](../../probes/model/test_incremental.py).

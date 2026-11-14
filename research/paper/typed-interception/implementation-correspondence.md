@@ -1,0 +1,95 @@
+# Telos implementation correspondence requirements
+
+The mechanized calculus proves a language rule only if the compiler/runtime actually constructs the evidence assumed by that rule. This document defines the bridge.
+
+## 1. Compiler obligations
+
+For every typed call that can enter an interceptable generated stub, the compiler must preserve enough information to identify:
+
+- requested source surface `S`;
+- exact selector;
+- fixed ground generic descriptor `G`;
+- caller static argument pack `A`;
+- caller static result bound;
+- the routable exact entry or symbolic rest declaration that generated the stub.
+
+The compiler must not specialize a proxy stub in a way that drops the caller Site key when runtime arm selection remains open.
+
+## 2. Runtime selection obligations
+
+The runtime constructs `Arm` only after ordinary route selection. The recorded Arm must identify the actual selected declared arm, not merely:
+
+- the broad route family;
+- the first admitting arm;
+- the statically expected arm;
+- the target arm selected by a later Proceed call;
+- a rest pseudo-selector.
+
+Construction must validate or derive `Arm.Result <: Site.Result` from the same route laws used by ordinary typed dispatch.
+
+## 3. Invocation capability
+
+`Invocation<S,Site,Arm>` is opaque and source-unconstructible. Runtime representation may be virtualized, stack-resident, or promoted on escape, but representation choices may not let source code mutate its type indices or substitute an arbitrary target.
+
+Permitted observations should be specified explicitly. In particular, reflection may expose the generated proxy type while withholding target, interceptor, raw captured state, and any capability that would forge another Arm.
+
+## 4. Proceed
+
+`Proceed<S,Arm>` retains arguments/capability state needed to perform an ordinary target send. It does not promise that the target will choose the identical arm. Target reselection is allowed and required for normal open dispatch.
+
+The implementation adapter must record both:
+
+- retained proxy Arm;
+- target-selected arm.
+
+The correspondence check verifies that target-selected result refines the retained Arm result.
+
+If Proceed escapes, all native state reachable across guest reentry must be GC-rooted. A raw pointer into a dead activation is a correctness bug, not merely an optimization defect.
+
+## 5. Rekey and mapped surfaces
+
+For each interceptable source arm, the compiler/surface engine must identify exactly one corresponding arm in the target mapped surface. `Rekey` preserves selector, fixed `G`, and argument pack for result mapping.
+
+Final/sacred entries are outside ordinary interception. A mapped surface must either preserve them semantically or construction fails according to the language rule.
+
+The first paper theorem should not claim `MapArguments` until the implementation exposes the necessary two-surface evidence: transformed caller Site versus source target Arm.
+
+## 6. Generated proxy types and stubs
+
+Synthesis requirements:
+
+- one ordinary stub per routable exact entry;
+- one rest stub per symbolic rest clause;
+- no infinite exact-selector expansion for rest;
+- creation-time exposed shape fixed for that proxy type/surface;
+- cache key includes all structural inputs that affect generated shape;
+- target allocation identity is not part of proxy type identity;
+- final target routes are identified in the same world used for bypass/invocation.
+
+A production correspondence record should list requested surface, authority/viewer, synthesis mode, structural world input, generated descriptor identity, stub set, and each stub's route/rest provenance.
+
+## 7. Generic calls
+
+Inference occurs before the invocation evidence is finalized. The exact same ground `G` must flow into Site, runtime arm selection, Arm, message view, and cache key. Runtime arm selection must not rerun generic inference based on candidate arms or result expectations.
+
+## 8. Rest calls
+
+A rest declaration resolves an incoming selector to a declaration shape, but Site/Arm retain the incoming exact selector. Inline caches must also discriminate the exact selector.
+
+## 9. Finality/world consistency
+
+Target finality decision, handler bypass, and target invocation must refer to one coherent world for a send. A transformed proxy cannot erase finality. Later publication that would invalidate an active finality obligation must be rejected or force whatever explicit invalidation protocol P1 defines.
+
+## 10. Allocation correspondence
+
+The language semantics treats arguments/message/invocation/proceed as typed views/capabilities; it does not require heap allocation. The optimized VM may virtualize them in the active-call window. Escape or identity observation may materialize.
+
+Allocation claims require counters at materialization points plus GC-root evidence, not inference from profiler silence.
+
+## 11. Construction theorem target
+
+The implementation bridge should eventually justify:
+
+> For every production typed interception entry event, the emitted trace decodes to a calculus invocation whose Site and Arm satisfy TI-P1, whose mapped target key satisfies TI-P2 when applicable, and whose Proceed target transition is simulated by the ordinary-send rule.
+
+This is narrower and more defensible than claiming the entire Telos compiler is proved correct.

@@ -1,0 +1,84 @@
+# Typed-interception probe plan
+
+The canonical cross-paper probe taxonomy is [../probes/PROBE-ARCHITECTURE.md](../probes/PROBE-ARCHITECTURE.md). This file assigns P3 acceptance requirements.
+
+## Phase A — negative result
+
+1. Build the smallest two-arm route family whose static result joins two branch results.
+2. Instantiate an admitted monotone transform that does not preserve that join.
+3. Produce a concrete value accepted by hypothetical `F(Site.Result)` but outside the armwise transformed caller result.
+4. Shrink and preserve the counterexample.
+5. Add the join-preserving positive control.
+6. Mutate the positive dual-index rule back to Site-indexing and require the suite to fail.
+
+Gate: no positive implementation claim until the negative witness is independently reproducible.
+
+## Phase B — key construction
+
+Acquire compiler/runtime evidence for TI-KEY-01 through TI-KEY-07. Dumps/traces must show structural inputs, not pointer addresses only. The exact incoming selector and fixed `G` must be observable in debug/probe builds.
+
+Gate: every Invocation construction path proves the same Site/Arm relation.
+
+## Phase C — mapped surfaces and Rekey
+
+Cover identity mapping, result mapping, corresponding-arm uniqueness, final/sacred skipping, generic/rest preservation, and transform composition. Generate random valid route sets and reject non-monotone mapped results before proxy creation.
+
+Gate: no call path computes transformed result from Site when the spec requires Arm.
+
+## Phase D — Proceed and stacking
+
+Test direct Proceed, changed arguments within `Arm.Arguments`, target more-specific reselection, zero/multiple Proceed calls according to the language policy, escape promotion, and stacks of depth 1/2/4/8. Record handler order and each Site/Arm pair.
+
+Gate: inner same-surface Site equals outer Arm and target result remains within every enclosing retained bound.
+
+## Phase E — generics and rest
+
+For generic routes, compare explicit and inferred calls after inference has produced one ground descriptor. For dynamic generic sends, instrument the inference boundary and assert exactly one fixed `G` feeds both Site and Arm.
+
+For rest surfaces, vary exact selectors through one symbolic declaration and assert one rest stub plus exact per-call keys.
+
+## Phase F — finality, opacity, authority
+
+Attempt interception of target-final routes through direct calls, narrowed views, transformed views, reflection, acquired method/family handles, typed perform, message conversion, and proxy stacking. The handler must not become a bypass around finality or an authority escalation path.
+
+## Phase G — allocation and performance
+
+Benchmark:
+
+- direct one-arm;
+- direct multi-arm;
+- no-op proxy one-arm;
+- no-op proxy multi-arm;
+- stack depth 2/4/8;
+- logging/timing handler;
+- result-mapping handler;
+- escaped Proceed;
+- generic route;
+- rest selector;
+- final bypass;
+- megamorphic proxy types.
+
+Record latency distributions, allocations/send, bytes/send, GC events, inline-cache hit/miss, generated proxy types/stubs, and code size.
+
+The strongest local implementation claim should be zero heap allocation for nonescaping/no-identity-observation views. Do not promise universal zero allocation.
+
+## Phase H — differential fuzzing
+
+Generate finite subtype graphs and route families satisfying shared world formation. For each static site and exact runtime tuple, compare:
+
+- independent reference selection;
+- production direct dispatch;
+- production proxied dispatch;
+- Site/Arm trace;
+- Rekey result;
+- stacked proxy result.
+
+Preserve failing seeds and minimized cases.
+
+## Required mutation kills
+
+The submission evidence must show that probes kill, at minimum: Site-for-Arm Rekey, dropped result refinement, first-admitting selection, illegal mapped monotonicity, final-route interception, pseudo rest selector, escaped raw-stack invocation state, and cache reuse across selector/G.
+
+## No-run status
+
+This plan is authored only. No probe listed here was executed during the repository reorganization.

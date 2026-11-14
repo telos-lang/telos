@@ -52,7 +52,7 @@ The reference selector quantifies over all admitted arms and selects one only if
 
 ## Evidence schema
 
-The enumerator emits `artifact`, `status`, `type_graph`, `runtime_types`, `possible_unary_arms`, `max_arms`, `worlds_checked`, `invalid_worlds`, `selector_cases_compared`, and `oracle_algorithm_disagreements`. The history emits `artifact`, `status`, seed, steps, accepted/rejected counts, final epoch, and per-step operation/verdict/reasons. Preserve complete output and add revision, interpreter version, exact command, and timestamp. See [`model/README.md`](model/README.md).
+The enumerator emits `artifact`, `status`, `type_graph`, `runtime_types`, `possible_unary_arms`, `max_arms`, `worlds_checked`, `invalid_worlds`, `selector_cases_compared`, and `oracle_algorithm_disagreements`. The history emits `artifact`, `status`, seed, steps, accepted/rejected counts, final epoch, and per-step operation/verdict/reasons. Preserve complete output and add revision, interpreter version, exact command, and timestamp. See [`model/README.md`](../../probes/model/README.md).
 
 ## Limitations
 
@@ -60,7 +60,7 @@ The enumerator explores one fixed finite type graph, unary arm domains, and one 
 
 ## Code map
 
-- Bounded enumerator: [`model/enumerate.py`](model/enumerate.py).
-- Seeded mutation/history generator: [`model/history.py`](model/history.py).
-- Differential route controls: [`model/test_selector.py`](model/test_selector.py).
-- History acceptance/rejection controls: [`model/test_history.py`](model/test_history.py).
+- Bounded enumerator: [`model/enumerate.py`](../../probes/model/enumerate.py).
+- Seeded mutation/history generator: [`model/history.py`](../../probes/model/history.py).
+- Differential route controls: [`model/test_selector.py`](../../probes/model/test_selector.py).
+- History acceptance/rejection controls: [`model/test_history.py`](../../probes/model/test_history.py).

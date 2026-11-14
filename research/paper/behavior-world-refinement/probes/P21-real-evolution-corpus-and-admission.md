@@ -30,7 +30,7 @@ continuation.
 
 ## Sampling protocol
 
-Before inspecting verdicts, record repositories, immutable revision range, branch/merge policy, inclusion rules, random seed, desired precision, and adjudication procedure in [evidence/corpus-protocol.md](evidence/corpus-protocol.md). Use consecutive parent-child changes or a seeded sample from a fully enumerated range. Do not pick only changes that already compile on the new system. Deduplicate logical changes spanning several mechanical commits and report both commit and logical-change counts.
+Before inspecting verdicts, record repositories, immutable revision range, branch/merge policy, inclusion rules, random seed, desired precision, and adjudication procedure in [evidence/corpus-protocol.md](../../probes/evidence/corpus-protocol.md). Use consecutive parent-child changes or a seeded sample from a fully enumerated range. Do not pick only changes that already compile on the new system. Deduplicate logical changes spanning several mechanical commits and report both commit and logical-change counts.
 
 Classify every sampled change: behavior-only within fixed type universe; new type/hierarchy; layout/state migration; infrastructure-only; unreadable/unbuildable; mixed. Preserve excluded records with reason. Two reviewers should independently classify a sample and adjudicate disagreement while blinded to gate outcomes. An agent's classifier is a convenience, not ground truth.
 
@@ -40,7 +40,7 @@ Separate real histories from synthetic stress generators. A Julia corpus can cha
 
 ## Outcome schema and oracle
 
-Use [evidence/corpus-records.csv](evidence/corpus-records.csv). Retain all candidates as accepted, rejected-incompatible, rejected-unknown, requires-recompile, outside-model, or unavailable. An independent manual/finite semantic adjudication of a subset estimates conservatism; agreement with the gate itself is not an independent oracle. Useful compatible changes rejected because of retained exact bindings are an optimization/evolution tradeoff, not automatically a checker bug.
+Use [evidence/corpus-records.csv](../../probes/evidence/corpus-records.csv). Retain all candidates as accepted, rejected-incompatible, rejected-unknown, requires-recompile, outside-model, or unavailable. An independent manual/finite semantic adjudication of a subset estimates conservatism; agreement with the gate itself is not an independent oracle. Useful compatible changes rejected because of retained exact bindings are an optimization/evolution tradeoff, not automatically a checker bug.
 
 ## Acceptance and reporting
 

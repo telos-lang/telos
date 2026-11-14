@@ -4,7 +4,7 @@
 
 ## What the extension adds
 
-The [seed](BehaviorWorldSeed.v) checks a finite table of already-resolved targets. The [machine outline](MixedWorldMachineOutline.v) adds a first-order A-normal expression language, pure operand evaluation, certificate-indexed expression typing, checked-body specifications, immutable captured-send leases, continuations, body invocation, and atomic publication with new-code dependencies included.
+The [seed](../../../probes/formal/BehaviorWorldSeed.v) checks a finite table of already-resolved targets. The [machine outline](../../../probes/formal/MixedWorldMachineOutline.v) adds a first-order A-normal expression language, pure operand evaluation, certificate-indexed expression typing, checked-body specifications, immutable captured-send leases, continuations, body invocation, and atomic publication with new-code dependencies included.
 
 One body may execute a send, survive publication, and execute another send. Each `S_Capture` reads the current world; `S_Invoke` reads only the retained lease. Publication preserves current control and continuation, so it does not retarget an existing captured send. Bodies have no inherited world parameter. Their later sends are live.
 

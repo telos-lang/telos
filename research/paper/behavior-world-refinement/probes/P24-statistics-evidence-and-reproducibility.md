@@ -10,7 +10,7 @@ Thousands of iterations within one process are not thousands of independent expe
 
 Use pilot runs only to choose warmup, batch size, and repetition count, then freeze the confirmatory design. A reasonable starting design is 30 matched independent process pairs per scenario, but choose the final count from the desired uncertainty and workload variability, not from a significance target. Do not peek and stop once a favorable interval appears. Randomize/interleave baseline and candidate order; record hardware, OS, compiler, flags, load, affinity/power settings, and process identities.
 
-The supplied [analysis/summarize_samples.py](analysis/summarize_samples.py) reads one aggregate observation per independent process, matches variants by `pair_id`, computes the geometric mean of candidate/baseline ratios, and bootstraps matched pairs. It rejects incomplete pairs, duplicate process IDs, zero work, and nonfinite times. It does not prove independence, adjust for all multiple comparisons, or estimate per-operation tail latency.
+The supplied [analysis/summarize_samples.py](../../probes/analysis/summarize_samples.py) reads one aggregate observation per independent process, matches variants by `pair_id`, computes the geometric mean of candidate/baseline ratios, and bootstraps matched pairs. It rejects incomplete pairs, duplicate process IDs, zero work, and nonfinite times. It does not prove independence, adjust for all multiple comparisons, or estimate per-operation tail latency.
 
 Future commands from `probes/analysis/`:
 
@@ -28,7 +28,7 @@ python3 summarize_publication_recovery.py /absolute/path/to/publication-recovery
 python3 summarize_memory.py /absolute/path/to/memory-samples.csv
 ```
 
-Use [evidence/process-samples.csv](evidence/process-samples.csv) as the
+Use [evidence/process-samples.csv](../../probes/evidence/process-samples.csv) as the
 header-only process-level throughput schema. P23 additionally defines
 `dispatch-latency-samples.csv`, `publication-recovery-samples.csv`, and
 `memory-samples.csv`. Tail-latency intervals use a hierarchical

@@ -24,4 +24,4 @@ Ask independent reviewers to attack: (1) this is existing DSU; (2) the checker a
 
 ## Acceptance and artifacts
 
-Save source versions, page anchors, the comparison matrix, reviewer objections/resolutions, and a claim-to-evidence ledger using [evidence/claim-ledger.md](evidence/claim-ledger.md). Withdraw a priority claim if a source already establishes it. Mark unfinished proof/implementation/evaluation work explicitly. Publication readiness requires every central claim to have evidence or an honest limitation, not a uniformly green table.
+Save source versions, page anchors, the comparison matrix, reviewer objections/resolutions, and a claim-to-evidence ledger using [evidence/claim-ledger.md](../../probes/evidence/claim-ledger.md). Withdraw a priority claim if a source already establishes it. Mark unfinished proof/implementation/evaluation work explicitly. Publication readiness requires every central claim to have evidence or an honest limitation, not a uniformly green table.
