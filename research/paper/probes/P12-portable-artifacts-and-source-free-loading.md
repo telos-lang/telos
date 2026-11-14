@@ -70,13 +70,18 @@ The artifact checker and its trust model are part of the result. This probe does
 
 Authored, unexecuted controls now cover the V7 prototype row codec, rejection
 of send-site metadata under an older executable schema, rejection of a V7
-prototype whose construction index is outside its semantic pool, and rejection
+prototype whose construction index is outside its semantic pool, rejection
 when caller-contract metadata is relocated onto an instruction that cannot
-consume it. The row validator accepts caller-contract relocations only on the
-runtime send opcodes that read `send_site_contract_at`; an in-bounds but inert
-instruction is therefore not a valid transport location. The source-free
-materializer resolves each retained construction through the existing P7-backed
-portable type-recipe path; it does not reopen source metadata.
+consume it, and exact stable-identity checking of the referenced constructor.
+The row validator accepts caller-contract relocations only on the runtime send
+opcodes that read `send_site_contract_at`; an in-bounds but inert instruction
+is therefore not a valid transport location. Full-image validation additionally
+requires the construction to name the exact builtin
+`universe.message::Message` declaration, including the canonical builtin
+project version; a same-named declaration, wrong module, or wrong builtin
+version cannot stand in for the caller contract. The source-free materializer
+resolves each retained construction through the existing P7-backed portable
+type-recipe path; it does not reopen source metadata.
 
 No codec, compiler, loader, or runtime command was executed while authoring
 this slice.

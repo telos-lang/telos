@@ -64,7 +64,7 @@ pub struct ParameterShapeV1 {
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PortableSendSiteContractV1 {
-    /// Instruction index of the unbound send's Invoke site.
+    /// Instruction index of a send opcode that can consume this caller contract on terminal miss.
     pub instruction: u32,
     /// Index into the prototype's PortableSemanticPoolV1.data_constructions.
     pub construction: u32,

@@ -18,7 +18,16 @@ use super::{
 use crate::module_world::{Decode, Wire};
 use crate::{ArtifactError, BinaryReader, BinaryWriter, CodecError, ValidationLimits};
 use telos_type_meta::allocation::AllocationBudget;
-use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableImplRef};
+use telos_type_meta::identity::{StableCallableOwnerRef, StableCallableRef, StableDeclarationRef, StableImplRef, StableProjectRef};
+
+fn is_canonical_message_constructor(constructor: &StableDeclarationRef) -> bool {
+    let StableProjectRef::Builtin { namespace, version } = &constructor.module.project else {
+        return false;
+    };
+    telos_common::identity::BUILTIN_UNIVERSE.matches_identity(namespace, version)
+        && constructor.module.path.iter().map(AsRef::as_ref).eq(["message"])
+        && constructor.path.iter().map(AsRef::as_ref).eq(["Message"])
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ExecutableImageLimitsV1 {
@@ -381,10 +390,18 @@ impl ExecutableImageV1 {
             self.source_map(prototype.source.0, "prototype source map")?;
             let semantic_pool = self.semantic_pool(prototype.semantics.0, "prototype semantic pool")?;
             for contract in &prototype.send_site_contracts {
-                if contract.construction as usize >= semantic_pool.data_constructions.len() {
+                let construction = semantic_pool
+                    .data_constructions
+                    .get(contract.construction as usize)
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "prototype row {index} send-site contract references absent data construction {}",
+                            contract.construction
+                        ))
+                    })?;
+                if !is_canonical_message_constructor(&construction.constructor) {
                     return Err(invalid(format!(
-                        "prototype row {index} send-site contract references absent data construction {}",
-                        contract.construction
+                        "prototype row {index} send-site contract must reference canonical universe.message::Message"
                     )));
                 }
             }
@@ -1525,10 +1542,51 @@ fn conformance_slot_rows(slot: &PortableConformanceSlotV1) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use super::{ExecutableImageLimitsV1, ExecutableImageV1, is_canonical_message_constructor};
     use crate::executable::compatibility::{CompilationProfileV1, ExecutableCompatibilityV1};
     use crate::executable::module::PortableBootstrapPlanV1;
     use crate::executable::{PORTABLE_BYTECODE_ABI_V1, PORTABLE_BYTECODE_ABI_V2};
+
+    fn message_constructor(project: telos_type_meta::identity::StableProjectRef, module: &str, name: &str) -> telos_type_meta::identity::StableDeclarationRef {
+        telos_type_meta::identity::StableDeclarationRef {
+            module: telos_type_meta::identity::StableModuleRef {
+                project,
+                path: Box::new([module.into()]),
+            },
+            path: Box::new([name.into()]),
+        }
+    }
+
+    #[test]
+    fn send_contract_message_constructor_requires_exact_builtin_identity() {
+        let universe = telos_type_meta::identity::StableProjectRef::Builtin {
+            namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
+            version: telos_common::identity::BUILTIN_UNIVERSE.version.into(),
+        };
+        assert!(is_canonical_message_constructor(&message_constructor(
+            universe.clone(),
+            "message",
+            "Message",
+        )));
+        assert!(!is_canonical_message_constructor(&message_constructor(
+            universe.clone(),
+            "message",
+            "Other",
+        )));
+        assert!(!is_canonical_message_constructor(&message_constructor(
+            universe,
+            "other",
+            "Message",
+        )));
+        assert!(!is_canonical_message_constructor(&message_constructor(
+            telos_type_meta::identity::StableProjectRef::Builtin {
+                namespace: telos_common::identity::BUILTIN_UNIVERSE.namespace.into(),
+                version: "future".into(),
+            },
+            "message",
+            "Message",
+        )));
+    }
 
     #[test]
     fn current_reader_rejects_previous_portable_bytecode_abi() {
