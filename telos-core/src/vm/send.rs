@@ -1565,14 +1565,14 @@ impl VM {
                 }
             };
             return if let Some(recipe) = call_environment {
-                self.activate_specialized_family_method(receiver, method, view, source_range, recipe)
+                self.activate_specialized_family_method(receiver, method, view, source_range, recipe, capture)
             } else {
                 self.activate_captured_method_as(receiver, method, view, source_range)
             };
         }
 
         if let Some(recipe) = call_environment {
-            return self.activate_specialized_family_method(receiver, entry.fallback_method, view, source_range, recipe);
+            return self.activate_specialized_family_method(receiver, entry.fallback_method, view, source_range, recipe, capture);
         }
         self.activate_captured_method_as_with_environment(
             receiver,
@@ -2036,7 +2036,7 @@ impl VM {
                         };
                     }
                 };
-                return self.activate_specialized_family_method(family.receiver, method, view, source_range, recipe);
+                return self.activate_specialized_family_method(family.receiver, method, view, source_range, recipe, capture);
             }
         }
         self.stack[receiver_idx] = family.receiver;
@@ -2058,10 +2058,11 @@ impl VM {
         view: ArgumentView,
         source_range: SourceRange,
         recipe: &crate::typing::RuntimeCallEnvironmentRecipe,
+        capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         self.validate_specialized_call(recipe, method)?;
         let type_environment = self.materialize_call_environment(recipe)?;
-        let conformance_environment = self.materialize_conformance_environment(recipe)?;
+        let conformance_environment = self.materialize_conformance_environment_in_world(recipe, capture)?;
         self.activate_captured_method_as_with_environment(receiver, method, view, source_range, type_environment, conformance_environment)
     }
 
@@ -2672,11 +2673,11 @@ mod tests {
         let fallback_environment = vm
             .runtime_conformance_environments
             .intern(crate::typing::RuntimeConformanceEnvironment::new(vec![Some(
-                crate::typing::RuntimeConformanceSlot {
-                    method: fallback,
-                    type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                    conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-                },
+                crate::typing::RuntimeConformanceSlot::direct(
+                    fallback,
+                    crate::typing::RuntimeTypeEnvironmentId::EMPTY,
+                    crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                ),
             )]));
         assert_ne!(fallback_environment, crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
         let entry = ConditionalFamilyDispatchEntry {

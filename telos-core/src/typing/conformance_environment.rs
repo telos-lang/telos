@@ -16,13 +16,56 @@ impl RuntimeConformanceEnvironmentId {
     pub const EMPTY: Self = Self(0);
 }
 
-/// One executable conformance evidence slot holding a method handle and its
-/// associated invocation type and conformance environments.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+/// One executable conformance evidence slot holding a method (or frozen route
+/// head + arms) and its associated invocation type and conformance environments.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeConformanceSlot {
     pub method: ObjRef,
+    pub route_arms: Option<std::sync::Arc<[Option<ObjRef>]>>,
     pub type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
     pub conformance_environment: RuntimeConformanceEnvironmentId,
+}
+
+impl RuntimeConformanceSlot {
+    pub fn direct(
+        method: ObjRef,
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: RuntimeConformanceEnvironmentId,
+    ) -> Self {
+        Self {
+            method,
+            route_arms: None,
+            type_environment,
+            conformance_environment,
+        }
+    }
+
+    pub fn from_binding(
+        binding: &crate::method::FrozenMethodBinding,
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: RuntimeConformanceEnvironmentId,
+    ) -> Self {
+        Self {
+            method: binding.head(),
+            route_arms: binding.route_arms().map(std::sync::Arc::from),
+            type_environment,
+            conformance_environment,
+        }
+    }
+
+    pub fn world_binding(&self) -> crate::method::FrozenMethodBinding {
+        match &self.route_arms {
+            Some(arms) => crate::method::FrozenMethodBinding::Route {
+                head: self.method,
+                arms: std::sync::Arc::clone(arms),
+            },
+            None => crate::method::FrozenMethodBinding::Direct(self.method),
+        }
+    }
+
+    pub fn handles(&self) -> impl Iterator<Item = ObjRef> + '_ {
+        std::iter::once(self.method).chain(self.route_arms.iter().flat_map(|arms| arms.iter().flatten().copied()))
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -38,7 +81,7 @@ impl RuntimeConformanceEnvironment {
     }
 
     pub fn slot(&self, slot: u16) -> Option<RuntimeConformanceSlot> {
-        self.slots.get(slot as usize).copied().flatten()
+        self.slots.get(slot as usize).cloned().flatten()
     }
 
     pub fn target(&self, slot: u16) -> Option<ObjRef> {
@@ -94,7 +137,7 @@ impl RuntimeConformanceEnvironmentRegistry {
     pub fn handles(&self) -> impl Iterator<Item = ObjRef> + '_ {
         self.environments
             .iter()
-            .flat_map(|environment| environment.slots.iter().copied().flatten().map(|s| s.method))
+            .flat_map(|environment| environment.slots.iter().flatten().flat_map(|s| s.handles()))
     }
 
     pub fn len(&self) -> usize {
@@ -131,7 +174,7 @@ impl RuntimeExistentialView {
     }
 
     pub fn slot(&self, slot: u16) -> Option<RuntimeConformanceSlot> {
-        self.slots.get(slot as usize).copied().flatten()
+        self.slots.get(slot as usize).cloned().flatten()
     }
 }
 
@@ -198,7 +241,7 @@ impl RuntimeExistentialEvidenceRegistry {
     pub fn handles(&self) -> impl Iterator<Item = ObjRef> + '_ {
         self.evidence
             .iter()
-            .flat_map(|e| e.views.iter().flat_map(|v| v.slots.iter().copied().flatten().map(|s| s.method)))
+            .flat_map(|e| e.views.iter().flat_map(|v| v.slots.iter().flatten().flat_map(|s| s.handles())))
     }
 
     pub fn len(&self) -> usize {

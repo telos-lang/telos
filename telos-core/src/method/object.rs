@@ -525,7 +525,7 @@ pub enum MethodRoute {
 /// Direct methods retain their exact method identity. Typed-route heads also
 /// retain the canonical arm array visible at capture time, so later in-place
 /// route-head updates cannot change an old dispatch world or MethodFamily.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum FrozenMethodBinding {
     Direct(ObjRef),
     Route {
