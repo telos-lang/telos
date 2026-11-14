@@ -9,3 +9,6 @@ TypedInterceptionSeed.v
 TypedInterceptionNegative.v
 TypedInterceptionRekey.v
 TypedInterceptionMachine.v
+TypedInterceptionFiniteBridge.v
+TypedInterceptionFiniteMachineBridge.v
+TypedInterceptionFiniteExtensions.v

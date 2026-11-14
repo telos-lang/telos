@@ -70,13 +70,14 @@ Record DirectSelection (caller target : CallKey) : Prop := {
     key_selector caller = key_selector target;
   direct_same_generic :
     key_generic caller = key_generic target;
-  direct_target_arguments_refine_caller :
-    arguments_refine
-      (key_arguments target)
-      (key_arguments caller);
-  direct_target_result_refines_caller :
-    subtype (key_result target) (key_result caller);
 }.
+
+(**
+  DirectSelection deliberately does not require target.arguments <: caller
+  Site.arguments. Static caller bounds and a runtime-selected overload domain
+  can be incomparable while the exact runtime argument inhabits both. Exact
+  argument admission belongs to the concrete dispatch bridge.
+*)
 
 Record MachineContract : Type := {
   source_site : CallKey;
@@ -84,6 +85,7 @@ Record MachineContract : Type := {
   caller_site : CallKey;
   handler_result_bound : Ty;
   entry_target_arm : CallKey;
+  caller_accepts : Ty -> Prop;
 
   contract_source_invocation :
     SourceInvocation source_site source_arm;
@@ -91,8 +93,14 @@ Record MachineContract : Type := {
   contract_entry_target_selection :
     ProceedSelection source_arm entry_target_arm;
 
-  contract_handler_result_refines_caller :
-    subtype handler_result_bound (key_result caller_site);
+  contract_handler_result_accepted :
+    caller_accepts handler_result_bound;
+
+  contract_caller_downward_closed :
+    forall actual bound,
+      subtype actual bound ->
+      caller_accepts bound ->
+      caller_accepts actual;
 }.
 
 Definition make_ordinary_contract
@@ -107,12 +115,19 @@ Proof.
     caller_site := site;
     handler_result_bound := key_result arm;
     entry_target_arm := entry_target;
+    caller_accepts :=
+      fun result => subtype result (key_result site);
     contract_source_invocation := Hinv;
     contract_entry_target_selection := Htarget;
-    contract_handler_result_refines_caller := _
+    contract_handler_result_accepted := _;
+    contract_caller_downward_closed := _
   |}.
-  destruct Hinv as [_ _ Hresult].
-  exact Hresult.
+  - destruct Hinv as [_ _ Hresult].
+    exact Hresult.
+  - intros actual bound Hactual Hbound.
+    eapply subtype_transitive.
+    + exact Hactual.
+    + exact Hbound.
 Defined.
 
 Variable map_result : Ty -> Ty.
@@ -130,13 +145,17 @@ Record RekeyShape (source target : CallKey) : Prop := {
 
 Definition make_mapped_contract
     (site arm transformed_site transformed_arm entry_target : CallKey)
+    (accepts : Ty -> Prop)
     (Hinv : SourceInvocation site arm)
     (Hrekey : RekeyShape arm transformed_arm)
     (Hentry : ProceedSelection arm entry_target)
-    (Hmapped :
-      subtype
-        (key_result transformed_arm)
-        (key_result transformed_site))
+    (Haccepted :
+      accepts (key_result transformed_arm))
+    (Hdownward :
+      forall actual bound,
+        subtype actual bound ->
+        accepts bound ->
+        accepts actual)
     : MachineContract :=
   {|
     source_site := site;
@@ -144,9 +163,11 @@ Definition make_mapped_contract
     caller_site := transformed_site;
     handler_result_bound := key_result transformed_arm;
     entry_target_arm := entry_target;
+    caller_accepts := accepts;
     contract_source_invocation := Hinv;
     contract_entry_target_selection := Hentry;
-    contract_handler_result_refines_caller := Hmapped
+    contract_handler_result_accepted := Haccepted;
+    contract_caller_downward_closed := Hdownward
   |}.
 
 Inductive HandlerInstruction : Type :=
@@ -236,6 +257,9 @@ Inductive Step : Control -> Control -> Prop :=
       DirectSelection
         (caller_site contract)
         (entry_target_arm contract) ->
+      caller_accepts
+        contract
+        (key_result (entry_target_arm contract)) ->
       Step
         (Stub contract program)
         (Target
@@ -295,22 +319,23 @@ Inductive WellTypedControl : Control -> Prop :=
 | WT_TargetCaller :
     forall contract target,
       DirectSelection (caller_site contract) target ->
+      caller_accepts contract (key_result target) ->
       WellTypedControl
         (Target contract [] target ReturnToCaller)
 | WT_Done :
     forall contract result,
-      subtype result (key_result (caller_site contract)) ->
+      caller_accepts contract result ->
       WellTypedControl (Done contract result).
 
-Lemma handler_bound_refines_caller :
+Lemma handler_result_accepted_by_caller :
   forall contract result,
     subtype result (handler_result_bound contract) ->
-    subtype result (key_result (caller_site contract)).
+    caller_accepts contract result.
 Proof.
   intros contract result Hresult.
-  eapply subtype_transitive.
+  eapply contract_caller_downward_closed.
   - exact Hresult.
-  - exact (contract_handler_result_refines_caller contract).
+  - exact (contract_handler_result_accepted contract).
 Qed.
 
 Theorem fixed_machine_preservation :
@@ -325,9 +350,10 @@ Proof.
     apply WT_Handler.
     assumption.
   - apply WT_TargetCaller.
-    assumption.
+    + assumption.
+    + assumption.
   - apply WT_Done.
-    apply handler_bound_refines_caller.
+    apply handler_result_accepted_by_caller.
     assumption.
   - inversion Htyped; subst.
     inversion H1; subst.
@@ -335,7 +361,7 @@ Proof.
     + assumption.
     + assumption.
   - apply WT_Done.
-    apply handler_bound_refines_caller.
+    apply handler_result_accepted_by_caller.
     assumption.
   - inversion Htyped; subst.
     apply WT_Handler.
@@ -344,10 +370,9 @@ Proof.
     + exact H1.
   - inversion Htyped; subst.
     apply WT_Done.
-    eapply subtype_transitive.
+    eapply contract_caller_downward_closed.
     + exact H.
-    + destruct H1 as [_ _ _ Htarget].
-      exact Htarget.
+    + assumption.
 Qed.
 
 Hypothesis final_direct_progress :
@@ -355,7 +380,11 @@ Hypothesis final_direct_progress :
     target_final (entry_target_arm contract) ->
     DirectSelection
       (caller_site contract)
-      (entry_target_arm contract).
+      (entry_target_arm contract)
+    /\
+    caller_accepts
+      contract
+      (key_result (entry_target_arm contract)).
 
 Definition terminal (control : Control) : Prop :=
   match control with
@@ -381,10 +410,13 @@ Proof.
            []
            (entry_target_arm contract)
            ReturnToCaller).
+      pose proof
+        (final_direct_progress contract Hfinal)
+        as [Hdirect Haccepted].
       apply Step_StubFinal.
       * exact Hfinal.
-      * apply final_direct_progress.
-        exact Hfinal.
+      * exact Hdirect.
+      * exact Haccepted.
     + right.
       exists (Handler contract program None).
       apply Step_StubEnter.
@@ -420,15 +452,16 @@ Proof.
     exact I.
 Qed.
 
-Theorem ordinary_contract_handler_result_refines_source_site :
+Theorem ordinary_contract_handler_result_accepted :
   forall site arm entry_target
          (Hinv : SourceInvocation site arm)
          (Htarget : ProceedSelection arm entry_target),
-    subtype
+    caller_accepts
+      (make_ordinary_contract
+        site arm entry_target Hinv Htarget)
       (handler_result_bound
         (make_ordinary_contract
-          site arm entry_target Hinv Htarget))
-      (key_result site).
+          site arm entry_target Hinv Htarget)).
 Proof.
   intros.
   simpl.
@@ -438,39 +471,48 @@ Qed.
 
 Theorem mapped_contract_handler_result_is_rekeyed_arm :
   forall site arm transformed_site transformed_arm entry_target
+         accepts
          (Hinv : SourceInvocation site arm)
          (Hrekey : RekeyShape arm transformed_arm)
          (Hentry : ProceedSelection arm entry_target)
-         (Hmapped :
-           subtype
-             (key_result transformed_arm)
-             (key_result transformed_site)),
+         (Haccepted :
+           accepts (key_result transformed_arm))
+         (Hdownward :
+           forall actual bound,
+             subtype actual bound ->
+             accepts bound ->
+             accepts actual),
     handler_result_bound
       (make_mapped_contract
         site arm transformed_site transformed_arm entry_target
-        Hinv Hrekey Hentry Hmapped)
+        accepts Hinv Hrekey Hentry Haccepted Hdownward)
     =
     key_result transformed_arm.
 Proof.
   reflexivity.
 Qed.
 
-Theorem mapped_handler_return_preserves_transformed_caller :
-  forall site arm transformed_site transformed_arm
+Theorem mapped_handler_return_preserves_caller_contract :
+  forall site arm transformed_site transformed_arm entry_target
+         accepts
          (Hinv : SourceInvocation site arm)
          (Hrekey : RekeyShape arm transformed_arm)
-         (Hmapped :
-           subtype
-             (key_result transformed_arm)
-             (key_result transformed_site))
+         (Hentry : ProceedSelection arm entry_target)
+         (Haccepted :
+           accepts (key_result transformed_arm))
+         (Hdownward :
+           forall actual bound,
+             subtype actual bound ->
+             accepts bound ->
+             accepts actual)
          result,
     subtype result (key_result transformed_arm) ->
-    subtype result (key_result transformed_site).
+    accepts result.
 Proof.
   intros.
-  eapply subtype_transitive.
+  eapply Hdownward.
   - exact H.
-  - exact Hmapped.
+  - exact Haccepted.
 Qed.
 
 (**
@@ -479,18 +521,20 @@ Qed.
   * SourceInvocation is the TI-P1 construction result. This file does not
     axiomatize which arm is selected; production/shared-dispatch correspondence
     must supply the actual least-arm evidence.
-  * RekeyShape plus Hmapped is the TI-P2 surface correspondence premise.
-    Hmapped must be derived from the transformed static caller result; it must
-    not be obtained by assuming F(Site.Result).
+  * RekeyShape plus caller_accepts is the TI-P2 surface correspondence
+    boundary. The mapped Arm result must be accepted by a downward-closed
+    transformed caller contract; that contract may be a concrete union/join
+    type or a finite alternative relation. It must not be obtained by assuming
+    F(Site.Result).
   * ProceedSelection is the TI-P3 target-reselection premise.
   * fixed_machine_preservation and fixed_machine_progress are local P4/P5
     results for this calculus only. They are not production Telos proofs.
   * entry_target_arm is the ordinary target selection used to classify exact
     target finality at stub entry. It may be more specific than source_arm.
     Proceed remains a separate fresh-selection rule.
-  * final_direct_progress requires that an entry target classified final can
-    return directly within the caller contract; it does not manufacture a new
-    target selection.
+  * final_direct_progress requires both structural direct-selection evidence
+    and caller acceptance of the entry target result. It does not manufacture
+    a new target selection.
   * escaped/live Proceed is intentionally absent.
 *)
 

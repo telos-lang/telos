@@ -9,10 +9,10 @@ Primary-source comparison against typed aspect systems, Join Point Interfaces, t
 Minimal reproducible caller-site-only counterexample plus mechanized formulation. Include the finite-join safety boundary, not only one example.
 
 ### G3 — positive metatheory
-Mechanized Site/Arm alignment, functional armwise Rekey safety, entry-target finality classification, Proceed reselection, fixed-surface preservation/progress, and stack composition for the stated core. No central `Admitted`/sorry. The local machine proof must import or be connected to the shared dispatch lemmas rather than duplicating selection as an axiom.
+Mechanized Site/Arm alignment, functional armwise Rekey safety, entry-target finality classification, Proceed reselection, fixed-surface preservation/progress, and stack composition for the stated core. No central `Admitted`/sorry. The finite instantiation must derive source/target selection from `FiniteDispatchCore`; transformed caller safety may use a downward-closed semantic result contract, but production correspondence must relate it to the actual Telos static Result type.
 
 ### G4 — Telos construction correspondence
-Compiler/runtime evidence that Invocation capabilities are constructed only from real selected source arms, generated stubs carry exact Site information, entry-time target selection is exposed for finality classification, mapped handlers use the rekeyed Arm result rather than `F(Site.Result)`, and Proceed performs fresh ordinary target selection.
+Compiler/runtime evidence that Invocation capabilities are constructed only from real selected source arms, generated stubs carry exact Site information, entry-time target selection is exposed for finality classification, mapped handlers use the rekeyed Arm result rather than `F(Site.Result)`, the transformed static Result implements the armwise caller acceptance relation used by the finite theorem, and Proceed performs fresh ordinary target selection.
 
 ### G5 — dispatch agreement
 Differential/generative evidence that direct dispatch, proxied dispatch, reference selection, and cache paths agree on selected arms for the covered fragment.

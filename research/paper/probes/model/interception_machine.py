@@ -313,6 +313,19 @@ class StubState:
 
 
 @dataclass(frozen=True)
+class StackHandoffState:
+    """One same-surface outer-Proceed -> inner-proxy handoff.
+
+    This is deliberately the first composition transition, not a complete
+    nested-unwind machine. The outer continuation is retained as context so a
+    later stack slice can model return/unwind without reconstructing it.
+    """
+
+    outer_context: MachineContext
+    inner_spec: MachineSpec
+
+
+@dataclass(frozen=True)
 class HandlerState:
     context: MachineContext
     remaining: tuple[HandlerInstruction, ...]
@@ -342,6 +355,7 @@ class RejectedState:
 
 MachineState: TypeAlias = (
     StubState
+    | StackHandoffState
     | HandlerState
     | TargetState
     | DoneState
@@ -356,6 +370,87 @@ class StepOutcome:
     event: str
 
 
+def _same_surface_stack_shape(
+    outer: MachineContext,
+    inner_spec: MachineSpec,
+) -> bool:
+    """Check Site_inner = Arm_outer for the bounded same-surface handoff."""
+
+    if outer.spec.result_mapping is not None:
+        return False
+    if inner_spec.result_mapping is not None:
+        return False
+    if outer.spec.target_world != inner_spec.source_world:
+        return False
+
+    arm = outer.invocation.arm
+    cert = inner_spec.site_cert
+    return (
+        cert.selector == arm.selector
+        and cert.generic_descriptor == arm.generic
+        and cert.argument_bounds == arm.arguments
+        and cert.result_bound == arm.result
+    )
+
+
+def build_stack_handoff(
+    outer: MachineContext,
+    inner_spec: MachineSpec,
+) -> ContextConstruction:
+    """Construct the next same-surface proxy context from the outer Arm."""
+
+    reasons: list[str] = []
+    if not outer.invariant():
+        reasons.append("STACK_OUTER_CONTEXT_INVALID")
+    if outer.spec.result_mapping is not None or inner_spec.result_mapping is not None:
+        reasons.append("STACK_TRANSFORMED_HANDOFF_OUT_OF_SCOPE")
+    if outer.spec.target_world != inner_spec.source_world:
+        reasons.append("STACK_TARGET_SOURCE_WORLD_MISMATCH")
+
+    arm = outer.invocation.arm
+    cert = inner_spec.site_cert
+    if cert.selector != arm.selector:
+        reasons.append("STACK_SELECTOR_NOT_OUTER_ARM")
+    if cert.generic_descriptor != arm.generic:
+        reasons.append("STACK_GENERIC_NOT_OUTER_ARM")
+    if cert.argument_bounds != arm.arguments:
+        reasons.append("STACK_ARGUMENTS_NOT_OUTER_ARM")
+    if cert.result_bound != arm.result:
+        reasons.append("STACK_RESULT_NOT_OUTER_ARM")
+
+    if reasons:
+        return ContextConstruction(
+            False,
+            reasons=tuple(sorted(set(reasons))),
+        )
+
+    built = build_machine_context(inner_spec)
+    if not built.ok or built.context is None:
+        return built
+
+    if built.context.invocation.site.selector != arm.selector:
+        return ContextConstruction(
+            False,
+            reasons=("STACK_CONSTRUCTED_SITE_SELECTOR_MISMATCH",),
+        )
+    if built.context.invocation.site.generic != arm.generic:
+        return ContextConstruction(
+            False,
+            reasons=("STACK_CONSTRUCTED_SITE_GENERIC_MISMATCH",),
+        )
+    if built.context.invocation.site.arguments != arm.arguments:
+        return ContextConstruction(
+            False,
+            reasons=("STACK_CONSTRUCTED_SITE_ARGUMENT_MISMATCH",),
+        )
+    if built.context.invocation.site.result != arm.result:
+        return ContextConstruction(
+            False,
+            reasons=("STACK_CONSTRUCTED_SITE_RESULT_MISMATCH",),
+        )
+    return built
+
+
 def state_invariant(state: MachineState) -> bool:
     if isinstance(state, RejectedState):
         return True
@@ -365,6 +460,14 @@ def state_invariant(state: MachineState) -> bool:
             == state.spec.target_world.graph
             and state.spec.source_world.generic_descriptors
             == state.spec.target_world.generic_descriptors
+        )
+    if isinstance(state, StackHandoffState):
+        return (
+            state.outer_context.invariant()
+            and _same_surface_stack_shape(
+                state.outer_context,
+                state.inner_spec,
+            )
         )
 
     context = state.context
@@ -441,6 +544,42 @@ def step(state: MachineState) -> StepOutcome:
             ),
             True,
             "interception_enter",
+        )
+
+    if isinstance(state, StackHandoffState):
+        built = build_stack_handoff(
+            state.outer_context,
+            state.inner_spec,
+        )
+        if not built.ok or built.context is None:
+            return _reject(*built.reasons)
+
+        context = built.context
+        if built.bypass:
+            if not context.caller_accepts(
+                context.entry_target_arm.result,
+            ):
+                return _reject(
+                    "STACK_FINAL_BYPASS_RESULT_OUTSIDE_CALLER"
+                )
+            return StepOutcome(
+                TargetState(
+                    context=context,
+                    remaining=(),
+                    target_arm=context.entry_target_arm,
+                    return_to_caller=True,
+                ),
+                True,
+                "stack_final_bypass",
+            )
+
+        return StepOutcome(
+            HandlerState(
+                context=context,
+                remaining=context.spec.program.instructions,
+            ),
+            True,
+            "stack_interception_enter",
         )
 
     if isinstance(state, TargetState):

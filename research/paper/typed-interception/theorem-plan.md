@@ -62,6 +62,8 @@ Avoid claiming general lattice-homomorphism results beyond the route-derived fin
 
 ### TI-P1 — construction/alignment
 
+The finite bridge now derives this family from `FiniteDispatchCore.semantic_call_okb_sound` plus `select_arms_selected_least`; it does not postulate an Arm selector separately.
+
 For every machine-created invocation:
 
 - Site and Arm are well-formed call keys;
@@ -77,11 +79,15 @@ For a well-formed result-mapped surface `T = MapResults<S,F>`, every interceptab
 
 Prove that the selected arm's rekeyed result is contained in the transformed static caller result.
 
+In the finite bridge, the transformed caller is represented semantically by a downward-closed set of armwise reachable mapped result alternatives. The selected rekeyed Arm result is a member of that set by construction. Production correspondence must additionally relate that finite acceptance predicate to Telos's concrete transformed static Result type.
+
 ### TI-P3 — target reselection
 
 A `Proceed<S,Arm>` call is an ordinary target send. It can select a target arm more specific than the proxy-selected Arm. By route monotonicity, the target selected result remains below `Arm.Result`.
 
 This lemma is the key reason Proceed may be live without lying about its result type.
+
+The finite bridge derives target parameter refinement from leastness against an admitting broad target-route representation of the retained Arm, and derives result refinement from checked route-result monotonicity. Thus P3's target bound is no longer a free abstract assumption in the finite instantiation.
 
 ## 5. Preservation and progress
 
@@ -92,7 +98,7 @@ The fixed-surface machine makes two handler bounds explicit:
 - ordinary: `HandlerBound = Arm.Result`;
 - mapped result transform: `HandlerBound = Rekey<Arm,T>.Result`.
 
-Both must refine the actual caller-result contract. Handler return preservation then follows by transitivity; the mapped proof must never substitute `F(Site.Result)` for the rekeyed Arm.
+Both must be accepted by the actual caller-result contract. The abstract machine now represents that contract as a downward-closed predicate. Ordinary interception instantiates it as `<: Site.Result`; the finite mapped instantiation uses the armwise reachable mapped-result alternatives. Handler return preservation follows by downward closure; the mapped proof never substitutes `F(Site.Result)` for the rekeyed Arm.
 
 Authored formal source: `TypedInterceptionMachine.v` (unchecked).
 
@@ -121,7 +127,7 @@ For outer then inner interception of the same surface:
 - inner sees `Site1 = Arm0, Arm1`;
 - target result is below `Arm1.Result <: Arm0.Result <: Site0.Result`.
 
-For transformed stacks, prove the corresponding Rekey composition law under the mapped-surface premises.
+The finite bridge proves the two-layer result chain and literal machine-key equality for the same-surface handoff. The Python operational model now contains an explicit outer-to-inner stack handoff transition for the untransformed fragment. Full nested unwind and transformed stacks still require the corresponding Rekey composition law.
 
 ### TI-P7 — fixed-world identity transparency
 

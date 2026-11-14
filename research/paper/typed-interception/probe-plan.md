@@ -30,7 +30,9 @@ Gate: no call path computes transformed result from Site when the spec requires 
 
 Test direct Proceed, changed arguments within `Arm.Arguments`, target more-specific reselection, zero/multiple Proceed calls according to the language policy, escape promotion, and stacks of depth 1/2/4/8. Record handler order and each Site/Arm pair.
 
-Gate: inner same-surface Site equals outer Arm and target result remains within every enclosing retained bound.
+The reference model now has a first operational stack handoff state. Add controls that kill: reusing the original broad Site for the inner layer; reconstructing/re-inferring G; handing off across a mismatched target/source world; or treating a transformed stack as if the same-surface untransformed rule applied.
+
+Gate: inner same-surface Site equals outer Arm, the handoff uses the outer target surface as the inner source surface, and target result remains within every enclosing retained bound. Full stack acceptance additionally requires return/unwind composition, not only entry handoff.
 
 ## Phase E — generics and rest
 
@@ -78,7 +80,7 @@ Preserve failing seeds and minimized cases.
 
 ## Required mutation kills
 
-The submission evidence must show that probes kill, at minimum: Site-for-Arm Rekey, dropped result refinement, first-admitting selection, illegal mapped monotonicity, final-route interception, pseudo rest selector, escaped raw-stack invocation state, and cache reuse across selector/G.
+The submission evidence must show that probes kill, at minimum: Site-for-Arm Rekey, dropped result refinement, first-admitting selection, illegal mapped monotonicity, reuse of the original broad Site in an inner same-surface stack layer, generic reconstruction between stack layers, final-route interception, wrong-arm finality classification, pseudo rest selector, escaped raw-stack invocation state, and cache reuse across selector/G.
 
 ## No-run status
 

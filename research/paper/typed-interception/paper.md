@@ -139,9 +139,9 @@ HandlerBound <: TransformedCallerResult
 
 The second line is a mapped-surface obligation; it is not replaced by `F(Site::Result)`.
 
-The small-step control states are generated-stub entry, handler execution, target send, and completion. Handler `proceed` performs an ordinary target selection and resumes the handler with a result bounded by the selected target Arm. A direct handler return must remain below the handler bound, while final target routes skip handler entry and take the direct target path.
+The small-step control states are generated-stub entry, handler execution, target send, and completion. Handler `proceed` performs an ordinary target selection and resumes the handler with a result bounded by the selected target Arm. A direct handler return must remain below the handler bound and be accepted by a downward-closed caller-result contract, while final target routes skip handler entry and take the direct target path. In the finite result-mapping proof this caller contract is the armwise set of reachable mapped result alternatives; production Telos must relate that semantic contract to its concrete transformed static Result type.
 
-The authored calculus contains local preservation and progress theorem source for this fixed-surface fragment. Those theorem sources are not certified until the proof-assistant gate is run.
+The authored calculus contains local preservation and progress theorem source for this fixed-surface fragment. A concrete finite bridge now derives source invocation and Proceed evidence from the shared finite selector/route laws rather than postulating those relations independently. Those theorem sources are not certified until the proof-assistant gate is run.
 
 For escaped Proceed across later behavior worlds, the paper depends on the behavior-world refinement result: a later compatible world may select a different/new target arm, but publication must preserve the retained result obligation.
 

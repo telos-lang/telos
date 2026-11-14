@@ -5,7 +5,7 @@ Intentionally not executed in the no-run research workstream.
 
 import unittest
 
-from .core import DispatchKey, DispatchWorld, RouteEntry
+from .core import CallCert, DispatchKey, DispatchWorld, RouteEntry
 from .interception import FinalityIndex, ResultRekey
 from .interception_examples import canonical_site_only_counterexample
 from .interception_machine import (
@@ -17,9 +17,11 @@ from .interception_machine import (
     RejectedState,
     ReturnLast,
     ReturnType,
+    StackHandoffState,
     StubState,
     TargetState,
     build_machine_context,
+    build_stack_handoff,
     state_invariant,
     step,
 )
@@ -30,6 +32,15 @@ def exact_expr_call():
         "Builder",
         "add",
         ("Expr",),
+    )
+
+
+def expr_arm_site_cert():
+    return CallCert(
+        receiver_bound="Builder",
+        selector="add",
+        argument_bounds=("Expr",),
+        result_bound="ExprId",
     )
 
 
@@ -402,6 +413,195 @@ class FixedSurfaceInterceptionMachineTests(unittest.TestCase):
         self.assertIn(
             "PROCEED_ARGUMENT_OUTSIDE_ARM",
             rejected.state.reasons,
+        )
+
+    def test_same_surface_stack_handoff_uses_outer_arm_as_inner_site(self):
+        example = canonical_site_only_counterexample()
+        outer_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        outer = build_machine_context(outer_spec)
+        self.assertTrue(outer.ok)
+        assert outer.context is not None
+
+        inner_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=expr_arm_site_cert(),
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("ExprId"),)
+            ),
+        )
+
+        built = build_stack_handoff(
+            outer.context,
+            inner_spec,
+        )
+        self.assertTrue(built.ok)
+        assert built.context is not None
+        self.assertEqual(
+            built.context.invocation.site.arguments,
+            outer.context.invocation.arm.arguments,
+        )
+        self.assertEqual(
+            built.context.invocation.site.result,
+            outer.context.invocation.arm.result,
+        )
+
+        handoff = StackHandoffState(
+            outer.context,
+            inner_spec,
+        )
+        self.assertTrue(state_invariant(handoff))
+        entered = step(handoff)
+        self.assertEqual(
+            entered.event,
+            "stack_interception_enter",
+        )
+        self.assertIsInstance(
+            entered.state,
+            HandlerState,
+        )
+        self.assertTrue(state_invariant(entered.state))
+
+    def test_stack_handoff_rejects_reusing_original_broad_site(self):
+        example = canonical_site_only_counterexample()
+        outer_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        outer = build_machine_context(outer_spec)
+        assert outer.context is not None
+
+        inner_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("ExprId"),)
+            ),
+        )
+
+        built = build_stack_handoff(
+            outer.context,
+            inner_spec,
+        )
+        self.assertFalse(built.ok)
+        self.assertIn(
+            "STACK_ARGUMENTS_NOT_OUTER_ARM",
+            built.reasons,
+        )
+        self.assertIn(
+            "STACK_RESULT_NOT_OUTER_ARM",
+            built.reasons,
+        )
+
+    def test_stack_handoff_rejects_generic_reconstruction(self):
+        example = canonical_site_only_counterexample()
+        outer_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        outer = build_machine_context(outer_spec)
+        assert outer.context is not None
+
+        inner_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=CallCert(
+                receiver_bound="Builder",
+                selector="add",
+                argument_bounds=("Expr",),
+                result_bound="ExprId",
+                generic_descriptor="re-inferred",
+            ),
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("ExprId"),)
+            ),
+        )
+
+        built = build_stack_handoff(
+            outer.context,
+            inner_spec,
+        )
+        self.assertFalse(built.ok)
+        self.assertIn(
+            "STACK_GENERIC_NOT_OUTER_ARM",
+            built.reasons,
+        )
+
+    def test_transformed_stack_handoff_is_explicitly_out_of_scope(self):
+        example = canonical_site_only_counterexample()
+        outer_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=example.cert,
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (
+                    Proceed(),
+                    ReturnLast(),
+                )
+            ),
+        )
+        outer = build_machine_context(outer_spec)
+        assert outer.context is not None
+
+        inner_spec = MachineSpec(
+            source_world=example.world,
+            target_world=example.world,
+            site_cert=expr_arm_site_cert(),
+            exact_call=exact_expr_call(),
+            target_receiver="Builder",
+            program=HandlerProgram(
+                (ReturnType("BoxExprId"),)
+            ),
+            result_mapping=example.mapping,
+        )
+
+        built = build_stack_handoff(
+            outer.context,
+            inner_spec,
+        )
+        self.assertFalse(built.ok)
+        self.assertIn(
+            "STACK_TRANSFORMED_HANDOFF_OUT_OF_SCOPE",
+            built.reasons,
         )
 
     def test_empty_handler_program_is_not_a_well_typed_context(self):

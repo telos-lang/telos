@@ -26,7 +26,10 @@ Authored but unchecked:
 - `TypedInterceptionNegative.v`;
 - `TypedInterceptionRekey.v`;
 - `TypedInterceptionMachine.v`;
-- Site/Arm refinement;
+- `TypedInterceptionFiniteBridge.v`;
+- `TypedInterceptionFiniteMachineBridge.v`;
+- `TypedInterceptionFiniteExtensions.v`;
+- Site/Arm refinement derived from the shared finite selector for the concrete instantiation;
 - functional armwise result mapping and structural Rekey shape;
 - Proceed target-result refinement through Arm to Site;
 - two-layer stack result refinement;
@@ -34,7 +37,14 @@ Authored but unchecked:
 - join-preserving control;
 - fixed-surface handler/Proceed/final-bypass small-step relation;
 - local preservation theorem source;
-- local progress theorem source.
+- local progress theorem source;
+- concrete checked-Site -> actual `resolve_call` selected Arm construction;
+- declared least/admitting Arm provenance;
+- concrete Proceed argument refinement from leastness and result refinement from checked route covariance;
+- finite mapped caller-result alternatives with downward-closed acceptance;
+- concrete same-surface stack key equality/result chain;
+- finite exact-selector rest and fixed-G extension lemmas;
+- entry-target finality keyed by selected target identity.
 
 ### Runtime correspondence source
 
@@ -57,15 +67,15 @@ Authored but unrun:
 
 ## Deliberately unresolved
 
-`MapArguments` remains outside the first theorem because transformed caller Site and source target Arm inhabit different surfaces. The local fixed-surface preservation/progress source is now authored, but proof-assistant certification, connection to the shared finite selector definitions, compiler/VM CallKey construction, reflection/authority closure, P1-backed live-world Proceed, and performance evidence remain open.
+`MapArguments` remains outside the first theorem because transformed caller Site and source target Arm inhabit different surfaces. The concrete finite bridge to `FiniteDispatchCore` is now authored, including P1/P3 evidence derivation and a finite-alternative TI-P2 caller contract. Still open are proof-assistant certification, the production representation theorem connecting those finite alternatives to Telos's concrete transformed Result type, compiler/VM CallKey construction, full nested stack unwind/transformed-stack composition, reflection/authority closure, P1-backed live-world Proceed, and performance evidence.
 
 ## Next sequence after this checkpoint
 
-1. Statically align `TypedInterceptionMachine.v` with the concrete `FiniteDispatchCore.v` key/selection types so TI-P1/TI-P3 premises become imported lemmas rather than parallel abstract records.
-2. Mechanize mapped caller-result construction so the TI-P2 premise `RekeyArm.Result <: TransformedCaller.Result` is derived from the same finite surface definitions used by the negative theorem.
-3. Add same-surface stack transitions to the small-step machine rather than retaining stack composition only as a structural lemma/model check.
-4. Add generic/rest/finality extension lemmas over the operational machine.
-5. Specify exact compiler IR and VM trace points that produce the v2 manifest/trace fields.
-6. Author production Telos probe programs once those implementation points stabilize.
-7. Add reflection/authority attack probes and allocation/materialization instrumentation requirements.
-8. When execution is allowed, run model controls first, then proof gates, mutation controls, and production trace adapters.
+1. Statically review the new finite bridge for proof-source coherence and remove any remaining duplicated abstract assumption that can be derived from `FiniteDispatchCore`.
+2. Connect finite mapped caller acceptance to Telos's actual transformed static Result representation; do not collapse it back to `F(Site.Result)`.
+3. Extend stack composition from entry handoff to nested return/unwind and then to transformed stacks.
+4. Specify exact compiler IR and VM trace points that produce Site, source Arm, entry target Arm, Rekey Arm, caller contract, and Proceed target evidence.
+5. Author production Telos probe programs once those implementation points stabilize.
+6. Add reflection/authority attack probes and allocation/materialization instrumentation requirements.
+7. Compose escaped/live Proceed with the certified P1 behavior-world theorem only after that dependency is available.
+8. When execution is allowed, run model controls first, then the complete proof dependency slice, mutation controls, and production trace adapters.

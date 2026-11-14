@@ -7,7 +7,8 @@ This directory contains the common Coq/Rocq research development.
 1. `FiniteDispatchCore.v` — shared finite subtype/route/selection kernel.
 2. `ExactCallEncoding.v` — structural-to-runtime key encoding layer.
 3. P1 extension: `BehaviorWorldSeed.v`, `SemanticProjection.v`, `MixedWorldMachineOutline.v`, `FirstResults.v`, `AssumptionAudit.v`.
-4. P3 extension: `TypedInterceptionSeed.v`, `TypedInterceptionNegative.v`, `TypedInterceptionRekey.v`, `TypedInterceptionMachine.v`.
+4. P3 abstract/core extension: `TypedInterceptionSeed.v`, `TypedInterceptionNegative.v`, `TypedInterceptionRekey.v`, `TypedInterceptionMachine.v`.
+5. P3 concrete finite bridge: `TypedInterceptionFiniteBridge.v`, `TypedInterceptionFiniteMachineBridge.v`, `TypedInterceptionFiniteExtensions.v`.
 
 The behavior-world-specific README, historical first-results record, machine obligations, and architect handoff were moved under `research/paper/behavior-world-refinement/infrastructure/formal/`. Their historical status is unchanged.
 
@@ -24,7 +25,9 @@ For P3, the initial formal target is deliberately smaller than full Telos:
 - fixed-world core semantics first;
 - live-world escaped `Proceed` only through an explicit dependency on the certified P1 theorem.
 
-`TypedInterceptionSeed.v` defines the abstract Site/Arm/Rekey/Proceed vocabulary and structural refinement lemmas. `TypedInterceptionNegative.v` adds the concrete non-join-preserving witness and positive boundary control. `TypedInterceptionRekey.v` makes the result-only arm mapping functional and proves its structural shape/uniqueness properties. `TypedInterceptionMachine.v` adds the fixed-surface small-step handler/Proceed/final-bypass calculus with authored local preservation/progress theorem source. All remain source-only until an explicit proof-assistant gate is run and recorded.
+`TypedInterceptionSeed.v` defines the abstract Site/Arm/Rekey/Proceed vocabulary and structural refinement lemmas. `TypedInterceptionNegative.v` adds the concrete non-join-preserving witness and positive boundary control. `TypedInterceptionRekey.v` makes result-only arm mapping functional. `TypedInterceptionMachine.v` adds the fixed-surface small-step calculus, now parameterized by a downward-closed caller-result acceptance predicate rather than assuming one synthetic mapped result type.
+
+`TypedInterceptionFiniteBridge.v` derives Site/Arm construction, least-arm provenance, Proceed parameter/result refinement, mapped caller alternatives, and two-layer result composition from `FiniteDispatchCore`. `TypedInterceptionFiniteMachineBridge.v` converts those facts into the abstract machine vocabulary without defining a second selector. `TypedInterceptionFiniteExtensions.v` adds exact-selector rest instantiation, fixed-G lemmas, and entry-target finality keys. All remain source-only until an explicit proof-assistant gate is run and recorded.
 
 ## Proof hygiene
 

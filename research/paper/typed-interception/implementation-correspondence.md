@@ -129,3 +129,22 @@ Proceed events carry a unique `proceed_id` and must be paired with a target-retu
 Final-route traces must show bypass without handler entry, handler return, or Proceed activity, followed by exactly one direct target return that fits both the entry target Arm and caller result contract.
 
 The offline oracle remains observational evidence only. It cannot replace the compiler/runtime construction proof.
+
+
+## 14. Finite dispatch proof bridge
+
+The research formalization now includes a dedicated finite bridge rather than leaving Site/Arm/Proceed evidence as unconstrained abstract machine premises.
+
+`TypedInterceptionFiniteBridge.v` derives invocation construction from the shared `semantic_call_okb_sound` theorem and opens the real `resolve_call` result to recover least/admitting declared-arm provenance. For Proceed, an admitting broad target-route representation of the retained Arm lets unique leastness derive target parameter refinement while checked route covariance derives target result refinement.
+
+`TypedInterceptionFiniteMachineBridge.v` converts those concrete facts into the abstract operational machine. The machine's caller-result semantics is now a downward-closed acceptance predicate. Ordinary interception interprets that predicate as `<: Site.Result`; the finite mapped instantiation uses reachable armwise mapped result alternatives. This avoids inventing a synthetic `F(Site.Result)` or requiring the finite model to manufacture a Telos union identity.
+
+The production bridge must still prove that the real transformed static Result type implements the same acceptance relation.
+
+See [finite-kernel-correspondence.md](finite-kernel-correspondence.md) for the exact dependency map.
+
+## 15. Same-surface stack handoff
+
+The Python fixed-surface machine now contains an explicit bounded stack-handoff transition. It requires the outer target world to be the inner source world and requires the inner Site selector, fixed `G`, arguments, and result to equal the outer selected Arm. Reusing the original broad Site or reconstructing `G` is an explicit rejection.
+
+This is not yet full stack semantics: return/unwind through nested handlers and transformed stack composition remain separate obligations.

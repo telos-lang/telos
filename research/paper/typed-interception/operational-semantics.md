@@ -52,7 +52,7 @@ HandlerBound <: CallerSite.Result
 
 The mapped case must **not** define `HandlerBound` as `F(Site_source.Result)`. That would reintroduce the negative theorem.
 
-The Python model represents a finite transformed caller contract as a set of reachable mapped result bounds. The formal machine abstracts that set by one `caller_site` result bound whose derivation is a TI-P2 obligation.
+The Python model represents a finite transformed caller contract as a set of reachable mapped result bounds. The formal machine now mirrors that structure semantically with a downward-closed `caller_accepts` predicate while retaining `caller_site` as call-key metadata. Production Telos must prove that this semantic acceptance predicate agrees with the concrete transformed static Result type.
 
 ## 3. Control states
 
@@ -119,13 +119,7 @@ A handler may return `R` only when:
 R <: HandlerBound
 ```
 
-and the machine contract guarantees:
-
-```text
-HandlerBound <: CallerSite.Result
-```
-
-so preservation follows transitively.
+and the machine contract guarantees that `HandlerBound` is accepted by a downward-closed caller contract. Ordinary interception specializes this to `HandlerBound <: Site.Result`; mapped interception may use the finite armwise acceptance relation directly.
 
 ### HANDLER-PROCEED
 
@@ -193,7 +187,9 @@ R <: Arm.Result <: Site.Result
 Mapped handler return:
 
 ```text
-R <: Rekey(Arm).Result <: TransformedCaller.Result
+R <: Rekey(Arm).Result
+Rekey(Arm).Result ∈/is-accepted-by TransformedCallerContract
+caller acceptance is downward closed
 ```
 
 Proceed return to handler:
@@ -205,7 +201,9 @@ R <: TargetArm.Result <: Arm.Result
 Final direct return:
 
 ```text
-R <: DirectTarget.Result <: CallerSite.Result
+R <: EntryTarget.Result
+EntryTarget.Result is accepted by CallerContract
+caller acceptance is downward closed
 ```
 
 The theorem is local to the fixed-surface calculus. It does not prove that production Telos constructs the premises correctly.
@@ -251,7 +249,8 @@ The Python machine additionally:
 - resolves concrete mapped routes;
 - rejects malformed handler programs explicitly;
 - checks final mapping identity;
-- exposes deterministic event names suitable for later differential probes.
+- exposes deterministic event names suitable for later differential probes;
+- models a same-surface `StackHandoffState` from an outer selected Arm into the inner proxy Site, rejecting reuse of the original broad Site and generic reconstruction.
 
 Its tests are authored controls, not evidence until executed and recorded.
 
