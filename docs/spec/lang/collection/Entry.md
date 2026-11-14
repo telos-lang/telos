@@ -20,3 +20,11 @@ whether any mapping iterator should yield `Entry<K,V>` remain open in P9. Until
 that work is accepted, programs must follow the current contracts of
 [`Map<K,V>`](Map.md), [`IndexedDict<K,V>`](IndexedDict.md), and
 [`Bijection<K,V>`](Bijection.md).
+
+## Intended role
+
+The proposal gives APIs a named value shape for one association, with the key
+and value carried together. A pair can already be represented by the labeled
+tuple `(key: K, value: V)` used by current mapping iterators. The proposed
+type would make that association a distinct nominal value; it does not change
+the tuple-based contracts or promise that current APIs accept `Entry`.

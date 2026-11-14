@@ -116,7 +116,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                         push(receiver);
                     }
                 },
-                MethodKind::RouteHead => {}
+                MethodKind::RouteHead | MethodKind::ProxyStub => {}
             }
             match method.route.as_deref() {
                 Some(crate::method::MethodRoute::Head { arms }) => {

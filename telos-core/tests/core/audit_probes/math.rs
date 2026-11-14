@@ -192,6 +192,7 @@ fn runtime_error(error: &VmDriveError) -> &RuntimeError {
     match error {
         VmDriveError::Guest(error) => runtime_guest_error(error),
         VmDriveError::Fatal(fault) => panic!("expected catchable numeric error, got fatal fault: {fault:?}"),
+        VmDriveError::Resource(termination) => panic!("expected catchable numeric error, got resource termination: {termination:?}"),
     }
 }
 

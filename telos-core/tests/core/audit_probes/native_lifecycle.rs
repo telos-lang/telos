@@ -26,7 +26,7 @@ fn outer_catch_then_fail(vm: &mut VM, r: &Value, _: &[Value]) -> VmDriveResult<V
     let s = vm.get_or_intern("auditFail()");
     match vm.send_dynamic(*r, s, &[]) {
         Err(VmDriveError::Guest(_)) => {}
-        Err(fatal @ VmDriveError::Fatal(_)) => return Err(fatal),
+        Err(fatal @ VmDriveError::Fatal(_)) | Err(fatal @ VmDriveError::Resource(_)) => return Err(fatal),
         Ok(value) => panic!("expected guest failure, got {value:?}"),
     }
     fail(vm, r, &[])
@@ -36,7 +36,7 @@ fn outer_catch_then_ok(vm: &mut VM, r: &Value, _: &[Value]) -> VmDriveResult<Val
     let s = vm.get_or_intern("auditFail()");
     match vm.send_dynamic(*r, s, &[]) {
         Err(VmDriveError::Guest(_)) => {}
-        Err(fatal @ VmDriveError::Fatal(_)) => return Err(fatal),
+        Err(fatal @ VmDriveError::Fatal(_)) | Err(fatal @ VmDriveError::Resource(_)) => return Err(fatal),
         Ok(value) => panic!("expected guest failure, got {value:?}"),
     }
     let s = vm.get_or_intern("auditOk()");

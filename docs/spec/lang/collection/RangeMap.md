@@ -41,3 +41,13 @@ union of the two intervals. Adjacent intervals with a gap remain separate.
 
 The endpoint and interval contracts used by `RangeMap` are specified in
 [`Bound.md`](Bound.md) and [`Interval.md`](Interval.md).
+
+## Mapping regions
+
+RangeMap associates values with whole regions rather than with every point
+individually. A lookup asks which stored interval contains the point; inserting
+an overlapping region is an error, while `overlaying` deliberately replaces
+the covered portion and retains any uncovered remainders. This supports
+piecewise mappings over an ordered domain without enumerating that domain.
+Empty intervals have no coverage and therefore do not create entries during
+removal or overlay.

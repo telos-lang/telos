@@ -22,3 +22,11 @@ The `#{...}` sigil is reserved but inactive. The active construction form is
 [`../../../specs/collection-literals.md`](../../../specs/collection-literals.md).
 
 This specification does not prescribe the underlying hash-set representation.
+
+## Membership without positional identity
+
+Set is useful when the question is whether an equivalent member is present;
+the insertion order only determines traversal order and does not affect
+equality. If position, movement, and order-sensitive equality matter, use
+[`OrderedSet<T>`](OrderedSet.md). If repeated occurrences matter, use
+[`Bag<T>`](Bag.md) or [`MutableBag<T>`](MutableBag.md) instead.

@@ -212,8 +212,8 @@ native class Proxy {
 
 ```telos
 native class Capability {
-  /// Exact-surface proxy: only P's non-universal entries receive stubs.
-  native Self.attenuate<P, T>(_ value: T) -> P::Surface::Exact where T::Surface <: P::Surface
+  /// Closed-surface proxy: only P's non-universal entries receive stubs.
+  native Self.attenuate<P, T>(_ value: T) -> P::Surface::Closed where T::Surface <: P::Surface
 }
 ```
 

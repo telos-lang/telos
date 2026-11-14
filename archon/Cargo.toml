@@ -20,6 +20,7 @@ serde = { workspace = true }
 thiserror = "2.0.12"
 toml = { workspace = true }
 telos-core = { path = "../telos-core" }
+telos-interactive = { path = "../telos-interactive" }
 telos-diagnostics = { path = "../telos-diagnostics" }
 telos-semantic = { path = "../telos-semantic" }
 telos-common = { path = "../telos-common" }
@@ -31,6 +32,13 @@ telos-doc-site = { path = "../telos-doc-site" }
 serde_json = { workspace = true }
 blake3 = { workspace = true }
 fs2 = "0.4.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "io-util", "signal"] }
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio", "http1", "server-auto"] }
+http = "1"
+http-body-util = "0.1"
+bytes = "1"
+getrandom = "0.2"
 
 [build-dependencies]
 telos-toolchain-info = { path = "../telos-toolchain-info" }

@@ -160,8 +160,27 @@ pub struct Heap {
     gc_stress_interval: Option<usize>,
     /// Safepoints elapsed since the last stress-triggered collection.
     gc_stress_safepoints: usize,
+    /// Approximate total live heap bytes maintained across allocations and collections.
+    live_estimated_bytes: u64,
     /// Interned registry of physical product layouts.
     pub product_layouts: crate::product::ProductLayoutRegistry,
+}
+
+fn estimated_object_bytes(object: &Object) -> u64 {
+    let base = std::mem::size_of::<Object>() as u64;
+    let extra = match object {
+        Object::Str(s) => s.as_str().len(),
+        Object::Bytes(b) => b.len(),
+        Object::List(l) => l.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
+        Object::Array(a) => a.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
+        Object::Vector(v) => v.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
+        Object::Buffer(b) => b.capacity().saturating_mul(std::mem::size_of::<crate::value::Value>()),
+        Object::Map(m) | Object::Set(m) => {
+            m.len().saturating_mul(std::mem::size_of::<crate::value::Value>() * 2 + 16)
+        }
+        _ => 0,
+    };
+    base.saturating_add(extra as u64)
 }
 
 const INITIAL_GC_THRESHOLD: usize = 4096;
@@ -214,11 +233,26 @@ impl Heap {
             gc_pending: false,
             gc_stress_interval: gc_stress_interval_from_env(),
             gc_stress_safepoints: 0,
+            live_estimated_bytes: 0,
             product_layouts: crate::product::ProductLayoutRegistry::new(),
         }
     }
 
+    /// Returns the currently tracked aggregate estimated live heap bytes.
+    pub fn live_estimated_bytes(&self) -> u64 {
+        self.live_estimated_bytes
+    }
+
+    /// Recomputes and returns the aggregate estimated live heap bytes across all live objects.
+    pub fn refresh_live_estimated_bytes(&mut self) -> u64 {
+        self.live_estimated_bytes = self.objects.values().map(estimated_object_bytes).sum();
+        self.live_estimated_bytes
+    }
+
     fn insert(&mut self, object: Object) -> ObjRef {
+        self.live_estimated_bytes = self
+            .live_estimated_bytes
+            .saturating_add(estimated_object_bytes(&object));
         let id = self.objects.insert(object);
         if self.objects.len() >= self.next_gc {
             self.gc_pending = true; // LATCH ONLY — never collect here (Invariant L)
@@ -670,6 +704,7 @@ impl Heap {
         let before = self.objects.len();
         self.objects.retain(|id, _| marked.contains_key(id));
         let live = self.objects.len();
+        self.live_estimated_bytes = self.objects.values().map(estimated_object_bytes).sum();
         // Scale the next threshold by how much this cycle actually reclaimed.
         // A collection that frees almost nothing has just traced the whole live
         // set for no benefit, and growing by a flat 1.5× schedules the same

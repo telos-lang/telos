@@ -157,6 +157,7 @@ impl VM {
             runtime_typing_context: _,
             prelude_bindings: _,
             prelude_variant_bindings: _,
+            execution_control: _,
             #[cfg(feature = "fiber-pool")]
                 fiber_pool: _,
         } = self;

@@ -508,7 +508,21 @@ impl StructuralHash for ImplKind {
 
 structure!(ImplDef { generic_parameters, kind, target, where_clause, associated_type_data, members ; range, target_range });
 structure!(TraitDef { name, export_range, generic_parameters, supertraits, where_clause, members, attributes ; name_range, range });
-structure!(ProtocolDef { name, export_range, is_exact, generic_parameters, super_protocols, where_clause, members, tail, attributes ; exact_range, name_range, range });
+impl StructuralHash for ProtocolTail {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "ProtocolTail".hash_structure(state);
+        match self {
+            Self::Closed => 0u8.hash_structure(state),
+            Self::Open(_) => 1u8.hash_structure(state),
+            Self::Variable { ty, range: _ } => {
+                2u8.hash_structure(state);
+                ty.hash_structure(state);
+            }
+        }
+    }
+}
+
+structure!(ProtocolDef { name, export_range, generic_parameters, super_protocols, where_clause, members, tail, attributes ; name_range, range });
 structure!(ProtocolMember { optional, is_final, kind ; optional_range, final_range, range });
 #[allow(deprecated)]
 impl StructuralHash for ProtocolMemberKind {
@@ -723,15 +737,12 @@ impl StructuralHash for TypeAnnotationExpr {
                 tail.hash_structure(state);
             }
             Self::Protocol {
-                is_exact,
-                exact_range: _,
                 super_protocols,
                 members,
                 tail,
                 range: _,
             } => {
                 17u16.hash_structure(state);
-                is_exact.hash_structure(state);
                 super_protocols.hash_structure(state);
                 members.hash_structure(state);
                 tail.hash_structure(state);

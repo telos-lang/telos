@@ -342,7 +342,7 @@ fn import_intrinsic_type_operation(operation: &IntrinsicTypeOperationV1) -> Intr
         IntrinsicTypeOperationV1::ProtocolOverride => IntrinsicTypeOperation::ProtocolOverride,
         IntrinsicTypeOperationV1::ProtocolOptional => IntrinsicTypeOperation::ProtocolOptional,
         IntrinsicTypeOperationV1::ProtocolAllOptional => IntrinsicTypeOperation::ProtocolAllOptional,
-        IntrinsicTypeOperationV1::ProtocolExact => IntrinsicTypeOperation::ProtocolExact,
+        IntrinsicTypeOperationV1::ProtocolClosed => IntrinsicTypeOperation::ProtocolClosed,
         IntrinsicTypeOperationV1::ProtocolMapResults => IntrinsicTypeOperation::ProtocolMapResults,
         IntrinsicTypeOperationV1::ProtocolMapArguments => IntrinsicTypeOperation::ProtocolMapArguments,
     }

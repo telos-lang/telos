@@ -46,3 +46,13 @@ roll back an already committed inner value overwrite.
 
 The shared hashing, callback, iteration, and equality rules are defined in
 [`collection-families.md`](collection-families.md).
+
+## Two coordinate systems
+
+An IndexedDict has both key lookup and sequence position, and the operations
+name which coordinate they use. For a mapping whose keys are integers,
+`get(key)` and `entryAt(position)` remain distinct queries; an integer passed
+to a keyed operation is never reinterpreted as an index. Replacing a value
+keeps its entry in place, while `move` changes order without changing the
+key/value association. Use [`Map<K,V>`](Map.md) when positional access and
+reordering are not needed.

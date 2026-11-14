@@ -43,7 +43,7 @@ two-parameter head `<T, N>[...]` explicitly selects `Vector<T, N>`.
 
 Bracket construction is separate from subscript expressions such as `items[i]`
 and `items[i] = value`, whose selector semantics are specified by
-[`Selectors`](../../../specs/callables/selectors.md). A computed Record field key
+[`Selectors`](../callables/selectors.md). A computed Record field key
 written `[expression]` is also a separate syntax form.
 
 ## 3. Family selection
@@ -73,6 +73,23 @@ The phase of a binding is specified by
 [`bindings-and-fields.md`](../../../specs/bindings-and-fields.md): runtime `let`/`let mut`
 expressions use the runtime default, and `const` initializers use the static
 default.
+
+The same elements can select a different family from their expected type;
+only the final two bindings below use phase defaults:
+
+```telos
+let growable: List<Int> = [1, 2, 3]
+let replaceable: Array<Int> = [1, 2, 3]
+let fixed: Vector<Int, 3> = [1, 2, 3]
+
+let runtimeDefault = [1, 2, 3] // Array<Int>
+const staticDefault = [1, 2, 3] // Vector<Int, 3>
+```
+
+If two overloads remain viable only because each expects a different sequence
+family, the literal does not choose one based on whether it appears in `let`
+or `const` code. Supply the family context at the call site or use an explicit
+literal head.
 
 ## 4. Homogeneity and extent
 
@@ -117,11 +134,15 @@ const fixed = [1, 2, 3]
 let resizable: List<Int> = [1, 2, 3]
 let explicitArray = <Int>[1, 2, 3]
 let explicitVector = <Int, 3>[1, 2, 3]
+let emptyList: List<Int> = []
+let emptyArray = <String>[]
+let emptyVector: Vector<Int, 0> = []
 ```
 
-An empty literal has known extent zero, but no element-type evidence. The
-surrounding context or ordinary inference rules must determine `T`; there is no
-implicit fallback element type.
+An empty literal has known extent zero, but no element-type evidence. In the
+examples above the expected type, literal head, or explicit Vector extent
+supplies the missing information. Without such evidence, ordinary inference
+cannot determine `T`; there is no implicit fallback element type.
 
 ## 7. Authority
 

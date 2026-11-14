@@ -95,6 +95,10 @@ impl VM {
                         self.module_registry.get_mut(id).unwrap().state = ModuleState::Failed;
                         return Err(VmDriveError::Fatal(fault));
                     }
+                    VmDriveError::Resource(termination) => {
+                        self.module_registry.get_mut(id).unwrap().state = ModuleState::Failed;
+                        return Err(VmDriveError::Resource(termination));
+                    }
                     VmDriveError::Guest(err) => {
                         self.report_runtime_error(&err);
                         let failure = Arc::new(ModuleFailure::Initializer { cause: Arc::new(err) });

@@ -4217,7 +4217,7 @@ fn import_intrinsic_type_operation(operation: &IntrinsicTypeOperationV1) -> crat
         IntrinsicTypeOperationV1::ProtocolOverride => Native::ProtocolOverride,
         IntrinsicTypeOperationV1::ProtocolOptional => Native::ProtocolOptional,
         IntrinsicTypeOperationV1::ProtocolAllOptional => Native::ProtocolAllOptional,
-        IntrinsicTypeOperationV1::ProtocolExact => Native::ProtocolExact,
+        IntrinsicTypeOperationV1::ProtocolClosed => Native::ProtocolClosed,
         IntrinsicTypeOperationV1::ProtocolMapResults => Native::ProtocolMapResults,
         IntrinsicTypeOperationV1::ProtocolMapArguments => Native::ProtocolMapArguments,
     }

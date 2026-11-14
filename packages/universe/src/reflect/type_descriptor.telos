@@ -152,6 +152,14 @@ impl TypeDescriptor {
 
   /// Behavioral surface visible to `viewer`.
   native surface(viewedFrom viewer: Module) -> SurfaceDescriptor
+
+  /// True for a source-less generated type, such as a proxy's type.
+  isGenerated -> Bool {
+    match self {
+      TypeDescriptor::Generated(_, _) => true
+      _ => false
+    }
+  }
 }
 
 export (

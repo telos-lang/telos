@@ -1392,6 +1392,10 @@ impl VM {
                     self.pending_candidate_probe = None;
                     return Err(crate::error::VmDriveError::Fatal(fault));
                 }
+                Err(crate::error::VmDriveError::Resource(termination)) => {
+                    self.pending_candidate_probe = None;
+                    return Err(crate::error::VmDriveError::Resource(termination));
+                }
                 Err(crate::error::VmDriveError::Guest(mut e)) => {
                     self.pending_candidate_probe = None;
                     // A terminal VM always preserves its original fatal authority.
@@ -2700,6 +2704,7 @@ impl VM {
             // non-moving collector cannot invalidate the `CallFrame` we are about to copy,
             // but keeping the whole read-decode-execute sequence GC-free is what makes that
             // independent of the collector's future shape.
+            self.check_execution_control()?;
             self.service_gc_safepoint();
 
             let frame = *self.frames.last().unwrap();
@@ -3364,7 +3369,10 @@ impl VM {
                                 method.access_owner = Some(class_id);
                                 match method.kind {
                                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) | crate::method::MethodKind::RouteHead => None,
+                                    crate::method::MethodKind::Primitive(_)
+                                    | crate::method::MethodKind::ModuleProjection(_)
+                                    | crate::method::MethodKind::RouteHead
+                                    | crate::method::MethodKind::ProxyStub => None,
                                 }
                             };
                             if let Some(closure) = closure {
@@ -3379,7 +3387,10 @@ impl VM {
                                 method.access_owner = Some(class_id);
                                 match method.kind {
                                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) | crate::method::MethodKind::RouteHead => None,
+                                    crate::method::MethodKind::Primitive(_)
+                                    | crate::method::MethodKind::ModuleProjection(_)
+                                    | crate::method::MethodKind::RouteHead
+                                    | crate::method::MethodKind::ProxyStub => None,
                                 }
                             };
                             if let Some(closure) = closure {

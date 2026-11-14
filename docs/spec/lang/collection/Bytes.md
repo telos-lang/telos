@@ -34,3 +34,12 @@ The `universe.collection.bytes` module also exports `Path`, `OpenMode`,
 associated stream errors. These resource and filesystem APIs are specified in
 [`../../../specs/io.md`](../../../specs/io.md); they are not implied by the
 `Bytes` sequence rules on this page.
+
+## Byte data and text
+
+The distinction between bytes and text matters at every boundary. Encoding a
+String as UTF-8 produces a byte sequence; decoding those bytes may fail if they
+do not form valid UTF-8, while `utf8Lossy` explicitly chooses replacement for
+invalid sequences. Slicing Bytes copies the selected octets, so changes to
+either byte value do not create a view alias. Use `Slice<T>` for a read-only
+view over supported collection storage instead.

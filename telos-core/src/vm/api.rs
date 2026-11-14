@@ -107,7 +107,8 @@ impl VM {
                 crate::method::MethodKind::Closure(closure) => Some(closure),
                 crate::method::MethodKind::Primitive(_)
                 | crate::method::MethodKind::ModuleProjection(_)
-                | crate::method::MethodKind::RouteHead => None,
+                | crate::method::MethodKind::RouteHead
+                | crate::method::MethodKind::ProxyStub => None,
             }
         };
         // Module functions execute as methods of the canonical synthetic
@@ -523,11 +524,99 @@ impl VM {
         let res = match self.run() {
             Ok(value) => Ok(value),
             Err(VmDriveError::Guest(err)) => self.runtime_error(err).map(|()| Value::nil()).map_err(Into::into),
+            Err(res @ VmDriveError::Resource(_)) => {
+                self.ready_queue.clear();
+                Err(res)
+            }
             Err(fatal @ VmDriveError::Fatal(_)) => Err(fatal),
         };
 
         self.unwind_cell();
         res
+    }
+
+    /// Runs a single compiled cell inside `module` without printing runtime diagnostics to
+    /// the VM output stream, returning the raw [`VmDriveError`] so an embedding host can format
+    /// structured diagnostics cleanly.
+    pub fn run_cell_quiet(&mut self, module: ObjRef, closure: ObjRef) -> VmDriveResult<Value> {
+        let frame = self.new_call_frame(closure, crate::frame::CallContext::Module { module }, 0, 0, None);
+        self.push_frame(frame)?;
+
+        let res = match self.run() {
+            Ok(value) => Ok(value),
+            Err(err @ VmDriveError::Guest(_)) => Err(err),
+            Err(res @ VmDriveError::Resource(_)) => {
+                self.ready_queue.clear();
+                Err(res)
+            }
+            Err(fatal @ VmDriveError::Fatal(_)) => Err(fatal),
+        };
+
+        self.unwind_cell();
+        res
+    }
+
+    /// Installs cooperative execution budget and cancellation control for subsequent drives.
+    pub fn set_execution_control(
+        &mut self,
+        budget: crate::vm::execution_control::ExecutionBudget,
+        cancellation: crate::vm::execution_control::ExecutionCancellation,
+    ) {
+        let baseline = self.heap.refresh_live_estimated_bytes();
+        self.execution_control = Some(crate::vm::execution_control::ExecutionControl::new(
+            budget,
+            cancellation,
+            baseline,
+        ));
+    }
+
+    /// Clears any installed cooperative execution control.
+    pub fn clear_execution_control(&mut self) {
+        self.execution_control = None;
+    }
+
+    /// Returns a summary of loaded classes without triggering any telos dispatch or heap scan.
+    pub fn visit_loaded_classes<F>(&self, mut f: F)
+    where
+        F: FnMut(crate::heap::ClassId, &crate::heap::ClassObject),
+    {
+        for &class_id in self.classes.values() {
+            if let Some(crate::heap::Object::Class(class_obj)) = self.heap.try_get(class_id) {
+                f(class_id, class_obj);
+            }
+        }
+    }
+
+    #[inline]
+    pub(crate) fn check_execution_control(&mut self) -> VmDriveResult<()> {
+        let Some(ref mut control) = self.execution_control else {
+            return Ok(());
+        };
+        control.charge_step()?;
+        let limit = control.allocation_limit();
+        let baseline = control.allocation_baseline();
+        let steps = control.steps();
+        if let Some(limit) = limit {
+            let live = if steps % 256 == 0 {
+                self.heap.refresh_live_estimated_bytes()
+            } else {
+                self.heap.live_estimated_bytes()
+            };
+            let delta = live.saturating_sub(baseline);
+            if delta > limit {
+                self.force_gc();
+                let post_gc_live = self.heap.refresh_live_estimated_bytes();
+                let post_gc_delta = post_gc_live.saturating_sub(baseline);
+                if post_gc_delta > limit {
+                    return Err(crate::error::VmResourceTermination::AllocationBudgetExceeded {
+                        limit,
+                        used: post_gc_delta,
+                    }
+                    .into());
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Captures a slice of stack frames as `FrameRecord`s.

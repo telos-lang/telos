@@ -45,7 +45,7 @@ intrinsic data Kind {
   exact `Sel` synthesizes the callable route at `Sel`'s exact argument
   shape before generic/arm selection continues.
 - **SURF-REST-OPERATORS.** `Pick`, `Omit`, `Merge`, `Override`,
-  `Optional`, `Exact`, `MapResults` and `MapArguments` preserve symbolic
+  `Optional`, `Closed`, `MapResults` and `MapArguments` preserve symbolic
   rest acceptance exactly. Implementations may normalize a clause together
   with a selector-pattern filter; they must not enumerate accepted selectors.
 - **SURF-REST-ORDER.** Runtime/reflection descriptors retain effective rest
@@ -85,22 +85,27 @@ intrinsic trait CallShape {
 protocol Renderer {
   render(_ doc: Document, debug: Bool) -> Image
   const name -> String
+  ...                                                    // anonymous open tail
 }
 
-protocol MaybeFlush { flush()? -> Unit }                 // optional entry
+protocol MaybeFlush { flush()? -> Unit; ... }            // optional entry, open row
 
-let sink: protocol { flush() -> Unit } = …               // anonymous protocol type
+let sink: protocol { flush() -> Unit; ... } = …          // anonymous open protocol type
 
-logged<**R>(_ x: protocol { name -> String, **R })       // captured surface row variable
-  -> protocol { name -> String, **R }
+logged<**R>(_ x: protocol { name -> String; **R })       // captured tail (`**R`)
+  -> protocol { name -> String; **R }
 
-exact protocol Pair { first -> Int; second -> Int }      // closed tail
+protocol Pair { first -> Int; second -> Int }            // closed row (no tail)
 
 protocol Mapper<T> { map<U>(_ f: (T) -> U) -> List<U> }  // generic routes allowed
 ```
 
-- **PROT-OPEN.** Protocols are open by default: a lower bound on behavior.
-  `exact protocol` and `Exact<_>` close the tail.
+- **PROT-TAIL.** Protocols are closed unless they contain an explicit open (`...`)
+  or captured (`**R`) tail:
+  - no tail => closed row;
+  - terminal `...` => anonymous open tail (`...`);
+  - terminal `**R` => captured tail (`**R`).
+  `Closed<_>` closes the tail of a computed surface.
 - **PROT-STRUCTURAL-EQ.** `protocol P { … }` is a transparent alias of a
   surface row. Equal rows are the same type.
 - **PROT-REGULAR.** A recursive protocol must have finitely many distinct unfoldings, checked at
@@ -115,7 +120,7 @@ protocol Mapper<T> { map<U>(_ f: (T) -> U) -> List<U> }  // generic routes allow
 - **PROT-NO-FINAL.** Protocols can't mark entries `final`.
 - **PROT-ANY-BASE.** Every protocol surface has the same implicit routed
   universal base declared by `Any`. Source protocol syntax omits these entries;
-  `exact protocol` closes only the extension tail beyond the base. Structural
+  a closed protocol row closes only the extension tail beyond the base. Structural
   row equality/subtyping and row operators preserve the base automatically.
   Bodyless `is` and `===` remain outside rows (FIN-INTRINSIC-ABSENT).
   Attenuation cannot remove the universal base, but universal operations cannot
@@ -148,7 +153,7 @@ intrinsic trait Protocol {
   intrinsic type Override<Other>: Type where Other |= Protocol
   intrinsic type Optional<P: SelectorPattern>: Type
   intrinsic type AllOptional: Type
-  intrinsic type Exact: Type
+  intrinsic type Closed: Type
   /// Rebuild each interceptable extension route with F applied to its result or arguments,
   /// under any generic binder. The implicit Any base, final and sacred entries keep their
   /// routes (SURF-MAP-SKIPS).
@@ -236,7 +241,7 @@ fixes which viewer each use takes, so that one question has one answer.
     symbolic rest clause.
   - If resolution of `sel` is not known, the term stays stuck
     (SURF-ASSUMED).
-  - FAM-UNBOUND-AS-FUNCTION and equality with exact protocols depend on this
+  - FAM-UNBOUND-AS-FUNCTION and equality with closed protocols depend on this
     law.
 - **SURF-ENTRY-FINAL.** A surface entry projected from a final member carries
   a `final` flag, which is part of the row.
@@ -403,7 +408,7 @@ type Remove<S, Sel: Selector>        = S::Surface::Omit<SelectorPattern.exactly(
 type Merge<A, B>                     = A::Surface::Merge<B::Surface>
 type Override<A, B>                  = A::Surface::Override<B::Surface>
 type Optional<S, P: SelectorPattern> = S::Surface::Optional<P>
-type Exact<S>                        = S::Surface::Exact
+type Closed<S>                       = S::Surface::Closed
 
 type Readonly<S> =
   S::Surface::Omit<SelectorPattern.setters>::Omit<SelectorPattern.subscriptSetters>

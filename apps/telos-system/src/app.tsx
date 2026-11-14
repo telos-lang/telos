@@ -10,12 +10,15 @@ import {
   type BrowserMember,
   type BrowserSnapshot,
   type CallableSelector,
+  type CellResult,
   type CellResponse,
   type EnvironmentCatalog,
   type EnvironmentId,
+  type NominalBrowserDeclaration,
   type PublishedTypeFact,
   type QueryResponse,
   type RuntimeSnapshot,
+  type RuntimeValue,
   type SystemQuery,
   type SystemSession,
 } from "./lib/system-api";
@@ -36,6 +39,7 @@ type QueryRun = {
 
 type CellRun = {
   id: number;
+  requestId: string;
   source: string;
   status: "pending" | "complete" | "error";
   response?: CellResponse;
@@ -116,8 +120,9 @@ function App() {
   const [catalog, setCatalog] = useState<EnvironmentCatalog | null>(null);
   const [hostError, setHostError] = useState("");
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | "">("");
-  const [selectedPackageKeys, setSelectedPackageKeys] = useState<string[]>([]);
+  const [selectedRootPackageKey, setSelectedRootPackageKey] = useState<string>("");
   const [session, setSession] = useState<SystemSession | null>(null);
+  const [currentRuntimeVersion, setCurrentRuntimeVersion] = useState<SystemSession["runtimeVersion"] | null>(null);
   const [sessionBusy, setSessionBusy] = useState(false);
   const [sessionError, setSessionError] = useState("");
   const [browser, setBrowser] = useState<BrowserSnapshot | null>(null);
@@ -144,12 +149,19 @@ function App() {
   const [queryBusy, setQueryBusy] = useState(false);
   const queryId = useRef(0);
   const [cellSource, setCellSource] = useState("");
+  const [pendingCellRequest, setPendingCellRequest] = useState<{ source: string; requestId: string } | null>(null);
   const [cellHistory, setCellHistory] = useState<CellRun[]>([]);
   const cellId = useRef(0);
 
   const environments = catalog?.environments ?? [];
   const selectedEnvironment = environments.find((environment) => environment.environmentId === selectedEnvironmentId);
-  const declarationOptions = browser?.declarations ?? [];
+  const declarationOptions: NominalBrowserDeclaration[] = (browser?.declarations ?? []).filter(
+    (declaration): declaration is NominalBrowserDeclaration =>
+      declaration.kind !== "function" && declaration.kind !== "constant",
+  );
+  const artifactProductsForPackage = (browser?.artifactProducts ?? []).filter(
+    (product) => !queryProductPackageKey || product.packageIdentityKey === queryProductPackageKey,
+  );
   const selectedPackage = browser?.packages.find((item) => item.identityKey === selectedBrowserPackageKey);
   const packageModules = browser?.modules.filter((module) => module.packageIdentityKey === selectedBrowserPackageKey) ?? [];
   const selectedModule = browser?.modules.find((module) => module.identityKey === selectedModuleKey);
@@ -171,7 +183,7 @@ function App() {
           ? current
           : result.environments[0]?.environmentId ?? "",
       );
-      setSelectedPackageKeys([]);
+      setSelectedRootPackageKey("");
     } catch (error) {
       setCatalog(null);
       setConnection("disconnected");
@@ -228,7 +240,9 @@ function App() {
     setRuntimeLoading(true);
     setRuntimeError("");
     try {
-      setRuntime(await systemApi.getRuntime(sessionId));
+      const snapshot = await systemApi.getRuntime(sessionId);
+      setRuntime(snapshot);
+      setCurrentRuntimeVersion(snapshot.runtimeVersion);
     } catch (error) {
       setRuntimeError(errorMessage(error));
     } finally {
@@ -238,7 +252,7 @@ function App() {
 
   const createSession = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!selectedEnvironmentId || selectedPackageKeys.length === 0) return;
+    if (!selectedEnvironmentId || !selectedRootPackageKey) return;
     setSessionBusy(true);
     setSessionError("");
     setBrowser(null);
@@ -246,9 +260,10 @@ function App() {
     try {
       const created = await systemApi.createSession({
         environmentId: environmentIdSchema.parse(selectedEnvironmentId),
-        packageIdentityKeys: selectedPackageKeys.map((key) => packageIdentityKeySchema.parse(key)),
+        rootPackageIdentityKey: packageIdentityKeySchema.parse(selectedRootPackageKey),
       });
       setSession(created);
+      setCurrentRuntimeVersion(created.runtimeVersion);
       await Promise.all([refreshBrowser(created.sessionId), refreshRuntime(created.sessionId)]);
     } catch (error) {
       setSessionError(errorMessage(error));
@@ -264,12 +279,14 @@ function App() {
     try {
       await systemApi.closeSession(session.sessionId);
       setSession(null);
+      setCurrentRuntimeVersion(null);
       setBrowser(null);
       setRuntime(null);
       setBrowserError("");
       setRuntimeError("");
       setQueryHistory([]);
       setCellHistory([]);
+      setPendingCellRequest(null);
     } catch (error) {
       setSessionError(errorMessage(error));
     } finally {
@@ -277,28 +294,25 @@ function App() {
     }
   };
 
-  const togglePackage = (identityKey: string) => {
-    setSelectedPackageKeys((current) =>
-      current.includes(identityKey) ? current.filter((key) => key !== identityKey) : [...current, identityKey],
-    );
-  };
-
   const packageChoices = selectedEnvironment?.packages ?? [];
   const buildQuery = (): SystemQuery | null => {
+    if (!browser) return null;
+    const expectedSnapshotVersion = browser.snapshotVersion;
     switch (queryKind) {
       case "declarationLookup":
         return queryDeclarationKey
-          ? { kind: "semantic", query: { kind: "declarationLookup", declarationIdentityKey: declarationIdentityKeySchema.parse(queryDeclarationKey) } }
+          ? { kind: "semantic", expectedSnapshotVersion, query: { kind: "declarationLookup", declarationIdentityKey: declarationIdentityKeySchema.parse(queryDeclarationKey) } }
           : null;
       case "memberLookup":
         return queryMemberKey
-          ? { kind: "semantic", query: { kind: "memberLookup", memberIdentityKey: memberIdentityKeySchema.parse(queryMemberKey) } }
+          ? { kind: "semantic", expectedSnapshotVersion, query: { kind: "memberLookup", memberIdentityKey: memberIdentityKeySchema.parse(queryMemberKey) } }
           : null;
       case "relationCheck":
         if (!querySourceKey || !queryTargetKey) return null;
         if (queryRelationKind === "memberOverride") {
           return {
             kind: "semantic",
+            expectedSnapshotVersion,
             query: {
               kind: "relationCheck",
               relationKind: "memberOverride",
@@ -309,6 +323,7 @@ function App() {
         }
         return {
           kind: "semantic",
+          expectedSnapshotVersion,
           query: {
             kind: "relationCheck",
             relationKind: queryRelationKind,
@@ -318,12 +333,13 @@ function App() {
         };
       case "conformanceCheck":
         return queryTypeKey && queryTraitKey
-          ? { kind: "semantic", query: { kind: "conformanceCheck", typeIdentityKey: declarationIdentityKeySchema.parse(queryTypeKey), traitIdentityKey: declarationIdentityKeySchema.parse(queryTraitKey) } }
+          ? { kind: "semantic", expectedSnapshotVersion, query: { kind: "conformanceCheck", typeIdentityKey: declarationIdentityKeySchema.parse(queryTypeKey), traitIdentityKey: declarationIdentityKeySchema.parse(queryTraitKey) } }
           : null;
       case "productInspection":
         return queryProductPackageKey && queryProductKey.trim()
           ? {
               kind: "artifact",
+              expectedSnapshotVersion,
               query: {
                 kind: "productInspection",
                 packageIdentityKey: packageIdentityKeySchema.parse(queryProductPackageKey),
@@ -354,12 +370,23 @@ function App() {
 
   const submitCell = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!session || !cellSource.trim()) return;
+    if (!session || !cellSource.trim() || !currentRuntimeVersion) return;
     const id = ++cellId.current;
     const source = cellSource;
-    setCellHistory((current) => [{ id, source, status: "pending" }, ...current]);
+    const requestId =
+      pendingCellRequest && pendingCellRequest.source === source
+        ? pendingCellRequest.requestId
+        : crypto.randomUUID();
+    setPendingCellRequest({ source, requestId });
+    setCellHistory((current) => [{ id, requestId, source, status: "pending" }, ...current]);
     try {
-      const response = await systemApi.evaluateCell(session.sessionId, { source });
+      const response = await systemApi.evaluateCell(session.sessionId, {
+        requestId,
+        expectedRuntimeVersion: currentRuntimeVersion,
+        source,
+      });
+      setCurrentRuntimeVersion(response.runtimeVersion);
+      setPendingCellRequest(null);
       setCellHistory((current) => current.map((run) => (run.id === id ? { ...run, status: "complete", response } : run)));
       void refreshRuntime(session.sessionId);
     } catch (error) {
@@ -368,7 +395,7 @@ function App() {
   };
 
   const hostStatusText = connection === "checking" ? "Checking host" : connection === "connected" ? "Host reachable" : "Host unavailable";
-  const canCreateSession = connection === "connected" && !!selectedEnvironment && selectedPackageKeys.length > 0 && !session && !sessionBusy;
+  const canCreateSession = connection === "connected" && !!selectedEnvironment && !!selectedRootPackageKey && !session && !sessionBusy;
 
   return (
     <div className="system-app">
@@ -444,7 +471,9 @@ function App() {
                 <div className="session-details">
                   <div><span className="field-label">Session identity</span><code>{session.sessionId}</code></div>
                   <div><span className="field-label">Environment</span><code>{session.environmentId}</code></div>
-                  <div className="session-packages"><span className="field-label">Selected package identities</span><div className="identity-list">{session.packageIdentityKeys.map((identityKey) => <code key={identityKey}>{identityKey}</code>)}</div></div>
+                  <div><span className="field-label">Root package identity</span><code>{session.rootPackageIdentityKey}</code></div>
+                  <div><span className="field-label">Snapshot version</span><code>{session.snapshotVersion}</code></div>
+                  <div><span className="field-label">Runtime version</span><code>{currentRuntimeVersion ?? session.runtimeVersion}</code></div>
                 </div>
                 {sessionError ? <InlineError message={sessionError} /> : null}
                 <div className="session-card-footer"><span>Package browsing and live inspection are scoped to this session.</span><button className="button button-secondary" type="button" onClick={() => void closeSession()} disabled={sessionBusy}>{sessionBusy ? "Closing…" : "Close session"}</button></div>
@@ -462,7 +491,7 @@ function App() {
                     <div className="form-grid">
                       <label className="control-field" htmlFor="environment-select">
                         <span className="field-label">Validated environment</span>
-                        <select id="environment-select" value={selectedEnvironmentId} onChange={(event) => { setSelectedEnvironmentId(environmentIdSchema.parse(event.target.value)); setSelectedPackageKeys([]); }}>
+                        <select id="environment-select" value={selectedEnvironmentId} onChange={(event) => { setSelectedEnvironmentId(environmentIdSchema.parse(event.target.value)); setSelectedRootPackageKey(""); }}>
                           {environments.map((environment) => <option key={environment.environmentId} value={environment.environmentId}>{environment.label}</option>)}
                         </select>
                       </label>
@@ -472,16 +501,16 @@ function App() {
                       </div>
                     </div>
                     <fieldset className="package-fieldset">
-                      <legend><span className="field-label">Packages for this session</span><span className="selection-count">{selectedPackageKeys.length} selected</span></legend>
-                      <p className="field-help">Select one or more package identities offered by the host.</p>
+                      <legend><span className="field-label">Root package for this session</span><span className="selection-count">{selectedRootPackageKey ? "1 selected" : "0 selected"}</span></legend>
+                      <p className="field-help">Select one root package offered by the host; its production closure will be resolved automatically.</p>
                       {packageChoices.length === 0 ? (
                         <p className="empty-inline">This environment has no package choices.</p>
                       ) : (
                         <div className="package-choice-list">
                           {packageChoices.map((choice) => (
-                            <label className={`package-choice ${selectedPackageKeys.includes(choice.identityKey) ? "package-choice-selected" : ""}`} key={choice.identityKey}>
-                              <input type="checkbox" checked={selectedPackageKeys.includes(choice.identityKey)} onChange={() => togglePackage(choice.identityKey)} />
-                              <span className="checkbox-visual" aria-hidden="true">✓</span>
+                            <label className={`package-choice ${selectedRootPackageKey === choice.identityKey ? "package-choice-selected" : ""}`} key={choice.identityKey}>
+                              <input type="radio" name="root-package" checked={selectedRootPackageKey === choice.identityKey} onChange={() => setSelectedRootPackageKey(choice.identityKey)} />
+                              <span className="checkbox-visual" aria-hidden="true">●</span>
                               <span className="package-choice-name"><strong>{choice.name}</strong><small>{choice.version}</small></span>
                               <code>{choice.identityKey}</code>
                             </label>
@@ -491,7 +520,7 @@ function App() {
                     </fieldset>
                     {sessionError ? <InlineError message={sessionError} /> : null}
                     <div className="form-actions">
-                      <p>{selectedPackageKeys.length === 0 ? "Choose packages before creating a session." : `${selectedPackageKeys.length} package ${selectedPackageKeys.length === 1 ? "identity" : "identities"} selected.`}</p>
+                      <p>{!selectedRootPackageKey ? "Choose a root package before creating a session." : "1 root package identity selected."}</p>
                       <button className="button button-primary" type="submit" disabled={!canCreateSession}>{sessionBusy ? "Creating session…" : "Create session"}<span aria-hidden="true">↗</span></button>
                     </div>
                   </>
@@ -578,7 +607,7 @@ function App() {
                     {queryKind === "memberLookup" ? <MemberIdentitySelect id="query-member" label="Published member identity" value={queryMemberKey} onChange={setQueryMemberKey} members={browser.members} owners={declarationNameByIdentity} /> : null}
                     {queryKind === "relationCheck" ? <><label className="control-field" htmlFor="query-relation-kind"><span className="field-label">Relation kind</span><select id="query-relation-kind" value={queryRelationKind} onChange={(event) => { setQueryRelationKind(event.target.value as typeof queryRelationKind); setQuerySourceKey(""); setQueryTargetKey(""); }}>{queryRelationKinds.map((kind) => <option value={kind} key={kind}>{labelRelationKind(kind)}</option>)}</select></label>{queryRelationKind === "memberOverride" ? <><MemberIdentitySelect id="query-source" label="Overriding member" value={querySourceKey} onChange={setQuerySourceKey} members={browser.members} owners={declarationNameByIdentity} /><MemberIdentitySelect id="query-target" label="Overridden member" value={queryTargetKey} onChange={setQueryTargetKey} members={browser.members} owners={declarationNameByIdentity} /></> : <><IdentitySelect id="query-source" label="Source declaration" value={querySourceKey} onChange={setQuerySourceKey} declarations={declarationOptions} /><IdentitySelect id="query-target" label="Target declaration" value={queryTargetKey} onChange={setQueryTargetKey} declarations={declarationOptions} /></>}</> : null}
                     {queryKind === "conformanceCheck" ? <><IdentitySelect id="query-type" label="Type declaration" value={queryTypeKey} onChange={setQueryTypeKey} declarations={declarationOptions} /><IdentitySelect id="query-trait" label="Trait declaration" value={queryTraitKey} onChange={setQueryTraitKey} declarations={declarationOptions} /></> : null}
-                    {queryKind === "productInspection" ? <><label className="control-field" htmlFor="query-product-package"><span className="field-label">Package identity</span><select id="query-product-package" value={queryProductPackageKey} onChange={(event) => setQueryProductPackageKey(event.target.value)}><option value="">Select a package</option>{browser.packages.map((item) => <option key={item.identityKey} value={item.identityKey}>{item.name} · {item.version}</option>)}</select></label><TextControl id="query-product" label="Product identity" value={queryProductKey} onChange={setQueryProductKey} placeholder="Enter a host-published product identity" /></> : null}
+                    {queryKind === "productInspection" ? <><label className="control-field" htmlFor="query-product-package"><span className="field-label">Package identity</span><select id="query-product-package" value={queryProductPackageKey} onChange={(event) => { setQueryProductPackageKey(event.target.value); setQueryProductKey(""); }}><option value="">Select a package</option>{browser.packages.map((item) => <option key={item.identityKey} value={item.identityKey}>{item.name} · {item.version}</option>)}</select></label><label className="control-field" htmlFor="query-product"><span className="field-label">Published artifact product</span><select id="query-product" value={queryProductKey} onChange={(event) => setQueryProductKey(event.target.value)}><option value="">Select a product</option>{artifactProductsForPackage.map((product) => <option key={product.identityKey} value={product.identityKey}>{product.label} ({product.kind})</option>)}</select></label></> : null}
                   </div>
                   <div className="query-submit-row"><p>Results are tied to the snapshot version returned by the host.</p><button className="button button-primary" type="submit" disabled={!buildQuery() || queryBusy}>{queryBusy ? "Querying…" : "Run query"}<span aria-hidden="true">↗</span></button></div>
                 </form>
@@ -600,11 +629,11 @@ function App() {
                     <div className="workspace-session-bar"><span><small>SESSION</small><code>{session.sessionId}</code></span><button className="button button-secondary" type="button" onClick={() => void closeSession()} disabled={sessionBusy}>{sessionBusy ? "Closing…" : "Close session"}</button></div>
                     <div className="editor-heading"><div><span className="field-label">Telos cell</span><h3>Write and run code</h3></div><span className="explicit-badge"><span aria-hidden="true">●</span> Explicit execution</span></div>
                     <label className="sr-only" htmlFor="cell-source">Telos source code</label>
-                    <textarea id="cell-source" value={cellSource} onChange={(event) => setCellSource(event.target.value)} spellCheck={false} placeholder="Enter Telos code to evaluate…" rows={9} />
-                    <div className="editor-footer"><p>Typing and browsing never execute code. Submission runs this cell in the active session.</p><button className="button button-primary" type="submit" disabled={!cellSource.trim() || cellHistory.some((run) => run.status === "pending")}>Run cell<span aria-hidden="true">▶</span></button></div>
+                    <textarea id="cell-source" value={cellSource} onChange={(event) => { setCellSource(event.target.value); setPendingCellRequest(null); }} spellCheck={false} placeholder="Enter Telos code to evaluate…" rows={9} />
+                    <div className="editor-footer"><p>Typing and browsing never execute code. Submission runs this cell in the active session.</p><button className="button button-primary" type="submit" disabled={!cellSource.trim() || !currentRuntimeVersion || cellHistory.some((run) => run.status === "pending")}>Run cell<span aria-hidden="true">▶</span></button></div>
                   </form>
                   <section className="cell-history-section" aria-labelledby="cell-history-heading"><div className="history-heading"><div><span className="field-label">CELL HISTORY</span><h3 id="cell-history-heading">Evaluations</h3></div><span className="count-badge">{cellHistory.length}</span></div>
-                    {cellHistory.length === 0 ? <p className="empty-inline history-empty">Submitted cells and their outcomes will appear here.</p> : <ol className="cell-history">{cellHistory.map((run) => <li className="cell-result-card" key={run.id}><div className="history-card-heading"><div><span className="history-index">C{String(run.id).padStart(2, "0")}</span><strong>Submitted cell</strong></div><span className={`outcome-pill outcome-${run.status}`}>{run.status === "pending" ? "Running" : run.status === "error" ? "Request error" : run.response?.outcome ?? "Complete"}</span></div><details className="cell-source-details"><summary>View submitted source</summary><pre>{run.source}</pre></details>{run.error ? <InlineError message={run.error} /> : run.response ? <div className="cell-response-layout"><section className="cell-response-result"><div className="result-heading"><span className="field-label">RESULT</span><code>runtime {run.response.runtimeVersion}</code></div>{"result" in run.response ? <pre>{formatJson(run.response.result)}</pre> : <p className="muted-copy">No successful result value was returned.</p>}</section><section className="cell-diagnostics"><div className="result-heading"><span className="field-label">DIAGNOSTICS</span><span className="count-badge">{run.response.diagnostics.length}</span></div>{run.response.diagnostics.length === 0 ? <p className="muted-copy">No diagnostics returned.</p> : <ul>{run.response.diagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${index}`}><span>{diagnostic.severity} · {diagnostic.code}</span><p>{diagnostic.message}</p>{diagnostic.range ? <code>Source range {diagnostic.range.start}–{diagnostic.range.end}</code> : null}</li>)}</ul>}</section></div> : <p className="muted-copy">Waiting for the host response…</p>}</li>)}</ol>}
+                    {cellHistory.length === 0 ? <p className="empty-inline history-empty">Submitted cells and their outcomes will appear here.</p> : <ol className="cell-history">{cellHistory.map((run) => <li className="cell-result-card" key={run.id}><div className="history-card-heading"><div><span className="history-index">C{String(run.id).padStart(2, "0")}</span><strong>Submitted cell</strong></div><span className={`outcome-pill outcome-${run.status}`}>{run.status === "pending" ? "Running" : run.status === "error" ? "Request error" : run.response?.outcome ?? "Complete"}</span></div><details className="cell-source-details"><summary>View submitted source</summary><pre>{run.source}</pre></details>{run.error ? <InlineError message={run.error} /> : run.response ? <div className="cell-response-layout"><section className="cell-response-result"><div className="result-heading"><span className="field-label">RESULT</span><code>runtime {run.response.runtimeVersion}</code></div>{"result" in run.response ? <pre>{formatCellResult(run.response.result)}</pre> : <p className="muted-copy">No successful result value was returned.</p>}</section><section className="cell-diagnostics"><div className="result-heading"><span className="field-label">DIAGNOSTICS</span><span className="count-badge">{run.response.diagnostics.length}</span></div>{run.response.diagnostics.length === 0 ? <p className="muted-copy">No diagnostics returned.</p> : <ul>{run.response.diagnostics.map((diagnostic, index) => <li key={`${diagnostic.code}-${index}`}><span>{diagnostic.severity} · {diagnostic.code}</span><p>{diagnostic.message}</p>{diagnostic.range ? <code>Source range {diagnostic.range.start}–{diagnostic.range.end}</code> : null}</li>)}</ul>}</section></div> : <p className="muted-copy">Waiting for the host response…</p>}</li>)}</ol>}
                   </section>
                 </div>
                 <aside className="runtime-panel" aria-labelledby="runtime-heading">
@@ -614,6 +643,16 @@ function App() {
                   {!runtime && runtimeLoading ? <EmptyState title="Reading runtime snapshot" body="Loading live classes and objects from this session." busy /> : !runtime ? <div className="runtime-empty"><p>No runtime snapshot is available yet.</p><button className="text-button" type="button" onClick={() => void refreshRuntime(session.sessionId)}>Load snapshot</button></div> : (
                     <>
                       <div className="runtime-version"><span>Runtime version</span><code>{runtime.runtimeVersion}</code></div>
+                      {runtime.truncation.objectLimitReached || runtime.truncation.slotLimitReached || runtime.truncation.depthLimitReached || runtime.truncation.byteLimitReached ? (
+                        <p className="runtime-note" role="status">
+                          Snapshot truncated ({[
+                            runtime.truncation.objectLimitReached ? "object limit" : "",
+                            runtime.truncation.slotLimitReached ? "slot limit" : "",
+                            runtime.truncation.depthLimitReached ? "depth limit" : "",
+                            runtime.truncation.byteLimitReached ? "byte limit" : "",
+                          ].filter(Boolean).join(", ")}).
+                        </p>
+                      ) : null}
                       <section className="runtime-section"><div className="subsection-label">LOADED CLASSES <span>{runtime.loadedClasses.length}</span></div>{runtime.loadedClasses.length === 0 ? <p className="empty-inline">No loaded classes were reported.</p> : <ul className="runtime-list">{runtime.loadedClasses.map((loadedClass) => <li key={loadedClass.runtimeIdentityKey}><span className="runtime-symbol class-symbol" aria-hidden="true">C</span><div><strong>{loadedClass.displayName}</strong><code>{loadedClass.runtimeIdentityKey}</code>{loadedClass.declarationIdentityKey ? <small>Declaration <code>{loadedClass.declarationIdentityKey}</code></small> : null}{loadedClass.metaclassRuntimeIdentityKey ? <small>Metaclass <code>{loadedClass.metaclassRuntimeIdentityKey}</code></small> : null}{loadedClass.superclassRuntimeIdentityKey ? <small>Superclass <code>{loadedClass.superclassRuntimeIdentityKey}</code></small> : null}</div></li>)}</ul>}</section>
                       <section className="runtime-section"><div className="subsection-label">LIVE OBJECTS <span>{runtime.objects.length}</span></div>{runtime.objects.length === 0 ? <p className="empty-inline">No live objects were reported.</p> : <ul className="runtime-list">{runtime.objects.map((object) => <li key={object.runtimeIdentityKey}><span className="runtime-symbol object-symbol" aria-hidden="true">O</span><div><strong>{object.displayName || "Object"}</strong><code>{object.runtimeIdentityKey}</code><small>Class <code>{object.classRuntimeIdentityKey}</code></small><details className="object-slots"><summary>Own data slots <span>{object.ownDataSlots.length}</span></summary>{object.ownDataSlots.length === 0 ? <p>No own data slots were reported.</p> : <ul>{object.ownDataSlots.map((slot, index) => <li key={`${slot.name}-${index}`}><span>{slot.name}</span><code>{formatSlotValue(slot.value)}</code></li>)}</ul>}</details></div></li>)}</ul>}</section>
                     </>
@@ -642,7 +681,7 @@ function InlineError({ message }: { message: string }) {
   return <div className="inline-error" role="alert"><span aria-hidden="true">!</span><p>{message}</p></div>;
 }
 
-function IdentitySelect({ id, label, value, onChange, declarations }: { id: string; label: string; value: string; onChange: (value: string) => void; declarations: BrowserSnapshot["declarations"] }) {
+function IdentitySelect({ id, label, value, onChange, declarations }: { id: string; label: string; value: string; onChange: (value: string) => void; declarations: NominalBrowserDeclaration[] }) {
   return <label className="control-field" htmlFor={id}><span className="field-label">{label}</span><select id={id} value={value} onChange={(event) => onChange(event.target.value)}><option value="">Select a declaration</option>{declarations.map((declaration) => <option key={declaration.identityKey} value={declaration.identityKey}>{declaration.name} · {declaration.kind}</option>)}</select></label>;
 }
 
@@ -679,15 +718,41 @@ function QuerySummary({ query }: { query: SystemQuery }) {
   return <details className="query-request-details"><summary>View query input</summary><pre>{formatJson(query)}</pre></details>;
 }
 
-function formatSlotValue(value: RuntimeSnapshot["objects"][number]["ownDataSlots"][number]["value"]): string {
+function formatCellResult(result: CellResult): string {
+  switch (result.kind) {
+    case "unit":
+      return "unit";
+    case "value":
+      return formatRuntimeValue(result.value);
+  }
+}
+
+function formatRuntimeValue(value: RuntimeValue): string {
   switch (value.kind) {
     case "scalar":
-      return formatJson(value.value);
+      switch (value.scalar.type) {
+        case "nil":
+          return "nil";
+        case "bool":
+          return String(value.scalar.value);
+        case "int":
+          return value.scalar.value;
+        case "float":
+          return String(value.scalar.value);
+        case "string":
+          return `${JSON.stringify(value.scalar.value)}${value.scalar.truncated ? " (truncated)" : ""}`;
+        case "symbol":
+          return `#${value.scalar.value}`;
+      }
     case "reference":
       return `Reference ${value.displayName ? `${value.displayName} · ` : ""}${value.runtimeIdentityKey} (class ${value.classRuntimeIdentityKey})`;
     case "truncated":
-      return "Value truncated by host";
+      return `Value truncated (${value.reason})`;
   }
+}
+
+function formatSlotValue(value: RuntimeSnapshot["objects"][number]["ownDataSlots"][number]["value"]): string {
+  return formatRuntimeValue(value);
 }
 
 export default App;

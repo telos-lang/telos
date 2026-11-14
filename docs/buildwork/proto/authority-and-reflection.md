@@ -55,7 +55,7 @@ non-inheritable attached class (TDR-0104).
 |---|---|
 | `TypeDescriptor.of(x)` | `Surface(…)` with `P`'s entries and an open tail |
 | `x is protocol { … }` | `P <:` that protocol. The answer never changes. |
-| `x is Exact<…>` | always false |
+| `x is Closed<…>` | always false |
 | `x.respondsTo(sel)` | whether `sel` is in `P` |
 | `x.class` | the stub class for `P`, shared by all objects with that surface |
 | `x.class.methods` | stubs, each `ImplementationKind::ProxyStub` |

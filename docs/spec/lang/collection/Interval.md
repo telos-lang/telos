@@ -40,3 +40,12 @@ nonempty interval but receive an empty one.
 
 [`RangeMap<K,V>`](RangeMap.md) uses valid, nonempty intervals as its key
 regions.
+
+## Boundary examples
+
+For equal finite endpoints `x`, `[x, x]` contains the single point `x`, while
+`[x, x)`, `(x, x]`, and `(x, x)` are valid empty intervals. Reversing the
+endpoints makes the interval invalid rather than empty. These cases let callers
+distinguish an empty region from a malformed one before using it as a
+`RangeMap` key. Numeric or sequence indexing ranges have separate contracts in
+[`Range`](Range.md).

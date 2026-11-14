@@ -27,3 +27,11 @@ keys and values. It maintains dual persistent hash roots and guarantees
 `BijectionConflictError` is raised when an association would assign an
 existing key or value to a different counterpart. Failed associations leave
 the original bijection unchanged.
+
+## When to use a Bijection
+
+A Bijection is appropriate when uniqueness must hold in both directions, such
+as a table of one-to-one aliases: one key cannot name two values, and one value
+cannot belong to two keys. A [`Map<K,V>`](Map.md) enforces unique keys but
+allows several keys to share a value. `inverse` swaps the two lookup directions
+without changing the logical associations.

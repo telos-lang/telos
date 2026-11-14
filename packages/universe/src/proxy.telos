@@ -1,0 +1,30 @@
+//! Proxy synthesis and capability attenuation.
+//!
+//! Ratified in docs/buildwork/ratified/typed-interception.md.
+
+from universe.type.dispatch import Interceptor, Transformer, Protocol
+
+/// Synthesizes transparent behavioral proxies over existing targets.
+export class Proxy {
+  Self.of<T, I>(_ target: T, via interceptor: I) -> T::Surface
+    where I |= Interceptor<T::Surface>
+  {
+    target
+  }
+
+  Self.transforming<T, U, X>(_ target: T, via transformer: X) -> U
+    where U |= Protocol, X |= Transformer<T::Surface, U>
+  {
+    target
+  }
+}
+
+/// Restricts target authority by closed-surface attenuation.
+export class Capability {
+  /// Closed-surface proxy: only P's non-universal entries receive stubs.
+  Self.attenuate<P, T>(_ value: T) -> P::Surface::Closed
+    where T::Surface <: P::Surface
+  {
+    value
+  }
+}

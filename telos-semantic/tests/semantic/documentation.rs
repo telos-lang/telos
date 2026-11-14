@@ -720,3 +720,64 @@ fn signature_projection_preserves_unknown_declared_state() {
             .any(|root| root.owner == parameter.owner && root.ordinal == parameter.ordinal && root.role == SignatureRootRoleV1::ParameterDeclared)
     );
 }
+
+#[test]
+fn api_surface_projects_module_functions_and_constants() {
+    let source = r#"
+const answer: Int = 42
+
+/// Adds two integers.
+fn add(_ x: Int, _ y: Int) -> Int {
+    x + y
+}
+"#;
+    let parsed = parse(source, 0);
+    assert!(parsed.errors.is_empty(), "parse errors: {:?}", parsed.errors);
+    let module = ModuleId::universe_root();
+    let analysis = analyze_single_module(module.clone(), Arc::from(source), Arc::new(parsed.program))
+        .expect("analysis succeeds");
+    let snapshot = analysis.snapshot;
+    let identity =
+        telos_semantic::metadata::stable_identity::StableIdentityContext::new(&snapshot.module_products.universe);
+    let surface = build_api_surface(
+        &snapshot,
+        std::slice::from_ref(&module),
+        DocumentationRetentionV1::All,
+        &|_, _| true,
+        &identity,
+    )
+    .expect("build api surface");
+
+    let answer_sym = surface
+        .symbols
+        .iter()
+        .find(|sym| sym.name.as_ref() == "answer")
+        .expect("expected static constant `answer` in api surface");
+    assert_eq!(answer_sym.kind, PortableApiSymbolKind::Constant);
+    assert!(matches!(
+        answer_sym.entity,
+        PortableApiEntityRefV1::ModuleBinding { .. }
+    ));
+
+    let add_sym = surface
+        .symbols
+        .iter()
+        .find(|sym| sym.name.as_ref() == "add")
+        .expect("expected module function `add` in api surface");
+    assert_eq!(add_sym.kind, PortableApiSymbolKind::Function);
+    assert!(matches!(add_sym.entity, PortableApiEntityRefV1::Callable(_)));
+    let sig_id = add_sym
+        .signature_id
+        .as_deref()
+        .expect("expected signature_id on `add`");
+    let add_sig = surface
+        .signatures
+        .iter()
+        .find(|sig| sig.id.as_ref() == sig_id)
+        .expect("expected signature entry for `add`");
+    let sig_debug = format!("{:?}", add_sig.elements);
+    assert!(
+        sig_debug.contains("add") && sig_debug.contains("Int"),
+        "unexpected function signature elements: {sig_debug}"
+    );
+}

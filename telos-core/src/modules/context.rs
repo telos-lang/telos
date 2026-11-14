@@ -341,6 +341,7 @@ impl ModuleExecutionContext {
                                 RuntimeError::Internal(format!("failed to initialize builtin module {id}: {error}")).into(),
                             ),
                             fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
+                            res @ crate::error::VmDriveError::Resource(_) => res,
                         })?;
                         if let Some(rec) = vm.module_registry.get_mut(id) {
                             rec.state = crate::modules::registry::ModuleState::Initialized;

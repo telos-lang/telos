@@ -69,7 +69,7 @@ class Probe {
 fn raised_class(error: &VmDriveError, vm: &VM) -> Option<telos_core::heap::ClassId> {
     match error {
         VmDriveError::Guest(error) => raised_class_from_guest(error, vm),
-        VmDriveError::Fatal(_) => None,
+        VmDriveError::Fatal(_) | VmDriveError::Resource(_) => None,
     }
 }
 

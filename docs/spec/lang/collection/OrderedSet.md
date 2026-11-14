@@ -31,3 +31,12 @@ normalization and valid ranges as [`IndexedDict`](IndexedDict.md). Insert at
 
 The shared hashing, callback, iteration, and equality rules are defined in
 [`collection-families.md`](collection-families.md).
+
+## Order is part of this set
+
+Encounter order controls positional reads, moves, and equality for
+OrderedSet. Adding an already-present member leaves both its representative
+and position unchanged. A [`Set<T>`](Set.md) also keeps deterministic
+insertion-order iteration, but its equality ignores that order and it offers
+no positional edits. Use OrderedSet when the order itself must be inspected or
+changed as part of the collection's value.

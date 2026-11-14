@@ -179,7 +179,7 @@ pub enum IntrinsicTypeOperation {
     ProtocolOverride,
     ProtocolOptional,
     ProtocolAllOptional,
-    ProtocolExact,
+    ProtocolClosed,
     ProtocolMapResults,
     ProtocolMapArguments,
 }
@@ -214,7 +214,7 @@ impl IntrinsicTypeOperation {
         Self::ProtocolOverride,
         Self::ProtocolOptional,
         Self::ProtocolAllOptional,
-        Self::ProtocolExact,
+        Self::ProtocolClosed,
         Self::ProtocolMapResults,
         Self::ProtocolMapArguments,
     ];
@@ -249,7 +249,7 @@ impl IntrinsicTypeOperation {
             Self::ProtocolOverride => "Protocol::Override",
             Self::ProtocolOptional => "Protocol::Optional",
             Self::ProtocolAllOptional => "Protocol::AllOptional",
-            Self::ProtocolExact => "Protocol::Exact",
+            Self::ProtocolClosed => "Protocol::Closed",
             Self::ProtocolMapResults => "Protocol::MapResults",
             Self::ProtocolMapArguments => "Protocol::MapArguments",
         }
@@ -288,7 +288,7 @@ impl IntrinsicTypeOperation {
             | Self::ProtocolMerge
             | Self::ProtocolOverride
             | Self::ProtocolOptional => (Box::new([KindId::TYPE]), KindId::TYPE),
-            Self::ProtocolAllOptional | Self::ProtocolExact => (Box::new([]), KindId::TYPE),
+            Self::ProtocolAllOptional | Self::ProtocolClosed => (Box::new([]), KindId::TYPE),
             Self::ProtocolMapResults | Self::ProtocolMapArguments => (Box::new([type_to_type]), KindId::TYPE),
         }
     }
@@ -480,7 +480,7 @@ pub fn lookup_intrinsic_type_operation(owner: IntrinsicTypeOwner, selector: &Typ
             TypeMemberSelector::Named(name) if name.as_ref() == "Override" => Some(IntrinsicTypeOperation::ProtocolOverride),
             TypeMemberSelector::Named(name) if name.as_ref() == "Optional" => Some(IntrinsicTypeOperation::ProtocolOptional),
             TypeMemberSelector::Named(name) if name.as_ref() == "AllOptional" => Some(IntrinsicTypeOperation::ProtocolAllOptional),
-            TypeMemberSelector::Named(name) if name.as_ref() == "Exact" => Some(IntrinsicTypeOperation::ProtocolExact),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Closed" || name.as_ref() == "Exact" => Some(IntrinsicTypeOperation::ProtocolClosed),
             TypeMemberSelector::Named(name) if name.as_ref() == "MapResults" => Some(IntrinsicTypeOperation::ProtocolMapResults),
             TypeMemberSelector::Named(name) if name.as_ref() == "MapArguments" => Some(IntrinsicTypeOperation::ProtocolMapArguments),
             _ => None,

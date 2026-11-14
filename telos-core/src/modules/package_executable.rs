@@ -216,6 +216,17 @@ pub(crate) fn check_package_from_resolved_graph(
     capture_resolved_graph(&graph, universe, limits).map(|_| ())
 }
 
+/// Captures and returns the validated `PackageCompilerImage` for a resolved
+/// package graph without freezing an artifact or initializing root source.
+pub(crate) fn analyze_package_from_resolved_graph(
+    graph: ResolvedPackageGraph,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<PackageCompilerImage, TeloscArtifactError> {
+    let (image, _admitted) = capture_resolved_graph(&graph, universe, limits)?;
+    Ok(image)
+}
+
 /// Compiles and captures the executable half of a package and assembles the
 /// full artifact from the already-built compiler `image`.
 ///

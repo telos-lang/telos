@@ -2023,7 +2023,7 @@ tagged!(IntrinsicTypeOperationV1 {
     25 => ProtocolOverride,
     26 => ProtocolOptional,
     27 => ProtocolAllOptional,
-    28 => ProtocolExact,
+    28 => ProtocolClosed,
     29 => ProtocolMapResults,
     30 => ProtocolMapArguments,
 });

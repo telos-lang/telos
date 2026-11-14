@@ -55,30 +55,34 @@ class WideReturn {
     balance -> Any { 1 }
 }
 
-protocol HasBalance { balance -> Int }
-protocol MaybeFlush { optional flush() -> Unit }
-protocol AcceptsInt { accept(_ x: Int) -> Int }
-exact protocol OnlyBalance { balance -> Int }
+protocol HasBalance { balance -> Int; ... }
+protocol MaybeFlush { optional flush() -> Unit; ... }
+protocol AcceptsInt { accept(_ x: Int) -> Int; ... }
+protocol OnlyBalance { balance -> Int }
 
-checkBalance(_ x: Dynamic) -> Int {
-    if x is HasBalance {
-        x.balance
-    } else {
-        -1
+class Probe {
+    Self.toDyn(_ x: Dynamic) -> Dynamic { x }
+
+    Self.checkBalance(_ x: Dynamic) -> Int {
+        if x is HasBalance {
+            x.balance
+        } else {
+            -1
+        }
     }
 }
 
-export r_pos: Bool = ((Account(42) as Dynamic) is HasBalance)
-export r_neg: Bool = ((Account(42) as Dynamic) is not HasBalance)
-export r_miss: Bool = ((Empty() as Dynamic) is HasBalance)
-export r_miss_neg: Bool = ((Empty() as Dynamic) is not HasBalance)
-export r_flow_ok: Int = checkBalance(Account(42))
-export r_flow_miss: Int = checkBalance(Empty())
-export r_opt: Bool = ((Empty() as Dynamic) is MaybeFlush)
-export r_contra: Bool = ((WideParam() as Dynamic) is AcceptsInt)
-export r_bad_ret: Bool = ((WideReturn() as Dynamic) is HasBalance)
-export r_exact_wide: Bool = ((Account(42) as Dynamic) is OnlyBalance)
-export r_union: Bool = ((Account(42) as Dynamic) is (Int | HasBalance))
+export let r_pos: Bool = Probe.toDyn(Account(42)) is HasBalance
+export let r_neg: Bool = Probe.toDyn(Account(42)) is not HasBalance
+export let r_miss: Bool = Probe.toDyn(Empty()) is HasBalance
+export let r_miss_neg: Bool = Probe.toDyn(Empty()) is not HasBalance
+export let r_flow_ok: Int = Probe.checkBalance(Account(42))
+export let r_flow_miss: Int = Probe.checkBalance(Empty())
+export let r_opt: Bool = Probe.toDyn(Empty()) is MaybeFlush
+export let r_contra: Bool = Probe.toDyn(WideParam()) is AcceptsInt
+export let r_bad_ret: Bool = Probe.toDyn(WideReturn()) is HasBalance
+export let r_exact_wide: Bool = Probe.toDyn(Account(42)) is OnlyBalance
+export let r_union: Bool = Probe.toDyn(Account(42)) is (Int | HasBalance)
 "#;
 
     let (vm, module) = run_protocol_project(source);

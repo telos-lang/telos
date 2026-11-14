@@ -1,0 +1,10 @@
+[package]
+name = "telos-interactive"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+telos-ast = { path = "../telos-ast" }
+telos-common = { path = "../telos-common" }
+telos-core = { path = "../telos-core" }
+telos-diagnostics = { path = "../telos-diagnostics" }

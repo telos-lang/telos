@@ -22,3 +22,12 @@ Uninitialized capacity is never readable as an element.
 
 Because Buffer is mutable, it cannot be used as a `Map` key or `Set` member.
 The source contract does not prescribe how capacity is reserved or stored.
+
+## Capacity and use
+
+Capacity is a limit, not the number of readable elements. A buffer of capacity
+four can hold a prefix of zero through four initialized values; `size` reports
+that prefix, and a push after the fourth value fails without growing storage.
+Use Buffer when a caller can choose a bound up front and needs to fill or
+replace the prefix before producing another collection. `toList` copies the
+initialized values into a dynamically resizable List.

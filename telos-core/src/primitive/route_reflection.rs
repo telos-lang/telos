@@ -763,6 +763,9 @@ fn implementation_kind_value(vm: &mut VM, method: ObjRef) -> PhResult<Value> {
         crate::method::MethodKind::RouteHead => {
             return Err(RuntimeError::Internal("route heads have no DynamicMethod implementation kind".into()).into());
         }
+        crate::method::MethodKind::ProxyStub => {
+            return Ok(construct_variant(vm, &routes_declaration("ImplementationKind"), "ProxyStub", Vec::new())?);
+        }
         crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::Closure(_) => {}
     }
     let implementation = vm.typing_registry.method_implementations.get(method);

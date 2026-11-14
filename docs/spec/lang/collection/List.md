@@ -42,3 +42,12 @@ remains available when a List is required directly.
 
 Implementations may use a native growable backing store, but capacity and
 physical representation are not part of the source value's identity.
+
+## Choosing a List
+
+Use a List when later operations need to insert, remove, or replace elements
+without changing the collection family. A runtime bracket literal defaults to
+Array, so a literal intended to be resizable needs a unique `List<T>` context
+or a named List construction. A List range read returns a fresh List; it does
+not share storage with the original. Use [`Slice<T>`](Slice.md) when a retained
+read-only view is required.

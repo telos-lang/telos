@@ -2878,7 +2878,10 @@ impl<'a> CheckingContext<'a> {
         if let Some(self_type) = self.instance_self_override {
             site = site.with_self_type_override(self_type);
         }
-        site = self.site_with_trait_surfaces(site.with_type_level_binding_overrides(&self.type_level_binding_overrides));
+        site = self.site_with_trait_surfaces(
+            site.with_type_level_binding_overrides(&self.type_level_binding_overrides)
+                .with_generic_evidence(self.effective_generic_evidence().into_owned()),
+        );
         let mut knowledge = crate::types::annotation::resolve_type_annotation(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
         if let Some(ty) = knowledge.ty() {
             let normalized = self.normalize_static_type_applications_deep(ty);
@@ -2949,7 +2952,11 @@ impl<'a> CheckingContext<'a> {
         annotation: &telos_ast::ast::TypeAnnotation,
     ) -> (TypeFormResolution, crate::checker::causal::CausalInvalidity) {
         let mut diagnostics = Vec::new();
-        let site = self.site_with_trait_surfaces(site.clone().with_type_level_binding_overrides(&self.type_level_binding_overrides));
+        let site = self.site_with_trait_surfaces(
+            site.clone()
+                .with_type_level_binding_overrides(&self.type_level_binding_overrides)
+                .with_generic_evidence(self.effective_generic_evidence().into_owned()),
+        );
         let mut resolution = crate::types::annotation::resolve_type_form(self.store, self.declarations, resolver, &site, annotation, &mut diagnostics);
         if let TypeFormResolution::Ready(ty) = resolution {
             let normalized = self.normalize_static_type_applications_deep(ty);

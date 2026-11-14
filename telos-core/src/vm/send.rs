@@ -497,6 +497,7 @@ impl VM {
                         crate::error::VmDriveError::Guest(self.with_native_error_origin(error, native_context.diagnostic))
                     }
                     fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
+                    res @ crate::error::VmDriveError::Resource(_) => res,
                 });
                 result.map(|result| {
                     if self.switch_pending {
@@ -512,6 +513,7 @@ impl VM {
             MethodKind::Primitive(PrimitiveFn::Shape(_)) => Err(RuntimeError::Internal("shape-aware primitive reached legacy activation".into()).into()),
             MethodKind::ModuleProjection(_) => Err(RuntimeError::Internal("module projection reached legacy activation".into()).into()),
             MethodKind::RouteHead => Err(RuntimeError::Internal("typed route head reached legacy activation".into()).into()),
+            MethodKind::ProxyStub => Err(RuntimeError::Internal("proxy stub reached legacy activation".into()).into()),
             MethodKind::Closure(closure_id) => {
                 let context = callee.to_context(&self.heap);
                 let receiver_idx = self.stack.len() - arity - 1;
@@ -830,6 +832,7 @@ impl VM {
                         crate::error::VmDriveError::Guest(self.with_native_error_origin(error, native_context.diagnostic))
                     }
                     fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
+                    res @ crate::error::VmDriveError::Resource(_) => res,
                 });
                 match result? {
                     CallOutcome::EnteredFrame => Ok(()),
@@ -853,6 +856,7 @@ impl VM {
             }
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
             MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
+            MethodKind::ProxyStub => unreachable!("proxy stub handled via interception"),
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {

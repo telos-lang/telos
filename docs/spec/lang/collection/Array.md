@@ -39,3 +39,12 @@ the constant. See
 
 The source contract does not prescribe a contiguous representation, allocation
 strategy, or native primitive.
+
+## Choosing an Array
+
+Use an Array when the number of elements is fixed after construction but
+individual elements may be replaced. A `List<T>` supports later insertion and
+removal; a `Vector<T, N>` also has a fixed extent, but is immutable and carries
+that extent in its type. A bracket literal selects Array only through an
+explicit head, a unique expected type, or the runtime default described by
+[Sequence Literals](sequence-literals.md).

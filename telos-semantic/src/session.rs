@@ -11711,7 +11711,7 @@ fn collect_alias_dependencies(
         TypeAnnotationExpr::Protocol {
             super_protocols, members, tail, ..
         } => {
-            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.annotation(), &mut |annotation| {
                 collect_alias_dependencies(annotation, module, resolver, aliases, dependencies);
             });
         }
@@ -11857,7 +11857,7 @@ fn collect_associated_projection_targets(
         TypeAnnotationExpr::Protocol {
             super_protocols, members, tail, ..
         } => {
-            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.annotation(), &mut |annotation| {
                 collect_associated_projection_targets(annotation, module, surface, targets);
             });
         }
@@ -12040,7 +12040,7 @@ fn collect_type_annotation_declarations(
         TypeAnnotationExpr::Protocol {
             super_protocols, members, tail, ..
         } => {
-            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.annotation(), &mut |annotation| {
                 collect_type_annotation_declarations(annotation, module, resolver, dependencies);
             });
         }
@@ -12558,7 +12558,7 @@ fn collect_static_case_signature_dependencies(
         TypeAnnotationExpr::Protocol {
             super_protocols, members, tail, ..
         } => {
-            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.annotation(), &mut |annotation| {
                 collect_static_case_signature_dependencies(annotation, module, resolver, catalogs, dependencies);
             });
         }
@@ -12964,7 +12964,7 @@ fn collect_source_member_projection_dependencies(
             tail,
             ..
         } => {
-            for_each_protocol_syntax_annotation(super_protocols, protocol_members, tail.as_deref(), &mut |annotation| {
+            for_each_protocol_syntax_annotation(super_protocols, protocol_members, tail.annotation(), &mut |annotation| {
                 collect_source_member_projection_dependencies(annotation, module, resolver, members, dependencies);
             });
         }

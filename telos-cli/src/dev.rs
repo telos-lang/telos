@@ -321,6 +321,10 @@ fn run(args: &RunArgs, config: &RenderConfig, detail: DiagnosticDetail) -> Resul
             eprintln!("{fault}");
             return Ok(EXIT_RUNTIME);
         }
+        telos_core::error::VmDriveError::Resource(termination) => {
+            eprintln!("{termination}");
+            return Ok(EXIT_RUNTIME);
+        }
     };
     Ok(match error {
         telos_core::error::PhError::Compile(error) => {

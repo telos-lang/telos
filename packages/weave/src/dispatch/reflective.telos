@@ -21,7 +21,7 @@ from weave.support import Attempt
 class Send {
   /// A typed reflective send, typed exactly as the static send of `C::Sel` (`perform<C>`).
   Self.typed<T, C>(_ receiver: T, _ selector: C::Sel, ***arguments: ***C::Arguments) -> C::Result
-    where C |= Call<T>
+    where C |= Call<T>, C::Arguments <: Pack<***: Any>
   {
     receiver.perform(selector, ***arguments)
   }

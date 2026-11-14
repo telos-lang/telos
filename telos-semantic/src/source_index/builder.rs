@@ -332,7 +332,7 @@ impl TypeReferenceTargetCollector<'_> {
                 for member in &protocol_def.members {
                     self.protocol_member_annotations(member, &protocol_bound);
                 }
-                if let Some(tail) = &protocol_def.tail {
+                if let Some(tail) = protocol_def.tail.annotation() {
                     self.annotation(tail, &protocol_bound);
                 }
             }
@@ -671,7 +671,7 @@ impl TypeReferenceTargetCollector<'_> {
                 for member in members {
                     self.protocol_member_annotations(member, bound);
                 }
-                if let Some(tail) = tail {
+                if let Some(tail) = tail.annotation() {
                     self.annotation(tail, bound);
                 }
             }
@@ -1067,7 +1067,7 @@ impl SourceScopeBuilder<'_> {
                 for member in members {
                     self.visit_protocol_member_projection_targets(member);
                 }
-                if let Some(tail) = tail {
+                if let Some(tail) = tail.annotation() {
                     self.visit_annotation_projection_targets(tail);
                 }
             }
@@ -1521,7 +1521,7 @@ impl SourceScopeBuilder<'_> {
         for member in &protocol_def.members {
             self.visit_protocol_member_projection_targets(member);
         }
-        if let Some(tail) = &protocol_def.tail {
+        if let Some(tail) = protocol_def.tail.annotation() {
             self.visit_annotation_projection_targets(tail);
         }
     }

@@ -155,6 +155,8 @@ mod repl_source_maps;
 
 #[path = "audit_probes/mod.rs"]
 mod audit_probes;
+#[path = "vm_execution_control.rs"]
+mod vm_execution_control;
 
 #[test]
 #[cfg(feature = "test-timings")]

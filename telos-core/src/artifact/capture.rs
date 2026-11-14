@@ -370,7 +370,10 @@ impl ExecutableImageCapture {
             let closure = match vm.heap.get(method) {
                 Object::Method(method) => match method.kind {
                     crate::method::MethodKind::Closure(closure) => Some(closure),
-                    crate::method::MethodKind::Primitive(_) | crate::method::MethodKind::ModuleProjection(_) | crate::method::MethodKind::RouteHead => None,
+                    crate::method::MethodKind::Primitive(_)
+                    | crate::method::MethodKind::ModuleProjection(_)
+                    | crate::method::MethodKind::RouteHead
+                    | crate::method::MethodKind::ProxyStub => None,
                 },
                 _ => None,
             };
@@ -1008,6 +1011,9 @@ impl ExecutableImageCapture {
             }
             MethodKind::RouteHead => {
                 return Err(self.unsupported(module, owner, index, "runtime typed route head"));
+            }
+            MethodKind::ProxyStub => {
+                return Err(self.unsupported(module, owner, index, "runtime proxy stub"));
             }
         };
         let holder = method

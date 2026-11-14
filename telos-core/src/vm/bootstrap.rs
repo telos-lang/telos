@@ -140,6 +140,7 @@ impl VM {
                 data_registry: crate::data::RuntimeDataRegistry::new(),
                 product_shapes: crate::product::ProductShapeRegistry::new(),
                 anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
+                execution_control: None,
 
                 #[cfg(feature = "fiber-pool")]
                 fiber_pool: Vec::new(),

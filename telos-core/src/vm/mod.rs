@@ -17,6 +17,7 @@ pub mod data;
 pub mod interception;
 mod dispatch;
 pub(crate) mod dispatch_world;
+pub mod execution_control;
 pub(crate) mod fatal;
 mod gc;
 pub(crate) mod message;
@@ -562,6 +563,8 @@ pub struct VM {
     pub anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry,
     /// Product optimization mode seam (LANG005.C1.P2).
     pub product_optimization_mode: crate::compiler::lib::product_opt::ProductOptimizationMode,
+    /// Optional cooperative execution budget / cancellation control installed by an embedder.
+    pub(crate) execution_control: Option<execution_control::ExecutionControl>,
     /// Bounded free-list for recycling fiber stacks/frames to avoid
     /// allocations (U-GC step 5, `fiber-pool` feature). Measured net
     /// negative in whole-process A/B benchmarking (perf-log, 2026-07-14);

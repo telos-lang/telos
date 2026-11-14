@@ -1461,7 +1461,7 @@ fn normalize_intrinsic_projection(
         | IntrinsicTypeOperation::ProtocolOmit
         | IntrinsicTypeOperation::ProtocolOptional => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
         IntrinsicTypeOperation::ProtocolAllOptional
-        | IntrinsicTypeOperation::ProtocolExact
+        | IntrinsicTypeOperation::ProtocolClosed
         | IntrinsicTypeOperation::ProtocolMerge
         | IntrinsicTypeOperation::ProtocolOverride
         | IntrinsicTypeOperation::ProtocolMapResults
@@ -1494,7 +1494,7 @@ pub(crate) fn is_protocol_form(store: &TypeStore, ty: TypeId) -> bool {
                     | IntrinsicTypeOperation::ProtocolOverride
                     | IntrinsicTypeOperation::ProtocolOptional
                     | IntrinsicTypeOperation::ProtocolAllOptional
-                    | IntrinsicTypeOperation::ProtocolExact
+                    | IntrinsicTypeOperation::ProtocolClosed
                     | IntrinsicTypeOperation::ProtocolMapResults
                     | IntrinsicTypeOperation::ProtocolMapArguments
             )
@@ -1542,10 +1542,10 @@ fn normalize_surface_operator(
         let row = store.surface_row(*row_id).clone();
         matches!(row.tail, SurfaceRowTail::Open | SurfaceRowTail::Closed).then_some(row)
     };
-    // `Exact` of an already-exact symbolic surface is itself.
-    if operation == IntrinsicTypeOperation::ProtocolExact
+    // `Closed` of an already-closed symbolic surface is itself.
+    if operation == IntrinsicTypeOperation::ProtocolClosed
         && let TypeData::TypeMemberProjection(projection) = store.get(subject)
-        && derived_surface_operation(&projection.selector) == Some(IntrinsicTypeOperation::ProtocolExact)
+        && derived_surface_operation(&projection.selector) == Some(IntrinsicTypeOperation::ProtocolClosed)
     {
         return Some(subject);
     }
@@ -1555,7 +1555,7 @@ fn normalize_surface_operator(
         _ => None,
     };
     let rebuilt = match operation {
-        IntrinsicTypeOperation::ProtocolExact => SurfaceRowData::new(row.entries.to_vec(), row.rest_entries.to_vec(), SurfaceRowTail::Closed).ok()?,
+        IntrinsicTypeOperation::ProtocolClosed => SurfaceRowData::new(row.entries.to_vec(), row.rest_entries.to_vec(), SurfaceRowTail::Closed).ok()?,
         IntrinsicTypeOperation::ProtocolAllOptional => {
             let entries = row
                 .entries

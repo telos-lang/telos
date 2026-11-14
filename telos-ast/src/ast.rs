@@ -966,23 +966,43 @@ pub struct TraitDef {
     pub range: SourceRange,
 }
 
-/// Structural behavioral protocol declaration (`protocol Name { ... }` or `exact protocol Name { ... }`).
+/// Tail openness of a structural protocol declaration or anonymous protocol type.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ProtocolTail {
+    /// No tail marker: closed selector row (`protocol P { member -> T }`).
+    Closed,
+    /// Terminal `...`: anonymous open selector-row tail (`protocol P { member -> T; ... }`).
+    Open(SourceRange),
+    /// Terminal `**R`: captured/open selector-row tail (`protocol P { member -> T; **R }`).
+    Variable {
+        ty: Box<TypeAnnotation>,
+        range: SourceRange,
+    },
+}
+
+impl ProtocolTail {
+    /// Returns the captured/projected tail type annotation when this tail is [`ProtocolTail::Variable`].
+    pub fn annotation(&self) -> Option<&TypeAnnotation> {
+        match self {
+            Self::Closed | Self::Open(_) => None,
+            Self::Variable { ty, .. } => Some(ty),
+        }
+    }
+}
+
+/// Structural behavioral protocol declaration (`protocol Name { ... }`).
 #[derive(Debug, Clone)]
 pub struct ProtocolDef {
     pub name: String,
     /// Source range of an inline top-level `export` modifier, if present.
     pub export_range: Option<SourceRange>,
-    /// Whether this protocol has a closed tail (`exact protocol`).
-    pub is_exact: bool,
-    /// Source span of the `exact` modifier when present.
-    pub exact_range: Option<SourceRange>,
     pub name_range: SourceRange,
     pub generic_parameters: Vec<GenericParameterSyntax>,
     /// Extended protocols listed after `is` (flattened/intersected into the protocol row).
     pub super_protocols: Vec<TypeAnnotation>,
     pub where_clause: Option<WhereClauseSyntax>,
     pub members: Vec<ProtocolMember>,
-    pub tail: Option<TypeAnnotation>,
+    pub tail: ProtocolTail,
     pub attributes: Vec<Attribute>,
     pub range: SourceRange,
 }
@@ -1006,11 +1026,9 @@ impl ProtocolDef {
             .collect();
         let body_annotation = TypeAnnotation {
             expr: TypeAnnotationExpr::Protocol {
-                is_exact: self.is_exact,
-                exact_range: self.exact_range,
                 super_protocols: self.super_protocols.clone(),
                 members: self.members.clone(),
-                tail: self.tail.clone().map(Box::new),
+                tail: self.tail.clone(),
                 range: self.range,
             },
             range: self.range,
@@ -1321,13 +1339,11 @@ pub enum TypeAnnotationExpr {
         tail: Option<RecordRowTailSyntax>,
         range: SourceRange,
     },
-    /// Anonymous structural behavioral protocol type (e.g. `protocol { foo -> Int }` or `exact protocol { foo -> Int }`).
+    /// Anonymous structural behavioral protocol type (e.g. `protocol { foo -> Int }` or `protocol { foo -> Int; ... }`).
     Protocol {
-        is_exact: bool,
-        exact_range: Option<SourceRange>,
         super_protocols: Vec<TypeAnnotation>,
         members: Vec<ProtocolMember>,
-        tail: Option<Box<TypeAnnotation>>,
+        tail: ProtocolTail,
         range: SourceRange,
     },
     /// Type lambda expression (e.g. `<T> =>> Result<T, Error>`).

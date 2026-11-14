@@ -69,7 +69,7 @@ pub enum ScopedTypeData {
     PackProjection { subject: ScopedTypeId, lane: ScopedPackProjectionLane },
     /// Type-member projection whose subject or arguments retain lambda-bound variables.
     TypeMemberProjection(Box<ScopedTypeMemberProjection>),
-    /// Scoped structural protocol/surface proper type (`protocol { ... }` or `exact protocol { ... }`).
+    /// Scoped structural protocol/surface proper type (`protocol { ... }`).
     Surface(Box<ScopedSurfaceRow>),
     /// Scoped bare selector row (`KindId::SELECTOR_ROW`).
     SurfaceRow(Box<ScopedSurfaceRow>),

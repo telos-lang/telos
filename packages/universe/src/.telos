@@ -45,6 +45,7 @@ expose .unsupported
 expose .tuple
 expose .pack
 expose .record
+expose .proxy
 expose .reflect
 expose .io
 expose .fs
@@ -295,6 +296,10 @@ export (
   Record,
   EmptyRecord
 ) from .record
+export (
+  Capability,
+  Proxy
+) from .proxy
 export (
   ProjectManifest,
   ProjectDependencyDeclaration,

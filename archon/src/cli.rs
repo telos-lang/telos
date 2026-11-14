@@ -148,6 +148,8 @@ pub enum Command {
     Clean(CleanArgs),
     /// Manage multi-package workspaces.
     Workspace(WorkspaceArgs),
+    /// Start the local Telos System browser and interactive workspace server.
+    System(SystemArgs),
 }
 
 /// Arguments for `archon new`.
@@ -747,6 +749,50 @@ pub struct WorkspaceRemoveArgs {
     pub json: bool,
 }
 
+/// Arguments for `archon system`.
+#[derive(Debug, Args)]
+pub struct SystemArgs {
+    /// Port to bind on loopback 127.0.0.1 (0 picks an available ephemeral port).
+    #[arg(long, default_value_t = 43120, value_name = "PORT")]
+    pub port: u16,
+
+    /// Path to Archon.toml.
+    #[arg(long, value_name = "FILE")]
+    pub manifest_path: Option<PathBuf>,
+
+    /// Path to toolchain home (defaults to TELOS_HOME or active installation).
+    #[arg(long, value_name = "DIR")]
+    pub toolchain: Option<PathBuf>,
+
+    /// Target artifact directory override.
+    #[arg(long, value_name = "DIR")]
+    pub target_dir: Option<PathBuf>,
+
+    /// Path to local registry root (default: $ARCHON_REGISTRY).
+    #[arg(long, value_name = "DIR")]
+    pub registry: Option<PathBuf>,
+
+    /// Require Archon.lock to be up to date.
+    #[arg(long)]
+    pub locked: bool,
+
+    /// Run without accessing network.
+    #[arg(long)]
+    pub offline: bool,
+
+    /// Override path to the built `apps/telos-system/dist` directory.
+    #[arg(long, value_name = "DIR")]
+    pub ui_dist: Option<PathBuf>,
+
+    /// Extra allowed browser origins (e.g. dev Vite server).
+    #[arg(long, value_name = "ORIGIN")]
+    pub allow_origin: Vec<String>,
+
+    /// Open the Telos System URL in the default browser after binding.
+    #[arg(long)]
+    pub open: bool,
+}
+
 /// Any failure of an Archon command.
 #[derive(Debug, Error)]
 pub enum ArchonError {
@@ -1167,6 +1213,7 @@ fn dispatch(command: Command, options: &DiagnosticOptions) -> Result<(), ArchonE
         Command::Doc(args) => doc(&args),
         Command::Clean(args) => clean(&args),
         Command::Workspace(args) => dispatch_workspace(args, options),
+        Command::System(args) => crate::system::run_system_command(args, open_browser),
     }
 }
 
@@ -1288,17 +1335,7 @@ fn dispatch_init(args: InitArgs, options: &DiagnosticOptions) -> Result<(), Arch
     Ok(())
 }
 
-fn build_registry_manager(explicit_reg: Option<&Path>) -> Result<crate::registry::RegistryManager, ArchonError> {
-    let mut manager = crate::registry::RegistryManager::empty();
-    if let Some(reg_path) = explicit_reg {
-        let local = crate::registry::LocalRegistry::new(reg_path.to_path_buf()).map_err(|e| ArchonError::Run(e.to_string()))?;
-        manager.register(std::sync::Arc::new(local));
-    } else if let Some(reg_env) = std::env::var_os("ARCHON_REGISTRY") {
-        let local = crate::registry::LocalRegistry::new(PathBuf::from(reg_env)).map_err(|e| ArchonError::Run(e.to_string()))?;
-        manager.register(std::sync::Arc::new(local));
-    }
-    Ok(manager)
-}
+use crate::project_session::{ProjectContext as Session, build_registry_manager};
 
 fn dispatch_add_workspace(
     workspace: &crate::workspace::Workspace,
@@ -3547,111 +3584,6 @@ fn explicit_target(manifest: &Manifest, common: &Common) -> Result<Option<target
     .into_iter()
     .find_map(|(kind, name)| name.as_deref().map(|name| (kind, name)));
     named.map(|(kind, name)| target::select_named_target(manifest, kind, name)).transpose()
-}
-
-/// Everything one command needs: the resolved graph and the loaded toolchain.
-struct Session {
-    graph: ProjectGraph,
-    toolchain: Toolchain,
-    output_dir: PathBuf,
-}
-
-fn open_session_with_details(
-    manifest_path_opt: Option<&Path>,
-    toolchain_opt: Option<&Path>,
-    target_dir_opt: Option<&Path>,
-    registry_opt: Option<&Path>,
-    locked: bool,
-    offline: bool,
-) -> Result<Session, ArchonError> {
-    let current_dir = std::env::current_dir().map_err(|error| ArchonError::Run(error.to_string()))?;
-    let manifest_path = discovery::locate(manifest_path_opt, &current_dir)?;
-    let root_dir = manifest_path.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
-
-    let root_manifest = telos_modules::manifest::Manifest::load_file(&manifest_path).map_err(|e| ArchonError::Manifest {
-        path: manifest_path.clone(),
-        error: telos_modules::manifest::ManifestError::Syntax(e.to_string()),
-    })?;
-    let existing_lock = crate::lockfile::Lockfile::load_from_dir(&root_dir)
-        .map_err(|e| ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(e.code(), e.to_string())))?;
-
-    let reg_manager = build_registry_manager(registry_opt)?;
-    let cache = crate::cache::PackageSourceCache::new(root_dir.join(".telos"));
-
-    let policy = crate::resolve::ResolvePolicy {
-        locked,
-        offline,
-        unlock: std::collections::BTreeSet::new(),
-    };
-    let resolve_req = crate::resolve::ResolveRequest {
-        root_dir: &root_dir,
-        manifest_path: &manifest_path,
-        root_manifest: &root_manifest,
-        workspace: None,
-        existing_lock: existing_lock.as_ref(),
-        policy: &policy,
-        registries: &reg_manager,
-        cache: &cache,
-    };
-    let res = crate::resolve::resolve_project_graph(&resolve_req).map_err(|e| match e {
-        crate::resolve::ResolveError::Build(b) => ArchonError::Build(b),
-        other => ArchonError::custom(crate::diagnostics::ArchonDiagnostic::new(other.code(), other.to_string())),
-    })?;
-
-    if !locked && res.changes.lockfile_changed {
-        if let Some(candidate_lock) = &res.lockfile {
-            let mutation = crate::tx::ProjectMutation::begin(&root_dir, &manifest_path).map_err(|e| ArchonError::Run(e.to_string()))?;
-            let s = candidate_lock.render();
-            mutation
-                .commit(crate::tx::ManifestCommit::Unchanged, crate::tx::LockfileCommit::Modified(s.as_bytes()))
-                .map_err(|e| ArchonError::Run(e.to_string()))?;
-        }
-    }
-
-    let toolchain_dir = Toolchain::select(toolchain_opt, std::env::var_os(TOOLCHAIN_ENV).map(PathBuf::from))?;
-    let toolchain = Toolchain::load(&toolchain_dir)?;
-    let root = &res.graph.nodes[res.graph.root()];
-    let output_dir = target_dir_opt
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| root.root_dir.join(".telos").join("build").join("debug"));
-
-    Ok(Session {
-        graph: res.graph,
-        toolchain,
-        output_dir,
-    })
-}
-
-impl Session {
-    fn open(common: &Common) -> Result<Self, ArchonError> {
-        open_session_with_details(
-            common.manifest_path.as_deref(),
-            common.toolchain.as_deref(),
-            common.target_dir.as_deref(),
-            common.registry.as_deref(),
-            common.locked,
-            common.offline,
-        )
-    }
-
-    fn open_project(common: &ProjectCommon) -> Result<Self, ArchonError> {
-        open_session_with_details(
-            common.manifest_path.as_deref(),
-            common.toolchain.as_deref(),
-            common.target_dir.as_deref(),
-            common.registry.as_deref(),
-            common.locked,
-            common.offline,
-        )
-    }
-
-    fn manifest(&self) -> &Manifest {
-        &self.graph.nodes[self.graph.root()].manifest
-    }
-
-    fn builder(&self) -> Builder<'_> {
-        Builder::new(&self.toolchain, &self.graph, self.output_dir.clone())
-    }
 }
 
 /// Returns the documentation root controlled by the selected package output policy.

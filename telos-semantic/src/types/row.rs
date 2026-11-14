@@ -201,9 +201,9 @@ pub struct SurfaceRestEntry {
 /// Tail of a canonical structural surface row.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum SurfaceRowTail {
-    /// `exact protocol { ... }` / closed class surface.
+    /// No tail marker (e.g. `protocol { ... }`) or closed class surface.
     Closed,
-    /// `protocol { ... }` open structural surface allowing unknown extra routes.
+    /// Terminal `...` (e.g. `protocol { member -> T; ... }`), open structural surface allowing unknown extra routes.
     Open,
     /// Symbolic `**R` selector-row tail variable.
     Parameter(TypeParameterId),

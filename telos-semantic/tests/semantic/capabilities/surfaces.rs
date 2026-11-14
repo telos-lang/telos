@@ -15,11 +15,11 @@ class Account {
 class Opt<T> {
     init Self() {}
 }
-protocol HasBalance { balance -> Int }
-protocol HasName { name -> String }
-protocol Both is HasBalance { name -> String }
-exact protocol OnlyBalance { balance -> Int }
-protocol MaybeFlush { optional flush() -> Unit }
+protocol HasBalance { balance -> Int; ... }
+protocol HasName { name -> String; ... }
+protocol Both is HasBalance { name -> String; ... }
+protocol OnlyBalance { balance -> Int }
+protocol MaybeFlush { optional flush() -> Unit; ... }
 "#;
 
 fn fixture(body: &str) -> Fixture {
@@ -84,14 +84,14 @@ class Probe {
 }
 
 #[test]
-fn exact_protocols_close_the_tail() {
+fn closed_protocols_close_the_tail() {
     let f = fixture(
         r#"
 class Probe {
     Self.open(_ x: HasBalance) -> OnlyBalance { x }
     Self.wide(_ x: Account) -> OnlyBalance { x }
     Self.narrow(_ x: OnlyBalance) -> HasBalance { x }
-    Self.exact(_ x: OnlyBalance) -> HasBalance::Exact { x }
+    Self.closed(_ x: OnlyBalance) -> HasBalance::Closed { x }
 }
 "#,
     );
@@ -99,16 +99,34 @@ class Probe {
 }
 
 #[test]
-fn optional_entries_need_an_entry_or_an_exact_subtype() {
+fn optional_entries_need_an_entry_or_a_closed_subtype() {
     let f = fixture(
         r#"
 class Probe {
     Self.open(_ x: HasBalance) -> MaybeFlush { x }
     Self.closed(_ x: OnlyBalance) -> MaybeFlush { x }
+    Self.emptyOpen(_ x: protocol { ... }) -> MaybeFlush { x }
+    Self.emptyClosed(_ x: protocol {}) -> MaybeFlush { x }
 }
 "#,
     );
-    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 1);
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 2);
+}
+
+#[test]
+fn empty_closed_and_open_protocol_rows_and_captured_tails() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.capture<**R>(_ x: protocol { ping -> Unit; **R }) -> protocol { ping -> Unit; **R } { x }
+    Self.emptyToOpen(_ x: protocol {}) -> protocol { ... } { x }
+    Self.openToClosed(_ x: protocol { ... }) -> protocol {} { x }
+    Self.closedToOpen(_ x: protocol { ping -> Unit }) -> protocol { ping -> Unit; ... } { x }
+    Self.openToClosedNonEmpty(_ x: protocol { ping -> Unit; ... }) -> protocol { ping -> Unit } { x }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 2);
 }
 
 #[test]

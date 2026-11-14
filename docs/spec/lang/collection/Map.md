@@ -40,3 +40,18 @@ contract is in
 The source contract requires hash/equality consistency and safe re-entry of
 user hash/equality behavior. It does not prescribe a particular hash-table
 implementation.
+
+## Lookup and encounter order
+
+Map keeps insertion order available to iteration and its live key, value, and
+entry views, while equality asks whether the same key associations are present
+regardless of their traversal order. Thus order is useful for predictable
+processing, but it is not part of Map equality. Choose
+[`IndexedDict<K,V>`](IndexedDict.md) when positions and explicit reordering
+are part of the value's use; choose [`Bijection<K,V>`](Bijection.md) when
+values must be unique as well as keys.
+
+The map literal creates a fresh mutable Map from one or more pairs. It does
+not supply an empty-map spelling: `{}` remains a block, and `Map()` constructs
+an empty mapping. Literal key interpretation and evaluation order are owned by
+[`collection-literals.md`](../../../specs/collection-literals.md).

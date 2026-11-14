@@ -149,7 +149,7 @@ at least:
 |---|---|
 | Every reflective query on an object | no node, handler or handle reached |
 | `TypeDescriptor.of` before and after mutation | identical |
-| `is Exact<…>` | false |
+| `is Closed<…>` | false |
 | `Capability.attenuate` on a proto object | only attenuated routes |
 | `Proxy.of` over a proto object | interceptor runs |
 | Parent-only entry, Dynamic send through child | `MessageNotUnderstood` |

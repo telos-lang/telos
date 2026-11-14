@@ -1145,6 +1145,87 @@ fn format_callable_signature(
     tokens
 }
 
+fn format_canonical_callable_signature(
+    name: &str,
+    sig: &crate::signature::CallableSemanticSignature,
+    entity: Option<PortableApiEntityRefV1>,
+    store: &TypeStore,
+    identity_context: &StableIdentityContext<'_>,
+    snapshot: &SemanticSnapshot,
+) -> Vec<ApiSignatureTokenDraft> {
+    let mut tokens = Vec::new();
+    if !sig.implementation.is_telos() {
+        append_keyword(&mut tokens, sig.implementation.as_str());
+    }
+    if sig.static_call_contract == crate::signature::StaticCallContract::DeclaredConst {
+        append_keyword(&mut tokens, "const");
+    }
+    tokens.push(ApiSignatureTokenDraft {
+        kind: if is_operator(name) {
+            ApiTokenKind::Operator
+        } else {
+            ApiTokenKind::Identifier
+        },
+        text: name.into(),
+        target: None,
+        target_entity: entity,
+        semantic_identity: None,
+    });
+    if let Some(generics) = &sig.generics {
+        tokens.extend(format_type_parameters(generics, store, identity_context));
+    }
+    tokens.push(signature_token(ApiTokenKind::Punctuation, "(", None));
+    for (i, param) in sig.parameters.iter().enumerate() {
+        if i > 0 {
+            tokens.push(signature_token(ApiTokenKind::Punctuation, ", ", None));
+        }
+        let rest = match param.rest {
+            telos_ast::ast::RestMode::None => "",
+            telos_ast::ast::RestMode::Positional => "*",
+            telos_ast::ast::RestMode::Labeled => "**",
+            telos_ast::ast::RestMode::Complete => "***",
+        };
+        if !rest.is_empty() {
+            tokens.push(signature_token(ApiTokenKind::Punctuation, rest, None));
+        }
+        let param_label: Box<str> = if param.rest != telos_ast::ast::RestMode::None {
+            param.local_name.clone()
+        } else {
+            match param.external_label.as_deref() {
+                Some(label) if label != param.local_name.as_ref() => format!("{label} {}", param.local_name).into_boxed_str(),
+                Some(label) => label.into(),
+                None => format!("_ {}", param.local_name).into_boxed_str(),
+            }
+        };
+        tokens.push(ApiSignatureTokenDraft {
+            kind: ApiTokenKind::Parameter,
+            text: param_label,
+            target: None,
+            target_entity: None,
+            semantic_identity: None,
+        });
+        tokens.push(signature_token(ApiTokenKind::Punctuation, ": ", None));
+        if let Some(ty) = param.declared_type.canonical_type() {
+            tokens.extend(type_signature_tokens(ty, store, identity_context, Some(snapshot)));
+        } else {
+            tokens.push(signature_token(ApiTokenKind::Type, "_", None));
+        }
+    }
+    tokens.push(signature_token(ApiTokenKind::Punctuation, ")", None));
+    if let Some(ret_ty) = sig
+        .declared_return
+        .canonical_type()
+        .or_else(|| sig.inferred_return.as_ref().and_then(TypeKnowledge::ty))
+    {
+        if !matches!(store.get(ret_ty), TypeData::Unit) {
+            tokens.push(signature_token(ApiTokenKind::Punctuation, " -> ", None));
+            tokens.extend(type_signature_tokens(ret_ty, store, identity_context, Some(snapshot)));
+        }
+    }
+    tokens.extend(format_where_clause(sig.generics.as_ref(), store, identity_context, snapshot));
+    tokens
+}
+
 /// Symbol id of a declaration: its dotted module path, then its name. Matches the ids of [`build_api_surface`] symbols.
 fn declaration_symbol_id(declaration: &crate::identity::DeclarationId) -> String {
     let module = declaration.module.path.components().iter().map(|c| c.as_str()).collect::<Vec<_>>().join(".");
@@ -3242,6 +3323,80 @@ pub fn build_api_surface(
                 shape: PortableApiDeclarationShapeV1::Constant,
                 members: Box::new([]),
             });
+        }
+
+        if let Some(function_table) = snapshot.module_function_tables.get(module_id) {
+            for (selector, route) in function_table.iter() {
+                let Some(callable_id) = route.callable() else {
+                    continue;
+                };
+                let name = match &selector.base {
+                    telos_common::selector::SelectorBase::Named(name) => name.clone(),
+                    telos_common::selector::SelectorBase::Subscript => "[]".to_owned(),
+                };
+                let is_public = is_exported(module_id, &name);
+                if retention == DocumentationRetentionV1::Public && !is_public {
+                    continue;
+                }
+                let entity = PortableApiEntityRefV1::Callable(crate::metadata::stable_identity::to_stable_callable_with_context(
+                    callable_id,
+                    identity_context,
+                ));
+                let symbol_id = if module_id_str.is_empty() {
+                    format!("fn:{}", selector.encode())
+                } else {
+                    format!("{module_id_str}.fn:{}", selector.encode())
+                };
+                let signature_id = format!("sig:{symbol_id}");
+                let tokens = if let Some(sig) = snapshot.callable_signatures().get(callable_id) {
+                    format_canonical_callable_signature(&name, sig, Some(entity.clone()), &snapshot.store, identity_context, snapshot)
+                } else {
+                    vec![
+                        signature_token(ApiTokenKind::Keyword, "fn", None),
+                        signature_token(ApiTokenKind::Text, " ", None),
+                        signature_token(ApiTokenKind::Identifier, name.as_str(), Some(entity.clone())),
+                    ]
+                };
+                signatures.insert(
+                    signature_id.clone(),
+                    ApiSignatureDraft {
+                        id: signature_id.clone().into(),
+                        tokens: tokens.into_boxed_slice(),
+                    },
+                );
+                let doc = snapshot.documentation.get(&DocumentationOwnerId::Callable(callable_id.clone()));
+                total_eligible += 1;
+                if !module_id_str.is_empty() || module_doc.is_some() {
+                    relationships.push(api_relationship(
+                        if module_id_str.is_empty() { "root".to_owned() } else { module_id_str.clone() },
+                        symbol_id.clone(),
+                        PortableApiRelationshipKind::Contains,
+                        PortableApiEntityRefV1::Module(crate::metadata::stable_identity::to_stable_module_with_context(
+                            module_id,
+                            identity_context,
+                        )),
+                        entity.clone(),
+                    ));
+                }
+                symbols.push(PortableApiSymbol {
+                    entity,
+                    id: symbol_id.into(),
+                    module: module_path_boxed.clone(),
+                    name: name.into(),
+                    kind: PortableApiSymbolKind::Function,
+                    visibility: if is_public {
+                        PortableApiVisibility::Public
+                    } else {
+                        PortableApiVisibility::Internal
+                    },
+                    documented: doc.is_some(),
+                    signature_id: Some(signature_id.into()),
+                    summary: doc.and_then(|doc| doc.summary.clone()),
+                    body_markdown: doc.map(|doc| doc.body_markdown.clone()),
+                    shape: PortableApiDeclarationShapeV1::Function,
+                    members: Box::new([]),
+                });
+            }
         }
     }
 

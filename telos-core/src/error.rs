@@ -134,13 +134,44 @@ impl Display for FatalVmFault {
     }
 }
 
-/// Host-facing outcome of driving the VM: a catchable guest failure or a fatal
-/// fault. There is deliberately no conversion back to [`PhError`] that would
-/// turn a fatal fault into an ordinary guest error.
+/// Host-enforced cooperative resource or cancellation termination of a VM drive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum VmResourceTermination {
+    /// The host cancellation token was signaled.
+    Cancelled,
+    /// The cooperative dispatch step budget was exhausted.
+    StepBudgetExceeded { limit: u64, used: u64 },
+    /// The aggregate live-heap byte budget above baseline was exceeded.
+    AllocationBudgetExceeded { limit: u64, used: u64 },
+    /// The wall-clock deadline elapsed.
+    DeadlineExceeded,
+}
+
+impl Display for VmResourceTermination {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Cancelled => write!(f, "execution cancelled by host"),
+            Self::StepBudgetExceeded { limit, used } => {
+                write!(f, "execution step budget exceeded ({used} > {limit} steps)")
+            }
+            Self::AllocationBudgetExceeded { limit, used } => {
+                write!(f, "execution allocation budget exceeded ({used} > {limit} bytes)")
+            }
+            Self::DeadlineExceeded => write!(f, "execution deadline exceeded"),
+        }
+    }
+}
+
+/// Host-facing outcome of driving the VM: a catchable guest failure, a
+/// host-enforced resource/cancellation termination, or a fatal fault.
+/// There is deliberately no conversion back to [`PhError`] that would
+/// turn a fatal fault or resource termination into an ordinary guest error.
 #[derive(Debug, Clone)]
 pub enum VmDriveError {
     /// An ordinary guest failure.
     Guest(PhError),
+    /// Cooperative cancellation or resource exhaustion while driving the VM.
+    Resource(VmResourceTermination),
     /// An unrecoverable fault; the VM is terminal.
     Fatal(FatalVmFault),
 }
@@ -149,6 +180,11 @@ impl VmDriveError {
     /// Whether this outcome is a fatal VM fault.
     pub fn is_fatal(&self) -> bool {
         matches!(self, Self::Fatal(_))
+    }
+
+    /// Whether this outcome is a host-enforced resource/cancellation termination.
+    pub fn is_resource(&self) -> bool {
+        matches!(self, Self::Resource(_))
     }
 
     pub(crate) fn is_native_decline(&self) -> bool {
@@ -191,12 +227,19 @@ impl From<RuntimeError> for VmDriveError {
     }
 }
 
+impl From<VmResourceTermination> for VmDriveError {
+    fn from(termination: VmResourceTermination) -> Self {
+        Self::Resource(termination)
+    }
+}
+
 impl std::error::Error for VmDriveError {}
 
 impl Display for VmDriveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Guest(error) => write!(f, "{error}"),
+            Self::Resource(termination) => write!(f, "{termination}"),
             Self::Fatal(fault) => write!(f, "{fault}"),
         }
     }

@@ -46,7 +46,7 @@ class LatencyStats {
       _failures = _failures + 1
     }
     let slot = LatencyStats.bucketOf(nanoseconds)
-    _buckets.at(slot, put: _buckets.at(slot) + 1)
+    let _ = _buckets.at(slot, put: _buckets.at(slot) + 1)
   }
 
   /// Smallest bucket index `b` such that `nanoseconds < 2^b`, capped at 47.

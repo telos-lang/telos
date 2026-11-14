@@ -251,7 +251,7 @@ pub enum TypeData {
     Tuple(TupleType),
     /// Record / structural property map backed by a canonical record row.
     Record(RecordRowId),
-    /// Structural behavioral surface type (`protocol { ... }` or `exact protocol { ... }`), kind `Type`.
+    /// Structural behavioral surface type (`protocol { ... }`), kind `Type`.
     Surface(SurfaceRowId),
     /// First-class structural selector row of kind `KindId::SELECTOR_ROW`.
     SurfaceRow(SurfaceRowId),
@@ -2794,7 +2794,7 @@ impl TypeStore {
         }
     }
 
-    /// Interns a structural protocol/surface proper type (`protocol { ... }` or `exact protocol { ... }`).
+    /// Interns a structural protocol/surface proper type (`protocol { ... }`).
     pub fn surface(&mut self, row: SurfaceRowData) -> TypeId {
         let row_id = self.intern_surface_row(row);
         self.surface_from_row(row_id)
@@ -3159,11 +3159,6 @@ impl TypeStore {
             }
             TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => {
                 let row = self.surface_row(*row_id);
-                let kw = if row.tail == SurfaceRowTail::Closed {
-                    "exact protocol"
-                } else {
-                    "protocol"
-                };
                 let mut parts: Vec<String> = row
                     .entries
                     .iter()
@@ -3187,7 +3182,8 @@ impl TypeStore {
                     parts.push(format!("{opt}{}: {sig}", rest.pattern.encode()));
                 }
                 match row.tail {
-                    SurfaceRowTail::Closed | SurfaceRowTail::Open => {}
+                    SurfaceRowTail::Closed => {}
+                    SurfaceRowTail::Open => parts.push("...".to_string()),
                     SurfaceRowTail::Parameter(p) => {
                         parts.push(format!("**{}", self.type_parameter(p).name));
                     }
@@ -3196,9 +3192,9 @@ impl TypeStore {
                     }
                 }
                 if parts.is_empty() {
-                    format!("{kw} {{}}")
+                    "protocol {}".to_string()
                 } else {
-                    format!("{kw} {{ {} }}", parts.join("; "))
+                    format!("protocol {{ {} }}", parts.join("; "))
                 }
             }
             TypeData::SurfaceRow(row_id) => {

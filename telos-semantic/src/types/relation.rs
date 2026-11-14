@@ -1165,7 +1165,7 @@ fn check_surface_row_subtype(
     }
     let sub_closed = sub_data.tail == SurfaceRowTail::Closed;
     if sup_data.tail == SurfaceRowTail::Closed {
-        // An exact supertype admits nothing beyond its own entries.
+        // A closed supertype admits nothing beyond its own entries.
         if !sub_closed
             || sub_data.entries.iter().any(|entry| sup_data.find_entry(&entry.selector).is_none())
             || sub_data.rest_entries.iter().any(|rest| !sup_data.rest_entries.iter().any(|candidate| candidate.pattern == rest.pattern))
@@ -1176,7 +1176,7 @@ fn check_surface_row_subtype(
     let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
     for sup_entry in sup_data.entries.iter() {
         let Some(sub_entry) = sub_data.find_entry(&sup_entry.selector) else {
-            // SURF-OPTIONAL-SOUND: only an exact subtype may lack an optional entry.
+            // SURF-OPTIONAL-SOUND: only a closed subtype may lack an optional entry.
             if sup_entry.optional && sub_closed {
                 continue;
             }

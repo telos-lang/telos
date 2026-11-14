@@ -6043,33 +6043,20 @@ impl<'source> Parser<'source> {
     }
 
     fn is_protocol_declaration_at(&self, offset: usize) -> bool {
-        (self.at_contextual_word_at(offset, "protocol") && matches!(self.peek_at(offset + 1), Token::Identifier(_)))
-            || (self.at_contextual_word_at(offset, "exact")
-                && self.at_contextual_word_at(offset + 1, "protocol")
-                && matches!(self.peek_at(offset + 2), Token::Identifier(_)))
+        self.at_contextual_word_at(offset, "protocol") && matches!(self.peek_at(offset + 1), Token::Identifier(_))
     }
 
     fn is_protocol_type_ahead(&self) -> bool {
-        (self.at_contextual_word("protocol") && matches!(self.peek_next(), Token::LBrace))
-            || (self.at_contextual_word("exact")
-                && self.at_contextual_word_at(1, "protocol")
-                && matches!(self.peek_at(2), Token::LBrace))
+        self.at_contextual_word("protocol") && matches!(self.peek_next(), Token::LBrace)
     }
 
-    /// Parses `[exact] protocol Name [<Generics>] [is Super + ...] [where ...] { ... }`.
+    /// Parses `protocol Name [<Generics>] [is Super + ...] [where ...] { ... }`.
     fn parse_protocol(&mut self, mut header_attrs: Vec<Attribute>, export_range: Option<SourceRange>) -> ParserResult<Statement> {
         while matches!(self.peek(), Token::At) {
             self.parse_attribute_into(&mut header_attrs)?;
             self.skip_newlines();
         }
         let start = export_range.map(|range| range.start).unwrap_or_else(|| self.cur_start());
-        let exact_range = if self.at_contextual_word("exact") && self.at_contextual_word_at(1, "protocol") {
-            let ex_start = self.cur_start();
-            self.advance();
-            Some((ex_start..self.prev_end).into())
-        } else {
-            None
-        };
         if !self.at_contextual_word("protocol") {
             return Err(self.error_here(strs(&["\"protocol\""])));
         }
@@ -6111,8 +6098,6 @@ impl<'source> Parser<'source> {
         Ok(Statement::Protocol(ProtocolDef {
             name,
             export_range,
-            is_exact: exact_range.is_some(),
-            exact_range,
             name_range,
             generic_parameters,
             super_protocols,
@@ -6126,13 +6111,6 @@ impl<'source> Parser<'source> {
 
     fn parse_protocol_type(&mut self) -> ParserResult<TypeAnnotation> {
         let start = self.cur_start();
-        let exact_range = if self.at_contextual_word("exact") && self.at_contextual_word_at(1, "protocol") {
-            let ex_start = self.cur_start();
-            self.advance();
-            Some((ex_start..self.prev_end).into())
-        } else {
-            None
-        };
         if !self.at_contextual_word("protocol") {
             return Err(self.error_here(strs(&["\"protocol\""])));
         }
@@ -6141,23 +6119,21 @@ impl<'source> Parser<'source> {
         let range = (start..self.prev_end).into();
         Ok(TypeAnnotation {
             expr: TypeAnnotationExpr::Protocol {
-                is_exact: exact_range.is_some(),
-                exact_range,
                 super_protocols: Vec::new(),
                 members,
-                tail: tail.map(Box::new),
+                tail,
                 range,
             },
             range,
         })
     }
 
-    fn parse_protocol_body(&mut self) -> ParserResult<(Vec<ProtocolMember>, Option<TypeAnnotation>)> {
+    fn parse_protocol_body(&mut self) -> ParserResult<(Vec<ProtocolMember>, ProtocolTail)> {
         self.skip_newlines_if_followed_by(&Token::LBrace);
         self.expect(&Token::LBrace, &["\"{\""])?;
         self.skip_newlines();
         let mut members = Vec::new();
-        let mut tail: Option<TypeAnnotation> = None;
+        let mut tail = ProtocolTail::Closed;
         let mut pending_attrs = Vec::new();
         while !matches!(self.peek(), Token::RBrace | Token::Eof) {
             if matches!(self.peek(), Token::At) {
@@ -6165,15 +6141,44 @@ impl<'source> Parser<'source> {
                 self.skip_newlines();
                 continue;
             }
-            if matches!(self.peek(), Token::DoubleAsterisk | Token::TripleAsterisk) {
-                self.advance();
-                let tail_ty = self.parse_type_form()?;
-                if tail.is_some() {
+            if matches!(self.peek(), Token::DotDotDot) {
+                if !pending_attrs.is_empty() {
+                    return Err(self.dangling_attribute_error(&pending_attrs));
+                }
+                if !matches!(tail, ProtocolTail::Closed) {
                     return Err(self.error_message_here("duplicate row tail in protocol body"));
                 }
-                tail = Some(tail_ty);
+                let tail_start = self.cur_start();
+                self.advance();
+                let tail_range = (tail_start..self.prev_end).into();
+                tail = ProtocolTail::Open(tail_range);
                 self.eat(&Token::Semicolon);
                 self.skip_newlines();
+                if !matches!(self.peek(), Token::RBrace | Token::Eof) {
+                    return Err(self.error_message_here("protocol row tail `...` must be the final entry in the protocol body"));
+                }
+                continue;
+            }
+            if matches!(self.peek(), Token::DoubleAsterisk | Token::TripleAsterisk) {
+                if !pending_attrs.is_empty() {
+                    return Err(self.dangling_attribute_error(&pending_attrs));
+                }
+                if !matches!(tail, ProtocolTail::Closed) {
+                    return Err(self.error_message_here("duplicate row tail in protocol body"));
+                }
+                let tail_start = self.cur_start();
+                self.advance();
+                let tail_ty = self.parse_type_form()?;
+                let tail_range = (tail_start..self.prev_end).into();
+                tail = ProtocolTail::Variable {
+                    ty: Box::new(tail_ty),
+                    range: tail_range,
+                };
+                self.eat(&Token::Semicolon);
+                self.skip_newlines();
+                if !matches!(self.peek(), Token::RBrace | Token::Eof) {
+                    return Err(self.error_message_here("protocol row tail must be the final entry in the protocol body"));
+                }
                 continue;
             }
             if self.is_field_or_storage_start() {
@@ -9248,11 +9253,7 @@ impl<'source> Parser<'source> {
                         Statement::Trait(trait_def) => (trait_def.range.start, "trait".len(), "trait"),
                         Statement::Protocol(protocol_def) => (
                             protocol_def.range.start,
-                            if protocol_def.is_exact {
-                                "exact protocol".len()
-                            } else {
-                                "protocol".len()
-                            },
+                            "protocol".len(),
                             "protocol",
                         ),
                         Statement::Impl(impl_def) => (impl_def.range.start, "impl".len(), "impl"),

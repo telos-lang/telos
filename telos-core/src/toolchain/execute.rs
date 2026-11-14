@@ -13,8 +13,10 @@ use crate::modules::canonical_artifact::{LoadedUniverseArtifact, TeloscArtifactE
 use crate::modules::package_artifact::BuiltPackageTelosc;
 use crate::modules::package_documentation::PackageDocumentation;
 use crate::modules::package_executable::{
-    ResolvedPackageGraph, build_full_package_telosc_from_resolved_graph, check_package_from_resolved_graph, document_package_from_resolved_graph,
+    ResolvedPackageGraph, analyze_package_from_resolved_graph, build_full_package_telosc_from_resolved_graph,
+    check_package_from_resolved_graph, document_package_from_resolved_graph,
 };
+use crate::modules::package_image::PackageCompilerImage;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::limits::ValidationLimits;
 use telos_modules::{ResolvedProjectRealization, ResolvedProjectSpec};
@@ -325,6 +327,18 @@ pub fn check_package(plan: &ValidatedBuildPlan, universe: &LoadedUniverseArtifac
     let graph = realize_graph(plan, universe, limits)?;
     check_package_from_resolved_graph(graph, universe, limits)?;
     Ok(())
+}
+
+/// Semantically analyzes the plan's root package and returns its retained
+/// [`PackageCompilerImage`] without freezing a root `.telosc` artifact or
+/// executing source initializers.
+pub fn analyze_package(
+    plan: &ValidatedBuildPlan,
+    universe: &LoadedUniverseArtifact,
+    limits: &ValidationLimits,
+) -> Result<PackageCompilerImage, PlanExecutionError> {
+    let graph = realize_graph(plan, universe, limits)?;
+    Ok(analyze_package_from_resolved_graph(graph, universe, limits)?)
 }
 
 /// Extracts the plan's root package documentation and documentation diagnostics.

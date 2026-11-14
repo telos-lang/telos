@@ -1772,13 +1772,11 @@ fn lower_scoped_type_form(
                 .map_ready(|ty| intern_scoped_free(store, ty))
         }
         TypeAnnotationExpr::Protocol {
-            is_exact,
             super_protocols,
             members,
             tail,
             range,
-            ..
-        } => resolve_protocol_type_form(store, declarations, resolver, site, *is_exact, super_protocols, members, tail.as_deref(), *range, diagnostics)
+        } => resolve_protocol_type_form(store, declarations, resolver, site, super_protocols, members, tail, *range, diagnostics)
             .map_ready(|ty| intern_scoped_free(store, ty)),
         TypeAnnotationExpr::Reference(sym_ref) => {
             let name = sym_ref.leaf_name();
@@ -3138,6 +3136,25 @@ fn lower_scoped_type_lambda(
     result
 }
 
+fn effective_trait_ref_for_requirement(
+    store: &mut TypeStore,
+    site: &TypeFormationSite,
+    trait_ref: &TraitRef,
+    requirement: &AssociatedTypeRequirementId,
+) -> TraitRef {
+    if trait_ref.declaration == requirement.owner {
+        return trait_ref.clone();
+    }
+    if let Some(surfaces) = site.trait_surfaces.as_ref() {
+        if let Some(closure) = crate::traits::instantiated_supertrait_closure(surfaces, trait_ref, store) {
+            if let Some(super_ref) = closure.into_iter().find(|t| t.declaration == requirement.owner) {
+                return super_ref;
+            }
+        }
+    }
+    TraitRef::new(requirement.owner.clone(), trait_ref.arguments.clone())
+}
+
 fn resolve_associated_type_projection(
     store: &mut TypeStore,
     declarations: &DeclarationTypeTable,
@@ -3171,12 +3188,14 @@ fn resolve_associated_type_projection(
     let mut matching_traits = Vec::new();
     if contextual_self {
         for context in site.active_associated_type_contexts() {
-            if let Some(requirement) = context.associated_types.get(name)
-                && !matching_traits
+            if let Some(requirement) = context.associated_types.get(name) {
+                let effective_trait_ref = effective_trait_ref_for_requirement(store, site, &context.trait_ref, requirement);
+                if !matching_traits
                     .iter()
-                    .any(|(trait_ref, candidate)| *candidate == *requirement && *trait_ref == context.trait_ref)
-            {
-                matching_traits.push((context.trait_ref.clone(), requirement.clone()));
+                    .any(|(trait_ref, candidate)| candidate == requirement && *trait_ref == effective_trait_ref)
+                {
+                    matching_traits.push((effective_trait_ref, requirement.clone()));
+                }
             }
         }
     }
@@ -3200,11 +3219,12 @@ fn resolve_associated_type_projection(
                     contextual_requirements
                 };
                 for requirement in requirements {
+                    let effective_trait_ref = effective_trait_ref_for_requirement(store, site, &conformance_key.trait_ref, &requirement);
                     if !matching_traits
                         .iter()
-                        .any(|(trait_ref, candidate)| *candidate == requirement && *trait_ref == conformance_key.trait_ref)
+                        .any(|(trait_ref, candidate)| *candidate == requirement && *trait_ref == effective_trait_ref)
                     {
-                        matching_traits.push((conformance_key.trait_ref.clone(), requirement));
+                        matching_traits.push((effective_trait_ref, requirement));
                     }
                 }
             }
@@ -3423,6 +3443,7 @@ fn resolve_qualified_associated_projection(
             .collect::<std::collections::BTreeSet<_>>();
         if let Some(requirement) = requirements.iter().next().cloned() {
             if requirements.len() == 1 {
+                let trait_ref = effective_trait_ref_for_requirement(store, site, &trait_ref, &requirement);
                 return TypeFormResolution::Ready(store.associated_projection(subject_ty, trait_ref, requirement));
             }
             diagnostics.push(SemanticDiagnostic::error_in(
@@ -3443,6 +3464,7 @@ fn resolve_qualified_associated_projection(
     }
 
     if let Some(requirement) = resolver.resolve_associated_type_requirement(&trait_ref.declaration, name) {
+        let trait_ref = effective_trait_ref_for_requirement(store, site, &trait_ref, &requirement);
         return TypeFormResolution::Ready(store.associated_projection(subject_ty, trait_ref, requirement));
     }
 
@@ -4987,13 +5009,11 @@ pub fn resolve_type_form(
             range,
         } => resolve_type_member_projection(store, declarations, resolver, site, subject, selector, arguments, *range, diagnostics),
         TypeAnnotationExpr::Protocol {
-            is_exact,
             super_protocols,
             members,
             tail,
             range,
-            ..
-        } => resolve_protocol_type_form(store, declarations, resolver, site, *is_exact, super_protocols, members, tail.as_deref(), *range, diagnostics),
+        } => resolve_protocol_type_form(store, declarations, resolver, site, super_protocols, members, tail, *range, diagnostics),
         TypeAnnotationExpr::Invalid { message, range } => {
             diagnostics.push(SemanticDiagnostic::error_in(
                 current_module.clone(),
@@ -5012,10 +5032,9 @@ fn resolve_protocol_type_form(
     declarations: &DeclarationTypeTable,
     resolver: &dyn TypeResolver,
     site: &TypeFormationSite,
-    is_exact: bool,
     super_protocols: &[TypeAnnotation],
     members: &[ProtocolMember],
-    tail: Option<&TypeAnnotation>,
+    tail: &telos_ast::ast::ProtocolTail,
     range: telos_common::range::SourceRange,
     diagnostics: &mut Vec<SemanticDiagnostic>,
 ) -> TypeFormResolution {
@@ -5390,8 +5409,12 @@ fn resolve_protocol_type_form(
             entries.push(inherited);
         }
     }
-    let mut row_tail = if is_exact { SurfaceRowTail::Closed } else { SurfaceRowTail::Open };
-    if let Some(tail_ann) = tail {
+    let mut row_tail = match tail {
+        telos_ast::ast::ProtocolTail::Closed => SurfaceRowTail::Closed,
+        telos_ast::ast::ProtocolTail::Open(_) => SurfaceRowTail::Open,
+        telos_ast::ast::ProtocolTail::Variable { .. } => SurfaceRowTail::Open,
+    };
+    if let telos_ast::ast::ProtocolTail::Variable { ty: tail_ann, .. } = tail {
         let mut handled_binder = false;
         if let TypeAnnotationExpr::Reference(sym_ref) = &tail_ann.expr {
             if sym_ref.members.is_empty() {

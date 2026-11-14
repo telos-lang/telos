@@ -43,3 +43,12 @@ after the upper boundary, the selected slice is empty at the lower boundary.
 This normalization is separate from Range iteration and is shared by collection
 slice operations. The accepted boundary contract is recorded in
 [TDR-0075](../../../decisions/accepted/0075-range-slicing-floor-amendment.md).
+
+## Iteration and slicing are separate uses
+
+Range iteration is a lazy ascending numeric traversal. For integer endpoints
+`2` and `5`, an inclusive upper bound yields four values, while an exclusive
+upper bound yields three; neither form needs to allocate those values in
+advance. When a Range is used for sequence slicing, the same bounds instead
+name half-open positions after the separate slicing normalization rules are
+applied. Do not infer a sequence's slice length from Range's iteration size.

@@ -33,3 +33,12 @@ and uses key/member equality, not order.
 
 The shared hashing, callback, iteration, and equality rules are defined in
 [`collection-families.md`](collection-families.md).
+
+## Counts and traversal
+
+The bag stores one entry per distinct member, but `iter` expands each entry
+into its occurrence count. For example, counts `red: 2` and `blue: 1` produce
+three iteration results and two entries. The `entries` view exposes the
+distinct member/count pairs directly when an algorithm needs counts without
+expanding them. Use [`Bag<T>`](Bag.md) when those count changes should instead
+produce persistent values.

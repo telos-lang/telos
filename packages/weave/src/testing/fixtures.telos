@@ -99,7 +99,7 @@ base class Accounts {
   /// Sums its positional arguments; a rest declaration.
   sum(*values: Pack<*: Int>) -> Int {
     let mut total = 0
-    let mut view = values.positionalView
+    let mut view: PositionalPackView<Dynamic> = values.positionalView
     let mut done = false
     while not done {
       match view {
@@ -107,7 +107,9 @@ base class Accounts {
           done = true
         }
         PositionalPackView::Entry(value, rest) => {
-          total = total + value
+          if value is Int {
+            total = total + value
+          }
           view = rest.positionalView
         }
       }

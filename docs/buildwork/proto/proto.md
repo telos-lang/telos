@@ -211,7 +211,7 @@ Other objects may have unmet requirements. They can be spawned from but not used
   by upcasting and then adding `x: String` is therefore rejected.
 - **PROTO-NO-CYCLE.** `setParent` rejects a parent whose chain contains the object.
 - **PROTO-OPEN-TYPE.** A proto object's surface and reified row always have an open
-  tail, so `x is Exact<…>` is always false. A closed type would break PROTO-MONOTONE.
+  tail, so `x is Closed<…>` is always false. A closed type would break PROTO-MONOTONE.
 
 Static types are lower bounds. Growth becomes visible through `is` or a newer handle.
 

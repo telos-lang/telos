@@ -3975,7 +3975,7 @@ fn export_intrinsic_type_operation(operation: crate::types::type_member::Intrins
         Native::ProtocolOverride => IntrinsicTypeOperationV1::ProtocolOverride,
         Native::ProtocolOptional => IntrinsicTypeOperationV1::ProtocolOptional,
         Native::ProtocolAllOptional => IntrinsicTypeOperationV1::ProtocolAllOptional,
-        Native::ProtocolExact => IntrinsicTypeOperationV1::ProtocolExact,
+        Native::ProtocolClosed => IntrinsicTypeOperationV1::ProtocolClosed,
         Native::ProtocolMapResults => IntrinsicTypeOperationV1::ProtocolMapResults,
         Native::ProtocolMapArguments => IntrinsicTypeOperationV1::ProtocolMapArguments,
     }

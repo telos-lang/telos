@@ -34,3 +34,12 @@ establish interval ordering.
 
 [`Interval<T>`](Interval.md) combines lower and upper bounds to represent a
 region; [`RangeMap<K,V>`](RangeMap.md) uses intervals as keys.
+
+## Reading endpoint states
+
+`Included(x)` makes `x` part of the interval when it is used as that endpoint;
+`Excluded(x)` places the boundary at `x` while leaving `x` outside. The same
+finite value therefore has different endpoint order depending on whether it is
+the lower or upper side, as shown above. `Unbounded` is interpreted only after
+the endpoint's role is known, so the value itself does not store a positive or
+negative infinity.

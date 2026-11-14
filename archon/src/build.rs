@@ -13,11 +13,12 @@ use crate::toolchain::Toolchain;
 use telos_compiler_artifact::container::TeloscContainerView;
 use telos_compiler_artifact::digest::ArtifactDigest;
 use telos_core::compiler::attributes::CompileMode;
-use telos_core::modules::{PackageBuildOptions, PackageDocumentation};
+use telos_core::modules::{PackageBuildOptions, PackageCompilerImage, PackageDocumentation};
 use telos_core::toolchain::{
     BuildAction, BuildRequest, DependencyKind, OutputRequest, PackageOrigin, PlanExecutionError, PlanProjectId, PlanValidationError, ProjectInputAuthority,
     ResolvedArtifactAuthority, ResolvedBuildPlan, ResolvedCompilationConfiguration, ResolvedDependencyEdge, ResolvedPackageIdentity, ResolvedProjectNode,
-    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, build_package_artifact_incremental, check_package, document_package,
+    ResolvedSourceAuthority, SelectedTarget, UniverseAuthority, ValidatedBuildPlan, analyze_package, build_package_artifact_incremental, check_package,
+    document_package,
 };
 use telos_modules::ModuleComponent;
 use std::collections::{BTreeMap, BTreeSet};
@@ -620,5 +621,25 @@ impl<'a> Builder<'a> {
             documents.push((package, version, documentation));
         }
         Ok(documents)
+    }
+
+    /// Analyzes the selected package node after authenticating and building its
+    /// dependency closure, returning the retained [`PackageCompilerImage`]
+    /// without freezing a root artifact or running source initializers.
+    pub fn analyze(&mut self, root: usize, target: &SelectedBuildTarget) -> Result<PackageCompilerImage, BuildError> {
+        let closure = self.closure(root);
+        self.build_libraries(closure, PackageOrigin::Workspace)?;
+        let node = &self.graph.nodes[root];
+        let package = node.manifest.package.name.to_string();
+        let origin = if root == self.graph.root() {
+            PackageOrigin::Workspace
+        } else {
+            package_origin(node)
+        };
+        let plan = ValidatedBuildPlan::new(self.plan(root, BuildAction::Check, target, OutputRequest::CheckOnly, origin))?;
+        analyze_package(&plan, &self.toolchain.universe, &self.toolchain.limits).map_err(|error| BuildError::Compile {
+            package,
+            error: Box::new(error),
+        })
     }
 }

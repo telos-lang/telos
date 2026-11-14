@@ -13,6 +13,12 @@ export type ModuleIdentityKey = z.infer<typeof moduleIdentityKeySchema>;
 export const declarationIdentityKeySchema = z.string().min(1).brand<"DeclarationIdentityKey">();
 export type DeclarationIdentityKey = z.infer<typeof declarationIdentityKeySchema>;
 
+export const callableIdentityKeySchema = z.string().min(1).brand<"CallableIdentityKey">();
+export type CallableIdentityKey = z.infer<typeof callableIdentityKeySchema>;
+
+export const staticConstantIdentityKeySchema = z.string().min(1).brand<"StaticConstantIdentityKey">();
+export type StaticConstantIdentityKey = z.infer<typeof staticConstantIdentityKeySchema>;
+
 export const artifactProductIdentityKeySchema = z.string().min(1).brand<"ArtifactProductIdentityKey">();
 export type ArtifactProductIdentityKey = z.infer<typeof artifactProductIdentityKeySchema>;
 
@@ -24,6 +30,8 @@ export const canonicalIdentityKeySchema = z.union([
   packageIdentityKeySchema,
   moduleIdentityKeySchema,
   declarationIdentityKeySchema,
+  callableIdentityKeySchema,
+  staticConstantIdentityKeySchema,
   memberIdentityKeySchema,
   artifactProductIdentityKeySchema,
 ]);
@@ -77,14 +85,16 @@ export type EnvironmentCatalog = z.infer<typeof environmentCatalogSchema>;
 
 export const createSessionRequestSchema = z.strictObject({
   environmentId: environmentIdSchema,
-  packageIdentityKeys: z.array(packageIdentityKeySchema),
+  rootPackageIdentityKey: packageIdentityKeySchema,
 });
 export type CreateSessionRequest = z.infer<typeof createSessionRequestSchema>;
 
 export const systemSessionSchema = z.strictObject({
   sessionId: sessionIdSchema,
   environmentId: environmentIdSchema,
-  packageIdentityKeys: z.array(packageIdentityKeySchema),
+  rootPackageIdentityKey: packageIdentityKeySchema,
+  snapshotVersion: snapshotVersionSchema,
+  runtimeVersion: runtimeVersionSchema,
 });
 export type SystemSession = z.infer<typeof systemSessionSchema>;
 
@@ -98,6 +108,16 @@ export const browserModuleSchema = z.strictObject({
 });
 export type BrowserModule = z.infer<typeof browserModuleSchema>;
 
+export const nominalBrowserDeclarationKindSchema = z.enum([
+  "class",
+  "metaclass",
+  "trait",
+  "dataProduct",
+  "dataSum",
+  "typeAlias",
+]);
+export type NominalBrowserDeclarationKind = z.infer<typeof nominalBrowserDeclarationKindSchema>;
+
 export const browserDeclarationKindSchema = z.enum([
   "class",
   "metaclass",
@@ -110,14 +130,37 @@ export const browserDeclarationKindSchema = z.enum([
 ]);
 export type BrowserDeclarationKind = z.infer<typeof browserDeclarationKindSchema>;
 
-export const browserDeclarationSchema = z.strictObject({
+const nominalBrowserDeclarationSchema = z.strictObject({
   identityKey: declarationIdentityKeySchema,
   packageIdentityKey: packageIdentityKeySchema,
   moduleIdentityKey: moduleIdentityKeySchema,
   name: z.string().min(1),
-  kind: browserDeclarationKindSchema,
+  kind: nominalBrowserDeclarationKindSchema,
 });
+
+const functionBrowserDeclarationSchema = z.strictObject({
+  identityKey: callableIdentityKeySchema,
+  packageIdentityKey: packageIdentityKeySchema,
+  moduleIdentityKey: moduleIdentityKeySchema,
+  name: z.string().min(1),
+  kind: z.literal("function"),
+});
+
+const constantBrowserDeclarationSchema = z.strictObject({
+  identityKey: staticConstantIdentityKeySchema,
+  packageIdentityKey: packageIdentityKeySchema,
+  moduleIdentityKey: moduleIdentityKeySchema,
+  name: z.string().min(1),
+  kind: z.literal("constant"),
+});
+
+export const browserDeclarationSchema = z.union([
+  nominalBrowserDeclarationSchema,
+  functionBrowserDeclarationSchema,
+  constantBrowserDeclarationSchema,
+]);
 export type BrowserDeclaration = z.infer<typeof browserDeclarationSchema>;
+export type NominalBrowserDeclaration = z.infer<typeof nominalBrowserDeclarationSchema>;
 
 const signatureUnknownReasonSchema = z.union([
   z.enum([
@@ -312,6 +355,14 @@ export const browserRelationSchema = z.strictObject({
 });
 export type BrowserRelation = z.infer<typeof browserRelationSchema>;
 
+export const browserArtifactProductSchema = z.strictObject({
+  identityKey: artifactProductIdentityKeySchema,
+  packageIdentityKey: packageIdentityKeySchema,
+  kind: z.string().min(1),
+  label: z.string().min(1),
+});
+export type BrowserArtifactProduct = z.infer<typeof browserArtifactProductSchema>;
+
 export const browserSnapshotSchema = z.strictObject({
   snapshotVersion: snapshotVersionSchema,
   packages: z.array(browserPackageSchema),
@@ -319,6 +370,7 @@ export const browserSnapshotSchema = z.strictObject({
   declarations: z.array(browserDeclarationSchema),
   members: z.array(browserMemberSchema),
   relations: z.array(browserRelationSchema),
+  artifactProducts: z.array(browserArtifactProductSchema),
 });
 export type BrowserSnapshot = z.infer<typeof browserSnapshotSchema>;
 
@@ -376,8 +428,16 @@ export const artifactProductQuerySchema = z.strictObject({
 export type ArtifactProductQuery = z.infer<typeof artifactProductQuerySchema>;
 
 export const queryRequestSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("semantic"), query: semanticQuerySchema }),
-  z.strictObject({ kind: z.literal("artifact"), query: artifactProductQuerySchema }),
+  z.strictObject({
+    kind: z.literal("semantic"),
+    expectedSnapshotVersion: snapshotVersionSchema,
+    query: semanticQuerySchema,
+  }),
+  z.strictObject({
+    kind: z.literal("artifact"),
+    expectedSnapshotVersion: snapshotVersionSchema,
+    query: artifactProductQuerySchema,
+  }),
 ]);
 export type SystemQuery = z.infer<typeof queryRequestSchema>;
 
@@ -472,14 +532,63 @@ export const diagnosticSchema = z.strictObject({
 });
 export type Diagnostic = z.infer<typeof diagnosticSchema>;
 
-export const evaluateCellRequestSchema = z.strictObject({ source: z.string() });
+export const runtimeScalarSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("nil") }),
+  z.strictObject({ type: z.literal("bool"), value: z.boolean() }),
+  z.strictObject({ type: z.literal("int"), value: z.string() }),
+  z.strictObject({ type: z.literal("float"), value: z.number().finite() }),
+  z.strictObject({
+    type: z.literal("string"),
+    value: z.string(),
+    truncated: z.boolean(),
+  }),
+  z.strictObject({ type: z.literal("symbol"), value: z.string() }),
+]);
+export type RuntimeScalar = z.infer<typeof runtimeScalarSchema>;
+
+export const runtimeValueTruncationReasonSchema = z.enum([
+  "depthLimit",
+  "objectLimit",
+  "slotLimit",
+  "stringLimit",
+  "byteLimit",
+  "unsupportedRuntimeKind",
+]);
+export type RuntimeValueTruncationReason = z.infer<typeof runtimeValueTruncationReasonSchema>;
+
+export const runtimeValueSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("scalar"), scalar: runtimeScalarSchema }),
+  z.strictObject({
+    kind: z.literal("reference"),
+    runtimeIdentityKey: runtimeIdentityKeySchema,
+    classRuntimeIdentityKey: runtimeIdentityKeySchema,
+    displayName: z.string().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("truncated"),
+    reason: runtimeValueTruncationReasonSchema,
+  }),
+]);
+export type RuntimeValue = z.infer<typeof runtimeValueSchema>;
+
+export const cellResultSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("unit") }),
+  z.strictObject({ kind: z.literal("value"), value: runtimeValueSchema }),
+]);
+export type CellResult = z.infer<typeof cellResultSchema>;
+
+export const evaluateCellRequestSchema = z.strictObject({
+  requestId: z.string().uuid(),
+  expectedRuntimeVersion: runtimeVersionSchema,
+  source: z.string(),
+});
 export type EvaluateCellRequest = z.infer<typeof evaluateCellRequestSchema>;
 
 export const cellResponseSchema = z.discriminatedUnion("outcome", [
   z.strictObject({
     outcome: z.literal("succeeded"),
     runtimeVersion: runtimeVersionSchema,
-    result: jsonValueSchema,
+    result: cellResultSchema,
     diagnostics: z.array(diagnosticSchema),
   }),
   z.strictObject({
@@ -509,26 +618,14 @@ export const runtimeClassSchema = z.strictObject({
 });
 export type RuntimeClass = z.infer<typeof runtimeClassSchema>;
 
-export const runtimeSlotValueSchema = z.discriminatedUnion("kind", [
-  z.strictObject({
-    kind: z.literal("scalar"),
-    value: z.union([z.string(), z.number().finite(), z.boolean(), z.null()]),
-  }),
-  z.strictObject({
-    kind: z.literal("reference"),
-    runtimeIdentityKey: runtimeIdentityKeySchema,
-    classRuntimeIdentityKey: runtimeIdentityKeySchema,
-    displayName: z.string().optional(),
-  }),
-  z.strictObject({ kind: z.literal("truncated") }),
-]);
-export type RuntimeSlotValue = z.infer<typeof runtimeSlotValueSchema>;
+export const runtimeSlotValueSchema = runtimeValueSchema;
+export type RuntimeSlotValue = RuntimeValue;
 
 /** The host publishes own data slots only; browsing never invokes getters or methods. */
 export const runtimeOwnDataSlotSchema = z.strictObject({
   name: z.string().min(1),
   memberIdentityKey: memberIdentityKeySchema.optional(),
-  value: runtimeSlotValueSchema,
+  value: runtimeValueSchema,
 });
 export type RuntimeOwnDataSlot = z.infer<typeof runtimeOwnDataSlotSchema>;
 
@@ -540,14 +637,45 @@ export const runtimeObjectSchema = z.strictObject({
 });
 export type RuntimeObject = z.infer<typeof runtimeObjectSchema>;
 
+export const runtimeTruncationSchema = z.strictObject({
+  objectLimitReached: z.boolean(),
+  slotLimitReached: z.boolean(),
+  depthLimitReached: z.boolean(),
+  byteLimitReached: z.boolean(),
+});
+export type RuntimeTruncation = z.infer<typeof runtimeTruncationSchema>;
+
 export const runtimeSnapshotSchema = z.strictObject({
   runtimeVersion: runtimeVersionSchema,
   loadedClasses: z.array(runtimeClassSchema),
   objects: z.array(runtimeObjectSchema),
+  truncation: runtimeTruncationSchema,
 });
 export type RuntimeSnapshot = z.infer<typeof runtimeSnapshotSchema>;
 
-export const apiErrorBodySchema = jsonValueSchema;
+export const apiErrorCodeSchema = z.enum([
+  "invalidRequest",
+  "staleCatalog",
+  "staleSnapshot",
+  "staleRuntime",
+  "requestIdConflict",
+  "unknownSession",
+  "resourceLimit",
+  "hostUnavailable",
+  "forbiddenOrigin",
+  "invalidHost",
+  "internal",
+]);
+export type ApiErrorCode = z.infer<typeof apiErrorCodeSchema>;
+
+export const apiErrorBodySchema = z.strictObject({
+  error: z.strictObject({
+    code: apiErrorCodeSchema,
+    message: z.string(),
+    currentSnapshotVersion: snapshotVersionSchema.optional(),
+    currentRuntimeVersion: runtimeVersionSchema.optional(),
+  }),
+});
 export type ApiErrorBody = z.infer<typeof apiErrorBodySchema>;
 
 export interface SystemApiRequestOptions {

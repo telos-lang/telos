@@ -463,6 +463,8 @@ pub enum MethodKind {
     /// selects the least admitting arm and activates that arm's exact method,
     /// never recovering an implementation by selector.
     RouteHead,
+    /// Generated runtime proxy stub.
+    ProxyStub,
 }
 
 /// A certified predicate for a discriminating route slot.

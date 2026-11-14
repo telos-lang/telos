@@ -37,3 +37,12 @@ and materialization follow
 
 The source contract does not prescribe contiguous layout, structural sharing,
 or copy-on-write strategy.
+
+## Choosing a Vector
+
+Use a Vector when the extent is known as part of the static type and the
+sequence must not be mutated. `Vector<T, 3>` and `Vector<T, 4>` are distinct
+applied types even when they happen to contain the same first three values. A
+static bracket literal defaults to Vector; a runtime program can still select
+one with an expected type or the explicit `<T, N>` head. Use Array when
+runtime extent is sufficient and element replacement is required.

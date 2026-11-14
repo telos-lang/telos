@@ -23,3 +23,12 @@ used as a `Map` key or `Set` member, even when its current owner is immutable.
 
 Range-bound interpretation is owned by the [`Range` slicing contract](Range.md).
 A Slice does not expose element assignment or resize operations.
+
+## View lifetime and copying
+
+A Slice fixes a range and retains its backing collection, so its size and
+selected positions remain fixed. The values at those positions may still
+change when the owner is a mutable Array or Buffer. `toList` is the explicit
+copying path when an independent, resizable sequence is needed. In contrast,
+a List range read already creates a fresh List, and Bytes slicing returns an
+independent byte copy.
