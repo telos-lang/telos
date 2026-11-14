@@ -136,7 +136,7 @@ impl VM {
             self.heap.class_mut(holder).add_method(selector, method);
         }
         self.finalize_class_base_names(holder);
-        self.world_version += 1;
+        self.publish_dispatch_class(holder);
     }
 
     /// Allocates and installs a synthetic public projection method onto `module_ref`'s behavior holder.

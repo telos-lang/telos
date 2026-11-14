@@ -95,6 +95,9 @@ impl VM {
             let method_ref = self.heap.alloc(Object::Method(Box::new(method)));
             self.heap.class_mut(class_id).methods.insert(selector_sym, method_ref);
         }
+        if !spec.components.is_empty() {
+            self.publish_dispatch_class(class_id);
+        }
 
         Ok(class_id)
     }

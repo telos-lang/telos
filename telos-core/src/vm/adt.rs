@@ -572,6 +572,9 @@ impl VM {
                     let method_ref = self.heap.alloc(Object::Method(Box::new(method)));
                     self.heap.class_mut(case_class_id).methods.insert(selector_sym, method_ref);
                 }
+                if !var_spec.payload_fields.is_empty() {
+                    self.publish_dispatch_class(case_class_id);
+                }
             }
 
             if shape == RuntimeVariantShape::Singleton {
