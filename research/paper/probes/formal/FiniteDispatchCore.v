@@ -839,12 +839,15 @@ Proof.
   destruct
     (runtime_subtypes_sound g receiver_bound receiver Hreceiver)
     as [HruntimeReceiver HsubReceiver].
-  repeat split.
+  split.
   - exact HruntimeReceiver.
-  - exact HsubReceiver.
-  - reflexivity.
-  - reflexivity.
-  - apply runtime_argument_vectors_sound. exact Harguments.
+  - split.
+    + exact HsubReceiver.
+    + split.
+      * reflexivity.
+      * split.
+        -- reflexivity.
+        -- apply runtime_argument_vectors_sound. exact Harguments.
 Qed.
 
 
