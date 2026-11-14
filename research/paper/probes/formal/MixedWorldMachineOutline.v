@@ -93,7 +93,107 @@ Record Body := {
   body_expression : Expr
 }.
 
+(* A seed CallCert is executable metadata, not an authority for its own finite
+   domain.  The encoded domain must be exactly the projection of the semantic
+   exact-call generator for the certificate's declared bounds.  This makes
+   domain completeness a checked producer invariant rather than an assumption
+   made by S_Capture. *)
+Definition CallCertDomainExact
+    (g : FiniteTypes) (cert : CallCert) : Prop :=
+  cert_finite_domain cert =
+    map encode_exact_call
+      (generate_call_domain
+        g
+        (cert_receiver_bound cert)
+        (cert_selector cert)
+        (cert_argument_bounds cert)
+        (cert_generic cert)).
+
+Definition DependencyDomainExact
+    (g : FiniteTypes) (dependency : Dependency) : Prop :=
+  match dependency with
+  | CallDependency cert => CallCertDomainExact g cert
+  | DirectDependency _ => True
+  end.
+
+Definition DependenciesDomainsExact
+    (g : FiniteTypes) (dependencies : list Dependency) : Prop :=
+  Forall (DependencyDomainExact g) dependencies.
+
+Definition call_cert_domain_exactb
+    (g : FiniteTypes) (cert : CallCert) : bool :=
+  nat_list_eqb
+    (cert_finite_domain cert)
+    (map encode_exact_call
+      (generate_call_domain
+        g
+        (cert_receiver_bound cert)
+        (cert_selector cert)
+        (cert_argument_bounds cert)
+        (cert_generic cert))).
+
+Definition dependency_domain_exactb
+    (g : FiniteTypes) (dependency : Dependency) : bool :=
+  match dependency with
+  | CallDependency cert => call_cert_domain_exactb g cert
+  | DirectDependency _ => true
+  end.
+
+Definition dependencies_domains_exactb
+    (g : FiniteTypes) (dependencies : list Dependency) : bool :=
+  forallb (dependency_domain_exactb g) dependencies.
+
+Lemma call_cert_domain_exactb_sound
+    (g : FiniteTypes) (cert : CallCert) :
+  call_cert_domain_exactb g cert = true ->
+  CallCertDomainExact g cert.
+Proof.
+  unfold call_cert_domain_exactb, CallCertDomainExact.
+  apply nat_list_eqb_exact.
+Qed.
+
+Lemma dependency_domain_exactb_sound
+    (g : FiniteTypes) (dependency : Dependency) :
+  dependency_domain_exactb g dependency = true ->
+  DependencyDomainExact g dependency.
+Proof.
+  destruct dependency as [cert | direct]; simpl.
+  - apply call_cert_domain_exactb_sound.
+  - intros _. exact I.
+Qed.
+
+Lemma dependencies_domains_exactb_sound
+    (g : FiniteTypes) (dependencies : list Dependency) :
+  dependencies_domains_exactb g dependencies = true ->
+  DependenciesDomainsExact g dependencies.
+Proof.
+  unfold dependencies_domains_exactb, DependenciesDomainsExact.
+  intro Hcheck.
+  apply Forall_forall.
+  intros dependency Hin.
+  apply dependency_domain_exactb_sound.
+  apply forallb_forall with (x := dependency) in Hcheck.
+  - exact Hcheck.
+  - exact Hin.
+Qed.
+
+Lemma dependencies_domains_exact_call
+    (g : FiniteTypes) (dependencies : list Dependency) (cert : CallCert) :
+  DependenciesDomainsExact g dependencies ->
+  In (CallDependency cert) dependencies ->
+  CallCertDomainExact g cert.
+Proof.
+  intros Hdomains Hin.
+  induction Hdomains as [|dependency tail Hhead Htail IH].
+  - contradiction.
+  - simpl in Hin.
+    destruct Hin as [Heq | Hin].
+    + inversion Heq; subst dependency. simpl in Hhead. exact Hhead.
+    + apply IH. exact Hin.
+Qed.
+
 Definition BodyTyped (g : FiniteTypes) (body : Body) : Prop :=
+  DependenciesDomainsExact g (body_dependencies body) /\
   exists actual_result,
     ExprTyped g (body_dependencies body)
       (receiver_bound body :: argument_bounds body)
@@ -416,6 +516,7 @@ Definition body_bounds_knownb (g : FiniteTypes) (body : Body) : bool :=
 
 Definition check_body (g : FiniteTypes) (body : Body) : bool :=
   body_bounds_knownb g body &&
+  dependencies_domains_exactb g (body_dependencies body) &&
   match infer_expr_typeb
           g
           (body_dependencies body)
@@ -589,17 +690,20 @@ Proof.
   unfold BodyCheckerSound, BodyTyped.
   intros g body Hvalid Hcheck.
   unfold check_body in Hcheck.
-  apply andb_true_iff in Hcheck as [_ Hresult].
-  destruct
-    (infer_expr_typeb
-       g
-       (body_dependencies body)
-       (receiver_bound body :: argument_bounds body)
-       (body_expression body))
-    as [actual |] eqn:Hinfer; try discriminate.
-  exists actual. split.
-  - eapply expr_inference_sound; eauto.
-  - exact Hresult.
+  apply andb_true_iff in Hcheck as [Hbefore Hresult].
+  apply andb_true_iff in Hbefore as [_ Hdomains].
+  split.
+  - apply dependencies_domains_exactb_sound. exact Hdomains.
+  - destruct
+      (infer_expr_typeb
+         g
+         (body_dependencies body)
+         (receiver_bound body :: argument_bounds body)
+         (body_expression body))
+      as [actual |] eqn:Hinfer; try discriminate.
+    exists actual. split.
+    + eapply expr_inference_sound; eauto.
+    + exact Hresult.
 Qed.
 
 Definition WorldLinkCheckerSound : Prop :=
@@ -612,9 +716,52 @@ Definition WorldLinkCheckerSound : Prop :=
    ExactCall from runtime value tags plus the certificate selector/generic and
    uses SemanticProjection.encode_exact_call directly. *)
 
+Lemma value_types_within_bounds
+    (g : FiniteTypes) (values : list Value) (bounds : list TypeId) :
+  Forall2 (ValueTyped g) values bounds ->
+  Forall2
+    (fun actual bound =>
+       runtime_typeb g actual = true /\
+       subtypeb g actual bound = true)
+    (map value_type values)
+    bounds.
+Proof.
+  intro Htyped.
+  induction Htyped as [|value bound values bounds Hvalue Htail IH].
+  - constructor.
+  - simpl. constructor.
+    + exact Hvalue.
+    + exact IH.
+Qed.
+
+Lemma exact_call_of_within_bounds
+    (g : FiniteTypes) (cert : CallCert)
+    (receiver : Value) (arguments : list Value) :
+  ValueTyped g receiver (cert_receiver_bound cert) ->
+  Forall2 (ValueTyped g) arguments (cert_argument_bounds cert) ->
+  ExactCallWithinBounds
+    g
+    (cert_receiver_bound cert)
+    (cert_selector cert)
+    (cert_argument_bounds cert)
+    (cert_generic cert)
+    (exact_call_of cert receiver arguments).
+Proof.
+  intros Hreceiver Harguments.
+  unfold ExactCallWithinBounds, exact_call_of. simpl.
+  destruct Hreceiver as [Hruntime Hsubtype].
+  split; [exact Hruntime |].
+  split; [exact Hsubtype |].
+  split; [reflexivity |].
+  split; [reflexivity |].
+  apply value_types_within_bounds.
+  exact Harguments.
+Qed.
+
 Definition EncodingDomainComplete : Prop :=
   forall world cert receiver arguments,
     finite_types_validb (world_types world) = true ->
+    CallCertDomainExact (world_types world) cert ->
     ValueTyped (world_types world) receiver (cert_receiver_bound cert) ->
     Forall2
       (ValueTyped (world_types world))
@@ -623,20 +770,64 @@ Definition EncodingDomainComplete : Prop :=
       (encode_exact_call (exact_call_of cert receiver arguments))
       (cert_finite_domain cert).
 
+(* Encoded membership alone cannot identify one structural ExactCall without a
+   global injectivity theorem.  Soundness therefore exposes the source-domain
+   witness that produced the key.  This is exactly the fact available from a
+   domain projected by map encode_exact_call, and does not smuggle global
+   encoder injectivity into the machine. *)
 Definition EncodingDomainSound : Prop :=
-  forall world cert receiver arguments,
+  forall world cert key,
     finite_types_validb (world_types world) = true ->
-    In
-      (encode_exact_call (exact_call_of cert receiver arguments))
-      (cert_finite_domain cert) ->
-    ValueTyped (world_types world) receiver (cert_receiver_bound cert) /\
-    Forall2
-      (ValueTyped (world_types world))
-      arguments (cert_argument_bounds cert).
+    CallCertDomainExact (world_types world) cert ->
+    In key (cert_finite_domain cert) ->
+    exists call,
+      ExactCallWithinBounds
+        (world_types world)
+        (cert_receiver_bound cert)
+        (cert_selector cert)
+        (cert_argument_bounds cert)
+        (cert_generic cert)
+        call /\
+      encode_exact_call call = key.
 
-(* These domain obligations are intended to be discharged by the proved
-   projection from generate_call_domain/project_call_cert, not by trusting
-   producer-supplied finite keys. *)
+Theorem encoding_domain_complete :
+  EncodingDomainComplete.
+Proof.
+  unfold EncodingDomainComplete.
+  intros world cert receiver arguments _ Hdomain Hreceiver Harguments.
+  rewrite Hdomain.
+  apply in_map.
+  apply generate_call_domain_complete.
+  apply exact_call_of_within_bounds; assumption.
+Qed.
+
+Theorem encoding_domain_sound :
+  EncodingDomainSound.
+Proof.
+  unfold EncodingDomainSound.
+  intros world cert key _ Hdomain Hin.
+  rewrite Hdomain in Hin.
+  apply in_map_iff in Hin.
+  destruct Hin as [call [Hkey Hin]].
+  exists call. split.
+  - apply generate_call_domain_sound. exact Hin.
+  - exact Hkey.
+Qed.
+
+Lemma body_typed_call_dependency_domain_exact
+    (g : FiniteTypes) (body : Body) (cert : CallCert) :
+  BodyTyped g body ->
+  In (CallDependency cert) (body_dependencies body) ->
+  CallCertDomainExact g cert.
+Proof.
+  intros [Hdomains _] Hdependency.
+  eapply dependencies_domains_exact_call; eauto.
+Qed.
+
+(* The checked body path now discharges encoded-domain completeness from the
+   generated exact-call semantics.  Encoding soundness intentionally stops at
+   an existential source-call witness: global encode_exact_call injectivity is
+   neither required nor assumed. *)
 
 Definition publish_with_code (c : Configuration) (candidate : DispatchWorld)
     (new_bodies : list Body) : option Configuration :=
