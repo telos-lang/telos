@@ -37,7 +37,7 @@ Each invocation record contains:
 | `arm` | independently expected selected source Arm |
 | `entry_target_arm` | independently expected ordinary target selection used to classify finality at stub entry |
 | `exact_call` | receiver, exact selector, fixed `G`, exact argument types |
-| `parent_invocation_id` | outer invocation for same-surface stack correspondence |
+| `parent_invocation_id` | outer invocation for stack correspondence; null for a root |\n| `parent_proceed_id` | exact parent `Proceed` whose dynamic target is this child invocation; required for nested calls |
 | `target_final` | whether interception must be bypassed |
 | `expected_proceed_count` | expected number of Proceed target selections |
 | `handler_mode` | `ordinary` or `mapped` |
