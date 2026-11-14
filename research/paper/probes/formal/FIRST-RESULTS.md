@@ -263,3 +263,47 @@ research: harden semantic call point soundness proof for Coq rewrites
 The first proof now discharges the selector-equality conjunct with `reflexivity` and the result conjunct with the explicit result hypothesis. The same pattern was proactively repaired in `semantic_call_point_okb_sound`.
 
 No later formal file or assumption audit was executed in this run.
+
+
+## Execution record — 2026-11-14 / fifth local probe
+
+Environment:
+
+- opam switch: `telos-coq`
+- Coq: **8.20.1**
+- OCaml: **5.2.1**
+- repository HEAD tested: `7d4f3e137f0974144fbd32e0366933e7062fbe47`
+
+`FiniteDispatchCore.v` progressed to the exact-call-domain soundness proof and stopped at:
+
+```text
+File "./FiniteDispatchCore.v", line 845, characters 4-15:
+Error:
+ The relation (Forall2
+                 (fun actual bound : TypeId =>
+                  runtime_typeb g actual = true /\
+                  subtypeb g actual bound = true)) is not a declared reflexive relation. Maybe you need to require the Coq.Classes.RelationClasses library
+```
+
+Classification: **proof-script over-application of `repeat split`**. The tactic descended beyond the intended conjunction fields into the final `Forall2` proposition, so the subsequent `reflexivity` bullet was applied to the wrong goal. This does not establish a defect in `generate_call_domain_sound`.
+
+Repairs subsequently authored:
+
+```text
+a71e5e57ca4db53919d7841963c14e87d2afbaa6
+research: make exact call domain soundness conjunction proof explicit
+
+508f9f69d06e9ccb5101181882fbf0e6ddbf0f5d
+research: make direct binding soundness conjunction proof explicit
+
+7a40c1f024a86efdbeedce1e51228e8f6ea58325
+research: remove aggressive repeat split tactics from projection proofs
+
+da0d80fc6a165f8bb6946c785276411ff435006c
+research: stabilize direct checker proof structure for Coq 8.20
+
+4ba838629eba146dde2aa45a7d34a2c86074f652
+research: stabilize projection conjunction proofs for Coq 8.20
+```
+
+All remaining `repeat split` occurrences were removed from the five-file formal chain before the next run. No later formal file or assumption audit was executed in this run.
