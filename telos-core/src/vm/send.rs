@@ -73,20 +73,6 @@ impl VM {
             && std::sync::Arc::ptr_eq(&capture.world, &self.dispatch_world)
     }
 
-    pub(crate) fn require_current_dispatch_world(
-        &self,
-        capture: &DispatchWorldCapture,
-    ) -> Result<(), RuntimeError> {
-        if self.dispatch_world_capture_is_current(capture) {
-            Ok(())
-        } else {
-            Err(RuntimeError::Internal(format!(
-                "dispatch world changed during one send: captured generation {}, current generation {}",
-                capture.generation(), self.world_version
-            )))
-        }
-    }
-
     /// Captures the currently effective methods selected by `pattern`.
     ///
     /// This is deliberately a VM operation rather than primitive-local lookup:
@@ -2411,24 +2397,33 @@ mod tests {
         assert_eq!(new_binding.route_arms().expect("new route"), &[Some(new_arm)]);
     }
     #[test]
-    fn dispatch_world_capture_is_send_local_generation_provenance() {
+    fn dispatch_world_currentness_only_controls_cache_publication() {
         let mut vm = VM::new_kernel();
+        let class = vm.heap.alloc_class(ClassObject::bare("WorldCurrentness"));
+        let selector = vm.get_or_intern("value");
+        let old = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(1)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, old);
+        vm.publish_dispatch_class(class);
         let capture = vm.capture_dispatch_world();
 
-        assert_eq!(capture.generation(), vm.world_version);
-        assert!(vm.dispatch_world_capture_is_current(&capture));
-        vm.world_version += 1;
+        let new = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(2)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, new);
+        vm.publish_dispatch_class(class);
+
         assert!(
             !vm.dispatch_world_capture_is_current(&capture),
-            "a behavior mutation must make an earlier send capture stale"
+            "an older capture must not refill a cache owned by the newer current world"
         );
-        assert!(
-            matches!(
-                vm.require_current_dispatch_world(&capture),
-                Err(RuntimeError::Internal(ref message))
-                    if message.contains("dispatch world changed during one send")
-            ),
-            "mixed-generation lookup/select must fail closed"
+        assert_eq!(
+            capture.world().lookup_method(&vm.heap, class, selector).map(|binding| binding.head()),
+            Some(old),
+            "an older immutable capture remains valid execution authority"
         );
     }
 
