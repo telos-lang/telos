@@ -208,3 +208,34 @@ class Weave {
         "{diagnostics:#?}"
     );
 }
+
+#[test]
+fn type_tests_over_protocols_prove_subtype_narrow_flow_and_require_ground_targets() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.dynamicCheck(_ x: Dynamic) -> Int {
+        if x is HasBalance {
+            x.balance
+        } else {
+            0
+        }
+    }
+    Self.unionCheck(_ x: Dynamic) -> Bool {
+        x is (Int | HasBalance)
+    }
+    Self.negatedCheck(_ x: Dynamic) -> Bool {
+        x is not HasBalance
+    }
+    Self.alwaysTrue(_ a: Account) -> Bool {
+        a is HasBalance
+    }
+    Self.symbolicTarget<T>(_ x: Dynamic) -> Bool {
+        x is protocol { get -> T }
+    }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::TypeTestAlwaysTrue, 1);
+    f.assert_diagnostic(DiagnosticCode::TypeTestMissingTypeWitness, 1);
+}

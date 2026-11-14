@@ -67,6 +67,8 @@ mod native_decline;
 mod numeric_values;
 #[path = "option.rs"]
 mod option;
+#[path = "protocol_type_tests.rs"]
+mod protocol_type_tests;
 #[path = "record_patterns.rs"]
 mod record_patterns;
 #[path = "record_spread.rs"]
