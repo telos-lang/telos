@@ -9,7 +9,7 @@ This directory contains the common Coq/Rocq research development.
 3. P1 extension: `BehaviorWorldSeed.v`, `SemanticProjection.v`, `MixedWorldMachineOutline.v`, `FirstResults.v`, `AssumptionAudit.v`.
 4. P3 abstract/core extension: `TypedInterceptionSeed.v`, `TypedInterceptionNegative.v`, `TypedInterceptionRekey.v`, `TypedInterceptionMachine.v`.
 5. P3 concrete finite bridge: `TypedInterceptionFiniteBridge.v`, `TypedInterceptionFiniteMachineBridge.v`, `TypedInterceptionFiniteExtensions.v`.
-6. P3 representation/composition layer: `TypedInterceptionResultRepresentation.v`, `TypedInterceptionFiniteStack.v`.
+6. P3 representation/composition layer: `TypedInterceptionResultRepresentation.v`, `TypedInterceptionFiniteStack.v`, `TypedInterceptionTransformedStack.v`.
 
 The behavior-world-specific README, historical first-results record, machine obligations, and architect handoff were moved under `research/paper/behavior-world-refinement/infrastructure/formal/`. Their historical status is unchanged.
 
@@ -30,7 +30,7 @@ For P3, the initial formal target is deliberately smaller than full Telos:
 
 `TypedInterceptionFiniteBridge.v` derives Site/Arm construction, least-arm provenance, Proceed parameter/result refinement, mapped caller alternatives, and two-layer result composition from `FiniteDispatchCore`. `TypedInterceptionFiniteMachineBridge.v` converts those facts into the abstract machine vocabulary without defining a second selector. `TypedInterceptionFiniteExtensions.v` adds exact-selector rest instantiation, fixed-G lemmas, and entry-target finality keys.
 
-`TypedInterceptionResultRepresentation.v` separates preservation-safe concrete caller Result packaging from stronger exact/precision representation. `TypedInterceptionFiniteStack.v` generalizes the same-surface result chain to arbitrary-depth unwind, proving that an innermost result stays within every enclosing Arm and Site. All remain source-only until an explicit proof-assistant gate is run and recorded.
+`TypedInterceptionResultRepresentation.v` separates preservation-safe concrete caller Result packaging from stronger exact/precision representation. `TypedInterceptionFiniteStack.v` generalizes the ordinary same-surface result chain to arbitrary-depth unwind, proving that an innermost result stays within every enclosing Arm and Site. `TypedInterceptionTransformedStack.v` formalizes the staged mapped-stack boundary: a child caller result must refine the parent's retained source Arm to resume `Proceed`, while the parent handler's eventual result is checked separately against its own Rekeyed Arm and mapped caller contract. It deliberately does not assume a generic `F(G(R))` composition theorem. All remain source-only until an explicit proof-assistant gate is run and recorded.
 
 ## Proof hygiene
 
