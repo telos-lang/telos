@@ -2562,6 +2562,13 @@ Proof.
   - eapply return_to_caller_step_preservation; eauto.
 Qed.
 
+Theorem program_step_preservation :
+  ProgramStepPreservationObligation.
+Proof.
+  apply program_step_preservation_from_invoke.
+  exact invoke_step_preservation.
+Qed.
+
 Theorem publication_step_preservation :
   PublicationStepPreservationObligation.
 Proof.
@@ -2649,6 +2656,20 @@ Proof.
       exact Hinvoke.
 Qed.
 
+Theorem preservation :
+  PreservationObligation.
+Proof.
+  apply preservation_from_invoke.
+  exact invoke_step_preservation.
+Qed.
+
+Theorem preservation_decomposition :
+  PreservationDecompositionObligation.
+Proof.
+  apply preservation_decomposition_from_invoke.
+  exact invoke_step_preservation.
+Qed.
+
 Definition ProgramProgressObligation
     : Prop :=
   forall c result, TypedConfiguration c result ->
@@ -2721,6 +2742,13 @@ Proof.
   apply mixed_world_safety_from_preservation.
   apply preservation_from_invoke.
   exact Hinvoke.
+Qed.
+
+Theorem mixed_world_safety :
+  MixedWorldSafetyObligation.
+Proof.
+  apply mixed_world_safety_from_invoke.
+  exact invoke_step_preservation.
 Qed.
 
 End Machine.
