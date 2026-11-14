@@ -181,8 +181,7 @@ Definition call_point_okb
     (w : DispatchWorld) (c : CallCert) (call : ExactCall) : bool :=
   match resolve w (encode_exact_call call) with
   | Some target =>
-      subtypeb
-        (world_types w)
+      Nat.eqb
         (call_receiver call)
         (binding_receiver_bound target) &&
       vector_subtypeb
@@ -203,10 +202,7 @@ Definition CallSatisfied (w : DispatchWorld) (c : CallCert) : Prop :=
   forall call, In call (cert_exact_domain c) ->
     exists target,
       resolve w (encode_exact_call call) = Some target /\
-      subtypeb
-        (world_types w)
-        (call_receiver call)
-        (binding_receiver_bound target) = true /\
+      call_receiver call = binding_receiver_bound target /\
       vector_subtypeb
         (world_types w)
         (call_arguments call)
@@ -232,10 +228,7 @@ Lemma call_point_okb_sound
   call_point_okb w c call = true ->
   exists target,
     resolve w (encode_exact_call call) = Some target /\
-    subtypeb
-      (world_types w)
-      (call_receiver call)
-      (binding_receiver_bound target) = true /\
+    call_receiver call = binding_receiver_bound target /\
     vector_subtypeb
       (world_types w)
       (call_arguments call)
@@ -251,6 +244,7 @@ Proof.
   intro Hcheck.
   apply andb_true_iff in Hcheck as [Hbefore Hresult].
   apply andb_true_iff in Hbefore as [Hreceiver Harguments].
+  apply Nat.eqb_eq in Hreceiver.
   exists target.
   split; [exact Hresolve |].
   split; [exact Hreceiver |].
