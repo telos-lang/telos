@@ -339,6 +339,39 @@ Definition project_world
     end
   else None.
 
+
+(* Recover the exact checked components of successful world projection. *)
+Theorem project_world_success_inv
+    (projected_world_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (resolved_world : DispatchWorld) :
+  project_world projected_world_id semantic_world metadata calls =
+    Some resolved_world ->
+  semantic_world_validb semantic_world = true /\\
+  exists rows,
+    project_rows semantic_world metadata calls = Some rows /\\
+    route_keys_unique rows = true /\\
+    world_id resolved_world = projected_world_id /\\
+    world_types resolved_world = semantic_types semantic_world /\\
+    world_routes resolved_world = rows.
+Proof.
+  unfold project_world.
+  destruct (semantic_world_validb semantic_world)
+    eqn:Hvalid; [|discriminate].
+  destruct (project_rows semantic_world metadata calls)
+    as [rows |] eqn:Hrows; [|discriminate].
+  destruct (route_keys_unique rows)
+    eqn:Hunique; [|discriminate].
+  intro Hresolved.
+  inversion Hresolved; subst resolved_world.
+  split.
+  - exact Hvalid.
+  - exists rows.
+    repeat split; try assumption; reflexivity.
+Qed.
+
 (*
   A projected certificate retains the semantic source bounds and generated
   domain alongside the encoded seed keys. The source exact calls remain the
