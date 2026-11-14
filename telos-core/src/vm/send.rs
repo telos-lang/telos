@@ -2189,7 +2189,7 @@ mod tests {
     use crate::heap::{
         BoundMethodFamilyObject, ClassObject, ConditionalFamilyDispatchEntry, FamilyObject, FamilySpec, InstanceObject, MethodFamilyObject, Object,
     };
-    use crate::method::{ArgumentView, CallOutcome, InvocationLayout, MemberVisibility, MethodKind, MethodObject, Signature, SignatureKind};
+    use crate::method::{ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, MemberVisibility, MethodKind, MethodObject, Signature, SignatureKind};
     use crate::parameters::ParameterShape;
     use crate::value::Value;
     use crate::vm::VM;
