@@ -5,10 +5,9 @@
 //! origins are retained on each reflected route descriptor.
 
 from universe.message import Message
-from universe.pack import CompletePack, PositionalPack
+from universe.pack import Pack, PositionalPack
 from universe.reflect.structural import Presence
 from universe.selector import Selector
-from universe.type.type import Type
 from .module_identity import ModuleIdentity
 from .type_descriptor import CallableSignature, RowTail, TypeConstructor, TypeDescriptor
 
@@ -272,10 +271,10 @@ native primitive class DynamicMethod is Object {
   native attributes<T>() -> PositionalPack<T>
 
   /// Checked erased invocation of this exact method implementation.
-  native invoke<A: CompletePack<Type>, R>(
+  native invoke<A, R>(
     _ message: Message<A, R>,
     on receiver: Any,
-  ) -> R
+  ) -> R where A <: Pack<***: Any>
 }
 
 impl DynamicMethod {

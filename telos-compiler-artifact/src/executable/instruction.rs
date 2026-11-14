@@ -518,6 +518,7 @@ instructions! {
     134 => BottomIntrinsic => ExceptionalTermination { kind: PortableBottomIntrinsicV1 => BottomIntrinsic },
     133 => InvokeExistentialRequirement => Fallthrough { spec: u16 => ExistentialRequirementInvocation, arity: u8 => Arity },
     139 => LoadCallKeySelector => Fallthrough { operand0: u16 => TypeParameterReceiver },
+    140 => TypeTestSurface => Fallthrough { index: u16 => Count, negated: bool => Flag },
 }
 
 const _: () = {

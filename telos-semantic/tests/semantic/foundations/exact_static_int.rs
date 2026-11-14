@@ -276,6 +276,7 @@ fn type_member_compatibility_inputs_canonicalize_exact_integers_and_survive_meta
             selector: TypeMemberSelector::named("Witness"),
             arguments: Box::new([argument]),
             source_declaration: None,
+            viewer: None,
         };
         let compatibility = store.type_member_projection(
             projection(TypeMemberArgument::Const(ConstTerm::Int(StaticInt::new(value.clone())))),
@@ -321,6 +322,7 @@ fn tuple_projection_reports_exact_huge_indices_out_of_bounds() {
                 selector: TypeMemberSelector::Subscript,
                 arguments: Box::new([TypeMemberArgument::Type(integer)]),
                 source_declaration: None,
+                viewer: None,
             },
             KindId::TYPE,
         );

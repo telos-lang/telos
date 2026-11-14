@@ -305,7 +305,7 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                 self.add_type(element);
             }
             KindData::StaticDomain(domain) => self.add_static_domain(*domain),
-            KindData::Type | KindData::Bound { .. } | KindData::Parameter(_) => {}
+            KindData::Type | KindData::SelectorRow | KindData::Bound { .. } | KindData::Parameter(_) => {}
         }
     }
 
@@ -396,6 +396,26 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                 self.add_tuple_remainder(tuple.labeled_remainder);
             }
             TypeData::Record(row) => self.add_row(*row),
+            TypeData::Surface(row) | TypeData::SurfaceRow(row) | TypeData::RecursiveSurface(row) => {
+                use telos_semantic::types::row::SurfaceRowTail;
+                let row_data = self.store.surface_row(*row).clone();
+                for entry in row_data.entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.add_type(arm.signature);
+                    }
+                }
+                for entry in row_data.rest_entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.add_type(arm.signature);
+                    }
+                }
+                match row_data.tail {
+                    SurfaceRowTail::Closed | SurfaceRowTail::Open => {}
+                    SurfaceRowTail::Parameter(parameter) => self.add_parameter(parameter),
+                    SurfaceRowTail::Projection(ty) => self.add_type(ty),
+                }
+            }
+            TypeData::SurfaceSelf(_) => {}
             TypeData::LabeledTypePack(elements) => {
                 for element in elements.iter() {
                     self.add_type(element.element);
@@ -611,6 +631,49 @@ impl<'a> RuntimeMetadataTypeOwnerCollector<'a> {
                 self.add_scoped_type(*return_type);
             }
             ScopedTypeData::PackProjection { subject, .. } => self.add_scoped_type(*subject),
+            ScopedTypeData::TypeMemberProjection(projection) => {
+                use telos_semantic::types::type_lambda::{ScopedProjectionSubject, ScopedTypeMemberArgument};
+                if let Some(source) = &projection.source_declaration {
+                    self.add_declaration(&source.owner);
+                }
+                self.add_kind(projection.result_kind);
+                match projection.subject {
+                    ScopedProjectionSubject::Type(subject) | ScopedProjectionSubject::RecordRow(subject) => {
+                        self.add_scoped_type(subject);
+                    }
+                }
+                for argument in projection.arguments.iter() {
+                    match argument {
+                        ScopedTypeMemberArgument::Type(ty) | ScopedTypeMemberArgument::RecordRow(ty) => {
+                            self.add_scoped_type(*ty);
+                        }
+                        ScopedTypeMemberArgument::Const(_) => {}
+                    }
+                }
+            }
+            ScopedTypeData::Surface(row)
+            | ScopedTypeData::SurfaceRow(row)
+            | ScopedTypeData::RecursiveSurface(row) => {
+                use telos_semantic::types::type_lambda::ScopedSurfaceRowTail;
+                for entry in row.entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.add_scoped_type(arm.signature);
+                    }
+                }
+                for entry in row.rest_entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.add_scoped_type(arm.signature);
+                    }
+                }
+                match row.tail {
+                    ScopedSurfaceRowTail::Closed
+                    | ScopedSurfaceRowTail::Open
+                    | ScopedSurfaceRowTail::Bound { .. } => {}
+                    ScopedSurfaceRowTail::FreeParameter(parameter) => self.add_parameter(parameter),
+                    ScopedSurfaceRowTail::Projection(ty) => self.add_scoped_type(ty),
+                }
+            }
+            ScopedTypeData::SurfaceSelf(_) => {}
             ScopedTypeData::Lambda(lambda) => self.add_lambda(*lambda),
         }
     }

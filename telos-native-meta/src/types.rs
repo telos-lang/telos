@@ -39,6 +39,7 @@ pub enum TypeExprSpec {
     },
     Union(&'static [TypeExprSpec]),
     Tuple(&'static ParameterTupleSpec),
+    OpenCompletePack(&'static TypeExprSpec),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]

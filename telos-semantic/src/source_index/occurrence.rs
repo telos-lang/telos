@@ -506,7 +506,8 @@ impl OccurrenceBuilder<'_> {
             | Statement::TypeAlias(_)
             | Statement::TypeDefinition(_)
             | Statement::Data(_)
-            | Statement::Trait(_) => {}
+            | Statement::Trait(_)
+            | Statement::Protocol(_) => {}
             Statement::Impl(impl_def) => {
                 for impl_member in &impl_def.members {
                     if let telos_ast::ast::ImplMember::AssociatedTypeBinding(binding) = impl_member {

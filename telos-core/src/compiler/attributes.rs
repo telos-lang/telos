@@ -2937,6 +2937,7 @@ fn statement_range(stmt: &Statement) -> SourceRange {
         Statement::TypeAlias(t) | Statement::TypeDefinition(t) => t.range,
         Statement::Data(d) => d.range,
         Statement::Trait(t) => t.range,
+        Statement::Protocol(p) => p.range,
         Statement::Impl(i) => i.range,
     }
 }

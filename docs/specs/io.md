@@ -9,7 +9,7 @@ operation. Accepted lifecycle and reactor decisions remain recorded by
 [TDR-0057](../decisions/accepted/0057-resources-are-disposable-handles-not-finalized.md)
 and [TDR-0056](../decisions/accepted/0056-io-is-future-shaped-reactor-owned.md).
 Text encoding is owned by [`text.md`](text.md); byte storage itself is owned by
-[`collections/bytes.md`](collections/bytes.md).
+[Bytes](../spec/lang/collection/Bytes.md).
 
 ## Resource lifecycle
 

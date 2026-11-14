@@ -2,23 +2,25 @@
 
 ## Authority
 
-This document records the accepted active literal behavior for collections.
-The type contracts live in [`collections/`](collections/); structural Tuple
-and Record semantics live in [`structural-products.md`](structural-products.md).
+This document owns map and tuple literal syntax and the reserved Set and Range
+sigils. Homogeneous bracket-sequence syntax and family selection are owned by
+[Sequence Literals](../spec/lang/collection/sequence-literals.md). Collection
+type contracts are indexed by
+[Collection Families](../spec/lang/collection/collection-families.md);
+structural Tuple and Record semantics remain in
+[`structural-products.md`](structural-products.md).
+
 An implementation plan cannot change these source rules. A change requires an
-accepted superseding decision and an update here.
+accepted superseding decision and an update to the specification that owns the
+surface form.
 
-## List literals
+## Sequence literals
 
-`[a, b, c]` is a primary expression that constructs a fresh mutable `List`.
-Elements evaluate eagerly from left to right. A trailing comma is allowed and
-`[]` constructs an empty List. Literal syntax constructs a value; it does not
-define indexed access or indexed assignment on arbitrary expressions.
-
-The list literal is semantically equivalent to starting with `List()` and
-adding each evaluated element in order. Implementations may use a different
-lowering if the observable evaluation order and fresh mutable List result are
-preserved.
+`[...]` denotes a homogeneous sequence. Its selected family, element inference,
+spread behavior, evaluation order, and runtime/static defaults are specified in
+[Sequence Literals](../spec/lang/collection/sequence-literals.md). Bracket
+construction remains separate from indexed access and assignment on arbitrary
+expressions.
 
 ## Map literals
 
@@ -40,15 +42,13 @@ to right and the result is immutable.
 ## Reserved collection sigils
 
 The `#{...}` Set sigil and `..` / `...` Range operators are reserved but
-inactive. Their future meanings are recorded by
-[`collections/set.md`](collections/set.md) and
-[`collections/range.md`](collections/range.md). Until they are activated,
-construct Set and Range values through their explicit APIs.
+inactive. Their committed meanings and type contracts are recorded by
+[`Set<T>`](../spec/lang/collection/Set.md) and
+[`Range`](../spec/lang/collection/Range.md). Until activation, construct Set
+and Range values through their explicit APIs.
 
 ## Array and Vector relationship
 
-`Array<T>` and `Vector<T,N>` type contracts do not by themselves select either
-type from `[...]`. The accepted active rule remains List construction. Contextual
-bracket defaults, explicit literal heads, and phase-sensitive Array/Vector
-selection are a separate language change and must be specified here only after
-the existing decision is formally superseded.
+`Array<T>` and `Vector<T,N>` are selected by the accepted bracket-family rule
+in [Sequence Literals](../spec/lang/collection/sequence-literals.md), which
+supersedes the earlier List-only rule in TDR-0025 and TDR-0028.

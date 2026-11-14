@@ -720,6 +720,13 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
                     }
                 }
             }
+            Statement::Protocol(protocol_def) => {
+                out.push(DeclNameOverride {
+                    range: protocol_def.name_range,
+                    kind: SemanticTokenKind::Class,
+                    is_index: false,
+                });
+            }
             Statement::Impl(impl_def) => {
                 for member in &impl_def.members {
                     if let Some(member) = member.behavior() {

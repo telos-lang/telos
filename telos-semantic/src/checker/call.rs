@@ -869,13 +869,74 @@ pub(crate) fn static_call_shape(arguments: &[ApplicationArgument<'_>]) -> Static
     StaticCallShape::Exact(slots)
 }
 
+pub(crate) fn rest_expansion_candidate_slots(arguments: &[ApplicationArgument<'_>]) -> Option<Vec<SelectorSlot>> {
+    if !arguments.iter().any(|arg| matches!(arg, ApplicationArgument::Expansion { .. })) {
+        return None;
+    }
+    let mut slots = Vec::with_capacity(arguments.len());
+    for argument in arguments {
+        match argument {
+            ApplicationArgument::Positional { .. } | ApplicationArgument::PreAnalyzed { label: None, .. } => {
+                slots.push(SelectorSlot::Positional)
+            }
+            ApplicationArgument::Labeled { label, .. } | ApplicationArgument::PreAnalyzed { label: Some(label), .. } => {
+                slots.push(SelectorSlot::Label((*label).to_string()))
+            }
+            ApplicationArgument::Expansion { .. } => {}
+            ApplicationArgument::DynamicLabel { .. } => return None,
+        }
+    }
+    Some(slots)
+}
+
+fn can_bind_expansion(
+    mode: ExpansionMode,
+    parameters: &[CallableParameter],
+    bound: &[bool],
+) -> Option<usize> {
+    let rest_idx = match mode {
+        ExpansionMode::Positional => {
+            let fixed_bound = parameters
+                .iter()
+                .enumerate()
+                .all(|(i, p)| p.rest != RestMode::None || p.external_label.is_some() || bound[i]);
+            fixed_bound
+                .then(|| parameters.iter().position(|p| matches!(p.rest, RestMode::Positional | RestMode::Complete)))
+                .flatten()
+        }
+        ExpansionMode::Labeled => {
+            let fixed_bound = parameters
+                .iter()
+                .enumerate()
+                .all(|(i, p)| p.rest != RestMode::None || p.external_label.is_none() || bound[i]);
+            fixed_bound
+                .then(|| parameters.iter().position(|p| matches!(p.rest, RestMode::Labeled | RestMode::Complete)))
+                .flatten()
+        }
+        ExpansionMode::Complete => {
+            let fixed_bound = parameters.iter().enumerate().all(|(i, p)| p.rest != RestMode::None || bound[i]);
+            fixed_bound
+                .then(|| parameters.iter().position(|p| p.rest == RestMode::Complete))
+                .flatten()
+        }
+    }?;
+    matches!(
+        &parameters[rest_idx].contract,
+        CallableParameterContract::Rest {
+            contract: RestValueContractKnowledge::Lane(_),
+            ..
+        }
+    )
+    .then_some(rest_idx)
+}
+
 pub(crate) fn bind_static_arguments(
     arguments: &[ApplicationArgument<'_>],
     parameters: &[CallableParameter],
 ) -> Result<ArgumentBindingPlan, Vec<ArgumentShapeFailure>> {
     if arguments
         .iter()
-        .any(|argument| matches!(argument, ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. }))
+        .any(|argument| matches!(argument, ApplicationArgument::DynamicLabel { .. }))
     {
         return Err(vec![ArgumentShapeFailure::DynamicShape]);
     }
@@ -950,8 +1011,19 @@ pub(crate) fn bind_static_arguments(
                     });
                 }
             }
-            ApplicationArgument::DynamicLabel { .. } | ApplicationArgument::Expansion { .. } => {
+            ApplicationArgument::DynamicLabel { .. } => {
                 failures.push(ArgumentShapeFailure::DynamicShape);
+            }
+            ApplicationArgument::Expansion { mode, .. } => {
+                if let Some(rest_idx) = can_bind_expansion(*mode, parameters, &bound) {
+                    bound[rest_idx] = true;
+                    bindings.push(ArgumentBinding {
+                        argument_index,
+                        parameter_index: rest_idx,
+                    });
+                } else {
+                    failures.push(ArgumentShapeFailure::DynamicShape);
+                }
             }
         }
     }
@@ -1274,6 +1346,11 @@ fn apply_structural_lane_conformance<'a>(
 /// Abstract operands and open remainders (`Pack<***: Any>`) stay whole-pack
 /// lanes and are related by subtyping instead.
 fn project_lane(store: &mut crate::types::store::TypeStore, lane: TypeId, mode: RestMode) -> Result<TypeId, ()> {
+    match store.get(lane) {
+        TypeData::Pack(pack) if !pack.is_closed() => return Err(()),
+        TypeData::Tuple(tuple) if !tuple.is_closed() => return Err(()),
+        _ => {}
+    }
     let projected = match mode {
         RestMode::Positional => store.project_positionals(lane),
         RestMode::Labeled => store.project_labeled(lane),
@@ -1343,6 +1420,21 @@ fn apply_whole_pack_lane<'a>(
         })
     };
     let mut session = session.borrow_mut();
+    if lane_args.is_empty() {
+        if let Ok(empty_pack) = ctx.store.pack(Box::new([])) {
+            session.record_required_premise(
+                &pack_term,
+                origin.clone(),
+                &TypeKnowledge::established(empty_pack, EvidenceOrigin::GenericInference),
+                None,
+            );
+        }
+    } else {
+        for (_, _, typed) in lane_args {
+            let explanation = typed.expression_id.and_then(|id| ctx.explanation_for_expression(id));
+            session.record_required_premise(&pack_term, origin.clone(), &typed.knowledge, explanation);
+        }
+    }
     let relation = if matches!(pack_term, InferenceTerm::Var(_)) {
         InferenceRelation::Equivalent(captured, pack_term)
     } else {
@@ -1708,7 +1800,9 @@ fn apply_non_generic_callable(
                     })
                     .cloned()
                     .collect();
-                if ctx.store.is_whole_pack_lane(*lane_id) && project_lane(ctx.store, *lane_id, *mode).is_err() {
+                if ctx.store.is_whole_pack_lane(*lane_id)
+                    && (project_lane(ctx.store, *lane_id, *mode).is_err() || whole_pack_forwarded_argument(&lane_args, *mode).is_some())
+                {
                     check_whole_pack_lane_non_generic(ctx, &lane_args, *lane_id, *mode, call_range);
                 } else {
                     check_concrete_lane_conformance_non_generic(ctx, &lane_args, *lane_id, *mode, call_range);
@@ -2549,11 +2643,15 @@ fn apply_generic_callable_in_context(
                 // concrete after receiver specialization projects to an ordinary lane.
                 // An abstract one relates the captured Pack type to `A` directly.
                 let lane_id = if ctx.store.is_whole_pack_lane(*lane_id) {
+                    if whole_pack_forwarded_argument(lane_args, *mode).is_some() {
+                        let pack_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
+                        apply_whole_pack_lane(ctx, lane_args, pack_term, *mode, origin, context, &session_handle);
+                        continue;
+                    }
                     match project_lane(ctx.store, *lane_id, *mode) {
                         Ok(projected) => projected,
                         Err(_) => {
                             let pack_term = session_handle.borrow().type_id_to_inference(*lane_id, &var_map, ctx.store);
-                            if std::env::var_os("DBG_INFER").is_some() { eprintln!("DBG lane={:?} map={:?}", ctx.store.get(*lane_id), var_map); }
                             apply_whole_pack_lane(ctx, lane_args, pack_term, *mode, origin, context, &session_handle);
                             continue;
                         }
@@ -3829,6 +3927,20 @@ impl<'a> ParameterUseWalker<'a> {
             TypeData::Tuple(elements) => elements.elements.iter().any(|element| self.visit_type(element.ty)),
             TypeData::Pack(pack) => pack.elements.iter().any(|element| self.visit_type(element.ty)),
             TypeData::Record(row) => self.visit_row(row),
+            TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+                let row = self.store.surface_row(row_id).clone();
+                row.entries
+                    .iter()
+                    .flat_map(|e| e.arms.iter().map(|arm| arm.signature))
+                    .chain(row.rest_entries.iter().flat_map(|e| e.arms.iter().map(|arm| arm.signature)))
+                    .any(|sig| self.visit_type(sig))
+                    || match row.tail {
+                        crate::types::row::SurfaceRowTail::Closed | crate::types::row::SurfaceRowTail::Open => false,
+                        crate::types::row::SurfaceRowTail::Parameter(parameter) => self.parameters.contains(&parameter),
+                        crate::types::row::SurfaceRowTail::Projection(ty) => self.visit_type(ty),
+                    }
+            }
+            TypeData::SurfaceSelf(_) => false,
             TypeData::TypePack(elements) | TypeData::TypePackConcat(elements) | TypeData::LabeledTypePackConcat(elements) => {
                 elements.iter().copied().any(|element| self.visit_type(element))
             }
@@ -3984,6 +4096,30 @@ impl<'a> ParameterUseWalker<'a> {
                 return_type,
             } => self.visit_scoped_type(positionals) || self.visit_scoped_type(labeled) || self.visit_scoped_type(return_type),
             ScopedTypeData::PackProjection { subject, .. } => self.visit_scoped_type(subject),
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                let subj = match proj.subject {
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
+                    | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
+                };
+                self.visit_scoped_type(subj)
+                    || proj.arguments.iter().any(|arg| match arg {
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
+                        | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => self.visit_scoped_type(*ty),
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Const(_) => false,
+                    })
+            }
+            ScopedTypeData::Surface(row) | ScopedTypeData::SurfaceRow(row) | ScopedTypeData::RecursiveSurface(row) => {
+                row.entries.iter().any(|e| e.arms.iter().any(|a| self.visit_scoped_type(a.signature)))
+                    || row.rest_entries.iter().any(|e| e.arms.iter().any(|a| self.visit_scoped_type(a.signature)))
+                    || match row.tail {
+                        crate::types::type_lambda::ScopedSurfaceRowTail::FreeParameter(p) => self.parameters.contains(&p),
+                        crate::types::type_lambda::ScopedSurfaceRowTail::Projection(ty) => self.visit_scoped_type(ty),
+                        crate::types::type_lambda::ScopedSurfaceRowTail::Closed
+                        | crate::types::type_lambda::ScopedSurfaceRowTail::Open
+                        | crate::types::type_lambda::ScopedSurfaceRowTail::Bound { .. } => false,
+                    }
+            }
+            ScopedTypeData::SurfaceSelf(_) => false,
             ScopedTypeData::Lambda(lambda) => self.visit_lambda(lambda),
         }
     }
@@ -4063,6 +4199,9 @@ fn substitute_signature_types(
                 mode: *mode,
                 contract: match contract {
                     RestValueContractKnowledge::Element(ty) => RestValueContractKnowledge::Element(substitute(ctx.store, ty, instantiation)),
+                    RestValueContractKnowledge::Lane(ty) => RestValueContractKnowledge::Lane(
+                        crate::types::materialize_type(ctx.store, *ty, instantiation, crate::types::RowMaterializationMode::RequireSolvedTail).unwrap_or(*ty),
+                    ),
                     other => other.clone(),
                 },
             },

@@ -196,6 +196,7 @@ tagged!(TypeExprSpecV1 {
     5 => Applied { origin: Box<TypeExprSpecV1>, arguments: Vec<TypeExprSpecV1> },
     6 => Union { members: Vec<TypeExprSpecV1> },
     7 => Tuple { tuple: ParameterTupleSpecV1 },
+    8 => OpenCompletePack { elem: Box<TypeExprSpecV1> },
 });
 
 record!(LabeledParameterSpecV1 { label: Box<str>, ty: Box<TypeExprSpecV1> });
@@ -754,6 +755,7 @@ tagged!(CallableTypeTestClassificationV1 {
     0 => ProvenTrue,
     1 => ProvenFalse,
     2 => NominalAncestry { classes: Vec<StableDeclarationRef> },
+    3 => Surface { classes: Vec<StableDeclarationRef>, surfaces: Vec<ArtifactTypeId>, viewer: StableModuleRef },
 });
 
 record!(CallableTypeTestV1 {
@@ -1170,6 +1172,8 @@ tagged!(CallableCompilerDerivedConformanceKindV1 {
     1 => OrderedProduct,
     2 => UnorderedProduct,
     3 => Sum,
+    4 => Behavioral,
+    5 => Protocol,
 });
 
 tagged!(CallableStructuralClassificationV1 {
@@ -2009,6 +2013,19 @@ tagged!(IntrinsicTypeOperationV1 {
     15 => UnorderedShapeLookup,
     16 => UnorderedShapeView,
     17 => UnorderedShapeTail,
+    18 => BehavioralSurface,
+    19 => BehavioralAssociated,
+    20 => ProtocolLookup,
+    21 => ProtocolResolve,
+    22 => ProtocolPick,
+    23 => ProtocolOmit,
+    24 => ProtocolMerge,
+    25 => ProtocolOverride,
+    26 => ProtocolOptional,
+    27 => ProtocolAllOptional,
+    28 => ProtocolExact,
+    29 => ProtocolMapResults,
+    30 => ProtocolMapArguments,
 });
 
 tagged!(TypeMemberImplementationV1 {
@@ -3178,10 +3195,19 @@ impl SemanticWorldValidationView<'_> {
                 for ty in [test.subject_type, Some(test.target_type)].into_iter().flatten() {
                     self.validate_denotation_type(ty)?;
                 }
-                if let CallableTypeTestClassificationV1::NominalAncestry { classes } = &test.classification
-                    && classes.is_empty()
-                {
-                    return Err(invalid("type-test nominal ancestry names no runtime class"));
+                match &test.classification {
+                    CallableTypeTestClassificationV1::NominalAncestry { classes } if classes.is_empty() => {
+                        return Err(invalid("type-test nominal ancestry names no runtime class"));
+                    }
+                    CallableTypeTestClassificationV1::Surface { surfaces, .. } => {
+                        if surfaces.is_empty() {
+                            return Err(invalid("type-test surface classification names no runtime surface"));
+                        }
+                        for surface in surfaces {
+                            self.validate_denotation_type(*surface)?;
+                        }
+                    }
+                    _ => {}
                 }
             }
             for coercion in analysis.existential_coercions {
@@ -7119,6 +7145,7 @@ fn validate_type_expr(ty: &TypeExprSpecV1, limits: &ValidationLimits, depth: usi
             }
             Ok(())
         }
+        TypeExprSpecV1::OpenCompletePack { elem } => validate_type_expr(elem, limits, depth + 1),
     }
 }
 

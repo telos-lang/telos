@@ -3010,14 +3010,19 @@ impl SemanticWorkspaceSession {
                     continue;
                 };
                 for statement in &source.program.statements {
-                    let (Statement::TypeAlias(alias) | Statement::TypeDefinition(alias)) = statement else {
-                        continue;
-                    };
-                    if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
-                        continue;
+                    match statement {
+                        Statement::Protocol(protocol) => {
+                            let declaration = DeclarationId::new(module.clone(), protocol.name.clone().into());
+                            alias_sources.insert(declaration, (module.clone(), protocol.to_type_alias_def()));
+                        }
+                        Statement::TypeAlias(alias) | Statement::TypeDefinition(alias)
+                            if !matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) =>
+                        {
+                            let declaration = DeclarationId::new(module.clone(), alias.name.clone().into());
+                            alias_sources.insert(declaration, (module.clone(), alias.clone()));
+                        }
+                        _ => {}
                     }
-                    let declaration = DeclarationId::new(module.clone(), alias.name.clone().into());
-                    alias_sources.insert(declaration, (module.clone(), alias.clone()));
                 }
             }
         }
@@ -11703,6 +11708,13 @@ fn collect_alias_dependencies(
                 }
             }
         }
+        TypeAnnotationExpr::Protocol {
+            super_protocols, members, tail, ..
+        } => {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+                collect_alias_dependencies(annotation, module, resolver, aliases, dependencies);
+            });
+        }
         TypeAnnotationExpr::TypeLambda { body, .. } => collect_alias_dependencies(body, module, resolver, aliases, dependencies),
         TypeAnnotationExpr::ExactEnumCase {
             enum_target,
@@ -11841,6 +11853,13 @@ fn collect_associated_projection_targets(
                     telos_ast::ast::AnonymousRecordRemainderSyntax::Unconstrained(_) => {}
                 }
             }
+        }
+        TypeAnnotationExpr::Protocol {
+            super_protocols, members, tail, ..
+        } => {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+                collect_associated_projection_targets(annotation, module, surface, targets);
+            });
         }
         TypeAnnotationExpr::Callable { parameters, result, .. } => {
             for parameter in parameters {
@@ -12010,10 +12029,20 @@ fn collect_type_annotation_declarations(
             }
             collect_type_annotation_declarations(result, module, resolver, dependencies);
         }
-        TypeAnnotationExpr::Record { fields, .. } => {
+        TypeAnnotationExpr::Record { fields, tail, .. } => {
             for field in fields {
                 collect_type_annotation_declarations(&field.ty, module, resolver, dependencies);
             }
+            if let Some(telos_ast::ast::RecordRowTailSyntax::Captured(_)) = tail {
+                // Row tail binders are generic parameters resolved in lexical scope, not declaration aliases.
+            }
+        }
+        TypeAnnotationExpr::Protocol {
+            super_protocols, members, tail, ..
+        } => {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+                collect_type_annotation_declarations(annotation, module, resolver, dependencies);
+            });
         }
         TypeAnnotationExpr::TypeLambda { body, .. } => collect_type_annotation_declarations(body, module, resolver, dependencies),
         TypeAnnotationExpr::ExactEnumCase {
@@ -12056,6 +12085,116 @@ fn collect_type_annotation_declarations(
         TypeAnnotationExpr::Unit { .. }
         | TypeAnnotationExpr::SelfType { .. }
         | TypeAnnotationExpr::Invalid { .. } => {}
+    }
+}
+
+fn visit_protocol_param_annotations<'a>(
+    param: &'a telos_ast::ast::ParameterDef,
+    visit: &mut impl FnMut(&'a telos_ast::ast::TypeAnnotation),
+) {
+    if let Some(ty) = param.type_annotation() {
+        visit(ty);
+    } else if let Some(lane) = param.rest_lane_annotation() {
+        visit(&lane.operand);
+    }
+}
+
+fn visit_protocol_where_annotations<'a>(
+    where_clause: Option<&'a telos_ast::ast::WhereClauseSyntax>,
+    visit: &mut impl FnMut(&'a telos_ast::ast::TypeAnnotation),
+) {
+    if let Some(where_clause) = where_clause {
+        for constraint in &where_clause.constraints {
+            match constraint {
+                telos_ast::ast::GenericConstraintSyntax::Subtype { lower, upper, .. } => {
+                    visit(lower);
+                    visit(upper);
+                }
+                telos_ast::ast::GenericConstraintSyntax::Equivalent { left, right, .. } => {
+                    visit(left);
+                    visit(right);
+                }
+                telos_ast::ast::GenericConstraintSyntax::Conforms { subject, bounds, .. } => {
+                    visit(subject);
+                    for bound in bounds {
+                        visit(&bound.trait_type);
+                        for spec in &bound.associated_specializations {
+                            visit(&spec.value);
+                        }
+                    }
+                }
+                telos_ast::ast::GenericConstraintSyntax::KindFact { .. }
+                | telos_ast::ast::GenericConstraintSyntax::Invalid { .. } => {}
+            }
+        }
+    }
+}
+
+fn for_each_protocol_syntax_annotation<'a>(
+    super_protocols: &'a [telos_ast::ast::TypeAnnotation],
+    members: &'a [telos_ast::ast::ProtocolMember],
+    tail: Option<&'a telos_ast::ast::TypeAnnotation>,
+    visit: &mut impl FnMut(&'a telos_ast::ast::TypeAnnotation),
+) {
+    for super_protocol in super_protocols {
+        visit(super_protocol);
+    }
+    for member in members {
+        match &member.kind {
+            telos_ast::ast::ProtocolMemberKind::Getter { return_annotation, .. } => {
+                if let Some(ret) = return_annotation {
+                    visit(ret);
+                }
+            }
+            telos_ast::ast::ProtocolMemberKind::Setter { param, return_annotation, .. } => {
+                visit_protocol_param_annotations(param, visit);
+                if let Some(ret) = return_annotation {
+                    visit(ret);
+                }
+            }
+            telos_ast::ast::ProtocolMemberKind::Property { annotation, .. } => {
+                visit(annotation);
+            }
+            telos_ast::ast::ProtocolMemberKind::Method {
+                params,
+                return_annotation,
+                where_clause,
+                ..
+            }
+            | telos_ast::ast::ProtocolMemberKind::IndexGet {
+                params,
+                return_annotation,
+                where_clause,
+                ..
+            } => {
+                for param in params {
+                    visit_protocol_param_annotations(param, visit);
+                }
+                if let Some(ret) = return_annotation {
+                    visit(ret);
+                }
+                visit_protocol_where_annotations(where_clause.as_ref(), visit);
+            }
+            telos_ast::ast::ProtocolMemberKind::IndexSet {
+                params,
+                value,
+                return_annotation,
+                where_clause,
+                ..
+            } => {
+                for param in params {
+                    visit_protocol_param_annotations(param, visit);
+                }
+                visit_protocol_param_annotations(value, visit);
+                if let Some(ret) = return_annotation {
+                    visit(ret);
+                }
+                visit_protocol_where_annotations(where_clause.as_ref(), visit);
+            }
+        }
+    }
+    if let Some(tail) = tail {
+        visit(tail);
     }
 }
 
@@ -12415,6 +12554,13 @@ fn collect_static_case_signature_dependencies(
             for field in fields {
                 collect_static_case_signature_dependencies(&field.ty, module, resolver, catalogs, dependencies);
             }
+        }
+        TypeAnnotationExpr::Protocol {
+            super_protocols, members, tail, ..
+        } => {
+            for_each_protocol_syntax_annotation(super_protocols, members, tail.as_deref(), &mut |annotation| {
+                collect_static_case_signature_dependencies(annotation, module, resolver, catalogs, dependencies);
+            });
         }
         TypeAnnotationExpr::TypeLambda { body, .. } => collect_static_case_signature_dependencies(body, module, resolver, catalogs, dependencies),
         TypeAnnotationExpr::TypeMemberProjection { subject, arguments, .. } => {
@@ -12811,6 +12957,16 @@ fn collect_source_member_projection_dependencies(
             for field in fields {
                 collect_source_member_projection_dependencies(&field.ty, module, resolver, members, dependencies);
             }
+        }
+        TypeAnnotationExpr::Protocol {
+            super_protocols,
+            members: protocol_members,
+            tail,
+            ..
+        } => {
+            for_each_protocol_syntax_annotation(super_protocols, protocol_members, tail.as_deref(), &mut |annotation| {
+                collect_source_member_projection_dependencies(annotation, module, resolver, members, dependencies);
+            });
         }
         TypeAnnotationExpr::TypeLambda { body, .. } => {
             collect_source_member_projection_dependencies(body, module, resolver, members, dependencies);

@@ -3,13 +3,15 @@
 use super::id::{KindId, ScopedTypeId, TypeId, TypeLambdaId, TypeParameterId};
 use super::overlay::PersistentHashMapOverlay;
 use super::parameter::GenericParameterMode;
-use super::row::{RecordRowFormationError, RecordRowTail};
+use super::row::{RecordRowFormationError, RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
 use super::store::{PackFormationError, StaticArgument, TypeData, TypeStore};
 use super::substitution::TypeSubstitution;
-use crate::identity::DeclarationId;
+use super::type_member::{ConstTerm, ProjectionSubject, TypeLevelProjection, TypeMemberArgument, TypeMemberDeclarationId, TypeMemberSelector};
+use crate::identity::{DeclarationId, ModuleId};
 use crate::diagnostic::SemanticSourceSpan;
 use crate::field_key::FieldKey;
 use im::Vector;
+use telos_common::selector::{Selector, SelectorPattern};
 
 /// Representation of scoped types inside a type lambda body arena.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -65,6 +67,16 @@ pub enum ScopedTypeData {
     },
     /// Lane projection retained while its complete-pack subject is bound.
     PackProjection { subject: ScopedTypeId, lane: ScopedPackProjectionLane },
+    /// Type-member projection whose subject or arguments retain lambda-bound variables.
+    TypeMemberProjection(Box<ScopedTypeMemberProjection>),
+    /// Scoped structural protocol/surface proper type (`protocol { ... }` or `exact protocol { ... }`).
+    Surface(Box<ScopedSurfaceRow>),
+    /// Scoped bare selector row (`KindId::SELECTOR_ROW`).
+    SurfaceRow(Box<ScopedSurfaceRow>),
+    /// Scoped mu-recursive structural surface type.
+    RecursiveSurface(Box<ScopedSurfaceRow>),
+    /// Recursive self-reference binder inside a `RecursiveSurface`.
+    SurfaceSelf(u32),
     /// Nested lambda reference.
     Lambda(TypeLambdaId),
 }
@@ -150,6 +162,66 @@ pub struct ScopedCallableParameter {
 pub struct ScopedCallableType {
     pub parameters: Box<[ScopedCallableParameter]>,
     pub return_type: ScopedTypeId,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ScopedProjectionSubject {
+    Type(ScopedTypeId),
+    RecordRow(ScopedTypeId),
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ScopedTypeMemberArgument {
+    Type(ScopedTypeId),
+    Const(ConstTerm),
+    RecordRow(ScopedTypeId),
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScopedTypeMemberProjection {
+    pub subject: ScopedProjectionSubject,
+    pub selector: TypeMemberSelector,
+    pub arguments: Box<[ScopedTypeMemberArgument]>,
+    pub source_declaration: Option<TypeMemberDeclarationId>,
+    pub viewer: Option<ModuleId>,
+    pub result_kind: KindId,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScopedSurfaceRouteArm {
+    pub signature: ScopedTypeId,
+    pub is_final: bool,
+    pub routable: bool,
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScopedSurfaceRowEntry {
+    pub selector: Selector,
+    pub optional: bool,
+    pub arms: Box<[ScopedSurfaceRouteArm]>,
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScopedSurfaceRestEntry {
+    pub pattern: SelectorPattern,
+    pub optional: bool,
+    pub arms: Box<[ScopedSurfaceRouteArm]>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ScopedSurfaceRowTail {
+    Closed,
+    Open,
+    Bound { depth: u32, index: u32 },
+    FreeParameter(TypeParameterId),
+    Projection(ScopedTypeId),
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct ScopedSurfaceRow {
+    pub entries: Box<[ScopedSurfaceRowEntry]>,
+    pub rest_entries: Box<[ScopedSurfaceRestEntry]>,
+    pub tail: ScopedSurfaceRowTail,
 }
 
 /// Canonical alpha-normalized type lambda definition.
@@ -430,11 +502,35 @@ impl TypeLambdaArena {
                     || self.has_free_bound(*return_type, current_depth)
             }
             ScopedTypeData::PackProjection { subject, .. } => self.has_free_bound(*subject, current_depth),
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                let subj_free = match proj.subject {
+                    ScopedProjectionSubject::Type(ty) | ScopedProjectionSubject::RecordRow(ty) => self.has_free_bound(ty, current_depth),
+                };
+                subj_free
+                    || proj.arguments.iter().any(|arg| match arg {
+                        ScopedTypeMemberArgument::Type(ty) | ScopedTypeMemberArgument::RecordRow(ty) => self.has_free_bound(*ty, current_depth),
+                        ScopedTypeMemberArgument::Const(_) => false,
+                    })
+            }
+            ScopedTypeData::Surface(row) | ScopedTypeData::SurfaceRow(row) | ScopedTypeData::RecursiveSurface(row) => {
+                self.has_free_bound_surface_row(row, current_depth)
+            }
+            ScopedTypeData::SurfaceSelf(_) => false,
             ScopedTypeData::Lambda(lid) => {
                 let inner = self.get_lambda(*lid);
                 self.has_free_bound(inner.body, current_depth + 1)
             }
         }
+    }
+
+    fn has_free_bound_surface_row(&self, row: &ScopedSurfaceRow, current_depth: u32) -> bool {
+        row.entries.iter().any(|e| e.arms.iter().any(|a| self.has_free_bound(a.signature, current_depth)))
+            || row.rest_entries.iter().any(|e| e.arms.iter().any(|a| self.has_free_bound(a.signature, current_depth)))
+            || match row.tail {
+                ScopedSurfaceRowTail::Bound { depth, .. } => depth >= current_depth,
+                ScopedSurfaceRowTail::Projection(ty) => self.has_free_bound(ty, current_depth),
+                ScopedSurfaceRowTail::Closed | ScopedSurfaceRowTail::Open | ScopedSurfaceRowTail::FreeParameter(_) => false,
+            }
     }
 
     /// Collects all canonical free `TypeId`s referenced in a lambda body.
@@ -535,6 +631,32 @@ impl TypeLambdaArena {
                 self.collect_free_types(*return_type, out);
             }
             ScopedTypeData::PackProjection { subject, .. } => self.collect_free_types(*subject, out),
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                match proj.subject {
+                    ScopedProjectionSubject::Type(ty) | ScopedProjectionSubject::RecordRow(ty) => self.collect_free_types(ty, out),
+                }
+                for arg in proj.arguments.iter() {
+                    if let ScopedTypeMemberArgument::Type(ty) | ScopedTypeMemberArgument::RecordRow(ty) = arg {
+                        self.collect_free_types(*ty, out);
+                    }
+                }
+            }
+            ScopedTypeData::Surface(row) | ScopedTypeData::SurfaceRow(row) | ScopedTypeData::RecursiveSurface(row) => {
+                for entry in row.entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.collect_free_types(arm.signature, out);
+                    }
+                }
+                for entry in row.rest_entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.collect_free_types(arm.signature, out);
+                    }
+                }
+                if let ScopedSurfaceRowTail::Projection(ty) = row.tail {
+                    self.collect_free_types(ty, out);
+                }
+            }
+            ScopedTypeData::SurfaceSelf(_) => {}
             ScopedTypeData::Lambda(lid) => {
                 let inner = self.get_lambda(*lid);
                 self.collect_free_types(inner.body, out);
@@ -810,6 +932,49 @@ impl TypeLambdaArena {
                 let subject = self.substitute_free_scoped(subject, substitution, store);
                 self.intern_scoped(ScopedTypeData::PackProjection { subject, lane })
             }
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                let subject = match proj.subject {
+                    ScopedProjectionSubject::Type(ty) => ScopedProjectionSubject::Type(self.substitute_free_scoped(ty, substitution, store)),
+                    ScopedProjectionSubject::RecordRow(row) => {
+                        ScopedProjectionSubject::RecordRow(self.substitute_free_scoped(row, substitution, store))
+                    }
+                };
+                let arguments = proj
+                    .arguments
+                    .iter()
+                    .map(|arg| match arg {
+                        ScopedTypeMemberArgument::Type(ty) => {
+                            ScopedTypeMemberArgument::Type(self.substitute_free_scoped(*ty, substitution, store))
+                        }
+                        ScopedTypeMemberArgument::RecordRow(row) => {
+                            ScopedTypeMemberArgument::RecordRow(self.substitute_free_scoped(*row, substitution, store))
+                        }
+                        ScopedTypeMemberArgument::Const(c) => ScopedTypeMemberArgument::Const(c.clone()),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                self.intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
+                    subject,
+                    selector: proj.selector,
+                    arguments,
+                    source_declaration: proj.source_declaration,
+                    viewer: proj.viewer,
+                    result_kind: proj.result_kind,
+                })))
+            }
+            ScopedTypeData::Surface(row) => {
+                let mapped = self.substitute_free_surface_row(&row, substitution, store);
+                self.intern_scoped(ScopedTypeData::Surface(Box::new(mapped)))
+            }
+            ScopedTypeData::SurfaceRow(row) => {
+                let mapped = self.substitute_free_surface_row(&row, substitution, store);
+                self.intern_scoped(ScopedTypeData::SurfaceRow(Box::new(mapped)))
+            }
+            ScopedTypeData::RecursiveSurface(row) => {
+                let mapped = self.substitute_free_surface_row(&row, substitution, store);
+                self.intern_scoped(ScopedTypeData::RecursiveSurface(Box::new(mapped)))
+            }
+            ScopedTypeData::SurfaceSelf(binder) => self.intern_scoped(ScopedTypeData::SurfaceSelf(binder)),
             ScopedTypeData::Lambda(nested_id) => {
                 let nested = self.get_lambda(nested_id).clone();
                 let body = self.substitute_free_scoped(nested.body, substitution, store);
@@ -1037,6 +1202,55 @@ impl TypeLambdaArena {
                 }
                 .map_err(BetaReductionError::PackFormation)
             }
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                let subject = match proj.subject {
+                    ScopedProjectionSubject::Type(ty) => ProjectionSubject::Type(self.subst_scoped_to_canonical(ty, depth, args, store)?),
+                    ScopedProjectionSubject::RecordRow(row) => {
+                        let resolved = self.subst_scoped_to_canonical(row, depth, args, store)?;
+                        match *store.get(resolved) {
+                            TypeData::Record(row_id) => ProjectionSubject::RecordRow(row_id),
+                            _ => return Err(BetaReductionError::UnsupportedRecordRowArgument),
+                        }
+                    }
+                };
+                let arguments = proj
+                    .arguments
+                    .iter()
+                    .map(|arg| match arg {
+                        ScopedTypeMemberArgument::Type(ty) => Ok(TypeMemberArgument::Type(self.subst_scoped_to_canonical(*ty, depth, args, store)?)),
+                        ScopedTypeMemberArgument::RecordRow(row) => {
+                            let resolved = self.subst_scoped_to_canonical(*row, depth, args, store)?;
+                            match *store.get(resolved) {
+                                TypeData::Record(row_id) => Ok(TypeMemberArgument::RecordRow(row_id)),
+                                _ => Err(BetaReductionError::UnsupportedRecordRowArgument),
+                            }
+                        }
+                        ScopedTypeMemberArgument::Const(c) => Ok(TypeMemberArgument::Const(c.clone())),
+                    })
+                    .collect::<Result<Vec<_>, BetaReductionError>>()?
+                    .into_boxed_slice();
+                let projection = TypeLevelProjection {
+                    subject,
+                    selector: proj.selector,
+                    arguments,
+                    source_declaration: proj.source_declaration,
+                    viewer: proj.viewer,
+                };
+                Ok(store.type_member_projection(projection, proj.result_kind))
+            }
+            ScopedTypeData::Surface(row) => {
+                let row_id = self.subst_surface_row_to_canonical(&row, depth, args, store)?;
+                Ok(store.surface_from_row(row_id))
+            }
+            ScopedTypeData::SurfaceRow(row) => {
+                let row_id = self.subst_surface_row_to_canonical(&row, depth, args, store)?;
+                Ok(store.surface_row_type(row_id))
+            }
+            ScopedTypeData::RecursiveSurface(row) => {
+                let row_id = self.subst_surface_row_to_canonical(&row, depth, args, store)?;
+                Ok(store.recursive_surface(row_id))
+            }
+            ScopedTypeData::SurfaceSelf(binder) => Ok(store.surface_self(binder)),
             ScopedTypeData::Lambda(lid) => {
                 let nested = self.get_lambda(lid).clone();
                 // Inner binders remain scoped while outer arguments are
@@ -1335,6 +1549,47 @@ impl TypeLambdaArena {
                 let subject = self.subst_scoped_partial(subject, depth, args, store);
                 self.intern_scoped(ScopedTypeData::PackProjection { subject, lane })
             }
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                let subject = match proj.subject {
+                    ScopedProjectionSubject::Type(ty) => ScopedProjectionSubject::Type(self.subst_scoped_partial(ty, depth, args, store)),
+                    ScopedProjectionSubject::RecordRow(row) => {
+                        ScopedProjectionSubject::RecordRow(self.subst_scoped_partial(row, depth, args, store))
+                    }
+                };
+                let arguments = proj
+                    .arguments
+                    .iter()
+                    .map(|arg| match arg {
+                        ScopedTypeMemberArgument::Type(ty) => ScopedTypeMemberArgument::Type(self.subst_scoped_partial(*ty, depth, args, store)),
+                        ScopedTypeMemberArgument::RecordRow(row) => {
+                            ScopedTypeMemberArgument::RecordRow(self.subst_scoped_partial(*row, depth, args, store))
+                        }
+                        ScopedTypeMemberArgument::Const(c) => ScopedTypeMemberArgument::Const(c.clone()),
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice();
+                self.intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
+                    subject,
+                    selector: proj.selector,
+                    arguments,
+                    source_declaration: proj.source_declaration,
+                    viewer: proj.viewer,
+                    result_kind: proj.result_kind,
+                })))
+            }
+            ScopedTypeData::Surface(row) => {
+                let mapped = self.subst_surface_row_partial(&row, depth, args, store);
+                self.intern_scoped(ScopedTypeData::Surface(Box::new(mapped)))
+            }
+            ScopedTypeData::SurfaceRow(row) => {
+                let mapped = self.subst_surface_row_partial(&row, depth, args, store);
+                self.intern_scoped(ScopedTypeData::SurfaceRow(Box::new(mapped)))
+            }
+            ScopedTypeData::RecursiveSurface(row) => {
+                let mapped = self.subst_surface_row_partial(&row, depth, args, store);
+                self.intern_scoped(ScopedTypeData::RecursiveSurface(Box::new(mapped)))
+            }
+            ScopedTypeData::SurfaceSelf(binder) => self.intern_scoped(ScopedTypeData::SurfaceSelf(binder)),
             ScopedTypeData::Lambda(lid) => {
                 let nested = self.get_lambda(lid).clone();
                 let s_body = self.subst_scoped_partial(nested.body, depth + 1, args, store);
@@ -1342,6 +1597,220 @@ impl TypeLambdaArena {
                 self.intern_scoped(ScopedTypeData::Lambda(new_lid))
             }
         }
+    }
+
+    fn substitute_free_surface_row(&mut self, row: &ScopedSurfaceRow, substitution: &TypeSubstitution, store: &mut TypeStore) -> ScopedSurfaceRow {
+        let entries = row
+            .entries
+            .iter()
+            .map(|e| ScopedSurfaceRowEntry {
+                selector: e.selector.clone(),
+                optional: e.optional,
+                arms: e
+                    .arms
+                    .iter()
+                    .map(|a| ScopedSurfaceRouteArm {
+                        signature: self.substitute_free_scoped(a.signature, substitution, store),
+                        is_final: a.is_final,
+                        routable: a.routable,
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let rest_entries = row
+            .rest_entries
+            .iter()
+            .map(|e| ScopedSurfaceRestEntry {
+                pattern: e.pattern.clone(),
+                optional: e.optional,
+                arms: e
+                    .arms
+                    .iter()
+                    .map(|a| ScopedSurfaceRouteArm {
+                        signature: self.substitute_free_scoped(a.signature, substitution, store),
+                        is_final: a.is_final,
+                        routable: a.routable,
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let tail = match row.tail {
+            ScopedSurfaceRowTail::Closed => ScopedSurfaceRowTail::Closed,
+            ScopedSurfaceRowTail::Open => ScopedSurfaceRowTail::Open,
+            ScopedSurfaceRowTail::Bound { depth, index } => ScopedSurfaceRowTail::Bound { depth, index },
+            ScopedSurfaceRowTail::FreeParameter(p) => match substitution.get(p) {
+                Some(replacement) => match *store.get(replacement) {
+                    TypeData::Parameter(rep_p) => ScopedSurfaceRowTail::FreeParameter(rep_p),
+                    _ => ScopedSurfaceRowTail::Projection(self.intern_scoped(ScopedTypeData::Free(replacement))),
+                },
+                None => ScopedSurfaceRowTail::FreeParameter(p),
+            },
+            ScopedSurfaceRowTail::Projection(ty) => ScopedSurfaceRowTail::Projection(self.substitute_free_scoped(ty, substitution, store)),
+        };
+        ScopedSurfaceRow { entries, rest_entries, tail }
+    }
+
+    fn subst_surface_row_to_canonical(
+        &mut self,
+        row: &ScopedSurfaceRow,
+        depth: u32,
+        args: &[TypeId],
+        store: &mut TypeStore,
+    ) -> Result<super::id::SurfaceRowId, BetaReductionError> {
+        let mut entries = row
+            .entries
+            .iter()
+            .map(|e| {
+                let arms = e
+                    .arms
+                    .iter()
+                    .map(|a| {
+                        Ok(SurfaceRouteArm {
+                            signature: self.subst_scoped_to_canonical(a.signature, depth, args, store)?,
+                            is_final: a.is_final,
+                            routable: a.routable,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, BetaReductionError>>()?
+                    .into_boxed_slice();
+                Ok(SurfaceRowEntry {
+                    selector: e.selector.clone(),
+                    optional: e.optional,
+                    arms,
+                })
+            })
+            .collect::<Result<Vec<_>, BetaReductionError>>()?;
+        let mut rest_entries = row
+            .rest_entries
+            .iter()
+            .map(|e| {
+                let arms = e
+                    .arms
+                    .iter()
+                    .map(|a| {
+                        Ok(SurfaceRouteArm {
+                            signature: self.subst_scoped_to_canonical(a.signature, depth, args, store)?,
+                            is_final: a.is_final,
+                            routable: a.routable,
+                        })
+                    })
+                    .collect::<Result<Vec<_>, BetaReductionError>>()?
+                    .into_boxed_slice();
+                Ok(SurfaceRestEntry {
+                    pattern: e.pattern.clone(),
+                    optional: e.optional,
+                    arms,
+                })
+            })
+            .collect::<Result<Vec<_>, BetaReductionError>>()?;
+        let mut tail = match row.tail {
+            ScopedSurfaceRowTail::Closed => SurfaceRowTail::Closed,
+            ScopedSurfaceRowTail::Open => SurfaceRowTail::Open,
+            ScopedSurfaceRowTail::FreeParameter(p) => SurfaceRowTail::Parameter(p),
+            ScopedSurfaceRowTail::Bound { depth: d, index: idx } => {
+                if d == depth && (idx as usize) < args.len() {
+                    let arg_ty = args[idx as usize];
+                    match *store.get(arg_ty) {
+                        TypeData::Parameter(p) => SurfaceRowTail::Parameter(p),
+                        _ => SurfaceRowTail::Projection(arg_ty),
+                    }
+                } else {
+                    return Err(BetaReductionError::UnboundVariable { depth: d, index: idx });
+                }
+            }
+            ScopedSurfaceRowTail::Projection(ty) => {
+                let resolved = self.subst_scoped_to_canonical(ty, depth, args, store)?;
+                SurfaceRowTail::Projection(resolved)
+            }
+        };
+        if let SurfaceRowTail::Projection(tail_ty) = tail {
+            if let TypeData::SurfaceRow(tail_row_id) | TypeData::Surface(tail_row_id) = *store.get(tail_ty) {
+                let tail_row = store.surface_row(tail_row_id).clone();
+                for tail_entry in tail_row.entries.iter() {
+                    if !entries.iter().any(|existing| existing.selector == tail_entry.selector) {
+                        entries.push(tail_entry.clone());
+                    }
+                }
+                for tail_rest in tail_row.rest_entries.iter() {
+                    rest_entries.push(tail_rest.clone());
+                }
+                tail = tail_row.tail;
+            }
+        }
+        let canonical = SurfaceRowData::new(entries, rest_entries, tail)
+            .map_err(|_| BetaReductionError::UnsupportedRecordRowArgument)?;
+        Ok(store.intern_surface_row(canonical))
+    }
+
+    fn subst_surface_row_partial(&mut self, row: &ScopedSurfaceRow, depth: u32, args: &[TypeId], store: &mut TypeStore) -> ScopedSurfaceRow {
+        let entries = row
+            .entries
+            .iter()
+            .map(|e| ScopedSurfaceRowEntry {
+                selector: e.selector.clone(),
+                optional: e.optional,
+                arms: e
+                    .arms
+                    .iter()
+                    .map(|a| ScopedSurfaceRouteArm {
+                        signature: self.subst_scoped_partial(a.signature, depth, args, store),
+                        is_final: a.is_final,
+                        routable: a.routable,
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let rest_entries = row
+            .rest_entries
+            .iter()
+            .map(|e| ScopedSurfaceRestEntry {
+                pattern: e.pattern.clone(),
+                optional: e.optional,
+                arms: e
+                    .arms
+                    .iter()
+                    .map(|a| ScopedSurfaceRouteArm {
+                        signature: self.subst_scoped_partial(a.signature, depth, args, store),
+                        is_final: a.is_final,
+                        routable: a.routable,
+                    })
+                    .collect::<Vec<_>>()
+                    .into_boxed_slice(),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let tail = match row.tail {
+            ScopedSurfaceRowTail::Closed => ScopedSurfaceRowTail::Closed,
+            ScopedSurfaceRowTail::Open => ScopedSurfaceRowTail::Open,
+            ScopedSurfaceRowTail::FreeParameter(p) => ScopedSurfaceRowTail::FreeParameter(p),
+            ScopedSurfaceRowTail::Bound { depth: d, index: idx } => {
+                if d == depth {
+                    let idx_usize = idx as usize;
+                    if idx_usize < args.len() {
+                        if let TypeData::Parameter(p) = *store.get(args[idx_usize]) {
+                            ScopedSurfaceRowTail::FreeParameter(p)
+                        } else {
+                            ScopedSurfaceRowTail::Projection(self.intern_scoped(ScopedTypeData::Free(args[idx_usize])))
+                        }
+                    } else {
+                        ScopedSurfaceRowTail::Bound {
+                            depth: d,
+                            index: idx - (args.len() as u32),
+                        }
+                    }
+                } else {
+                    ScopedSurfaceRowTail::Bound { depth: d, index: idx }
+                }
+            }
+            ScopedSurfaceRowTail::Projection(ty) => ScopedSurfaceRowTail::Projection(self.subst_scoped_partial(ty, depth, args, store)),
+        };
+        ScopedSurfaceRow { entries, rest_entries, tail }
     }
 }
 

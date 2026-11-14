@@ -2692,6 +2692,10 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 1))
         }
+        I::TypeTestSurface { .. } => {
+            require_stack_values(state, prototype, instruction_index, 1)?;
+            Ok(linear(1, 1))
+        }
         I::Enum { .. } | I::Data { .. } | I::LoadVariantSingleton { .. } | I::LoadDataSingleton { .. } => Ok(linear(0, 1)),
         I::FinalizeEnum { .. } | I::FinalizeData { .. } => Ok(linear(0, 0)),
         I::VariantMethod { .. } => {

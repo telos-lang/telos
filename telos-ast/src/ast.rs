@@ -29,6 +29,7 @@ pub enum Statement {
     Class(ClassDef),
     Data(AlgebraicDef),
     Trait(TraitDef),
+    Protocol(ProtocolDef),
     Impl(ImplDef),
     TypeDefinition(TypeDefinitionDef),
     #[deprecated(note = "use Statement::TypeDefinition")]
@@ -87,6 +88,7 @@ impl Statement {
             Self::Class(class) => class.range,
             Self::Data(data) => data.range,
             Self::Trait(trait_def) => trait_def.range,
+            Self::Protocol(protocol_def) => protocol_def.range,
             Self::Impl(impl_def) => impl_def.range,
             Self::TypeDefinition(definition) | Self::TypeAlias(definition) => definition.range,
             Self::Function(function) => function.range(),
@@ -964,6 +966,125 @@ pub struct TraitDef {
     pub range: SourceRange,
 }
 
+/// Structural behavioral protocol declaration (`protocol Name { ... }` or `exact protocol Name { ... }`).
+#[derive(Debug, Clone)]
+pub struct ProtocolDef {
+    pub name: String,
+    /// Source range of an inline top-level `export` modifier, if present.
+    pub export_range: Option<SourceRange>,
+    /// Whether this protocol has a closed tail (`exact protocol`).
+    pub is_exact: bool,
+    /// Source span of the `exact` modifier when present.
+    pub exact_range: Option<SourceRange>,
+    pub name_range: SourceRange,
+    pub generic_parameters: Vec<GenericParameterSyntax>,
+    /// Extended protocols listed after `is` (flattened/intersected into the protocol row).
+    pub super_protocols: Vec<TypeAnnotation>,
+    pub where_clause: Option<WhereClauseSyntax>,
+    pub members: Vec<ProtocolMember>,
+    pub tail: Option<TypeAnnotation>,
+    pub attributes: Vec<Attribute>,
+    pub range: SourceRange,
+}
+
+impl ProtocolDef {
+    /// Converts this named protocol declaration into an equivalent transparent
+    /// structural type alias definition whose RHS is a [`TypeAnnotationExpr::Protocol`].
+    pub fn to_type_alias_def(&self) -> TypeAliasDef {
+        let parameters = self
+            .generic_parameters
+            .iter()
+            .map(|param| StaticParameterSyntax {
+                mode: param.mode,
+                mode_range: param.mode_range,
+                variance: param.variance,
+                name: param.name.clone(),
+                name_range: param.name_range,
+                domain: param.kind.clone(),
+                range: param.range,
+            })
+            .collect();
+        let body_annotation = TypeAnnotation {
+            expr: TypeAnnotationExpr::Protocol {
+                is_exact: self.is_exact,
+                exact_range: self.exact_range,
+                super_protocols: self.super_protocols.clone(),
+                members: self.members.clone(),
+                tail: self.tail.clone().map(Box::new),
+                range: self.range,
+            },
+            range: self.range,
+        };
+        TypeAliasDef {
+            name: self.name.clone(),
+            export_range: self.export_range,
+            name_range: self.name_range,
+            parameters,
+            result_domain: None,
+            where_clause: self.where_clause.clone(),
+            body: StaticDefinitionBody::Expression(Box::new(Expr::TypeForm(Box::new(body_annotation)))),
+            implementation: ImplementationKind::Telos,
+            implementation_range: None,
+            range: self.range,
+        }
+    }
+}
+
+/// One member signature inside a structural `protocol` declaration or type expression.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProtocolMember {
+    pub optional: bool,
+    pub optional_range: Option<SourceRange>,
+    pub is_final: bool,
+    pub final_range: Option<SourceRange>,
+    pub kind: ProtocolMemberKind,
+    pub range: SourceRange,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ProtocolMemberKind {
+    Getter {
+        name: String,
+        name_range: SourceRange,
+        return_annotation: Option<TypeAnnotation>,
+    },
+    Setter {
+        name: String,
+        name_range: SourceRange,
+        param: ParameterDef,
+        return_annotation: Option<TypeAnnotation>,
+    },
+    Property {
+        name: String,
+        name_range: SourceRange,
+        annotation: TypeAnnotation,
+        mutable: bool,
+    },
+    Method {
+        name: String,
+        name_range: SourceRange,
+        generic_parameters: Vec<GenericParameterSyntax>,
+        params: Vec<ParameterDef>,
+        return_annotation: Option<TypeAnnotation>,
+        where_clause: Option<WhereClauseSyntax>,
+    },
+    IndexGet {
+        name_range: SourceRange,
+        generic_parameters: Vec<GenericParameterSyntax>,
+        params: Vec<ParameterDef>,
+        return_annotation: Option<TypeAnnotation>,
+        where_clause: Option<WhereClauseSyntax>,
+    },
+    IndexSet {
+        name_range: SourceRange,
+        generic_parameters: Vec<GenericParameterSyntax>,
+        params: Vec<ParameterDef>,
+        value: ParameterDef,
+        return_annotation: Option<TypeAnnotation>,
+        where_clause: Option<WhereClauseSyntax>,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataComponentSyntax {
     pub local_name: String,
@@ -1198,6 +1319,15 @@ pub enum TypeAnnotationExpr {
     Record {
         fields: Vec<RecordTypeField>,
         tail: Option<RecordRowTailSyntax>,
+        range: SourceRange,
+    },
+    /// Anonymous structural behavioral protocol type (e.g. `protocol { foo -> Int }` or `exact protocol { foo -> Int }`).
+    Protocol {
+        is_exact: bool,
+        exact_range: Option<SourceRange>,
+        super_protocols: Vec<TypeAnnotation>,
+        members: Vec<ProtocolMember>,
+        tail: Option<Box<TypeAnnotation>>,
         range: SourceRange,
     },
     /// Type lambda expression (e.g. `<T> =>> Result<T, Error>`).
@@ -2214,7 +2344,7 @@ impl ParameterAnnotationSyntax {
 /// all [`RestMode`] values. F.3 normalizes rest modes into lane-aware method
 /// signatures; constructor/factory and subscript rest remain outside that
 /// method-body scope.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ParameterDef {
     /// The parameter's local binding name.
     pub name: String,

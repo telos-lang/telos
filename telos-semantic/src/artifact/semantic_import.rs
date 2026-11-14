@@ -173,6 +173,8 @@ fn import_intrinsic_type_owner(owner: wire::IntrinsicTypeOwnerV1) -> IntrinsicTy
         wire::IntrinsicTypeOwnerV1::CompleteTypePack => IntrinsicTypeOwner::CompleteTypePack,
         wire::IntrinsicTypeOwnerV1::RecordRow => IntrinsicTypeOwner::RecordRow,
         wire::IntrinsicTypeOwnerV1::UnorderedShape => IntrinsicTypeOwner::UnorderedShape,
+        wire::IntrinsicTypeOwnerV1::Behavioral => IntrinsicTypeOwner::Behavioral,
+        wire::IntrinsicTypeOwnerV1::Protocol => IntrinsicTypeOwner::Protocol,
     }
 }
 

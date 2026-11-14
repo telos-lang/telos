@@ -21848,26 +21848,52 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                positional: &[::telos_native_meta::TypeExprSpec::Applied {
+                    origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Message),
+                    arguments: &[
+                        ::telos_native_meta::TypeExprSpec::Parameter("A"),
+                        ::telos_native_meta::TypeExprSpec::Parameter("R"),
+                    ],
+                }],
                 labeled: &[::telos_native_meta::LabeledParameterSpec {
                     label: "on",
                     ty: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any),
                 }],
                 rest: None,
             },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            returns: &::telos_native_meta::TypeExprSpec::Parameter("R"),
             callable: &::telos_native_meta::CallableTypeSpec {
-                type_params: &[],
+                type_params: &[
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "A",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "R",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                ],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                    positional: &[::telos_native_meta::TypeExprSpec::Applied {
+                        origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Message),
+                        arguments: &[
+                            ::telos_native_meta::TypeExprSpec::Parameter("A"),
+                            ::telos_native_meta::TypeExprSpec::Parameter("R"),
+                        ],
+                    }],
                     labeled: &[::telos_native_meta::LabeledParameterSpec {
                         label: "on",
                         ty: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any),
                     }],
                     rest: None,
                 },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
-                constraints: &[],
+                return_type: &::telos_native_meta::TypeExprSpec::Parameter("R"),
+                constraints: &[::telos_native_meta::GenericConstraintSpec::Subtype {
+                    lower: &::telos_native_meta::TypeExprSpec::Parameter("A"),
+                    upper: &::telos_native_meta::TypeExprSpec::OpenCompletePack(&::telos_native_meta::TypeExprSpec::Universe(
+                        ::telos_native_meta::UniverseKey::Any,
+                    )),
+                }],
             },
             raises: ::telos_native_meta::RaisesSpec::Unknown,
             effects: ::telos_native_meta::EffectSpec::Known(&[::telos_native_meta::NativeEffect::Reflection]),

@@ -188,7 +188,7 @@ class Multimethod<R> {
 
   /// Calls with the positional arguments of a message, using the message's
   /// caller-static argument types for the cache key but each value's exact type for selection.
-  call<A: Pack<***: Type>>(_ message: Message<A, R>) -> R {
+  call<A>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
     let values = Packs.values(message.arguments)
     let types = List<TypeDescriptor>()
     for value in values {

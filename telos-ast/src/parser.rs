@@ -1597,6 +1597,7 @@ impl<'source> Parser<'source> {
             || modifiers.final_range.is_some()
             || modifiers.primitive_range.is_some()
             || ((matches!(self.peek(), Token::Class | Token::Data | Token::Trait) && matches!(self.peek_next(), Token::Identifier(_)))
+                || self.is_protocol_declaration_ahead()
                 || matches!(self.peek(), Token::Impl)
                 || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)))
         {
@@ -1674,6 +1675,14 @@ impl<'source> Parser<'source> {
                     });
                 }
                 self.parse_trait(header_attrs, modifiers.export_range)?
+            } else if self.is_protocol_declaration_ahead() {
+                if let Some(range) = modifiers.implementation_range {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::Message("native.illegal_target: 'protocol' declarations cannot be marked 'native'".to_string()),
+                        range: range.start..range.end,
+                    });
+                }
+                self.parse_protocol(header_attrs, modifiers.export_range)?
             } else if matches!(self.peek(), Token::Class) {
                 self.parse_class(header_attrs, modifiers)?
             } else {
@@ -1756,6 +1765,7 @@ impl<'source> Parser<'source> {
         }
         let target = self.peek_at(offset);
         let is_target = matches!(target, Token::Fn | Token::Class | Token::Data | Token::Trait | Token::Let | Token::Const)
+            || self.is_protocol_declaration_at(offset)
             || (matches!(target, Token::TypeKw) && (offset > export_count || !matches!(self.peek_at(offset + 1), Token::Data)))
             || (offset > export_count && matches!(target, Token::Identifier(_)) && matches!(self.peek_at(offset + 1), Token::LParen | Token::Arrow));
         if !is_target {
@@ -3193,6 +3203,7 @@ impl<'source> Parser<'source> {
                         | TypeAnnotationExpr::Callable { .. }
                         | TypeAnnotationExpr::Union { .. }
                         | TypeAnnotationExpr::TypeLambda { .. }
+                        | TypeAnnotationExpr::Protocol { .. }
                         | TypeAnnotationExpr::TypeMemberProjection { .. } => {
                             atom = TypeAnnotation {
                                 expr: TypeAnnotationExpr::TypeMemberProjection {
@@ -3837,6 +3848,9 @@ impl<'source> Parser<'source> {
         }
         if self.is_existential_type_ahead() {
             return self.parse_existential_type();
+        }
+        if self.is_protocol_type_ahead() {
+            return self.parse_protocol_type();
         }
         match self.peek() {
             Token::LParen => self.parse_paren_type(),
@@ -6022,6 +6036,311 @@ impl<'source> Parser<'source> {
             attributes: header_attrs,
             range,
         }))
+    }
+
+    fn is_protocol_declaration_ahead(&self) -> bool {
+        self.is_protocol_declaration_at(0)
+    }
+
+    fn is_protocol_declaration_at(&self, offset: usize) -> bool {
+        (self.at_contextual_word_at(offset, "protocol") && matches!(self.peek_at(offset + 1), Token::Identifier(_)))
+            || (self.at_contextual_word_at(offset, "exact")
+                && self.at_contextual_word_at(offset + 1, "protocol")
+                && matches!(self.peek_at(offset + 2), Token::Identifier(_)))
+    }
+
+    fn is_protocol_type_ahead(&self) -> bool {
+        (self.at_contextual_word("protocol") && matches!(self.peek_next(), Token::LBrace))
+            || (self.at_contextual_word("exact")
+                && self.at_contextual_word_at(1, "protocol")
+                && matches!(self.peek_at(2), Token::LBrace))
+    }
+
+    /// Parses `[exact] protocol Name [<Generics>] [is Super + ...] [where ...] { ... }`.
+    fn parse_protocol(&mut self, mut header_attrs: Vec<Attribute>, export_range: Option<SourceRange>) -> ParserResult<Statement> {
+        while matches!(self.peek(), Token::At) {
+            self.parse_attribute_into(&mut header_attrs)?;
+            self.skip_newlines();
+        }
+        let start = export_range.map(|range| range.start).unwrap_or_else(|| self.cur_start());
+        let exact_range = if self.at_contextual_word("exact") && self.at_contextual_word_at(1, "protocol") {
+            let ex_start = self.cur_start();
+            self.advance();
+            Some((ex_start..self.prev_end).into())
+        } else {
+            None
+        };
+        if !self.at_contextual_word("protocol") {
+            return Err(self.error_here(strs(&["\"protocol\""])));
+        }
+        self.advance();
+        let name_start = self.cur_start();
+        let name = self.expect_identifier(&["protocol name"])?;
+        let name_range = (name_start..self.prev_end).into();
+
+        self.skip_newlines();
+        let generic_parameters = self.parse_optional_generic_parameters(GenericBinderContext::NominalDeclaration)?;
+
+        self.skip_newlines();
+        let super_protocols = if self.eat(&Token::Conforms) || self.eat(&Token::Is) {
+            if self.at_top_level_item_boundary() {
+                return Err(self.error_here(strs(&["protocol type"])));
+            }
+            let first = self.parse_type_form()?;
+            let mut supers = vec![first];
+            while self.eat(&Token::Plus) {
+                if self.at_top_level_item_boundary() {
+                    return Err(self.error_here(strs(&["protocol type"])));
+                }
+                supers.push(self.parse_type_form()?);
+            }
+            supers
+        } else {
+            Vec::new()
+        };
+
+        self.skip_newlines_if_followed_by(&Token::Where);
+        let where_clause = if matches!(self.peek(), Token::Where) {
+            Some(self.parse_where_clause()?)
+        } else {
+            None
+        };
+
+        let (members, tail) = self.parse_protocol_body()?;
+        let range = (start..self.prev_end).into();
+        Ok(Statement::Protocol(ProtocolDef {
+            name,
+            export_range,
+            is_exact: exact_range.is_some(),
+            exact_range,
+            name_range,
+            generic_parameters,
+            super_protocols,
+            where_clause,
+            members,
+            tail,
+            attributes: header_attrs,
+            range,
+        }))
+    }
+
+    fn parse_protocol_type(&mut self) -> ParserResult<TypeAnnotation> {
+        let start = self.cur_start();
+        let exact_range = if self.at_contextual_word("exact") && self.at_contextual_word_at(1, "protocol") {
+            let ex_start = self.cur_start();
+            self.advance();
+            Some((ex_start..self.prev_end).into())
+        } else {
+            None
+        };
+        if !self.at_contextual_word("protocol") {
+            return Err(self.error_here(strs(&["\"protocol\""])));
+        }
+        self.advance();
+        let (members, tail) = self.parse_protocol_body()?;
+        let range = (start..self.prev_end).into();
+        Ok(TypeAnnotation {
+            expr: TypeAnnotationExpr::Protocol {
+                is_exact: exact_range.is_some(),
+                exact_range,
+                super_protocols: Vec::new(),
+                members,
+                tail: tail.map(Box::new),
+                range,
+            },
+            range,
+        })
+    }
+
+    fn parse_protocol_body(&mut self) -> ParserResult<(Vec<ProtocolMember>, Option<TypeAnnotation>)> {
+        self.skip_newlines_if_followed_by(&Token::LBrace);
+        self.expect(&Token::LBrace, &["\"{\""])?;
+        self.skip_newlines();
+        let mut members = Vec::new();
+        let mut tail: Option<TypeAnnotation> = None;
+        let mut pending_attrs = Vec::new();
+        while !matches!(self.peek(), Token::RBrace | Token::Eof) {
+            if matches!(self.peek(), Token::At) {
+                self.parse_attribute_into(&mut pending_attrs)?;
+                self.skip_newlines();
+                continue;
+            }
+            if matches!(self.peek(), Token::DoubleAsterisk | Token::TripleAsterisk) {
+                self.advance();
+                let tail_ty = self.parse_type_form()?;
+                if tail.is_some() {
+                    return Err(self.error_message_here("duplicate row tail in protocol body"));
+                }
+                tail = Some(tail_ty);
+                self.eat(&Token::Semicolon);
+                self.skip_newlines();
+                continue;
+            }
+            if self.is_field_or_storage_start() {
+                let start = self.tokens[self.pos].start;
+                let end = self.tokens[self.pos].end;
+                return Err(SyntaxError {
+                    kind: SyntaxErrorKind::Message("fields and storage are not allowed in `protocol` declarations".to_string()),
+                    range: start..end,
+                });
+            }
+            members.push(self.parse_protocol_member(std::mem::take(&mut pending_attrs))?);
+            self.eat(&Token::Semicolon);
+            self.skip_newlines();
+        }
+        if !pending_attrs.is_empty() {
+            return Err(self.dangling_attribute_error(&pending_attrs));
+        }
+        self.expect(&Token::RBrace, &["\"}\""])?;
+        Ok((members, tail))
+    }
+
+    fn parse_protocol_member(&mut self, pending_attrs: Vec<Attribute>) -> ParserResult<ProtocolMember> {
+        if let Some(first_attr) = pending_attrs.first() {
+            return Err(SyntaxError {
+                kind: SyntaxErrorKind::Message("protocol members cannot carry attributes".to_string()),
+                range: first_attr.range.start..first_attr.range.end,
+            });
+        }
+        let member_start = self.cur_start();
+        let optional_range = if self.at_contextual_word("optional")
+            && !matches!(self.peek_next(), Token::Colon | Token::Arrow | Token::LParen | Token::LBracket | Token::Newline | Token::RBrace | Token::Semicolon)
+        {
+            let opt_start = self.cur_start();
+            self.advance();
+            Some((opt_start..self.prev_end).into())
+        } else {
+            None
+        };
+        let optional = optional_range.is_some();
+
+        let property_name_lookahead = if self.at_contextual_word("mut") { 1 } else { 0 };
+        if (matches!(self.peek(), Token::Identifier(_)) && matches!(self.peek_next(), Token::Colon))
+            || (self.at_contextual_word("mut") && matches!(self.peek_at(1), Token::Identifier(_)) && matches!(self.peek_at(2), Token::Colon))
+        {
+            let mut_range = if property_name_lookahead == 1 {
+                self.advance();
+                true
+            } else {
+                false
+            };
+            let name_start = self.cur_start();
+            let name = self.expect_identifier(&["property name"])?;
+            let name_range = (name_start..self.prev_end).into();
+            self.expect(&Token::Colon, &["\":\""])?;
+            self.skip_newlines();
+            let annotation = self.parse_type_form()?;
+            let range = (member_start..self.prev_end).into();
+            return Ok(ProtocolMember {
+                optional,
+                optional_range,
+                is_final: false,
+                final_range: None,
+                kind: ProtocolMemberKind::Property {
+                    name,
+                    name_range,
+                    annotation,
+                    mutable: mut_range,
+                },
+                range,
+            });
+        }
+
+        let behavior = self.parse_behavior_member(pending_attrs, true)?;
+        let (is_final, final_range, range, kind) = match behavior {
+            BehaviorMember::Getter(g) => {
+                if !g.body.is_declaration() {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::Message("protocol members cannot declare executable bodies".to_string()),
+                        range: g.range.start..g.range.end,
+                    });
+                }
+                (
+                    g.is_final,
+                    g.final_range,
+                    (member_start..g.range.end).into(),
+                    ProtocolMemberKind::Getter {
+                        name: g.name,
+                        name_range: g.name_range,
+                        return_annotation: g.return_annotation,
+                    },
+                )
+            }
+            BehaviorMember::Setter(s) => {
+                if !s.body.is_declaration() {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::Message("protocol members cannot declare executable bodies".to_string()),
+                        range: s.range.start..s.range.end,
+                    });
+                }
+                (
+                    s.is_final,
+                    s.final_range,
+                    (member_start..s.range.end).into(),
+                    ProtocolMemberKind::Setter {
+                        name: s.name,
+                        name_range: s.name_range,
+                        param: s.param,
+                        return_annotation: s.return_annotation,
+                    },
+                )
+            }
+            BehaviorMember::Method(m) => {
+                if !m.body.is_declaration() {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::Message("protocol members cannot declare executable bodies".to_string()),
+                        range: m.range.start..m.range.end,
+                    });
+                }
+                (
+                    m.is_final,
+                    m.final_range,
+                    (member_start..m.range.end).into(),
+                    ProtocolMemberKind::Method {
+                        name: m.name,
+                        name_range: m.name_range,
+                        generic_parameters: m.generic_parameters,
+                        params: m.params,
+                        return_annotation: m.return_annotation,
+                        where_clause: m.where_clause,
+                    },
+                )
+            }
+            BehaviorMember::Index(i) => {
+                if !i.body.is_declaration() {
+                    return Err(SyntaxError {
+                        kind: SyntaxErrorKind::Message("protocol members cannot declare executable bodies".to_string()),
+                        range: i.range.start..i.range.end,
+                    });
+                }
+                let kind = match i.accessor {
+                    IndexAccessor::Get => ProtocolMemberKind::IndexGet {
+                        name_range: i.name_range,
+                        generic_parameters: i.generic_parameters,
+                        params: i.params,
+                        return_annotation: i.return_annotation,
+                        where_clause: i.where_clause,
+                    },
+                    IndexAccessor::Set { value } => ProtocolMemberKind::IndexSet {
+                        name_range: i.name_range,
+                        generic_parameters: i.generic_parameters,
+                        params: i.params,
+                        value: *value,
+                        return_annotation: i.return_annotation,
+                        where_clause: i.where_clause,
+                    },
+                };
+                (i.is_final, i.final_range, (member_start..i.range.end).into(), kind)
+            }
+        };
+        Ok(ProtocolMember {
+            optional,
+            optional_range,
+            is_final,
+            final_range,
+            kind,
+            range,
+        })
     }
 
     fn parse_data_tuple_shape(
@@ -8885,10 +9204,16 @@ impl<'source> Parser<'source> {
                 // statement parsing below. `@` keeps its existing decorated
                 // class-declaration path.
                 Token::At | Token::Class | Token::Data | Token::Trait | Token::Impl | Token::TypeKw
+                    | Token::Identifier(_)
                     if matches!(self.peek(), Token::At)
-                        || matches!(self.peek_next(), Token::Identifier(_))
+                        || (matches!(
+                            self.peek(),
+                            Token::Class | Token::Data | Token::Trait
+                        ) && matches!(self.peek_next(), Token::Identifier(_)))
                         || matches!(self.peek(), Token::Impl)
-                        || (matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data)) =>
+                        || (matches!(self.peek(), Token::TypeKw)
+                            && matches!(self.peek_next(), Token::Data))
+                        || self.is_protocol_declaration_ahead() =>
                 {
                     let mut header_attrs = Vec::new();
                     while matches!(self.peek(), Token::At) {
@@ -8899,8 +9224,10 @@ impl<'source> Parser<'source> {
                         return Err(self.function_not_top_level_error());
                     }
                     let is_data = matches!(self.peek(), Token::Data);
-                    let is_type_data = matches!(self.peek(), Token::TypeKw) && matches!(self.peek_next(), Token::Data);
+                    let is_type_data = matches!(self.peek(), Token::TypeKw)
+                        && matches!(self.peek_next(), Token::Data);
                     let is_trait = matches!(self.peek(), Token::Trait);
+                    let is_protocol = self.is_protocol_declaration_ahead();
                     let is_impl = matches!(self.peek(), Token::Impl);
                     let stmt = if is_type_data {
                         self.parse_retired_type_data(header_attrs, ParsedModifiers::default())?
@@ -8910,6 +9237,8 @@ impl<'source> Parser<'source> {
                         self.parse_impl(header_attrs)?
                     } else if is_trait {
                         self.parse_trait(header_attrs, None)?
+                    } else if is_protocol {
+                        self.parse_protocol(header_attrs, None)?
                     } else {
                         self.parse_class(header_attrs, ParsedModifiers::default())?
                     };
@@ -8917,6 +9246,15 @@ impl<'source> Parser<'source> {
                         Statement::Class(class_def) => (class_def.range.start, "class".len(), "class"),
                         Statement::Data(data_def) => (data_def.range.start, if is_type_data { "type data".len() } else { "data".len() }, "data"),
                         Statement::Trait(trait_def) => (trait_def.range.start, "trait".len(), "trait"),
+                        Statement::Protocol(protocol_def) => (
+                            protocol_def.range.start,
+                            if protocol_def.is_exact {
+                                "exact protocol".len()
+                            } else {
+                                "protocol".len()
+                            },
+                            "protocol",
+                        ),
                         Statement::Impl(impl_def) => (impl_def.range.start, "impl".len(), "impl"),
                         _ => unreachable!(),
                     };

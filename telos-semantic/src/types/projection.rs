@@ -1067,6 +1067,7 @@ fn normalize_type_member_projection(
         selector: projection.selector.clone(),
         arguments: normalized_arguments.clone().into_boxed_slice(),
         source_declaration: projection.source_declaration.clone(),
+        viewer: projection.viewer.clone(),
     };
     let rewritten = store.type_member_projection(rewritten_proj, orig_kind);
 
@@ -1197,7 +1198,15 @@ fn normalize_intrinsic_projection(
         ProjectionSubject::RecordRow(_) => (Some(IntrinsicTypeOwner::RecordRow), None),
     };
 
-    let intrinsic = lookup_intrinsic_type_operation(owner?, selector)?;
+    // A domain-native owner answers its own selectors first; any other proper
+    // subject still carries the compiler-derived `Behavioral` / `Protocol`
+    // members (`(Int, String)::Surface`, `T::Surface::Exact`).
+    let intrinsic = match owner.and_then(|owner| lookup_intrinsic_type_operation(owner, selector)) {
+        Some(intrinsic) => intrinsic,
+        None => [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
+            .into_iter()
+            .find_map(|owner| lookup_intrinsic_type_operation(owner, selector))?,
+    };
 
     match intrinsic {
         IntrinsicTypeOperation::TuplePositionals => match subject {
@@ -1433,7 +1442,231 @@ fn normalize_intrinsic_projection(
             Some(ProjectionNormalizationResult::Normalized(normalized))
         }
         IntrinsicTypeOperation::UnorderedShapeLookup | IntrinsicTypeOperation::UnorderedShapeView | IntrinsicTypeOperation::UnorderedShapeTail => None,
+        IntrinsicTypeOperation::BehavioralSurface => {
+            let ProjectionSubject::Type(subject_ty) = subject else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            };
+            // A protocol form is its own surface ("protocol form | itself"),
+            // which also makes `T::Surface::Surface == T::Surface`.
+            if is_protocol_form(store, *subject_ty) {
+                Some(ProjectionNormalizationResult::Normalized(*subject_ty))
+            } else {
+                Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback))
+            }
+        }
+        IntrinsicTypeOperation::BehavioralAssociated
+        | IntrinsicTypeOperation::ProtocolLookup
+        | IntrinsicTypeOperation::ProtocolResolve
+        | IntrinsicTypeOperation::ProtocolPick
+        | IntrinsicTypeOperation::ProtocolOmit
+        | IntrinsicTypeOperation::ProtocolOptional => Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback)),
+        IntrinsicTypeOperation::ProtocolAllOptional
+        | IntrinsicTypeOperation::ProtocolExact
+        | IntrinsicTypeOperation::ProtocolMerge
+        | IntrinsicTypeOperation::ProtocolOverride
+        | IntrinsicTypeOperation::ProtocolMapResults
+        | IntrinsicTypeOperation::ProtocolMapArguments => {
+            let ProjectionSubject::Type(subject_ty) = subject else {
+                return Some(ProjectionNormalizationResult::Symbolic(symbolic_fallback));
+            };
+            let result = normalize_surface_operator(store, intrinsic, *subject_ty, arguments, context);
+            Some(match result {
+                Some(ty) => ProjectionNormalizationResult::Normalized(ty),
+                None => ProjectionNormalizationResult::Symbolic(symbolic_fallback),
+            })
+        }
     }
+}
+
+/// Whether `ty` is already a protocol form: a surface row type, or a symbolic
+/// derived projection that returns one (SURF-OPS-CLOSED).
+pub(crate) fn is_protocol_form(store: &TypeStore, ty: TypeId) -> bool {
+    match store.get(ty) {
+        TypeData::Surface(_) | TypeData::RecursiveSurface(_) => true,
+        TypeData::TypeMemberProjection(projection) => matches!(
+            derived_surface_operation(&projection.selector),
+            Some(
+                IntrinsicTypeOperation::BehavioralSurface
+                    | IntrinsicTypeOperation::BehavioralAssociated
+                    | IntrinsicTypeOperation::ProtocolPick
+                    | IntrinsicTypeOperation::ProtocolOmit
+                    | IntrinsicTypeOperation::ProtocolMerge
+                    | IntrinsicTypeOperation::ProtocolOverride
+                    | IntrinsicTypeOperation::ProtocolOptional
+                    | IntrinsicTypeOperation::ProtocolAllOptional
+                    | IntrinsicTypeOperation::ProtocolExact
+                    | IntrinsicTypeOperation::ProtocolMapResults
+                    | IntrinsicTypeOperation::ProtocolMapArguments
+            )
+        ),
+        _ => false,
+    }
+}
+
+/// The compiler-derived `Behavioral` / `Protocol` operation named by `selector`.
+pub(crate) fn derived_surface_operation(selector: &TypeMemberSelector) -> Option<IntrinsicTypeOperation> {
+    [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
+        .into_iter()
+        .find_map(|owner| lookup_intrinsic_type_operation(owner, selector))
+}
+
+/// The `T::Surface` subject of a Behavioral surface projection.
+pub(crate) fn behavioral_surface_subject(store: &TypeStore, ty: TypeId) -> Option<TypeId> {
+    let TypeData::TypeMemberProjection(projection) = store.get(ty) else {
+        return None;
+    };
+    match (&projection.subject, derived_surface_operation(&projection.selector)) {
+        (ProjectionSubject::Type(subject), Some(IntrinsicTypeOperation::BehavioralSurface)) => Some(*subject),
+        _ => None,
+    }
+}
+
+/// Evaluates a row-preserving surface operator over a ground protocol row.
+///
+/// Returns `None` when the subject (or argument) row is not yet a concrete
+/// `Surface` with an `Open`/`Closed` tail; the projection then stays symbolic
+/// (SURF-ASSUMED). Symbolic rest clauses are carried, never enumerated
+/// (SURF-REST-OPERATORS).
+fn normalize_surface_operator(
+    store: &mut TypeStore,
+    operation: IntrinsicTypeOperation,
+    subject: TypeId,
+    arguments: &[TypeMemberArgument],
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> Option<TypeId> {
+    use crate::types::row::{SurfaceRowData, SurfaceRowTail};
+    let ground_row = |store: &TypeStore, ty: TypeId| -> Option<SurfaceRowData> {
+        let TypeData::Surface(row_id) = store.get(ty) else {
+            return None;
+        };
+        let row = store.surface_row(*row_id).clone();
+        matches!(row.tail, SurfaceRowTail::Open | SurfaceRowTail::Closed).then_some(row)
+    };
+    // `Exact` of an already-exact symbolic surface is itself.
+    if operation == IntrinsicTypeOperation::ProtocolExact
+        && let TypeData::TypeMemberProjection(projection) = store.get(subject)
+        && derived_surface_operation(&projection.selector) == Some(IntrinsicTypeOperation::ProtocolExact)
+    {
+        return Some(subject);
+    }
+    let row = ground_row(store, subject)?;
+    let argument_type = |index: usize| match arguments.get(index) {
+        Some(TypeMemberArgument::Type(ty)) => Some(*ty),
+        _ => None,
+    };
+    let rebuilt = match operation {
+        IntrinsicTypeOperation::ProtocolExact => SurfaceRowData::new(row.entries.to_vec(), row.rest_entries.to_vec(), SurfaceRowTail::Closed).ok()?,
+        IntrinsicTypeOperation::ProtocolAllOptional => {
+            let entries = row
+                .entries
+                .iter()
+                .cloned()
+                .map(|mut entry| {
+                    entry.optional = true;
+                    entry
+                })
+                .collect();
+            let rest = row
+                .rest_entries
+                .iter()
+                .cloned()
+                .map(|mut entry| {
+                    entry.optional = true;
+                    entry
+                })
+                .collect();
+            SurfaceRowData::new(entries, rest, row.tail).ok()?
+        }
+        IntrinsicTypeOperation::ProtocolMerge | IntrinsicTypeOperation::ProtocolOverride => {
+            let other = ground_row(store, argument_type(0)?)?;
+            let mut entries = row.entries.to_vec();
+            for entry in other.entries.iter() {
+                match entries.iter().position(|existing| existing.selector == entry.selector) {
+                    // Merge: shared entries must agree exactly; otherwise the
+                    // term stays stuck for the checker to reject.
+                    Some(position) if operation == IntrinsicTypeOperation::ProtocolMerge => {
+                        if entries[position] != *entry {
+                            return None;
+                        }
+                    }
+                    Some(position) => entries[position] = entry.clone(),
+                    None => entries.push(entry.clone()),
+                }
+            }
+            let mut rest = row.rest_entries.to_vec();
+            rest.extend(other.rest_entries.iter().cloned());
+            let tail = if row.tail == SurfaceRowTail::Closed && other.tail == SurfaceRowTail::Closed {
+                SurfaceRowTail::Closed
+            } else {
+                SurfaceRowTail::Open
+            };
+            SurfaceRowData::new(entries, rest, tail).ok()?
+        }
+        IntrinsicTypeOperation::ProtocolMapResults | IntrinsicTypeOperation::ProtocolMapArguments => {
+            let transform = argument_type(0)?;
+            let results = operation == IntrinsicTypeOperation::ProtocolMapResults;
+            let mut entries = row.entries.to_vec();
+            for entry in &mut entries {
+                entry.arms = map_surface_arms(store, &entry.arms, transform, results, context)?;
+            }
+            let mut rest = row.rest_entries.to_vec();
+            for entry in &mut rest {
+                entry.arms = map_surface_arms(store, &entry.arms, transform, results, context)?;
+            }
+            SurfaceRowData::new(entries, rest, row.tail).ok()?
+        }
+        _ => return None,
+    };
+    Some(store.surface(rebuilt))
+}
+
+/// Rebuilds interceptable arms with `transform` applied to the result or to
+/// each argument. Final and sacred (non-routable) arms keep their routes
+/// (SURF-MAP-SKIPS).
+fn map_surface_arms(
+    store: &mut TypeStore,
+    arms: &[crate::types::row::SurfaceRouteArm],
+    transform: TypeId,
+    results: bool,
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> Option<Box<[crate::types::row::SurfaceRouteArm]>> {
+    let mut mapped = Vec::with_capacity(arms.len());
+    for arm in arms {
+        if arm.is_final || !arm.routable {
+            mapped.push(*arm);
+            continue;
+        }
+        let mut apply = |store: &mut TypeStore, ty: TypeId| -> Option<TypeId> { map_structural_payload(store, transform, ty, context) };
+        let signature = match store.get(arm.signature).clone() {
+            TypeData::Callable(callable) => {
+                let mut callable = callable;
+                if results {
+                    callable.return_type = apply(store, callable.return_type)?;
+                } else {
+                    let mut parameters = callable.parameters.to_vec();
+                    for parameter in &mut parameters {
+                        if parameter.rest != telos_ast::ast::RestMode::None {
+                            return None;
+                        }
+                        parameter.ty = apply(store, parameter.ty)?;
+                    }
+                    callable.parameters = parameters.into_boxed_slice();
+                }
+                store.callable(callable)
+            }
+            TypeData::CallableFromPacks {
+                positionals,
+                labeled,
+                return_type,
+            } if results => {
+                let return_type = apply(store, return_type)?;
+                store.callable_from_packs(positionals, labeled, return_type).ok()?
+            }
+            _ => return None,
+        };
+        mapped.push(crate::types::row::SurfaceRouteArm { signature, ..*arm });
+    }
+    Some(mapped.into_boxed_slice())
 }
 
 /// Applies the canonical positional pack-map operation to a concrete lane.

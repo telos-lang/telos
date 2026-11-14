@@ -13,6 +13,8 @@ data Bound<T> {
 
 `Unbounded` has no fixed position independent of endpoint role. As a lower
 bound it represents $-\infty$; as an upper bound it represents $+\infty$.
+`LowerBound<T>` and `UpperBound<T>` are aliases of `Bound<T>` and add no
+separate endpoint semantics.
 
 ## Endpoint ordering
 

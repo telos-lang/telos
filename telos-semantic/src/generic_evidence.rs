@@ -114,6 +114,10 @@ pub enum CompilerDerivedConformanceKind {
     OrderedProduct,
     UnorderedProduct,
     Sum,
+    /// `Behavioral`: every proper type except `Never` (SURF-NEVER-NOT-BEHAVIORAL).
+    Behavioral,
+    /// `Protocol`: protocol forms and surface projections (SURF-OPS-CLOSED).
+    Protocol,
 }
 
 /// Proven compiler-derived conformance evidence for sealed structural capabilities.
@@ -1264,6 +1268,38 @@ fn evaluate_conformance_goal(key: &GenericConformanceKey, context: &mut Conforma
     // 1B. Check compiler-derived structural capabilities for concrete canonical subjects
     if let TypeTerm::Canonical(target_type) = key.subject {
         let decl = &key.trait_ref.declaration;
+        // `Behavioral` and `Protocol` are compiler-derived only (SURF-DERIVED-ONLY).
+        static DISPATCH_IDS: std::sync::OnceLock<crate::core_surface::identity::DispatchUniverseIds> = std::sync::OnceLock::new();
+        let dispatch_ids = DISPATCH_IDS.get_or_init(crate::core_surface::identity::DispatchUniverseIds::new);
+        let surface_kind = if decl == &dispatch_ids.behavioral {
+            Some(CompilerDerivedConformanceKind::Behavioral)
+        } else if decl == &dispatch_ids.protocol {
+            Some(CompilerDerivedConformanceKind::Protocol)
+        } else {
+            None
+        };
+        if let Some(kind) = surface_kind {
+            let Some(store) = context.store.as_deref() else {
+                return GenericConformanceProof::Missing;
+            };
+            if !key.trait_ref.arguments.is_empty() || store.kind_of(target_type) != crate::types::id::KindId::TYPE {
+                return GenericConformanceProof::Missing;
+            }
+            let satisfied = match kind {
+                CompilerDerivedConformanceKind::Behavioral => {
+                    !matches!(store.get(target_type), crate::types::store::TypeData::Never | crate::types::store::TypeData::Parameter(_))
+                }
+                _ => crate::types::projection::is_protocol_form(store, target_type),
+            };
+            if !satisfied {
+                return GenericConformanceProof::Missing;
+            }
+            return GenericConformanceProof::Proven(GenericConformanceEvidence::CompilerDerived(Arc::new(CompilerDerivedConformanceEvidence {
+                key: key.clone(),
+                kind,
+                classification: crate::structural::StructuralClassification::Unsupported,
+            })));
+        }
         static IDS: std::sync::OnceLock<crate::core_surface::identity::StructuralUniverseIds> = std::sync::OnceLock::new();
         let structural_ids = IDS.get_or_init(crate::core_surface::identity::StructuralUniverseIds::new);
 

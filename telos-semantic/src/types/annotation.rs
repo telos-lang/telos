@@ -9,7 +9,7 @@ use super::outcome::{BlockReason, BudgetReport};
 use super::parameter::{
     GenericBinderHeader, GenericConstraint, GenericParameterMode, GenericSignature, SelfRole, SelfTypeTerm, TypeParameterData, TypeParameterOwner, TypeTerm,
 };
-use super::row::RecordRowTail;
+use super::row::{RecordRowTail, SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
 use super::store::{CallableParameterType, CallableType, StaticArgument, TypeData, TypeStore};
 use super::type_lambda::{
     ScopedCallableParameter, ScopedCallableType, ScopedLabeledTypePackElement, ScopedOpenRecord, ScopedPackProjectionLane, ScopedPackRemainder, ScopedPackType,
@@ -27,17 +27,19 @@ use crate::scalar::StaticInt;
 use crate::traits::{AssociatedTypeRequirementId, TraitRef, TraitSurfaceTable};
 use num_bigint::BigInt;
 use telos_ast::ast::{
-    ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterSyntax, ClassifierSyntax, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax,
-    WhereClauseSyntax,
+    ClassifierSyntax, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterSyntax, ParameterAnnotationSyntax, ParameterDef,
+    ProtocolMember, ProtocolMemberKind, RestMode, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax, WhereClauseSyntax,
 };
+use telos_common::selector::{Selector, SelectorSlot};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Lexical type-level binding domain. Record-row binders cannot be represented as value type forms.
+/// Lexical type-level binding domain. Row binders cannot be represented as proper value type forms.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TypeLevelBinding {
     TypeForm(TypeId),
     RecordRow(TypeParameterId),
+    SelectorRow(TypeParameterId),
 }
 
 /// Exact module-route lookup result.
@@ -235,6 +237,8 @@ pub fn type_level_binding_for_parameter(store: &mut TypeStore, parameter_id: Typ
     let kind = store.type_parameter(parameter_id).kind;
     if kind == KindId::RECORD_ROW {
         TypeLevelBinding::RecordRow(parameter_id)
+    } else if kind == KindId::SELECTOR_ROW {
+        TypeLevelBinding::SelectorRow(parameter_id)
     } else {
         TypeLevelBinding::TypeForm(store.parameter_form(parameter_id))
     }
@@ -296,7 +300,7 @@ pub trait TypeResolver {
     fn resolve_type_parameter(&self, name: &str) -> Option<TypeId> {
         match self.resolve_type_level_binding(name) {
             Some(TypeLevelBinding::TypeForm(form)) => Some(form),
-            Some(TypeLevelBinding::RecordRow(_)) | None => None,
+            Some(TypeLevelBinding::RecordRow(_)) | Some(TypeLevelBinding::SelectorRow(_)) | None => None,
         }
     }
 
@@ -858,6 +862,7 @@ fn legacy_kind_spelling(name: Option<&str>) -> Option<KindId> {
     match name? {
         "Type" => Some(KindId::TYPE),
         "RecordRow" | "RecordFields" => Some(KindId::RECORD_ROW),
+        "SelectorRow" => Some(KindId::SELECTOR_ROW),
         "TypePack" => Some(KindId::TYPE_PACK),
         "LabeledTypePack" => Some(KindId::LABELED_TYPE_PACK),
         "CompleteTypePack" => Some(KindId::COMPLETE_TYPE_PACK),
@@ -1499,6 +1504,9 @@ fn scoped_kind(store: &mut TypeStore, scoped: crate::types::id::ScopedTypeId, bi
             ScopedPackProjectionLane::Labeled => KindId::LABELED_TYPE_PACK,
             ScopedPackProjectionLane::Complete => KindId::COMPLETE_TYPE_PACK,
         }),
+        ScopedTypeData::TypeMemberProjection(proj) => KindResolution::Ready(proj.result_kind),
+        ScopedTypeData::Surface(_) | ScopedTypeData::RecursiveSurface(_) | ScopedTypeData::SurfaceSelf(_) => KindResolution::Ready(KindId::TYPE),
+        ScopedTypeData::SurfaceRow(_) => KindResolution::Ready(KindId::SELECTOR_ROW),
         ScopedTypeData::Lambda(lambda_id) => {
             let lambda = store.arena().get_lambda(lambda_id).clone();
             if lambda.parameter_kinds.is_empty() {
@@ -1634,6 +1642,76 @@ fn require_scoped_proper(
     }
 }
 
+/// Lowers a compiler-derived `Behavioral` / `Protocol` projection whose subject
+/// mentions a lambda-bound binder (`S::Surface::MapResults<F>` in a generic
+/// alias body). Returns `None` when the selector is not derived or the subject
+/// is closed, so the caller keeps its canonical resolution path.
+#[allow(clippy::too_many_arguments)]
+fn lower_scoped_derived_projection(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    binders: &mut ScopedBinderStack,
+    subject: &TypeAnnotation,
+    selector: TypeMemberSelector,
+    arguments: &[telos_ast::ast::TypeMemberArgumentSyntax],
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> Option<TypeFormationOutcome<crate::types::id::ScopedTypeId>> {
+    let owner = derived_surface_owner(&selector)?;
+    let mut probe_diagnostics = Vec::new();
+    let TypeFormationOutcome::Ready(scoped_subject) = lower_scoped_type_form(store, declarations, resolver, site, binders, subject, &mut probe_diagnostics) else {
+        return None;
+    };
+    if !store.arena().has_free_bound(scoped_subject, 0) {
+        return None;
+    }
+    diagnostics.extend(probe_diagnostics);
+    let mut scoped_arguments = Vec::with_capacity(arguments.len());
+    for argument in arguments {
+        let scoped = match argument {
+            telos_ast::ast::TypeMemberArgumentSyntax::TypeForm(annotation) => {
+                match lower_scoped_type_form(store, declarations, resolver, site, binders, annotation, diagnostics) {
+                    TypeFormationOutcome::Ready(scoped) => scoped,
+                    other => return Some(other),
+                }
+            }
+            telos_ast::ast::TypeMemberArgumentSyntax::Name { name, range } => {
+                let annotation = TypeAnnotation {
+                    expr: TypeAnnotationExpr::Reference(telos_ast::ast::StaticSymbolRef {
+                        root: name.clone(),
+                        root_range: *range,
+                        members: Vec::new(),
+                        range: *range,
+                    }),
+                    range: *range,
+                };
+                match lower_scoped_type_form(store, declarations, resolver, site, binders, &annotation, diagnostics) {
+                    TypeFormationOutcome::Ready(scoped) => scoped,
+                    other => return Some(other),
+                }
+            }
+            telos_ast::ast::TypeMemberArgumentSyntax::IntLiteral { value, .. } => {
+                let exact = store.exact_int(*value);
+                intern_scoped_free(store, exact)
+            }
+        };
+        scoped_arguments.push(crate::types::type_lambda::ScopedTypeMemberArgument::Type(scoped));
+    }
+    let viewer = (owner == IntrinsicTypeOwner::Behavioral).then(|| site.module.clone());
+    let projection = crate::types::type_lambda::ScopedTypeMemberProjection {
+        subject: crate::types::type_lambda::ScopedProjectionSubject::Type(scoped_subject),
+        selector,
+        arguments: scoped_arguments.into_boxed_slice(),
+        source_declaration: None,
+        viewer,
+        result_kind: KindId::TYPE,
+    };
+    Some(TypeFormationOutcome::Ready(
+        store.arena_mut().intern_scoped(ScopedTypeData::TypeMemberProjection(Box::new(projection))),
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn lower_scoped_type_form(
     store: &mut TypeStore,
@@ -1659,8 +1737,14 @@ fn lower_scoped_type_form(
             name,
             name_range,
             range,
-        } => resolve_associated_type_projection(store, declarations, resolver, site, subject, name, *name_range, *range, diagnostics)
-            .map_ready(|ty| intern_scoped_free(store, ty)),
+        } => {
+            let selector = TypeMemberSelector::Named(name.clone().into());
+            if let Some(lowered) = lower_scoped_derived_projection(store, declarations, resolver, site, binders, subject, selector, &[], diagnostics) {
+                return lowered;
+            }
+            resolve_associated_type_projection(store, declarations, resolver, site, subject, name, *name_range, *range, diagnostics)
+                .map_ready(|ty| intern_scoped_free(store, ty))
+        }
         TypeAnnotationExpr::Existential { trait_ref, range } => {
             resolve_existential_type(store, declarations, resolver, site, trait_ref, *range, diagnostics).map_ready(|ty| intern_scoped_free(store, ty))
         }
@@ -1677,7 +1761,24 @@ fn lower_scoped_type_form(
             selector,
             arguments,
             range,
-        } => resolve_type_member_projection(store, declarations, resolver, site, subject, selector, arguments, *range, diagnostics)
+        } => {
+            let canonical_selector = TypeMemberSelector::from_syntax(selector);
+            if let Some(lowered) =
+                lower_scoped_derived_projection(store, declarations, resolver, site, binders, subject, canonical_selector, arguments, diagnostics)
+            {
+                return lowered;
+            }
+            resolve_type_member_projection(store, declarations, resolver, site, subject, selector, arguments, *range, diagnostics)
+                .map_ready(|ty| intern_scoped_free(store, ty))
+        }
+        TypeAnnotationExpr::Protocol {
+            is_exact,
+            super_protocols,
+            members,
+            tail,
+            range,
+            ..
+        } => resolve_protocol_type_form(store, declarations, resolver, site, *is_exact, super_protocols, members, tail.as_deref(), *range, diagnostics)
             .map_ready(|ty| intern_scoped_free(store, ty)),
         TypeAnnotationExpr::Reference(sym_ref) => {
             let name = sym_ref.leaf_name();
@@ -1696,6 +1797,15 @@ fn lower_scoped_type_form(
                                 annotation.range,
                             ));
                             TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: KindId::RECORD_ROW })
+                        }
+                        TypeLevelBinding::SelectorRow(_) => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::KindExpectedType,
+                                "selector-row generic binding cannot be used as an ordinary type",
+                                annotation.range,
+                            ));
+                            TypeFormationOutcome::Invalid(TypeFormationInvalid::ExpectedProperType { actual: KindId::SELECTOR_ROW })
                         }
                     };
                 }
@@ -1849,10 +1959,9 @@ fn lower_scoped_type_form(
                 scoped_origin,
                 IntrinsicTypeApplication::Pack,
                 VariadicApplicationDomain::Complete,
-            ) && !arguments.is_empty()
-                && arguments
-                    .iter()
-                    .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
+            ) && arguments
+                .iter()
+                .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
             {
                 // Concrete structural Pack type: `Pack<A, B, label: C>`.
                 let mut elements = Vec::with_capacity(arguments.len());
@@ -2469,6 +2578,15 @@ fn lower_scoped_type_form(
                                 ));
                                 return TypeFormationOutcome::Invalid(TypeFormationInvalid::RecordRowTailKindMismatch { actual });
                             }
+                            Some(TypeLevelBinding::SelectorRow(_)) => {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::RecordRowTailKindMismatch,
+                                    format!("record row tail `{}` must have kind RecordFields, found SelectorRow", named_tail.name),
+                                    annotation.range,
+                                ));
+                                return TypeFormationOutcome::Invalid(TypeFormationInvalid::RecordRowTailKindMismatch { actual: KindId::SELECTOR_ROW });
+                            }
                             None => {
                                 diagnostics.push(SemanticDiagnostic::error_in(
                                     current_module.clone(),
@@ -2668,6 +2786,12 @@ fn lower_scoped_type_form(
             payload_shape,
             range,
         } => {
+            if generic_arguments.is_empty() && payload_shape.is_none() {
+                let selector = TypeMemberSelector::Named(variant_name.clone().into());
+                if let Some(lowered) = lower_scoped_derived_projection(store, declarations, resolver, site, binders, enum_target, selector, &[], diagnostics) {
+                    return lowered;
+                }
+            }
             if let Some(result) = resolve_static_case_form(
                 store,
                 declarations,
@@ -3105,6 +3229,15 @@ fn resolve_associated_type_projection(
     if let Some((trait_ref, requirement)) = matching_traits.pop() {
         return TypeFormResolution::Ready(store.associated_projection(subject_ty, trait_ref, requirement));
     }
+    // Compiler-derived `Behavioral` / `Protocol` members (`T::Surface`,
+    // `P::Exact`) need no declared owner or assumed conformance.
+    if !contextual_self && derived_surface_owner(&selector).is_some() {
+        let syntax_selector = telos_ast::ast::TypeMemberSelectorSyntax::Named {
+            name: name.to_string(),
+            range: name_range,
+        };
+        return resolve_type_member_projection(store, declarations, resolver, site, subject, &syntax_selector, &[], range, diagnostics);
+    }
     let (code, message) = if contextual_self {
         let contexts = site.active_associated_type_contexts().collect::<Vec<_>>();
         if let Some(context) = contexts.first() {
@@ -3122,6 +3255,32 @@ fn resolve_associated_type_projection(
     };
     diagnostics.push(SemanticDiagnostic::error_in(current_module.clone(), code, message, name_range));
     TypeFormResolution::Unresolved(TypeFormationUnresolved::Name(name.into()))
+}
+
+/// Compiler-derived owner (`Behavioral` before `Protocol`) whose intrinsic
+/// family declares `selector`, if any.
+fn derived_surface_owner(selector: &TypeMemberSelector) -> Option<IntrinsicTypeOwner> {
+    [IntrinsicTypeOwner::Behavioral, IntrinsicTypeOwner::Protocol]
+        .into_iter()
+        .find(|owner| lookup_intrinsic_type_operation(*owner, selector).is_some())
+}
+
+/// Whether `subject` may carry `Protocol` row operators (SURF-OPS-CLOSED,
+/// SURF-DERIVED-ONLY): protocol forms, surface projections, and abstract
+/// subjects whose evidence is assumed or stuck.
+fn is_protocol_capable_subject(store: &TypeStore, subject: TypeId) -> bool {
+    match store.get(subject) {
+        TypeData::Surface(_)
+        | TypeData::RecursiveSurface(_)
+        | TypeData::SurfaceRow(_)
+        | TypeData::SurfaceSelf(_)
+        | TypeData::Parameter(_)
+        | TypeData::TypeMemberProjection(_)
+        | TypeData::AssociatedProjection(_)
+        | TypeData::StaticApplication { .. } => true,
+        TypeData::Applied { .. } => store.nominal_origin_declaration(subject).is_none(),
+        _ => false,
+    }
 }
 
 fn source_type_member_owner(store: &TypeStore, declarations: &DeclarationTypeTable, subject: TypeId) -> Option<DeclarationId> {
@@ -3361,6 +3520,15 @@ pub fn resolve_type_form(
                                 annotation.range,
                             ));
                             TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType { actual: KindId::RECORD_ROW })
+                        }
+                        TypeLevelBinding::SelectorRow(_) => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::KindExpectedType,
+                                "selector-row generic binding cannot be used as an ordinary type",
+                                annotation.range,
+                            ));
+                            TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType { actual: KindId::SELECTOR_ROW })
                         }
                     };
                 }
@@ -3736,10 +3904,9 @@ pub fn resolve_type_form(
                 origin_ty,
                 IntrinsicTypeApplication::Pack,
                 VariadicApplicationDomain::Complete,
-            ) && !arguments.is_empty()
-                && arguments
-                    .iter()
-                    .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
+            ) && arguments
+                .iter()
+                .all(|argument| matches!(argument, telos_ast::ast::GenericArgumentSyntax::Single(_) | telos_ast::ast::GenericArgumentSyntax::Labeled { .. }))
             {
                 // Concrete structural Pack type: `Pack<A, B, label: C>`.
                 let mut elements = Vec::with_capacity(arguments.len());
@@ -4364,6 +4531,15 @@ pub fn resolve_type_form(
                 None => RecordRowTail::Closed,
                 Some(telos_ast::ast::RecordRowTailSyntax::Captured(tail)) => match site.resolve_type_level_binding(resolver, &tail.name) {
                     Some(TypeLevelBinding::RecordRow(parameter)) => RecordRowTail::Parameter(parameter),
+                    Some(TypeLevelBinding::SelectorRow(_)) => {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::RecordRowTailKindMismatch,
+                            format!("record row tail `{}` must have kind RecordFields, found SelectorRow", tail.name),
+                            annotation.range,
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::RecordRowTailKindMismatch { actual: KindId::SELECTOR_ROW });
+                    }
                     Some(TypeLevelBinding::TypeForm(form)) => {
                         let actual = store.kind_of(form);
                         diagnostics.push(SemanticDiagnostic::error_in(
@@ -4810,12 +4986,474 @@ pub fn resolve_type_form(
             arguments,
             range,
         } => resolve_type_member_projection(store, declarations, resolver, site, subject, selector, arguments, *range, diagnostics),
+        TypeAnnotationExpr::Protocol {
+            is_exact,
+            super_protocols,
+            members,
+            tail,
+            range,
+            ..
+        } => resolve_protocol_type_form(store, declarations, resolver, site, *is_exact, super_protocols, members, tail.as_deref(), *range, diagnostics),
         TypeAnnotationExpr::Invalid { message, range } => {
             diagnostics.push(SemanticDiagnostic::error_in(
                 current_module.clone(),
                 DiagnosticCode::AnnotationUnresolved,
                 message.clone(),
                 *range,
+            ));
+            TypeFormResolution::Invalid(TypeFormationInvalid::Syntax)
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_protocol_type_form(
+    store: &mut TypeStore,
+    declarations: &DeclarationTypeTable,
+    resolver: &dyn TypeResolver,
+    site: &TypeFormationSite,
+    is_exact: bool,
+    super_protocols: &[TypeAnnotation],
+    members: &[ProtocolMember],
+    tail: Option<&TypeAnnotation>,
+    range: telos_common::range::SourceRange,
+    diagnostics: &mut Vec<SemanticDiagnostic>,
+) -> TypeFormResolution {
+    let current_module = &site.module;
+    // PROT-NO-FINAL: finality belongs to nominal members, never to protocol rows.
+    if let Some(member) = members.iter().find(|member| member.is_final) {
+        diagnostics.push(SemanticDiagnostic::error_in(
+            current_module.clone(),
+            DiagnosticCode::AnnotationUnsupported,
+            "protocol entries cannot be marked `final`",
+            member.final_range.unwrap_or(member.range),
+        ));
+        return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+    }
+    let resolve_protocol_param = |param: &ParameterDef, store: &mut TypeStore, diagnostics: &mut Vec<SemanticDiagnostic>| -> Result<CallableParameterType, TypeFormResolution> {
+        let label = param.label.clone().filter(|label| label != "_").map(Into::into);
+        let ty = if param.rest_mode == RestMode::None {
+            match &param.annotation {
+                Some(ParameterAnnotationSyntax::Type(ann)) => {
+                    let resolved = match resolve_type_form(store, declarations, resolver, site, ann, diagnostics) {
+                        TypeFormResolution::Ready(ty) => ty,
+                        other => return Err(other),
+                    };
+                    if store.kind_of(resolved) != KindId::TYPE {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::KindExpectedType,
+                            "protocol parameter type must have kind Type",
+                            ann.range,
+                        ));
+                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
+                            actual: store.kind_of(resolved),
+                        }));
+                    }
+                    resolved
+                }
+                Some(ParameterAnnotationSyntax::RestLane(lane)) => {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::AnnotationUnsupported,
+                        "rest lane annotation is only permitted on rest parameters",
+                        lane.range,
+                    ));
+                    return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                }
+                None => store.any(),
+            }
+        } else {
+            match &param.annotation {
+                None => store.any(),
+                Some(ParameterAnnotationSyntax::Type(ann)) => {
+                    let resolved = match resolve_type_form(store, declarations, resolver, site, ann, diagnostics) {
+                        TypeFormResolution::Ready(ty) => ty,
+                        other => return Err(other),
+                    };
+                    if store.kind_of(resolved) != KindId::TYPE {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::KindExpectedType,
+                            "protocol rest element type must have kind Type",
+                            ann.range,
+                        ));
+                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
+                            actual: store.kind_of(resolved),
+                        }));
+                    }
+                    resolved
+                }
+                Some(ParameterAnnotationSyntax::RestLane(lane)) => {
+                    let operand = match resolve_type_form(store, declarations, resolver, site, &lane.operand, diagnostics) {
+                        TypeFormResolution::Ready(ty) => ty,
+                        other => return Err(other),
+                    };
+                    let empty_pos = match store.type_pack(Box::default()) {
+                        Ok(p) => p,
+                        Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                    };
+                    let empty_lab = match store.labeled_type_pack(Box::default()) {
+                        Ok(p) => p,
+                        Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                    };
+                    match param.rest_mode {
+                        RestMode::Positional => match store.project_positionals(operand) {
+                            Ok(pos) => match store.pack_from_packs(pos, empty_lab) {
+                                Ok(pack) => pack,
+                                Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                            },
+                            Err(error) => {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::AnnotationUnsupported,
+                                    format!("invalid protocol rest lane: {error}"),
+                                    lane.range,
+                                ));
+                                return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                            }
+                        },
+                        RestMode::Labeled => match store.project_labeled(operand) {
+                            Ok(lab) => match store.pack_from_packs(empty_pos, lab) {
+                                Ok(pack) => pack,
+                                Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                            },
+                            Err(error) => {
+                                diagnostics.push(SemanticDiagnostic::error_in(
+                                    current_module.clone(),
+                                    DiagnosticCode::AnnotationUnsupported,
+                                    format!("invalid protocol rest lane: {error}"),
+                                    lane.range,
+                                ));
+                                return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                            }
+                        },
+                        RestMode::Complete => {
+                            if store.is_abstract_whole_pack_operand(operand) {
+                                operand
+                            } else {
+                                match store.project_complete(operand) {
+                                    Ok(complete) => match (store.project_positionals(complete), store.project_labeled(complete)) {
+                                        (Ok(pos), Ok(lab)) => match store.pack_from_packs(pos, lab) {
+                                            Ok(pack) => pack,
+                                            Err(error) => return Err(TypeFormResolution::InternalFailure(error.to_string())),
+                                        },
+                                        (Err(error), _) | (_, Err(error)) => {
+                                            return Err(TypeFormResolution::InternalFailure(error.to_string()));
+                                        }
+                                    },
+                                    Err(error) => {
+                                        diagnostics.push(SemanticDiagnostic::error_in(
+                                            current_module.clone(),
+                                            DiagnosticCode::AnnotationUnsupported,
+                                            format!("invalid protocol rest lane: {error}"),
+                                            lane.range,
+                                        ));
+                                        return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                                    }
+                                }
+                            }
+                        }
+                        RestMode::None => unreachable!(),
+                    }
+                }
+            }
+        };
+        Ok(CallableParameterType {
+            label,
+            ty,
+            rest: param.rest_mode,
+        })
+    };
+
+    let resolve_return = |ann: Option<&TypeAnnotation>, default_unit: bool, store: &mut TypeStore, diagnostics: &mut Vec<SemanticDiagnostic>| -> Result<TypeId, TypeFormResolution> {
+        let Some(ann) = ann else {
+            return Ok(if default_unit { store.unit() } else { store.any() });
+        };
+        let resolved = match resolve_type_form(store, declarations, resolver, site, ann, diagnostics) {
+            TypeFormResolution::Ready(ty) => ty,
+            other => return Err(other),
+        };
+        if store.kind_of(resolved) != KindId::TYPE {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::KindExpectedType,
+                "protocol member return type must have kind Type",
+                ann.range,
+            ));
+            return Err(TypeFormResolution::Invalid(TypeFormationInvalid::ExpectedProperType {
+                actual: store.kind_of(resolved),
+            }));
+        }
+        Ok(resolved)
+    };
+
+    let slots_for = |params: &[ParameterDef]| -> Vec<SelectorSlot> {
+        params
+            .iter()
+            .filter(|parameter| parameter.rest_mode == RestMode::None)
+            .map(|parameter| {
+                parameter
+                    .label
+                    .as_ref()
+                    .filter(|label| label.as_str() != "_")
+                    .map_or(SelectorSlot::Positional, |label| SelectorSlot::Label(label.clone()))
+            })
+            .collect()
+    };
+
+    let mut entries: Vec<SurfaceRowEntry> = Vec::new();
+    let mut inherited_entries: Vec<SurfaceRowEntry> = Vec::new();
+    let mut rest_entries: Vec<SurfaceRestEntry> = Vec::new();
+    // Super-protocols contribute their rows; members declared here override
+    // inherited entries with the same selector, and later supers override earlier ones.
+    for super_protocol in super_protocols {
+        let super_ty = match resolve_type_form(store, declarations, resolver, site, super_protocol, diagnostics) {
+            TypeFormResolution::Ready(ty) => ty,
+            other => return other,
+        };
+        let row_id = match store.get(super_ty) {
+            TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => *row_id,
+            _ => {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    current_module.clone(),
+                    DiagnosticCode::AnnotationUnsupported,
+                    "a protocol can only extend protocol forms",
+                    super_protocol.range,
+                ));
+                return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+            }
+        };
+        let super_row = store.surface_row(row_id).clone();
+        for entry in super_row.entries.iter() {
+            inherited_entries.retain(|existing| existing.selector != entry.selector);
+            inherited_entries.push(entry.clone());
+        }
+        rest_entries.extend(super_row.rest_entries.iter().cloned());
+    }
+    for member in members {
+        let push_entry = |entries: &mut Vec<SurfaceRowEntry>,
+                          diagnostics: &mut Vec<SemanticDiagnostic>,
+                          selector: Result<Selector, telos_common::selector::SelectorError>,
+                          signature: TypeId|
+         -> Result<(), TypeFormResolution> {
+            let selector = match selector {
+                Ok(sel) => sel,
+                Err(error) => {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::AnnotationUnsupported,
+                        format!("invalid protocol selector: {error}"),
+                        member.range,
+                    ));
+                    return Err(TypeFormResolution::Invalid(TypeFormationInvalid::Syntax));
+                }
+            };
+            entries.push(SurfaceRowEntry {
+                selector,
+                optional: member.optional,
+                arms: Box::new([SurfaceRouteArm {
+                    signature,
+                    is_final: member.is_final,
+                    routable: true,
+                }]),
+            });
+            Ok(())
+        };
+
+        match &member.kind {
+            ProtocolMemberKind::Getter { name, return_annotation, .. } => {
+                let return_type = match resolve_return(return_annotation.as_ref(), false, store, diagnostics) {
+                    Ok(ty) => ty,
+                    Err(early) => return early,
+                };
+                let sig = store.callable(CallableType {
+                    parameters: Box::new([]),
+                    return_type,
+                });
+                if let Err(early) = push_entry(&mut entries, diagnostics, Selector::getter(name), sig) {
+                    return early;
+                }
+            }
+            ProtocolMemberKind::Setter { name, param, return_annotation, .. } => {
+                let p = match resolve_protocol_param(param, store, diagnostics) {
+                    Ok(p) => p,
+                    Err(early) => return early,
+                };
+                let return_type = match resolve_return(return_annotation.as_ref(), true, store, diagnostics) {
+                    Ok(ty) => ty,
+                    Err(early) => return early,
+                };
+                let sig = store.callable(CallableType {
+                    parameters: Box::new([p]),
+                    return_type,
+                });
+                if let Err(early) = push_entry(&mut entries, diagnostics, Selector::setter(name), sig) {
+                    return early;
+                }
+            }
+            ProtocolMemberKind::Property { name, annotation, mutable, .. } => {
+                let prop_ty = match resolve_return(Some(annotation), false, store, diagnostics) {
+                    Ok(ty) => ty,
+                    Err(early) => return early,
+                };
+                let getter_sig = store.callable(CallableType {
+                    parameters: Box::new([]),
+                    return_type: prop_ty,
+                });
+                if let Err(early) = push_entry(&mut entries, diagnostics, Selector::getter(name), getter_sig) {
+                    return early;
+                }
+                if *mutable {
+                    let setter_sig = store.callable(CallableType {
+                        parameters: Box::new([CallableParameterType {
+                            label: None,
+                            ty: prop_ty,
+                            rest: RestMode::None,
+                        }]),
+                        return_type: store.unit(),
+                    });
+                    if let Err(early) = push_entry(&mut entries, diagnostics, Selector::setter(name), setter_sig) {
+                        return early;
+                    }
+                }
+            }
+            ProtocolMemberKind::Method { name, params, return_annotation, .. } => {
+                let mut callable_params = Vec::with_capacity(params.len());
+                for param in params {
+                    match resolve_protocol_param(param, store, diagnostics) {
+                        Ok(p) => callable_params.push(p),
+                        Err(early) => return early,
+                    }
+                }
+                let return_type = match resolve_return(return_annotation.as_ref(), false, store, diagnostics) {
+                    Ok(ty) => ty,
+                    Err(early) => return early,
+                };
+                let sig = store.callable(CallableType {
+                    parameters: callable_params.into_boxed_slice(),
+                    return_type,
+                });
+                if let Err(early) = push_entry(&mut entries, diagnostics, Selector::method(name, slots_for(params)), sig) {
+                    return early;
+                }
+            }
+            ProtocolMemberKind::IndexGet { params, return_annotation, .. } => {
+                let mut callable_params = Vec::with_capacity(params.len());
+                for param in params {
+                    match resolve_protocol_param(param, store, diagnostics) {
+                        Ok(p) => callable_params.push(p),
+                        Err(early) => return early,
+                    }
+                }
+                let return_type = match resolve_return(return_annotation.as_ref(), false, store, diagnostics) {
+                    Ok(ty) => ty,
+                    Err(early) => return early,
+                };
+                let sig = store.callable(CallableType {
+                    parameters: callable_params.into_boxed_slice(),
+                    return_type,
+                });
+                if let Err(early) = push_entry(&mut entries, diagnostics, Selector::subscript_get(slots_for(params)), sig) {
+                    return early;
+                }
+            }
+            ProtocolMemberKind::IndexSet { params, value, return_annotation, .. } => {
+                let mut callable_params = Vec::with_capacity(params.len() + 1);
+                for param in params {
+                    match resolve_protocol_param(param, store, diagnostics) {
+                        Ok(p) => callable_params.push(p),
+                        Err(early) => return early,
+                    }
+                }
+                match resolve_protocol_param(value, store, diagnostics) {
+                    Ok(p) => callable_params.push(p),
+                    Err(early) => return early,
+                }
+                let return_type = match resolve_return(return_annotation.as_ref(), true, store, diagnostics) {
+                    Ok(ty) => ty,
+                    Err(early) => return early,
+                };
+                let sig = store.callable(CallableType {
+                    parameters: callable_params.into_boxed_slice(),
+                    return_type,
+                });
+                if let Err(early) = push_entry(&mut entries, diagnostics, Selector::subscript_set(slots_for(params)), sig) {
+                    return early;
+                }
+            }
+        }
+    }
+
+    for inherited in inherited_entries {
+        if !entries.iter().any(|entry| entry.selector == inherited.selector) {
+            entries.push(inherited);
+        }
+    }
+    let mut row_tail = if is_exact { SurfaceRowTail::Closed } else { SurfaceRowTail::Open };
+    if let Some(tail_ann) = tail {
+        let mut handled_binder = false;
+        if let TypeAnnotationExpr::Reference(sym_ref) = &tail_ann.expr {
+            if sym_ref.members.is_empty() {
+                if let Some(binding) = site.resolve_type_level_binding(resolver, sym_ref.leaf_name()) {
+                    match binding {
+                        TypeLevelBinding::SelectorRow(parameter) => {
+                            row_tail = SurfaceRowTail::Parameter(parameter);
+                            handled_binder = true;
+                        }
+                        TypeLevelBinding::RecordRow(_) => {
+                            diagnostics.push(SemanticDiagnostic::error_in(
+                                current_module.clone(),
+                                DiagnosticCode::AnnotationUnsupported,
+                                format!("protocol row tail `{}` must have kind SelectorRow, found RecordFields", sym_ref.leaf_name()),
+                                tail_ann.range,
+                            ));
+                            return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                        }
+                        TypeLevelBinding::TypeForm(_) => {}
+                    }
+                }
+            }
+        }
+        if !handled_binder {
+            let tail_ty = match resolve_type_form(store, declarations, resolver, site, tail_ann, diagnostics) {
+                TypeFormResolution::Ready(ty) => ty,
+                other => return other,
+            };
+            match store.get(tail_ty).clone() {
+                TypeData::SurfaceRow(row_id) | TypeData::Surface(row_id) => {
+                    let tail_row = store.surface_row(row_id).clone();
+                    entries.extend(tail_row.entries.iter().cloned());
+                    rest_entries.extend(tail_row.rest_entries.iter().cloned());
+                    row_tail = tail_row.tail;
+                }
+                TypeData::Parameter(parameter) if store.type_parameter(parameter).kind == KindId::SELECTOR_ROW => {
+                    row_tail = SurfaceRowTail::Parameter(parameter);
+                }
+                _ if store.kind_of(tail_ty) == KindId::SELECTOR_ROW => {
+                    row_tail = SurfaceRowTail::Projection(tail_ty);
+                }
+                _ => {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::AnnotationUnsupported,
+                        "protocol row tail must have kind SelectorRow",
+                        tail_ann.range,
+                    ));
+                    return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                }
+            }
+        }
+    }
+
+    match SurfaceRowData::new(entries, rest_entries, row_tail) {
+        Ok(row) => TypeFormResolution::Ready(store.surface(row)),
+        Err(error) => {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::AnnotationUnsupported,
+                error.to_string(),
+                range,
             ));
             TypeFormResolution::Invalid(TypeFormationInvalid::Syntax)
         }
@@ -4880,6 +5518,52 @@ fn resolve_type_member_projection(
     };
 
     let canonical_selector = TypeMemberSelector::from_syntax(selector);
+    // A domain-native owner keeps selectors it declares; any other selector
+    // may still name a compiler-derived `Behavioral` / `Protocol` member, so
+    // `(Int, String)::Surface` resolves through `Behavioral`.
+    let explicit_nominal_member = subject_ty
+        .and_then(|subject_ty| store.applied_nominal_static_parts(subject_ty))
+        .and_then(|(owner, _)| resolver.resolve_associated_type_member(&owner, &canonical_selector))
+        .is_some();
+    let mut viewer = None;
+    let intrinsic_owner = match (intrinsic_owner, subject_ty) {
+        (Some(owner), _) if lookup_intrinsic_type_operation(owner, &canonical_selector).is_some() => Some(owner),
+        (specific, Some(subject_ty)) if !explicit_nominal_member && store.kind_of(subject_ty) == KindId::TYPE => {
+            match derived_surface_owner(&canonical_selector) {
+                Some(IntrinsicTypeOwner::Behavioral) => {
+                    if matches!(store.get(subject_ty), TypeData::Never) {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AssociatedTypeUnknown,
+                            format!("`Never` is not behavioral and has no `{}` projection", canonical_selector.name()),
+                            range,
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                    }
+                    viewer = Some(current_module.clone());
+                    Some(IntrinsicTypeOwner::Behavioral)
+                }
+                Some(IntrinsicTypeOwner::Protocol) => {
+                    if !is_protocol_capable_subject(store, subject_ty) {
+                        diagnostics.push(SemanticDiagnostic::error_in(
+                            current_module.clone(),
+                            DiagnosticCode::AssociatedTypeUnknown,
+                            format!(
+                                "`{}` is a protocol row operator; apply it to a protocol form such as `T::Surface`",
+                                canonical_selector.name()
+                            ),
+                            range,
+                        ));
+                        return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
+                    }
+                    Some(IntrinsicTypeOwner::Protocol)
+                }
+                _ => specific,
+            }
+        }
+        (specific, _) => specific,
+    };
+    let derived_owner = matches!(intrinsic_owner, Some(IntrinsicTypeOwner::Behavioral | IntrinsicTypeOwner::Protocol));
     let mut canonical_args = Vec::with_capacity(arguments.len());
 
     for arg in arguments {
@@ -4935,13 +5619,33 @@ fn resolve_type_member_projection(
                 | IntrinsicTypeOperation::TypePackMap
                 | IntrinsicTypeOperation::LabeledTypePackMap
                 | IntrinsicTypeOperation::CompleteTypePackMap
-                | IntrinsicTypeOperation::RecordRowMap,
+                | IntrinsicTypeOperation::RecordRowMap
+                | IntrinsicTypeOperation::ProtocolMapResults
+                | IntrinsicTypeOperation::ProtocolMapArguments,
         )
     );
     let at_operation = matches!(intrinsic, Some(IntrinsicTypeOperation::TupleAt));
+    let protocol_unary_operation = matches!(
+        intrinsic,
+        Some(
+            IntrinsicTypeOperation::ProtocolLookup
+                | IntrinsicTypeOperation::ProtocolResolve
+                | IntrinsicTypeOperation::ProtocolPick
+                | IntrinsicTypeOperation::ProtocolOmit
+                | IntrinsicTypeOperation::ProtocolMerge
+                | IntrinsicTypeOperation::ProtocolOverride
+                | IntrinsicTypeOperation::ProtocolOptional,
+        )
+    );
     let valid_arguments = if map_operation {
         let expected_kind = store.arrow_kind_from_kinds(&[KindId::TYPE], KindId::TYPE);
         matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.kind_of(*argument) == expected_kind)
+    } else if protocol_unary_operation {
+        matches!(
+            canonical_args.as_slice(),
+            [TypeMemberArgument::Type(argument)]
+                if store.kind_of(*argument) == KindId::TYPE || matches!(store.get_kind(store.kind_of(*argument)), KindData::StaticDomain(_))
+        )
     } else if at_operation {
         matches!(canonical_args.as_slice(), [TypeMemberArgument::Type(argument)] if store.exact_int_value(*argument).is_some())
     } else {
@@ -4957,7 +5661,11 @@ fn resolve_type_member_projection(
         return TypeFormResolution::Invalid(TypeFormationInvalid::TypeArgumentKindMismatch);
     }
 
-    let selected_source = if let Some(owner) = intrinsic_owner {
+    let selected_source = if derived_owner {
+        // `Behavioral` and `Protocol` are compiler-derived (SURF-DERIVED-ONLY):
+        // the evaluator is the only authority, with no source declaration.
+        None
+    } else if let Some(owner) = intrinsic_owner {
         let owner = declarations.intrinsic_type_owner_declaration(owner);
         owner.and_then(|owner| resolver.resolve_associated_type_member(&owner, &canonical_selector))
     } else {
@@ -4965,7 +5673,7 @@ fn resolve_type_member_projection(
             .and_then(|subject_ty| store.applied_nominal_static_parts(subject_ty))
             .and_then(|(owner, _)| resolver.resolve_associated_type_member(&owner, &canonical_selector))
     };
-    if intrinsic_owner.is_some() && selected_source.as_ref().is_none_or(|product| product.signature.intrinsic != intrinsic) {
+    if intrinsic_owner.is_some() && !derived_owner && selected_source.as_ref().is_none_or(|product| product.signature.intrinsic != intrinsic) {
         diagnostics.push(SemanticDiagnostic::error_in(
             current_module.clone(),
             DiagnosticCode::AssociatedTypeUnknown,
@@ -5034,6 +5742,7 @@ fn resolve_type_member_projection(
         selector: canonical_selector,
         arguments: canonical_args.into_boxed_slice(),
         source_declaration,
+        viewer,
     };
 
     let proj_ty = store.type_member_projection(projection, kind);

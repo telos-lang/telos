@@ -796,22 +796,27 @@ fn cross_check_selector_and_params(selector: &Selector, params: &ParameterTuple,
 }
 
 fn emit_type_expr_spec(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2> {
+    let value = emit_type_expr_spec_value(ty, binders)?;
+    Ok(quote!(&#value))
+}
+
+fn emit_type_expr_spec_value(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2> {
     match ty {
-        TypeExpr::Unknown => Ok(quote!(&::telos_native_meta::TypeExprSpec::Unknown)),
-        TypeExpr::Never => Ok(quote!(&::telos_native_meta::TypeExprSpec::Never)),
-        TypeExpr::SelfType => Ok(quote!(&::telos_native_meta::TypeExprSpec::SelfType)),
+        TypeExpr::Unknown => Ok(quote!(::telos_native_meta::TypeExprSpec::Unknown)),
+        TypeExpr::Never => Ok(quote!(::telos_native_meta::TypeExprSpec::Never)),
+        TypeExpr::SelfType => Ok(quote!(::telos_native_meta::TypeExprSpec::SelfType)),
         TypeExpr::Universe(name) => {
             let key = UniverseKey::from_name(name).ok_or_else(|| Error::new(Span::call_site(), format!("unknown universe type 'universe.{name}'")))?;
             let key_ident = format_ident!("{}", key.name());
-            Ok(quote!(&::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::#key_ident)))
+            Ok(quote!(::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::#key_ident)))
         }
         TypeExpr::Named(name) => {
             if binders.contains(name) {
                 let name_str = name.as_str();
-                Ok(quote!(&::telos_native_meta::TypeExprSpec::Parameter(#name_str)))
+                Ok(quote!(::telos_native_meta::TypeExprSpec::Parameter(#name_str)))
             } else if let Some(key) = UniverseKey::from_name(name) {
                 let key_ident = format_ident!("{}", key.name());
-                Ok(quote!(&::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::#key_ident)))
+                Ok(quote!(::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::#key_ident)))
             } else {
                 Err(Error::new(
                     Span::call_site(),
@@ -821,16 +826,15 @@ fn emit_type_expr_spec(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2
         }
         TypeExpr::Parameter(name) => {
             let name_str = name.as_str();
-            Ok(quote!(&::telos_native_meta::TypeExprSpec::Parameter(#name_str)))
+            Ok(quote!(::telos_native_meta::TypeExprSpec::Parameter(#name_str)))
         }
         TypeExpr::Applied { origin, arguments } => {
             let origin_tokens = emit_type_expr_spec(origin, binders)?;
             let mut arg_tokens = Vec::new();
             for arg in arguments {
-                let elem = emit_type_expr_spec(arg, binders)?;
-                arg_tokens.push(quote!(*#elem));
+                arg_tokens.push(emit_type_expr_spec_value(arg, binders)?);
             }
-            Ok(quote!(&::telos_native_meta::TypeExprSpec::Applied {
+            Ok(quote!(::telos_native_meta::TypeExprSpec::Applied {
                 origin: #origin_tokens,
                 arguments: &[#(#arg_tokens),*],
             }))
@@ -838,14 +842,17 @@ fn emit_type_expr_spec(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2
         TypeExpr::Union(alts) => {
             let mut alt_tokens = Vec::new();
             for alt in alts {
-                let elem = emit_type_expr_spec(alt, binders)?;
-                alt_tokens.push(quote!(*#elem));
+                alt_tokens.push(emit_type_expr_spec_value(alt, binders)?);
             }
-            Ok(quote!(&::telos_native_meta::TypeExprSpec::Union(&[#(#alt_tokens),*])))
+            Ok(quote!(::telos_native_meta::TypeExprSpec::Union(&[#(#alt_tokens),*])))
         }
         TypeExpr::Tuple(tuple) => {
             let tuple_spec = emit_params_spec(tuple, binders)?;
-            Ok(quote!(&::telos_native_meta::TypeExprSpec::Tuple(#tuple_spec)))
+            Ok(quote!(::telos_native_meta::TypeExprSpec::Tuple(#tuple_spec)))
+        }
+        TypeExpr::OpenCompletePack(elem) => {
+            let elem_tokens = emit_type_expr_spec(elem, binders)?;
+            Ok(quote!(::telos_native_meta::TypeExprSpec::OpenCompletePack(#elem_tokens)))
         }
     }
 }
@@ -853,8 +860,7 @@ fn emit_type_expr_spec(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2
 fn emit_params_spec(params: &ParameterTuple, binders: &[String]) -> Result<TokenStream2> {
     let mut pos_tokens = Vec::new();
     for pos in &params.positional {
-        let elem = emit_type_expr_spec(pos, binders)?;
-        pos_tokens.push(quote!(*#elem));
+        pos_tokens.push(emit_type_expr_spec_value(pos, binders)?);
     }
 
     let mut labeled_tokens = Vec::new();

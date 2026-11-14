@@ -169,10 +169,23 @@ pub enum IntrinsicTypeOperation {
     UnorderedShapeLookup,
     UnorderedShapeView,
     UnorderedShapeTail,
+    BehavioralSurface,
+    BehavioralAssociated,
+    ProtocolLookup,
+    ProtocolResolve,
+    ProtocolPick,
+    ProtocolOmit,
+    ProtocolMerge,
+    ProtocolOverride,
+    ProtocolOptional,
+    ProtocolAllOptional,
+    ProtocolExact,
+    ProtocolMapResults,
+    ProtocolMapArguments,
 }
 
 impl IntrinsicTypeOperation {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 31] = [
         Self::TuplePositionals,
         Self::TupleLabeled,
         Self::TupleEntries,
@@ -191,6 +204,19 @@ impl IntrinsicTypeOperation {
         Self::UnorderedShapeLookup,
         Self::UnorderedShapeView,
         Self::UnorderedShapeTail,
+        Self::BehavioralSurface,
+        Self::BehavioralAssociated,
+        Self::ProtocolLookup,
+        Self::ProtocolResolve,
+        Self::ProtocolPick,
+        Self::ProtocolOmit,
+        Self::ProtocolMerge,
+        Self::ProtocolOverride,
+        Self::ProtocolOptional,
+        Self::ProtocolAllOptional,
+        Self::ProtocolExact,
+        Self::ProtocolMapResults,
+        Self::ProtocolMapArguments,
     ];
 
     pub fn name(&self) -> &'static str {
@@ -213,6 +239,19 @@ impl IntrinsicTypeOperation {
             Self::UnorderedShapeLookup => "UnorderedShape::Lookup",
             Self::UnorderedShapeView => "UnorderedShape::View",
             Self::UnorderedShapeTail => "UnorderedShape::Tail",
+            Self::BehavioralSurface => "Behavioral::Surface",
+            Self::BehavioralAssociated => "Behavioral::Associated",
+            Self::ProtocolLookup => "Protocol::Lookup",
+            Self::ProtocolResolve => "Protocol::Resolve",
+            Self::ProtocolPick => "Protocol::Pick",
+            Self::ProtocolOmit => "Protocol::Omit",
+            Self::ProtocolMerge => "Protocol::Merge",
+            Self::ProtocolOverride => "Protocol::Override",
+            Self::ProtocolOptional => "Protocol::Optional",
+            Self::ProtocolAllOptional => "Protocol::AllOptional",
+            Self::ProtocolExact => "Protocol::Exact",
+            Self::ProtocolMapResults => "Protocol::MapResults",
+            Self::ProtocolMapArguments => "Protocol::MapArguments",
         }
     }
 
@@ -241,6 +280,16 @@ impl IntrinsicTypeOperation {
             Self::UnorderedShapeLookup => (Box::new([]), KindId::TYPE),
             Self::UnorderedShapeView => (Box::new([]), KindId::TYPE),
             Self::UnorderedShapeTail => (Box::new([]), KindId::TYPE),
+            Self::BehavioralSurface | Self::BehavioralAssociated => (Box::new([]), KindId::TYPE),
+            Self::ProtocolLookup
+            | Self::ProtocolResolve
+            | Self::ProtocolPick
+            | Self::ProtocolOmit
+            | Self::ProtocolMerge
+            | Self::ProtocolOverride
+            | Self::ProtocolOptional => (Box::new([KindId::TYPE]), KindId::TYPE),
+            Self::ProtocolAllOptional | Self::ProtocolExact => (Box::new([]), KindId::TYPE),
+            Self::ProtocolMapResults | Self::ProtocolMapArguments => (Box::new([type_to_type]), KindId::TYPE),
         }
     }
 }
@@ -256,6 +305,8 @@ pub enum IntrinsicTypeOwner {
     CompleteTypePack,
     RecordRow,
     UnorderedShape,
+    Behavioral,
+    Protocol,
 }
 
 /// Canonical signature for a domain-native or compiler-intrinsic type member.
@@ -415,6 +466,25 @@ pub fn lookup_intrinsic_type_operation(owner: IntrinsicTypeOwner, selector: &Typ
             TypeMemberSelector::Named(name) if name.as_ref() == "Tail" => Some(IntrinsicTypeOperation::UnorderedShapeTail),
             _ => None,
         },
+        IntrinsicTypeOwner::Behavioral => match selector {
+            TypeMemberSelector::Named(name) if name.as_ref() == "Surface" => Some(IntrinsicTypeOperation::BehavioralSurface),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Associated" => Some(IntrinsicTypeOperation::BehavioralAssociated),
+            _ => None,
+        },
+        IntrinsicTypeOwner::Protocol => match selector {
+            TypeMemberSelector::Named(name) if name.as_ref() == "Lookup" => Some(IntrinsicTypeOperation::ProtocolLookup),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Resolve" => Some(IntrinsicTypeOperation::ProtocolResolve),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Pick" => Some(IntrinsicTypeOperation::ProtocolPick),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Omit" => Some(IntrinsicTypeOperation::ProtocolOmit),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Merge" => Some(IntrinsicTypeOperation::ProtocolMerge),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Override" => Some(IntrinsicTypeOperation::ProtocolOverride),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Optional" => Some(IntrinsicTypeOperation::ProtocolOptional),
+            TypeMemberSelector::Named(name) if name.as_ref() == "AllOptional" => Some(IntrinsicTypeOperation::ProtocolAllOptional),
+            TypeMemberSelector::Named(name) if name.as_ref() == "Exact" => Some(IntrinsicTypeOperation::ProtocolExact),
+            TypeMemberSelector::Named(name) if name.as_ref() == "MapResults" => Some(IntrinsicTypeOperation::ProtocolMapResults),
+            TypeMemberSelector::Named(name) if name.as_ref() == "MapArguments" => Some(IntrinsicTypeOperation::ProtocolMapArguments),
+            _ => None,
+        },
     }
 }
 
@@ -452,4 +522,7 @@ pub struct TypeLevelProjection {
     /// synthetic semantic projections. Legacy wire omission is handled by the
     /// optional metadata field, not by importing source-less values here.
     pub source_declaration: Option<TypeMemberDeclarationId>,
+    /// Spelling site module when this projection is a `Behavioral::{Surface, Associated}`
+    /// view (`VIEW-SITES`); `None` for non-behavioral or synthetic projections.
+    pub viewer: Option<crate::identity::ModuleId>,
 }

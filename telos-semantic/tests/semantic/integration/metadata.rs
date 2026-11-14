@@ -306,6 +306,7 @@ fn metadata_projection_retains_selected_source_type_member_identity() {
             selector: member.selector.clone(),
             arguments: Box::new([]),
             source_declaration: Some(member),
+            viewer: None,
         },
         KindId::TYPE,
     );

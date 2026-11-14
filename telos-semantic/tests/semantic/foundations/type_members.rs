@@ -395,6 +395,7 @@ fn source_visible_complete_pack_lane_projections_keep_canonical_member_declarati
             selector: TypeMemberSelector::named("Positionals"),
             arguments: Box::new([]),
             source_declaration: Some(positionals_product.id.clone()),
+            viewer: None,
         },
         KindId::TYPE_PACK,
     );
@@ -404,6 +405,7 @@ fn source_visible_complete_pack_lane_projections_keep_canonical_member_declarati
             selector: TypeMemberSelector::named("Labeled"),
             arguments: Box::new([]),
             source_declaration: Some(labeled_product.id.clone()),
+            viewer: None,
         },
         KindId::LABELED_TYPE_PACK,
     );
@@ -1213,6 +1215,7 @@ fn domain_neutral_member_projections_validate_values_and_keep_type_store_clean()
         selector: TypeMemberSelector::named("At"),
         arguments: Box::new([TypeMemberArgument::Type(env.store.const_int(0))]),
         source_declaration: None,
+        viewer: None,
     };
     let proj_ty = env.store.type_member_projection(proj, KindId::TYPE);
     assert!(matches!(env.store.get(proj_ty), TypeData::TypeMemberProjection(_)));

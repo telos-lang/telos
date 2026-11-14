@@ -766,7 +766,7 @@ fn source_parameter_kind(store: &mut TypeStore, parameter: &GenericParameterSynt
         if let telos_ast::ast::ClassifierSyntax::Form(form) = syntax
             && let telos_ast::ast::TypeAnnotationExpr::Reference(reference) = &form.expr
             && reference.members.is_empty()
-            && !matches!(reference.root.as_str(), "Type" | "RecordRow" | "RecordFields" | "TypePack" | "LabeledTypePack" | "CompleteTypePack")
+            && !matches!(reference.root.as_str(), "Type" | "RecordRow" | "RecordFields" | "SelectorRow" | "TypePack" | "LabeledTypePack" | "CompleteTypePack")
         {
             // Value-typed generic parameters (`N: Int`, `Sel: Selector`, `K: Kind`).
             // Bootstrap has no declaration resolver, so names resolve against the

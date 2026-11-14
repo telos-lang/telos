@@ -143,6 +143,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "RouteArm",
     "RouteArmSlot",
     "LoadCallKeySelector",
+    "TypeTestSurface",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -608,6 +609,15 @@ pub enum Bytecode {
         /// Whether the source test was `is not`.
         negated: bool,
     },
+    /// Compiler-certified structural surface type test (`REIFY-TYPETEST`).
+    ///
+    /// Stack effect: `[subject]` becomes one `Bool`.
+    TypeTestSurface {
+        /// Index into `Chunk::type_test_surfaces`.
+        index: u16,
+        /// Whether the source test was `is not`.
+        negated: bool,
+    },
     /// Compiler-lowered pack membership `subject is in (C1, .., Cn)`, `is! in`,
     /// and (with `negated`) `is not in`.
     ///
@@ -910,7 +920,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 139;
+    pub const VARIANTS: usize = 140;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1060,6 +1070,7 @@ impl Bytecode {
             Bytecode::RouteArm { .. } => 136,
             Bytecode::RouteArmSlot { .. } => 137,
             Bytecode::LoadCallKeySelector(..) => 138,
+            Bytecode::TypeTestSurface { .. } => 139,
         }
     }
 

@@ -44,11 +44,13 @@ class Contracts {
   }
 
   /// Adds a precondition over the selected arm's argument pack `B`.
-  requires<B: Pack<***: Type>>(
+  requires<B>(
     _ pattern: SelectorPattern,
     _ label: String,
     _ predicate: (B) -> Bool,
-  ) -> Contracts {
+  ) -> Contracts
+    where B <: Pack<***: Any>
+  {
     _clauses.append(
       Clause(
         pattern: pattern,

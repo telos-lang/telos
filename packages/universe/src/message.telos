@@ -4,12 +4,11 @@
 //! containing the message selector, string name, label components, and arguments.
 
 from .reflect.type_descriptor import TypeDescriptor
-from universe.pack import CompletePack, PositionalPack
-from universe.type.type import Type
+from universe.pack import Pack, PositionalPack
 
 /// A send, typed by what the caller knows: A is its argument pack, R the result it
 /// expects. Covariant in A and R. The data constructor stays internal.
-intrinsic data Message<A: CompletePack<Type>, R> internal(
+intrinsic data Message<+A, +R> internal(
   ///
   selector: Selector,
 
@@ -19,19 +18,18 @@ intrinsic data Message<A: CompletePack<Type>, R> internal(
 
   /// The arguments for this message.
   arguments: A,
-)
+) where A <: Pack<***: Any>
 
-// The top of the family, for holding any message.
-// DEFERRED(PACK-SUB): `type AnyMessage = Message<Pack<***: Any>, Any>` is blocked on pack-subtyping
-// kind resolution (typed-dispatch.md); the current checker rejects `Pack<***: Any>` as a CompletePack<Type> argument.
+/// The top of the family, for holding any message.
+export type AnyMessage = Message<Pack<***: Any>, Any>
 
-impl<A: CompletePack<Type>, R> Message<A, R> {
+impl<A, R> Message<A, R> where A <: Pack<***: Any> {
   /// Builds a message from Telos code. See MSG-OF-CHECKED.
   ///
   /// @param selector — The exact selector to send.
   /// @param arguments — The complete positional and labeled argument pack.
   /// @returns A checked message, or an [`ArgumentError`] when the selector and arguments do not agree.
-  native Self.of(_ selector: Selector, ***arguments: A) -> Result<Message<A, R>, ArgumentError>
+  native Self.of(_ selector: Selector, ***arguments: ***A) -> Result<Message<A, R>, ArgumentError>
 
   /// Caller-static argument types in value/slot order, read from reified A.
   /// Labels are not duplicated here: they remain in selector.slots.
@@ -53,7 +51,7 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
   /// The error is `TypeError(site: Argument(selector, slot))`.
   ///
   /// @returns The arguments typed as `B`, or a [`TypeError`] identifying the incompatible selector slot.
-  native decode<B: CompletePack<Type>>() -> Result<B, TypeError>
+  native decode<B>() -> Result<B, TypeError> where B <: Pack<***: Any>
 
   /// Sends this message through the Dynamic boundary.
   /// A carried nonempty typeArguments pack is fixed G; otherwise a generic

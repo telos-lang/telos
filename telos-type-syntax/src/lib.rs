@@ -14,6 +14,7 @@ pub enum TypeExpr {
     Applied { origin: Box<TypeExpr>, arguments: Vec<TypeExpr> },
     Union(Vec<TypeExpr>),
     Tuple(Box<ParameterTuple>),
+    OpenCompletePack(Box<TypeExpr>),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash)]
@@ -91,6 +92,7 @@ enum Token {
     RParen,
     LAngle,
     RAngle,
+    StarStarStar,
     Ellipsis,
     Eof,
 }
@@ -171,6 +173,19 @@ impl<'a> Lexer<'a> {
                 }
             }
             '>' => Ok(Token::RAngle),
+            '*' => {
+                if self.peek() == Some('*') {
+                    self.next();
+                    if self.peek() == Some('*') {
+                        self.next();
+                        Ok(Token::StarStarStar)
+                    } else {
+                        Err(TypeSyntaxError::Invalid("expected '***' for open complete pack".into()))
+                    }
+                } else {
+                    Err(TypeSyntaxError::UnexpectedChar('*'))
+                }
+            }
             '-' => {
                 if self.next() == Some('>') {
                     Ok(Token::Arrow)
@@ -242,6 +257,7 @@ impl<'a> Parser<'a> {
                     Token::RParen => "')'",
                     Token::LAngle => "'<'",
                     Token::RAngle => "'>'",
+                    Token::StarStarStar => "'***'",
                     Token::Ellipsis => "'...'",
                     Token::Eof => "end of input",
                     Token::SelfKw => "'Self'",
@@ -320,6 +336,15 @@ impl<'a> Parser<'a> {
     fn parse_optional_type_args(&mut self, origin: TypeExpr) -> Result<TypeExpr, TypeSyntaxError> {
         if self.peek() == &Token::LAngle {
             self.advance()?;
+            if matches!(&origin, TypeExpr::Named(name) | TypeExpr::Universe(name) if name == "Pack")
+                && self.peek() == &Token::StarStarStar
+            {
+                self.advance()?;
+                self.expect(Token::Colon)?;
+                let elem = self.parse_type()?;
+                self.expect(Token::RAngle)?;
+                return Ok(TypeExpr::OpenCompletePack(Box::new(elem)));
+            }
             let mut args = Vec::new();
             while self.peek() != &Token::RAngle && self.peek() != &Token::Eof {
                 args.push(self.parse_type()?);
@@ -545,6 +570,7 @@ impl fmt::Display for TypeExpr {
                 Ok(())
             }
             TypeExpr::Tuple(tuple) => write!(f, "{tuple}"),
+            TypeExpr::OpenCompletePack(elem) => write!(f, "Pack<***: {elem}>"),
         }
     }
 }

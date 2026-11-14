@@ -61,6 +61,10 @@ fn shape_from_type_for_receiver(store: &TypeStore, ty: TypeId, receiver: &ValueS
                 .into(),
         ),
         TypeData::Record(_)
+        | TypeData::Surface(_)
+        | TypeData::SurfaceRow(_)
+        | TypeData::RecursiveSurface(_)
+        | TypeData::SurfaceSelf(_)
         | TypeData::Callable(_)
         | TypeData::Family(_)
         | TypeData::Parameter(_)
@@ -128,6 +132,10 @@ fn shape_from_type(store: &TypeStore, ty: TypeId, depth: usize) -> ValueShape {
             },
         },
         TypeData::Record(_)
+        | TypeData::Surface(_)
+        | TypeData::SurfaceRow(_)
+        | TypeData::RecursiveSurface(_)
+        | TypeData::SurfaceSelf(_)
         | TypeData::Callable(_)
         | TypeData::Family(_)
         | TypeData::Parameter(_)

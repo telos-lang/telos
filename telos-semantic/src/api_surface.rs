@@ -365,6 +365,9 @@ fn declaration_modifiers(snapshot: &SemanticSnapshot, declaration: &crate::ident
                 }
                 #[allow(deprecated)]
                 telos_ast::ast::Statement::TypeAlias(definition) if definition.name == declaration.name.as_ref() => Some((definition.implementation, false)),
+                telos_ast::ast::Statement::Protocol(definition) if definition.name == declaration.name.as_ref() => {
+                    Some((telos_ast::ast::ImplementationKind::Telos, false))
+                }
                 _ => None,
             })
         })
@@ -704,6 +707,9 @@ fn type_signature_tokens(
             }
             tokens.push(punctuation(")"));
             tokens
+        }
+        TypeData::Surface(_) | TypeData::SurfaceRow(_) | TypeData::RecursiveSurface(_) | TypeData::SurfaceSelf(_) => {
+            vec![signature_token(ApiTokenKind::Type, store.format_type(ty), None)]
         }
         TypeData::Callable(callable) => {
             let mut tokens = vec![punctuation("(")];
@@ -1218,6 +1224,7 @@ fn format_kind_signature_tokens(kind: KindId, store: &TypeStore, identity_contex
             "Type",
             Some(PortableApiEntityRefV1::Foundation(PortableApiFoundationV1::Type)),
         )],
+        KindData::SelectorRow => vec![signature_token(ApiTokenKind::Type, "SelectorRow", None)],
         KindData::Row { field } => {
             let mut tokens = vec![signature_token(ApiTokenKind::Type, "Row", None), signature_token(ApiTokenKind::Punctuation, "(", None)];
             tokens.extend(type_signature_tokens(*field, store, identity_context, None));

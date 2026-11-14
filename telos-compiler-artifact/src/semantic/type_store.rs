@@ -196,7 +196,8 @@ tagged!(#[derive(serde::Serialize)] KindV1 limit max_kind_nodes {
     7 => TypePack,
     8 => LabeledTypePack,
     9 => CompleteTypePack,
-    10 => LegacyArrow { parameters: Vec<ArtifactKindId>, result: ArtifactKindId }
+    10 => LegacyArrow { parameters: Vec<ArtifactKindId>, result: ArtifactKindId },
+    11 => SelectorRow,
 });
 tagged!(#[derive(serde::Serialize)] PresenceV1 { 0 => Required, 1 => Optional });
 tagged!(#[derive(serde::Serialize)] FieldKeyV1 { 0 => Symbol { value: String }, 1 => String { value: String }, 2 => Int { decimal: String }, 3 => Bool { value: bool } });
@@ -250,7 +251,21 @@ record!(#[derive(serde::Serialize)] AssociatedProjectionV1 { subject: ArtifactTy
 tagged!(#[derive(serde::Serialize)] TypeMemberSelectorV1 { 0 => Named { name: String }, 1 => Subscript });
 tagged!(#[derive(serde::Serialize)] ProjectionSubjectV1 { 0 => Type { ty: ArtifactTypeId }, 1 => RecordRow { row: ArtifactRecordRowId } });
 tagged!(#[derive(serde::Serialize)] TypeMemberArgumentV1 { 0 => Type { ty: ArtifactTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactRecordRowId } });
-record!(#[derive(serde::Serialize)] TypeProjectionV1 { subject: ProjectionSubjectV1, selector: TypeMemberSelectorV1, arguments: Vec<TypeMemberArgumentV1>, source: Option<StableTypeMemberRef> });
+record!(#[derive(serde::Serialize)] TypeProjectionV1 { subject: ProjectionSubjectV1, selector: TypeMemberSelectorV1, arguments: Vec<TypeMemberArgumentV1>, source: Option<StableTypeMemberRef>, viewer: Option<StableModuleRef> });
+record!(#[derive(serde::Serialize)] SurfaceRouteArmV1 { signature: ArtifactTypeId, is_final: bool, routable: bool });
+record!(#[derive(serde::Serialize)] SurfaceRowEntryV1 { selector_encoded: String, optional: bool, arms: Vec<SurfaceRouteArmV1> });
+record!(#[derive(serde::Serialize)] SurfaceRestEntryV1 { pattern_encoded: String, optional: bool, arms: Vec<SurfaceRouteArmV1> });
+tagged!(#[derive(serde::Serialize)] SurfaceRowTailV1 {
+    0 => Closed,
+    1 => Open,
+    2 => Parameter { parameter: ArtifactTypeParameterId },
+    3 => Projection { ty: ArtifactTypeId }
+});
+record!(#[derive(serde::Serialize)] SurfaceRowV1 {
+    entries: Vec<SurfaceRowEntryV1>,
+    rest_entries: Vec<SurfaceRestEntryV1>,
+    tail: SurfaceRowTailV1
+});
 tagged!(#[derive(serde::Serialize)] TypeV1 {
     0 => Never, 1 => Unit, 2 => ClassObject { declaration: StableDeclarationRef }, 3 => Nominal { declaration: StableDeclarationRef },
     4 => StaticDomainForm { domain: ArtifactStaticDomainId }, 5 => Applied { origin: ArtifactTypeId, arguments: Vec<StaticArgumentV1> },
@@ -268,6 +283,10 @@ tagged!(#[derive(serde::Serialize)] TypeV1 {
     30 => Any, 31 => Exact { value: ArtifactStaticValueId },
     32 => StaticApplication { definition: StableDeclarationRef, arguments: Vec<ArtifactTypeId>, result_kind: ArtifactKindId },
     33 => Existential { trait_owner: StableDeclarationRef, trait_arguments: Vec<ArtifactTypeId>, associated: Vec<ExistentialBindingV1> },
+    34 => Surface { row: SurfaceRowV1 },
+    35 => SurfaceRow { row: SurfaceRowV1 },
+    36 => RecursiveSurface { row: SurfaceRowV1 },
+    37 => SurfaceSelf { binder: u32 },
 });
 record!(#[derive(serde::Serialize)] TypeEntryV1 limit max_type_nodes { kind: ArtifactKindId, form: TypeV1 });
 record!(#[derive(serde::Serialize)] ScopedElementV1 { label: Option<String>, ty: ArtifactScopedTypeId });
@@ -292,6 +311,24 @@ record!(
         ty: ArtifactScopedTypeId
     }
 );
+tagged!(#[derive(serde::Serialize)] ScopedProjectionSubjectV1 { 0 => Type { ty: ArtifactScopedTypeId }, 1 => RecordRow { row: ArtifactScopedTypeId } });
+tagged!(#[derive(serde::Serialize)] ScopedTypeMemberArgumentV1 { 0 => Type { ty: ArtifactScopedTypeId }, 1 => ConstInt { decimal: String }, 2 => RecordRow { row: ArtifactScopedTypeId } });
+record!(#[derive(serde::Serialize)] ScopedTypeProjectionV1 { subject: ScopedProjectionSubjectV1, selector: TypeMemberSelectorV1, arguments: Vec<ScopedTypeMemberArgumentV1>, source: Option<StableTypeMemberRef>, viewer: Option<StableModuleRef>, result_kind: ArtifactKindId });
+record!(#[derive(serde::Serialize)] ScopedSurfaceRouteArmV1 { signature: ArtifactScopedTypeId, is_final: bool, routable: bool });
+record!(#[derive(serde::Serialize)] ScopedSurfaceRowEntryV1 { selector_encoded: String, optional: bool, arms: Vec<ScopedSurfaceRouteArmV1> });
+record!(#[derive(serde::Serialize)] ScopedSurfaceRestEntryV1 { pattern_encoded: String, optional: bool, arms: Vec<ScopedSurfaceRouteArmV1> });
+tagged!(#[derive(serde::Serialize)] ScopedSurfaceRowTailV1 {
+    0 => Closed,
+    1 => Open,
+    2 => Bound { depth: u32, index: u32 },
+    3 => Parameter { parameter: ArtifactTypeParameterId },
+    4 => Projection { ty: ArtifactScopedTypeId }
+});
+record!(#[derive(serde::Serialize)] ScopedSurfaceRowV1 {
+    entries: Vec<ScopedSurfaceRowEntryV1>,
+    rest_entries: Vec<ScopedSurfaceRestEntryV1>,
+    tail: ScopedSurfaceRowTailV1
+});
 tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     0 => Bound { depth: u32, index: u32 }, 1 => Free { ty: ArtifactTypeId },
     2 => Applied { origin: ArtifactScopedTypeId, arguments: Vec<ArtifactScopedTypeId> }, 3 => Union { members: Vec<ArtifactScopedTypeId> },
@@ -304,6 +341,11 @@ tagged!(#[derive(serde::Serialize)] ScopedTypeV1 limit max_type_nodes {
     17 => CallableFromPacks { positionals: ArtifactScopedTypeId, labeled: ArtifactScopedTypeId, result: ArtifactScopedTypeId },
     18 => PackProjection { subject: ArtifactScopedTypeId, lane: PackLaneV1 }, 19 => Lambda { lambda: ArtifactTypeLambdaId },
     20 => StaticApplication { definition: StableDeclarationRef, arguments: Vec<ArtifactScopedTypeId>, result_kind: ArtifactKindId },
+    21 => TypeMemberProjection { projection: ScopedTypeProjectionV1 },
+    22 => Surface { row: ScopedSurfaceRowV1 },
+    23 => SurfaceRow { row: ScopedSurfaceRowV1 },
+    24 => RecursiveSurface { row: ScopedSurfaceRowV1 },
+    25 => SurfaceSelf { binder: u32 },
 });
 record!(#[derive(serde::Serialize)] LambdaV1 limit max_type_nodes { parameter_kinds: Vec<ArtifactKindId>, parameter_modes: Vec<ParameterModeV1>, body: ArtifactScopedTypeId, result_kind: ArtifactKindId });
 record!(#[derive(serde::Serialize)] TypeGraphV1 {
@@ -546,6 +588,24 @@ impl TypeGraphV1 {
                 }
                 TypeV1::Tuple { tuple: value } | TypeV1::Pack { pack: value } => tuple!(value),
                 TypeV1::Record { row } => index!(row, rows),
+                TypeV1::Surface { row } | TypeV1::SurfaceRow { row } | TypeV1::RecursiveSurface { row } => {
+                    for entry in &row.entries {
+                        for arm in &entry.arms {
+                            index!(arm.signature, types);
+                        }
+                    }
+                    for rest in &row.rest_entries {
+                        for arm in &rest.arms {
+                            index!(arm.signature, types);
+                        }
+                    }
+                    match &row.tail {
+                        SurfaceRowTailV1::Closed | SurfaceRowTailV1::Open => {}
+                        SurfaceRowTailV1::Parameter { parameter } => index!(parameter, parameters),
+                        SurfaceRowTailV1::Projection { ty } => index!(ty, types),
+                    }
+                }
+                TypeV1::SurfaceSelf { .. } => {}
                 TypeV1::LabeledTypePack { members } => {
                     for member in members {
                         index!(member.ty, types);
@@ -698,6 +758,40 @@ impl TypeGraphV1 {
                     scoped!(arguments);
                     index!(result_kind, kinds);
                 }
+                ScopedTypeV1::TypeMemberProjection { projection } => {
+                    match projection.subject {
+                        ScopedProjectionSubjectV1::Type { ty } => index!(ty, scoped),
+                        ScopedProjectionSubjectV1::RecordRow { row } => index!(row, scoped),
+                    }
+                    for argument in &projection.arguments {
+                        match argument {
+                            ScopedTypeMemberArgumentV1::Type { ty } => index!(ty, scoped),
+                            ScopedTypeMemberArgumentV1::RecordRow { row } => index!(row, scoped),
+                            ScopedTypeMemberArgumentV1::ConstInt { .. } => {}
+                        }
+                    }
+                    index!(projection.result_kind, kinds);
+                }
+                ScopedTypeV1::Surface { row }
+                | ScopedTypeV1::SurfaceRow { row }
+                | ScopedTypeV1::RecursiveSurface { row } => {
+                    for entry in &row.entries {
+                        for arm in &entry.arms {
+                            index!(arm.signature, scoped);
+                        }
+                    }
+                    for entry in &row.rest_entries {
+                        for arm in &entry.arms {
+                            index!(arm.signature, scoped);
+                        }
+                    }
+                    match &row.tail {
+                        ScopedSurfaceRowTailV1::Closed | ScopedSurfaceRowTailV1::Open | ScopedSurfaceRowTailV1::Bound { .. } => {}
+                        ScopedSurfaceRowTailV1::Parameter { parameter } => index!(parameter, parameters),
+                        ScopedSurfaceRowTailV1::Projection { ty } => index!(ty, scoped),
+                    }
+                }
+                ScopedTypeV1::SurfaceSelf { .. } => {}
             }
         }
         // Paired values may mention types, so their edges join the type graph's cycle check.
@@ -920,6 +1014,39 @@ impl TypeGraphV1 {
                             self.walk(*argument, next)?;
                         }
                     }
+                    ScopedTypeV1::TypeMemberProjection { projection } => {
+                        match projection.subject {
+                            ScopedProjectionSubjectV1::Type { ty } => self.walk(ty, next)?,
+                            ScopedProjectionSubjectV1::RecordRow { row } => self.walk(row, next)?,
+                        }
+                        for argument in &projection.arguments {
+                            match argument {
+                                ScopedTypeMemberArgumentV1::Type { ty } => self.walk(*ty, next)?,
+                                ScopedTypeMemberArgumentV1::RecordRow { row } => self.walk(*row, next)?,
+                                ScopedTypeMemberArgumentV1::ConstInt { .. } => {}
+                            }
+                        }
+                    }
+                    ScopedTypeV1::Surface { row }
+                    | ScopedTypeV1::SurfaceRow { row }
+                    | ScopedTypeV1::RecursiveSurface { row } => {
+                        for entry in &row.entries {
+                            for arm in &entry.arms {
+                                self.walk(arm.signature, next)?;
+                            }
+                        }
+                        for entry in &row.rest_entries {
+                            for arm in &entry.arms {
+                                self.walk(arm.signature, next)?;
+                            }
+                        }
+                        match &row.tail {
+                            ScopedSurfaceRowTailV1::Bound { depth, index } => self.bound(*depth, *index)?,
+                            ScopedSurfaceRowTailV1::Projection { ty } => self.walk(*ty, next)?,
+                            ScopedSurfaceRowTailV1::Closed | ScopedSurfaceRowTailV1::Open | ScopedSurfaceRowTailV1::Parameter { .. } => {}
+                        }
+                    }
+                    ScopedTypeV1::SurfaceSelf { .. } => {}
                 }
                 let mut context = self.allocations.vector(self.context.len()).map_err(ArtifactError::Allocation)?;
                 context.extend_from_slice(&self.context);

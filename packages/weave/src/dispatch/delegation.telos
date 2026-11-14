@@ -42,7 +42,7 @@ class Composite {
     _delegates
   }
 
-  doesNotUnderstand<A: Pack<***: Type>, R>(_ message: Message<A, R>) -> R {
+  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
     for delegate in _delegates {
       let resolution = delegate.class.effectiveMethods.resolveDynamic(
         message.selector,
@@ -79,7 +79,7 @@ class Broadcast {
     _sent
   }
 
-  doesNotUnderstand<A: Pack<***: Type>, R>(_ message: Message<A, R>) -> R {
+  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
     let mut answer: Option<R> = Option<R>::None
     let mut failure: Option<Error> = Option<Error>::None
     for delegate in _delegates {
@@ -130,7 +130,7 @@ class Failover {
     _failovers
   }
 
-  doesNotUnderstand<A: Pack<***: Type>, R>(_ message: Message<A, R>) -> R {
+  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
     let mut last: Option<Error> = Option<Error>::None
     for delegate in _delegates {
       let understood = delegate.class.effectiveMethods.resolveDynamic(

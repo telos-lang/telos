@@ -10,6 +10,7 @@ mod match_syntax;
 mod module_functions;
 mod parser;
 mod probe_continuation;
+mod protocol_syntax;
 mod record_field_key;
 mod required_method_results;
 mod rest_diagnostics;

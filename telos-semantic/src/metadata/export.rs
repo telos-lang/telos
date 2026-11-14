@@ -976,6 +976,9 @@ impl<'a> MetadataExporter<'a> {
                 KindNode::PackRepr { lane, element: el_node }
             }
             KindData::StaticDomain(domain) => KindNode::StaticDomain(self.export_static_domain(domain)?),
+            KindData::SelectorRow => {
+                return Err(MetadataExportError::NonExportableKind(kind));
+            }
         };
 
         if let Some(&id) = self.kind_node_map.get(&node) {
@@ -1445,6 +1448,11 @@ impl<'a> MetadataExporter<'a> {
                     crate::types::type_lambda::ScopedPackProjectionLane::Complete => telos_type_meta::scoped_type::ScopedPackProjectionLaneRef::Complete,
                 },
             },
+            ScopedTypeData::TypeMemberProjection(_)
+            | ScopedTypeData::Surface(_)
+            | ScopedTypeData::SurfaceRow(_)
+            | ScopedTypeData::RecursiveSurface(_)
+            | ScopedTypeData::SurfaceSelf(_) => return Err(MetadataExportError::QueryOnlyTypeProjection),
             ScopedTypeData::Lambda(lam_id) => {
                 let lam_data = self.store.arena().get_lambda(lam_id).clone();
                 let p_kinds = lam_data.parameter_kinds.iter().map(|&pk| self.export_kind(pk)).collect::<Result<Vec<_>, _>>()?;
@@ -2115,7 +2123,11 @@ impl<'a> MetadataExporter<'a> {
             TypeData::ConstInt(value) => TypeNode::ConstInt(value.clone()),
             // No portable metadata node exists for `any Tr` yet; recorded as an
             // open B0.4 item rather than silently erased.
-            TypeData::Existential { .. } => return Err(MetadataExportError::NonExportableForm(ty)),
+            TypeData::Existential { .. }
+            | TypeData::Surface(_)
+            | TypeData::SurfaceRow(_)
+            | TypeData::RecursiveSurface(_)
+            | TypeData::SurfaceSelf(_) => return Err(MetadataExportError::NonExportableForm(ty)),
             TypeData::Exact(value) => {
                 let context = self
                     .identity_context

@@ -1339,7 +1339,7 @@ pub(crate) fn instantiate_route_arm(
 /// This is an exact-entry operation: selector validation, holder validation and
 /// typed-arm admission are checks only. No lookup or sibling-arm selection is
 /// performed after the DynamicMethod has been acquired.
-#[telos_native_macros::primitive(DynamicMethod, "invoke(_,on)", types = "(Unknown, on: Any) -> Unknown", effects = [reflection])]
+#[telos_native_macros::primitive(DynamicMethod, "invoke(_,on)", types = "<A, R>(Message<A, R>, on: Any) -> R where A <: Pack<***: Any>", effects = [reflection])]
 pub fn dynamic_method_invoke(
     vm: &mut VM,
     receiver: &Value,

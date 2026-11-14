@@ -915,6 +915,8 @@ pub enum TypeTestLoweringOperation {
     Constant(bool),
     /// Runtime class ancestry against these canonical class declarations.
     NominalAncestry { classes: Box<[DeclarationId]> },
+    /// Runtime structural surface membership against ground protocol types.
+    Surface(Arc<crate::typing::membership::SurfaceTestSpec>),
 }
 
 /// Checked sequence literal lowering specification (COLL006.C1.P1).
@@ -1899,7 +1901,7 @@ pub(crate) fn project_module_lowering_with_source(
         }
         unreachable_statements.extend(analysis.unreachable_statements.iter().copied());
         for test in analysis.type_tests.values() {
-            let spec = project_type_test(test);
+            let spec = project_type_test(test, &snapshot.store);
             if type_tests.insert(test.source_range, spec.clone()).is_some_and(|previous| previous != spec) {
                 return Err(ProjectionError::AmbiguousTypeTest(test.source_range));
             }
@@ -2444,7 +2446,7 @@ fn project_route_set(
 /// Projects a certified type-test product into its executable operation.
 /// This is a representation change only: membership was decided by the
 /// semantic checker and is never re-solved here.
-fn project_type_test(test: &telos_semantic::checker::type_test::TypeTestAnalysis) -> TypeTestLoweringSpec {
+fn project_type_test(test: &telos_semantic::checker::type_test::TypeTestAnalysis, store: &telos_semantic::types::store::TypeStore) -> TypeTestLoweringSpec {
     use telos_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
 
     let operation = match &test.classification {
@@ -2454,10 +2456,141 @@ fn project_type_test(test: &telos_semantic::checker::type_test::TypeTestAnalysis
         TypeTestClassification::Runtime(TypeTestRuntimeEvidence::NominalAncestry { classes }) => {
             TypeTestLoweringOperation::NominalAncestry { classes: classes.clone() }
         }
+        TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Surface { classes, surfaces, viewer }) => {
+            let classes = classes
+                .iter()
+                .map(telos_semantic::metadata::stable_identity::to_stable_declaration)
+                .collect();
+            let surfaces = surfaces
+                .iter()
+                .map(|ty| project_surface_row_spec(store, *ty))
+                .collect();
+            TypeTestLoweringOperation::Surface(Arc::new(crate::typing::membership::SurfaceTestSpec {
+                classes,
+                surfaces,
+                viewer: viewer.clone(),
+            }))
+        }
     };
     TypeTestLoweringSpec {
         negated: test.negated,
         operation,
+    }
+}
+
+fn project_surface_row_spec(store: &telos_semantic::types::store::TypeStore, ty: TypeId) -> crate::typing::membership::SurfaceRowSpec {
+    use telos_semantic::types::row::SurfaceRowTail;
+    use telos_semantic::types::store::TypeData;
+
+    let row_id = match store.get(ty) {
+        TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => *row_id,
+        _ => {
+            return crate::typing::membership::SurfaceRowSpec {
+                entries: Box::new([]),
+                closed: false,
+            };
+        }
+    };
+    let row = store.surface_row(row_id);
+    let entries = row
+        .entries
+        .iter()
+        .map(|entry| crate::typing::membership::SurfaceEntrySpec {
+            selector: entry.selector.encode().into_boxed_str(),
+            optional: entry.optional,
+            arms: entry
+                .arms
+                .iter()
+                .map(|arm| project_surface_arm_spec(store, arm.is_final, arm.signature))
+                .collect(),
+        })
+        .collect();
+    crate::typing::membership::SurfaceRowSpec {
+        entries,
+        closed: row.tail == SurfaceRowTail::Closed,
+    }
+}
+
+fn project_surface_arm_spec(store: &telos_semantic::types::store::TypeStore, is_final: bool, sig_ty: TypeId) -> crate::typing::membership::SurfaceArmSpec {
+    use telos_ast::ast::RestMode;
+    use telos_semantic::types::store::TypeData;
+
+    match store.get(sig_ty) {
+        TypeData::Callable(callable) => {
+            let parameters = callable
+                .parameters
+                .iter()
+                .map(|param| crate::typing::membership::SurfaceParamSpec {
+                    label: param.label.clone(),
+                    rest: match param.rest {
+                        RestMode::None => crate::typing::membership::SurfaceRestMode::None,
+                        RestMode::Positional => crate::typing::membership::SurfaceRestMode::Positional,
+                        RestMode::Labeled => crate::typing::membership::SurfaceRestMode::Labeled,
+                        RestMode::Complete => crate::typing::membership::SurfaceRestMode::Complete,
+                    },
+                    ty: project_surface_type_spec(store, param.ty),
+                })
+                .collect();
+            crate::typing::membership::SurfaceArmSpec {
+                is_final,
+                generic_arity: 0,
+                parameters,
+                return_type: project_surface_type_spec(store, callable.return_type),
+            }
+        }
+        _ => crate::typing::membership::SurfaceArmSpec {
+            is_final,
+            generic_arity: 0,
+            parameters: Box::new([]),
+            return_type: crate::typing::membership::SurfaceTypeSpec::Other,
+        },
+    }
+}
+
+fn project_surface_type_spec(store: &telos_semantic::types::store::TypeStore, ty: TypeId) -> crate::typing::membership::SurfaceTypeSpec {
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+
+    match store.get(ty) {
+        TypeData::Any => crate::typing::membership::SurfaceTypeSpec::Any,
+        TypeData::Never => crate::typing::membership::SurfaceTypeSpec::Never,
+        TypeData::Unit => crate::typing::membership::SurfaceTypeSpec::Unit,
+        TypeData::Nominal { declaration } => crate::typing::membership::SurfaceTypeSpec::Nominal {
+            declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(declaration),
+            args: Box::new([]),
+        },
+        TypeData::Applied { origin, arguments } => {
+            if let TypeData::Nominal { declaration } = store.get(*origin) {
+                let args = arguments
+                    .iter()
+                    .map(|arg| match arg {
+                        StaticArgument::Term(t) => project_surface_type_spec(store, *t),
+                        StaticArgument::DynamicType => crate::typing::membership::SurfaceTypeSpec::Dynamic,
+                        _ => crate::typing::membership::SurfaceTypeSpec::Other,
+                    })
+                    .collect();
+                crate::typing::membership::SurfaceTypeSpec::Nominal {
+                    declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(declaration),
+                    args,
+                }
+            } else {
+                crate::typing::membership::SurfaceTypeSpec::Other
+            }
+        }
+        TypeData::Surface(_) | TypeData::RecursiveSurface(_) => {
+            crate::typing::membership::SurfaceTypeSpec::Surface(project_surface_row_spec(store, ty))
+        }
+        TypeData::SurfaceSelf(depth) => crate::typing::membership::SurfaceTypeSpec::RecursiveSelf(*depth),
+        TypeData::Union(members) => crate::typing::membership::SurfaceTypeSpec::Union(
+            members.iter().map(|m| project_surface_type_spec(store, *m)).collect(),
+        ),
+        TypeData::Tuple(tuple) => crate::typing::membership::SurfaceTypeSpec::Tuple(
+            tuple.elements.iter().map(|e| project_surface_type_spec(store, e.ty)).collect(),
+        ),
+        TypeData::Callable(c) => crate::typing::membership::SurfaceTypeSpec::Callable {
+            params: c.parameters.iter().map(|p| project_surface_type_spec(store, p.ty)).collect(),
+            return_type: Box::new(project_surface_type_spec(store, c.return_type)),
+        },
+        _ => crate::typing::membership::SurfaceTypeSpec::Other,
     }
 }
 
@@ -3564,6 +3697,7 @@ fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement]
             | Statement::TypeDefinition(_)
             | Statement::Data(_)
             | Statement::Trait(_)
+            | Statement::Protocol(_)
             | Statement::Function(_)
             | Statement::Break { .. }
             | Statement::Continue { .. }
@@ -6168,6 +6302,7 @@ mod tests {
                 selector: TypeMemberSelector::Named("Fields".into()),
                 arguments: Box::new([]),
                 source_declaration: None,
+                viewer: None,
             },
             KindId::RECORD_ROW,
         );

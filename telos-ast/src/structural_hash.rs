@@ -181,6 +181,10 @@ impl StructuralHash for Statement {
                 14u16.hash_structure(state);
                 value0.hash_structure(state);
             }
+            Self::Protocol(value0) => {
+                15u16.hash_structure(state);
+                value0.hash_structure(state);
+            }
         }
     }
 }
@@ -504,6 +508,76 @@ impl StructuralHash for ImplKind {
 
 structure!(ImplDef { generic_parameters, kind, target, where_clause, associated_type_data, members ; range, target_range });
 structure!(TraitDef { name, export_range, generic_parameters, supertraits, where_clause, members, attributes ; name_range, range });
+structure!(ProtocolDef { name, export_range, is_exact, generic_parameters, super_protocols, where_clause, members, tail, attributes ; exact_range, name_range, range });
+structure!(ProtocolMember { optional, is_final, kind ; optional_range, final_range, range });
+#[allow(deprecated)]
+impl StructuralHash for ProtocolMemberKind {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "ProtocolMemberKind".hash_structure(state);
+        match self {
+            Self::Getter { name, name_range: _, return_annotation } => {
+                0u16.hash_structure(state);
+                name.hash_structure(state);
+                return_annotation.hash_structure(state);
+            }
+            Self::Setter { name, name_range: _, param, return_annotation } => {
+                1u16.hash_structure(state);
+                name.hash_structure(state);
+                param.hash_structure(state);
+                return_annotation.hash_structure(state);
+            }
+            Self::Property { name, name_range: _, annotation, mutable } => {
+                2u16.hash_structure(state);
+                name.hash_structure(state);
+                annotation.hash_structure(state);
+                mutable.hash_structure(state);
+            }
+            Self::Method {
+                name,
+                name_range: _,
+                generic_parameters,
+                params,
+                return_annotation,
+                where_clause,
+            } => {
+                3u16.hash_structure(state);
+                name.hash_structure(state);
+                generic_parameters.hash_structure(state);
+                params.hash_structure(state);
+                return_annotation.hash_structure(state);
+                where_clause.hash_structure(state);
+            }
+            Self::IndexGet {
+                name_range: _,
+                generic_parameters,
+                params,
+                return_annotation,
+                where_clause,
+            } => {
+                4u16.hash_structure(state);
+                generic_parameters.hash_structure(state);
+                params.hash_structure(state);
+                return_annotation.hash_structure(state);
+                where_clause.hash_structure(state);
+            }
+            Self::IndexSet {
+                name_range: _,
+                generic_parameters,
+                params,
+                value,
+                return_annotation,
+                where_clause,
+            } => {
+                5u16.hash_structure(state);
+                generic_parameters.hash_structure(state);
+                params.hash_structure(state);
+                value.hash_structure(state);
+                return_annotation.hash_structure(state);
+                where_clause.hash_structure(state);
+            }
+        }
+    }
+}
 structure!(DataComponentSyntax { local_name, external_label, annotation ; name_range, range });
 #[allow(deprecated)]
 impl StructuralHash for BuiltinAttr {
@@ -646,6 +720,20 @@ impl StructuralHash for TypeAnnotationExpr {
             Self::Record { fields, tail, range: _ } => {
                 12u16.hash_structure(state);
                 fields.hash_structure(state);
+                tail.hash_structure(state);
+            }
+            Self::Protocol {
+                is_exact,
+                exact_range: _,
+                super_protocols,
+                members,
+                tail,
+                range: _,
+            } => {
+                17u16.hash_structure(state);
+                is_exact.hash_structure(state);
+                super_protocols.hash_structure(state);
+                members.hash_structure(state);
                 tail.hash_structure(state);
             }
             Self::TypeLambda { parameters, body, range: _ } => {

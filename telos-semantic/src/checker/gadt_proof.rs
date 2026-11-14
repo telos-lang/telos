@@ -729,6 +729,7 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                         selector: projection.selector.clone(),
                         arguments,
                         source_declaration: projection.source_declaration.clone(),
+                        viewer: projection.viewer.clone(),
                     },
                     kind,
                 )
@@ -765,6 +766,28 @@ fn apply_substitution_to_fixpoint(store: &mut TypeStore, substitution: &TypeSubs
                     .record_row_type_checked(fields, tail)
                     .expect("GADT proof normalization must preserve canonical Record-row invariants")
             }
+            TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+                let tag = store.get(ty).clone();
+                let mapped = store
+                    .map_surface_row(
+                        row_id,
+                        |s, child| Ok::<TypeId, ()>(normalize(s, substitution, child, states)),
+                        |_, param| {
+                            Ok(match substitution.get(param) {
+                                Some(bound) => crate::types::row::SurfaceRowTail::Projection(bound),
+                                None => crate::types::row::SurfaceRowTail::Parameter(param),
+                            })
+                        },
+                    )
+                    .expect("infallible surface normalization");
+                match tag {
+                    TypeData::Surface(_) => store.surface_from_row(mapped),
+                    TypeData::SurfaceRow(_) => store.surface_row_type(mapped),
+                    TypeData::RecursiveSurface(_) => store.recursive_surface(mapped),
+                    _ => unreachable!(),
+                }
+            }
+            TypeData::SurfaceSelf(_) => ty,
             TypeData::Callable(callable) => {
                 let parameters = callable
                     .parameters
@@ -1015,7 +1038,25 @@ fn collect_type_parameters(store: &TypeStore, ty: TypeId, output: &mut Vec<TypeP
                 }
             }
         }
-        TypeData::ConstInt(_) | TypeData::Exact(_) => {}
+        TypeData::ConstInt(_) | TypeData::Exact(_) | TypeData::SurfaceSelf(_) => {}
+        TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+            let row = store.surface_row(*row_id);
+            for entry in row.entries.iter() {
+                for arm in entry.arms.iter() {
+                    collect_type_parameters(store, arm.signature, output);
+                }
+            }
+            for rest in row.rest_entries.iter() {
+                for arm in rest.arms.iter() {
+                    collect_type_parameters(store, arm.signature, output);
+                }
+            }
+            match row.tail {
+                crate::types::row::SurfaceRowTail::Closed | crate::types::row::SurfaceRowTail::Open => {}
+                crate::types::row::SurfaceRowTail::Parameter(parameter) => output.push(parameter),
+                crate::types::row::SurfaceRowTail::Projection(ty) => collect_type_parameters(store, ty, output),
+            }
+        }
         TypeData::Existential { trait_ref, associated } => {
             for &argument in trait_ref.arguments.iter() {
                 collect_type_parameters(store, argument, output);

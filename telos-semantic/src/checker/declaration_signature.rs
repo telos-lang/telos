@@ -607,7 +607,19 @@ fn parameter_fact(
                                 // type (a parameter or projection bounded by a Pack top). The lane
                                 // keeps the proper type itself; the binding has type `A` and call
                                 // sites relate the captured Pack type to `A`.
-                                Err(_) if ctx.store.is_abstract_whole_pack_operand(operand_ty) => Some(operand_ty),
+                                Err(_) if ctx.store.is_abstract_whole_pack_operand(operand_ty) => {
+                                    if is_bounded_by_pack_top(ctx, site, operand_ty, parameter.rest_mode) {
+                                        Some(operand_ty)
+                                    } else {
+                                        diagnostics.push(SemanticDiagnostic::error_in(
+                                            ctx.current_module.clone(),
+                                            DiagnosticCode::AnnotationUnsupported,
+                                            "whole-pack rest lane operand requires a `where ... <: Pack<***: Any>` bound",
+                                            lane.range,
+                                        ));
+                                        None
+                                    }
+                                }
                                 Err(err) => {
                                     diagnostics.push(SemanticDiagnostic::error_in(
                                         ctx.current_module.clone(),
@@ -1017,6 +1029,70 @@ pub(crate) fn semantic_signature_for_syntax_with_owner(
     let formation_side = declared_side;
     let formation_site = ctx.site_with_trait_surfaces(TypeFormationSite::member(ctx.current_module.clone(), declaration_owner.clone(), formation_side));
     semantic_signature_for_syntax_with_owner_and_site(ctx, owner, declaration_owner, declaration_resolver, &formation_site, syntax, declared_side)
+}
+
+fn is_bounded_by_pack_top(
+    ctx: &mut CheckingContext<'_>,
+    site: &TypeFormationSite,
+    operand_ty: crate::types::id::TypeId,
+    mode: RestMode,
+) -> bool {
+    let any_ty = ctx.store.nominal_type(ctx.core_ids.any.clone());
+    let pack_top = match mode {
+        RestMode::Positional => ctx.store.open_pack(
+            Box::new([]),
+            crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
+            crate::types::store::AnonymousTupleRemainder::None,
+        ),
+        RestMode::Labeled => ctx.store.open_pack(
+            Box::new([]),
+            crate::types::store::AnonymousTupleRemainder::None,
+            crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
+        ),
+        RestMode::Complete | RestMode::None => ctx.store.open_pack(
+            Box::new([]),
+            crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
+            crate::types::store::AnonymousTupleRemainder::Typed(any_ty),
+        ),
+    };
+    let Ok(pack_top) = pack_top else {
+        return false;
+    };
+    let constraints = site
+        .generic_evidence
+        .as_ref()
+        .map(|env| env.constraints())
+        .unwrap_or(&[]);
+    let mut visited = std::collections::HashSet::new();
+    let mut queue = std::collections::VecDeque::from([operand_ty]);
+    while let Some(ty) = queue.pop_front() {
+        if !visited.insert(ty) {
+            continue;
+        }
+        if ctx
+            .check_knowledge_against_type(&TypeKnowledge::established(ty, EvidenceOrigin::DeclarationSemantics), pack_top)
+            .is_proven()
+        {
+            return true;
+        }
+        for constraint in constraints {
+            if let crate::types::parameter::GenericConstraint::Subtype {
+                lower: crate::types::parameter::TypeTerm::Canonical(lower),
+                upper: crate::types::parameter::TypeTerm::Canonical(upper),
+            } = constraint
+            {
+                let matches_lower = *lower == ty
+                    || site
+                        .generic_evidence
+                        .as_ref()
+                        .is_some_and(|env| env.are_types_equivalent(ctx.store, *lower, ty).is_proven());
+                if matches_lower {
+                    queue.push_back(*upper);
+                }
+            }
+        }
+    }
+    false
 }
 
 fn compose_signature_evidence(

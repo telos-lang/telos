@@ -194,6 +194,11 @@ impl CanonicalUniverseSemanticBaseline {
             // Phase 1: publish structural data/enum products for the complete
             // module before resolving any inherent impl target in that module.
             for stmt in &parsed.program.statements {
+                if let Statement::Protocol(protocol_def) = stmt {
+                    let declaration = DeclarationId::new(module_id.clone(), protocol_def.name.clone().into());
+                    canonical_alias_sources.insert(declaration, (module_id.clone(), protocol_def.to_type_alias_def()));
+                    continue;
+                }
                 if let Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) = stmt {
                     if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
                         let decl_id = DeclarationId::new(module_id.clone(), alias.name.clone().into());

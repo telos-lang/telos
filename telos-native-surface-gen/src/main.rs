@@ -459,6 +459,7 @@ fn compute_return_shape(flow: &str, return_type: &TypeExpr) -> TokenStream2 {
                 }
                 _ => quote!(NativeReturnShape::Unknown),
             },
+            TypeExpr::OpenCompletePack(_) => quote!(NativeReturnShape::Instance("Pack")),
             _ => quote!(NativeReturnShape::Unknown),
         }
     }
@@ -512,6 +513,10 @@ fn emit_type_expr_spec(ty: &TypeExpr, binders: &[String]) -> Result<TokenStream2
         TypeExpr::Tuple(tuple) => {
             let tuple_spec = emit_params_spec(tuple, binders)?;
             Ok(quote!(::telos_native_meta::TypeExprSpec::Tuple(#tuple_spec)))
+        }
+        TypeExpr::OpenCompletePack(elem) => {
+            let elem_tokens = emit_type_expr_spec(elem, binders)?;
+            Ok(quote!(::telos_native_meta::TypeExprSpec::OpenCompletePack(&#elem_tokens)))
         }
     }
 }

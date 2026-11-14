@@ -4714,16 +4714,23 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
     };
     let receiver_form = receiver_type_form(&recv_typed);
 
-    let slots = match super::call::static_call_shape(&arguments) {
-        StaticCallShape::Exact(slots) => slots,
+    let (slots, expansion_fallback) = match super::call::static_call_shape(&arguments) {
+        StaticCallShape::Exact(slots) => (slots, None),
         StaticCallShape::Dynamic(reason) => {
-            return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+            let Some(slots) = super::call::rest_expansion_candidate_slots(&arguments) else {
+                return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+            };
+            (slots, Some(reason))
         }
     };
     let Ok(selector) = Selector::method(&call.method, slots) else {
-        return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into();
+        let unresolved = expansion_fallback.map_or(UnresolvedApplicationReason::DispatchMissing, UnresolvedApplicationReason::DynamicShape);
+        return analyze_unresolved_application(ctx, &premise, &arguments, unresolved).into();
     };
     if let TypeData::Union(members) = ctx.store.get(receiver_ty).clone() {
+        if let Some(reason) = expansion_fallback {
+            return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+        }
         let arms = members
             .iter()
             .map(
@@ -4752,6 +4759,11 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         recv_typed.dispatch_lookup.clone(),
     ) {
         ResolvedDispatchResult::Found(resolved) => {
+            if let Some(reason) = expansion_fallback
+                && super::call::bind_static_arguments(&arguments, &resolved.signature.parameters).is_err()
+            {
+                return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+            }
             if is_array_replacement_callable(ctx, &resolved)
                 && let Some(binding) = recv_typed.binding_read
                 && let Some(invalid) = static_array_mutation_error(ctx, binding, receiver_ty, call.range)
@@ -4763,7 +4775,8 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
             result.into()
         }
         ResolvedDispatchResult::Missing { .. } => {
-            analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchMissing).into()
+            let unresolved = expansion_fallback.map_or(UnresolvedApplicationReason::DispatchMissing, UnresolvedApplicationReason::DynamicShape);
+            analyze_unresolved_application(ctx, &premise, &arguments, unresolved).into()
         }
         ResolvedDispatchResult::Ambiguous(_) => {
             analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchAmbiguous(call.range)).into()
@@ -5686,7 +5699,11 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
 
     // 2. Current-module exact Method selector (or imported exact callable route)
     let arguments = application_arguments(&call.args);
-    if let StaticCallShape::Exact(slots) = static_call_shape(&arguments)
+    let (module_slots, module_expansion_fallback) = match static_call_shape(&arguments) {
+        StaticCallShape::Exact(slots) => (Some(slots), false),
+        StaticCallShape::Dynamic(_) => (super::call::rest_expansion_candidate_slots(&arguments), true),
+    };
+    if let Some(slots) = module_slots
         && let Ok(selector) = Selector::method(&call.name, slots)
     {
         let callable = crate::identity::CallableId::new(
@@ -5700,10 +5717,12 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         ));
         if let Some(sig) = ctx.resolve_callable_signature(&callable) {
             let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
-            let target = CallableApplicationTarget::exact(callable, projected);
-            let current_mod = ctx.current_module.clone();
-            let premise = module_call_premise(ctx, &current_mod);
-            return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+            if !module_expansion_fallback || super::call::bind_static_arguments(&arguments, &projected.parameters).is_ok() {
+                let target = CallableApplicationTarget::exact(callable, projected);
+                let current_mod = ctx.current_module.clone();
+                let premise = module_call_premise(ctx, &current_mod);
+                return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+            }
         }
 
         // 3. Imported exact callable capability
@@ -5717,9 +5736,11 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
                 );
                 if let Some(sig) = ctx.resolve_callable_signature(&callable) {
                     let projected = crate::checker::declaration_signature::project_semantic_signature(sig);
-                    let target = CallableApplicationTarget::exact(callable, projected);
-                    let premise = module_call_premise(ctx, &provider);
-                    return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                    if !module_expansion_fallback || super::call::bind_static_arguments(&arguments, &projected.parameters).is_ok() {
+                        let target = CallableApplicationTarget::exact(callable, projected);
+                        let premise = module_call_premise(ctx, &provider);
+                        return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
+                    }
                 }
             }
         }
@@ -5732,19 +5753,31 @@ fn synthesize_unqualified_call(ctx: &mut CheckingContext<'_>, call: &Unqualified
         };
         let premise = CallPremise::established(TypeKnowledge::established(class_ty, EvidenceOrigin::DeclarationSemantics));
         let arguments = application_arguments(&call.args);
-        let slots = match super::call::static_call_shape(&arguments) {
-            StaticCallShape::Exact(slots) => slots,
+        let (slots, expansion_fallback) = match super::call::static_call_shape(&arguments) {
+            StaticCallShape::Exact(slots) => (slots, None),
             StaticCallShape::Dynamic(reason) => {
-                return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+                let Some(slots) = super::call::rest_expansion_candidate_slots(&arguments) else {
+                    return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+                };
+                (slots, Some(reason))
             }
         };
         if let Ok(selector) = Selector::method(&call.name, slots) {
             match ctx.resolve_dispatch_target(class_ty, &selector, crate::dispatch::DispatchLookup::Normal) {
                 ResolvedDispatchResult::Found(resolved) => {
+                    if let Some(reason) = expansion_fallback
+                        && super::call::bind_static_arguments(&arguments, &resolved.signature.parameters).is_err()
+                    {
+                        return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+                    }
                     let target = CallableApplicationTarget::from_dispatch(resolved);
                     return apply_resolved_callable(ctx, &target, &premise, &arguments, expected, call.range).into();
                 }
-                ResolvedDispatchResult::Missing { .. } => {}
+                ResolvedDispatchResult::Missing { .. } => {
+                    if let Some(reason) = expansion_fallback {
+                        return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DynamicShape(reason)).into();
+                    }
+                }
                 ResolvedDispatchResult::Ambiguous(_) => {
                     return analyze_unresolved_application(ctx, &premise, &arguments, UnresolvedApplicationReason::DispatchAmbiguous(call.range)).into();
                 }
@@ -7533,6 +7566,7 @@ fn synthesize_static_tuple_type_index(
         selector,
         arguments: Box::new([crate::types::type_member::TypeMemberArgument::Type(index)]),
         source_declaration: Some(product.id.clone()),
+        viewer: None,
     };
     let projection = ctx.store.type_member_projection(projection, result_kind);
 

@@ -29,3 +29,17 @@ for value hashing under the shared collection rules.
 An unbounded range has no finite `size`; an unbounded lower bound cannot be
 indexed or iterated. An unbounded upper range can be infinite, so callers should
 bound traversal with `take` before materializing it.
+
+## Sequence slicing
+
+When a Range selects a slice from a finite sequence of length `n`, its bounds
+are interpreted as half-open sequence boundaries. An omitted lower bound is
+`0`; an omitted upper bound is `n`. Supplied bounds must be finite integral
+coordinates. Negative coordinates count from the end, and coordinates outside
+the sequence are clamped to `[0, n]`. An inclusive upper bound is converted to
+the corresponding exclusive boundary. If the normalized lower boundary is
+after the upper boundary, the selected slice is empty at the lower boundary.
+
+This normalization is separate from Range iteration and is shared by collection
+slice operations. The accepted boundary contract is recorded in
+[TDR-0075](../../../decisions/accepted/0075-range-slicing-floor-amendment.md).

@@ -155,6 +155,7 @@ pub fn type_record_key_expressions(annotation: &TypeAnnotation, first_ordinal: u
                     visit_remainder(remainder, next, sites);
                 }
             }
+            TypeAnnotationExpr::Protocol { .. } => {}
             TypeAnnotationExpr::TypeLambda { parameters, body, .. } => {
                 for parameter in parameters {
                     if let Some(kind) = &parameter.kind {

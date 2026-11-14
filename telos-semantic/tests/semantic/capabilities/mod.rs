@@ -35,6 +35,7 @@ mod method_families;
 mod modules;
 mod patterns;
 pub(crate) mod rest_contracts;
+pub(crate) mod surfaces;
 mod self_types;
 mod setters;
 mod structural;

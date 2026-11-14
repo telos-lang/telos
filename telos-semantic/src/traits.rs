@@ -1838,6 +1838,7 @@ fn substitute_type_id_self_and_params(store: &mut TypeStore, ty: TypeId, subject
                     selector: projection.selector.clone(),
                     arguments,
                     source_declaration: projection.source_declaration.clone(),
+                    viewer: projection.viewer.clone(),
                 },
                 kind,
             ))

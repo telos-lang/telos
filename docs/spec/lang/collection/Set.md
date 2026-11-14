@@ -4,7 +4,7 @@
 empty set. Membership uses the member's hash and the keyed-collection
 equivalence relation; inserting an equivalent value does not create a
 duplicate. For numeric members, see
-[`../numeric-types.md`](../numeric-types.md).
+[`../../../specs/numeric-types.md`](../../../specs/numeric-types.md).
 
 `add(value)`, `remove(value)`, and `contains`/`includes` mutate or inspect the
 set. `size` reports unique members. `at(index)` selects the member at its
@@ -19,6 +19,6 @@ re-entry.
 
 The `#{...}` sigil is reserved but inactive. The active construction form is
 `Set()` followed by `add`; the empty set is not `#{}` today. See
-[`../collection-literals.md`](../collection-literals.md).
+[`../../../specs/collection-literals.md`](../../../specs/collection-literals.md).
 
 This specification does not prescribe the underlying hash-set representation.

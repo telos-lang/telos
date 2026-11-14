@@ -467,3 +467,190 @@ class C {
     assert_eq!(lab_elems[1].label.as_ref(), "a");
     assert_eq!(lab_elems[1].element, f.ty("String"));
 }
+
+#[test]
+fn rest_whole_pack_declaration_inference_and_forwarding() {
+    let f = Fixture::new(
+        r#"
+class A {
+    Self.a<P>(***xs: ***P) -> P where P <: Pack<***: Any> {
+        xs
+    }
+    Self.fwd<P>(***xs: ***P) -> P where P <: Pack<***: Any> {
+        A.a(***xs)
+    }
+    Self.run() -> Unit {
+        const inferred = A.a(1, debug: true)
+        const explicit = A.a<Pack<Int>>(1)
+        const forwarded = A.fwd(1, debug: true)
+    }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+
+    let run = f.callable("A", "run", DispatchSide::Class);
+    let inferred = f.binding(run, "inferred").current.ty().expect("inferred");
+    let TypeData::Pack(pack) = f.analysis.snapshot.store.get(inferred) else {
+        panic!("expected Pack for inferred, got {:?}", f.analysis.snapshot.store.get(inferred));
+    };
+    assert!(pack.is_closed());
+    assert_eq!(pack.elements.len(), 2);
+    assert_eq!(pack.elements[0].label, None);
+    assert_eq!(pack.elements[0].ty, f.ty("Int"));
+    assert_eq!(pack.elements[1].label.as_deref(), Some("debug"));
+    assert_eq!(pack.elements[1].ty, f.ty("Bool"));
+
+    let explicit = f.binding(run, "explicit").current.ty().expect("explicit");
+    let TypeData::Pack(exp_pack) = f.analysis.snapshot.store.get(explicit) else {
+        panic!("expected Pack for explicit");
+    };
+    assert!(exp_pack.is_closed());
+    assert_eq!(exp_pack.elements.len(), 1);
+    assert_eq!(exp_pack.elements[0].ty, f.ty("Int"));
+
+    let forwarded = f.binding(run, "forwarded").current.ty().expect("forwarded");
+    assert_eq!(forwarded, inferred);
+}
+
+#[test]
+fn rest_whole_pack_fixed_and_open_receivers() {
+    let f = Fixture::new(
+        r#"
+class G<P> where P <: Pack<***: Any> {
+    Self.of(***xs: ***P) -> P {
+        xs
+    }
+}
+class Test {
+    Self.fixed() -> Pack<Int, String> {
+        G<Pack<Int, String>>.of(1, "a")
+    }
+    Self.top() -> Pack<***: Any> {
+        G<Pack<***: Any>>.of(1, "a", k: 3)
+    }
+    Self.empty_top() -> Pack<***: Any> {
+        G<Pack<***: Any>>.of()
+    }
+    Self.forward_top<P>(***xs: ***P) -> Pack<***: Any> where P <: Pack<***: Any> {
+        G<Pack<***: Any>>.of(***xs)
+    }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
+fn rest_whole_pack_rejects_missing_or_invalid_bound_and_mismatches() {
+    // 1. Missing `where P <: Pack<***: Any>` (or wrong upper bound)
+    let f1 = Fixture::new(
+        r#"
+class Bad1 {
+    Self.a<P>(***xs: ***P) -> P { xs }
+}
+"#,
+    );
+    assert!(
+        f1.analysis.snapshot.has_errors(),
+        "missing Pack upper bound on whole-pack lane must fail"
+    );
+
+    // 2. Invalid `where P <: Int` bound
+    let f2 = Fixture::new(
+        r#"
+class Bad2 {
+    Self.a<P>(***xs: ***P) -> P where P <: Int { xs }
+}
+"#,
+    );
+    assert!(
+        f2.analysis.snapshot.has_errors(),
+        "non-Pack upper bound on whole-pack lane must fail"
+    );
+
+    // 3. Wrong fixed argument count or type on closed receiver
+    let f3 = Fixture::new(
+        r#"
+class G<P> where P <: Pack<***: Any> {
+    Self.of(***xs: ***P) -> P { xs }
+}
+class Bad3 {
+    Self.wrong_count() -> Unit {
+        G<Pack<Int, String>>.of(1)
+    }
+    Self.wrong_type() -> Unit {
+        G<Pack<Int, String>>.of(1, 2)
+    }
+}
+"#,
+    );
+    assert!(
+        f3.analysis.snapshot.has_errors(),
+        "mismatched fixed receiver arguments must fail"
+    );
+
+    // 4. Incompatible forwarded pack
+    let f4 = Fixture::new(
+        r#"
+class G<P> where P <: Pack<***: Any> {
+    Self.of(***xs: ***P) -> P { xs }
+}
+class Bad4 {
+    Self.fwd(***xs: ***Pack<Int>) -> Unit {
+        G<Pack<String>>.of(***xs)
+    }
+}
+"#,
+    );
+    assert!(
+        f4.analysis.snapshot.has_errors(),
+        "incompatible forwarded pack must fail"
+    );
+}
+
+#[test]
+fn rest_empty_pack_and_message_like_contracts() {
+    let f = Fixture::new(
+        r#"
+class Msg<+A, +R> where A <: Pack<***: Any> {
+    Self.of<M, T>(_ sel: String, ***args: ***M) -> Msg<M, T> where M <: Pack<***: Any> {
+        Msg<M, T>()
+    }
+}
+type AnyMsg = Msg<Pack<***: Any>, Any>
+
+class Test {
+    Self.empty_pack(x: Pack<>) -> Pack<> {
+        const ret = x
+        ret
+    }
+    Self.empty_in_any(x: Pack<>) -> Pack<***: Any> {
+        const p: Pack<***: Any> = x
+        p
+    }
+    Self.make_empty() -> Msg<Pack<>, Any> {
+        Msg<Pack<>, Any>.of<Pack<>, Any>("ping")
+    }
+    Self.make_typed() -> Msg<Pack<Int>, Int> {
+        Msg<Pack<Int>, Int>.of<Pack<Int>, Int>("inc", 1)
+    }
+    Self.as_any(m: Msg<Pack<Int>, Int>) -> AnyMsg {
+        m
+    }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+
+    let empty_ret = f
+        .binding(f.callable("Test", "empty_pack", DispatchSide::Class), "ret")
+        .current
+        .ty()
+        .expect("empty_pack binding");
+    let TypeData::Pack(pack) = f.analysis.snapshot.store.get(empty_ret) else {
+        panic!("expected empty Pack");
+    };
+    assert!(pack.elements.is_empty() && pack.is_closed());
+}
+

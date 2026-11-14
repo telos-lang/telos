@@ -1527,6 +1527,15 @@ fn hash_type_tests(tests: &crate::checker::type_test::TypeTestAnalysisIndex, ide
                 2u8.hash(hasher);
                 classes.hash(hasher);
             }
+            TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Surface { classes, surfaces, viewer }) => {
+                3u8.hash(hasher);
+                classes.hash(hasher);
+                surfaces.len().hash(hasher);
+                for surface in surfaces.iter() {
+                    identity.ty(*surface).hash(hasher);
+                }
+                viewer.hash(hasher);
+            }
         }
     }
 }

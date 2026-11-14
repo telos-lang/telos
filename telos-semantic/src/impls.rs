@@ -6011,6 +6011,7 @@ pub fn resolve_inherent_impl_target(
                                 owner,
                                 crate::types::type_member::TypeMemberSelector::named("Fields"),
                             )),
+                            viewer: None,
                         },
                         KindId::RECORD_ROW,
                     )

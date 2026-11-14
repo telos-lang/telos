@@ -173,6 +173,23 @@ impl<'a> StableRowLackCollector<'a> {
         }
         match self.store.get(ty).clone() {
             TypeData::Record(row) => self.visit_row(row),
+            TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+                let row = self.store.surface_row(row_id).clone();
+                for entry in row.entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.visit_type(arm.signature);
+                    }
+                }
+                for rest in row.rest_entries.iter() {
+                    for arm in rest.arms.iter() {
+                        self.visit_type(arm.signature);
+                    }
+                }
+                if let crate::types::row::SurfaceRowTail::Projection(ty) = row.tail {
+                    self.visit_type(ty);
+                }
+            }
+            TypeData::SurfaceSelf(_) => {}
             TypeData::Existential { trait_ref, associated } => {
                 for argument in trait_ref.arguments.iter().copied() {
                     self.visit_type(argument);
@@ -451,6 +468,35 @@ impl<'a> StableRowLackCollector<'a> {
                 self.visit_scoped_type(return_type);
             }
             ScopedTypeData::PackProjection { subject, .. } => self.visit_scoped_type(subject),
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                match proj.subject {
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
+                    | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => self.visit_scoped_type(ty),
+                }
+                for arg in proj.arguments.iter() {
+                    if let crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
+                    | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) = arg
+                    {
+                        self.visit_scoped_type(*ty);
+                    }
+                }
+            }
+            ScopedTypeData::Surface(row) | ScopedTypeData::SurfaceRow(row) | ScopedTypeData::RecursiveSurface(row) => {
+                for entry in row.entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.visit_scoped_type(arm.signature);
+                    }
+                }
+                for entry in row.rest_entries.iter() {
+                    for arm in entry.arms.iter() {
+                        self.visit_scoped_type(arm.signature);
+                    }
+                }
+                if let crate::types::type_lambda::ScopedSurfaceRowTail::Projection(ty) = row.tail {
+                    self.visit_scoped_type(ty);
+                }
+            }
+            ScopedTypeData::SurfaceSelf(_) => {}
             ScopedTypeData::Lambda(lambda) => self.visit_lambda(lambda),
         }
     }

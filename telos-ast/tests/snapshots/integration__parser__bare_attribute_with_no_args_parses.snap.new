@@ -1,0 +1,135 @@
+---
+source: telos-ast/tests/parser.rs
+assertion_line: 1028
+expression: "parse(\"class Point {\\n  @pure\\n  x -> Int {\\n    return 1\\n  }\\n}\\n\")"
+---
+Program {
+    preamble: ModulePreamble {
+        metadata: [],
+        dependencies: [],
+        range: CopyRange {
+            start: 0,
+            end: 0,
+        },
+    },
+    statements: [
+        Class(
+            ClassDef {
+                name: "Point",
+                export_range: None,
+                generic_parameters: [],
+                superclass: None,
+                derivations: [],
+                deriving_range: None,
+                where_clause: None,
+                associated_type_data: [],
+                members: [
+                    Getter(
+                        GetterDef {
+                            name: "x",
+                            generic_parameters: [],
+                            visibility: Public,
+                            visibility_range: None,
+                            implementation: Telos,
+                            implementation_range: None,
+                            is_const: false,
+                            const_range: None,
+                            is_primitive: false,
+                            is_final: false,
+                            final_range: None,
+                            is_intrinsic: false,
+                            intrinsic_range: None,
+                            return_annotation: Some(
+                                TypeAnnotation {
+                                    expr: Reference(
+                                        StaticSymbolRef {
+                                            root: "Int",
+                                            root_range: CopyRange {
+                                                start: 29,
+                                                end: 32,
+                                            },
+                                            members: [],
+                                            range: CopyRange {
+                                                start: 29,
+                                                end: 32,
+                                            },
+                                        },
+                                    ),
+                                    range: CopyRange {
+                                        start: 29,
+                                        end: 32,
+                                    },
+                                },
+                            ),
+                            where_clause: None,
+                            body: Block(
+                                [
+                                    Return(
+                                        ReturnStatement {
+                                            value: Some(
+                                                Int {
+                                                    digits: "1",
+                                                    radix: 10,
+                                                    range: CopyRange {
+                                                        start: 46,
+                                                        end: 47,
+                                                    },
+                                                },
+                                            ),
+                                            range: CopyRange {
+                                                start: 39,
+                                                end: 47,
+                                            },
+                                        },
+                                    ),
+                                ],
+                            ),
+                            side: Instance,
+                            class_side_range: None,
+                            attributes: [
+                                Attribute {
+                                    kind: User(
+                                        "pure",
+                                    ),
+                                    name: "pure",
+                                    args: [],
+                                    range: CopyRange {
+                                        start: 16,
+                                        end: 21,
+                                    },
+                                },
+                            ],
+                            range: CopyRange {
+                                start: 24,
+                                end: 51,
+                            },
+                            name_range: CopyRange {
+                                start: 24,
+                                end: 25,
+                            },
+                        },
+                    ),
+                ],
+                attributes: [],
+                invariants: [],
+                implementation: Telos,
+                implementation_range: None,
+                is_primitive: false,
+                is_abstract: false,
+                abstract_range: None,
+                is_base: false,
+                base_range: None,
+                is_sealed: false,
+                sealed_range: None,
+                range: CopyRange {
+                    start: 0,
+                    end: 53,
+                },
+                name_range: CopyRange {
+                    start: 6,
+                    end: 11,
+                },
+            },
+        ),
+    ],
+}

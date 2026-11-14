@@ -493,6 +493,8 @@ pub struct Chunk {
     /// send's `Invoke`: the exact `Message<A, R>` construction for that site.
     /// Read only on the miss path.
     pub send_site_contracts: HashMap<usize, Arc<DataConstructionLoweringSpec>>,
+    /// Certified structural surface type-test specs indexed by `Bytecode::TypeTestSurface::index`.
+    pub type_test_surfaces: Vec<Arc<crate::typing::membership::SurfaceTestSpec>>,
     /// Typed pool of executable semantic specifications.
     pub executable_semantics: ExecutableSemanticPool,
 }
@@ -517,8 +519,15 @@ impl Chunk {
             variant_construction_caches: HashMap::new(),
             resolved_call_environments: HashMap::new(),
             send_site_contracts: HashMap::new(),
+            type_test_surfaces: Vec::new(),
             executable_semantics: ExecutableSemanticPool::new(),
         }
+    }
+
+    pub fn add_type_test_surface(&mut self, spec: Arc<crate::typing::membership::SurfaceTestSpec>) -> Option<u16> {
+        let index = u16::try_from(self.type_test_surfaces.len()).ok()?;
+        self.type_test_surfaces.push(spec);
+        Some(index)
     }
 
     pub fn register_resolved_call_environment_at(&mut self, ip: usize, recipe_index: u16) {

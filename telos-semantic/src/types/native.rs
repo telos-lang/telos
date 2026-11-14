@@ -149,6 +149,16 @@ pub fn resolve_native_type_form(
             }
             Ok(store.tuple(elements.into_boxed_slice()))
         }
+        TypeExprSpec::OpenCompletePack(elem) => {
+            let elem_ty = resolve_native_type_form(store, declarations, parameters, universe_resolver, elem)?;
+            if !store.is_proper_type(elem_ty) {
+                return Err(NativeTypeResolutionError::Unsupported);
+            }
+            let remainder = super::store::AnonymousTupleRemainder::Typed(elem_ty);
+            store
+                .open_pack(Box::new([]), remainder, remainder)
+                .map_err(|_| NativeTypeResolutionError::Unsupported)
+        }
         TypeExprSpec::Unknown | TypeExprSpec::SelfType => Err(NativeTypeResolutionError::Unsupported),
     }
 }

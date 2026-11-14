@@ -106,6 +106,13 @@ impl PreludeTypeMap {
         entries.insert("Subtype".into(), DeclarationId::new(proof_module.clone(), "Subtype".into()));
         entries.insert("Conforms".into(), DeclarationId::new(proof_module, "Conforms".into()));
 
+        let dispatch_module = crate::core_surface::universe_module(&["type", "dispatch"]);
+        for name in ["Behavioral", "Protocol"] {
+            if catalog.contains_declaration(&dispatch_module, name) {
+                entries.insert(name.into(), DeclarationId::new(dispatch_module.clone(), name.into()));
+            }
+        }
+
         // Builtin classifiers resolve as ordinary prelude references; the annotation
         // resolver recognizes them by canonical identity (`TypingBuiltins::classify`).
         if let Ok(builtins) = crate::typing_builtins::TypingBuiltins::canonical(&catalog) {
@@ -245,6 +252,14 @@ impl PreludeTypeMap {
             (
                 "Conforms",
                 DeclarationId::new(crate::core_surface::universe_module(&["core", "proof"]), "Conforms".into()),
+            ),
+            (
+                "Behavioral",
+                DeclarationId::new(crate::core_surface::universe_module(&["type", "dispatch"]), "Behavioral".into()),
+            ),
+            (
+                "Protocol",
+                DeclarationId::new(crate::core_surface::universe_module(&["type", "dispatch"]), "Protocol".into()),
             ),
         ];
 

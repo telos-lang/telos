@@ -16,6 +16,19 @@ from universe.type.type import Type
 
 export Proceed from universe.callable.function
 
+/// Compiler-derived for every behavior-bearing type. No user conformances.
+export trait Behavioral {
+  /// Selector-keyed row of this type's members, as seen from the evaluating module.
+  type Surface
+
+  /// Associated (`::`) callable surface: constructors, cases and associated
+  /// singleton getters.
+  type Associated
+}
+
+/// Compiler-derived for protocol forms and surface rows.
+export trait Protocol {}
+
 /// Compiler-derived monomorphic callable shape with one argument pack and result type.
 export trait CallShape {
   /// The complete argument pack accepted by this callable shape.

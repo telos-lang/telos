@@ -257,6 +257,38 @@ fn scoped_type_signature_tokens(
             }));
             tokens
         }
+        ScopedTypeData::TypeMemberProjection(proj) => {
+            let subj = match proj.subject {
+                crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
+                | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
+            };
+            let mut tokens = scoped_type_signature_tokens(subj, store, identity_context, snapshot, binders, active);
+            tokens.push(punctuation("::"));
+            tokens.push(signature_token(ApiTokenKind::Type, proj.selector.name(), None));
+            if !proj.arguments.is_empty() {
+                tokens.push(punctuation("<"));
+                for (index, arg) in proj.arguments.iter().enumerate() {
+                    if index > 0 {
+                        tokens.push(punctuation(", "));
+                    }
+                    match arg {
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
+                        | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => {
+                            tokens.extend(scoped_type_signature_tokens(*ty, store, identity_context, snapshot, binders, active));
+                        }
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Const(val) => {
+                            tokens.push(punctuation(&format!("{val:?}")));
+                        }
+                    }
+                }
+                tokens.push(punctuation(">"));
+            }
+            tokens
+        }
+        ScopedTypeData::Surface(_) | ScopedTypeData::SurfaceRow(_) | ScopedTypeData::RecursiveSurface(_) => {
+            vec![signature_token(ApiTokenKind::Type, "protocol { ... }", None)]
+        }
+        ScopedTypeData::SurfaceSelf(_) => vec![signature_token(ApiTokenKind::Type, "Self", None)],
         ScopedTypeData::Lambda(nested) => type_lambda_tokens(*nested, store, identity_context, snapshot, None, binders, active),
     }
 }

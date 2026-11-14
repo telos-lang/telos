@@ -86,6 +86,31 @@ impl ImplParameterGraph<'_> {
                     || self.contains_tuple_remainder(tuple.labeled_remainder)
             }
             TypeData::Record(row) => self.contains_row(*row),
+            TypeData::Surface(row) | TypeData::SurfaceRow(row) | TypeData::RecursiveSurface(row) => {
+                let row_data = self.store.surface_row(*row).clone();
+                let mut found = false;
+                for entry in row_data.entries.iter() {
+                    for arm in entry.arms.iter() {
+                        if self.contains_type(arm.signature) {
+                            found = true;
+                        }
+                    }
+                }
+                for entry in row_data.rest_entries.iter() {
+                    for arm in entry.arms.iter() {
+                        if self.contains_type(arm.signature) {
+                            found = true;
+                        }
+                    }
+                }
+                found
+                    || match row_data.tail {
+                        telos_semantic::types::row::SurfaceRowTail::Closed | telos_semantic::types::row::SurfaceRowTail::Open => false,
+                        telos_semantic::types::row::SurfaceRowTail::Parameter(parameter) => self.forbidden.contains(&parameter),
+                        telos_semantic::types::row::SurfaceRowTail::Projection(ty) => self.contains_type(ty),
+                    }
+            }
+            TypeData::SurfaceSelf(_) => false,
             TypeData::LabeledTypePack(elements) => elements.iter().any(|element| self.contains_type(element.element)),
             TypeData::CompleteTypePack { positionals, labeled }
             | TypeData::TupleFromPacks { positionals, labeled }

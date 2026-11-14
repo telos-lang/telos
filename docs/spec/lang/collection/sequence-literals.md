@@ -14,12 +14,16 @@ Telos has three homogeneous bracket-sequence families:
 
 | Family | Extent | Mutability |
 |---|---|---|
-| `List<T>` | Runtime, dynamically resizable | Mutable elements and size |
-| `Array<T>` | Runtime, fixed after construction | Mutable elements for ordinary runtime values |
-| `Vector<T, N>` | Exact static extent `N` | Immutable |
+| [`List<T>`](List.md) | Runtime, dynamically resizable | Mutable elements and size |
+| [`Array<T>`](Array.md) | Runtime, fixed after construction | Mutable elements for ordinary runtime values |
+| [`Vector<T, N>`](Vector.md) | Exact static extent `N` | Immutable |
 
 The families are nominally distinct. Equal contents do not make a value of one
-family equal to a value of another family.
+family equal to a value of another family. Other sequence-shaped types,
+including [`Bytes`](Bytes.md), [`Buffer<T>`](Buffer.md),
+[`Slice<T>`](Slice.md), and [`Range`](Range.md), are not selected as the result
+family of a bracket literal. A type's iteration behavior remains governed by
+its own contract when it supplies a spread contribution.
 
 ## 2. Syntax
 
@@ -123,5 +127,6 @@ implicit fallback element type.
 
 Semantic analysis owns family and element-type selection. Lowering and runtime
 construction consume the checked result and must not reconstruct family
-identity from syntax or infer it from the execution phase. TDR-0091 amends the
-historical List-literal rules in TDR-0025 and TDR-0028.
+identity from syntax or infer it from the execution phase.
+[TDR-0091](../../../decisions/accepted/0091-contextual-homogeneous-sequence-literals.md)
+amends the historical List-literal rules in TDR-0025 and TDR-0028.

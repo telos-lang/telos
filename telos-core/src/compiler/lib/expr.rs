@@ -2537,6 +2537,14 @@ impl<'vm> Compiler<'vm> {
                         }
                         self.emit(Bytecode::TypeTestClasses { count, negated: spec.negated }, test.range);
                     }
+                    crate::modules::semantic_lowering::TypeTestLoweringOperation::Surface(surface_spec) => {
+                        let index = self
+                            .functions
+                            .last_mut()
+                            .and_then(|f| f.chunk.add_type_test_surface(surface_spec))
+                            .ok_or(CompilerError::MissingTypeTestLowering(test.range))?;
+                        self.emit(Bytecode::TypeTestSurface { index, negated: spec.negated }, test.range);
+                    }
                 }
             }
             Expr::IsMembership(m) => {

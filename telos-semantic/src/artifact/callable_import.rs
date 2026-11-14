@@ -525,6 +525,9 @@ fn matches_native_type_expr(spec: &telos_native_meta::TypeExprSpec, wire: &TypeE
                     _ => false,
                 }
         }
+        (Native::OpenCompletePack(elem), TypeExprSpecV1::OpenCompletePack { elem: wire_elem }) => {
+            matches_native_type_expr(elem, wire_elem)
+        }
         _ => false,
     }
 }

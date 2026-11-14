@@ -52,6 +52,8 @@ tagged!(IntrinsicTypeOwnerV1 {
     4 => CompleteTypePack,
     5 => RecordRow,
     6 => UnorderedShape,
+    7 => Behavioral,
+    8 => Protocol,
 });
 
 record!(DeclarationTypeBindingV1 {

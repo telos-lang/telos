@@ -323,6 +323,19 @@ impl TypeReferenceTargetCollector<'_> {
                     }
                 }
             }
+            Statement::Protocol(protocol_def) => {
+                let protocol_bound = self.generic_parameters(bound, &protocol_def.generic_parameters);
+                for super_protocol in &protocol_def.super_protocols {
+                    self.annotation(super_protocol, &protocol_bound);
+                }
+                self.where_clause(protocol_def.where_clause.as_ref(), &protocol_bound);
+                for member in &protocol_def.members {
+                    self.protocol_member_annotations(member, &protocol_bound);
+                }
+                if let Some(tail) = &protocol_def.tail {
+                    self.annotation(tail, &protocol_bound);
+                }
+            }
             #[allow(deprecated)]
             Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
                 let alias_bound = if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
@@ -646,6 +659,22 @@ impl TypeReferenceTargetCollector<'_> {
                     }
                 }
             }
+            TypeAnnotationExpr::Protocol {
+                super_protocols,
+                members,
+                tail,
+                ..
+            } => {
+                for super_protocol in super_protocols {
+                    self.annotation(super_protocol, bound);
+                }
+                for member in members {
+                    self.protocol_member_annotations(member, bound);
+                }
+                if let Some(tail) = tail {
+                    self.annotation(tail, bound);
+                }
+            }
             TypeAnnotationExpr::TypeLambda { parameters, body, .. } => {
                 let mut lambda_bound = bound.clone();
                 lambda_bound.extend(parameters.iter().map(|parameter| (parameter.name.clone(), None)));
@@ -731,6 +760,76 @@ impl TypeReferenceTargetCollector<'_> {
                 }
             }
             _ => self.annotation(annotation, bound),
+        }
+    }
+
+    fn protocol_member_annotations(&mut self, member: &telos_ast::ast::ProtocolMember, bound: &BoundTypeParameters) {
+        use telos_ast::ast::ProtocolMemberKind;
+        match &member.kind {
+            ProtocolMemberKind::Getter { return_annotation, .. } => {
+                if let Some(annotation) = return_annotation {
+                    self.annotation(annotation, bound);
+                }
+            }
+            ProtocolMemberKind::Setter { param, return_annotation, .. } => {
+                self.parameter_annotation(param, bound);
+                if let Some(annotation) = return_annotation {
+                    self.annotation(annotation, bound);
+                }
+            }
+            ProtocolMemberKind::Property { annotation, .. } => {
+                self.annotation(annotation, bound);
+            }
+            ProtocolMemberKind::Method {
+                generic_parameters,
+                params,
+                return_annotation,
+                where_clause,
+                ..
+            } => {
+                let method_bound = self.generic_parameters(bound, generic_parameters);
+                for param in params {
+                    self.parameter_annotation(param, &method_bound);
+                }
+                if let Some(annotation) = return_annotation {
+                    self.annotation(annotation, &method_bound);
+                }
+                self.where_clause(where_clause.as_ref(), &method_bound);
+            }
+            ProtocolMemberKind::IndexGet {
+                generic_parameters,
+                params,
+                return_annotation,
+                where_clause,
+                ..
+            } => {
+                let index_bound = self.generic_parameters(bound, generic_parameters);
+                for param in params {
+                    self.parameter_annotation(param, &index_bound);
+                }
+                if let Some(annotation) = return_annotation {
+                    self.annotation(annotation, &index_bound);
+                }
+                self.where_clause(where_clause.as_ref(), &index_bound);
+            }
+            ProtocolMemberKind::IndexSet {
+                generic_parameters,
+                params,
+                value,
+                return_annotation,
+                where_clause,
+                ..
+            } => {
+                let index_bound = self.generic_parameters(bound, generic_parameters);
+                for param in params {
+                    self.parameter_annotation(param, &index_bound);
+                }
+                self.parameter_annotation(value, &index_bound);
+                if let Some(annotation) = return_annotation {
+                    self.annotation(annotation, &index_bound);
+                }
+                self.where_clause(where_clause.as_ref(), &index_bound);
+            }
         }
     }
 
@@ -956,6 +1055,22 @@ impl SourceScopeBuilder<'_> {
                     }
                 }
             }
+            TypeAnnotationExpr::Protocol {
+                super_protocols,
+                members,
+                tail,
+                ..
+            } => {
+                for super_protocol in super_protocols {
+                    self.visit_annotation_projection_targets(super_protocol);
+                }
+                for member in members {
+                    self.visit_protocol_member_projection_targets(member);
+                }
+                if let Some(tail) = tail {
+                    self.visit_annotation_projection_targets(tail);
+                }
+            }
             TypeAnnotationExpr::Callable { parameters, result, .. } => {
                 for parameter in parameters {
                     match parameter {
@@ -1143,6 +1258,7 @@ impl SourceScopeBuilder<'_> {
                     }
                 }
                 Statement::Trait(trait_def) => self.visit_trait(scope, trait_def),
+                Statement::Protocol(protocol_def) => self.visit_protocol(protocol_def),
                 Statement::Let(binding) => self.visit_let(scope, binding, top_level),
                 Statement::Return(return_statement) => {
                     if let Some(value) = &return_statement.value {
@@ -1317,6 +1433,96 @@ impl SourceScopeBuilder<'_> {
         self.visit_associated_type_data(&declaration, &class.associated_type_data);
         for member in &class.members {
             self.visit_member(parent, &declaration, member);
+        }
+    }
+
+    fn visit_protocol_param_projection_targets(&mut self, param: &telos_ast::ast::ParameterDef) {
+        if let Some(annotation) = param.type_annotation() {
+            self.visit_annotation_projection_targets(annotation);
+        } else if let Some(lane) = param.rest_lane_annotation() {
+            self.visit_annotation_projection_targets(&lane.operand);
+        }
+    }
+
+    fn visit_protocol_member_projection_targets(&mut self, member: &telos_ast::ast::ProtocolMember) {
+        use telos_ast::ast::ProtocolMemberKind;
+        match &member.kind {
+            ProtocolMemberKind::Getter { return_annotation, .. } => {
+                if let Some(annotation) = return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+            }
+            ProtocolMemberKind::Setter { param, return_annotation, .. } => {
+                self.visit_protocol_param_projection_targets(param);
+                if let Some(annotation) = return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+            }
+            ProtocolMemberKind::Property { annotation, .. } => {
+                self.visit_annotation_projection_targets(annotation);
+            }
+            ProtocolMemberKind::Method {
+                params,
+                return_annotation,
+                ..
+            }
+            | ProtocolMemberKind::IndexGet {
+                params,
+                return_annotation,
+                ..
+            } => {
+                for param in params {
+                    self.visit_protocol_param_projection_targets(param);
+                }
+                if let Some(annotation) = return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+            }
+            ProtocolMemberKind::IndexSet {
+                params,
+                value,
+                return_annotation,
+                ..
+            } => {
+                for param in params {
+                    self.visit_protocol_param_projection_targets(param);
+                }
+                self.visit_protocol_param_projection_targets(value);
+                if let Some(annotation) = return_annotation {
+                    self.visit_annotation_projection_targets(annotation);
+                }
+            }
+        }
+    }
+
+    fn visit_protocol(&mut self, protocol_def: &telos_ast::ast::ProtocolDef) {
+        let declaration = DeclarationId::new(self.index.module.clone(), protocol_def.name.clone().into());
+        let site = self.allocate_site(
+            SourceOwner::Module(self.index.module.clone()),
+            protocol_def.name_range,
+            SourceSiteKind::Declaration(declaration.clone()),
+        );
+        self.index.register_class(protocol_def.name.clone(), declaration.clone());
+        self.index.register_target(site.clone(), SemanticTargetId::Declaration(declaration.clone()));
+        self.index.declaration_sources.insert(
+            declaration.clone(),
+            DeclarationSourceInfo {
+                id: declaration,
+                name: protocol_def.name.clone().into(),
+                kind: SourceDeclarationKind::TypeAlias,
+                declaration_site: site,
+                name_range: protocol_def.name_range,
+                declaration_range: protocol_def.range,
+            },
+        );
+        for super_protocol in &protocol_def.super_protocols {
+            self.visit_annotation_projection_targets(super_protocol);
+        }
+        for member in &protocol_def.members {
+            self.visit_protocol_member_projection_targets(member);
+        }
+        if let Some(tail) = &protocol_def.tail {
+            self.visit_annotation_projection_targets(tail);
         }
     }
 
@@ -2399,6 +2605,7 @@ pub(crate) fn statement_range(statement: &Statement) -> SourceRange {
         Statement::Class(class) => class.range,
         Statement::Data(data_def) => data_def.range,
         Statement::Trait(trait_def) => trait_def.range,
+        Statement::Protocol(protocol_def) => protocol_def.range,
         Statement::Let(binding) => binding.range,
         Statement::Return(return_statement) => return_statement.range,
         Statement::Expr { range, .. } => *range,

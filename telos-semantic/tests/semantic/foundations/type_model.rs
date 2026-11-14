@@ -79,6 +79,7 @@ fn lane_projections_accept_symbolic_terms_with_their_exact_pack_kind() {
             selector: TypeMemberSelector::named("Map"),
             arguments: Box::new([]),
             source_declaration: None,
+            viewer: None,
         },
         KindId::TYPE_PACK,
     );

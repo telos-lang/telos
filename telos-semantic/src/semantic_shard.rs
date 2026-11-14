@@ -89,6 +89,7 @@ impl ModuleSemanticStructureShard {
                     (&data_def.name, kind)
                 }
                 Statement::Trait(trait_def) => (&trait_def.name, DeclarationKind::Trait),
+                Statement::Protocol(protocol_def) => (&protocol_def.name, DeclarationKind::Alias),
                 Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
                     let kind = if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
                         DeclarationKind::IntrinsicType
@@ -143,6 +144,9 @@ impl ModuleSemanticStructureShard {
                         &mut callable_signature_fingerprints,
                         &mut callable_body_fingerprints,
                     );
+                }
+                Statement::Protocol(protocol_def) => {
+                    alias_sources.insert(declaration, protocol_def.to_type_alias_def());
                 }
                 Statement::TypeAlias(alias) | Statement::TypeDefinition(alias) => {
                     if matches!(alias.body, telos_ast::ast::StaticDefinitionBody::Intrinsic { .. }) {
@@ -549,6 +553,7 @@ fn declaration_header_fingerprint(source: &ParsedModuleUnit, range: telos_common
                 body_ranges.extend(trait_def.members.iter().filter_map(|member| member.behavior().and_then(behavior_body_range)));
                 true
             }
+            Statement::Protocol(protocol_def) if protocol_def.range == range => true,
             Statement::TypeAlias(type_def) | Statement::TypeDefinition(type_def) if type_def.range == range => true,
             _ => false,
         };

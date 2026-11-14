@@ -160,6 +160,7 @@ fn resolve_form_as_kind(
                     "Type" if crate::types::classifier::type_spelling_is_builtin(resolver, site) => return Some(KindId::TYPE),
                     "TypePack" => return Some(KindId::TYPE_PACK),
                     "RecordFields" | "RecordRow" => return Some(KindId::RECORD_ROW),
+                    "SelectorRow" => return Some(KindId::SELECTOR_ROW),
                     "LabeledTypePack" => return Some(KindId::LABELED_TYPE_PACK),
                     "CompleteTypePack" => return Some(KindId::COMPLETE_TYPE_PACK),
                     _ => {}

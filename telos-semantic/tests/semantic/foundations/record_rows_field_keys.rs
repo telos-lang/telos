@@ -112,6 +112,7 @@ fn self_specialization_recurses_through_all_record_row_carriers() {
             selector: TypeMemberSelector::named("Tail"),
             arguments: Box::new([]),
             source_declaration: None,
+            viewer: None,
         },
         KindId::RECORD_ROW,
     );
@@ -148,6 +149,7 @@ fn self_specialization_recurses_through_all_record_row_carriers() {
             selector: TypeMemberSelector::named("Map"),
             arguments: Box::new([TypeMemberArgument::RecordRow(anonymous_row)]),
             source_declaration: None,
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -267,6 +269,7 @@ fn covering_materialization_recurses_through_row_projection_carriers() {
             selector: TypeMemberSelector::named("Map"),
             arguments: Box::new([TypeMemberArgument::RecordRow(source_row)]),
             source_declaration: None,
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -277,6 +280,7 @@ fn covering_materialization_recurses_through_row_projection_carriers() {
             selector: TypeMemberSelector::named("Value"),
             arguments: Box::new([TypeMemberArgument::Type(projection)]),
             source_declaration: None,
+            viewer: None,
         },
         KindId::TYPE,
     );

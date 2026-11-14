@@ -218,6 +218,8 @@ impl StructuralUniverseIds {
 /// Canonical Universe declarations that own typed-dispatch evidence.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DispatchUniverseIds {
+    pub behavioral: DeclarationId,
+    pub protocol: DeclarationId,
     pub call_shape: DeclarationId,
     pub responds: DeclarationId,
     pub understands: DeclarationId,
@@ -238,6 +240,8 @@ impl DispatchUniverseIds {
     pub fn new() -> Self {
         let module = universe_module(&["type", "dispatch"]);
         Self {
+            behavioral: DeclarationId::new(module.clone(), "Behavioral".into()),
+            protocol: DeclarationId::new(module.clone(), "Protocol".into()),
             call_shape: DeclarationId::new(module.clone(), "CallShape".into()),
             responds: DeclarationId::new(module.clone(), "Responds".into()),
             understands: DeclarationId::new(module.clone(), "Understands".into()),
@@ -250,7 +254,9 @@ impl DispatchUniverseIds {
     }
 
     pub fn is_dispatch_capability(&self, decl: &DeclarationId) -> bool {
-        decl == &self.call_shape
+        decl == &self.behavioral
+            || decl == &self.protocol
+            || decl == &self.call_shape
             || decl == &self.responds
             || decl == &self.understands
             || decl == &self.accepts
@@ -274,7 +280,7 @@ mod dispatch_identity_tests {
     #[test]
     fn compiler_owned_dispatch_capabilities_use_full_universe_identity() {
         let ids = DispatchUniverseIds::new();
-        for name in ["CallShape", "Responds", "Understands", "Accepts", "Applies", "Call", "Intercepted"] {
+        for name in ["Behavioral", "Protocol", "CallShape", "Responds", "Understands", "Accepts", "Applies", "Call", "Intercepted"] {
             let canonical = DeclarationId::new(universe_module(&["type", "dispatch"]), name.into());
             assert!(ids.is_dispatch_capability(&canonical), "{name}");
 

@@ -2,6 +2,7 @@
 
 use super::id::{KindId, TypeId, TypeParameterId};
 use crate::field_key::FieldKey;
+use telos_common::selector::{Selector, SelectorPattern};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StructuralMemberPresence {
@@ -167,4 +168,108 @@ pub enum RecordRowFormationError {
 
     #[error("record row tail parameter must have kind RecordFields")]
     TailParameterWrongKind { parameter: TypeParameterId, actual: KindId },
+}
+
+/// One route arm inside a structural surface selector entry.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SurfaceRouteArm {
+    /// Canonical callable signature type (`Callable` or `CallableFromPacks`).
+    pub signature: TypeId,
+    /// Whether this route arm is `final` (uninterceptable / sealed).
+    pub is_final: bool,
+    /// Whether this route arm is dynamically routable (`true` for ordinary routes,
+    /// `false` for non-routable / fixed intrinsics per `SURF-MAP-SKIPS`).
+    pub routable: bool,
+}
+
+/// Exact selector entry inside a structural surface row.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SurfaceRowEntry {
+    pub selector: Selector,
+    pub optional: bool,
+    pub arms: Box<[SurfaceRouteArm]>,
+}
+
+/// Symbolic rest selector entry inside a structural surface row.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SurfaceRestEntry {
+    pub pattern: SelectorPattern,
+    pub optional: bool,
+    pub arms: Box<[SurfaceRouteArm]>,
+}
+
+/// Tail of a canonical structural surface row.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum SurfaceRowTail {
+    /// `exact protocol { ... }` / closed class surface.
+    Closed,
+    /// `protocol { ... }` open structural surface allowing unknown extra routes.
+    Open,
+    /// Symbolic `**R` selector-row tail variable.
+    Parameter(TypeParameterId),
+    /// Deferred projection tail (e.g. from an unnormalized surface operator).
+    Projection(TypeId),
+}
+
+/// Canonical interned selector-row representation for structural surfaces and protocols.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SurfaceRowData {
+    /// Sorted, deduplicated by exact `Selector`.
+    pub entries: Box<[SurfaceRowEntry]>,
+    /// Sorted, deduplicated symbolic rest selector clauses.
+    pub rest_entries: Box<[SurfaceRestEntry]>,
+    pub tail: SurfaceRowTail,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
+#[error("duplicate protocol member selector: `{0}`")]
+pub struct DuplicateSurfaceSelectorError(pub String);
+
+impl SurfaceRowData {
+    pub fn closed(entries: Vec<SurfaceRowEntry>) -> Result<Self, DuplicateSurfaceSelectorError> {
+        Self::new(entries, Vec::new(), SurfaceRowTail::Closed)
+    }
+
+    pub fn open(entries: Vec<SurfaceRowEntry>) -> Result<Self, DuplicateSurfaceSelectorError> {
+        Self::new(entries, Vec::new(), SurfaceRowTail::Open)
+    }
+
+    pub fn new(
+        mut entries: Vec<SurfaceRowEntry>,
+        mut rest_entries: Vec<SurfaceRestEntry>,
+        tail: SurfaceRowTail,
+    ) -> Result<Self, DuplicateSurfaceSelectorError> {
+        for entry in &mut entries {
+            let mut arms = entry.arms.to_vec();
+            arms.sort();
+            arms.dedup();
+            entry.arms = arms.into_boxed_slice();
+        }
+        entries.sort_by(|a, b| a.selector.cmp(&b.selector));
+        for pair in entries.windows(2) {
+            if pair[0].selector == pair[1].selector {
+                return Err(DuplicateSurfaceSelectorError(pair[0].selector.encode()));
+            }
+        }
+        for rest in &mut rest_entries {
+            let mut arms = rest.arms.to_vec();
+            arms.sort();
+            arms.dedup();
+            rest.arms = arms.into_boxed_slice();
+        }
+        rest_entries.sort();
+        rest_entries.dedup();
+        Ok(Self {
+            entries: entries.into_boxed_slice(),
+            rest_entries: rest_entries.into_boxed_slice(),
+            tail,
+        })
+    }
+
+    pub fn find_entry(&self, selector: &Selector) -> Option<&SurfaceRowEntry> {
+        self.entries
+            .binary_search_by(|entry| entry.selector.cmp(selector))
+            .ok()
+            .map(|idx| &self.entries[idx])
+    }
 }

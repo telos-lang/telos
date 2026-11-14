@@ -1227,7 +1227,7 @@ impl<'vm> Compiler<'vm> {
             // An inherent impl is a declarative source fragment. Its accepted
             // members are installed while compiling the canonical target;
             // visiting the fragment itself must never mutate runtime state.
-            Statement::Impl(_) => {}
+            Statement::Impl(_) | Statement::Protocol(_) => {}
             Statement::For(for_stmt) => {
                 // A `for` is a statement consumed for effect (U-ITER spec
                 // §1.2): it leaves no value, so `emit_pop` is irrelevant.

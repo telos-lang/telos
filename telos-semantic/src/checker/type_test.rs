@@ -27,12 +27,15 @@ use crate::identity::{DeclarationId, ExpressionId};
 use crate::types::KindId;
 use crate::types::annotation::{TypeFormResolution, TypeFormationSite};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
-use crate::types::id::TypeId;
+use crate::types::id::{SurfaceRowId, TypeId};
 use crate::types::outcome::RelationOutcome;
 use crate::types::relation::{self, TypeHierarchy};
-use crate::types::store::{TypeData, TypeStore};
+use crate::types::row::{RecordRowTail, SurfaceRowTail};
+use crate::types::store::{StaticArgument, TypeData, TypeStore};
+use std::collections::HashSet;
 use telos_ast::ast::{Expr, TypeTestExpr, UnaryOp};
 use telos_common::range::SourceRange;
+use telos_modules::ModuleId;
 
 /// Checked semantic product of one `is` / `is not` expression.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -86,6 +89,17 @@ pub enum TypeTestRuntimeEvidence {
     NominalAncestry {
         /// Residual union members tested in source order, deduplicated.
         classes: Box<[DeclarationId]>,
+    },
+    /// The value is a member iff its runtime class inherits from one of
+    /// `classes` OR its viewer-relative behavioral surface satisfies one of
+    /// `surfaces` (`REIFY-TYPETEST`: `of(v).surface(viewedFrom: viewer) <: P`).
+    Surface {
+        /// Residual nominal union members tested in source order, deduplicated.
+        classes: Box<[DeclarationId]>,
+        /// Residual ground surface/protocol types (`TypeData::Surface` / `RecursiveSurface`).
+        surfaces: Box<[TypeId]>,
+        /// Syntactic module containing the `is` / `is not` test (`VIEW-SITES`).
+        viewer: ModuleId,
     },
 }
 
@@ -294,6 +308,7 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
         _ => vec![target],
     };
     let mut classes = Vec::<DeclarationId>::new();
+    let mut surfaces = Vec::<TypeId>::new();
     for member in members {
         if subject.is_some_and(|subject| prove_disjoint(ctx.store, &ctx.hierarchy, subject, member)) {
             continue;
@@ -301,6 +316,15 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
         let declaration = match ctx.store.get(member).clone() {
             TypeData::Never => continue,
             TypeData::Nominal { declaration } => declaration,
+            TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => {
+                if !surface_row_is_ground(ctx.store, row_id, &mut HashSet::new()) {
+                    return Err(RuntimeUnavailable::MissingWitness(member));
+                }
+                if !surfaces.contains(&member) {
+                    surfaces.push(member);
+                }
+                continue;
+            }
             TypeData::Applied { .. } => return Err(RuntimeUnavailable::ErasedSpecialization(member)),
             TypeData::Parameter(_) | TypeData::SelfType(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_) => {
                 return Err(RuntimeUnavailable::MissingWitness(member));
@@ -317,9 +341,99 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
             classes.push(declaration);
         }
     }
-    Ok(TypeTestRuntimeEvidence::NominalAncestry {
-        classes: classes.into_boxed_slice(),
-    })
+    if surfaces.is_empty() {
+        Ok(TypeTestRuntimeEvidence::NominalAncestry {
+            classes: classes.into_boxed_slice(),
+        })
+    } else {
+        Ok(TypeTestRuntimeEvidence::Surface {
+            classes: classes.into_boxed_slice(),
+            surfaces: surfaces.into_boxed_slice(),
+            viewer: ctx.current_module.clone(),
+        })
+    }
+}
+
+fn surface_row_is_ground(store: &TypeStore, row_id: SurfaceRowId, visited: &mut HashSet<TypeId>) -> bool {
+    let row = store.surface_row(row_id);
+    if !matches!(row.tail, SurfaceRowTail::Closed | SurfaceRowTail::Open) {
+        return false;
+    }
+    if !row.rest_entries.is_empty() {
+        return false;
+    }
+    row.entries
+        .iter()
+        .all(|entry| entry.arms.iter().all(|arm| type_is_ground(store, arm.signature, visited)))
+}
+
+fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) -> bool {
+    if !visited.insert(ty) {
+        return true;
+    }
+    let result = match store.get(ty) {
+        TypeData::Parameter(_)
+        | TypeData::SelfType(_)
+        | TypeData::AssociatedProjection(_)
+        | TypeData::TypeMemberProjection(_) => false,
+        TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) | TypeData::SurfaceRow(row_id) => {
+            surface_row_is_ground(store, *row_id, visited)
+        }
+        TypeData::SurfaceSelf(_) => true,
+        TypeData::Union(members) => members.iter().all(|m| type_is_ground(store, *m, visited)),
+        TypeData::Applied { origin, arguments } => {
+            type_is_ground(store, *origin, visited)
+                && arguments.iter().all(|arg| match arg {
+                    StaticArgument::Term(t) => type_is_ground(store, *t, visited),
+                    StaticArgument::DynamicType | StaticArgument::Value(_) | StaticArgument::RecordRow(_) => true,
+                })
+        }
+        TypeData::Tuple(tuple) => {
+            tuple.elements.iter().all(|e| type_is_ground(store, e.ty, visited))
+                && match tuple.positional_remainder {
+                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
+                    _ => true,
+                }
+                && match tuple.labeled_remainder {
+                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
+                    _ => true,
+                }
+        }
+        TypeData::Record(row_id) => {
+            let row = store.record_row(*row_id);
+            matches!(row.tail, RecordRowTail::Closed | RecordRowTail::Anonymous(_))
+                && row.fields.iter().all(|f| type_is_ground(store, f.ty, visited))
+        }
+        TypeData::Pack(pack) => {
+            pack.elements.iter().all(|e| type_is_ground(store, e.ty, visited))
+                && match pack.positional_remainder {
+                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
+                    _ => true,
+                }
+                && match pack.labeled_remainder {
+                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
+                    _ => true,
+                }
+        }
+        TypeData::Callable(callable) => {
+            callable.parameters.iter().all(|p| type_is_ground(store, p.ty, visited)) && type_is_ground(store, callable.return_type, visited)
+        }
+        TypeData::Nominal { .. }
+        | TypeData::ExactCase { .. }
+        | TypeData::Any
+        | TypeData::Never
+        | TypeData::Unit
+        | TypeData::TypeForm(_)
+        | TypeData::BoundType(_)
+        | TypeData::ClassObject { .. }
+        | TypeData::StaticDomainForm { .. }
+        | TypeData::ConstInt(_)
+        | TypeData::StaticData(_)
+        | TypeData::Exact(_) => true,
+        _ => false,
+    };
+    visited.remove(&ty);
+    result
 }
 
 fn report_unavailable(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr, reason: RuntimeUnavailable) -> Option<crate::identity::DiagnosticCauseId> {

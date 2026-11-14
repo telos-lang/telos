@@ -481,6 +481,7 @@ fn tuple_entries_is_complete_pack_projection_for_concrete_and_symbolic_tuples() 
             selector: TypeMemberSelector::named("Entries"),
             arguments: Box::new([]),
             source_declaration: None,
+            viewer: None,
         },
         KindId::COMPLETE_TYPE_PACK,
     );
@@ -542,6 +543,7 @@ fn complete_type_pack_projections_and_map_preserve_both_lanes() {
             selector: TypeMemberSelector::named("Positionals"),
             arguments: Box::new([]),
             source_declaration: Some(positionals_member.clone()),
+            viewer: None,
         },
         KindId::TYPE_PACK,
     );
@@ -551,6 +553,7 @@ fn complete_type_pack_projections_and_map_preserve_both_lanes() {
             selector: TypeMemberSelector::named("Labeled"),
             arguments: Box::new([]),
             source_declaration: Some(labeled_member.clone()),
+            viewer: None,
         },
         KindId::LABELED_TYPE_PACK,
     );
@@ -560,6 +563,7 @@ fn complete_type_pack_projections_and_map_preserve_both_lanes() {
             selector: TypeMemberSelector::named("Map"),
             arguments: Box::new([TypeMemberArgument::Type(list_form)]),
             source_declaration: Some(map_member.clone()),
+            viewer: None,
         },
         KindId::COMPLETE_TYPE_PACK,
     );
@@ -646,6 +650,7 @@ fn complete_type_pack_projections_and_map_preserve_both_lanes() {
             selector: TypeMemberSelector::named("Map"),
             arguments: Box::new([TypeMemberArgument::Type(list_form)]),
             source_declaration: Some(map_member.clone()),
+            viewer: None,
         },
         KindId::COMPLETE_TYPE_PACK,
     );
@@ -688,6 +693,7 @@ fn complete_type_pack_projections_and_map_preserve_both_lanes() {
                 selector: selector.clone(),
                 arguments: arguments.clone(),
                 source_declaration: Some(source_declaration.clone()),
+                viewer: None,
             },
             expected_kind,
         );
@@ -728,6 +734,7 @@ fn tuple_element_unions_payloads_and_preserves_unsolved_pack_projection() {
             selector: TypeMemberSelector::named("Element"),
             arguments: Box::new([]),
             source_declaration: Some(element_member.clone()),
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -738,6 +745,7 @@ fn tuple_element_unions_payloads_and_preserves_unsolved_pack_projection() {
             selector: TypeMemberSelector::named("Element"),
             arguments: Box::new([]),
             source_declaration: Some(element_member.clone()),
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -790,6 +798,7 @@ fn tuple_element_unions_payloads_and_preserves_unsolved_pack_projection() {
             selector: TypeMemberSelector::named("Element"),
             arguments: Box::new([]),
             source_declaration: Some(element_member.clone()),
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -827,6 +836,7 @@ fn record_value_unions_closed_fields_and_preserves_open_row_projection() {
             selector: TypeMemberSelector::named("Value"),
             arguments: Box::new([]),
             source_declaration: Some(value_member.clone()),
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -837,6 +847,7 @@ fn record_value_unions_closed_fields_and_preserves_open_row_projection() {
             selector: TypeMemberSelector::named("Value"),
             arguments: Box::new([]),
             source_declaration: Some(value_member.clone()),
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -886,6 +897,7 @@ fn record_value_unions_closed_fields_and_preserves_open_row_projection() {
             selector: TypeMemberSelector::named("Value"),
             arguments: Box::new([]),
             source_declaration: Some(value_member.clone()),
+            viewer: None,
         },
         KindId::TYPE,
     );
@@ -1118,6 +1130,7 @@ fn test_symbolic_projection_survives_generic_substitution() {
             selector: TypeMemberSelector::Subscript,
             arguments: Box::new([TypeMemberArgument::Const(ConstTerm::Int(telos_semantic::StaticInt::from(0)))]),
             source_declaration: None,
+            viewer: None,
         },
         KindId::TYPE,
     );

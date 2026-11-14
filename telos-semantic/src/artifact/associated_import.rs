@@ -332,6 +332,19 @@ fn import_intrinsic_type_operation(operation: &IntrinsicTypeOperationV1) -> Intr
         IntrinsicTypeOperationV1::UnorderedShapeLookup => IntrinsicTypeOperation::UnorderedShapeLookup,
         IntrinsicTypeOperationV1::UnorderedShapeView => IntrinsicTypeOperation::UnorderedShapeView,
         IntrinsicTypeOperationV1::UnorderedShapeTail => IntrinsicTypeOperation::UnorderedShapeTail,
+        IntrinsicTypeOperationV1::BehavioralSurface => IntrinsicTypeOperation::BehavioralSurface,
+        IntrinsicTypeOperationV1::BehavioralAssociated => IntrinsicTypeOperation::BehavioralAssociated,
+        IntrinsicTypeOperationV1::ProtocolLookup => IntrinsicTypeOperation::ProtocolLookup,
+        IntrinsicTypeOperationV1::ProtocolResolve => IntrinsicTypeOperation::ProtocolResolve,
+        IntrinsicTypeOperationV1::ProtocolPick => IntrinsicTypeOperation::ProtocolPick,
+        IntrinsicTypeOperationV1::ProtocolOmit => IntrinsicTypeOperation::ProtocolOmit,
+        IntrinsicTypeOperationV1::ProtocolMerge => IntrinsicTypeOperation::ProtocolMerge,
+        IntrinsicTypeOperationV1::ProtocolOverride => IntrinsicTypeOperation::ProtocolOverride,
+        IntrinsicTypeOperationV1::ProtocolOptional => IntrinsicTypeOperation::ProtocolOptional,
+        IntrinsicTypeOperationV1::ProtocolAllOptional => IntrinsicTypeOperation::ProtocolAllOptional,
+        IntrinsicTypeOperationV1::ProtocolExact => IntrinsicTypeOperation::ProtocolExact,
+        IntrinsicTypeOperationV1::ProtocolMapResults => IntrinsicTypeOperation::ProtocolMapResults,
+        IntrinsicTypeOperationV1::ProtocolMapArguments => IntrinsicTypeOperation::ProtocolMapArguments,
     }
 }
 

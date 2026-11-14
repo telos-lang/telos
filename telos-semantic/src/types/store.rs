@@ -3,13 +3,17 @@
 use super::application::TypeApplicationError;
 use super::family::{FamilyMemberType, FamilyMemberTypeKind, FamilyType, FamilyTypeError, FamilyTypeId};
 use super::id::{
-    AlgebraicStaticConstructorId, KindId, ProperTypeId, RecordRowId, StaticDomainId, TypeId, TypeLambdaId, TypeParameterId, TypeStoreId, VariantTypeId,
+    AlgebraicStaticConstructorId, KindId, ProperTypeId, RecordRowId, StaticDomainId, SurfaceRowId, TypeId, TypeLambdaId, TypeParameterId, TypeStoreId,
+    VariantTypeId,
 };
 use super::kind::{BinderMode, KindApplicationError, KindData, PackLane, ParameterClassifier};
 use crate::static_domain::StaticValueDomain;
 use super::overlay::PersistentHashMapOverlay;
 use super::parameter::{SelfTypeTerm, TypeParameterData, TypeParameterOwner};
-pub use super::row::{AnonymousRecordRemainder, RecordRowData, RecordRowField, RecordRowTail, StructuralMemberPresence};
+pub use super::row::{
+    AnonymousRecordRemainder, DuplicateSurfaceSelectorError, RecordRowData, RecordRowField, RecordRowTail, StructuralMemberPresence,
+    SurfaceRestEntry, SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail,
+};
 use super::type_lambda::FrozenTypeLambdaPrefix;
 use super::type_lambda::{BetaReductionError, BetaResult, TypeLambdaArena};
 use super::type_member::{ProjectionSubject, TypeLevelProjection, TypeMemberDeclarationId, TypeMemberSelector};
@@ -247,6 +251,14 @@ pub enum TypeData {
     Tuple(TupleType),
     /// Record / structural property map backed by a canonical record row.
     Record(RecordRowId),
+    /// Structural behavioral surface type (`protocol { ... }` or `exact protocol { ... }`), kind `Type`.
+    Surface(SurfaceRowId),
+    /// First-class structural selector row of kind `KindId::SELECTOR_ROW`.
+    SurfaceRow(SurfaceRowId),
+    /// Mu-recursive structural behavioral surface type (`mu(self) Surface(row)`), kind `Type`.
+    RecursiveSurface(SurfaceRowId),
+    /// Recursive self-reference binder inside `RecursiveSurface` (`binder` = De Bruijn / scope depth, 0 = innermost).
+    SurfaceSelf(u32),
     /// Flat, ordered pack of types (kind TypePack).
     TypePack(Box<[TypeId]>),
     /// Flat, ordered pack of labeled types (kind LabeledTypePack).
@@ -401,6 +413,8 @@ pub struct FrozenTypeStorePrefix {
     pub lambda_arena: Arc<FrozenTypeLambdaPrefix>,
     pub row_arena: Box<[RecordRowData]>,
     pub row_interner: Box<[RecordRowId]>,
+    pub surface_row_arena: Box<[SurfaceRowData]>,
+    pub surface_row_interner: Box<[SurfaceRowId]>,
     pub family_arena: Box<[FamilyType]>,
     pub family_interner: Box<[FamilyTypeId]>,
     pub variant_identities: Box<[VariantId]>,
@@ -448,6 +462,14 @@ impl FrozenTypeStorePrefix {
         Some(self.row_interner[idx])
     }
 
+    pub fn find_surface_row(&self, key: &SurfaceRowData) -> Option<SurfaceRowId> {
+        let idx = self
+            .surface_row_interner
+            .binary_search_by(|&id| self.surface_row_arena[id.index()].cmp(key))
+            .ok()?;
+        Some(self.surface_row_interner[idx])
+    }
+
     pub fn find_family(&self, key: &FamilyType) -> Option<FamilyTypeId> {
         let idx = self.family_interner.binary_search_by(|&id| self.family_arena[id.index()].cmp(key)).ok()?;
         Some(self.family_interner[idx])
@@ -491,6 +513,8 @@ pub struct TypeStore {
     lambda_arena: TypeLambdaArena,
     row_arena: Vector<RecordRowData>,
     row_interner: PersistentHashMapOverlay<RecordRowData, RecordRowId>,
+    surface_row_arena: Vector<SurfaceRowData>,
+    surface_row_interner: PersistentHashMapOverlay<SurfaceRowData, SurfaceRowId>,
     family_arena: Vector<FamilyType>,
     family_interner: PersistentHashMapOverlay<FamilyType, FamilyTypeId>,
     variant_identities: Vector<VariantId>,
@@ -517,6 +541,7 @@ enum TypeStoreMutationCategory {
     Kind,
     Parameter,
     Row,
+    SurfaceRow,
     Family,
     StaticDomain,
     StaticConstructor,
@@ -673,6 +698,8 @@ impl TypeStore {
             lambda_arena: TypeLambdaArena::new(),
             row_arena: Vector::new(),
             row_interner: PersistentHashMapOverlay::default(),
+            surface_row_arena: Vector::new(),
+            surface_row_interner: PersistentHashMapOverlay::default(),
             family_arena: Vector::new(),
             family_interner: PersistentHashMapOverlay::default(),
             variant_identities: Vector::new(),
@@ -725,6 +752,10 @@ impl TypeStore {
         });
         assert_eq!(complete_type_pack_kind, KindId::COMPLETE_TYPE_PACK);
 
+        // SelectorRow is KindId(5)
+        let selector_row_kind = store.intern_kind(KindData::SelectorRow);
+        assert_eq!(selector_row_kind, KindId::SELECTOR_ROW);
+
         store.const_int_domain = store.intern_static_domain(StaticDomainData::ConstInt);
 
         store.never_id = store.intern_with_kind(TypeData::Never, KindId::TYPE);
@@ -748,6 +779,8 @@ impl TypeStore {
             lambda_arena: TypeLambdaArena::from_frozen(prefix.lambda_arena.clone()),
             row_arena: Vector::new(),
             row_interner: PersistentHashMapOverlay::default(),
+            surface_row_arena: Vector::new(),
+            surface_row_interner: PersistentHashMapOverlay::default(),
             family_arena: Vector::new(),
             family_interner: PersistentHashMapOverlay::default(),
             variant_identities: Vector::new(),
@@ -821,6 +854,9 @@ impl TypeStore {
             && (0..prefix.parameter_count()).all(|i| self.type_parameter(TypeParameterId(i as u32)) == prefix.type_parameter(TypeParameterId(i as u32)))
             && self.row_count() >= prefix.row_count()
             && (0..prefix.row_count()).all(|i| self.record_row(RecordRowId(i as u32)) == prefix.record_row(RecordRowId(i as u32)))
+            && self.surface_row_count() >= prefix.surface_row_count()
+            && (0..prefix.surface_row_count())
+                .all(|i| self.surface_row(SurfaceRowId(i as u32)) == prefix.surface_row(SurfaceRowId(i as u32)))
             && self.family_count() >= prefix.family_count()
             && (0..prefix.family_count()).all(|i| self.get_family(FamilyTypeId(i as u32)) == prefix.get_family(FamilyTypeId(i as u32)))
             && self.variant_count() >= prefix.variant_count()
@@ -846,7 +882,9 @@ impl TypeStore {
                 TypeStoreMutationCategory::Type => PerfCounter::TypeStorePostForkTypeMutationOperations,
                 TypeStoreMutationCategory::Kind => PerfCounter::TypeStorePostForkKindMutationOperations,
                 TypeStoreMutationCategory::Parameter => PerfCounter::TypeStorePostForkParameterMutationOperations,
-                TypeStoreMutationCategory::Row => PerfCounter::TypeStorePostForkRowMutationOperations,
+                TypeStoreMutationCategory::Row | TypeStoreMutationCategory::SurfaceRow => {
+                    PerfCounter::TypeStorePostForkRowMutationOperations
+                }
                 TypeStoreMutationCategory::Family => PerfCounter::TypeStorePostForkFamilyMutationOperations,
                 TypeStoreMutationCategory::StaticDomain => PerfCounter::TypeStorePostForkStaticDomainMutationOperations,
                 TypeStoreMutationCategory::StaticConstructor => PerfCounter::TypeStorePostForkStaticConstructorMutationOperations,
@@ -889,6 +927,12 @@ impl TypeStore {
     pub fn row_count(&self) -> usize {
         let frozen_len = self.frozen.as_ref().map_or(0, |f| f.row_arena.len());
         frozen_len + self.row_arena.len()
+    }
+
+    #[inline]
+    pub fn surface_row_count(&self) -> usize {
+        let frozen_len = self.frozen.as_ref().map_or(0, |f| f.surface_row_arena.len());
+        frozen_len + self.surface_row_arena.len()
     }
 
     #[inline]
@@ -1226,6 +1270,7 @@ impl TypeStore {
     pub fn format_kind(&self, id: KindId) -> String {
         match self.get_kind(id) {
             KindData::Type => "Type".to_string(),
+            KindData::SelectorRow => "SelectorRow".to_string(),
             KindData::Row { field } => format!("Row({})", self.format_type(*field)),
             KindData::Arrow { parameters, result } => {
                 let params = parameters
@@ -2270,6 +2315,7 @@ impl TypeStore {
                     selector: TypeMemberSelector::named("Positionals"),
                     arguments: Box::new([]),
                     source_declaration: None,
+                    viewer: None,
                 },
                 KindId::TYPE_PACK,
             )),
@@ -2320,6 +2366,7 @@ impl TypeStore {
                     selector: TypeMemberSelector::named("Labeled"),
                     arguments: Box::new([]),
                     source_declaration: None,
+                    viewer: None,
                 },
                 KindId::LABELED_TYPE_PACK,
             )),
@@ -2715,6 +2762,130 @@ impl TypeStore {
         self.intern_with_kind(TypeData::Record(row_id), KindId::TYPE)
     }
 
+    /// Interns a canonical structural surface row.
+    pub fn intern_surface_row(&mut self, data: SurfaceRowData) -> SurfaceRowId {
+        if let Some(frozen) = &self.frozen {
+            if let Some(id) = frozen.find_surface_row(&data) {
+                return id;
+            }
+        }
+        if let Some(&id) = self.surface_row_interner.get(&data) {
+            return id;
+        }
+        let frozen_len = self.frozen.as_ref().map_or(0, |f| f.surface_row_arena.len());
+        let id = SurfaceRowId((frozen_len + self.surface_row_arena.len()) as u32);
+        self.surface_row_arena.push_back(data.clone());
+        self.surface_row_interner.insert(data, id);
+        self.record_post_fork_mutation(TypeStoreMutationCategory::SurfaceRow);
+        id
+    }
+
+    /// Accesses a structural surface row by its ID.
+    #[inline]
+    pub fn surface_row(&self, id: SurfaceRowId) -> &SurfaceRowData {
+        let index = id.index();
+        if let Some(frozen) = &self.frozen {
+            if index < frozen.surface_row_arena.len() {
+                return &frozen.surface_row_arena[index];
+            }
+            &self.surface_row_arena[index - frozen.surface_row_arena.len()]
+        } else {
+            &self.surface_row_arena[index]
+        }
+    }
+
+    /// Interns a structural protocol/surface proper type (`protocol { ... }` or `exact protocol { ... }`).
+    pub fn surface(&mut self, row: SurfaceRowData) -> TypeId {
+        let row_id = self.intern_surface_row(row);
+        self.surface_from_row(row_id)
+    }
+
+    /// Interns a structural protocol/surface proper type from an already-interned row.
+    pub fn surface_from_row(&mut self, row_id: SurfaceRowId) -> TypeId {
+        self.intern_with_kind(TypeData::Surface(row_id), KindId::TYPE)
+    }
+
+    /// Interns a bare selector row of kind `KindId::SELECTOR_ROW`.
+    pub fn surface_row_type(&mut self, row_id: SurfaceRowId) -> TypeId {
+        self.intern_with_kind(TypeData::SurfaceRow(row_id), KindId::SELECTOR_ROW)
+    }
+
+    /// Interns a mu-recursive structural surface type (`KindId::TYPE`).
+    pub fn recursive_surface(&mut self, row_id: SurfaceRowId) -> TypeId {
+        self.intern_with_kind(TypeData::RecursiveSurface(row_id), KindId::TYPE)
+    }
+
+    /// Interns a recursive self-reference binder (`KindId::TYPE`).
+    pub fn surface_self(&mut self, binder: u32) -> TypeId {
+        self.intern_with_kind(TypeData::SurfaceSelf(binder), KindId::TYPE)
+    }
+
+    /// Transforms all signature types and tails in `row_id`, splicing a resolved `SurfaceRow`/`Surface` tail.
+    pub(crate) fn map_surface_row<E>(
+        &mut self,
+        row_id: SurfaceRowId,
+        mut map_ty: impl FnMut(&mut Self, TypeId) -> Result<TypeId, E>,
+        mut map_tail_param: impl FnMut(&mut Self, TypeParameterId) -> Result<SurfaceRowTail, E>,
+    ) -> Result<SurfaceRowId, E> {
+        let row = self.surface_row(row_id).clone();
+        let mut entries = Vec::with_capacity(row.entries.len());
+        for entry in row.entries.iter() {
+            let mut arms = Vec::with_capacity(entry.arms.len());
+            for arm in entry.arms.iter() {
+                arms.push(SurfaceRouteArm {
+                    signature: map_ty(self, arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            entries.push(SurfaceRowEntry {
+                selector: entry.selector.clone(),
+                optional: entry.optional,
+                arms: arms.into_boxed_slice(),
+            });
+        }
+        let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+        for rest in row.rest_entries.iter() {
+            let mut arms = Vec::with_capacity(rest.arms.len());
+            for arm in rest.arms.iter() {
+                arms.push(SurfaceRouteArm {
+                    signature: map_ty(self, arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            rest_entries.push(SurfaceRestEntry {
+                pattern: rest.pattern.clone(),
+                optional: rest.optional,
+                arms: arms.into_boxed_slice(),
+            });
+        }
+        let mut tail = match row.tail {
+            SurfaceRowTail::Closed => SurfaceRowTail::Closed,
+            SurfaceRowTail::Open => SurfaceRowTail::Open,
+            SurfaceRowTail::Parameter(p) => map_tail_param(self, p)?,
+            SurfaceRowTail::Projection(ty) => SurfaceRowTail::Projection(map_ty(self, ty)?),
+        };
+        if let SurfaceRowTail::Projection(tail_ty) = tail {
+            if let TypeData::SurfaceRow(tail_row_id) | TypeData::Surface(tail_row_id) = *self.get(tail_ty) {
+                let tail_row = self.surface_row(tail_row_id).clone();
+                for tail_entry in tail_row.entries.iter() {
+                    if !entries.iter().any(|existing| existing.selector == tail_entry.selector) {
+                        entries.push(tail_entry.clone());
+                    }
+                }
+                for tail_rest in tail_row.rest_entries.iter() {
+                    rest_entries.push(tail_rest.clone());
+                }
+                tail = tail_row.tail;
+            }
+        }
+        Ok(match SurfaceRowData::new(entries, rest_entries, tail) {
+            Ok(canonical) => self.intern_surface_row(canonical),
+            Err(_) => row_id,
+        })
+    }
+
     /// Interns a callable type.
     pub fn callable(&mut self, callable: CallableType) -> TypeId {
         for param in callable.parameters.iter() {
@@ -2984,6 +3155,61 @@ impl TypeStore {
                         fields.push(format!("**{proj_name}"));
                         format!("{{{}}}", fields.join(", "))
                     }
+                }
+            }
+            TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => {
+                let row = self.surface_row(*row_id);
+                let kw = if row.tail == SurfaceRowTail::Closed {
+                    "exact protocol"
+                } else {
+                    "protocol"
+                };
+                let mut parts: Vec<String> = row
+                    .entries
+                    .iter()
+                    .map(|e| {
+                        let opt = if e.optional { "optional " } else { "" };
+                        let sig = e
+                            .arms
+                            .first()
+                            .map(|arm| self.format_type(arm.signature))
+                            .unwrap_or_else(|| "()".to_string());
+                        format!("{opt}{}: {sig}", e.selector.encode())
+                    })
+                    .collect();
+                for rest in row.rest_entries.iter() {
+                    let opt = if rest.optional { "optional " } else { "" };
+                    let sig = rest
+                        .arms
+                        .first()
+                        .map(|arm| self.format_type(arm.signature))
+                        .unwrap_or_else(|| "()".to_string());
+                    parts.push(format!("{opt}{}: {sig}", rest.pattern.encode()));
+                }
+                match row.tail {
+                    SurfaceRowTail::Closed | SurfaceRowTail::Open => {}
+                    SurfaceRowTail::Parameter(p) => {
+                        parts.push(format!("**{}", self.type_parameter(p).name));
+                    }
+                    SurfaceRowTail::Projection(proj) => {
+                        parts.push(format!("**{}", self.format_type(proj)));
+                    }
+                }
+                if parts.is_empty() {
+                    format!("{kw} {{}}")
+                } else {
+                    format!("{kw} {{ {} }}", parts.join("; "))
+                }
+            }
+            TypeData::SurfaceRow(row_id) => {
+                let row = self.surface_row(*row_id);
+                format!("SelectorRow({} entries)", row.entries.len())
+            }
+            TypeData::SurfaceSelf(binder) => {
+                if *binder == 0 {
+                    "Self".to_string()
+                } else {
+                    format!("Self@{binder}")
                 }
             }
             TypeData::Callable(callable) => {
@@ -3296,6 +3522,19 @@ impl TypeStore {
                         RecordRowTail::Projection(proj) => self.contains_type_parameter(proj, target),
                     }
             }
+            TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+                let row = self.surface_row(*row_id);
+                row.entries
+                    .iter()
+                    .flat_map(|e| e.arms.iter().map(|arm| arm.signature))
+                    .chain(row.rest_entries.iter().flat_map(|e| e.arms.iter().map(|arm| arm.signature)))
+                    .any(|sig| self.contains_type_parameter(sig, target))
+                    || match row.tail {
+                        SurfaceRowTail::Closed | SurfaceRowTail::Open => false,
+                        SurfaceRowTail::Parameter(parameter) => parameter == target,
+                        SurfaceRowTail::Projection(proj) => self.contains_type_parameter(proj, target),
+                    }
+            }
             TypeData::Callable(call) => {
                 call.parameters.iter().any(|p| self.contains_type_parameter(p.ty, target)) || self.contains_type_parameter(call.return_type, target)
             }
@@ -3375,6 +3614,19 @@ impl TypeStore {
                 let row = self.record_row(*row_id);
                 row.fields.iter().any(|f| self.contains_any_type_parameter(f.ty))
                     || matches!(row.tail, RecordRowTail::Parameter(_))
+            }
+            TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+                let row = self.surface_row(*row_id);
+                row.entries
+                    .iter()
+                    .flat_map(|e| e.arms.iter().map(|arm| arm.signature))
+                    .chain(row.rest_entries.iter().flat_map(|e| e.arms.iter().map(|arm| arm.signature)))
+                    .any(|sig| self.contains_any_type_parameter(sig))
+                    || match row.tail {
+                        SurfaceRowTail::Closed | SurfaceRowTail::Open => false,
+                        SurfaceRowTail::Parameter(_) => true,
+                        SurfaceRowTail::Projection(proj) => self.contains_any_type_parameter(proj),
+                    }
             }
             TypeData::Callable(call) => {
                 call.parameters.iter().any(|p| self.contains_any_type_parameter(p.ty)) || self.contains_any_type_parameter(call.return_type)
@@ -3568,6 +3820,7 @@ mod tests {
                         selector,
                         arguments: Box::new([]),
                         source_declaration,
+                        viewer: None,
                     },
                     kind,
                 )
@@ -3640,6 +3893,7 @@ mod tests {
                 selector: positionals_selector.clone(),
                 arguments: Box::new([]),
                 source_declaration: None,
+                viewer: None,
             },
             KindId::TYPE,
         );
@@ -3652,6 +3906,7 @@ mod tests {
                 selector: positionals_selector,
                 arguments: vec![super::super::type_member::TypeMemberArgument::Type(unit)].into_boxed_slice(),
                 source_declaration: None,
+                viewer: None,
             },
             KindId::TYPE_PACK,
         );

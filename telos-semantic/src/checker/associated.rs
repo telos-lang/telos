@@ -808,6 +808,37 @@ pub fn contains_any_type_parameter(store: &TypeStore, ty: TypeId) -> bool {
                     || scoped_contains_any_type_parameter(store, *return_type)
             }
             ScopedTypeData::PackProjection { subject, .. } => scoped_contains_any_type_parameter(store, *subject),
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                let subj = match proj.subject {
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty)
+                    | crate::types::type_lambda::ScopedProjectionSubject::RecordRow(ty) => ty,
+                };
+                scoped_contains_any_type_parameter(store, subj)
+                    || proj.arguments.iter().any(|arg| match arg {
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty)
+                        | crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(ty) => {
+                            scoped_contains_any_type_parameter(store, *ty)
+                        }
+                        crate::types::type_lambda::ScopedTypeMemberArgument::Const(_) => false,
+                    })
+            }
+            ScopedTypeData::Surface(row) | ScopedTypeData::SurfaceRow(row) | ScopedTypeData::RecursiveSurface(row) => {
+                row.entries
+                    .iter()
+                    .any(|e| e.arms.iter().any(|a| scoped_contains_any_type_parameter(store, a.signature)))
+                    || row
+                        .rest_entries
+                        .iter()
+                        .any(|e| e.arms.iter().any(|a| scoped_contains_any_type_parameter(store, a.signature)))
+                    || match row.tail {
+                        crate::types::type_lambda::ScopedSurfaceRowTail::FreeParameter(_) => true,
+                        crate::types::type_lambda::ScopedSurfaceRowTail::Projection(ty) => scoped_contains_any_type_parameter(store, ty),
+                        crate::types::type_lambda::ScopedSurfaceRowTail::Closed
+                        | crate::types::type_lambda::ScopedSurfaceRowTail::Open
+                        | crate::types::type_lambda::ScopedSurfaceRowTail::Bound { .. } => false,
+                    }
+            }
+            ScopedTypeData::SurfaceSelf(_) => false,
             ScopedTypeData::Lambda(lambda_id) => {
                 let lambda = store.arena().get_lambda(*lambda_id);
                 scoped_contains_any_type_parameter(store, lambda.body)

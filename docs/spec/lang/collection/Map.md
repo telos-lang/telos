@@ -4,7 +4,7 @@
 `Map()` creates an empty instance. A key's hash and the keyed-collection
 equivalence relation determine key identity; equivalent keys occupy one
 association. Numeric keys use the SameValueZero-style equivalence specified by
-[`../numeric-types.md`](../numeric-types.md), which groups NaNs and signed zeroes
+[`../../../specs/numeric-types.md`](../../../specs/numeric-types.md), which groups NaNs and signed zeroes
 for key lookup while ordinary Float equality follows IEEE semantics. Mutating
 values for an existing key does not create a second entry.
 
@@ -33,8 +33,9 @@ The map literal `{key: value, ...}` is accepted only for one or more
 comma-separated key/value pairs. Bare identifier keys are Symbols; literal and
 parenthesized expression keys use their expression values. Empty braces remain
 an empty block; use `Map()` for an empty map. Elements evaluate left to
-right and the literal returns a fresh mutable map. See
-[`../collection-literals.md`](../collection-literals.md).
+right and the literal returns a fresh mutable map. The complete literal
+contract is in
+[`../../../specs/collection-literals.md`](../../../specs/collection-literals.md).
 
 The source contract requires hash/equality consistency and safe re-entry of
 user hash/equality behavior. It does not prescribe a particular hash-table

@@ -113,6 +113,7 @@ pub fn module_source_contributions(program: &Program) -> ModuleSourceContributio
             Statement::Class(declaration) => push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range),
             Statement::Data(declaration) => push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range),
             Statement::Trait(declaration) => push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range),
+            Statement::Protocol(declaration) => push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range),
             Statement::TypeDefinition(declaration) | Statement::TypeAlias(declaration) => {
                 push_declaration_contribution(&mut contributions, &declaration.name, declaration.name_range, declaration.range)
             }
@@ -706,6 +707,14 @@ impl InterfaceBuilder {
                     Self::collect_declaration(&alias.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
                     if let Some(export_range) = alias.export_range {
                         Self::collect_inline_binding_routes(&alias.name, ModuleBindingSemantics::Declaration, export_range, &mut routes)?;
+                    }
+                }
+                Statement::Protocol(protocol) => {
+                    let range = (protocol.range.start..protocol.name_range.end).into();
+                    Self::validate_dunder(&protocol.name, DunderRole::Binding, range)?;
+                    Self::collect_declaration(&protocol.name, ModuleBindingSemantics::Declaration, range, &mut namespace, &mut declarations)?;
+                    if let Some(export_range) = protocol.export_range {
+                        Self::collect_inline_binding_routes(&protocol.name, ModuleBindingSemantics::Declaration, export_range, &mut routes)?;
                     }
                 }
                 Statement::Let(let_binding) => {

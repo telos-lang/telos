@@ -2,7 +2,7 @@
 
 use super::id::{RecordRowId, TypeId, TypeParameterId};
 use super::instantiation::{GenericInstantiation, RowMaterializationMode, TypeMaterializationError, materialize_type};
-use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
+use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail, SurfaceRowTail};
 use super::store::{AnonymousTupleRemainder, CallableParameterType, CallableType, TupleTypeElement, TypeData, TypeStore};
 use super::substitution::TypeSubstitution;
 use crate::checker::analysis_map::{AnalysisMap, FrozenAnalysisMapMutation};
@@ -349,6 +349,7 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                     selector: projection.selector.clone(),
                     arguments,
                     source_declaration: projection.source_declaration.clone(),
+                    viewer: projection.viewer.clone(),
                 },
                 kind,
             )
@@ -434,6 +435,28 @@ fn materialize_view(store: &mut TypeStore, ty: TypeId, env: &TypeEnvironment) ->
                 Err(_) => ty,
             }
         }
+        TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+            let kind_tag = store.get(ty).clone();
+            let mapped = store
+                .map_surface_row(
+                    row_id,
+                    |s, child| Ok::<TypeId, ()>(materialize_view(s, child, env)),
+                    |_, param| {
+                        Ok(match env.bindings.get(&param) {
+                            Some(bound) => SurfaceRowTail::Projection(*bound),
+                            None => SurfaceRowTail::Parameter(param),
+                        })
+                    },
+                )
+                .expect("infallible surface view materialization");
+            match kind_tag {
+                TypeData::Surface(_) => store.surface_from_row(mapped),
+                TypeData::SurfaceRow(_) => store.surface_row_type(mapped),
+                TypeData::RecursiveSurface(_) => store.recursive_surface(mapped),
+                _ => unreachable!(),
+            }
+        }
+        TypeData::SurfaceSelf(_) => ty,
         TypeData::Callable(call) => {
             let params: Vec<CallableParameterType> = call
                 .parameters

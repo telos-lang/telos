@@ -22,7 +22,7 @@ reserving capacity and requires a nonnegative `n`.
   operations do not change the identity of the List.
 - `iter` returns a fresh iterator beginning at the first current element.
   The canonical `Iter`/`Iterate` laws are owned by
-  [`../iterator.md`](../iterator.md).
+  [`../../../specs/iterator.md`](../../../specs/iterator.md).
 
 `join` builds a String by calling each element's string conversion, with an
 optional separator. `toMap(merging:)` delegates entry construction and duplicate
@@ -35,11 +35,10 @@ ordinary equality identity-based. Its hash behavior follows the accepted
 collection hashability rules; mutable Lists cannot be `Map` keys or `Set`
 members.
 
-The literal `[a, b, c]` constructs a fresh mutable List, evaluates elements
-eagerly from left to right, permits a trailing comma, and is construction syntax
-only. It does not add subscript syntax for arbitrary expressions. The empty
-literal `[]` is an empty List. See
-[`../collection-literals.md`](../collection-literals.md).
+Bracket literals may select `List<T>` when the expected type is unique. Their
+syntax, family selection, evaluation order, and defaults are owned by
+[`sequence-literals.md`](sequence-literals.md). A named `List<T>` constructor
+remains available when a List is required directly.
 
 Implementations may use a native growable backing store, but capacity and
 physical representation are not part of the source value's identity.

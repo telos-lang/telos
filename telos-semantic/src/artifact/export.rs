@@ -1649,6 +1649,8 @@ impl CallableConformanceEvidenceExport<'_, '_> {
                         wire::CallableCompilerDerivedConformanceKindV1::UnorderedProduct
                     }
                     crate::generic_evidence::CompilerDerivedConformanceKind::Sum => wire::CallableCompilerDerivedConformanceKindV1::Sum,
+                    crate::generic_evidence::CompilerDerivedConformanceKind::Behavioral => wire::CallableCompilerDerivedConformanceKindV1::Behavioral,
+                    crate::generic_evidence::CompilerDerivedConformanceKind::Protocol => wire::CallableCompilerDerivedConformanceKindV1::Protocol,
                 };
                 self.push_node(wire::CallableConformanceEvidenceNodeV1::CompilerDerived {
                     evidence: wire::CallableCompilerDerivedConformanceEvidenceV1 {
@@ -2899,6 +2901,24 @@ fn export_callable_analysis_record(
                         .collect(),
                 }
             }
+            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                classes,
+                surfaces,
+                viewer,
+            }) => {
+                let mut exported_surfaces = Vec::with_capacity(surfaces.len());
+                for surface in surfaces.iter() {
+                    exported_surfaces.push(types.ty(*surface)?);
+                }
+                wire::CallableTypeTestClassificationV1::Surface {
+                    classes: classes
+                        .iter()
+                        .map(|class| to_stable_declaration_with_context(class, types.identity_context()))
+                        .collect(),
+                    surfaces: exported_surfaces,
+                    viewer: to_stable_module_with_context(viewer, types.identity_context()),
+                }
+            }
         };
         type_tests.push(wire::CallableTypeTestV1 {
             expression,
@@ -3458,6 +3478,9 @@ pub(super) fn export_native_type_expr(ty: &telos_native_meta::TypeExprSpec) -> T
                 }),
             },
         },
+        Native::OpenCompletePack(elem) => TypeExprSpecV1::OpenCompletePack {
+            elem: Box::new(export_native_type_expr(elem)),
+        },
     }
 }
 
@@ -3942,6 +3965,19 @@ fn export_intrinsic_type_operation(operation: crate::types::type_member::Intrins
         Native::UnorderedShapeLookup => IntrinsicTypeOperationV1::UnorderedShapeLookup,
         Native::UnorderedShapeView => IntrinsicTypeOperationV1::UnorderedShapeView,
         Native::UnorderedShapeTail => IntrinsicTypeOperationV1::UnorderedShapeTail,
+        Native::BehavioralSurface => IntrinsicTypeOperationV1::BehavioralSurface,
+        Native::BehavioralAssociated => IntrinsicTypeOperationV1::BehavioralAssociated,
+        Native::ProtocolLookup => IntrinsicTypeOperationV1::ProtocolLookup,
+        Native::ProtocolResolve => IntrinsicTypeOperationV1::ProtocolResolve,
+        Native::ProtocolPick => IntrinsicTypeOperationV1::ProtocolPick,
+        Native::ProtocolOmit => IntrinsicTypeOperationV1::ProtocolOmit,
+        Native::ProtocolMerge => IntrinsicTypeOperationV1::ProtocolMerge,
+        Native::ProtocolOverride => IntrinsicTypeOperationV1::ProtocolOverride,
+        Native::ProtocolOptional => IntrinsicTypeOperationV1::ProtocolOptional,
+        Native::ProtocolAllOptional => IntrinsicTypeOperationV1::ProtocolAllOptional,
+        Native::ProtocolExact => IntrinsicTypeOperationV1::ProtocolExact,
+        Native::ProtocolMapResults => IntrinsicTypeOperationV1::ProtocolMapResults,
+        Native::ProtocolMapArguments => IntrinsicTypeOperationV1::ProtocolMapArguments,
     }
 }
 
@@ -6081,6 +6117,8 @@ fn export_intrinsic_type_owner(owner: crate::declarations::IntrinsicTypeOwner) -
         crate::declarations::IntrinsicTypeOwner::CompleteTypePack => WireOwner::CompleteTypePack,
         crate::declarations::IntrinsicTypeOwner::RecordRow => WireOwner::RecordRow,
         crate::declarations::IntrinsicTypeOwner::UnorderedShape => WireOwner::UnorderedShape,
+        crate::declarations::IntrinsicTypeOwner::Behavioral => WireOwner::Behavioral,
+        crate::declarations::IntrinsicTypeOwner::Protocol => WireOwner::Protocol,
     }
 }
 

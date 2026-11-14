@@ -4896,6 +4896,17 @@ impl VM {
                         .any(|class| crate::typing::membership::value_in_class_ancestry(self, subject, *class));
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
+                Bytecode::TypeTestSurface { index, negated } => {
+                    let subject = self.pop()?;
+                    let spec = callable
+                        .chunk
+                        .type_test_surfaces
+                        .get(index as usize)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing TypeTestSurface spec in chunk".into()))?;
+                    let matched = crate::typing::membership::value_satisfies_surface(self, subject, &spec);
+                    self.stack.push(if matched != negated { TRUE } else { FALSE });
+                }
                 Bytecode::TypeTestAnyOf { strict, negated } => {
                     // Pack membership: the candidates are one unlabeled native Tuple of
                     // classes, tested in order. Strict is exact class identity; otherwise

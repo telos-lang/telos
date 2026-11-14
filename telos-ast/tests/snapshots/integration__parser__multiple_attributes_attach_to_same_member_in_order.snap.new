@@ -1,0 +1,273 @@
+---
+source: telos-ast/tests/parser.rs
+assertion_line: 1033
+expression: "parse(\"class Point {\\n  @requires(x > 0)\\n  @requires(x < 100)\\n  set(x: Int) -> Unit {\\n    self.x = x\\n  }\\n}\\n\")"
+---
+Program {
+    preamble: ModulePreamble {
+        metadata: [],
+        dependencies: [],
+        range: CopyRange {
+            start: 0,
+            end: 0,
+        },
+    },
+    statements: [
+        Class(
+            ClassDef {
+                name: "Point",
+                export_range: None,
+                generic_parameters: [],
+                superclass: None,
+                derivations: [],
+                deriving_range: None,
+                where_clause: None,
+                associated_type_data: [],
+                members: [
+                    Method(
+                        MethodDef {
+                            name: "set",
+                            generic_parameters: [],
+                            params: [
+                                ParameterDef {
+                                    name: "x",
+                                    name_range: Some(
+                                        CopyRange {
+                                            start: 60,
+                                            end: 61,
+                                        },
+                                    ),
+                                    label: Some(
+                                        "x",
+                                    ),
+                                    label_range: Some(
+                                        CopyRange {
+                                            start: 60,
+                                            end: 61,
+                                        },
+                                    ),
+                                    rest_mode: None,
+                                    annotation: Some(
+                                        Type(
+                                            TypeAnnotation {
+                                                expr: Reference(
+                                                    StaticSymbolRef {
+                                                        root: "Int",
+                                                        root_range: CopyRange {
+                                                            start: 63,
+                                                            end: 66,
+                                                        },
+                                                        members: [],
+                                                        range: CopyRange {
+                                                            start: 63,
+                                                            end: 66,
+                                                        },
+                                                    },
+                                                ),
+                                                range: CopyRange {
+                                                    start: 63,
+                                                    end: 66,
+                                                },
+                                            },
+                                        ),
+                                    ),
+                                    range: CopyRange {
+                                        start: 60,
+                                        end: 66,
+                                    },
+                                },
+                            ],
+                            visibility: Public,
+                            visibility_range: None,
+                            implementation: Telos,
+                            implementation_range: None,
+                            is_const: false,
+                            const_range: None,
+                            is_primitive: false,
+                            is_final: false,
+                            final_range: None,
+                            is_intrinsic: false,
+                            intrinsic_range: None,
+                            return_annotation: Some(
+                                TypeAnnotation {
+                                    expr: Reference(
+                                        StaticSymbolRef {
+                                            root: "Unit",
+                                            root_range: CopyRange {
+                                                start: 71,
+                                                end: 75,
+                                            },
+                                            members: [],
+                                            range: CopyRange {
+                                                start: 71,
+                                                end: 75,
+                                            },
+                                        },
+                                    ),
+                                    range: CopyRange {
+                                        start: 71,
+                                        end: 75,
+                                    },
+                                },
+                            ),
+                            where_clause: None,
+                            body: Block(
+                                [
+                                    Expr {
+                                        expr: SetProperty(
+                                            SetPropertyExpr {
+                                                object: SelfVar {
+                                                    range: CopyRange {
+                                                        start: 82,
+                                                        end: 86,
+                                                    },
+                                                },
+                                                property: "x",
+                                                property_range: Some(
+                                                    CopyRange {
+                                                        start: 87,
+                                                        end: 88,
+                                                    },
+                                                ),
+                                                value: Var {
+                                                    value: "x",
+                                                    range: CopyRange {
+                                                        start: 91,
+                                                        end: 92,
+                                                    },
+                                                },
+                                                range: CopyRange {
+                                                    start: 82,
+                                                    end: 92,
+                                                },
+                                            },
+                                        ),
+                                        range: CopyRange {
+                                            start: 82,
+                                            end: 92,
+                                        },
+                                    },
+                                ],
+                            ),
+                            side: Instance,
+                            class_side_range: None,
+                            attributes: [
+                                Attribute {
+                                    kind: Builtin(
+                                        Requires,
+                                    ),
+                                    name: "requires",
+                                    args: [
+                                        Binary(
+                                            BinaryExpr {
+                                                op: GreaterThan,
+                                                op_range: Some(
+                                                    CopyRange {
+                                                        start: 28,
+                                                        end: 29,
+                                                    },
+                                                ),
+                                                left: Var {
+                                                    value: "x",
+                                                    range: CopyRange {
+                                                        start: 26,
+                                                        end: 27,
+                                                    },
+                                                },
+                                                right: Int {
+                                                    digits: "0",
+                                                    radix: 10,
+                                                    range: CopyRange {
+                                                        start: 30,
+                                                        end: 31,
+                                                    },
+                                                },
+                                                range: CopyRange {
+                                                    start: 26,
+                                                    end: 31,
+                                                },
+                                            },
+                                        ),
+                                    ],
+                                    range: CopyRange {
+                                        start: 16,
+                                        end: 32,
+                                    },
+                                },
+                                Attribute {
+                                    kind: Builtin(
+                                        Requires,
+                                    ),
+                                    name: "requires",
+                                    args: [
+                                        Binary(
+                                            BinaryExpr {
+                                                op: LessThan,
+                                                op_range: Some(
+                                                    CopyRange {
+                                                        start: 47,
+                                                        end: 48,
+                                                    },
+                                                ),
+                                                left: Var {
+                                                    value: "x",
+                                                    range: CopyRange {
+                                                        start: 45,
+                                                        end: 46,
+                                                    },
+                                                },
+                                                right: Int {
+                                                    digits: "100",
+                                                    radix: 10,
+                                                    range: CopyRange {
+                                                        start: 49,
+                                                        end: 52,
+                                                    },
+                                                },
+                                                range: CopyRange {
+                                                    start: 45,
+                                                    end: 52,
+                                                },
+                                            },
+                                        ),
+                                    ],
+                                    range: CopyRange {
+                                        start: 35,
+                                        end: 53,
+                                    },
+                                },
+                            ],
+                            range: CopyRange {
+                                start: 56,
+                                end: 96,
+                            },
+                            name_range: CopyRange {
+                                start: 56,
+                                end: 59,
+                            },
+                        },
+                    ),
+                ],
+                attributes: [],
+                invariants: [],
+                implementation: Telos,
+                implementation_range: None,
+                is_primitive: false,
+                is_abstract: false,
+                abstract_range: None,
+                is_base: false,
+                base_range: None,
+                is_sealed: false,
+                sealed_range: None,
+                range: CopyRange {
+                    start: 0,
+                    end: 98,
+                },
+                name_range: CopyRange {
+                    start: 6,
+                    end: 11,
+                },
+            },
+        ),
+    ],
+}

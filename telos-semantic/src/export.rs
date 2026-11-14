@@ -93,6 +93,7 @@ pub enum SemanticExportError {
 pub fn export_kind(store: &TypeStore, kind: KindId) -> CompiledKindRef {
     match store.get_kind(kind) {
         KindData::Type => CompiledKindRef::Type,
+        KindData::SelectorRow => CompiledKindRef::RecordRow,
         KindData::Row { .. } => CompiledKindRef::RecordRow,
         KindData::PackRepr { lane, .. } => match lane {
             crate::types::kind::PackLane::Positional => CompiledKindRef::TypePack,
@@ -198,6 +199,10 @@ pub fn export_type_form(store: &TypeStore, form: TypeId) -> Result<CompiledTypeR
         }
         TypeData::ExactCase { enum_type, .. } => export_type_form(store, *enum_type),
         TypeData::Lambda(_)
+        | TypeData::Surface(_)
+        | TypeData::SurfaceRow(_)
+        | TypeData::RecursiveSurface(_)
+        | TypeData::SurfaceSelf(_)
         | TypeData::SelfType(_)
         | TypeData::ClassObject { .. }
         | TypeData::Family(_)

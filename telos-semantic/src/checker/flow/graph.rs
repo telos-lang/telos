@@ -533,6 +533,7 @@ impl CfgBuilder {
                 | Statement::Class(_)
                 | Statement::Data(_)
                 | Statement::Trait(_)
+                | Statement::Protocol(_)
                 | Statement::Impl(_)
                 | Statement::TypeAlias(_)
                 | Statement::TypeDefinition(_)
@@ -800,6 +801,7 @@ fn stmt_range(stmt: &Statement) -> SourceRange {
         Statement::Class(c) => c.range,
         Statement::Data(d) => d.range,
         Statement::Trait(t) => t.range,
+        Statement::Protocol(p) => p.range,
         Statement::TypeDefinition(t) => t.range,
         Statement::TypeAlias(t) => t.range,
         Statement::Let(l) => l.range,

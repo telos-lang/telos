@@ -503,6 +503,8 @@ fn reconstruct_compiler_derived(
             CallableCompilerDerivedConformanceKindV1::OrderedProduct => CompilerDerivedConformanceKind::OrderedProduct,
             CallableCompilerDerivedConformanceKindV1::UnorderedProduct => CompilerDerivedConformanceKind::UnorderedProduct,
             CallableCompilerDerivedConformanceKindV1::Sum => CompilerDerivedConformanceKind::Sum,
+            CallableCompilerDerivedConformanceKindV1::Behavioral => CompilerDerivedConformanceKind::Behavioral,
+            CallableCompilerDerivedConformanceKindV1::Protocol => CompilerDerivedConformanceKind::Protocol,
         },
         classification: classification(&evidence.classification, owners)?,
     })

@@ -264,6 +264,7 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
             Bytecode::RecordLiteralCheckKey => PortableInstructionV1::RecordLiteralCheckKey {},
             Bytecode::LoadTypeParameterClass(operand0) => PortableInstructionV1::LoadTypeParameterClass { operand0 },
             Bytecode::LoadCallKeySelector(operand0) => PortableInstructionV1::LoadCallKeySelector { operand0 },
+            Bytecode::TypeTestSurface { index, negated } => PortableInstructionV1::TypeTestSurface { index, negated },
     })
 }
 
@@ -460,6 +461,7 @@ impl Bytecode {
             PortableInstructionV1::RecordLiteralCheckKey {} => Self::RecordLiteralCheckKey,
             PortableInstructionV1::LoadTypeParameterClass { operand0 } => Self::LoadTypeParameterClass(operand0),
             PortableInstructionV1::LoadCallKeySelector { operand0 } => Self::LoadCallKeySelector(operand0),
+            PortableInstructionV1::TypeTestSurface { index, negated } => Self::TypeTestSurface { index, negated },
         })
     }
 }

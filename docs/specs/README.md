@@ -1,11 +1,15 @@
 # Telos Specifications
 
-`docs/specs/` is the authoritative specification corpus for the current Telos language, platform, and implementation model.
+`docs/specs/` is the authoritative specification corpus for the current Telos
+language, platform, and implementation model. The canonical sequence-literal
+and collection-type owners are maintained under `docs/spec/lang/collection`
+and are explicitly named below.
 
-The documents in this directory define the semantics that implementations,
-tests, tooling, implementation plans, and language documentation are expected
-to preserve. A page explicitly marked **Proposed** or **Draft** records a
-prospective contract; it does not change current semantics until accepted.
+The documents in this directory, together with the external owners named below,
+define the semantics that implementations, tests, tooling, implementation
+plans, and language documentation are expected to preserve. A page explicitly
+marked **Proposed** or **Draft** records a prospective contract; it does not
+change current semantics until accepted.
 
 > **Authority rule**
 >
@@ -40,7 +44,7 @@ They include:
 - [`objects/characters.md`](objects/characters.md) — Unicode-scalar `Char` values, character literals, exactness, and scalar classifications;
 - [`callables/`](callables/) — selectors, arguments, methods, module functions, callable values, closures, references, families, dispatch, execution context, binding, and callable reflection;
 - [`bottom-intrinsics.md`](bottom-intrinsics.md) — the reserved bottom-producing calls, their flow and error semantics, bilateral candidate decline, and source/native/artifact correspondence;
-- [`collections/`](collections/) — source-visible collection contracts and explicitly marked proposed targets for new types; structural Tuple and Record semantics remain owned by [`structural-products.md`](structural-products.md) and [`tuple-and-record-typing.md`](tuple-and-record-typing.md).
+- [Collection Families](../spec/lang/collection/collection-families.md) and its linked type pages — source-visible collection contracts; structural Tuple and Record semantics remain owned by [`structural-products.md`](structural-products.md) and [`tuple-and-record-typing.md`](tuple-and-record-typing.md).
 - [`numerics/`](numerics/) — the optional `numerics` package and its special-function, statistics, probability, Bayesian, and Monte Carlo APIs.
 - [`numeric-math.md`](numeric-math.md) and [`numeric-capabilities.md`](numeric-capabilities.md) — the canonical `universe.math` surface and reusable arithmetic capabilities.
 
@@ -119,7 +123,12 @@ docs/learn/
 docs/theory/
 ```
 
-Such material is not authoritative over `docs/specs/`.
+Such material is not authoritative over `docs/specs/` unless this corpus
+explicitly names a document as the semantic owner for a domain.
+
+The former per-type pages in [`collections/`](collections/) are compatibility
+links only; the canonical collection contracts are the pages listed in the
+ownership map below.
 
 An accepted decision or implementation checkpoint that changes current language semantics must be reflected in the owning specification. The decision record preserves rationale and history; the specification preserves the current contract.
 
@@ -133,6 +142,26 @@ An accepted decision or implementation checkpoint that changes current language 
 | Source-name denotation, lexical/module lookup, shadowing, unresolved states, and final resolution certification | [`name-resolution.md`](name-resolution.md) |
 | Static evaluation, constants, static `type` computation, residualization, proof predicates | [`static-evaluation.md`](static-evaluation.md) |
 | Homogeneous sequence literal syntax, contextual family selection, and runtime/static defaults | [Sequence Literals](../spec/lang/collection/sequence-literals.md) |
+| Collection-family index and shared mutable hash-keyed rules | [Collection Families](../spec/lang/collection/collection-families.md) |
+| Proposed `Array<T>` fixed-size mutable sequence target | [`Array<T>`](../spec/lang/collection/Array.md) |
+| `Bag<T>` persistent multiset | [`Bag<T>`](../spec/lang/collection/Bag.md) |
+| `Bijection<K,V>` persistent partial bijection | [`Bijection<K,V>`](../spec/lang/collection/Bijection.md) |
+| `Bound<T>` interval endpoints | [`Bound<T>`](../spec/lang/collection/Bound.md) |
+| `Buffer<T>` bounded mutable construction sequence | [`Buffer<T>`](../spec/lang/collection/Buffer.md) |
+| `Bytes` mutable octet sequence | [`Bytes`](../spec/lang/collection/Bytes.md) |
+| Proposed `Entry<K,V>` explicit mapping association | [`Entry<K,V>`](../spec/lang/collection/Entry.md) |
+| `IndexedDict<K,V>` ordered mutable mapping | [`IndexedDict<K,V>`](../spec/lang/collection/IndexedDict.md) |
+| `Interval<T>` generic interval | [`Interval<T>`](../spec/lang/collection/Interval.md) |
+| `List<T>` mutable dynamic sequence | [`List<T>`](../spec/lang/collection/List.md) |
+| `Map<K,V>` mutable mapping | [`Map<K,V>`](../spec/lang/collection/Map.md) |
+| `MutableBag<T>` mutable multiset | [`MutableBag<T>`](../spec/lang/collection/MutableBag.md) |
+| `OrderedSet<T>` ordered mutable set | [`OrderedSet<T>`](../spec/lang/collection/OrderedSet.md) |
+| `Range` lazy numeric interval and iteration source | [`Range`](../spec/lang/collection/Range.md) |
+| `RangeMap<K,V>` persistent interval mapping | [`RangeMap<K,V>`](../spec/lang/collection/RangeMap.md) |
+| `Set<T>` mutable set | [`Set<T>`](../spec/lang/collection/Set.md) |
+| `Slice<T>` read-only sequence view | [`Slice<T>`](../spec/lang/collection/Slice.md) |
+| Proposed `Vector<T,N>` immutable statically sized sequence target | [`Vector<T,N>`](../spec/lang/collection/Vector.md) |
+| Map and Tuple literal syntax, reserved Set and Range sigils | [`collection-literals.md`](collection-literals.md) |
 | Domains, kinds, carriers, pack binder domains, compile-time parameter domains, kind polymorphism | [`type-level-domains.md`](type-level-domains.md) |
 | Reified type values and their protocol | [`typing/type-values.md`](typing/type-values.md) |
 | Type-member declarations, ownership, identity, lookup, application, and projection normalization | [`type-members.md`](type-members.md) |
@@ -154,14 +183,6 @@ An accepted decision or implementation checkpoint that changes current language 
 | Explicit random generators and sampling protocol | [`randomness.md`](randomness.md) |
 | Resource lifecycle, paths, and asynchronous byte streams | [`io.md`](io.md) |
 | Telos package, toolchain, registry, build/cache, inspection, diagnostics, and CLI contracts | [`toolchain/README.md`](toolchain/README.md) — proposed platform specification set |
-| Collection-family index and shared collection contracts | [`collections/README.md`](collections/README.md) |
-| Mutable dynamic `List<T>` | [`collections/list.md`](collections/list.md) |
-| Mutable hash `Map<K,V>` | [`collections/map.md`](collections/map.md) |
-| Mutable hash `Set<T>` | [`collections/set.md`](collections/set.md) |
-| Lazy `Range` values | [`collections/range.md`](collections/range.md) |
-| Mutable byte sequences | [`collections/bytes.md`](collections/bytes.md) |
-| Proposed fixed-extent mutable `Array<T>` target | [`collections/array.md`](collections/array.md) |
-| Proposed fixed-extent immutable `Vector<T,N>` target | [`collections/vector.md`](collections/vector.md) |
 | Trait-owned associated declarations, bindings, and conformance evidence | [`associated-types.md`](associated-types.md) |
 | Source declaration modifiers, access domains, implementation origin, and legacy namespace retirement | [`source-declarations.md`](source-declarations.md) |
 | Reserved bottom calls, `Never` flow, structured runtime errors, bilateral candidate decline, and fatal `unreachable()` | [`bottom-intrinsics.md`](bottom-intrinsics.md) |

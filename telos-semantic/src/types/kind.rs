@@ -7,6 +7,8 @@ use super::id::{KindId, StaticDomainId, TypeId, TypeParameterId};
 pub enum KindData {
     /// `Kind::Type`: proper types.
     Type,
+    /// `Kind::SelectorRow`: structural protocol selector rows.
+    SelectorRow,
     /// `Kind::Row(field)`: unordered Record field rows whose field values have classifier `field`.
     Row { field: TypeId },
     /// `Kind::Arrow(parameters, result)`: a type-level function over classifiers.

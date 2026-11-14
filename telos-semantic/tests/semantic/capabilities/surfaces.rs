@@ -1,0 +1,210 @@
+//! Structural surfaces and protocols (`docs/buildwork/ratified/surfaces.md`):
+//! `T::Surface`, protocol row operators, width subtyping, sends on protocol
+//! receivers, and compiler-derived `Behavioral` / `Protocol` evidence.
+
+use crate::semantic::support::Fixture;
+use telos_semantic::diagnostic::DiagnosticCode;
+
+const ACCOUNT: &str = r#"
+class Account {
+    _n: Int
+    init Self(_ n: Int) { _n = n }
+    balance -> Int { _n }
+    deposit(_ amount: Int) -> Int { _n + amount }
+}
+class Opt<T> {
+    init Self() {}
+}
+protocol HasBalance { balance -> Int }
+protocol HasName { name -> String }
+protocol Both is HasBalance { name -> String }
+exact protocol OnlyBalance { balance -> Int }
+protocol MaybeFlush { optional flush() -> Unit }
+"#;
+
+fn fixture(body: &str) -> Fixture {
+    fixture_with_preamble("", body)
+}
+
+fn fixture_with_preamble(preamble: &str, body: &str) -> Fixture {
+    Fixture::new(&format!("{preamble}\n{ACCOUNT}\n{body}"))
+}
+
+#[test]
+fn nominal_value_is_subtype_of_its_surface_and_satisfied_protocols() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.show(_ x: HasBalance) -> Int { x.balance }
+    Self.run -> Int {
+        let a = Account(3)
+        let s: Account::Surface = a
+        let h: HasBalance = a
+        let viaSurface: HasBalance = s
+        let twice: Account::Surface::Surface = s
+        Probe.show(a) + h.balance + s.balance + s.deposit(1) + twice.balance + viaSurface.balance
+    }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
+fn width_subtyping_rejects_missing_required_entries() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.name(_ x: HasBalance) -> HasName { x }
+    Self.both(_ x: Account) -> Both { x }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 2);
+}
+
+#[test]
+fn super_protocol_entries_are_inherited() {
+    let f = fixture(
+        r#"
+class Named {
+    init Self() {}
+    balance -> Int { 1 }
+    name -> String { "n" }
+}
+class Probe {
+    Self.run(_ x: Named) -> HasBalance {
+        let both: Both = x
+        both
+    }
+}
+"#,
+    );
+    f.assert_no_error_diagnostics();
+}
+
+#[test]
+fn exact_protocols_close_the_tail() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.open(_ x: HasBalance) -> OnlyBalance { x }
+    Self.wide(_ x: Account) -> OnlyBalance { x }
+    Self.narrow(_ x: OnlyBalance) -> HasBalance { x }
+    Self.exact(_ x: OnlyBalance) -> HasBalance::Exact { x }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 2);
+}
+
+#[test]
+fn optional_entries_need_an_entry_or_an_exact_subtype() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.open(_ x: HasBalance) -> MaybeFlush { x }
+    Self.closed(_ x: OnlyBalance) -> MaybeFlush { x }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 1);
+}
+
+#[test]
+fn map_results_rebuilds_routes_through_generic_aliases() {
+    let f = fixture(
+        r#"
+type MapResults<S, F: Type -> Type> = S::Surface::MapResults<F>
+type Wrapped = HasBalance::MapResults<Opt>
+class Probe {
+    Self.same(_ x: MapResults<HasBalance, Opt>) -> Wrapped { x }
+    Self.read(_ x: Wrapped) -> Opt<Int> { x.balance }
+    Self.unwrapped(_ x: Account) -> Wrapped { x }
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::ReturnMismatch, 1);
+}
+
+#[test]
+fn never_has_no_behavioral_surface() {
+    let f = fixture(
+        r#"
+class Probe {
+    Self.run(_ x: Never::Surface) -> Unit {}
+}
+"#,
+    );
+    f.assert_diagnostic(DiagnosticCode::AssociatedTypeUnknown, 1);
+}
+
+/// Analyzes `source` as a workspace client of the canonical Universe, so
+/// `universe.type.dispatch` imports resolve.
+fn analyze_universe_client(source: &str) -> (telos_semantic::SemanticAnalysis, telos_modules::ModuleId) {
+    let image = telos_semantic::canonical_image::canonical_universe_formal_image().expect("canonical Universe image");
+    let root = tempfile::tempdir().expect("workspace tempdir");
+    std::fs::write(root.path().join(".telos"), "").expect("workspace package marker");
+    let path = root.path().join("main.telos");
+    let location = telos_modules::SourceLocation {
+        source_id: telos_modules::SourceId(path.to_string_lossy().into_owned().into()),
+        display_path: path,
+    };
+    let source: std::sync::Arc<str> = std::sync::Arc::from(source);
+    let publication = telos_semantic::session::SemanticWorkspaceSession::from_image(
+        telos_semantic::identity::WorkspaceId::from_raw(1),
+        image.clone(),
+    )
+        .apply_module_mutations([telos_modules::WorkspaceSourceBatchMutation::SetOverlay {
+            source: location.clone(),
+            text: std::sync::Arc::clone(&source),
+            revision: telos_modules::SourceRevision(1),
+            recovered_program: None,
+        }])
+        .expect("canonical Universe workspace analysis");
+    let module = publication
+        .snapshot
+        .module_for_source(&location.source_id)
+        .expect("user module identity")
+        .clone();
+    (telos_semantic::SemanticAnalysis { snapshot: publication.snapshot }, module)
+}
+
+#[test]
+fn protocol_evidence_is_compiler_derived_for_protocol_forms_only() {
+    let (analysis, module) = analyze_universe_client(&format!(
+        "from universe.type.dispatch import Protocol\n{ACCOUNT}\n{}",
+        r#"
+class Weaver<P> {
+    _value: P
+    init Self(_ value: P) { _value = value }
+    wrap -> Weaver<P::Surface> { Weaver<P::Surface>(_value) }
+    retype<U>(_ u: U) -> Weaver<U> where U |= Protocol { Weaver<U>(u) }
+    build -> P { _value }
+}
+class Weave {
+    Self.of<T>(_ target: T) -> Weaver<T::Surface> { Weaver<T::Surface>(target) }
+    Self.stack<T>(_ target: T) -> T::Surface {
+        let mut weaver = Weave.of(target)
+        weaver = weaver.wrap
+        weaver.build
+    }
+    Self.run(_ h: HasBalance, _ a: Account) -> Int {
+        let s: Account::Surface = Weave.stack(a)
+        let ok = Weave.of(a).retype<HasBalance>(h)
+        let ok2 = Weave.of(a).retype<Account::Surface>(s)
+        s.balance
+    }
+    Self.bad(_ a: Account) -> Unit {
+        let bad = Weave.of(a).retype<Account>(a)
+    }
+}
+"#
+    ));
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert_eq!(
+        diagnostics.iter().map(|diagnostic| diagnostic.code).collect::<Vec<_>>(),
+        vec![DiagnosticCode::GenericConstraintUnsatisfied],
+        "{diagnostics:#?}"
+    );
+}

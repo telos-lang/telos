@@ -96,6 +96,8 @@ impl KindId {
     pub const LABELED_TYPE_PACK: Self = Self(3);
     /// `Kind::PackRepr { lane: Complete, element: Type }`.
     pub const COMPLETE_TYPE_PACK: Self = Self(4);
+    /// `Kind::SelectorRow`: structural protocol selector rows.
+    pub const SELECTOR_ROW: Self = Self(5);
 
     /// Legacy alias for [`Self::ROW_OF_TYPE`].
     pub const RECORD_ROW: Self = Self::ROW_OF_TYPE;
@@ -114,6 +116,23 @@ impl KindId {
 pub struct RecordRowId(pub u32);
 
 impl RecordRowId {
+    #[inline]
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+
+    #[inline]
+    pub fn from_index(index: usize) -> Self {
+        Self(index as u32)
+    }
+}
+
+/// Store/snapshot-local interned structural surface row identifier.
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct SurfaceRowId(pub u32);
+
+impl SurfaceRowId {
     #[inline]
     pub fn index(self) -> usize {
         self.0 as usize

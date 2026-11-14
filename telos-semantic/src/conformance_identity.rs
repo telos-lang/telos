@@ -283,6 +283,22 @@ impl<'store> PortableIdentity<'store> {
                 9u8.hash(&mut hasher);
                 self.record_row(*row).hash(&mut hasher);
             }
+            TypeData::Surface(row) => {
+                42u8.hash(&mut hasher);
+                self.surface_row(*row).hash(&mut hasher);
+            }
+            TypeData::SurfaceRow(row) => {
+                43u8.hash(&mut hasher);
+                self.surface_row(*row).hash(&mut hasher);
+            }
+            TypeData::RecursiveSurface(row) => {
+                44u8.hash(&mut hasher);
+                self.surface_row(*row).hash(&mut hasher);
+            }
+            TypeData::SurfaceSelf(binder) => {
+                45u8.hash(&mut hasher);
+                binder.hash(&mut hasher);
+            }
             TypeData::TypePack(elements) => {
                 10u8.hash(&mut hasher);
                 sequence(elements.iter().map(|element| self.ty(*element))).hash(&mut hasher);
@@ -681,11 +697,60 @@ impl<'store> PortableIdentity<'store> {
         hasher.finish()
     }
 
+    fn surface_row(&self, id: crate::types::id::SurfaceRowId) -> u64 {
+        let mut hasher = StableHasher::new();
+        let row = self.store.surface_row(id);
+        sequence(row.entries.iter().map(|entry| {
+            let mut h = StableHasher::new();
+            entry.selector.hash(&mut h);
+            entry.optional.hash(&mut h);
+            sequence(entry.arms.iter().map(|arm| {
+                let mut ah = StableHasher::new();
+                self.ty(arm.signature).hash(&mut ah);
+                arm.is_final.hash(&mut ah);
+                arm.routable.hash(&mut ah);
+                ah.finish()
+            }))
+            .hash(&mut h);
+            h.finish()
+        }))
+        .hash(&mut hasher);
+        sequence(row.rest_entries.iter().map(|entry| {
+            let mut h = StableHasher::new();
+            entry.pattern.hash(&mut h);
+            entry.optional.hash(&mut h);
+            sequence(entry.arms.iter().map(|arm| {
+                let mut ah = StableHasher::new();
+                self.ty(arm.signature).hash(&mut ah);
+                arm.is_final.hash(&mut ah);
+                arm.routable.hash(&mut ah);
+                ah.finish()
+            }))
+            .hash(&mut h);
+            h.finish()
+        }))
+        .hash(&mut hasher);
+        match &row.tail {
+            crate::types::row::SurfaceRowTail::Closed => 0u8.hash(&mut hasher),
+            crate::types::row::SurfaceRowTail::Open => 1u8.hash(&mut hasher),
+            crate::types::row::SurfaceRowTail::Parameter(parameter) => {
+                2u8.hash(&mut hasher);
+                self.type_parameter(*parameter).hash(&mut hasher);
+            }
+            crate::types::row::SurfaceRowTail::Projection(ty) => {
+                3u8.hash(&mut hasher);
+                self.ty(*ty).hash(&mut hasher);
+            }
+        }
+        hasher.finish()
+    }
+
     /// Digests a kind by its structure.
     pub(crate) fn kind(&self, id: KindId) -> u64 {
         let mut hasher = StableHasher::new();
         match self.store.get_kind(id) {
             KindData::Type => 0u8.hash(&mut hasher),
+            KindData::SelectorRow => 10u8.hash(&mut hasher),
             KindData::Row { field } => {
                 1u8.hash(&mut hasher);
                 self.ty(*field).hash(&mut hasher);
@@ -890,10 +955,87 @@ impl<'store> PortableIdentity<'store> {
                 self.scoped(*subject).hash(&mut hasher);
                 lane.hash(&mut hasher);
             }
+            ScopedTypeData::TypeMemberProjection(proj) => {
+                20u8.hash(&mut hasher);
+                match proj.subject {
+                    crate::types::type_lambda::ScopedProjectionSubject::Type(ty) => {
+                        0u8.hash(&mut hasher);
+                        self.scoped(ty).hash(&mut hasher);
+                    }
+                    crate::types::type_lambda::ScopedProjectionSubject::RecordRow(row) => {
+                        1u8.hash(&mut hasher);
+                        self.scoped(row).hash(&mut hasher);
+                    }
+                }
+                proj.selector.hash(&mut hasher);
+                sequence(proj.arguments.iter().map(|arg| match arg {
+                    crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => hashed(&(0u8, self.scoped(*ty))),
+                    crate::types::type_lambda::ScopedTypeMemberArgument::Const(val) => hashed(&(1u8, val)),
+                    crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(row) => hashed(&(2u8, self.scoped(*row))),
+                }))
+                .hash(&mut hasher);
+                if let Some(source) = &proj.source_declaration {
+                    source.owner.module.project.hash(&mut hasher);
+                    source.owner.module.path.hash(&mut hasher);
+                    source.owner.name.hash(&mut hasher);
+                    source.selector.hash(&mut hasher);
+                }
+                if let Some(viewer) = &proj.viewer {
+                    1u8.hash(&mut hasher);
+                    viewer.hash(&mut hasher);
+                } else {
+                    0u8.hash(&mut hasher);
+                }
+                self.kind(proj.result_kind).hash(&mut hasher);
+            }
+            ScopedTypeData::Surface(row) => {
+                21u8.hash(&mut hasher);
+                self.scoped_surface_row(row).hash(&mut hasher);
+            }
+            ScopedTypeData::SurfaceRow(row) => {
+                22u8.hash(&mut hasher);
+                self.scoped_surface_row(row).hash(&mut hasher);
+            }
+            ScopedTypeData::RecursiveSurface(row) => {
+                23u8.hash(&mut hasher);
+                self.scoped_surface_row(row).hash(&mut hasher);
+            }
+            ScopedTypeData::SurfaceSelf(binder) => {
+                24u8.hash(&mut hasher);
+                binder.hash(&mut hasher);
+            }
             ScopedTypeData::Lambda(lambda) => {
                 19u8.hash(&mut hasher);
                 self.lambda(*lambda).hash(&mut hasher);
             }
+        }
+        hasher.finish()
+    }
+
+    fn scoped_surface_row(&self, row: &crate::types::type_lambda::ScopedSurfaceRow) -> u64 {
+        let mut hasher = StableHasher::new();
+        sequence(row.entries.iter().map(|e| {
+            let mut h = StableHasher::new();
+            e.selector.hash(&mut h);
+            e.optional.hash(&mut h);
+            sequence(e.arms.iter().map(|a| hashed(&(self.scoped(a.signature), a.is_final, a.routable)))).hash(&mut h);
+            h.finish()
+        }))
+        .hash(&mut hasher);
+        sequence(row.rest_entries.iter().map(|e| {
+            let mut h = StableHasher::new();
+            e.pattern.hash(&mut h);
+            e.optional.hash(&mut h);
+            sequence(e.arms.iter().map(|a| hashed(&(self.scoped(a.signature), a.is_final, a.routable)))).hash(&mut h);
+            h.finish()
+        }))
+        .hash(&mut hasher);
+        match row.tail {
+            crate::types::type_lambda::ScopedSurfaceRowTail::Closed => 0u8.hash(&mut hasher),
+            crate::types::type_lambda::ScopedSurfaceRowTail::Open => 1u8.hash(&mut hasher),
+            crate::types::type_lambda::ScopedSurfaceRowTail::Bound { depth, index } => (2u8, depth, index).hash(&mut hasher),
+            crate::types::type_lambda::ScopedSurfaceRowTail::FreeParameter(p) => (3u8, self.type_parameter(p)).hash(&mut hasher),
+            crate::types::type_lambda::ScopedSurfaceRowTail::Projection(ty) => (4u8, self.scoped(ty)).hash(&mut hasher),
         }
         hasher.finish()
     }
@@ -1030,6 +1172,7 @@ impl<'store> PortableIdentity<'store> {
             selector,
             arguments,
             source_declaration,
+            viewer,
         } = projection;
         let mut hasher = StableHasher::new();
         match subject {
@@ -1060,6 +1203,7 @@ impl<'store> PortableIdentity<'store> {
         }))
         .hash(&mut hasher);
         source_declaration.hash(&mut hasher);
+        viewer.hash(&mut hasher);
         hasher.finish()
     }
 

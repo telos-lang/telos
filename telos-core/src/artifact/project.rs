@@ -89,6 +89,7 @@ pub fn project_callable_prototype(
         // needs a module-world schema decision (dispatch-reflection I6). A
         // materialized chunk therefore reifies the unparameterized message.
         send_site_contracts: _,
+        type_test_surfaces: _,
         executable_semantics,
     } = chunk;
     for (field, found, expected) in [

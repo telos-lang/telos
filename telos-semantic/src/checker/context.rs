@@ -712,6 +712,9 @@ pub struct TrackingTypeHierarchy<'a> {
     /// Trait and conformance products for existential relations, attached
     /// together with the checker's conformance view.
     authority: Option<crate::types::relation::TraitAuthority<'a>>,
+    /// Published declaration member surfaces, read to compute behavioral
+    /// surfaces (`T::Surface`) for structural `<:` against protocols.
+    member_surfaces: Option<Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>>,
 }
 
 impl<'a> TrackingTypeHierarchy<'a> {
@@ -721,11 +724,20 @@ impl<'a> TrackingTypeHierarchy<'a> {
             declarations,
             dependencies,
             authority: None,
+            member_surfaces: None,
         }
     }
 
     fn with_authority(mut self, authority: Option<crate::types::relation::TraitAuthority<'a>>) -> Self {
         self.authority = authority;
+        self
+    }
+
+    fn with_member_surfaces(
+        mut self,
+        member_surfaces: Option<Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>>,
+    ) -> Self {
+        self.member_surfaces = member_surfaces;
         self
     }
 
@@ -774,6 +786,171 @@ impl TypeHierarchy for TrackingTypeHierarchy<'_> {
 
     fn trait_authority(&self) -> Option<crate::types::relation::TraitAuthority<'_>> {
         self.authority.or_else(|| self.inner.trait_authority())
+    }
+
+    /// Projects the public instance members of a ground nominal subject, most
+    /// derived first, into a `Surface` row. The implicit `Any`/`Object` base is
+    /// omitted (PROT-ANY-BASE). Generic, rest-capable and untyped members are
+    /// left out: their routes need instantiation this projection cannot prove,
+    /// so the row under-approximates and never fabricates an entry.
+    fn behavioral_surface(&self, store: &mut TypeStore, subject: TypeId) -> Option<TypeId> {
+        use crate::types::row::{SurfaceRouteArm, SurfaceRowData, SurfaceRowEntry, SurfaceRowTail};
+        use crate::types::store::{CallableParameterType, CallableType};
+        let surfaces = self.member_surfaces.as_ref().or_else(|| self.inner.member_surfaces())?;
+        let receiver = match store.get(subject) {
+            TypeData::ExactCase { enum_type, .. } => *enum_type,
+            _ => subject,
+        };
+        let start = match store.get(receiver) {
+            TypeData::Nominal { declaration } => declaration.clone(),
+            TypeData::Applied { .. } => store.nominal_origin_declaration(receiver)?.clone(),
+            _ => return None,
+        };
+        let substitution = if matches!(store.get(receiver), TypeData::Applied { .. }) {
+            Some(crate::types::substitution::substitution_for_applied(self.declarations, store, receiver)?)
+        } else {
+            None
+        };
+        let base = [
+            crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any),
+            crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Object),
+        ];
+        let mut entries = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut visited = BTreeSet::new();
+        let mut owner = Some(start.clone());
+        while let Some(current) = owner {
+            if !visited.insert(current.clone()) || base.contains(&current) {
+                break;
+            }
+            let inherited_generic = current != start
+                && self
+                    .declarations
+                    .generic_signature(&current)
+                    .is_some_and(|signature| !signature.parameters.is_empty());
+            if let Some(surface) = surfaces.get(&current) {
+                record_declaration_surface_dependency(&self.dependencies, &current);
+                for (selector, signature) in surface.instance.callable_signatures.iter() {
+                    if !seen.insert(selector.clone()) || inherited_generic {
+                        continue;
+                    }
+                    let visibility = surface.instance.callable_visibility.get(selector).copied().unwrap_or_default();
+                    if visibility != crate::surface::MemberVisibility::Public
+                        || signature.generics.is_some()
+                        || signature.parameters.iter().any(|parameter| parameter.is_rest())
+                    {
+                        continue;
+                    }
+                    let mut specialize = |store: &mut TypeStore, ty: TypeId| {
+                        let ty = crate::types::substitution::specialize_self_type(store, self.declarations, receiver, ty);
+                        match &substitution {
+                            Some(substitution) => substitution.apply(store, ty),
+                            None => ty,
+                        }
+                    };
+                    let mut parameters = Vec::with_capacity(signature.parameters.len());
+                    let mut complete = true;
+                    for parameter in &signature.parameters {
+                        let Some(ty) = parameter.ty.ty() else {
+                            complete = false;
+                            break;
+                        };
+                        parameters.push(CallableParameterType {
+                            label: parameter.external_label.clone().map(Into::into),
+                            ty: specialize(store, ty),
+                            rest: parameter.rest,
+                        });
+                    }
+                    let Some(return_type) = signature.return_type.ty().filter(|_| complete) else {
+                        continue;
+                    };
+                    let return_type = specialize(store, return_type);
+                    let callable = store.callable(CallableType {
+                        parameters: parameters.into_boxed_slice(),
+                        return_type,
+                    });
+                    entries.push(SurfaceRowEntry {
+                        selector: selector.clone(),
+                        optional: false,
+                        arms: Box::new([SurfaceRouteArm {
+                            signature: callable,
+                            is_final: false,
+                            routable: true,
+                        }]),
+                    });
+                }
+            }
+            owner = self.superclass(&current).cloned();
+        }
+        let tail = if self.inheritance_policy(&start).is_some_and(|policy| policy.is_base) {
+            SurfaceRowTail::Open
+        } else {
+            SurfaceRowTail::Closed
+        };
+        let row = SurfaceRowData::new(entries, Vec::new(), tail).ok()?;
+        Some(store.surface(row))
+    }
+
+    fn member_surfaces(&self) -> Option<&Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>> {
+        self.member_surfaces.as_ref().or_else(|| self.inner.member_surfaces())
+    }
+}
+
+struct InferenceTypeHierarchy<'a> {
+    inner: &'a TrackingTypeHierarchy<'a>,
+    evidence: &'a crate::generic_evidence::GenericEvidenceEnvironment,
+}
+
+impl TypeHierarchy for InferenceTypeHierarchy<'_> {
+    fn superclass(&self, declaration: &DeclarationId) -> Option<&DeclarationId> {
+        self.inner.superclass(declaration)
+    }
+
+    fn is_subclass(&self, sub: &DeclarationId, sup: &DeclarationId) -> bool {
+        self.inner.is_subclass(sub, sup)
+    }
+
+    fn inheritance_policy(&self, declaration: &DeclarationId) -> Option<crate::types::relation::ClassInheritancePolicy> {
+        self.inner.inheritance_policy(declaration)
+    }
+
+    fn supertype_template(&self, declaration: &DeclarationId) -> Option<&crate::declarations::GenericSupertypeTemplate> {
+        self.inner.supertype_template(declaration)
+    }
+
+    fn trait_authority(&self) -> Option<crate::types::relation::TraitAuthority<'_>> {
+        self.inner.trait_authority()
+    }
+
+    fn behavioral_surface(&self, store: &mut TypeStore, subject: TypeId) -> Option<TypeId> {
+        self.inner.behavioral_surface(store, subject)
+    }
+
+    fn member_surfaces(&self) -> Option<&Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>> {
+        self.inner.member_surfaces()
+    }
+
+    fn generic_upper_bounds(&self, sub: TypeId) -> Vec<TypeId> {
+        use crate::types::parameter::{GenericConstraint, TypeTerm};
+        let mut bounds = Vec::new();
+        for constraint in self.evidence.constraints() {
+            match constraint {
+                GenericConstraint::Subtype {
+                    lower: TypeTerm::Canonical(l),
+                    upper: TypeTerm::Canonical(u),
+                } if *l == sub && !bounds.contains(u) => bounds.push(*u),
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(l),
+                    right: TypeTerm::Canonical(r),
+                } if *l == sub && !bounds.contains(r) => bounds.push(*r),
+                GenericConstraint::Equivalent {
+                    left: TypeTerm::Canonical(l),
+                    right: TypeTerm::Canonical(r),
+                } if *r == sub && !bounds.contains(l) => bounds.push(*l),
+                _ => {}
+            }
+        }
+        bounds
     }
 }
 
@@ -1086,9 +1263,10 @@ impl<'a> CheckingContext<'a> {
         let mut dispatch = dispatch;
         ensure_core_object_type_tests(store, declarations, &mut dispatch);
         let semantic_dependencies = Rc::new(RefCell::new(BTreeSet::new()));
+        let member_surfaces = Some(dispatch.surfaces().clone());
         Self {
             store,
-            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone()),
+            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone()).with_member_surfaces(member_surfaces),
             resolver: TrackingTypeResolver::new(resolver, semantic_dependencies.clone()),
             declarations,
             current_module,
@@ -1229,7 +1407,7 @@ impl<'a> CheckingContext<'a> {
         let semantic_dependencies = Rc::new(RefCell::new(BTreeSet::new()));
         Self {
             store,
-            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone()),
+            hierarchy: TrackingTypeHierarchy::new(hierarchy, declarations, semantic_dependencies.clone()).with_member_surfaces(Some(dispatch.surfaces().clone())),
             resolver: TrackingTypeResolver::new(resolver, semantic_dependencies.clone()),
             declarations,
             current_module,
@@ -1349,7 +1527,9 @@ impl<'a> CheckingContext<'a> {
     pub fn with_resolver<'b>(&'b mut self, resolver: &'b dyn TypeResolver) -> CheckingContext<'b> {
         CheckingContext {
             store: self.store,
-            hierarchy: TrackingTypeHierarchy::new(self.hierarchy.inner, self.declarations, self.semantic_dependencies.clone()).with_authority(self.hierarchy.authority),
+            hierarchy: TrackingTypeHierarchy::new(self.hierarchy.inner, self.declarations, self.semantic_dependencies.clone())
+                .with_authority(self.hierarchy.authority)
+                .with_member_surfaces(self.hierarchy.member_surfaces.clone()),
             resolver: self.resolver.with_inner(resolver),
             declarations: self.declarations,
             current_module: self.current_module.clone(),
@@ -1918,7 +2098,16 @@ impl<'a> CheckingContext<'a> {
         &mut self,
         session: &mut crate::checker::inference::InferenceCoordinator,
     ) -> Result<bool, Box<crate::checker::inference::InferenceOutcome>> {
-        session.propagate_with_control(self.store, &self.hierarchy, &self.control)
+        let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+            std::borrow::Cow::Owned(self.generic_evidence.with_branch_assumptions(&self.flow.proofs))
+        } else {
+            std::borrow::Cow::Borrowed(&self.generic_evidence)
+        };
+        let inference_hierarchy = InferenceTypeHierarchy {
+            inner: &self.hierarchy,
+            evidence: evidence.as_ref(),
+        };
+        session.propagate_with_control(self.store, &inference_hierarchy, &self.control)
     }
 
     pub(crate) fn solve_inference_in_frame(
@@ -1929,7 +2118,19 @@ impl<'a> CheckingContext<'a> {
         let empty_surfaces = crate::traits::TraitSurfaceTable::new();
         const MAX_ASSOCIATED_INFERENCE_ITERATIONS: usize = 16;
         for _ in 0..MAX_ASSOCIATED_INFERENCE_ITERATIONS {
-            match session.propagate_with_control(self.store, &self.hierarchy, &self.control) {
+            let inference_result = {
+                let evidence = if CHECKER_BRANCH_PROOF_REFINEMENT_ENABLED && !self.flow.proofs.positive.is_empty() {
+                    std::borrow::Cow::Owned(self.generic_evidence.with_branch_assumptions(&self.flow.proofs))
+                } else {
+                    std::borrow::Cow::Borrowed(&self.generic_evidence)
+                };
+                let inference_hierarchy = InferenceTypeHierarchy {
+                    inner: &self.hierarchy,
+                    evidence: evidence.as_ref(),
+                };
+                session.propagate_with_control(self.store, &inference_hierarchy, &self.control)
+            };
+            match inference_result {
                 Ok(_) => {
                     let mut progress = false;
                     let mut used_goals = std::collections::BTreeSet::new();
@@ -4526,6 +4727,68 @@ impl<'a> CheckingContext<'a> {
         self.resolve_dispatch_target_with_specialization(receiver, None, DispatchSide::Instance, selector, lookup)
     }
 
+    /// Types a send on a structural protocol receiver from its exact row
+    /// entry (step 2 of "Typing a send"). The send stays a dynamic selector
+    /// send; no nominal callable is selected. Optional entries need narrowing
+    /// first, and symbolic rest clauses are not yet synthesized here.
+    fn resolve_surface_row_target(&mut self, receiver: TypeId, selector: &Selector) -> Option<ResolvedDispatchResult> {
+        let (TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id)) = self.store.get(receiver) else {
+            return None;
+        };
+        let row = self.store.surface_row(*row_id).clone();
+        let missing = ResolvedDispatchResult::Missing { visited_owners: Box::new([]) };
+        let Some(entry) = row.find_entry(selector) else {
+            return Some(missing);
+        };
+        if entry.optional {
+            return Some(missing);
+        }
+        let any = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
+        let mut candidates = Vec::with_capacity(entry.arms.len());
+        for arm in entry.arms.iter() {
+            let TypeData::Callable(callable) = self.store.get(arm.signature).clone() else {
+                return Some(ResolvedDispatchResult::Dynamic);
+            };
+            let parameters = callable
+                .parameters
+                .iter()
+                .enumerate()
+                .map(|(index, parameter)| {
+                    let mut lowered = crate::dispatch::CallableParameter::new(
+                        format!("_{index}"),
+                        TypeKnowledge::established(parameter.ty, crate::types::evidence::EvidenceOrigin::DeclarationSemantics),
+                    )
+                    .with_rest(parameter.rest);
+                    if let Some(label) = &parameter.label {
+                        lowered = lowered.with_label(label.to_string());
+                    }
+                    lowered
+                })
+                .collect();
+            let signature = crate::dispatch::CallableSignature::new(
+                selector.clone(),
+                parameters,
+                TypeKnowledge::established(callable.return_type, crate::types::evidence::EvidenceOrigin::DeclarationSemantics),
+            );
+            candidates.push(ResolvedDispatch {
+                callable: CallableId::new(any.clone(), selector.clone(), DispatchSide::Instance),
+                signature,
+                visibility: crate::surface::MemberVisibility::Public,
+                access_denied: false,
+                specialization: None,
+                conditional: None,
+                conditional_capability: None,
+                trait_dispatch: None,
+                abstract_contract: true,
+                visited_owners: Box::new([]),
+            });
+        }
+        Some(match candidates.len() {
+            1 => ResolvedDispatchResult::Found(Box::new(candidates.pop().expect("one surface arm"))),
+            _ => ResolvedDispatchResult::Ambiguous(candidates),
+        })
+    }
+
     fn resolve_trait_contract_target(
         &mut self,
         receiver: TypeId,
@@ -4892,6 +5155,16 @@ impl<'a> CheckingContext<'a> {
         selector: &Selector,
         lookup: crate::dispatch::DispatchLookup,
     ) -> ResolvedDispatchResult {
+        if fallback_side == DispatchSide::Instance && matches!(lookup, crate::dispatch::DispatchLookup::Normal) {
+            // `T::Surface` has exactly `T`'s viewer-visible members, so a send
+            // types against the subject (VIEW-SITES: the spelling module).
+            if let Some(subject) = crate::types::projection::behavioral_surface_subject(self.store, dispatch_receiver) {
+                return self.resolve_dispatch_target_with_specialization(subject, specialization_receiver.map(|_| subject), fallback_side, selector, lookup);
+            }
+            if let Some(result) = self.resolve_surface_row_target(dispatch_receiver, selector) {
+                return result;
+            }
+        }
         if let Some(result) = self.resolve_trait_contract_target(dispatch_receiver, selector, &lookup) {
             return result;
         }

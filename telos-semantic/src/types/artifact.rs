@@ -5,6 +5,7 @@ use crate::field_key::FieldKey;
 use crate::identity::{AssociatedStaticDomainDeclarationId, CallableId, CallableOwnerId};
 use crate::metadata::stable_identity::{
     StableIdentityContext, to_stable_callable_with_context, to_stable_declaration_with_context, to_stable_dispatch_side, to_stable_impl_with_context,
+    to_stable_module_with_context,
 };
 use crate::types::family::FamilyOperationShape;
 use crate::types::id::ScopedTypeId;
@@ -12,7 +13,7 @@ use crate::types::parameter::{GenericParameterMode, SelfRole};
 use crate::types::type_lambda::*;
 use crate::types::type_member::{ConstTerm, TypeMemberArgument};
 use telos_common::identity::BUILTIN_UNIVERSE;
-use telos_common::selector::{Selector, SelectorBase};
+use telos_common::selector::{Selector, SelectorBase, SelectorPattern};
 use telos_compiler_artifact::semantic::type_store::*;
 use telos_compiler_artifact::{ArtifactError, ValidationError, ValidationLimits};
 use telos_type_meta::allocation::{AllocationBudget, BudgetedSortedMap};
@@ -526,7 +527,7 @@ impl<'identity> ExportIds<'identity> {
             ScopedPackRemainder::Typed(ty) => ScopedRemainderV1::Typed { ty: self.scoped(ty)? },
         })
     }
-    fn type_form(&self, value: &TypeData) -> Result<TypeV1, ArtifactError> {
+    fn type_form(&self, store: &TypeStore, value: &TypeData) -> Result<TypeV1, ArtifactError> {
         Ok(match value {
             TypeData::Never => TypeV1::Never,
             TypeData::Unit => TypeV1::Unit,
@@ -564,6 +565,16 @@ impl<'identity> ExportIds<'identity> {
                 tuple: self.tuple(&value.elements, value.positional_remainder, value.labeled_remainder)?,
             },
             TypeData::Record(row) => TypeV1::Record { row: self.row(*row)? },
+            TypeData::Surface(row) => TypeV1::Surface {
+                row: self.surface_row_out(store, *row)?,
+            },
+            TypeData::SurfaceRow(row) => TypeV1::SurfaceRow {
+                row: self.surface_row_out(store, *row)?,
+            },
+            TypeData::RecursiveSurface(row) => TypeV1::RecursiveSurface {
+                row: self.surface_row_out(store, *row)?,
+            },
+            TypeData::SurfaceSelf(binder) => TypeV1::SurfaceSelf { binder: *binder },
             TypeData::TypePack(members) => TypeV1::TypePack { members: self.types(members)? },
             TypeData::LabeledTypePack(members) => TypeV1::LabeledTypePack {
                 members: members
@@ -684,6 +695,10 @@ impl<'identity> ExportIds<'identity> {
                             })
                         })
                         .transpose()?,
+                    viewer: value
+                        .viewer
+                        .as_ref()
+                        .map(|module| to_stable_module_with_context(module, &self.identity)),
                 },
             },
             TypeData::ConstInt(value) => TypeV1::ConstInt { decimal: value.to_string() },
@@ -695,6 +710,61 @@ impl<'identity> ExportIds<'identity> {
             },
             TypeData::TypeForm(kind) => TypeV1::TypeForm { kind: self.kind(*kind)? },
             TypeData::BoundType(level) => TypeV1::BoundType { level: *level },
+        })
+    }
+
+    fn surface_arm_out(&self, arm: &SurfaceRouteArm) -> Result<SurfaceRouteArmV1, ArtifactError> {
+        Ok(SurfaceRouteArmV1 {
+            signature: self.ty(arm.signature)?,
+            is_final: arm.is_final,
+            routable: arm.routable,
+        })
+    }
+
+    fn surface_row_out(&self, store: &TypeStore, row_id: SurfaceRowId) -> Result<SurfaceRowV1, ArtifactError> {
+        let row = store.surface_row(row_id);
+        let entries = row
+            .entries
+            .iter()
+            .map(|entry| {
+                Ok(SurfaceRowEntryV1 {
+                    selector_encoded: entry.selector.encode(),
+                    optional: entry.optional,
+                    arms: entry
+                        .arms
+                        .iter()
+                        .map(|arm| self.surface_arm_out(arm))
+                        .collect::<Result<Vec<_>, _>>()?,
+                })
+            })
+            .collect::<Result<Vec<_>, ArtifactError>>()?;
+        let rest_entries = row
+            .rest_entries
+            .iter()
+            .map(|entry| {
+                Ok(SurfaceRestEntryV1 {
+                    pattern_encoded: entry.pattern.encode(),
+                    optional: entry.optional,
+                    arms: entry
+                        .arms
+                        .iter()
+                        .map(|arm| self.surface_arm_out(arm))
+                        .collect::<Result<Vec<_>, _>>()?,
+                })
+            })
+            .collect::<Result<Vec<_>, ArtifactError>>()?;
+        let tail = match row.tail {
+            SurfaceRowTail::Closed => SurfaceRowTailV1::Closed,
+            SurfaceRowTail::Open => SurfaceRowTailV1::Open,
+            SurfaceRowTail::Parameter(parameter) => SurfaceRowTailV1::Parameter {
+                parameter: self.parameter(parameter)?,
+            },
+            SurfaceRowTail::Projection(ty) => SurfaceRowTailV1::Projection { ty: self.ty(ty)? },
+        };
+        Ok(SurfaceRowV1 {
+            entries,
+            rest_entries,
+            tail,
         })
     }
     fn scoped_form(&self, value: &ScopedTypeData) -> Result<ScopedTypeV1, ArtifactError> {
@@ -823,7 +893,118 @@ impl<'identity> ExportIds<'identity> {
                     ScopedPackProjectionLane::Complete => PackLaneV1::Complete,
                 },
             },
+            ScopedTypeData::TypeMemberProjection(proj) => ScopedTypeV1::TypeMemberProjection {
+                projection: ScopedTypeProjectionV1 {
+                    subject: match proj.subject {
+                        crate::types::type_lambda::ScopedProjectionSubject::Type(ty) => ScopedProjectionSubjectV1::Type { ty: self.scoped(ty)? },
+                        crate::types::type_lambda::ScopedProjectionSubject::RecordRow(row) => {
+                            ScopedProjectionSubjectV1::RecordRow { row: self.scoped(row)? }
+                        }
+                    },
+                    selector: selector_out(&proj.selector),
+                    arguments: proj
+                        .arguments
+                        .iter()
+                        .map(|arg| {
+                            Ok(match arg {
+                                crate::types::type_lambda::ScopedTypeMemberArgument::Type(ty) => {
+                                    ScopedTypeMemberArgumentV1::Type { ty: self.scoped(*ty)? }
+                                }
+                                crate::types::type_lambda::ScopedTypeMemberArgument::Const(ConstTerm::Int(val)) => {
+                                    ScopedTypeMemberArgumentV1::ConstInt { decimal: val.to_string() }
+                                }
+                                crate::types::type_lambda::ScopedTypeMemberArgument::RecordRow(row) => {
+                                    ScopedTypeMemberArgumentV1::RecordRow { row: self.scoped(*row)? }
+                                }
+                            })
+                        })
+                        .collect::<Result<_, ArtifactError>>()?,
+                    source: proj
+                        .source_declaration
+                        .as_ref()
+                        .map(|source| {
+                            Ok::<_, ArtifactError>(StableTypeMemberRef {
+                                owner: declaration_out(&source.owner, &self.identity)?,
+                                selector: source.selector.name().into(),
+                            })
+                        })
+                        .transpose()?,
+                    viewer: proj
+                        .viewer
+                        .as_ref()
+                        .map(|module| to_stable_module_with_context(module, &self.identity)),
+                    result_kind: self.kind(proj.result_kind)?,
+                },
+            },
+            ScopedTypeData::Surface(row) => ScopedTypeV1::Surface {
+                row: self.scoped_surface_row_out(row)?,
+            },
+            ScopedTypeData::SurfaceRow(row) => ScopedTypeV1::SurfaceRow {
+                row: self.scoped_surface_row_out(row)?,
+            },
+            ScopedTypeData::RecursiveSurface(row) => ScopedTypeV1::RecursiveSurface {
+                row: self.scoped_surface_row_out(row)?,
+            },
+            ScopedTypeData::SurfaceSelf(binder) => ScopedTypeV1::SurfaceSelf { binder: *binder },
             ScopedTypeData::Lambda(lambda) => ScopedTypeV1::Lambda { lambda: self.lambda(*lambda)? },
+        })
+    }
+    fn scoped_surface_row_out(&self, row: &ScopedSurfaceRow) -> Result<ScopedSurfaceRowV1, ArtifactError> {
+        let entries = row
+            .entries
+            .iter()
+            .map(|entry| {
+                Ok(ScopedSurfaceRowEntryV1 {
+                    selector_encoded: entry.selector.encode(),
+                    optional: entry.optional,
+                    arms: entry
+                        .arms
+                        .iter()
+                        .map(|arm| {
+                            Ok(ScopedSurfaceRouteArmV1 {
+                                signature: self.scoped(arm.signature)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, ArtifactError>>()?,
+                })
+            })
+            .collect::<Result<Vec<_>, ArtifactError>>()?;
+        let rest_entries = row
+            .rest_entries
+            .iter()
+            .map(|entry| {
+                Ok(ScopedSurfaceRestEntryV1 {
+                    pattern_encoded: entry.pattern.encode(),
+                    optional: entry.optional,
+                    arms: entry
+                        .arms
+                        .iter()
+                        .map(|arm| {
+                            Ok(ScopedSurfaceRouteArmV1 {
+                                signature: self.scoped(arm.signature)?,
+                                is_final: arm.is_final,
+                                routable: arm.routable,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, ArtifactError>>()?,
+                })
+            })
+            .collect::<Result<Vec<_>, ArtifactError>>()?;
+        let tail = match row.tail {
+            ScopedSurfaceRowTail::Closed => ScopedSurfaceRowTailV1::Closed,
+            ScopedSurfaceRowTail::Open => ScopedSurfaceRowTailV1::Open,
+            ScopedSurfaceRowTail::Bound { depth, index } => ScopedSurfaceRowTailV1::Bound { depth, index },
+            ScopedSurfaceRowTail::FreeParameter(parameter) => ScopedSurfaceRowTailV1::Parameter {
+                parameter: self.parameter(parameter)?,
+            },
+            ScopedSurfaceRowTail::Projection(ty) => ScopedSurfaceRowTailV1::Projection { ty: self.scoped(ty)? },
+        };
+        Ok(ScopedSurfaceRowV1 {
+            entries,
+            rest_entries,
+            tail,
         })
     }
     fn scoped_anonymous(&self, value: ScopedAnonymousRecordRemainder) -> Result<ScopedRowTailV1, ArtifactError> {
@@ -1072,6 +1253,25 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                     self.visit_tuple_parts(&value.elements, value.positional_remainder, value.labeled_remainder)?;
                 }
                 TypeData::Record(value) => self.visit_row(value)?,
+                TypeData::Surface(value) | TypeData::SurfaceRow(value) | TypeData::RecursiveSurface(value) => {
+                    let row = self.store.surface_row(value).clone();
+                    for entry in row.entries.iter() {
+                        for arm in entry.arms.iter() {
+                            self.visit_type(arm.signature)?;
+                        }
+                    }
+                    for entry in row.rest_entries.iter() {
+                        for arm in entry.arms.iter() {
+                            self.visit_type(arm.signature)?;
+                        }
+                    }
+                    match row.tail {
+                        SurfaceRowTail::Closed | SurfaceRowTail::Open => {}
+                        SurfaceRowTail::Parameter(parameter) => self.visit_parameter(parameter)?,
+                        SurfaceRowTail::Projection(ty) => self.visit_type(ty)?,
+                    }
+                }
+                TypeData::SurfaceSelf(_) => {}
                 TypeData::LabeledTypePack(values) => {
                     for value in values.iter() {
                         self.visit_type(value.element)?;
@@ -1161,7 +1361,7 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
         }
         let result = (|| {
             match self.store.get_kind(value).clone() {
-                KindData::Type => {}
+                KindData::Type | KindData::SelectorRow => {}
                 KindData::Row { field } => self.visit_type(field)?,
                 KindData::Arrow { parameters, result } => {
                     for parameter in parameters.iter() {
@@ -1462,6 +1662,35 @@ impl<'store, 'identity> ExportGraphWalker<'store, 'identity> {
                     self.visit_scoped(return_type)?;
                 }
                 ScopedTypeData::PackProjection { subject, .. } => self.visit_scoped(subject)?,
+                ScopedTypeData::TypeMemberProjection(proj) => {
+                    match proj.subject {
+                        ScopedProjectionSubject::Type(ty) | ScopedProjectionSubject::RecordRow(ty) => self.visit_scoped(ty)?,
+                    }
+                    for arg in proj.arguments.iter() {
+                        if let ScopedTypeMemberArgument::Type(ty) | ScopedTypeMemberArgument::RecordRow(ty) = arg {
+                            self.visit_scoped(*ty)?;
+                        }
+                    }
+                    self.visit_kind(proj.result_kind)?;
+                }
+                ScopedTypeData::Surface(row) | ScopedTypeData::SurfaceRow(row) | ScopedTypeData::RecursiveSurface(row) => {
+                    for entry in row.entries.iter() {
+                        for arm in entry.arms.iter() {
+                            self.visit_scoped(arm.signature)?;
+                        }
+                    }
+                    for entry in row.rest_entries.iter() {
+                        for arm in entry.arms.iter() {
+                            self.visit_scoped(arm.signature)?;
+                        }
+                    }
+                    match row.tail {
+                        ScopedSurfaceRowTail::Closed | ScopedSurfaceRowTail::Open | ScopedSurfaceRowTail::Bound { .. } => {}
+                        ScopedSurfaceRowTail::FreeParameter(parameter) => self.visit_parameter(parameter)?,
+                        ScopedSurfaceRowTail::Projection(ty) => self.visit_scoped(ty)?,
+                    }
+                }
+                ScopedTypeData::SurfaceSelf(_) => {}
                 ScopedTypeData::Lambda(value) => self.visit_lambda(value)?,
             }
             Ok(())
@@ -1602,7 +1831,7 @@ impl TypeStore {
             .map(|id| {
                 Ok(TypeEntryV1 {
                     kind: ids.kind(self.kind_of(*id))?,
-                    form: ids.type_form(self.get(*id))?,
+                    form: ids.type_form(self, self.get(*id))?,
                 })
             })
             .collect::<Result<_, ArtifactError>>()?;
@@ -1613,6 +1842,7 @@ impl TypeStore {
                 let value = self.get_kind(*id);
                 Ok(match value {
                     KindData::Type => KindV1::Type,
+                    KindData::SelectorRow => KindV1::SelectorRow,
                     KindData::Row { field } => KindV1::Row { field: ids.ty(*field)? },
                     KindData::Arrow { parameters, result } => KindV1::Arrow {
                         parameters: parameters
@@ -2088,6 +2318,8 @@ struct Import<'a, 'b, 'c, 'd> {
     decoded_kinds: Vec<Option<KindData>>,
     decoded_parameters: Vec<Option<TypeParameterData>>,
     decoded_rows: Vec<Option<RecordRowData>>,
+    decoded_surface_rows: Vec<SurfaceRowData>,
+    decoded_surface_row_map: BTreeMap<SurfaceRowData, SurfaceRowId>,
     decoded_families: Vec<Option<FamilyType>>,
     decoded_variants: Vec<Option<VariantId>>,
     decoded_domains: Vec<Option<StaticDomainData>>,
@@ -2146,6 +2378,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         let decoded_kinds = make_options(graph.kinds.len(), allocations)?;
         let decoded_parameters = make_options(graph.parameters.len(), allocations)?;
         let decoded_rows = make_options(graph.rows.len(), allocations)?;
+        let decoded_surface_rows = Vec::new();
+        let decoded_surface_row_map = BTreeMap::new();
         let decoded_families = make_options(graph.families.len(), allocations)?;
         let decoded_variants = make_options(graph.variants.len(), allocations)?;
         let decoded_domains = make_options(graph.static_domains.len(), allocations)?;
@@ -2176,6 +2410,8 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             decoded_kinds,
             decoded_parameters,
             decoded_rows,
+            decoded_surface_rows,
+            decoded_surface_row_map,
             decoded_families,
             decoded_variants,
             decoded_domains,
@@ -2286,12 +2522,77 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
         RecordRowId(id.0)
     }
 
+    fn finish_surface_row(&mut self, data: SurfaceRowData) -> SurfaceRowId {
+        if let Some(receiver) = self.receiver.as_deref_mut() {
+            return receiver.intern_surface_row(data);
+        }
+        if let Some(&id) = self.decoded_surface_row_map.get(&data) {
+            return id;
+        }
+        let id = SurfaceRowId(self.decoded_surface_rows.len() as u32);
+        self.decoded_surface_rows.push(data.clone());
+        self.decoded_surface_row_map.insert(data, id);
+        id
+    }
+
     fn finish_family(&mut self, id: ArtifactFamilyTypeId, data: FamilyType) -> FamilyTypeId {
         if let Some(receiver) = self.receiver.as_deref_mut() {
             return receiver.intern_family_data(data);
         }
         self.decoded_families[id.0 as usize] = Some(data);
         FamilyTypeId(id.0)
+    }
+
+    fn surface_arm_in(&mut self, arm: &SurfaceRouteArmV1) -> Result<SurfaceRouteArm, ArtifactError> {
+        Ok(SurfaceRouteArm {
+            signature: self.ty(arm.signature)?,
+            is_final: arm.is_final,
+            routable: arm.routable,
+        })
+    }
+
+    fn surface_row_in(&mut self, wire: &SurfaceRowV1) -> Result<SurfaceRowId, ArtifactError> {
+        let mut entries = Vec::with_capacity(wire.entries.len());
+        for entry in &wire.entries {
+            let selector = Selector::try_decode_exact(&entry.selector_encoded)
+                .map_err(|_| invalid("invalid canonical surface entry selector"))?;
+            let arms = entry
+                .arms
+                .iter()
+                .map(|arm| self.surface_arm_in(arm))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_boxed_slice();
+            entries.push(SurfaceRowEntry {
+                selector,
+                optional: entry.optional,
+                arms,
+            });
+        }
+        let mut rest_entries = Vec::with_capacity(wire.rest_entries.len());
+        for entry in &wire.rest_entries {
+            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded)
+                .map_err(|_| invalid("invalid canonical surface rest selector pattern"))?;
+            let arms = entry
+                .arms
+                .iter()
+                .map(|arm| self.surface_arm_in(arm))
+                .collect::<Result<Vec<_>, _>>()?
+                .into_boxed_slice();
+            rest_entries.push(SurfaceRestEntry {
+                pattern,
+                optional: entry.optional,
+                arms,
+            });
+        }
+        let tail = match &wire.tail {
+            SurfaceRowTailV1::Closed => SurfaceRowTail::Closed,
+            SurfaceRowTailV1::Open => SurfaceRowTail::Open,
+            SurfaceRowTailV1::Parameter { parameter } => SurfaceRowTail::Parameter(self.parameter(*parameter)?),
+            SurfaceRowTailV1::Projection { ty } => SurfaceRowTail::Projection(self.ty(*ty)?),
+        };
+        let row = SurfaceRowData::new(entries, rest_entries, tail)
+            .map_err(|e| invalid(format!("noncanonical surface row: {e}")))?;
+        Ok(self.finish_surface_row(row))
     }
 
     fn finish_variant(&mut self, id: ArtifactVariantTypeId, data: VariantId) -> VariantTypeId {
@@ -2462,6 +2763,7 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
     fn build_kind(&mut self, id: ArtifactKindId) -> Result<KindId, ArtifactError> {
         let data = match &self.graph.kinds[id.0 as usize] {
             KindV1::Type => KindData::Type,
+            KindV1::SelectorRow => KindData::SelectorRow,
             KindV1::RecordRow => KindData::Row { field: TypeId(0) },
             KindV1::TypePack => KindData::PackRepr { lane: PackLane::Positional, element: TypeId(0) },
             KindV1::LabeledTypePack => KindData::PackRepr { lane: PackLane::Labeled, element: TypeId(0) },
@@ -2661,6 +2963,10 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
             }
             TypeV1::Tuple { tuple } => TypeData::Tuple(self.tuple(tuple)?),
             TypeV1::Record { row } => TypeData::Record(self.row(*row)?),
+            TypeV1::Surface { row } => TypeData::Surface(self.surface_row_in(row)?),
+            TypeV1::SurfaceRow { row } => TypeData::SurfaceRow(self.surface_row_in(row)?),
+            TypeV1::RecursiveSurface { row } => TypeData::RecursiveSurface(self.surface_row_in(row)?),
+            TypeV1::SurfaceSelf { binder } => TypeData::SurfaceSelf(*binder),
             TypeV1::TypePack { members } => TypeData::TypePack(self.type_list(members)?),
             TypeV1::LabeledTypePack { members } => {
                 let mut elements = self.allocations.vector(members.len()).map_err(ArtifactError::Allocation)?;
@@ -2804,6 +3110,11 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                             ))
                         })
                         .transpose()?,
+                    viewer: projection
+                        .viewer
+                        .as_ref()
+                        .map(|module| module_in_with_allocation_budget(module, self.allocations, self.owner_catalog))
+                        .transpose()?,
                 })
             }
             TypeV1::ConstInt { decimal } => TypeData::ConstInt(integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?),
@@ -2926,9 +3237,110 @@ impl<'a, 'b, 'c, 'd> Import<'a, 'b, 'c, 'd> {
                     PackLaneV1::Complete => ScopedPackProjectionLane::Complete,
                 },
             },
+            ScopedTypeV1::TypeMemberProjection { projection } => {
+                let subject = match projection.subject {
+                    ScopedProjectionSubjectV1::Type { ty } => ScopedProjectionSubject::Type(self.scoped(ty)?),
+                    ScopedProjectionSubjectV1::RecordRow { row } => ScopedProjectionSubject::RecordRow(self.scoped(row)?),
+                };
+                let mut arguments = self.allocations.vector(projection.arguments.len()).map_err(ArtifactError::Allocation)?;
+                for arg in &projection.arguments {
+                    arguments.push(match arg {
+                        ScopedTypeMemberArgumentV1::Type { ty } => ScopedTypeMemberArgument::Type(self.scoped(*ty)?),
+                        ScopedTypeMemberArgumentV1::ConstInt { decimal } => ScopedTypeMemberArgument::Const(ConstTerm::Int(
+                            integer_in_with_allocation_budget(decimal, self.limits, self.allocations)?,
+                        )),
+                        ScopedTypeMemberArgumentV1::RecordRow { row } => ScopedTypeMemberArgument::RecordRow(self.scoped(*row)?),
+                    });
+                }
+                let arguments = self.allocations.boxed_slice(arguments).map_err(ArtifactError::Allocation)?;
+                let source_declaration = projection
+                    .source
+                    .as_ref()
+                    .map(|source| {
+                        Ok::<_, ArtifactError>(TypeMemberDeclarationId::new(
+                            declaration_in_with_allocation_budget(&source.owner, self.allocations, self.owner_catalog)?,
+                            if source.selector.as_ref() == "[]" {
+                                TypeMemberSelector::Subscript
+                            } else {
+                                TypeMemberSelector::Named(self.allocations.boxed_str(&source.selector).map_err(ArtifactError::Allocation)?)
+                            },
+                        ))
+                    })
+                    .transpose()?;
+                let viewer = projection
+                    .viewer
+                    .as_ref()
+                    .map(|module| module_in_with_allocation_budget(module, self.allocations, self.owner_catalog))
+                    .transpose()?;
+                ScopedTypeData::TypeMemberProjection(Box::new(ScopedTypeMemberProjection {
+                    subject,
+                    selector: selector_in_with_allocation_budget(&projection.selector, self.allocations)?,
+                    arguments,
+                    source_declaration,
+                    viewer,
+                    result_kind: self.kind(projection.result_kind)?,
+                }))
+            }
+            ScopedTypeV1::Surface { row } => ScopedTypeData::Surface(Box::new(self.scoped_surface_row_in(row)?)),
+            ScopedTypeV1::SurfaceRow { row } => ScopedTypeData::SurfaceRow(Box::new(self.scoped_surface_row_in(row)?)),
+            ScopedTypeV1::RecursiveSurface { row } => ScopedTypeData::RecursiveSurface(Box::new(self.scoped_surface_row_in(row)?)),
+            ScopedTypeV1::SurfaceSelf { binder } => ScopedTypeData::SurfaceSelf(*binder),
             ScopedTypeV1::Lambda { lambda } => ScopedTypeData::Lambda(self.lambda(*lambda)?),
         };
         Ok(self.finish_scoped(id, data))
+    }
+    fn scoped_surface_row_in(&mut self, wire: &ScopedSurfaceRowV1) -> Result<ScopedSurfaceRow, ArtifactError> {
+        let mut entries = self.allocations.vector(wire.entries.len()).map_err(ArtifactError::Allocation)?;
+        for entry in &wire.entries {
+            let selector = Selector::try_decode_exact(&entry.selector_encoded)
+                .map_err(|_| invalid("invalid canonical scoped surface entry selector"))?;
+            let mut arms = self.allocations.vector(entry.arms.len()).map_err(ArtifactError::Allocation)?;
+            for arm in &entry.arms {
+                arms.push(ScopedSurfaceRouteArm {
+                    signature: self.scoped(arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            entries.push(ScopedSurfaceRowEntry {
+                selector,
+                optional: entry.optional,
+                arms: self.allocations.boxed_slice(arms).map_err(ArtifactError::Allocation)?,
+            });
+        }
+        let mut rest_entries = self.allocations.vector(wire.rest_entries.len()).map_err(ArtifactError::Allocation)?;
+        for entry in &wire.rest_entries {
+            let pattern = SelectorPattern::try_decode_pattern(&entry.pattern_encoded)
+                .map_err(|_| invalid("invalid canonical scoped surface rest selector pattern"))?;
+            let mut arms = self.allocations.vector(entry.arms.len()).map_err(ArtifactError::Allocation)?;
+            for arm in &entry.arms {
+                arms.push(ScopedSurfaceRouteArm {
+                    signature: self.scoped(arm.signature)?,
+                    is_final: arm.is_final,
+                    routable: arm.routable,
+                });
+            }
+            rest_entries.push(ScopedSurfaceRestEntry {
+                pattern,
+                optional: entry.optional,
+                arms: self.allocations.boxed_slice(arms).map_err(ArtifactError::Allocation)?,
+            });
+        }
+        let tail = match &wire.tail {
+            ScopedSurfaceRowTailV1::Closed => ScopedSurfaceRowTail::Closed,
+            ScopedSurfaceRowTailV1::Open => ScopedSurfaceRowTail::Open,
+            ScopedSurfaceRowTailV1::Bound { depth, index } => ScopedSurfaceRowTail::Bound {
+                depth: *depth,
+                index: *index,
+            },
+            ScopedSurfaceRowTailV1::Parameter { parameter } => ScopedSurfaceRowTail::FreeParameter(self.parameter(*parameter)?),
+            ScopedSurfaceRowTailV1::Projection { ty } => ScopedSurfaceRowTail::Projection(self.scoped(*ty)?),
+        };
+        Ok(ScopedSurfaceRow {
+            entries: self.allocations.boxed_slice(entries).map_err(ArtifactError::Allocation)?,
+            rest_entries: self.allocations.boxed_slice(rest_entries).map_err(ArtifactError::Allocation)?,
+            tail,
+        })
     }
     fn build_lambda(&mut self, id: ArtifactTypeLambdaId) -> Result<TypeLambdaId, ArtifactError> {
         let value = &self.graph.lambdas[id.0 as usize];
@@ -3457,6 +3869,8 @@ impl TypeStore {
             decoded_kinds,
             decoded_parameters,
             decoded_rows,
+            decoded_surface_rows,
+            decoded_surface_row_map,
             decoded_families,
             decoded_variants,
             decoded_domains,
@@ -3757,6 +4171,18 @@ impl TypeStore {
         }
         let parameter_variances = BudgetedSortedMap::from_sorted_entries(variances_vec).map_err(|e| invalid(format!("invalid parameter variances: {e:?}")))?;
 
+        let mut surface_rows_vec = allocations.vector(decoded_surface_rows.len()).map_err(ArtifactError::Allocation)?;
+        for row in decoded_surface_rows {
+            surface_rows_vec.push(row);
+        }
+        let surface_row_arena = allocations.boxed_slice(surface_rows_vec).map_err(ArtifactError::Allocation)?;
+        let mut surface_row_interner_vec = allocations.vector(surface_row_arena.len()).map_err(ArtifactError::Allocation)?;
+        for i in 0..surface_row_arena.len() {
+            surface_row_interner_vec.push(SurfaceRowId(i as u32));
+        }
+        surface_row_interner_vec.sort_unstable_by(|&a, &b| surface_row_arena[a.index()].cmp(&surface_row_arena[b.index()]));
+        let surface_row_interner = allocations.boxed_slice(surface_row_interner_vec).map_err(ArtifactError::Allocation)?;
+
         let prefix = FrozenTypeStorePrefix {
             id: TypeStore::fresh_id(),
             types,
@@ -3770,6 +4196,8 @@ impl TypeStore {
             lambda_arena,
             row_arena,
             row_interner,
+            surface_row_arena,
+            surface_row_interner,
             family_arena,
             family_interner,
             variant_identities,
@@ -4114,6 +4542,32 @@ fn validate_scoped_roots(store: &TypeStore, limits: &ValidationLimits, allocatio
                     self.walk(*return_type, context, next)?;
                 }
                 ScopedTypeData::PackProjection { subject, .. } => self.walk(*subject, context, next)?,
+                ScopedTypeData::TypeMemberProjection(proj) => {
+                    match proj.subject {
+                        ScopedProjectionSubject::Type(ty) | ScopedProjectionSubject::RecordRow(ty) => self.walk(ty, context, next)?,
+                    }
+                    for arg in proj.arguments.iter() {
+                        if let ScopedTypeMemberArgument::Type(ty) | ScopedTypeMemberArgument::RecordRow(ty) = arg {
+                            self.walk(*ty, context, next)?;
+                        }
+                    }
+                }
+                ScopedTypeData::Surface(row) | ScopedTypeData::SurfaceRow(row) | ScopedTypeData::RecursiveSurface(row) => {
+                    for entry in row.entries.iter() {
+                        for arm in entry.arms.iter() {
+                            self.walk(arm.signature, context, next)?;
+                        }
+                    }
+                    for entry in row.rest_entries.iter() {
+                        for arm in entry.arms.iter() {
+                            self.walk(arm.signature, context, next)?;
+                        }
+                    }
+                    if let ScopedSurfaceRowTail::Projection(ty) = row.tail {
+                        self.walk(ty, context, next)?;
+                    }
+                }
+                ScopedTypeData::SurfaceSelf(_) => {}
                 ScopedTypeData::Lambda(lambda) => self.lambda(*lambda, context, next)?,
                 ScopedTypeData::StaticApplication { arguments, .. } => {
                     for &argument in arguments.iter() {

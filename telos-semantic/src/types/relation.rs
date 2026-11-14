@@ -41,6 +41,27 @@ pub trait TypeHierarchy {
     fn trait_authority(&self) -> Option<TraitAuthority<'_>> {
         None
     }
+
+    /// Contextually assumed upper bounds for an abstract type such as an
+    /// enclosing generic parameter `where P <: Bound`.
+    fn generic_upper_bounds(&self, _sub: TypeId) -> Vec<TypeId> {
+        Vec::new()
+    }
+
+    /// The behavioral surface (`T::Surface`) of a ground nominal subject as a
+    /// `Surface` protocol form, when this hierarchy can see its members.
+    ///
+    /// `None` means the surface is unknown here, so surface relations over
+    /// the subject cannot be proven.
+    fn behavioral_surface(&self, _store: &mut TypeStore, _subject: TypeId) -> Option<TypeId> {
+        None
+    }
+
+    /// Published declaration member surfaces visible to this hierarchy, used
+    /// by wrappers that compute behavioral surfaces.
+    fn member_surfaces(&self) -> Option<&Arc<crate::parent_map::ParentMap<DeclarationId, crate::surface::DeclarationSurface>>> {
+        None
+    }
 }
 
 /// Subclassing policy attached to a canonical class hierarchy declaration.
@@ -864,6 +885,29 @@ fn check_subtype_impl(
             }
             (TypeData::AssociatedProjection(_), _) | (_, TypeData::AssociatedProjection(_)) => RelationOutcome::Blocked(BlockReason::RecursiveFixpoint),
 
+            // `S <: S::Surface`, and so `X <: S::Surface` whenever `X <: S`.
+            (_, TypeData::TypeMemberProjection(_)) if super::projection::behavioral_surface_subject(store, sup).is_some_and(|subject| subject == sub) => {
+                RelationOutcome::proven(())
+            }
+            (_, TypeData::TypeMemberProjection(_))
+                if let Some(subject) = super::projection::behavioral_surface_subject(store, sup)
+                    && check_subtype_impl(store, hierarchy, sub, subject, budget, cancellation, visited, depth + 1).is_proven() =>
+            {
+                RelationOutcome::proven(())
+            }
+            // A ground nominal surface projection relates through its computed row.
+            (TypeData::TypeMemberProjection(_), _)
+                if let Some(subject) = super::projection::behavioral_surface_subject(store, sub)
+                    && let Some(surface) = hierarchy.behavioral_surface(store, subject) =>
+            {
+                check_subtype_impl(store, hierarchy, surface, sup, budget, cancellation, visited, depth + 1)
+            }
+            (_, TypeData::TypeMemberProjection(_))
+                if let Some(subject) = super::projection::behavioral_surface_subject(store, sup)
+                    && let Some(surface) = hierarchy.behavioral_surface(store, subject) =>
+            {
+                check_subtype_impl(store, hierarchy, sub, surface, budget, cancellation, visited, depth + 1)
+            }
             (TypeData::TypeMemberProjection(sub_projection), TypeData::TypeMemberProjection(sup_projection)) => {
                 if sub_projection == sup_projection {
                     RelationOutcome::proven(())
@@ -1057,12 +1101,128 @@ fn check_subtype_impl(
             ) => check_existential_upcast(store, hierarchy, sub, sup, &sub_ref, &sub_associated, &sup_ref, &sup_associated),
             (_, TypeData::Existential { trait_ref, associated }) => check_existential_pack(store, hierarchy, sub, sup, &trait_ref, &associated),
             (TypeData::Unit, TypeData::Unit) => RelationOutcome::proven(()),
+            (
+                TypeData::Surface(sub_row) | TypeData::RecursiveSurface(sub_row),
+                TypeData::Surface(sup_row) | TypeData::RecursiveSurface(sup_row),
+            ) => check_surface_row_subtype(store, hierarchy, sub_row, sup_row, sub, sup, budget, cancellation, visited, depth),
+            // Nominal behavior relates to protocols through its viewer surface
+            // (PROT-NOT-CONFORMANCE: `<:` only, never `|=`).
+            (TypeData::Nominal { .. } | TypeData::Applied { .. } | TypeData::ExactCase { .. }, TypeData::Surface(_) | TypeData::RecursiveSurface(_)) => {
+                match hierarchy.behavioral_surface(store, sub) {
+                    Some(surface) if surface != sub => check_subtype_impl(store, hierarchy, surface, sup, budget, cancellation, visited, depth + 1),
+                    _ => RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup }),
+                }
+            }
+            (TypeData::Parameter(_) | TypeData::SelfType(_), _) => {
+                let bounds = hierarchy.generic_upper_bounds(sub);
+                if bounds.is_empty() {
+                    RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup })
+                } else {
+                    let mut reducer = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
+                    for bound in bounds {
+                        observe_branch!(
+                            reducer,
+                            check_subtype_impl(store, hierarchy, bound, sup, budget, cancellation, visited, depth + 1)
+                        );
+                    }
+                    reducer.finish()
+                }
+            }
             _ => RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup }),
         }
     })();
 
     visited.remove(&(sub, sup));
     res
+}
+
+/// Width subtyping over selector rows (SURF-WIDTH-SUB, SURF-OPTIONAL-SOUND,
+/// SURF-ENTRY-FINAL). Rest clauses are compared symbolically: a required rest
+/// clause must appear in the subtype row unchanged.
+#[allow(clippy::too_many_arguments)]
+fn check_surface_row_subtype(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    sub_row: crate::types::id::SurfaceRowId,
+    sup_row: crate::types::id::SurfaceRowId,
+    sub: TypeId,
+    sup: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    visited: &mut HashSet<(TypeId, TypeId)>,
+    depth: u16,
+) -> RelationOutcome {
+    use crate::types::row::SurfaceRowTail;
+    let mismatch = || RelationOutcome::Refuted(RelationFailure::TypeMismatch { actual: sub, expected: sup });
+    if sub_row == sup_row {
+        return RelationOutcome::proven(());
+    }
+    let sub_data = store.surface_row(sub_row).clone();
+    let sup_data = store.surface_row(sup_row).clone();
+    // Symbolic tails relate only to themselves; unknown entries cannot be proven.
+    if matches!(sup_data.tail, SurfaceRowTail::Parameter(_) | SurfaceRowTail::Projection(_)) && sub_data.tail != sup_data.tail {
+        return RelationOutcome::Blocked(BlockReason::RecursiveFixpoint);
+    }
+    let sub_closed = sub_data.tail == SurfaceRowTail::Closed;
+    if sup_data.tail == SurfaceRowTail::Closed {
+        // An exact supertype admits nothing beyond its own entries.
+        if !sub_closed
+            || sub_data.entries.iter().any(|entry| sup_data.find_entry(&entry.selector).is_none())
+            || sub_data.rest_entries.iter().any(|rest| !sup_data.rest_entries.iter().any(|candidate| candidate.pattern == rest.pattern))
+        {
+            return mismatch();
+        }
+    }
+    let mut reducer = RelationReducer::new(RelationConnective::All, RelationFailure::TypeMismatch { actual: sub, expected: sup });
+    for sup_entry in sup_data.entries.iter() {
+        let Some(sub_entry) = sub_data.find_entry(&sup_entry.selector) else {
+            // SURF-OPTIONAL-SOUND: only an exact subtype may lack an optional entry.
+            if sup_entry.optional && sub_closed {
+                continue;
+            }
+            return mismatch();
+        };
+        if sub_entry.optional && !sup_entry.optional {
+            return mismatch();
+        }
+        // Every required arm needs a compatible arm; a final requirement needs a final arm.
+        for sup_arm in sup_entry.arms.iter() {
+            let arm_outcome = check_surface_arm_cover(store, hierarchy, &sub_entry.arms, *sup_arm, sub, sup, budget, cancellation, visited, depth);
+            observe_branch!(reducer, arm_outcome);
+        }
+    }
+    for sup_rest in sup_data.rest_entries.iter() {
+        if sub_data.rest_entries.iter().any(|candidate| candidate == sup_rest) || (sup_rest.optional && sub_closed) {
+            continue;
+        }
+        return mismatch();
+    }
+    reducer.finish()
+}
+
+/// Whether some arm of the subtype entry covers `sup_arm`: its route is a
+/// subtype, and a final requirement is met only by a final arm.
+#[allow(clippy::too_many_arguments)]
+fn check_surface_arm_cover(
+    store: &mut TypeStore,
+    hierarchy: &dyn TypeHierarchy,
+    sub_arms: &[crate::types::row::SurfaceRouteArm],
+    sup_arm: crate::types::row::SurfaceRouteArm,
+    sub: TypeId,
+    sup: TypeId,
+    budget: &mut QueryBudget,
+    cancellation: &CancellationToken,
+    visited: &mut HashSet<(TypeId, TypeId)>,
+    depth: u16,
+) -> RelationOutcome {
+    let mut arms = RelationReducer::new(RelationConnective::Any, RelationFailure::TypeMismatch { actual: sub, expected: sup });
+    for sub_arm in sub_arms.iter().filter(|arm| arm.is_final || !sup_arm.is_final) {
+        observe_branch!(
+            arms,
+            check_subtype_impl(store, hierarchy, sub_arm.signature, sup_arm.signature, budget, cancellation, visited, depth + 1)
+        );
+    }
+    arms.finish()
 }
 
 /// `any C <: any P` iff `P` is `C` or an instantiated supertrait of `C`,

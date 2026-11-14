@@ -2189,7 +2189,12 @@ impl InferenceSession {
             // Static type applications remain represented by canonical type
             // nodes. This scoped-to-inference boundary cannot intern a new
             // canonical node while holding only an immutable TypeStore.
-            ScopedTypeData::StaticApplication { .. } => None,
+            ScopedTypeData::StaticApplication { .. }
+            | ScopedTypeData::TypeMemberProjection(_)
+            | ScopedTypeData::Surface(_)
+            | ScopedTypeData::SurfaceRow(_)
+            | ScopedTypeData::RecursiveSurface(_)
+            | ScopedTypeData::SurfaceSelf(_) => None,
         }
     }
 
@@ -3249,7 +3254,6 @@ impl InferenceSession {
         related_constraint_indices: &[u32],
     ) -> InferenceOutcome {
         self.mark_failure(&failure);
-        if std::env::var_os("DBG_INFER").is_some() { eprintln!("DBG_INFER failure={failure:?} origin={origin:?}"); }
         if matches!(failure, InferenceFailureReason::MissingVariableMetadata { .. }) {
             InferenceOutcome::InternalFailure(failure)
         } else {
@@ -5770,6 +5774,7 @@ impl InferenceSession {
             selector: selector.clone(),
             arguments,
             source_declaration: source_declaration.cloned(),
+            viewer: None,
         })
     }
 

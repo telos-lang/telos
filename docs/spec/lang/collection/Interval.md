@@ -8,7 +8,7 @@ data Interval<T>(_ lower: Bound<T>, _ upper: Bound<T>)
 ```
 
 Its semantics are independent of numeric, progression, and slicing
-[`Range`](../../../specs/collections/range.md).
+[`Range`](Range.md).
 
 ## Validity and emptiness
 

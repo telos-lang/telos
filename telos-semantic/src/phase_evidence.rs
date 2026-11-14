@@ -999,6 +999,7 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                 Statement::Class(_)
                 | Statement::Data(_)
                 | Statement::Trait(_)
+                | Statement::Protocol(_)
                 | Statement::Impl(_)
                 | Statement::TypeDefinition(_)
                 | Statement::TypeAlias(_)
@@ -1740,13 +1741,18 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
 
                 // A runtime type test reads each class object it compares against.
                 for (_, test) in analysis.type_tests.iter() {
-                    if let crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
-                        classes,
-                    }) = &test.classification
-                    {
-                        for declaration in classes.iter() {
-                            push_declaration_read_requirement(module_id, declaration, test.source_range, &mut generated_requirements);
+                    match &test.classification {
+                        crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
+                            classes,
+                        })
+                        | crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                            classes, ..
+                        }) => {
+                            for declaration in classes.iter() {
+                                push_declaration_read_requirement(module_id, declaration, test.source_range, &mut generated_requirements);
+                            }
                         }
+                        _ => {}
                     }
                 }
 
@@ -2184,6 +2190,15 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                     }
                     #[allow(deprecated)]
                     Statement::TypeDefinition(alias_def) | Statement::TypeAlias(alias_def) => {
+                        if let Some(ann) = alias_def.type_form_body() {
+                            collect_type_annotation_roots(ann, &mut decl_type_roots);
+                        }
+                        if let Some(wc) = &alias_def.where_clause {
+                            collect_where_clause_roots(wc, &mut decl_type_roots);
+                        }
+                    }
+                    Statement::Protocol(protocol_def) => {
+                        let alias_def = protocol_def.to_type_alias_def();
                         if let Some(ann) = alias_def.type_form_body() {
                             collect_type_annotation_roots(ann, &mut decl_type_roots);
                         }

@@ -5,7 +5,6 @@ from universe.pack import Pack
 from universe.reflect.dynamic_route import MethodResolution
 from universe.selector import Selector
 from universe.type.dispatch import Call
-from universe.type.type import Type
 from weave.support import Attempt
 
 /// Reflective sends with different guarantees and costs.
@@ -21,7 +20,7 @@ from weave.support import Attempt
 /// and asserted equivalent in `tests/src/reflective-test.telos`.
 class Send {
   /// A typed reflective send, typed exactly as the static send of `C::Sel` (`perform<C>`).
-  Self.typed<T, C>(_ receiver: T, _ selector: C::Sel, ***arguments: C::Arguments) -> C::Result
+  Self.typed<T, C>(_ receiver: T, _ selector: C::Sel, ***arguments: ***C::Arguments) -> C::Result
     where C |= Call<T>
   {
     receiver.perform(selector, ***arguments)
@@ -31,11 +30,13 @@ class Send {
   ///
   /// The message is built with `Message.of` (MSG-OF-CHECKED), so a selector
   /// whose slots do not match `arguments` is an `ArgumentError`, not a miss.
-  Self.erased<A: Pack<***: Type>, R>(
+  Self.erased<A, R>(
     _ receiver: Any,
     _ selector: Selector,
-    ***arguments: A,
-  ) -> Result<R, Error> {
+    ***arguments: ***A,
+  ) -> Result<R, Error>
+    where A <: Pack<***: Any>
+  {
     match Message<A, R>.of(selector, ***arguments) {
       Result::Ok(message) => Attempt.run<R>(|| { message.sendTo(receiver) })
       Result::Error(error) => Result<R, Error>::Error(error)
@@ -46,11 +47,13 @@ class Send {
   /// method table with Dynamic generic inference, then runs *that arm* with
   /// `DynamicMethod#invoke`, never re-dispatching (MTH-EXACT-ENTRY).
   /// `None` is returned when the table has no matching arm.
-  Self.exact<A: Pack<***: Type>, R>(
+  Self.exact<A, R>(
     _ receiver: Any,
     _ selector: Selector,
-    ***arguments: A,
-  ) -> Option<Result<R, Error>> {
+    ***arguments: ***A,
+  ) -> Option<Result<R, Error>>
+    where A <: Pack<***: Any>
+  {
     match Message<A, R>.of(selector, ***arguments) {
       Result::Error(error) => Option<Result<R, Error>>::Some(Result<R, Error>::Error(error))
       Result::Ok(message) => {
@@ -67,11 +70,13 @@ class Send {
   }
 
   /// The arm and generic arguments a Dynamic send of `selector` would use.
-  Self.resolve<A: Pack<***: Type>, R>(
+  Self.resolve<A, R>(
     _ receiver: Any,
     _ selector: Selector,
-    ***arguments: A,
-  ) -> Option<MethodResolution> {
+    ***arguments: ***A,
+  ) -> Option<MethodResolution>
+    where A <: Pack<***: Any>
+  {
     match Message<A, R>.of(selector, ***arguments) {
       Result::Error(_) => Option<MethodResolution>::None
       Result::Ok(message) => {

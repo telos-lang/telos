@@ -1,7 +1,7 @@
 //! Domain-aware generic instantiation and checked materialization.
 
 use super::id::{RecordRowId, TypeId, TypeParameterId};
-use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowFormationError, RecordRowTail};
+use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowFormationError, RecordRowTail, SurfaceRowTail};
 use super::store::{AnonymousTupleRemainder, CallableParameterType, CallableType, PackFormationError, StaticArgument, TupleTypeElement, TypeData, TypeStore};
 use std::collections::{HashMap, HashSet};
 
@@ -232,6 +232,7 @@ fn materialize_type_inner(
                     selector: projection.selector.clone(),
                     arguments,
                     source_declaration: projection.source_declaration.clone(),
+                    viewer: projection.viewer.clone(),
                 },
                 kind,
             ))
@@ -270,6 +271,26 @@ fn materialize_type_inner(
             let (fields, tail) = materialize_row(store, row_id, instantiation, row_mode, visiting_rows)?;
             Ok(store.record_row_type_checked(fields, tail)?)
         }
+        TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+            let tag = store.get(ty).clone();
+            let mapped = store.map_surface_row(
+                row_id,
+                |s, child| materialize_type_inner(s, child, instantiation, row_mode, visiting_rows),
+                |_, param| {
+                    Ok(match instantiation.type_binding(param) {
+                        Some(bound) => SurfaceRowTail::Projection(bound),
+                        None => SurfaceRowTail::Parameter(param),
+                    })
+                },
+            )?;
+            Ok(match tag {
+                TypeData::Surface(_) => store.surface_from_row(mapped),
+                TypeData::SurfaceRow(_) => store.surface_row_type(mapped),
+                TypeData::RecursiveSurface(_) => store.recursive_surface(mapped),
+                _ => unreachable!(),
+            })
+        }
+        TypeData::SurfaceSelf(_) => Ok(ty),
         TypeData::Callable(callable) => {
             let parameters = callable
                 .parameters

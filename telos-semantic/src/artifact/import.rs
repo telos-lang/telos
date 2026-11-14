@@ -1614,6 +1614,8 @@ fn import_structural_primary_contracts_with_owner_catalog(
                 IntrinsicTypeOwnerV1::CompleteTypePack => crate::types::type_member::IntrinsicTypeOwner::CompleteTypePack,
                 IntrinsicTypeOwnerV1::RecordRow => crate::types::type_member::IntrinsicTypeOwner::RecordRow,
                 IntrinsicTypeOwnerV1::UnorderedShape => crate::types::type_member::IntrinsicTypeOwner::UnorderedShape,
+                IntrinsicTypeOwnerV1::Behavioral => crate::types::type_member::IntrinsicTypeOwner::Behavioral,
+                IntrinsicTypeOwnerV1::Protocol => crate::types::type_member::IntrinsicTypeOwner::Protocol,
             };
             intrinsic_type_owners.push((declaration, owner));
         }
@@ -2024,6 +2026,8 @@ impl<'a> CallableEvidenceImporter<'a> {
             wire::CallableCompilerDerivedConformanceKindV1::OrderedProduct => crate::generic_evidence::CompilerDerivedConformanceKind::OrderedProduct,
             wire::CallableCompilerDerivedConformanceKindV1::UnorderedProduct => crate::generic_evidence::CompilerDerivedConformanceKind::UnorderedProduct,
             wire::CallableCompilerDerivedConformanceKindV1::Sum => crate::generic_evidence::CompilerDerivedConformanceKind::Sum,
+            wire::CallableCompilerDerivedConformanceKindV1::Behavioral => crate::generic_evidence::CompilerDerivedConformanceKind::Behavioral,
+            wire::CallableCompilerDerivedConformanceKindV1::Protocol => crate::generic_evidence::CompilerDerivedConformanceKind::Protocol,
         };
         let classification = match &evidence.classification {
             wire::CallableStructuralClassificationV1::Unsupported => crate::structural::StructuralClassification::Unsupported,
@@ -3596,6 +3600,9 @@ fn matches_native_type_expr(spec: &telos_native_meta::TypeExprSpec, wire: &telos
                     _ => false,
                 }
         }
+        (Native::OpenCompletePack(elem), TypeExprSpecV1::OpenCompletePack { elem: wire_elem }) => {
+            matches_native_type_expr(elem, wire_elem)
+        }
         _ => false,
     }
 }
@@ -4200,6 +4207,19 @@ fn import_intrinsic_type_operation(operation: &IntrinsicTypeOperationV1) -> crat
         IntrinsicTypeOperationV1::UnorderedShapeLookup => Native::UnorderedShapeLookup,
         IntrinsicTypeOperationV1::UnorderedShapeView => Native::UnorderedShapeView,
         IntrinsicTypeOperationV1::UnorderedShapeTail => Native::UnorderedShapeTail,
+        IntrinsicTypeOperationV1::BehavioralSurface => Native::BehavioralSurface,
+        IntrinsicTypeOperationV1::BehavioralAssociated => Native::BehavioralAssociated,
+        IntrinsicTypeOperationV1::ProtocolLookup => Native::ProtocolLookup,
+        IntrinsicTypeOperationV1::ProtocolResolve => Native::ProtocolResolve,
+        IntrinsicTypeOperationV1::ProtocolPick => Native::ProtocolPick,
+        IntrinsicTypeOperationV1::ProtocolOmit => Native::ProtocolOmit,
+        IntrinsicTypeOperationV1::ProtocolMerge => Native::ProtocolMerge,
+        IntrinsicTypeOperationV1::ProtocolOverride => Native::ProtocolOverride,
+        IntrinsicTypeOperationV1::ProtocolOptional => Native::ProtocolOptional,
+        IntrinsicTypeOperationV1::ProtocolAllOptional => Native::ProtocolAllOptional,
+        IntrinsicTypeOperationV1::ProtocolExact => Native::ProtocolExact,
+        IntrinsicTypeOperationV1::ProtocolMapResults => Native::ProtocolMapResults,
+        IntrinsicTypeOperationV1::ProtocolMapArguments => Native::ProtocolMapArguments,
     }
 }
 
@@ -5589,6 +5609,22 @@ pub(super) fn import_callable_resolution_authority(
                 }
                 crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::NominalAncestry {
                     classes: imported.into_iter().collect(),
+                })
+            }
+            wire::CallableTypeTestClassificationV1::Surface { classes, surfaces, viewer } => {
+                let mut imported_classes = importer.allocations.vector(classes.len()).map_err(allocation_error)?;
+                for class in classes {
+                    imported_classes.push(import_stable_declaration_with_allocation_budget(class, importer.allocations)?);
+                }
+                let mut imported_surfaces = importer.allocations.vector(surfaces.len()).map_err(allocation_error)?;
+                for surface in surfaces {
+                    imported_surfaces.push(relocation.ty(*surface)?);
+                }
+                let viewer = import_stable_module_with_allocation_budget(viewer, importer.allocations)?;
+                crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
+                    classes: imported_classes.into_iter().collect(),
+                    surfaces: imported_surfaces.into_iter().collect(),
+                    viewer,
                 })
             }
         };

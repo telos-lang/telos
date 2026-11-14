@@ -3,7 +3,7 @@
 use super::application::TypeApplicationError;
 use super::id::{KindId, RecordRowId, TypeId, TypeParameterId};
 use super::parameter::{GenericConstraint, TypeTerm};
-use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
+use super::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail, SurfaceRowTail};
 use super::store::{
     AnonymousTupleRemainder, CallableParameterType, CallableType, PackFormationError, StaticDataFormationError, TupleTypeElement, TypeData, TypeStore,
 };
@@ -405,6 +405,28 @@ impl TypeSubstitution {
                 let subst_row = self.apply_record_row_with_arena(store, arena, row_id);
                 store.intern_with_kind(TypeData::Record(subst_row), KindId::TYPE)
             }
+            TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+                let kind_tag = store.get(ty).clone();
+                let mapped = store
+                    .map_surface_row(
+                        row_id,
+                        |s, child| Ok::<TypeId, ()>(self.apply_with_arena(s, arena, child)),
+                        |_, param| {
+                            Ok(match self.bindings.get(&param) {
+                                Some(bound) => SurfaceRowTail::Projection(*bound),
+                                None => SurfaceRowTail::Parameter(param),
+                            })
+                        },
+                    )
+                    .expect("infallible substitution");
+                match kind_tag {
+                    TypeData::Surface(_) => store.surface_from_row(mapped),
+                    TypeData::SurfaceRow(_) => store.surface_row_type(mapped),
+                    TypeData::RecursiveSurface(_) => store.recursive_surface(mapped),
+                    _ => unreachable!(),
+                }
+            }
+            TypeData::SurfaceSelf(binder) => store.surface_self(binder),
             TypeData::Callable(callable) => {
                 let params: Vec<CallableParameterType> = callable
                     .parameters
@@ -482,6 +504,7 @@ impl TypeSubstitution {
                         selector: projection.selector.clone(),
                         arguments,
                         source_declaration: projection.source_declaration.clone(),
+                        viewer: projection.viewer.clone(),
                     },
                     kind,
                 )
@@ -780,6 +803,7 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                     selector: projection.selector.clone(),
                     arguments,
                     source_declaration: projection.source_declaration.clone(),
+                    viewer: projection.viewer.clone(),
                 },
                 kind,
             )
@@ -814,6 +838,23 @@ pub fn specialize_self_type(store: &mut TypeStore, declarations: &DeclarationTyp
                 .record_row_type_checked(row.fields.to_vec(), row.tail)
                 .expect("Self specialization must preserve canonical Record-row invariants")
         }
+        TypeData::Surface(row_id) | TypeData::SurfaceRow(row_id) | TypeData::RecursiveSurface(row_id) => {
+            let kind_tag = store.get(ty).clone();
+            let mapped = store
+                .map_surface_row(
+                    row_id,
+                    |s, child| Ok::<TypeId, ()>(specialize_self_type(s, declarations, receiver, child)),
+                    |_, param| Ok(SurfaceRowTail::Parameter(param)),
+                )
+                .expect("infallible self specialization");
+            match kind_tag {
+                TypeData::Surface(_) => store.surface_from_row(mapped),
+                TypeData::SurfaceRow(_) => store.surface_row_type(mapped),
+                TypeData::RecursiveSurface(_) => store.recursive_surface(mapped),
+                _ => unreachable!(),
+            }
+        }
+        TypeData::SurfaceSelf(binder) => store.surface_self(binder),
         TypeData::Callable(callable) => {
             let params: Vec<CallableParameterType> = callable
                 .parameters
