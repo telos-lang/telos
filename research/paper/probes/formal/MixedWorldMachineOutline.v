@@ -330,6 +330,22 @@ Proof.
   reflexivity.
 Qed.
 
+Lemma finite_types_eqb_sound_local (left right : FiniteTypes) :
+  finite_types_eqb left right = true ->
+  left = right.
+Proof.
+  destruct left as [left_types left_runtime left_pairs].
+  destruct right as [right_types right_runtime right_pairs].
+  unfold finite_types_eqb. simpl.
+  intro Hcheck.
+  apply andb_true_iff in Hcheck as [Htypes Hrest].
+  apply andb_true_iff in Hrest as [Hruntime Hpairs].
+  apply nat_list_eqb_exact in Htypes.
+  apply nat_list_eqb_exact in Hruntime.
+  apply nat_pair_list_eqb_exact in Hpairs.
+  subst. reflexivity.
+Qed.
+
 Lemma call_cert_eqb_exact_lemma (left right : CallCert) :
   call_cert_eqb left right = true <-> left = right.
 Proof.
@@ -645,7 +661,7 @@ Definition code_world_linkb
 Definition BindingLinked
     (g : FiniteTypes) (bodies : list Body) (binding : Binding) : Prop :=
   exists body,
-    find_body bodies (binding_body_id binding) = Some body /\
+    In body bodies /\
     body_identity body = binding_body_id binding /\
     body_digest body = binding_body_digest binding /\
     body_inline_digest body = binding_inline_digest binding /\
@@ -920,7 +936,7 @@ Proof.
                all_bodies (binding_body_id binding) body Hfind)
              as [HbodyIn _].
            exists body.
-           split; [exact Hfind |].
+           split; [exact HbodyIn |].
            split; [exact Hbody |].
            split; [exact Hdigest |].
            split; [exact Hinline |].
@@ -1217,6 +1233,79 @@ Definition TypedConfiguration
 Definition BodiesExtend (before after : list Body) : Prop :=
   forall body, In body before -> In body after.
 
+Lemma owner_body_extend
+    (before after : list Body) (owner : nat) (body : Body) :
+  BodiesExtend before after ->
+  OwnerBody before owner body ->
+  OwnerBody after owner body.
+Proof.
+  intros Hextend [Hin Howner].
+  split.
+  - apply Hextend. exact Hin.
+  - exact Howner.
+Qed.
+
+Lemma continuation_typed_extend
+    (g : FiniteTypes) (before after : list Body)
+    (stack : list Continuation) (hole final_bound : TypeId) :
+  BodiesExtend before after ->
+  ContinuationTyped g before stack hole final_bound ->
+  ContinuationTyped g after stack hole final_bound.
+Proof.
+  intros Hextend Htyped.
+  induction Htyped.
+  - apply KT_Empty. exact H.
+  - eapply KT_ResumeLet.
+    + eapply owner_body_extend; eauto.
+    + exact H0.
+    + exact H1.
+    + exact IHHtyped.
+  - eapply KT_ReturnBound.
+    + exact H.
+    + exact IHHtyped.
+Qed.
+
+Lemma world_linked_retained_under_extension
+    (historical candidate : DispatchWorld)
+    (before after : list Body) :
+  world_types historical = world_types candidate ->
+  BodiesExtend before after ->
+  WorldLinked historical before ->
+  WorldLinked candidate after ->
+  WorldLinked historical after.
+Proof.
+  intros Htypes Hextend Hhistorical Hcandidate.
+  unfold WorldLinked in Hhistorical, Hcandidate |-.
+  destruct Hhistorical as
+    [_ [_ [_ [HconsistentHistorical HlinksHistorical]]]].
+  destruct Hcandidate as
+    [HbodyIds [HcodeIds [HtypedAfter [_ _]]]].
+  split; [exact HbodyIds |].
+  split; [exact HcodeIds |].
+  split.
+  - rewrite Htypes. exact HtypedAfter.
+  - split; [exact HconsistentHistorical |].
+    intros key binding Hin.
+    destruct (HlinksHistorical key binding Hin) as
+      [body
+        [HbodyIn
+          [HbodyId
+            [Hdigest
+              [Hinline
+                [Hreceiver
+                  [Harguments [Hresult HbodyTyped]]]]]]]].
+    exists body.
+    split.
+    + apply Hextend. exact HbodyIn.
+    + split; [exact HbodyId |].
+      split; [exact Hdigest |].
+      split; [exact Hinline |].
+      split; [exact Hreceiver |].
+      split; [exact Harguments |].
+      split; [exact Hresult |].
+      exact HbodyTyped.
+Qed.
+
 Definition PublicationBodyExtensionObligation : Prop :=
   forall c candidate new_bodies next,
     publish_with_code c candidate new_bodies = Some next ->
@@ -1251,6 +1340,53 @@ Definition CapturedHistoricalLinkRetentionObligation : Prop :=
     world_validb (lease_world lease) = true ->
     WorldLinked (lease_world lease) (bodies c) ->
     WorldLinked (lease_world lease) (bodies next).
+
+Theorem captured_historical_link_retention :
+  CapturedHistoricalLinkRetentionObligation.
+Proof.
+  unfold CapturedHistoricalLinkRetentionObligation.
+  intros c candidate new_bodies next lease
+    Hpublish _ HcurrentHistorical _ HhistoricalLinked.
+  unfold publish_with_code in Hpublish.
+  destruct
+    (finite_types_eqb
+       (world_types (state_world (runtime c))) (world_types candidate) &&
+     world_validb candidate &&
+     code_world_linkb candidate (new_bodies ++ bodies c) &&
+     registry_okb candidate
+       (map registration_of new_bodies ++ state_loaded_code (runtime c)))
+    eqn:Haccepted; try discriminate.
+  inversion Hpublish; subst next. simpl.
+  apply andb_true_iff in Haccepted as [Hbefore _].
+  apply andb_true_iff in Hbefore as [Hbefore Hlink].
+  apply andb_true_iff in Hbefore as [HcurrentCandidate HcandidateValid].
+  pose proof
+    (world_link_checker_sound
+      candidate (new_bodies ++ bodies c)
+      HcandidateValid Hlink) as HcandidateLinked.
+  pose proof
+    (finite_types_eqb_sound_local
+      (world_types (state_world (runtime c)))
+      (world_types candidate)
+      HcurrentCandidate) as HcurrentCandidateEq.
+  pose proof
+    (finite_types_eqb_sound_local
+      (world_types (state_world (runtime c)))
+      (world_types (lease_world lease))
+      HcurrentHistorical) as HcurrentHistoricalEq.
+  assert (HhistoricalCandidate :
+    world_types (lease_world lease) = world_types candidate).
+  {
+    transitivity (world_types (state_world (runtime c))).
+    - symmetry. exact HcurrentHistoricalEq.
+    - exact HcurrentCandidateEq.
+  }
+  eapply world_linked_retained_under_extension.
+  - exact HhistoricalCandidate.
+  - intros body Hin. apply in_or_app. right. exact Hin.
+  - exact HhistoricalLinked.
+  - exact HcandidateLinked.
+Qed.
 
 Definition CapturedTypingPublicationObligation : Prop :=
   forall c candidate new_bodies next lease final_bound,
