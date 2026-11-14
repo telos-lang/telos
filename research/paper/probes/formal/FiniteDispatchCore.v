@@ -455,7 +455,7 @@ Proof.
     rewrite <- Hleast in HcandidateInLeast.
     simpl in HcandidateInLeast.
     destruct HcandidateInLeast as [Heq | Hfalse].
-    + exact Heq.
+    + symmetry. exact Heq.
     + contradiction.
 Qed.
 
