@@ -217,6 +217,16 @@ def _check_manifest_call(
     parent = spec.get("parent_invocation_id")
     if parent is not None and not isinstance(parent, str):
         raise TraceError(f"{invocation_id}: parent_invocation_id must be string/null")
+    parent_proceed_id = spec.get("parent_proceed_id")
+    if parent is None:
+        if parent_proceed_id is not None:
+            raise TraceError(
+                f"{invocation_id}: root invocation must not declare parent_proceed_id"
+            )
+    elif not isinstance(parent_proceed_id, str) or not parent_proceed_id:
+        raise TraceError(
+            f"{invocation_id}: nested invocation needs nonempty parent_proceed_id"
+        )
     final = spec.get("target_final", False)
     if not isinstance(final, bool):
         raise TraceError(f"{invocation_id}: target_final must be boolean")
@@ -365,6 +375,7 @@ def _check_manifest_call(
         "entry_target_arm": entry_target_arm,
         "exact_call": exact,
         "parent_invocation_id": parent,
+        "parent_proceed_id": parent_proceed_id,
         "target_final": final,
         "expected_proceed_count": expected_proceed_count,
         "handler_mode": handler_mode,
@@ -402,6 +413,7 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
         for invocation_id, spec in raw_calls.items()
     }
 
+    claimed_parent_proceeds: set[tuple[str, str]] = set()
     for invocation_id, spec in calls.items():
         parent_id = spec["parent_invocation_id"]
         if parent_id is None:
@@ -420,6 +432,17 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
             raise TraceError(
                 f"{invocation_id}: inner Site is not parent selected Arm"
             )
+        for bound in spec["caller_result_bounds"]:
+            if not subtype.is_subtype(bound, parent_arm["result"]):
+                raise TraceError(
+                    f"{invocation_id}: child caller result exceeds parent source Arm"
+                )
+        claim = (parent_id, spec["parent_proceed_id"])
+        if claim in claimed_parent_proceeds:
+            raise TraceError(
+                f"{invocation_id}: parent Proceed already claimed by another child"
+            )
+        claimed_parent_proceeds.add(claim)
 
     events = _require_list(trace.get("events"), "events")
     by_invocation: dict[str, list[dict[str, Any]]] = defaultdict(list)
@@ -713,6 +736,85 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
             + ("final-bypass" if spec["target_final"] else "intercepted")
             + f":proceed={len(proceeds)}"
         )
+
+    # Cross-invocation stack timeline. A child invocation is the dynamic target
+    # of exactly one parent Proceed. Its caller-visible completion must occur
+    # after that Proceed selection and before the matching target_return that
+    # resumes the parent handler. The traced dynamic result type must agree on
+    # both sides of that boundary.
+    for invocation_id, spec in calls.items():
+        parent_id = spec["parent_invocation_id"]
+        if parent_id is None:
+            continue
+
+        parent_proceed_id = spec["parent_proceed_id"]
+        parent_events = by_invocation.get(parent_id, [])
+        child_events = by_invocation.get(invocation_id, [])
+
+        parent_proceeds = [
+            event
+            for event in parent_events
+            if event.get("kind") == "proceed_select"
+            and event.get("proceed_id") == parent_proceed_id
+        ]
+        if len(parent_proceeds) != 1:
+            raise TraceError(
+                f"{invocation_id}: parent_proceed_id does not name one parent Proceed"
+            )
+
+        parent_returns = [
+            event
+            for event in parent_events
+            if event.get("kind") == "target_return"
+            and event.get("return_to") == "handler"
+            and event.get("proceed_id") == parent_proceed_id
+        ]
+        if len(parent_returns) != 1:
+            raise TraceError(
+                f"{invocation_id}: parent Proceed lacks one matching resume return"
+            )
+
+        if spec["target_final"]:
+            completions = [
+                event
+                for event in child_events
+                if event.get("kind") == "target_return"
+                and event.get("return_to") == "caller"
+            ]
+        else:
+            completions = [
+                event
+                for event in child_events
+                if event.get("kind") == "handler_return"
+            ]
+        if len(completions) != 1:
+            raise TraceError(
+                f"{invocation_id}: child invocation lacks one caller-visible completion"
+            )
+
+        first_child_seq = min(
+            event["seq"]
+            for event in child_events
+        )
+        completion = completions[0]
+        parent_proceed = parent_proceeds[0]
+        parent_return = parent_returns[0]
+        if not (
+            parent_proceed["seq"]
+            < first_child_seq
+            <= completion["seq"]
+            < parent_return["seq"]
+        ):
+            raise TraceError(
+                f"{invocation_id}: child invocation is not nested inside parent Proceed"
+            )
+
+        child_result = completion.get("result_type")
+        parent_result = parent_return.get("result_type")
+        if child_result != parent_result:
+            raise TraceError(
+                f"{invocation_id}: child completion does not match parent resume result"
+            )
 
     return tuple(observations)
 
