@@ -76,6 +76,7 @@ injectivity.
 | `handles.py` | Exact-method handles and frozen-family snapshots with distinct frozen-target vs live-nested-send temporal semantics. |
 | `proxy.py` | Frozen proxy shapes, live forwarding stubs, retained proxy obligations, and explicit single-/multi-shot live `Proceed` tokens. |
 | `retention.py` | Abstract executable-root ownership, dependency lifetime, retired-world retention, and conservative body/world reclamation. |
+| `reclamation.py` | Bounded hazard-protected capture-vs-reclamation state machine plus a broken hazard-ignoring reclaimer mutant. |
 | `staging.py` | Private candidate staging, structured failure/cancellation/stale outcomes, and one atomic authority-changing publication boundary. |
 | `dynamic_boundary.py` | Checked vs trusted dynamic-result boundaries for native/reflective/foreign/serialized producers. |
 | `scope.py` | Fixed-universe/type-hierarchy/runtime-type/generic scope diagnostics for P20. |
@@ -96,6 +97,7 @@ injectivity.
 | `test_handles_model.py` | Exact-handle freezing, frozen-family selection, live resolution, and nested live-send freshness from an old frozen body. |
 | `test_proxy_model.py` | Frozen shape/live target forwarding, retained proxy contracts, proxy result bounds, and post-publication `Proceed` controls. |
 | `test_retention_model.py` | Public-code ownership, escaped-handle dependency retention, body reclamation, and frozen-world lifetime controls. |
+| `test_reclamation_model.py` | Six capture/reclaim interleavings, hazard-protocol safety, live-lease retention, and use-after-reclaim mutant controls. |
 | `test_staging_model.py` | Fault-matrix atomicity, cancellation, stale generation, budget exhaustion, recovery, and successful commit controls. |
 | `test_dynamic_boundary.py` | Checked dynamic-result subtype/mismatch cases plus explicit trusted-boundary assumption classification. |
 | `test_assumptions_model.py` | Direct vs Call, Inline content, Final-family shape, and full/incremental invalidation controls. |
@@ -374,9 +376,20 @@ frozen stub result contract before typed consumption.
 
 This proxy model does not implement arbitrary interceptor bodies, generic
 continuation substitution, argument-shape rewriting beyond replacement values,
-reflective proxy descriptors, weak references, cycles, native roots, or the
-concurrent acquire/reclaim race. Separate typing/continuation/retention/formal
-lemmas are still required before claiming full P16 soundness.
+reflective proxy descriptors, weak references, cycles, or native roots.
+Separate typing/continuation/retention/formal lemmas are still required before
+claiming full P16 soundness.
+
+`reclamation.py` separately models the narrow capture-vs-reclamation race. A
+reader first publishes a hazard for the observed current world, then converts
+that hazard into a counted lease. A retired world can be reclaimed only when it
+has neither hazards nor live leases. The explorer enumerates all six merges of
+`protect → pin` with `publish → reclaim`. A deliberate mutant that ignores
+hazards admits the concrete use-after-reclaim schedule
+`protect(W0) → publish(W1) → reclaim(W0) → pin(W0)`.
+
+This is a sequentially consistent abstract protocol, not a proof of a specific
+atomic memory-order implementation.
 
 ## Private staging and dynamic trust boundaries
 
@@ -444,6 +457,7 @@ python3 -m unittest model.test_cache_model
 python3 -m unittest model.test_handles_model
 python3 -m unittest model.test_proxy_model
 python3 -m unittest model.test_retention_model
+python3 -m unittest model.test_reclamation_model
 python3 -m unittest model.test_staging_model
 python3 -m unittest model.test_dynamic_boundary
 python3 -m unittest model.test_assumptions_model

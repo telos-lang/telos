@@ -1,6 +1,6 @@
 # P17 — Retention, unloading, and world reclamation
 
-**Status:** NOT RUN. An abstract Python executable-root ownership/reclamation model is authored in `model/retention.py`; production lifetime design, concurrency proof, and runtime instrumentation remain required.
+**Status:** NOT RUN. Abstract Python executable-root ownership plus a bounded hazard-protected capture/reclamation race model are authored; production lifetime design, memory-order proof, and runtime instrumentation remain required.
 
 ## Hypothesis
 
@@ -22,9 +22,21 @@ release the handle, then permit the candidate and reclaim the no-longer-rooted
 body. Frozen-family ownership separately keeps W0 retired-but-live across W1
 publication until the snapshot is released.
 
-This is an ownership model, not a claim about Python GC or Telos GC. It does not
-model weak references, cycles, native roots, allocator failure, or the
-concurrent lease-acquisition/reclamation race.
+This is an ownership model, not a claim about Python GC or Telos GC. Weak
+references, cycles, native roots, and allocator failure remain outside it.
+
+The separate `model/reclamation.py` state machine now covers the narrow
+lease-acquisition/reclamation race. It specifies hazard publication before
+pinning, prevents reclaim while a hazard or lease exists, and enumerates all
+six order-preserving interleavings against publication/reclamation. The
+deliberately broken reclaimer ignores hazards and therefore exposes the
+`protect W0 → publish W1 → reclaim W0 → pin W0` use-after-reclaim control.
+Authored tests also require an established lease to defer reclamation until
+release. None was executed in this continuation.
+
+This is still not a production concurrency proof: the model is sequentially
+consistent and does not establish concrete atomic operations, fences, ABA
+prevention, allocator reuse behavior, or integration with the runtime GC.
 
 ## Controlled cases
 
