@@ -1,8 +1,9 @@
-(* UNCHECKED OPERATIONAL OUTLINE. No command has checked this file.
+(* UNCHECKED OPERATIONAL DEVELOPMENT. No command has checked the current file.
    This extends BehaviorWorldSeed with syntax, certificate-indexed typing,
    operand evaluation, captured sends, and mixed-world machine steps.
-   It contains NO completed preservation/progress theorem.
-   See MACHINE-OBLIGATIONS.md before attempting to finish the development.
+   Several local checker/preservation proofs are now authored, but the current
+   source has not been run through Coq and end-to-end preservation/progress
+   remain open.  See MACHINE-OBLIGATIONS.md for the current boundary.
 *)
 From Coq Require Import List Bool Arith.
 Require Import FiniteDispatchCore BehaviorWorldSeed SemanticProjection.
@@ -172,9 +173,8 @@ Proof.
   apply Forall_forall.
   intros dependency Hin.
   apply dependency_domain_exactb_sound.
-  apply forallb_forall with (x := dependency) in Hcheck.
-  - exact Hcheck.
-  - exact Hin.
+  apply forallb_forall in Hcheck.
+  apply Hcheck. exact Hin.
 Qed.
 
 Lemma dependencies_domains_exact_call
@@ -536,13 +536,56 @@ Definition check_body (g : FiniteTypes) (body : Body) : bool :=
   | None => false
   end.
 
+Fixpoint nat_ids_uniqueb (ids : list nat) : bool :=
+  match ids with
+  | [] => true
+  | id :: tail =>
+      negb (existsb (Nat.eqb id) tail) &&
+      nat_ids_uniqueb tail
+  end.
+
 Definition body_ids_uniqueb (bodies : list Body) : bool :=
-  let ids := map body_identity bodies in
-  Nat.eqb (length ids) (length (nodup Nat.eq_dec ids)).
+  nat_ids_uniqueb (map body_identity bodies).
 
 Definition code_ids_uniqueb (bodies : list Body) : bool :=
-  let ids := map code_identity bodies in
-  Nat.eqb (length ids) (length (nodup Nat.eq_dec ids)).
+  nat_ids_uniqueb (map code_identity bodies).
+
+Lemma nat_ids_uniqueb_sound (ids : list nat) :
+  nat_ids_uniqueb ids = true ->
+  NoDup ids.
+Proof.
+  induction ids as [|head tail IH]; simpl.
+  - intros _. constructor.
+  - intro Hcheck.
+    apply andb_true_iff in Hcheck as [Habsent Htail].
+    constructor.
+    + intro Hin.
+      assert (Hexists : existsb (Nat.eqb head) tail = true).
+      {
+        apply existsb_exists.
+        exists head. split.
+        - exact Hin.
+        - apply Nat.eqb_refl.
+      }
+      rewrite Hexists in Habsent. discriminate.
+    + apply IH. exact Htail.
+Qed.
+
+Lemma body_ids_uniqueb_sound (bodies : list Body) :
+  body_ids_uniqueb bodies = true ->
+  NoDup (map body_identity bodies).
+Proof.
+  unfold body_ids_uniqueb.
+  apply nat_ids_uniqueb_sound.
+Qed.
+
+Lemma code_ids_uniqueb_sound (bodies : list Body) :
+  code_ids_uniqueb bodies = true ->
+  NoDup (map code_identity bodies).
+Proof.
+  unfold code_ids_uniqueb.
+  apply nat_ids_uniqueb_sound.
+Qed.
 
 Definition binding_same_executableb
     (left right : Binding) : bool :=
@@ -635,6 +678,115 @@ Definition WorldLinked
      In (key, binding) (world_routes world) ->
      BindingLinked (world_types world) bodies binding).
 
+Lemma find_body_sound
+    (all_bodies : list Body) (identity : nat) (body : Body) :
+  find_body all_bodies identity = Some body ->
+  In body all_bodies /\ body_identity body = identity.
+Proof.
+  unfold find_body.
+  induction all_bodies as [|head tail IH]; simpl.
+  - discriminate.
+  - destruct (Nat.eqb (body_identity head) identity)
+      eqn:Hidentity.
+    + intro Hfind. inversion Hfind; subst body.
+      split.
+      * left. reflexivity.
+      * apply Nat.eqb_eq. exact Hidentity.
+    + intro Hfind.
+      destruct (IH Hfind) as [Hin Hid].
+      split.
+      * right. exact Hin.
+      * exact Hid.
+Qed.
+
+Lemma body_matches_bindingb_sound
+    (g : FiniteTypes) (body : Body) (binding : Binding) :
+  body_matches_bindingb g body binding = true ->
+  body_identity body = binding_body_id binding /\
+  body_digest body = binding_body_digest binding /\
+  body_inline_digest body = binding_inline_digest binding /\
+  subtypeb g
+    (binding_receiver_bound binding) (receiver_bound body) = true /\
+  vector_subtypeb g
+    (binding_argument_bounds binding) (argument_bounds body) = true /\
+  subtypeb g (return_bound body) (binding_result binding) = true.
+Proof.
+  unfold body_matches_bindingb.
+  intro Hcheck.
+  apply andb_true_iff in Hcheck as [Hbefore Hresult].
+  apply andb_true_iff in Hbefore as [Hbefore Harguments].
+  apply andb_true_iff in Hbefore as [Hbefore Hreceiver].
+  apply andb_true_iff in Hbefore as [Hbefore Hinline].
+  apply andb_true_iff in Hbefore as [Hbody Hdigest].
+  apply Nat.eqb_eq in Hbody.
+  apply Nat.eqb_eq in Hdigest.
+  apply option_nat_eqb_sound in Hinline.
+  repeat split; assumption.
+Qed.
+
+Lemma binding_link_okb_sound
+    (g : FiniteTypes) (all_bodies : list Body) (binding : Binding) :
+  binding_link_okb g all_bodies binding = true ->
+  exists body,
+    find_body all_bodies (binding_body_id binding) = Some body /\
+    body_identity body = binding_body_id binding /\
+    body_digest body = binding_body_digest binding /\
+    body_inline_digest body = binding_inline_digest binding /\
+    subtypeb g
+      (binding_receiver_bound binding) (receiver_bound body) = true /\
+    vector_subtypeb g
+      (binding_argument_bounds binding) (argument_bounds body) = true /\
+    subtypeb g (return_bound body) (binding_result binding) = true.
+Proof.
+  unfold binding_link_okb.
+  destruct (find_body all_bodies (binding_body_id binding))
+    as [body |] eqn:Hfind; try discriminate.
+  intro Hcheck.
+  apply body_matches_bindingb_sound in Hcheck.
+  exists body.
+  destruct Hcheck as
+    [Hbody [Hdigest [Hinline [Hreceiver [Harguments Hresult]]]]].
+  repeat split; assumption.
+Qed.
+
+Lemma binding_ids_consistentb_sound
+    (routes : list (nat * Binding)) :
+  binding_ids_consistentb routes = true ->
+  BindingIdentityConsistent routes.
+Proof.
+  intro Hcheck.
+  unfold BindingIdentityConsistent.
+  intros left_key left right_key right Hleft Hright Hbinding.
+  unfold binding_ids_consistentb in Hcheck.
+  pose proof
+    (finite_forallb_true_forall
+      (fun row =>
+         forallb
+           (fun other =>
+              binding_identity_consistentb (snd row) (snd other))
+           routes)
+      routes Hcheck (left_key, left) Hleft) as HleftCheck.
+  pose proof
+    (finite_forallb_true_forall
+      (fun other =>
+         binding_identity_consistentb left (snd other))
+      routes HleftCheck (right_key, right) Hright) as Hpair.
+  simpl in Hpair.
+  unfold binding_identity_consistentb in Hpair.
+  rewrite Hbinding, Nat.eqb_refl in Hpair.
+  unfold binding_same_executableb in Hpair.
+  apply andb_true_iff in Hpair as [Hbefore Hresult].
+  apply andb_true_iff in Hbefore as [Hbefore Harguments].
+  apply andb_true_iff in Hbefore as [Hbefore Hinline].
+  apply andb_true_iff in Hbefore as [Hbody Hdigest].
+  apply Nat.eqb_eq in Hbody.
+  apply Nat.eqb_eq in Hdigest.
+  apply option_nat_eqb_sound in Hinline.
+  apply nat_list_eqb_exact in Harguments.
+  apply Nat.eqb_eq in Hresult.
+  repeat split; assumption.
+Qed.
+
 Definition CallCertEqbExact : Prop :=
   forall left right,
     call_cert_eqb left right = true <-> left = right.
@@ -721,6 +873,64 @@ Definition WorldLinkCheckerSound : Prop :=
     world_validb world = true ->
     code_world_linkb world bodies = true ->
     WorldLinked world bodies.
+
+Theorem world_link_checker_sound :
+  WorldLinkCheckerSound.
+Proof.
+  unfold WorldLinkCheckerSound.
+  intros world all_bodies Hworld Hcheck.
+  pose proof (world_validb_finite_types_valid _ Hworld) as Hfinite.
+  unfold code_world_linkb in Hcheck.
+  simpl in Hcheck.
+  apply andb_true_iff in Hcheck as [Hbefore Hlinks].
+  apply andb_true_iff in Hbefore as [Hbefore Hconsistent].
+  apply andb_true_iff in Hbefore as [Hbefore HbodyChecks].
+  apply andb_true_iff in Hbefore as [HbodyIds HcodeIds].
+  apply forallb_forall in HbodyChecks.
+  apply forallb_forall in Hlinks.
+  unfold WorldLinked.
+  split.
+  - apply body_ids_uniqueb_sound. exact HbodyIds.
+  - split.
+    + apply code_ids_uniqueb_sound. exact HcodeIds.
+    + split.
+      * apply Forall_forall.
+        intros body Hin.
+        eapply body_checker_sound.
+        -- exact Hfinite.
+        -- apply HbodyChecks. exact Hin.
+      * split.
+        -- apply binding_ids_consistentb_sound.
+           exact Hconsistent.
+        -- intros key binding Hin.
+           pose proof (Hlinks (key, binding) Hin) as Hlink.
+           simpl in Hlink.
+           destruct
+             (binding_link_okb_sound
+               (world_types world) all_bodies binding Hlink)
+             as
+               [body
+                 [Hfind
+                   [Hbody
+                     [Hdigest
+                       [Hinline
+                         [Hreceiver [Harguments Hresult]]]]]]].
+           destruct
+             (find_body_sound
+               all_bodies (binding_body_id binding) body Hfind)
+             as [HbodyIn _].
+           exists body.
+           split; [exact Hfind |].
+           split; [exact Hbody |].
+           split; [exact Hdigest |].
+           split; [exact Hinline |].
+           split; [exact Hreceiver |].
+           split; [exact Harguments |].
+           split; [exact Hresult |].
+           eapply body_checker_sound.
+           ++ exact Hfinite.
+           ++ apply HbodyChecks. exact HbodyIn.
+Qed.
 
 (* Exact-call key construction is not abstract: S_Capture constructs an
    ExactCall from runtime value tags plus the certificate selector/generic and
@@ -1309,8 +1519,8 @@ Proof.
              pose proof Hregistry as HregistryBodies;
              unfold RegistryCodeAgreement in HregistryBodies;
              destruct HregistryBodies as [HallBodies _];
-             apply Forall_forall with (x := body) in HallBodies;
-             [exact HallBodies | exact HbodyIn]);
+             apply Forall_forall in HallBodies;
+             apply HallBodies; exact HbodyIn);
           assert (Hdomain :
             CallCertDomainExact
               (world_types (state_world (runtime c))) cert)
