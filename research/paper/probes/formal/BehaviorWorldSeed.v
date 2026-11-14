@@ -75,6 +75,85 @@ Definition resolve (w : DispatchWorld) (key : nat) : option Binding :=
   | _ => None
   end.
 
+
+(* Exact resolved-table lookup: soundness and unique-key completeness. *)
+Lemma resolve_sound_member (w : DispatchWorld) (key : nat)
+    (target : Binding) :
+  resolve w key = Some target ->
+  In (key, target) (world_routes w).
+Proof.
+  unfold resolve, routes_for.
+  destruct (filter (fun entry => Nat.eqb (fst entry) key)
+                   (world_routes w))
+    as [|[found_key found_target] tail] eqn:Hfiltered;
+    try discriminate.
+  destruct tail as [|second rest]; try discriminate.
+  intro Hresolved. inversion Hresolved; subst found_target.
+  assert (Hin : In (found_key, target)
+      (filter (fun entry => Nat.eqb (fst entry) key)
+              (world_routes w))).
+  { rewrite Hfiltered. simpl. left. reflexivity. }
+  apply filter_In in Hin as [Hsource Hkey].
+  simpl in Hkey. apply Nat.eqb_eq in Hkey.
+  subst found_key. exact Hsource.
+Qed.
+
+Lemma existsb_false_filter_empty {A : Type} (p : A -> bool)
+    (xs : list A) :
+  existsb p xs = false -> filter p xs = [].
+Proof.
+  induction xs as [|x xs IH]; simpl; intro H.
+  - reflexivity.
+  - apply orb_false_iff in H as [Hx Hxs].
+    rewrite Hx. apply IH. exact Hxs.
+Qed.
+
+Lemma unique_rows_filter_member (routes : list (nat * Binding))
+    (key : nat) (target : Binding) :
+  route_keys_unique routes = true ->
+  In (key, target) routes ->
+  filter (fun entry => Nat.eqb (fst entry) key) routes =
+    [(key, target)].
+Proof.
+  induction routes as [|[head_key head_target] tail IH];
+    simpl; intros Hunique Hin.
+  - contradiction.
+  - apply andb_true_iff in Hunique as [Hfresh Htail].
+    apply negb_true_iff in Hfresh.
+    simpl in Hin. destruct Hin as [Hhead | Hin].
+    + inversion Hhead; subst head_key head_target.
+      rewrite Nat.eqb_refl.
+      rewrite (existsb_false_filter_empty
+        (fun entry => Nat.eqb key (fst entry)) tail Hfresh).
+      reflexivity.
+    + assert (Hneq : Nat.eqb head_key key = false).
+      { destruct (Nat.eqb head_key key) eqn:Heq;
+          [|reflexivity].
+        apply Nat.eqb_eq in Heq. subst head_key.
+        assert (Hfound :
+          existsb (fun entry => Nat.eqb key (fst entry)) tail = true).
+        { apply existsb_exists.
+          exists (key, target).
+          split; [exact Hin | simpl; apply Nat.eqb_refl]. }
+        rewrite Hfound in Hfresh. discriminate.
+      }
+      rewrite Hneq.
+      apply IH; assumption.
+Qed.
+
+Theorem resolve_unique_member (w : DispatchWorld) (key : nat)
+    (target : Binding) :
+  route_keys_unique (world_routes w) = true ->
+  In (key, target) (world_routes w) ->
+  resolve w key = Some target.
+Proof.
+  intros Hunique Hin.
+  unfold resolve, routes_for.
+  rewrite (unique_rows_filter_member
+    (world_routes w) key target Hunique Hin).
+  reflexivity.
+Qed.
+
 Record CallCert := {
   cert_id : nat;
   cert_receiver_bound : TypeId;
