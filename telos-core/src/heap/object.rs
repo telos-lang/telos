@@ -296,15 +296,46 @@ pub struct BoundMethodFamilyObject {
 /// `method.invokeOn(receiver, args)` funnel through the same
 /// [`crate::vm::VM::invoke_method_object`] workhorse, so the two are
 /// identical by construction (R-INV-3.3).
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct BoundMethodObject {
-    /// The wrapped [`Object::Method`] handle.
+    /// The wrapped [`Object::Method`] handle (or route head).
     pub method: ObjRef,
+    /// Capture-time route arm snapshot when `method` is a typed-route head, so
+    /// later in-place route-head mutations cannot alter this bound method.
+    pub route_arms: Option<std::sync::Arc<[Option<ObjRef>]>>,
     /// The receiver this method is closed over.
     pub receiver: Value,
     /// Captured exact trait evidence for a trait-bound reference. Ordinary
     /// method bindings use `EMPTY` and retain their existing behavior.
     pub conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+}
+
+impl BoundMethodObject {
+    /// Constructs a bound method retaining the full frozen binding (`Direct` or
+    /// `Route` arm snapshot).
+    pub fn from_binding(
+        binding: &crate::method::FrozenMethodBinding,
+        receiver: Value,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> Self {
+        Self {
+            method: binding.head(),
+            route_arms: binding.route_arms().map(std::sync::Arc::from),
+            receiver,
+            conformance_environment,
+        }
+    }
+
+    /// Reconstructs the frozen binding retained by this bound method.
+    pub fn world_binding(&self) -> crate::method::FrozenMethodBinding {
+        match &self.route_arms {
+            Some(arms) => crate::method::FrozenMethodBinding::Route {
+                head: self.method,
+                arms: std::sync::Arc::clone(arms),
+            },
+            None => crate::method::FrozenMethodBinding::Direct(self.method),
+        }
+    }
 }
 
 /// VM-private carrier for an existential value.

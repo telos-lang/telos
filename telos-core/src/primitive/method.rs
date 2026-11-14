@@ -87,11 +87,8 @@ pub fn method_invoke_on_shape(vm: &mut VM, receiver: Value, args: ArgumentView) 
 #[telos_native_macros::primitive(Method, "bind(_)")]
 pub fn method_bind(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let method_id = expect_method(vm, receiver)?;
-    let bound = BoundMethodObject {
-        method: method_id,
-        receiver: args[0],
-        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
-    };
+    let binding = crate::method::FrozenMethodBinding::capture(&vm.heap, method_id);
+    let bound = BoundMethodObject::from_binding(&binding, args[0], crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
     Ok(Value::obj(vm.heap.alloc(Object::BoundMethod(bound))))
 }
 

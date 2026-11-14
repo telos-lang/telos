@@ -1020,10 +1020,37 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<CallOutcome> {
-        let before = self.frames.len();
-        self.call_method_with_selector_as_and_environments(
+        let binding = super::dispatch_world::WorldMethodBinding::capture(&self.heap, method);
+        self.dispatch_world_binding_as_with_environments(
             callee,
-            method,
+            &binding,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn dispatch_world_binding_as_with_environments(
+        &mut self,
+        callee: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<CallOutcome> {
+        let before = self.frames.len();
+        self.call_world_binding_with_selector_as_and_environments(
+            callee,
+            binding,
             arity,
             selector,
             layout,
@@ -1274,7 +1301,10 @@ impl VM {
                 view,
                 source_range,
             ),
-            Object::BoundMethod(bound) => self.activate_bound_method(*bound, view, source_range),
+            Object::BoundMethod(bound) => {
+                let bound = bound.clone();
+                self.activate_bound_method(bound, view, source_range)
+            }
             Object::Family(_) | Object::AssociatedFamily(_) => self.activate_family_with_kind(view, FamilyInvocationKind::Method, source_range),
             Object::BoundMethodFamily(bound) => self.activate_bound_method_family(*bound, view, source_range),
             _ => Err(RuntimeError::Type {
@@ -1461,6 +1491,27 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<CallOutcome> {
+        let binding = super::dispatch_world::WorldMethodBinding::capture(&self.heap, method);
+        self.activate_captured_binding_as_with_environment(
+            receiver,
+            &binding,
+            view,
+            source_range,
+            type_environment,
+            conformance_environment,
+        )
+    }
+
+    pub(crate) fn activate_captured_binding_as_with_environment(
+        &mut self,
+        receiver: Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        view: ArgumentView,
+        source_range: SourceRange,
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<CallOutcome> {
+        let method = binding.head();
         view.layout().validate_window(view.receiver_index(), self.stack.len())?;
         self.authorize_method_access_as(method, view.caller_authority().0, view.caller_authority().1)?;
         let method_selector = self.heap.method(method).signature.selector;
@@ -1488,9 +1539,9 @@ impl VM {
                     CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil))
                 }
             } else {
-                self.dispatch_selected_method_as_with_environments(
+                self.dispatch_world_binding_as_with_environments(
                     &receiver,
-                    method,
+                    binding,
                     total,
                     actual_selector,
                     Some(view.layout().clone()),
@@ -1516,9 +1567,10 @@ impl VM {
     }
 
     fn activate_bound_method(&mut self, bound: crate::heap::BoundMethodObject, view: ArgumentView, source_range: SourceRange) -> VmDriveResult<CallOutcome> {
-        self.activate_captured_method_as_with_environment(
+        let binding = bound.world_binding();
+        self.activate_captured_binding_as_with_environment(
             bound.receiver,
-            bound.method,
+            &binding,
             view,
             source_range,
             crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
@@ -2341,6 +2393,23 @@ impl VM {
         args: &[Value],
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<Value> {
+        let binding = super::dispatch_world::WorldMethodBinding::capture(&self.heap, method_id);
+        self.invoke_world_binding_object_with_conformance_environment(
+            &binding,
+            receiver,
+            args,
+            conformance_environment,
+        )
+    }
+
+    pub(crate) fn invoke_world_binding_object_with_conformance_environment(
+        &mut self,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        receiver: Value,
+        args: &[Value],
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<Value> {
+        let method_id = binding.head();
         let positional = {
             let sig = &self.heap.method(method_id).signature;
             sig.positional_arity as usize
@@ -2365,9 +2434,9 @@ impl VM {
         let selector = self.heap.method(method_id).signature.selector;
         let layout = self.invocation_layout_for_selector(selector, args.len())?;
         let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
-        self.activate_captured_method_as_with_environment(
+        self.activate_captured_binding_as_with_environment(
             receiver,
-            method_id,
+            binding,
             view,
             SourceRange::default(),
             crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,

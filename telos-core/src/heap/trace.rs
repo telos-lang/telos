@@ -215,6 +215,11 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
         }
         Object::BoundMethod(bound) => {
             push(bound.method);
+            if let Some(arms) = &bound.route_arms {
+                for arm in arms.iter().flatten().copied() {
+                    push(arm);
+                }
+            }
             trace_value(bound.receiver, push);
         }
         Object::Upvalue(upvalue) => match upvalue {
