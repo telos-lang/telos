@@ -1015,7 +1015,9 @@ Proof.
   destruct (resolve_call world call) as [winner | |] eqn:Hresolve;
     simpl; try discriminate.
   intro Hresult.
-  exists winner. split; assumption.
+  exists winner. split.
+  - reflexivity.
+  - exact Hresult.
 Qed.
 
 Theorem semantic_call_okb_sound
