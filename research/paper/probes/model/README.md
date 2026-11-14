@@ -71,6 +71,7 @@ injectivity.
 | `scenarios.py` | Canonical old-activation scenario with two sends, a compatible `W1`, and a result-widening candidate. |
 | `structural_sweep.py` | Deterministic generated full-vs-incremental differential sweep across six candidate classes per baseline. |
 | `trace_vectors.py` | Drives the executable mixed-world model and emits JSON in the offline runtime trace-oracle schema. |
+| `linearizability_vectors.py` | Derives P10 abstract world-compatibility sets from structural Call/Direct validation and emits bounded history JSON. |
 | `cache.py` | World-aware semantic resolution cache keyed by `(world_id, ExactCall)`, with structural world-ID reuse detection and an intentionally broken unversioned mutant. |
 | `handles.py` | Exact-method handles and frozen-family snapshots with distinct frozen-target vs live-nested-send temporal semantics. |
 | `retention.py` | Abstract executable-root ownership, dependency lifetime, retired-world retention, and conservative body/world reclamation. |
@@ -86,6 +87,7 @@ injectivity.
 | `test_mutation_controls.py` | Counterexamples that kill source-order, no-covariance, and trusted-domain mutants. |
 | `test_structural_sweep.py` | Small generated differential-sweep controls, including zero-arity routes. |
 | `test_trace_vectors.py` | Model-derived trace ordering, world capture, selected arm, rejection, and caller-identity controls. |
+| `test_linearizability_vectors.py` | Model-derived compatibility partition plus stale/reject/capture history-shape controls. |
 | `test_cache_model.py` | Cold/warm equivalence, cross-world specialization, generic-key separation, world-ID reuse, and stale unversioned-cache controls. |
 | `test_handles_model.py` | Exact-handle freezing, frozen-family selection, live resolution, and nested live-send freshness from an old frozen body. |
 | `test_retention_model.py` | Public-code ownership, escaped-handle dependency retention, body reclamation, and frozen-world lifetime controls. |
@@ -352,6 +354,7 @@ python3 -m unittest model.test_model_artifacts
 python3 -m unittest model.test_mutation_controls
 python3 -m unittest model.test_structural_sweep
 python3 -m unittest model.test_trace_vectors
+python3 -m unittest model.test_linearizability_vectors
 python3 -m unittest model.test_cache_model
 python3 -m unittest model.test_handles_model
 python3 -m unittest model.test_retention_model
@@ -367,6 +370,7 @@ Two additional executable model probes are authored for local acquisition:
 ```sh
 python3 -m model.structural_sweep --start-seed 0 --cases 32 --arity 1
 python3 -m model.trace_vectors > /tmp/behavior-world-model-trace.json
+python3 -m model.linearizability_vectors overlap-stale-publish > /tmp/behavior-world-model-history.json
 python3 -m model.scaling --receiver-depths 1,2,4 --argument-depths 1,2,4 --arities 0,1,2 --arm-counts 1,2,4 --refusal-budget 0
 ```
 

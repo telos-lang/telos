@@ -33,3 +33,25 @@ The accepted event order for a send is `operands`, `capture`, `lookup`, `applica
 This is a deliberately small offline oracle. It assumes a serialized scheduler/log with lossless sequence numbers. It cannot establish concurrency linearizability, memory ordering, certificate extraction, truthful type tags, native-body soundness, or retention. It does not replay arbitrary effectful method bodies. A manifest's admissibility claim is input, not a proof of compatibility. P01–P07 provide the independent reasoning for compatibility and checker correspondence; P10 addresses concurrent operations.
 
 Before any evidence is promoted, review the unrun checker, run its controls, and mutate the trace as P08/P09 specify. Instrumentation must record real selected identities, not recompute the expected identity after the call. Failed or missing instrumentation is `UNAVAILABLE`, not a passing language test.
+
+
+## Model-derived linearizability histories
+
+The structural reference model also authors P10 history vectors. From
+`research/paper/probes`, a future local correspondence check can run:
+
+```sh
+python3 -m model.linearizability_vectors overlap-stale-publish > /tmp/p10-history.json
+python3 runtime/linearizability.py /tmp/p10-history.json --max-states 100000
+```
+
+`model.linearizability_vectors` derives its abstract compatibility sets from
+the structural candidate checker: canonical W0 satisfies both the old Call and
+an exact old-target Direct assumption, while compatible W1 satisfies the Call
+but not that Direct assumption. It emits stale-publication, post-publication
+registration rejection, overlapping-capture, and deliberately broken
+post-commit capture histories.
+
+These histories are cross-artifact controls only. They do not establish Telos
+synchronization, memory ordering, CAS/lock correctness, or production event
+capture.

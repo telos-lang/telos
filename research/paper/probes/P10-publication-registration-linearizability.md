@@ -1,6 +1,6 @@
 # P10 — Atomic registry/world publication and concurrent histories
 
-**Status:** NOT RUN. Bounded abstract history checker and controls authored, unrun; VM adapter pending.
+**Status:** NOT RUN. Bounded abstract history checker, structural-model-derived compatibility/history vectors, and controls are authored but unrun; VM adapter pending.
 
 ## Claim and failure mode
 
@@ -18,6 +18,22 @@ Start with world W0 satisfying obligations `old` and `new`, registry `{old}`, ge
 
 Record invocation and response events, observed generations, retry attempt identities, code-registration visibility, and captured roots. Use one monotonic event sequencer; do not compare unsynchronized wall clocks as if they supplied a total real-time order.
 
+## Structural-model history bridge
+
+`model/linearizability_vectors.py` now derives the abstract compatibility
+oracle used by the bounded history checker from concrete structural-model
+dependencies. W0 is checked to satisfy both the old Call and an exact old-target
+Direct assumption; compatible W1 is checked to satisfy the Call while rejecting
+that Direct assumption. If that partition changes, the generator refuses to
+emit the canonical histories.
+
+The generator authors histories for a stale overlapping publisher after a new
+Direct registration, a publish-then-register rejection, captures overlapping a
+commit that may legally observe either side, and a deliberately broken capture
+that begins only after W1 committed but reports W0. These are correspondence
+fixtures between the structural checker and the abstract atomic-object oracle,
+not production concurrency evidence. None was executed in this continuation.
+
 ## Executable bounded oracle
 
 [runtime/linearizability.py](runtime/linearizability.py) searches sequential orders preserving completed-before-invoked constraints. [Controls](runtime/test_linearizability.py) define the JSON input. Compatibility is a supplied independent finite-world oracle; the search checks atomic-object behavior, not the correctness of that oracle.
@@ -27,6 +43,9 @@ Future commands from `probes/runtime/`:
 ```sh
 python3 -m unittest -v test_linearizability
 python3 linearizability.py /absolute/path/to/history.json --max-states 100000
+# From probes/: model-derived correspondence vector
+python3 -m model.linearizability_vectors overlap-stale-publish > /tmp/p10-history.json
+python3 runtime/linearizability.py /tmp/p10-history.json --max-states 100000
 ```
 
 Each `register`/`publish` is one attempt. `expected_generation` models compare-and-commit; `stale` is distinct from incompatible `rejected`. Retry attempts must have separate IDs. The seed object retains all dependencies and has no unload operation; scenario 4 requires an extension and a reachability oracle before it can be checked. Do not represent unload by deleting input dependencies.
