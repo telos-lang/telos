@@ -71,6 +71,7 @@ injectivity.
 | `scenarios.py` | Canonical old-activation scenario with two sends, a compatible `W1`, and a result-widening candidate. |
 | `structural_sweep.py` | Deterministic generated full-vs-incremental differential sweep across six candidate classes per baseline. |
 | `trace_vectors.py` | Drives the executable mixed-world model and emits JSON in the offline runtime trace-oracle schema. |
+| `cache.py` | World-aware semantic resolution cache keyed by `(world_id, ExactCall)`, with structural world-ID reuse detection and an intentionally broken unversioned mutant. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
@@ -79,6 +80,7 @@ injectivity.
 | `test_mutation_controls.py` | Counterexamples that kill source-order, no-covariance, and trusted-domain mutants. |
 | `test_structural_sweep.py` | Small generated differential-sweep controls, including zero-arity routes. |
 | `test_trace_vectors.py` | Model-derived trace ordering, world capture, selected arm, rejection, and caller-identity controls. |
+| `test_cache_model.py` | Cold/warm equivalence, cross-world specialization, generic-key separation, world-ID reuse, and stale unversioned-cache controls. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -196,6 +198,23 @@ This is deliberately conservative. The intended local test is equality
 of full and incremental verdict/state over generated histories before any
 performance interpretation.
 
+## World-aware cache model
+
+`cache.py` models cache transparency for the bounded semantic fragment. Its
+correct cache key contains both the immutable `world_id` and the complete
+structural `ExactCall`. It also remembers the semantic world associated with
+each world ID and rejects reuse of one ID for structurally different worlds.
+
+`UnversionedResolutionCache` is deliberately unsound: it keys only by
+`ExactCall`. The authored control warms that mutant in `W0`, then resolves
+the same Dog call in compatible `W1`; it returns the stale old arm even though
+both worlds satisfy the caller contract. This is the exact P15 distinction
+between contract compatibility and cache-resolution equivalence.
+
+The cache model does not yet include evidence/access-context discriminators that
+the bounded `ExactCall` type does not represent. Those remain explicit scope
+limits rather than implicit cache-key claims.
+
 ## Canonical paper scenario
 
 `scenarios.build_paper_scenario()` constructs source data for the decisive
@@ -230,6 +249,7 @@ python3 -m unittest model.test_model_artifacts
 python3 -m unittest model.test_mutation_controls
 python3 -m unittest model.test_structural_sweep
 python3 -m unittest model.test_trace_vectors
+python3 -m unittest model.test_cache_model
 ```
 
 Two additional executable model probes are authored for local acquisition:
@@ -266,9 +286,9 @@ They are listed as procedures, not recorded results.
 
 The research model deliberately remains finite and closed over exact runtime
 types. It does not implement production Telos parsing, lowering, artifacts,
-native code, reflection, proxies, caches, garbage collection, object-layout
-migration, runtime type creation, arbitrary structural types, or the real
-concurrency/memory model.
+native code, reflection, proxies, production cache storage/eviction,
+garbage collection, object-layout migration, runtime type creation, arbitrary
+structural types, or the real concurrency/memory model.
 
 The structural model also retains the current bounded route representation:
 semantic entries are keyed by exact receiver and selector. Receiver-first

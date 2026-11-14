@@ -1,10 +1,27 @@
 # P15 — Cache transparency under evolution
 
-**Status:** NOT RUN; production world-scoped caches pending.
+**Status:** NOT RUN. A bounded Python world-aware cache oracle and unversioned-key mutant are authored under `model/cache.py`; production world-scoped caches remain pending.
 
 ## Claim
 
 Dropping, populating, evicting, or missing a cache must not change the selected arm, exact body, miss classification, or generic solution for the same captured world and semantic inputs. A result-compatible old target is still stale if the current selection changed.
+
+## Current model artifact
+
+The structural Python reference model now includes a deliberately small cache
+layer keyed by `(world_id, ExactCall)`. `ResolutionCache` compares cached
+resolution against the same finite semantic selector used by the structural
+model and rejects reuse of one world ID for structurally different worlds.
+`UnversionedResolutionCache` deliberately drops world identity so the
+canonical `W0 -> W1` specialization scenario can expose a stale old-arm hit.
+
+The authored controls in `model/test_cache_model.py` cover warm hits, the
+compatible cross-world specialization case, exact generic-descriptor key
+separation, semantic world-ID reuse, and cold/cached agreement over one retained
+Call domain. None of those controls has been executed in this continuation.
+They are model-level correspondence controls only; they do not establish the
+production cache's physical key, eviction policy, rooting, memory ordering, or
+lookup-path integration.
 
 ## Inputs and procedure
 
