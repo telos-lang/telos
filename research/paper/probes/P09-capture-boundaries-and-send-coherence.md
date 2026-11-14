@@ -1,12 +1,33 @@
 # P09 — Capture timing and one-send coherence
 
-**Status:** NOT RUN; runtime hooks pending. Offline trace checker authored, unrun.
+**Status:** NOT RUN. The first production runtime capture-generation seam is authored in `telos-core/src/vm/send.rs` / `dispatch.rs`; immutable world snapshots and runtime trace hooks remain pending. Offline trace checker is authored and unrun.
 
 ## Why this matters
 
 An immutable table is insufficient if a helper reads a newer global pointer halfway through resolution. Conversely, capturing before operand evaluation misses an update performed by an argument expression. Both defects can preserve result types and evade ordinary output assertions.
 
 The design authority is `TD-WORLD-CAPTURE-AFTER-ARGS` and `TD-WORLD-NO-RECAPTURE` in `docs/buildwork/arch/typed-dispatch/dispatch-worlds-and-runtime.md`. This is the target design, not an assertion of current implementation.
+
+## Current production seam
+
+The VM now has an explicit `DispatchWorldCapture` taken only after an invocation
+stack window has already been shaped. For shared dynamic selector dispatch,
+ordinary lookup, rest fallback, and dNU forwarding consume the same captured
+generation. The bytecode `Invoke` path likewise captures once before the inline
+cache probe; cache-hit validation, cache refill after exact lookup, rest refill,
+and terminal-miss forwarding are tied to that same generation.
+
+The current token is intentionally only the existing monotonic
+`world_version` cache-invalidation generation. Method dictionaries are still
+mutable live structures, so this is **not** the paper's immutable
+`DispatchWorld` implementation and does not permit old captured sends to
+continue through an independently retained historical table. It establishes a
+production boundary and fail-closed mixed-generation check that the immutable
+world handle can later replace.
+
+The source also authors a focused control that captures a generation, mutates
+`world_version`, and requires the stale token to be rejected. It has not been
+executed in this continuation.
 
 ## Deterministic schedules
 

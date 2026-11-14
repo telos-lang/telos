@@ -13,6 +13,25 @@ use telos_semantic::types::family::FamilyOperationShape;
 
 use super::VM;
 
+/// Provisional behavior-world identity captured at one runtime send boundary.
+///
+/// Today the VM's method dictionaries remain mutable and `world_version` is
+/// the cache-invalidation generation, not an immutable route snapshot. This
+/// token makes the send-local generation boundary explicit so lookup, cache
+/// validation/refill, and target selection can be tied to one observation.
+/// A later implementation may replace the generation-only identity with a
+/// retained immutable dispatch-world handle without changing call-site shape.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct DispatchWorldCapture {
+    generation: u64,
+}
+
+impl DispatchWorldCapture {
+    pub(crate) fn generation(self) -> u64 {
+        self.generation
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FamilyInvocationKind {
     Method,
@@ -29,6 +48,37 @@ pub(crate) enum ConditionalSelectionOutcome {
 }
 
 impl VM {
+    /// Captures the current behavior generation for one already-evaluated send.
+    ///
+    /// The caller must capture only after receiver/arguments are available and
+    /// must validate this token before entering a selected target. The current
+    /// VM is single-threaded, so a mismatch means some selection path mutated
+    /// dispatch authority while the send was being resolved; fail closed
+    /// rather than silently combining two generations.
+    pub(crate) fn capture_dispatch_world(&self) -> DispatchWorldCapture {
+        DispatchWorldCapture {
+            generation: self.world_version,
+        }
+    }
+
+    pub(crate) fn dispatch_world_capture_is_current(&self, capture: DispatchWorldCapture) -> bool {
+        capture.generation == self.world_version
+    }
+
+    pub(crate) fn require_current_dispatch_world(
+        &self,
+        capture: DispatchWorldCapture,
+    ) -> Result<(), RuntimeError> {
+        if self.dispatch_world_capture_is_current(capture) {
+            Ok(())
+        } else {
+            Err(RuntimeError::Internal(format!(
+                "dispatch world changed during one send: captured generation {}, current generation {}",
+                capture.generation, self.world_version
+            )))
+        }
+    }
+
     /// Captures the currently effective methods selected by `pattern`.
     ///
     /// This is deliberately a VM operation rather than primitive-local lookup:
@@ -814,10 +864,38 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
     ) -> VmDriveResult<CallOutcome> {
+        let capture = self.capture_dispatch_world();
+        self.dispatch_shape_at_as_in_world(
+            receiver_idx,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            site_contract,
+            capture,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn dispatch_shape_at_as_in_world(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        layout: InvocationLayout,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        capture: DispatchWorldCapture,
+    ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
+        self.require_current_dispatch_world(capture)?;
         let receiver = self.stack[receiver_idx];
         let before = self.frames.len();
         if let Some(method) = receiver.lookup_method(self, selector) {
+            // Lookup and target entry must belong to the same captured
+            // generation. The called method may later mutate behavior; that is
+            // outside this send's lookup/select/bind interval.
+            self.require_current_dispatch_world(capture)?;
             self.call_method_with_selector_as(
                 &receiver,
                 method,
@@ -833,6 +911,7 @@ impl VM {
                 .then(|| self.interner.intern(&name))
                 .and_then(|base| self.lookup_rest_method(receiver.class(self), base, layout.structural_positionals(), layout.labels()));
             if let Some(method) = rest {
+                self.require_current_dispatch_world(capture)?;
                 self.activate_rest_method_as(
                     &receiver,
                     method,
@@ -844,6 +923,7 @@ impl VM {
                     caller_authority,
                 )?;
             } else {
+                self.require_current_dispatch_world(capture)?;
                 self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, site_contract)?;
             }
         }
@@ -881,6 +961,7 @@ impl VM {
         site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
+        let capture = self.capture_dispatch_world();
         let receiver = self.stack[receiver_idx];
         let (_, _, kind) = decode_selector(self.resolve_symbol(selector));
         if matches!(kind, SignatureKind::SubscriptGet(_) | SignatureKind::SubscriptSet(_))
@@ -893,10 +974,19 @@ impl VM {
             } else {
                 FamilyInvocationKind::SubscriptGet
             };
+            self.require_current_dispatch_world(capture)?;
             let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
             return self.activate_family_with_kind(view, invocation, source_range);
         }
-        self.dispatch_shape_at_as(receiver_idx, selector, layout, source_range, caller_authority, site_contract)
+        self.dispatch_shape_at_as_in_world(
+            receiver_idx,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            site_contract,
+            capture,
+        )
     }
 
     /// Derives the exact physical invocation lanes from an encoded selector.
@@ -1918,6 +2008,28 @@ mod tests {
     use crate::value::Value;
     use crate::vm::VM;
     use std::sync::Arc;
+
+    #[test]
+    fn dispatch_world_capture_is_send_local_generation_provenance() {
+        let mut vm = VM::new_kernel();
+        let capture = vm.capture_dispatch_world();
+
+        assert_eq!(capture.generation(), vm.world_version);
+        assert!(vm.dispatch_world_capture_is_current(capture));
+        vm.world_version += 1;
+        assert!(
+            !vm.dispatch_world_capture_is_current(capture),
+            "a behavior mutation must make an earlier send capture stale"
+        );
+        assert!(
+            matches!(
+                vm.require_current_dispatch_world(capture),
+                Err(RuntimeError::Internal(ref message))
+                    if message.contains("dispatch world changed during one send")
+            ),
+            "mixed-generation lookup/select must fail closed"
+        );
+    }
 
     fn setter_probe(_vm: &mut VM, _receiver: Value, _args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
         Ok(CallOutcome::Returned(Value::unit()))

@@ -1851,6 +1851,9 @@ impl VM {
         let selector_sym = selector_val.as_symbol().unwrap();
         let layout = self.invocation_layout_for_selector(selector_sym, arity)?;
         let source_range = callable.chunk.span_at(cache_ip);
+        // Receiver and arguments are already evaluated and resident in the
+        // stack window. Capture exactly once before any lookup/cache probe.
+        let dispatch_world = self.capture_dispatch_world();
 
         // A specialized call through Function.call on a behavioral Family is
         // still a live Family dispatch. Defer recipe validation and
@@ -1899,7 +1902,7 @@ impl VM {
             let chunk = &callable.chunk;
             let cached = chunk.caches[cache_ip]
                 .get()
-                .filter(|slot| slot.class == receiver_class && slot.version == self.world_version)
+                .filter(|slot| slot.class == receiver_class && slot.version == dispatch_world.generation())
                 .map(|slot| slot.method);
             (cached, chunk.span_at(cache_ip))
         };
@@ -1908,6 +1911,7 @@ impl VM {
         let conformance_environment = conformance_environment.unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
 
         if let Some(method) = cached {
+            self.require_current_dispatch_world(dispatch_world)?;
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, method)?;
             }
@@ -1949,12 +1953,14 @@ impl VM {
             }
         } else {
             if let Some(method) = receiver.lookup_method(self, selector_sym) {
-                // Refill. Both `receiver_class` and `world_version` are read
-                // AFTER the lookup on purpose — see U-IC §2.3 hazard 2.
+                // The send's generation was captured before lookup. Fail
+                // closed if authority changed during resolution; only then may
+                // this method be cached under that captured generation.
+                self.require_current_dispatch_world(dispatch_world)?;
                 let entry = crate::chunk::InlineCache {
                     class: receiver_class,
                     method,
-                    version: self.world_version,
+                    version: dispatch_world.generation(),
                 };
                 callable.chunk.caches[cache_ip].set(Some(entry));
                 if let Some(recipe) = call_environment {
@@ -1983,10 +1989,11 @@ impl VM {
                     .then(|| self.interner.intern(&name))
                     .and_then(|base| self.lookup_rest_method(receiver_class, base, positional_count, &labels));
                 if let Some(method) = rest {
+                    self.require_current_dispatch_world(dispatch_world)?;
                     let entry = crate::chunk::InlineCache {
                         class: receiver_class,
                         method,
-                        version: self.world_version,
+                        version: dispatch_world.generation(),
                     };
                     callable.chunk.caches[cache_ip].set(Some(entry));
                     self.activate_rest_method_with_environment(
@@ -2001,8 +2008,12 @@ impl VM {
                         conformance_environment,
                     )?;
                 } else {
-                    // Terminal miss of an ordinary send: reify the site's own
-                    // caller contract, if the checker published one.
+                    // Terminal miss is also a selected outcome of this send's
+                    // captured generation; do not forward a miss observed from
+                    // one generation after authority has already changed.
+                    self.require_current_dispatch_world(dispatch_world)?;
+                    // Reify the site's own caller contract, if the checker
+                    // published one.
                     let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
                     self.forward_does_not_understand_at_site(receiver_idx, selector_sym, source_range, contract)?;
                 }
