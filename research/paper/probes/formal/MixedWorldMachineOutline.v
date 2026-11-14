@@ -320,6 +320,16 @@ Proof.
   reflexivity.
 Qed.
 
+Lemma finite_types_eqb_refl_local (g : FiniteTypes) :
+  finite_types_eqb g g = true.
+Proof.
+  destruct g as [types runtime pairs].
+  unfold finite_types_eqb. simpl.
+  rewrite nat_list_eqb_refl, nat_list_eqb_refl,
+    nat_pair_list_eqb_refl.
+  reflexivity.
+Qed.
+
 Lemma call_cert_eqb_exact_lemma (left right : CallCert) :
   call_cert_eqb left right = true <-> left = right.
 Proof.
@@ -1260,6 +1270,91 @@ Definition CaptureStepPreservationObligation : Prop :=
         (continuation c))
       final_bound.
 
+Theorem capture_step_preservation :
+  CaptureStepPreservationObligation.
+Proof.
+  unfold CaptureStepPreservationObligation.
+  intros c owner env cert receiver arguments rv av final_bound
+    Htyped Hcontrol HreceiverEval HargumentsEval.
+  simpl.
+  unfold TypedConfiguration in Htyped |-.
+  simpl in Htyped |-.
+  destruct Htyped as
+    [Hworld [Hregistry [Hcurrent [Hlinked Hcontroltyped]]]].
+  pose proof (world_validb_finite_types_valid _ Hworld) as Hfinite.
+  rewrite Hcontrol in Hcontroltyped.
+  inversion Hcontroltyped; subst; clear Hcontroltyped.
+  match goal with
+  | Howner : OwnerBody (bodies c) owner ?body,
+    Henv : EnvironmentTyped _ env ?gamma,
+    Hexpr : ExprTyped _ (body_dependencies ?body) ?gamma
+              (Send cert receiver arguments) _,
+    Hcont : ContinuationTyped _ (bodies c) (continuation c) _ final_bound
+    |- _ =>
+      destruct Howner as [HbodyIn HownerCode];
+      inversion Hexpr; subst; clear Hexpr;
+      match goal with
+      | Hdep : In (CallDependency cert) (body_dependencies body),
+        HreceiverTyped :
+          OperandTyped _ _ receiver (cert_receiver_bound cert),
+        HargumentsTyped :
+          Forall2 (OperandTyped _ _)
+            arguments (cert_argument_bounds cert)
+        |- _ =>
+          assert (HbodyTyped :
+            BodyTyped
+              (world_types (state_world (runtime c))) body)
+          by
+            (let HregistryBodies := fresh "HregistryBodies" in
+             pose proof Hregistry as HregistryBodies;
+             unfold RegistryCodeAgreement in HregistryBodies;
+             destruct HregistryBodies as [HallBodies _];
+             apply Forall_forall with (x := body) in HallBodies;
+             [exact HallBodies | exact HbodyIn]);
+          assert (Hdomain :
+            CallCertDomainExact
+              (world_types (state_world (runtime c))) cert)
+          by
+            (eapply body_typed_call_dependency_domain_exact;
+             eauto);
+          assert (HreceiverValue :
+            ValueTyped
+              (world_types (state_world (runtime c)))
+              rv (cert_receiver_bound cert))
+          by
+            (eapply eval_operand_sound; eauto);
+          assert (HargumentValues :
+            Forall2
+              (ValueTyped
+                (world_types (state_world (runtime c))))
+              av (cert_argument_bounds cert))
+          by
+            (eapply eval_operands_sound; eauto);
+          assert (Hcall :
+            CallSatisfied (state_world (runtime c)) cert)
+          by
+            (eapply current_call_dependency_satisfied; eauto);
+          split; [exact Hworld |];
+          split; [exact Hregistry |];
+          split; [exact Hcurrent |];
+          split; [exact Hlinked |];
+          eapply CT_Captured;
+          [ apply finite_types_eqb_refl_local
+          | exact Hworld
+          | unfold LeaseCertified; simpl;
+            split; [reflexivity |];
+            split; [reflexivity |];
+            split;
+            [ eapply encoding_domain_complete; eauto
+            | exact Hcall ]
+          | exact HreceiverValue
+          | exact HargumentValues
+          | exact Hlinked
+          | exact Hcont ]
+      end
+  end.
+Qed.
+
 Definition InvokeStepPreservationObligation : Prop :=
   forall c lease target body final_bound,
     TypedConfiguration c final_bound ->
@@ -1285,6 +1380,46 @@ Definition ReturnToCallerStepPreservationObligation : Prop :=
     TypedConfiguration
       (with_control c (Returned value) tail)
       final_bound.
+
+Theorem return_to_caller_step_preservation :
+  ReturnToCallerStepPreservationObligation.
+Proof.
+  unfold ReturnToCallerStepPreservationObligation.
+  intros c value bound tail final_bound Htyped Hcontrol Hstack.
+  unfold TypedConfiguration in Htyped |-.
+  simpl in Htyped |-.
+  destruct Htyped as
+    [Hworld [Hregistry [Hcurrent [Hlinked Hcontroltyped]]]].
+  pose proof (world_validb_finite_types_valid _ Hworld) as Hfinite.
+  rewrite Hcontrol in Hcontroltyped.
+  inversion Hcontroltyped; subst; clear Hcontroltyped.
+  match goal with
+  | Hvalue : ValueTyped _ value ?hole,
+    Hcontinuation :
+      ContinuationTyped _ (bodies c)
+        (ReturnBound bound :: tail) ?hole final_bound
+    |- _ =>
+      inversion Hcontinuation; subst; clear Hcontinuation;
+      match goal with
+      | Hboundary : subtypeb _ hole bound = true,
+        Htail :
+          ContinuationTyped _ (bodies c) tail bound final_bound
+        |- _ =>
+          assert (HvalueBound :
+            ValueTyped
+              (world_types (state_world (runtime c))) value bound)
+          by
+            (eapply value_typing_transitive; eauto);
+          split; [exact Hworld |];
+          split; [exact Hregistry |];
+          split; [exact Hcurrent |];
+          split; [exact Hlinked |];
+          eapply CT_Returned;
+          [ exact HvalueBound
+          | exact Htail ]
+      end
+  end.
+Qed.
 
 Definition ProgramStepPreservationObligation : Prop :=
   forall c next final_bound,
