@@ -2136,6 +2136,23 @@ Definition PublicationStepPreservationObligation : Prop :=
     PublicationStep c next ->
     TypedConfiguration next final_bound.
 
+Theorem program_step_preservation_from_invoke :
+  InvokeStepPreservationObligation ->
+  ProgramStepPreservationObligation.
+Proof.
+  intro Hinvoke.
+  unfold InvokeStepPreservationObligation in Hinvoke.
+  unfold ProgramStepPreservationObligation.
+  intros c next final_bound Htyped Hstep.
+  inversion Hstep; subst.
+  - eapply return_step_preservation; eauto.
+  - eapply let_step_preservation; eauto.
+  - eapply resume_let_step_preservation; eauto.
+  - eapply capture_step_preservation; eauto.
+  - eapply Hinvoke; eauto.
+  - eapply return_to_caller_step_preservation; eauto.
+Qed.
+
 Theorem publication_step_preservation :
   PublicationStepPreservationObligation.
 Proof.
@@ -2196,6 +2213,33 @@ Definition PreservationDecompositionObligation : Prop :=
   PublicationStepPreservationObligation /\
   PreservationObligation.
 
+Theorem preservation_from_invoke :
+  InvokeStepPreservationObligation ->
+  PreservationObligation.
+Proof.
+  intro Hinvoke.
+  unfold PreservationObligation.
+  intros c next result Htyped Hstep.
+  inversion Hstep; subst.
+  - eapply program_step_preservation_from_invoke; eauto.
+  - eapply publication_step_preservation; eauto.
+Qed.
+
+Theorem preservation_decomposition_from_invoke :
+  InvokeStepPreservationObligation ->
+  PreservationDecompositionObligation.
+Proof.
+  intro Hinvoke.
+  unfold PreservationDecompositionObligation.
+  split.
+  - apply program_step_preservation_from_invoke.
+    exact Hinvoke.
+  - split.
+    + exact publication_step_preservation.
+    + apply preservation_from_invoke.
+      exact Hinvoke.
+Qed.
+
 Definition ProgramProgressObligation
     : Prop :=
   forall c result, TypedConfiguration c result ->
@@ -2211,6 +2255,64 @@ Definition MixedWorldSafetyObligation
     subtypeb
       (world_types (state_world (runtime final)))
       (value_type value) bound = true.
+
+Lemma steps_preserve_typing
+    (Hpreservation : PreservationObligation) :
+  forall initial final bound,
+    TypedConfiguration initial bound ->
+    Steps initial final ->
+    TypedConfiguration final bound.
+Proof.
+  unfold PreservationObligation in Hpreservation.
+  intros initial final bound Htyped Hsteps.
+  induction Hsteps.
+  - exact Htyped.
+  - apply IHHsteps.
+    eapply Hpreservation; eauto.
+Qed.
+
+Theorem mixed_world_safety_from_preservation :
+  PreservationObligation ->
+  MixedWorldSafetyObligation.
+Proof.
+  intros Hpreservation initial final bound value
+    Hinitial Hsteps Hcontrol Hstack.
+  pose proof
+    (steps_preserve_typing
+      Hpreservation initial final bound Hinitial Hsteps) as Hfinal.
+  unfold TypedConfiguration in Hfinal.
+  destruct Hfinal as
+    [Hworld [_ [_ [_ HcontrolTyped]]]].
+  pose proof (world_validb_finite_types_valid _ Hworld) as Hfinite.
+  rewrite Hcontrol in HcontrolTyped.
+  rewrite Hstack in HcontrolTyped.
+  inversion HcontrolTyped; subst; clear HcontrolTyped.
+  match goal with
+  | Hvalue :
+      ValueTyped
+        (world_types (state_world (runtime final)))
+        value ?hole,
+    Hcontinuation :
+      ContinuationTyped
+        (world_types (state_world (runtime final)))
+        (bodies final) [] ?hole bound
+    |- _ =>
+      inversion Hcontinuation; subst; clear Hcontinuation;
+      unfold ValueTyped in Hvalue;
+      destruct Hvalue as [_ HvalueSubtype];
+      eapply finite_types_subtypeb_transitive; eauto
+  end.
+Qed.
+
+Theorem mixed_world_safety_from_invoke :
+  InvokeStepPreservationObligation ->
+  MixedWorldSafetyObligation.
+Proof.
+  intro Hinvoke.
+  apply mixed_world_safety_from_preservation.
+  apply preservation_from_invoke.
+  exact Hinvoke.
+Qed.
 
 End Machine.
 End MixedWorldOutline.
