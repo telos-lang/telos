@@ -688,7 +688,7 @@ impl VM {
         if let Some(base) = rest_base {
             self.heap.class_mut(target_class).add_rest_method(base, method);
         }
-        self.world_version += 1;
+        self.publish_dispatch_class(target_class);
         Ok(())
     }
 
@@ -727,7 +727,7 @@ impl VM {
         if let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method_mut(head).route.as_deref_mut() {
             arms[rank] = Some(method);
         }
-        self.world_version += 1;
+        self.publish_dispatch_class(target_class);
         Ok(())
     }
 
@@ -1911,7 +1911,7 @@ impl VM {
         let conformance_environment = conformance_environment.unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
 
         if let Some(method) = cached {
-            self.require_current_dispatch_world(dispatch_world)?;
+            self.require_current_dispatch_world(&dispatch_world)?;
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, method)?;
             }
@@ -1956,7 +1956,7 @@ impl VM {
                 // The send's generation was captured before lookup. Fail
                 // closed if authority changed during resolution; only then may
                 // this method be cached under that captured generation.
-                self.require_current_dispatch_world(dispatch_world)?;
+                self.require_current_dispatch_world(&dispatch_world)?;
                 let entry = crate::chunk::InlineCache {
                     class: receiver_class,
                     method,
@@ -1989,7 +1989,7 @@ impl VM {
                     .then(|| self.interner.intern(&name))
                     .and_then(|base| self.lookup_rest_method(receiver_class, base, positional_count, &labels));
                 if let Some(method) = rest {
-                    self.require_current_dispatch_world(dispatch_world)?;
+                    self.require_current_dispatch_world(&dispatch_world)?;
                     let entry = crate::chunk::InlineCache {
                         class: receiver_class,
                         method,
@@ -2011,7 +2011,7 @@ impl VM {
                     // Terminal miss is also a selected outcome of this send's
                     // captured generation; do not forward a miss observed from
                     // one generation after authority has already changed.
-                    self.require_current_dispatch_world(dispatch_world)?;
+                    self.require_current_dispatch_world(&dispatch_world)?;
                     // Reify the site's own caller contract, if the checker
                     // published one.
                     let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();

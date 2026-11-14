@@ -796,8 +796,8 @@ mod tests {
     // unreachable from an integration test, reachable from inside the crate
     // (U-CLASSCLOSE §1.5).
     //
-    // `ClassObject::add_method` does **not** bump `world_version` itself —
-    // every real call site bumps it as a separate adjacent statement
+    // `ClassObject::add_method` does **not** publish a dispatch world itself —
+    // every real call site follows it with `VM::publish_dispatch_class`
     // (`primitive/mod.rs`, `dispatch.rs`'s constructor-install arm,
     // `universe/primitives.rs`). A rewrite that called `add_method` alone
     // would leave the cached entry *valid* against the stale method and pass
@@ -807,7 +807,7 @@ mod tests {
     fn install_and_bump(vm: &mut crate::vm::VM, class: crate::heap::ClassId, selector: crate::interner::Symbol, method: crate::heap::ObjRef) {
         let before = vm.world_version;
         vm.heap.class_mut(class).add_method(selector, method);
-        vm.world_version += 1;
+        vm.publish_dispatch_class(class);
         assert_ne!(
             vm.world_version, before,
             "world_version must actually move, or the cache would stay valid against the stale method"

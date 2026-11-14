@@ -309,7 +309,7 @@ impl Universe {
             );
             let method_id = vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
             vm.heap.class_mut(bool_cls).add_method(symbol, method_id);
-            vm.world_version += 1;
+            vm.publish_dispatch_class(bool_cls);
         }
         // Value digest (ADR-0023): 1 for `true`, 0 for `false` — distinct and
         // stable. NOT a sacred selector (no deopt budget; see `bool_hash`).
@@ -358,7 +358,7 @@ impl Universe {
             );
             let method_id = vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
             vm.heap.class_mut(option_cls).add_method(symbol, method_id);
-            vm.world_version += 1;
+            vm.publish_dispatch_class(option_cls);
         }
 
         let method_cls = vm.universe.classes.method_class;

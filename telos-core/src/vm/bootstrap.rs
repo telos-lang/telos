@@ -111,6 +111,7 @@ impl VM {
                 // first spawned fiber gets 2 (traceback implementation spec §6).
                 next_fiber_seq: 2,
                 world_version: 0,
+                dispatch_world: std::sync::Arc::new(crate::vm::dispatch_world::DispatchWorld::empty(0)),
                 open_upvalues: BTreeMap::new(),
                 ready_queue: std::collections::VecDeque::new(),
                 scheduler_drivers: Vec::new(),

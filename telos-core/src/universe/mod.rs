@@ -374,7 +374,7 @@ mod tests {
     fn install_kernel_method(vm: &mut VM, class: crate::heap::ClassId, selector: crate::interner::Symbol, method: crate::heap::ObjRef) {
         let before = vm.world_version;
         vm.heap.class_mut(class).add_method(selector, method);
-        vm.world_version += 1;
+        vm.publish_dispatch_class(class);
         assert_ne!(
             vm.world_version, before,
             "world_version must actually move, or a warmed cache would stay valid against the stale method"
@@ -590,7 +590,7 @@ let baselineNone = None.isNone
         // caches. Native pattern matching has no method-cache dependency.
         let before = vm.world_version;
         vm.heap.class_mut(option_class).add_method(match_selector, method);
-        vm.world_version += 1;
+        vm.publish_dispatch_class(option_class);
         assert_ne!(vm.world_version, before);
 
         let module = vm.create_module("main", "kernel_option_match_override_reroutes_every_combinator");

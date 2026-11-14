@@ -16,6 +16,7 @@ pub mod control;
 pub mod data;
 pub mod interception;
 mod dispatch;
+pub(crate) mod dispatch_world;
 pub(crate) mod fatal;
 mod gc;
 pub(crate) mod message;
@@ -389,6 +390,12 @@ pub struct VM {
     /// its entry was populated; if `world_version` changes, the cache entry
     /// is discarded and the method lookup is re-run (ADR-FUTURE: inline cache).
     pub(crate) world_version: u64,
+    /// Immutable behavior snapshot published with `world_version`.
+    ///
+    /// Local exact/rest method bindings and typed-route arm membership live
+    /// here. The current fixed-universe paper scope keeps superclass links in
+    /// the heap; behavior lookup reads class-local rows from this snapshot.
+    pub(crate) dispatch_world: Arc<dispatch_world::DispatchWorld>,
     /// Live **open** upvalue cells keyed by absolute value-stack index.
     ///
     /// Realizes the Lua-style shared-cell rule

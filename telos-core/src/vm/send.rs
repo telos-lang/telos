@@ -21,14 +21,18 @@ use super::VM;
 /// validation/refill, and target selection can be tied to one observation.
 /// A later implementation may replace the generation-only identity with a
 /// retained immutable dispatch-world handle without changing call-site shape.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug)]
 pub(crate) struct DispatchWorldCapture {
-    generation: u64,
+    world: std::sync::Arc<super::dispatch_world::DispatchWorld>,
 }
 
 impl DispatchWorldCapture {
-    pub(crate) fn generation(self) -> u64 {
-        self.generation
+    pub(crate) fn generation(&self) -> u64 {
+        self.world.generation()
+    }
+
+    pub(crate) fn world(&self) -> &super::dispatch_world::DispatchWorld {
+        &self.world
     }
 }
 
@@ -57,24 +61,25 @@ impl VM {
     /// rather than silently combining two generations.
     pub(crate) fn capture_dispatch_world(&self) -> DispatchWorldCapture {
         DispatchWorldCapture {
-            generation: self.world_version,
+            world: std::sync::Arc::clone(&self.dispatch_world),
         }
     }
 
-    pub(crate) fn dispatch_world_capture_is_current(&self, capture: DispatchWorldCapture) -> bool {
-        capture.generation == self.world_version
+    pub(crate) fn dispatch_world_capture_is_current(&self, capture: &DispatchWorldCapture) -> bool {
+        capture.generation() == self.world_version
+            && std::sync::Arc::ptr_eq(&capture.world, &self.dispatch_world)
     }
 
     pub(crate) fn require_current_dispatch_world(
         &self,
-        capture: DispatchWorldCapture,
+        capture: &DispatchWorldCapture,
     ) -> Result<(), RuntimeError> {
         if self.dispatch_world_capture_is_current(capture) {
             Ok(())
         } else {
             Err(RuntimeError::Internal(format!(
                 "dispatch world changed during one send: captured generation {}, current generation {}",
-                capture.generation, self.world_version
+                capture.generation(), self.world_version
             )))
         }
     }
@@ -888,14 +893,14 @@ impl VM {
         capture: DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
-        self.require_current_dispatch_world(capture)?;
+        self.require_current_dispatch_world(&capture)?;
         let receiver = self.stack[receiver_idx];
         let before = self.frames.len();
         if let Some(method) = receiver.lookup_method(self, selector) {
             // Lookup and target entry must belong to the same captured
             // generation. The called method may later mutate behavior; that is
             // outside this send's lookup/select/bind interval.
-            self.require_current_dispatch_world(capture)?;
+            self.require_current_dispatch_world(&capture)?;
             self.call_method_with_selector_as(
                 &receiver,
                 method,
@@ -911,7 +916,7 @@ impl VM {
                 .then(|| self.interner.intern(&name))
                 .and_then(|base| self.lookup_rest_method(receiver.class(self), base, layout.structural_positionals(), layout.labels()));
             if let Some(method) = rest {
-                self.require_current_dispatch_world(capture)?;
+                self.require_current_dispatch_world(&capture)?;
                 self.activate_rest_method_as(
                     &receiver,
                     method,
@@ -923,7 +928,7 @@ impl VM {
                     caller_authority,
                 )?;
             } else {
-                self.require_current_dispatch_world(capture)?;
+                self.require_current_dispatch_world(&capture)?;
                 self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, site_contract)?;
             }
         }
@@ -974,7 +979,7 @@ impl VM {
             } else {
                 FamilyInvocationKind::SubscriptGet
             };
-            self.require_current_dispatch_world(capture)?;
+            self.require_current_dispatch_world(&capture)?;
             let view = ArgumentView::from_layout(receiver_idx, layout, caller_authority.0, caller_authority.1);
             return self.activate_family_with_kind(view, invocation, source_range);
         }
@@ -2015,15 +2020,15 @@ mod tests {
         let capture = vm.capture_dispatch_world();
 
         assert_eq!(capture.generation(), vm.world_version);
-        assert!(vm.dispatch_world_capture_is_current(capture));
+        assert!(vm.dispatch_world_capture_is_current(&capture));
         vm.world_version += 1;
         assert!(
-            !vm.dispatch_world_capture_is_current(capture),
+            !vm.dispatch_world_capture_is_current(&capture),
             "a behavior mutation must make an earlier send capture stale"
         );
         assert!(
             matches!(
-                vm.require_current_dispatch_world(capture),
+                vm.require_current_dispatch_world(&capture),
                 Err(RuntimeError::Internal(ref message))
                     if message.contains("dispatch world changed during one send")
             ),

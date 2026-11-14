@@ -387,7 +387,7 @@ fn install_one_on_owner(vm: &mut VM, desc: &PrimitiveDescriptor, owner: crate::h
             source: Some(desc.source),
         },
     );
-    vm.world_version += 1;
+    vm.publish_dispatch_class(target);
 
     Ok(())
 }

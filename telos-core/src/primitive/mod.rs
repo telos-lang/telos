@@ -147,7 +147,7 @@ macro_rules! primitive {
         let method = MethodObject::new_positional_primitive(symbol, $sig_kind, |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         $vm.heap.class_mut($class).add_method(symbol, method_id);
-        $vm.world_version += 1;
+        $vm.publish_dispatch_class($class);
     };
 }
 
@@ -161,7 +161,7 @@ macro_rules! primitive_shape {
         let method = MethodObject::new_shape_primitive(symbol, crate::method::Signature::positional(symbol, $sig_kind), |vm, receiver, args| $func(vm, receiver, args).map_err(Into::into), $class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         $vm.heap.class_mut($class).add_method(symbol, method_id);
-        $vm.world_version += 1;
+        $vm.publish_dispatch_class($class);
     };
 }
 
@@ -175,7 +175,7 @@ macro_rules! primitive_rest {
         $vm.heap.class_mut($class).add_method(symbol, method_id);
         let base_symbol = $vm.get_or_intern($base);
         $vm.heap.class_mut($class).add_rest_method(base_symbol, method_id);
-        $vm.world_version += 1;
+        $vm.publish_dispatch_class($class);
     };
 }
 
@@ -192,7 +192,7 @@ macro_rules! primitive_internal {
         method.access_owner = Some($class);
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         $vm.heap.class_mut($class).add_method(symbol, method_id);
-        $vm.world_version += 1;
+        $vm.publish_dispatch_class($class);
     };
 }
 
@@ -208,7 +208,7 @@ macro_rules! primitive_static {
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         let meta = $vm.heap.class($class).class;
         $vm.heap.class_mut(meta).add_method(symbol, method_id);
-        $vm.world_version += 1;
+        $vm.publish_dispatch_class(meta);
     };
 }
 
@@ -223,7 +223,7 @@ macro_rules! primitive_static_internal {
         let method_id = $vm.heap.alloc(crate::heap::Object::Method(Box::new(method)));
         let meta = $vm.heap.class($class).class;
         $vm.heap.class_mut(meta).add_method(symbol, method_id);
-        $vm.world_version += 1;
+        $vm.publish_dispatch_class(meta);
     };
 }
 
