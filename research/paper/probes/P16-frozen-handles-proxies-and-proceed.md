@@ -1,10 +1,26 @@
 # P16 — Reflection, frozen snapshots, proxies, and live continuations
 
-**Status:** NOT RUN. Bounded Python exact-handle, frozen-family, proxy-shape/live-forwarding, and `Proceed` semantics are authored; formal extension proofs and production runtime support remain pending.
+**Status:** NOT RUN. Bounded Python exact-handle, frozen-family, proxy-shape/live-forwarding, and `Proceed` semantics are authored. Production `MethodFamily` snapshots now freeze typed-route arm arrays as well as direct method identities; formal extension proofs and live `Family`/proxy/`Proceed` runtime correspondence remain pending.
 
 ## Why a separate extension proof is needed
 
 “Callable” does not determine temporal semantics. An acquired exact method retains its implementation, a frozen family retains its arms, and an ordinary virtual activation is live. A proxy retains its external shape while forwarding/proceed can initiate new live sends. Collapsing these distinctions either breaks snapshots or freezes behavior that is supposed to evolve.
+
+## Production MethodFamily increment
+
+The production `MethodFamily` representation now uses the same frozen-binding
+shape as immutable dispatch worlds. Direct entries retain exact method identity;
+typed-route entries retain both the route head and the capture-time canonical
+arm array. Bound MethodFamily activation selects against that retained array,
+and GC tracing roots every retained arm. Consequently, later in-place mutation
+of a route head cannot change an older MethodFamily snapshot or collect an arm
+that the snapshot can still invoke.
+
+Reflection APIs continue to expose the captured route head as the Method
+identity for `selectors`/`methodFor`; the frozen arm array is execution
+metadata, not a new public selector. This increment is source-authored only and
+was not executed in this continuation. It does not yet make live `Family`
+routing world-relative, nor does it implement proxy/`Proceed` retention.
 
 ## Current model artifact
 

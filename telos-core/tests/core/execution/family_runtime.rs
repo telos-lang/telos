@@ -3,7 +3,7 @@ use telos_common::selector::{SelectorKindPattern, SelectorPattern};
 use telos_core::bytecode::{Bytecode, FamilySpecKind};
 use telos_core::error::{PhError, RuntimeError, VmDriveError};
 use telos_core::heap::{BoundMethodFamilyObject, InstanceObject, MethodFamilyObject, Object};
-use telos_core::method::{ArgumentView, CallOutcome, MethodObject, Signature, SignatureKind};
+use telos_core::method::{ArgumentView, CallOutcome, FrozenMethodBinding, MethodObject, Signature, SignatureKind};
 use telos_core::modules::ModuleFailure;
 use telos_core::modules::compile::{CompiledProgram, EntrySelection, ProgramCompiler};
 use telos_core::primitive::block::block_call;
@@ -146,7 +146,7 @@ fn behavior_pattern_extraction_snapshots_effective_exact_methods() {
         .exact_methods
         .values()
         .next()
-        .copied()
+        .map(|binding| binding.head())
         .expect("Object defines name");
 
     let selector = vm.get_or_intern("name");
@@ -160,8 +160,14 @@ fn behavior_pattern_extraction_snapshots_effective_exact_methods() {
 
     let second = behavior_extract(&mut vm, &Value::obj(object_class), &[Value::obj(pattern)]).expect("second pattern extraction");
     let second_id = second.as_obj().expect("second extraction must return a MethodFamily");
-    assert_eq!(vm.heap.method_family(first_id).exact_methods.get(&selector), Some(&old_method));
-    assert_eq!(vm.heap.method_family(second_id).exact_methods.get(&selector), Some(&replacement_method));
+    assert_eq!(
+        vm.heap.method_family(first_id).exact_methods.get(&selector).map(|binding| binding.head()),
+        Some(old_method)
+    );
+    assert_eq!(
+        vm.heap.method_family(second_id).exact_methods.get(&selector).map(|binding| binding.head()),
+        Some(replacement_method)
+    );
 }
 
 #[test]
@@ -479,7 +485,7 @@ fn method_family_and_bound_receiver_are_gc_edges() {
         object_class,
     ))));
     let mut exact_methods = IndexMap::new();
-    exact_methods.insert(selector, method);
+    exact_methods.insert(selector, FrozenMethodBinding::Direct(method));
     let family = vm.heap.alloc(Object::MethodFamily(Box::new(MethodFamilyObject {
         source_behavior: object_class,
         pattern,

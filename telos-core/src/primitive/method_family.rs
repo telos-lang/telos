@@ -60,7 +60,7 @@ pub fn method_family_selectors(vm: &mut VM, receiver: &Value, _args: &[Value]) -
             family
                 .rest_candidates
                 .iter()
-                .map(|method| Value::symbol(vm.heap.method(*method).signature.selector)),
+                .map(|binding| Value::symbol(vm.heap.method(binding.head()).signature.selector)),
         );
         selectors
     };
@@ -143,12 +143,12 @@ fn method_family_method_for_as(
 
     let method = {
         let family = vm.heap.method_family(family);
-        family.exact_methods.get(&selector).copied().or_else(|| {
+        family.exact_methods.get(&selector).map(|binding| binding.head()).or_else(|| {
             family
                 .rest_candidates
                 .iter()
-                .copied()
-                .find(|method| vm.heap.method(*method).signature.selector == selector)
+                .find(|binding| vm.heap.method(binding.head()).signature.selector == selector)
+                .map(|binding| binding.head())
         })
     };
     match method {

@@ -24,56 +24,11 @@ use std::sync::Arc;
 
 use crate::heap::{ClassId, Heap, ObjRef};
 use crate::interner::Symbol;
-use crate::method::MethodRoute;
 
 use super::VM;
 
-/// One exact local selector binding frozen in a dispatch world.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum WorldMethodBinding {
-    /// Ordinary method object whose executable identity is immutable after installation.
-    Direct(ObjRef),
-    /// Typed route head plus the exact arm table visible in this world.
-    Route {
-        head: ObjRef,
-        arms: Arc<[Option<ObjRef>]>,
-    },
-}
-
-impl WorldMethodBinding {
-    fn capture(heap: &Heap, method: ObjRef) -> Self {
-        match heap.method(method).route.as_deref() {
-            Some(MethodRoute::Head { arms }) => Self::Route {
-                head: method,
-                arms: Arc::from(arms.clone().into_boxed_slice()),
-            },
-            _ => Self::Direct(method),
-        }
-    }
-
-    pub(crate) fn head(&self) -> ObjRef {
-        match self {
-            Self::Direct(method) => *method,
-            Self::Route { head, .. } => *head,
-        }
-    }
-
-    pub(crate) fn route_arms(&self) -> Option<&[Option<ObjRef>]> {
-        match self {
-            Self::Direct(_) => None,
-            Self::Route { arms, .. } => Some(arms),
-        }
-    }
-
-    fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
-        push(self.head());
-        if let Self::Route { arms, .. } = self {
-            for arm in arms.iter().flatten().copied() {
-                push(arm);
-            }
-        }
-    }
-}
+/// Shared immutable binding representation used by dispatch worlds and reflective snapshots.
+pub(crate) type WorldMethodBinding = crate::method::FrozenMethodBinding;
 
 /// Immutable behavior defined directly on one class or metaclass.
 #[derive(Clone, Debug, Default)]

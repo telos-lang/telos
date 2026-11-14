@@ -1,5 +1,5 @@
 use crate::error::{RuntimeError, VmDriveResult};
-use crate::heap::{ClassId, ObjRef};
+use crate::heap::{ClassId, Heap, ObjRef};
 use crate::interner::Symbol;
 use crate::value::Value;
 use crate::vm::VM;
@@ -518,6 +518,55 @@ pub enum MethodRoute {
         /// Arm methods indexed by canonical rank.
         arms: Vec<Option<ObjRef>>,
     },
+}
+
+/// One immutable executable binding captured from a method dictionary.
+///
+/// Direct methods retain their exact method identity. Typed-route heads also
+/// retain the canonical arm array visible at capture time, so later in-place
+/// route-head updates cannot change an old dispatch world or MethodFamily.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FrozenMethodBinding {
+    Direct(ObjRef),
+    Route {
+        head: ObjRef,
+        arms: std::sync::Arc<[Option<ObjRef>]>,
+    },
+}
+
+impl FrozenMethodBinding {
+    pub(crate) fn capture(heap: &Heap, method: ObjRef) -> Self {
+        match heap.method(method).route.as_deref() {
+            Some(MethodRoute::Head { arms }) => Self::Route {
+                head: method,
+                arms: std::sync::Arc::from(arms.clone().into_boxed_slice()),
+            },
+            _ => Self::Direct(method),
+        }
+    }
+
+    pub fn head(&self) -> ObjRef {
+        match self {
+            Self::Direct(method) => *method,
+            Self::Route { head, .. } => *head,
+        }
+    }
+
+    pub fn route_arms(&self) -> Option<&[Option<ObjRef>]> {
+        match self {
+            Self::Direct(_) => None,
+            Self::Route { arms, .. } => Some(arms),
+        }
+    }
+
+    pub(crate) fn trace_handles(&self, push: &mut impl FnMut(ObjRef)) {
+        push(self.head());
+        if let Self::Route { arms, .. } = self {
+            for arm in arms.iter().flatten().copied() {
+                push(arm);
+            }
+        }
+    }
 }
 
 /// A callable method: its implementation, signature, and holder class.

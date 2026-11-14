@@ -3,7 +3,7 @@ use crate::error::{PhResult, RuntimeError};
 use crate::heap::{ClassId, ObjRef, Object, is_strict_subclass, lookup_method_with_definer};
 use crate::interner::Symbol;
 use crate::method::{
-    ArgumentView, CallOutcome, InvocationLayout, MemberVisibility, MethodKind, PrimitiveFn, RuntimeAccessOrigin, SignatureKind, decode_selector,
+    ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, MemberVisibility, MethodKind, PrimitiveFn, RuntimeAccessOrigin, SignatureKind, decode_selector,
 };
 use crate::value::Value;
 use indexmap::IndexMap;
@@ -13,14 +13,11 @@ use telos_semantic::types::family::FamilyOperationShape;
 
 use super::VM;
 
-/// Provisional behavior-world identity captured at one runtime send boundary.
+/// Immutable behavior-world identity captured at one runtime send boundary.
 ///
-/// Today the VM's method dictionaries remain mutable and `world_version` is
-/// the cache-invalidation generation, not an immutable route snapshot. This
-/// token makes the send-local generation boundary explicit so lookup, cache
-/// validation/refill, and target selection can be tied to one observation.
-/// A later implementation may replace the generation-only identity with a
-/// retained immutable dispatch-world handle without changing call-site shape.
+/// The retained world freezes exact/rest bindings and typed-route arm arrays.
+/// Its generation remains the inline-cache discriminator, while the retained
+/// Arc is the authority for all behavior-sensitive phases of this send.
 #[derive(Clone, Debug)]
 pub(crate) struct DispatchWorldCapture {
     world: std::sync::Arc<super::dispatch_world::DispatchWorld>,
@@ -134,7 +131,7 @@ impl VM {
                 }
                 let structural = telos_common::selector::Selector::decode(self.resolve_symbol(selector));
                 if pattern.matches(&structural) && self.authorize_method_access_as(method, caller_authority.0, caller_authority.1).is_ok() {
-                    exact_methods.insert(selector, method);
+                    exact_methods.insert(selector, FrozenMethodBinding::capture(&self.heap, method));
                 }
             }
         }
@@ -154,7 +151,7 @@ impl VM {
                     continue;
                 };
                 if seen.insert(method) && self.authorize_method_access_as(method, caller_authority.0, caller_authority.1).is_ok() {
-                    rest_candidates.push(method);
+                    rest_candidates.push(FrozenMethodBinding::capture(&self.heap, method));
                 }
             }
         }
@@ -1605,21 +1602,40 @@ impl VM {
     ) -> VmDriveResult<CallOutcome> {
         let family = self.heap.method_family(bound.family).clone();
         for (selector, layout) in self.selectors_for_bound_method_family(family.pattern, view.clone())? {
-            let method = family.exact_methods.get(&selector).copied().or_else(|| {
-                family.rest_candidates.iter().copied().find(|method| {
-                    crate::method::InvocationLayout::validate_signature_shape(
-                        &self.heap.method(*method).signature,
-                        layout.structural_positionals(),
-                        layout.labels(),
-                        layout.has_setter_value(),
-                    )
-                    .is_ok()
-                })
+            let binding = family.exact_methods.get(&selector).cloned().or_else(|| {
+                family
+                    .rest_candidates
+                    .iter()
+                    .find(|binding| {
+                        crate::method::InvocationLayout::validate_signature_shape(
+                            &self.heap.method(binding.head()).signature,
+                            layout.structural_positionals(),
+                            layout.labels(),
+                            layout.has_setter_value(),
+                        )
+                        .is_ok()
+                    })
+                    .cloned()
             });
-            let Some(method) = method else {
+            let Some(binding) = binding else {
                 continue;
             };
             let shaped = view.with_layout(layout);
+            let frames_before = self.frames.len();
+            let method = match self.resolve_world_binding_method(
+                &binding,
+                shaped.physical_arity(),
+                shaped.caller_authority(),
+            )? {
+                WorldBindingResolution::Selected(method) => method,
+                WorldBindingResolution::Consumed => {
+                    return if self.frames.len() > frames_before {
+                        Ok(CallOutcome::EnteredFrame)
+                    } else {
+                        Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+                    };
+                }
+            };
             return self.activate_captured_method_as(bound.receiver, method, shaped, source_range);
         }
         Err(RuntimeError::Message("captured MethodFamily has no method for this call shape".into()).into())
@@ -2618,7 +2634,7 @@ mod tests {
         let pattern =
             vm.alloc_selector_pattern(telos_common::selector::SelectorPattern::try_decode_pattern("[...]=(_)").expect("valid subscript setter pattern"));
         let mut exact_methods = indexmap::IndexMap::new();
-        exact_methods.insert(selector, method);
+        exact_methods.insert(selector, FrozenMethodBinding::Direct(method));
         let family = vm.heap.alloc(Object::MethodFamily(Box::new(MethodFamilyObject {
             source_behavior: owner,
             pattern,

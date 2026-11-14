@@ -265,10 +265,12 @@ pub struct MethodFamilyObject {
     pub source_behavior: ClassId,
     /// Immutable selector-pattern object used to define the snapshot.
     pub pattern: ObjRef,
-    /// Exact, non-rest methods keyed by canonical selector in capture order.
-    pub exact_methods: IndexMap<Symbol, ObjRef>,
-    /// Rest methods in subclass-to-superclass precedence order.
-    pub rest_candidates: Box<[ObjRef]>,
+    /// Exact, non-rest bindings keyed by canonical selector in capture order.
+    /// Route bindings retain their capture-time arm arrays.
+    pub exact_methods: IndexMap<Symbol, crate::method::FrozenMethodBinding>,
+    /// Rest bindings in subclass-to-superclass precedence order. Route heads
+    /// retain their capture-time arm arrays rather than consulting live state.
+    pub rest_candidates: Box<[crate::method::FrozenMethodBinding]>,
 }
 
 /// A captured method-family snapshot closed over an explicit receiver.

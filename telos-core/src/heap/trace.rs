@@ -391,11 +391,11 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
         Object::MethodFamily(family) => {
             push(family.source_behavior);
             push(family.pattern);
-            for method in family.exact_methods.values() {
-                push(*method);
+            for binding in family.exact_methods.values() {
+                binding.trace_handles(push);
             }
-            for method in &family.rest_candidates {
-                push(*method);
+            for binding in &family.rest_candidates {
+                binding.trace_handles(push);
             }
         }
         Object::BoundMethodFamily(family) => {
