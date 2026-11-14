@@ -7,12 +7,15 @@ use crate::system::protocol::{
     SourceRangeDto,
 };
 use crate::system::runtime_projection::{inspect_runtime_passive, project_cell_value_passive};
+use crate::system::static_world::RuntimeStaticLinks;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 use telos_core::error::VmResourceTermination;
+use telos_core::modules::canonical_artifact::LoadedUniverseArtifact;
 use telos_core::value::Value;
 use telos_core::vm::execution_control::{ExecutionBudget, ExecutionCancellation};
 use telos_interactive::{CellDiagnosticPhase, CellOutcome, InteractiveFailure, InteractiveSession};
@@ -53,15 +56,31 @@ pub struct RuntimeWorkerHandle {
 }
 
 impl RuntimeWorkerHandle {
-    pub fn spawn(cwd: PathBuf, limits: HostLimits) -> Self {
+    pub fn spawn(
+        cwd: PathBuf,
+        universe: Arc<LoadedUniverseArtifact>,
+        limits: HostLimits,
+        static_links: Arc<RuntimeStaticLinks>,
+    ) -> Result<Self, String> {
         let (tx, rx) = mpsc::channel::<WorkerCommand>();
+        let (init_tx, init_rx) = mpsc::sync_channel::<Result<(), String>>(1);
         let initial_runtime_version = "rt_1".to_string();
         let rv_clone = initial_runtime_version.clone();
 
         let join = thread::Builder::new()
             .name("archon-system-vm".to_string())
+            .stack_size(32 * 1024 * 1024)
             .spawn(move || {
-                let mut session = InteractiveSession::start(cwd);
+                let mut session = match InteractiveSession::start_with_universe(cwd, universe) {
+                    Ok(session) => {
+                        let _ = init_tx.send(Ok(()));
+                        session
+                    }
+                    Err(err) => {
+                        let _ = init_tx.send(Err(err.to_string()));
+                        return;
+                    }
+                };
                 let mut identities = RuntimeIdentityTable::new();
                 let mut runtime_seq: u64 = 1;
                 let mut runtime_version = rv_clone;
@@ -81,6 +100,7 @@ impl RuntimeWorkerHandle {
                                 &runtime_version,
                                 &mut identities,
                                 &limits,
+                                &static_links,
                             );
                             let _ = reply.send(snap);
                         }
@@ -210,12 +230,22 @@ impl RuntimeWorkerHandle {
                     }
                 }
             })
-            .expect("spawn system runtime worker thread");
+            .map_err(|err| format!("spawn system runtime worker thread: {err}"))?;
 
-        Self {
-            tx,
-            join: Some(join),
-            initial_runtime_version,
+        match init_rx.recv() {
+            Ok(Ok(())) => Ok(Self {
+                tx,
+                join: Some(join),
+                initial_runtime_version,
+            }),
+            Ok(Err(err)) => {
+                let _ = join.join();
+                Err(err)
+            }
+            Err(_) => {
+                let _ = join.join();
+                Err("system runtime worker exited during VM startup".to_string())
+            }
         }
     }
 

@@ -16,6 +16,13 @@ use std::sync::Arc;
 use telos_core::modules::package_image::PackageCompilerImage;
 use telos_semantic::api_surface::ApiSurfaceProjection;
 
+/// Canonical static declarations and field member identities bridged safely into the runtime inspector.
+#[derive(Debug, Clone, Default)]
+pub struct RuntimeStaticLinks {
+    pub declarations: Vec<(telos_modules::DeclarationId, Option<String>, Option<String>)>,
+    pub field_member_keys: HashMap<(String, String), String>,
+}
+
 /// Complete immutable semantic + artifact world for one system browser session.
 pub struct StaticWorld {
     pub snapshot_version: String,
@@ -31,6 +38,7 @@ pub struct StaticWorld {
     pub relation_edges: HashSet<(BrowserRelationKindDto, String, String)>,
     pub conformance_pairs: HashMap<(String, String), bool>,
     pub artifact_products: HashMap<String, (ArtifactProductTarget, JsonValue)>,
+    pub runtime_links: Arc<RuntimeStaticLinks>,
 }
 
 impl StaticWorld {

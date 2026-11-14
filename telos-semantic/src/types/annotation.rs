@@ -1698,7 +1698,7 @@ fn lower_scoped_derived_projection(
         };
         scoped_arguments.push(crate::types::type_lambda::ScopedTypeMemberArgument::Type(scoped));
     }
-    let viewer = (owner == IntrinsicTypeOwner::Behavioral).then(|| site.module.clone());
+    let viewer = None;
     let projection = crate::types::type_lambda::ScopedTypeMemberProjection {
         subject: crate::types::type_lambda::ScopedProjectionSubject::Type(scoped_subject),
         selector,
@@ -5548,7 +5548,7 @@ fn resolve_type_member_projection(
         .and_then(|subject_ty| store.applied_nominal_static_parts(subject_ty))
         .and_then(|(owner, _)| resolver.resolve_associated_type_member(&owner, &canonical_selector))
         .is_some();
-    let mut viewer = None;
+    let viewer = None;
     let intrinsic_owner = match (intrinsic_owner, subject_ty) {
         (Some(owner), _) if lookup_intrinsic_type_operation(owner, &canonical_selector).is_some() => Some(owner),
         (specific, Some(subject_ty)) if !explicit_nominal_member && store.kind_of(subject_ty) == KindId::TYPE => {
@@ -5563,7 +5563,7 @@ fn resolve_type_member_projection(
                         ));
                         return TypeFormResolution::Invalid(TypeFormationInvalid::Syntax);
                     }
-                    viewer = Some(current_module.clone());
+                    let _ = current_module;
                     Some(IntrinsicTypeOwner::Behavioral)
                 }
                 Some(IntrinsicTypeOwner::Protocol) => {
@@ -6276,6 +6276,43 @@ pub fn resolve_generic_signature(
 
     if let Some(clause) = where_clause {
         for c in &clause.constraints {
+            if let GenericConstraintSyntax::Conforms { subject, bounds, range: _ } = c {
+                let s_res = resolve_type_form(store, declarations, &scoped_resolver, &where_site, subject, diagnostics);
+                let s_ty = scoped_ready_or_propagate!(s_res);
+                if store.kind_of(s_ty) != KindId::TYPE {
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        current_module.clone(),
+                        DiagnosticCode::KindExpectedType,
+                        "generic conformance subject must be a proper type",
+                        subject.range,
+                    ));
+                    return TypeFormationOutcome::Invalid(TypeFormationInvalid::GenericConstraintOperandNotType);
+                }
+                for bound in bounds {
+                    let trait_res = resolve_trait_ref_for_conformance(store, declarations, &scoped_resolver, &where_site, &bound.trait_type, diagnostics);
+                    let trait_ref = scoped_ready_or_propagate!(trait_res);
+                    constraints.push(GenericConstraint::Conforms {
+                        subject: TypeTerm::Canonical(s_ty),
+                        trait_ref: trait_ref.clone(),
+                    });
+                    for spec in &bound.associated_specializations {
+                        pending_specializations.push((s_ty, trait_ref.clone(), spec));
+                    }
+                }
+                let empty_surfaces = crate::traits::TraitSurfaceTable::new();
+                let trait_surfaces = where_site.trait_surfaces.as_deref().unwrap_or(&empty_surfaces);
+                if let Ok(local_evidence) =
+                    crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&constraints, owner.clone(), trait_surfaces)
+                {
+                    let combined = match site.generic_evidence.as_ref() {
+                        Some(parent) => parent.try_compose(&local_evidence, trait_surfaces).unwrap_or(local_evidence),
+                        None => local_evidence,
+                    };
+                    where_site.generic_evidence = Some(combined);
+                }
+            }
+        }
+        for c in &clause.constraints {
             match c {
                 GenericConstraintSyntax::Subtype { lower, upper, range: _ } => {
                     let l_res = resolve_type_form(store, declarations, &scoped_resolver, &where_site, lower, diagnostics);
@@ -6337,31 +6374,7 @@ pub fn resolve_generic_signature(
                     };
                     constraints.push(GenericConstraint::Equivalent { left, right });
                 }
-                GenericConstraintSyntax::Conforms { subject, bounds, range: _ } => {
-                    let s_res = resolve_type_form(store, declarations, &scoped_resolver, &where_site, subject, diagnostics);
-                    let s_ty = scoped_ready_or_propagate!(s_res);
-                    if store.kind_of(s_ty) != KindId::TYPE {
-                        diagnostics.push(SemanticDiagnostic::error_in(
-                            current_module.clone(),
-                            DiagnosticCode::KindExpectedType,
-                            "generic conformance subject must be a proper type",
-                            subject.range,
-                        ));
-                        return TypeFormationOutcome::Invalid(TypeFormationInvalid::GenericConstraintOperandNotType);
-                    }
-                    for bound in bounds {
-                        let trait_res = resolve_trait_ref_for_conformance(store, declarations, &scoped_resolver, &where_site, &bound.trait_type, diagnostics);
-                        let trait_ref = scoped_ready_or_propagate!(trait_res);
-                        constraints.push(GenericConstraint::Conforms {
-                            subject: TypeTerm::Canonical(s_ty),
-                            trait_ref: trait_ref.clone(),
-                        });
-                        for spec in &bound.associated_specializations {
-                            pending_specializations.push((s_ty, trait_ref.clone(), spec));
-                        }
-                    }
-                }
-                GenericConstraintSyntax::KindFact { .. } => {}
+                GenericConstraintSyntax::Conforms { .. } | GenericConstraintSyntax::KindFact { .. } => {}
                 GenericConstraintSyntax::Invalid { message, range } => {
                     diagnostics.push(SemanticDiagnostic::error_in(
                         current_module.clone(),

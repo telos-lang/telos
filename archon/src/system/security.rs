@@ -19,11 +19,8 @@ pub struct SecurityPolicy {
 impl SecurityPolicy {
     pub fn for_loopback_port(port: u16, process_token: String, max_request_body_bytes: usize) -> Self {
         Self {
-            allowed_hosts: vec![format!("127.0.0.1:{port}"), format!("localhost:{port}")],
-            allowed_origins: vec![
-                format!("http://127.0.0.1:{port}"),
-                format!("http://localhost:{port}"),
-            ],
+            allowed_hosts: vec![format!("127.0.0.1:{port}")],
+            allowed_origins: vec![format!("http://127.0.0.1:{port}")],
             process_token,
             max_request_body_bytes,
         }
@@ -132,8 +129,15 @@ pub fn validate_request_headers(
         return Ok(());
     }
 
-    // 4. Reject unsafe Originless state-changing API calls unless fetch metadata or credential confirms local caller.
-    // All API routes require the process-local token cookie or header.
+    // 4. Reject Originless state-changing API calls (CSRF protection) and require
+    // the process-local token cookie or header on all API routes.
+    if (*method == Method::POST || *method == Method::DELETE) && headers.get(ORIGIN).is_none() {
+        return Err(SecurityRejection {
+            status: StatusCode::FORBIDDEN,
+            code: ApiErrorCodeDto::ForbiddenOrigin,
+            message: "Origin header is required on mutating API requests.".to_string(),
+        });
+    }
     let has_valid_cookie = extract_cookie(headers, SYSTEM_TOKEN_COOKIE_NAME)
         .is_some_and(|token| constant_time_eq(token.as_bytes(), policy.process_token.as_bytes()));
     let has_valid_header = headers
@@ -170,7 +174,7 @@ pub fn validate_request_headers(
 }
 
 pub fn build_auth_cookie_header(token: &str) -> String {
-    format!("{SYSTEM_TOKEN_COOKIE_NAME}={token}; HttpOnly; SameSite=Strict; Path=/")
+    format!("{SYSTEM_TOKEN_COOKIE_NAME}={token}; HttpOnly; SameSite=Strict; Path=/_telos/system/v1")
 }
 
 fn is_json_media_type(header_value: &str) -> bool {

@@ -1,6 +1,8 @@
 //! Safe static asset serving for the prebuilt `apps/telos-system/dist` SPA.
 
-use http::header::{CACHE_CONTROL, CONTENT_TYPE, SET_COOKIE, X_CONTENT_TYPE_OPTIONS};
+use http::header::{
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, SET_COOKIE, X_CONTENT_TYPE_OPTIONS,
+};
 use http::{HeaderValue, Method, Response, StatusCode};
 use http_body_util::Full;
 use bytes::Bytes;
@@ -44,16 +46,20 @@ pub fn serve_static_asset(
     if raw_path.starts_with("/_telos/system/v1") {
         return None;
     }
-    let root = dist_root?;
     let trimmed = raw_path.trim_start_matches('/');
-    let rel = sanitize_relative_path(trimmed)?;
+    let Some(rel) = sanitize_relative_path(trimmed) else {
+        return Some(plain_not_found());
+    };
+    let Some(canonical_root) = dist_root.and_then(|root| root.canonicalize().ok()) else {
+        return None;
+    };
 
     let target = if rel.as_os_str().is_empty() {
-        root.join("index.html")
+        canonical_root.join("index.html")
     } else {
-        let direct = root.join(&rel);
+        let direct = canonical_root.join(&rel);
         if let Ok(canonical) = direct.canonicalize()
-            && canonical.starts_with(root)
+            && canonical.starts_with(&canonical_root)
             && canonical.is_file()
         {
             canonical
@@ -61,14 +67,14 @@ pub fn serve_static_asset(
             // Explicit file extension request that does not exist must 404, not return HTML.
             return Some(plain_not_found());
         } else {
-            root.join("index.html")
+            canonical_root.join("index.html")
         }
     };
 
     let Ok(canonical_target) = target.canonicalize() else {
         return Some(plain_not_found());
     };
-    if !canonical_target.starts_with(root) || !canonical_target.is_file() {
+    if !canonical_target.starts_with(&canonical_root) || !canonical_target.is_file() {
         return Some(plain_not_found());
     }
 
@@ -82,7 +88,14 @@ pub fn serve_static_asset(
         .header(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
 
     if is_html {
-        builder = builder.header(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        builder = builder
+            .header(CACHE_CONTROL, HeaderValue::from_static("no-store"))
+            .header(
+                CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static(
+                    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+                ),
+            );
         if let Ok(cookie) = HeaderValue::from_str(auth_cookie_header) {
             builder = builder.header(SET_COOKIE, cookie);
         }

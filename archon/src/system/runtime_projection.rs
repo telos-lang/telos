@@ -10,6 +10,7 @@ use crate::system::protocol::{
     RuntimeClassDto, RuntimeObjectDto, RuntimeOwnDataSlotDto, RuntimeScalarDto,
     RuntimeSnapshotDto, RuntimeTruncationDto, RuntimeTruncationReasonDto, RuntimeValueDto,
 };
+use crate::system::static_world::RuntimeStaticLinks;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use telos_core::heap::{ClassId, ObjRef, Object};
 use telos_core::value::Value;
@@ -45,15 +46,11 @@ pub fn project_cell_value_passive(
         max_bytes: limits.runtime_max_total_bytes,
         truncation: RuntimeTruncationDto::default(),
     };
-    let mut class_by_name = HashMap::new();
-    vm.visit_loaded_classes(|class_id, class_obj| {
-        class_by_name.entry(class_obj.name.clone()).or_insert(class_id);
-    });
-    project_value(vm, value, identities, limits, &mut tracker, &class_by_name)
+    project_value(vm, value, identities, limits, &mut tracker)
 }
 
-/// Captures a bounded, passive runtime snapshot starting from `module_ref` globals
-/// and optional `last_value`.
+/// Captures a bounded, passive runtime snapshot starting from `module_ref` globals,
+/// loaded non-privileged user/package modules, and optional `last_value`.
 pub fn inspect_runtime_passive(
     vm: &VM,
     module_ref: ObjRef,
@@ -61,6 +58,7 @@ pub fn inspect_runtime_passive(
     runtime_version: &str,
     identities: &mut RuntimeIdentityTable,
     limits: &HostLimits,
+    static_links: &RuntimeStaticLinks,
 ) -> RuntimeSnapshotDto {
     identities.prune_collected(|obj| vm.heap.try_get(obj).is_some());
 
@@ -70,13 +68,26 @@ pub fn inspect_runtime_passive(
         truncation: RuntimeTruncationDto::default(),
     };
 
+    // Build canonical runtime ClassId -> static declarationIdentityKey map without name matching.
+    let mut class_to_decl_key: HashMap<ClassId, String> = HashMap::new();
+    for (decl_id, decl_key_opt, meta_key_opt) in &static_links.declarations {
+        if let Ok(class_id) = vm.resolve_declaration_class(decl_id) {
+            if let Some(decl_key) = decl_key_opt {
+                class_to_decl_key.insert(class_id, decl_key.clone());
+            }
+            if let Some(meta_key) = meta_key_opt
+                && let Some(Object::Class(c)) = vm.heap.try_get(class_id)
+            {
+                class_to_decl_key.insert(c.class, meta_key.clone());
+            }
+        }
+    }
+
     // 1. Project loaded classes via VM::visit_loaded_classes (zero heap scan).
     let mut loaded_classes = Vec::new();
     let mut seen_classes = HashSet::new();
     let mut ordered_classes: Vec<(ClassId, String, ClassId, Option<ClassId>)> = Vec::new();
-    let mut class_by_name: HashMap<String, ClassId> = HashMap::new();
     vm.visit_loaded_classes(|class_id, class_obj| {
-        class_by_name.entry(class_obj.name.clone()).or_insert(class_id);
         if seen_classes.insert(class_id) {
             ordered_classes.push((
                 class_id,
@@ -85,6 +96,12 @@ pub fn inspect_runtime_passive(
                 class_obj.superclass,
             ));
         }
+    });
+    ordered_classes.sort_by(|a, b| {
+        class_to_decl_key
+            .contains_key(&b.0)
+            .cmp(&class_to_decl_key.contains_key(&a.0))
+            .then_with(|| a.1.cmp(&b.1))
     });
     for (class_id, display_name, meta_id, super_id) in
         ordered_classes.into_iter().take(limits.runtime_max_classes)
@@ -97,28 +114,53 @@ pub fn inspect_runtime_passive(
         let superclass_runtime_identity_key = Some(super_id.map(|sid| identities.key_for_obj(sid)));
         loaded_classes.push(RuntimeClassDto {
             runtime_identity_key,
-            declaration_identity_key: None,
+            declaration_identity_key: class_to_decl_key.get(&class_id).cloned(),
             display_name,
             metaclass_runtime_identity_key,
             superclass_runtime_identity_key,
         });
     }
 
-    // 2. Collect root ObjRefs from session module globals and last cell value.
+    // 2. Collect root ObjRefs from session module globals, non-Universe loaded modules, and last cell value.
     let mut queue: VecDeque<(ObjRef, usize)> = VecDeque::new();
     let mut queued: HashSet<ObjRef> = HashSet::new();
 
     if let Some(Object::Module(mod_obj)) = vm.heap.try_get(module_ref) {
         for &val in &mod_obj.globals {
             if let Some(obj) = val.as_obj()
+                && is_inspectable_object(vm, obj)
                 && queued.insert(obj)
             {
                 queue.push_back((obj, 0));
             }
         }
     }
+    let mut extra_modules: Vec<(String, ObjRef)> = vm
+        .module_registry
+        .iter()
+        .filter(|(mod_id, record)| {
+            !mod_id.project.is_universe()
+                && !vm.privileged_modules.contains(&record.object)
+                && record.object != module_ref
+        })
+        .map(|(mod_id, record)| (mod_id.to_string(), record.object))
+        .collect();
+    extra_modules.sort_by(|a, b| a.0.cmp(&b.0));
+    for (_name, mod_obj_ref) in extra_modules {
+        if let Some(Object::Module(mod_obj)) = vm.heap.try_get(mod_obj_ref) {
+            for &val in &mod_obj.globals {
+                if let Some(obj) = val.as_obj()
+                    && is_inspectable_object(vm, obj)
+                    && queued.insert(obj)
+                {
+                    queue.push_back((obj, 0));
+                }
+            }
+        }
+    }
     if let Some(last) = last_value
         && let Some(obj) = last.as_obj()
+        && is_inspectable_object(vm, obj)
         && queued.insert(obj)
     {
         queue.push_back((obj, 0));
@@ -134,11 +176,15 @@ pub fn inspect_runtime_passive(
         let Some(heap_obj) = vm.heap.try_get(obj_ref) else {
             continue;
         };
-        let (class_id, display_name, raw_slots) =
-            match extract_object_slots(vm, obj_ref, heap_obj, &class_by_name) {
-                Some(parts) => parts,
-                None => continue,
-            };
+        let (class_id, display_name, raw_slots) = match extract_object_slots(
+            vm,
+            heap_obj,
+            &class_to_decl_key,
+            static_links,
+        ) {
+            Some(parts) => parts,
+            None => continue,
+        };
         if !tracker.account(96) {
             break;
         }
@@ -147,7 +193,9 @@ pub fn inspect_runtime_passive(
         let class_key = identities.key_for_obj(class_id);
 
         let mut own_data_slots = Vec::new();
-        for (slot_idx, (slot_name, slot_val)) in raw_slots.into_iter().enumerate() {
+        for (slot_idx, (slot_name, member_identity_key, slot_val)) in
+            raw_slots.into_iter().enumerate()
+        {
             if slot_idx >= limits.runtime_max_slots_per_object {
                 tracker.truncation.slot_limit_reached = true;
                 break;
@@ -158,20 +206,22 @@ pub fn inspect_runtime_passive(
             let next_depth = depth + 1;
             let mut enqueue_child = None;
             if let Some(child_ref) = slot_val.as_obj()
-                && !matches!(vm.heap.try_get(child_ref), Some(Object::Str(_)) | Some(Object::LargeInt(_)) | None)
+                && is_inspectable_object(vm, child_ref)
             {
                 if next_depth > limits.runtime_max_depth {
                     tracker.truncation.depth_limit_reached = true;
                     own_data_slots.push(RuntimeOwnDataSlotDto {
                         name: slot_name,
-                        member_identity_key: None,
+                        member_identity_key,
                         value: RuntimeValueDto::Truncated {
                             reason: RuntimeTruncationReasonDto::DepthLimit,
                         },
                     });
                     continue;
                 }
-                if objects.len() + queue.len() >= limits.runtime_max_objects && !queued.contains(&child_ref) {
+                if objects.len() + queue.len() >= limits.runtime_max_objects
+                    && !queued.contains(&child_ref)
+                {
                     tracker.truncation.object_limit_reached = true;
                 } else if queued.insert(child_ref) {
                     enqueue_child = Some((child_ref, next_depth));
@@ -180,17 +230,11 @@ pub fn inspect_runtime_passive(
             if let Some(next) = enqueue_child {
                 queue.push_back(next);
             }
-            let projected_val = project_value(
-                vm,
-                slot_val,
-                identities,
-                limits,
-                &mut tracker,
-                &class_by_name,
-            );
+            let projected_val =
+                project_value(vm, slot_val, identities, limits, &mut tracker);
             own_data_slots.push(RuntimeOwnDataSlotDto {
                 name: slot_name,
-                member_identity_key: None,
+                member_identity_key,
                 value: projected_val,
             });
         }
@@ -211,12 +255,19 @@ pub fn inspect_runtime_passive(
     }
 }
 
+fn is_inspectable_object(vm: &VM, obj: ObjRef) -> bool {
+    matches!(
+        vm.heap.try_get(obj),
+        Some(Object::Instance(_) | Object::List(_) | Object::Array(_))
+    )
+}
+
 fn extract_object_slots(
     vm: &VM,
-    obj_ref: ObjRef,
     heap_obj: &Object,
-    class_by_name: &HashMap<String, ClassId>,
-) -> Option<(ClassId, Option<String>, Vec<(String, Value)>)> {
+    class_to_decl_key: &HashMap<ClassId, String>,
+    static_links: &RuntimeStaticLinks,
+) -> Option<(ClassId, Option<String>, Vec<(String, Option<String>, Value)>)> {
     match heap_obj {
         Object::Instance(inst) => {
             let class_name = vm
@@ -226,38 +277,46 @@ fn extract_object_slots(
                     Object::Class(c) => Some(c.name.clone()),
                     _ => None,
                 });
-            let slot_names = collect_class_field_names(vm, inst.class);
+            let slot_meta = collect_class_field_slots(vm, inst.class);
             let slots = inst
                 .slots
                 .iter()
                 .enumerate()
                 .map(|(idx, &v)| {
-                    let name = slot_names
-                        .get(&(idx as u16))
-                        .cloned()
-                        .unwrap_or_else(|| format!("slot[{idx}]"));
-                    (name, v)
+                    if let Some((defining_class_id, field_name)) = slot_meta.get(&(idx as u16)) {
+                        let member_key = class_to_decl_key
+                            .get(defining_class_id)
+                            .and_then(|decl_key| {
+                                static_links
+                                    .field_member_keys
+                                    .get(&(decl_key.clone(), field_name.clone()))
+                                    .cloned()
+                            });
+                        (field_name.clone(), member_key, v)
+                    } else {
+                        (format!("slot[{idx}]"), None, v)
+                    }
                 })
                 .collect();
             Some((inst.class, class_name, slots))
         }
         Object::List(list) => {
-            let list_class = class_by_name.get("List").copied().unwrap_or(obj_ref);
+            let list_class = vm.universe.classes.list_class;
             let slots = list
                 .elements()
                 .iter()
                 .enumerate()
-                .map(|(i, &v)| (format!("[{i}]"), v))
+                .map(|(i, &v)| (format!("[{i}]"), None, v))
                 .collect();
             Some((list_class, Some(format!("List({})", list.len())), slots))
         }
         Object::Array(arr) => {
-            let arr_class = class_by_name.get("Array").copied().unwrap_or(obj_ref);
+            let arr_class = vm.universe.classes.array_class;
             let slots = arr
                 .elements()
                 .iter()
                 .enumerate()
-                .map(|(i, &v)| (format!("[{i}]"), v))
+                .map(|(i, &v)| (format!("[{i}]"), None, v))
                 .collect();
             Some((arr_class, Some(format!("Array({})", arr.len())), slots))
         }
@@ -265,23 +324,29 @@ fn extract_object_slots(
     }
 }
 
-fn collect_class_field_names(vm: &VM, class_id: ClassId) -> BTreeMap<u16, String> {
-    let mut map = BTreeMap::new();
+fn collect_class_field_slots(vm: &VM, class_id: ClassId) -> BTreeMap<u16, (ClassId, String)> {
+    let mut chain = Vec::new();
     let mut cursor = Some(class_id);
-    let mut guard = 0;
     while let Some(cid) = cursor {
-        guard += 1;
-        if guard > 64 {
+        if chain.len() >= 64 {
             break;
         }
         let Some(Object::Class(class_obj)) = vm.heap.try_get(cid) else {
             break;
         };
-        for (&sym, &slot) in &class_obj.field_slots {
-            map.entry(slot)
-                .or_insert_with(|| vm.resolve_symbol(sym).to_string());
-        }
+        chain.push(cid);
         cursor = class_obj.superclass;
+    }
+    // Walk ancestors from base -> leaf so inherited slots are attributed to the defining superclass.
+    chain.reverse();
+    let mut map = BTreeMap::new();
+    for cid in chain {
+        if let Some(Object::Class(class_obj)) = vm.heap.try_get(cid) {
+            for (&sym, &slot) in &class_obj.field_slots {
+                map.entry(slot)
+                    .or_insert_with(|| (cid, vm.resolve_symbol(sym).to_string()));
+            }
+        }
     }
     map
 }
@@ -292,7 +357,6 @@ fn project_value(
     identities: &mut RuntimeIdentityTable,
     limits: &HostLimits,
     tracker: &mut BudgetTracker,
-    class_by_name: &HashMap<String, ClassId>,
 ) -> RuntimeValueDto {
     if value.is_nil() || value.is_none() {
         return RuntimeValueDto::Scalar {
@@ -379,11 +443,11 @@ fn project_value(
                     }
                     Object::Class(c) => (c.class, Some(c.name.clone())),
                     Object::List(l) => (
-                        class_by_name.get("List").copied().unwrap_or(obj_ref),
+                        vm.universe.classes.list_class,
                         Some(format!("List({})", l.len())),
                     ),
                     Object::Array(a) => (
-                        class_by_name.get("Array").copied().unwrap_or(obj_ref),
+                        vm.universe.classes.array_class,
                         Some(format!("Array({})", a.len())),
                     ),
                     _ => (obj_ref, None),

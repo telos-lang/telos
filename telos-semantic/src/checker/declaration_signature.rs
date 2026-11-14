@@ -1101,7 +1101,11 @@ fn compose_signature_evidence(
     generic_signature: Option<&crate::types::parameter::GenericSignature>,
 ) -> crate::generic_evidence::GenericEvidenceEnvironment {
     let empty_surfaces = crate::traits::TraitSurfaceTable::default();
-    let trait_surfaces = ctx.conformance_semantics.map(|v| v.trait_surfaces).unwrap_or(&empty_surfaces);
+    let trait_surfaces = ctx
+        .conformance_semantics
+        .map(|v| v.trait_surfaces)
+        .or(ctx.trait_surface_table)
+        .unwrap_or(&empty_surfaces);
 
     let mut method_env = crate::generic_evidence::GenericEvidenceEnvironment::empty();
     if let Some(generics) = generic_signature {

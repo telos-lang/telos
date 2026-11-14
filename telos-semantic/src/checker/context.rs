@@ -1158,7 +1158,7 @@ pub struct CheckingContext<'a> {
     surface_reads: crate::types::annotation::SurfaceReadSink,
     /// Trait surfaces published before conformance views exist, as when
     /// declaration signatures are formed.
-    trait_surface_table: Option<&'a crate::traits::TraitSurfaceTable>,
+    pub(crate) trait_surface_table: Option<&'a crate::traits::TraitSurfaceTable>,
     pub dispatch: DispatchAccess<'a>,
     pub generic_evidence: crate::generic_evidence::GenericEvidenceEnvironment,
     pub ambient_constraints: Vec<crate::types::parameter::GenericConstraint>,
@@ -4545,6 +4545,26 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
+    /// Specializes one parameter's type and caller-facing contract (fixed or
+    /// rest lane) through `specialize`, keeping `ty` and `contract` in step.
+    fn specialize_parameter_with(&mut self, parameter: &mut crate::dispatch::CallableParameter, specialize: &dyn Fn(&mut Self, TypeId) -> TypeId) {
+        parameter.ty = parameter.ty.map_type(|ty| specialize(self, ty));
+        parameter.contract = match &parameter.contract {
+            crate::dispatch::CallableParameterContract::Fixed(ty) => crate::dispatch::CallableParameterContract::Fixed(ty.map_type(|ty| specialize(self, ty))),
+            crate::dispatch::CallableParameterContract::Rest { mode, contract } => crate::dispatch::CallableParameterContract::Rest {
+                mode: *mode,
+                contract: match contract {
+                    crate::dispatch::RestValueContractKnowledge::Element(ty) => {
+                        crate::dispatch::RestValueContractKnowledge::Element(ty.map_type(|ty| specialize(self, ty)))
+                    }
+                    crate::dispatch::RestValueContractKnowledge::Lane(lane_id) => crate::dispatch::RestValueContractKnowledge::Lane(specialize(self, *lane_id)),
+                    crate::dispatch::RestValueContractKnowledge::Unconstrained => crate::dispatch::RestValueContractKnowledge::Unconstrained,
+                    crate::dispatch::RestValueContractKnowledge::Invalid(reason) => crate::dispatch::RestValueContractKnowledge::Invalid(reason.clone()),
+                },
+            },
+        };
+    }
+
     pub(crate) fn specialize_dispatch_signature(
         &mut self,
         receiver: TypeId,
@@ -4700,7 +4720,7 @@ impl<'a> CheckingContext<'a> {
             crate::types::environment::TypeView::new(self_specialized, environment.clone()).materialize(ctx.store)
         };
         for parameter in &mut signature.parameters {
-            parameter.ty = parameter.ty.map_type(|ty| specialize_type(self, ty));
+            self.specialize_parameter_with(parameter, &specialize_type);
         }
         signature.return_type = signature.return_type.map_type(|ty| specialize_type(self, ty));
         self.dependencies.insert(member.callable.clone());
@@ -5340,7 +5360,7 @@ impl<'a> CheckingContext<'a> {
                         crate::types::environment::TypeView::new(self_specialized, env.clone()).materialize(ctx.store)
                     };
                     for parameter in &mut signature.parameters {
-                        parameter.ty = parameter.ty.map_type(|ty| specialize_type(self, ty));
+                        self.specialize_parameter_with(parameter, &specialize_type);
                     }
                     signature.return_type = signature.return_type.map_type(|ty| specialize_type(self, ty));
                     self.dependencies.insert(member.callable.clone());

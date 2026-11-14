@@ -787,13 +787,20 @@ fn normalize_projection(
             declarations,
             hierarchy,
         } => {
-            // 1. Check assumed conformance for the subject (or any equivalent subject)
-            let key = GenericConformanceKey::new(TypeTerm::Canonical(subject), trait_ref.clone());
+            // 1. Check assumed conformance for the subject (or any equivalent subject),
+            // including supertraits implied by assumed conformances.
+            let subject_term = TypeTerm::Canonical(subject);
+            let key = GenericConformanceKey::new(subject_term.clone(), trait_ref.clone());
             let has_assumed = evidence.assumed_conformance(&key).is_some()
-                || evidence.equivalent_terms(&TypeTerm::Canonical(subject)).iter().any(|equiv| {
+                || evidence.equivalent_terms(&subject_term).iter().any(|equiv| {
                     evidence
                         .assumed_conformance(&GenericConformanceKey::new(equiv.clone(), trait_ref.clone()))
                         .is_some()
+                })
+                || evidence.conformances().keys().any(|assumed_key| {
+                    (assumed_key.subject == subject_term || evidence.are_equivalent(&assumed_key.subject, &subject_term).is_proven())
+                        && crate::traits::instantiated_supertrait_closure(trait_surfaces, &assumed_key.trait_ref, store)
+                            .is_some_and(|supertraits| supertraits.iter().any(|supertrait| supertrait == &trait_ref))
                 });
 
             if std::env::var_os("TELOS_INFERENCE_TRACE").is_some() {

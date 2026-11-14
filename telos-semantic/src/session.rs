@@ -3182,7 +3182,7 @@ impl SemanticWorkspaceSession {
                 }
             }
         }
-        let resolver = attach_immutable_module_authority(
+        let mut resolver = attach_immutable_module_authority(
             LinkedTypeResolver::with_retained_alias_forms(
                 input.linked.clone(),
                 known_declarations.clone(),
@@ -3196,6 +3196,43 @@ impl SemanticWorkspaceSession {
             &self.universe_source_provider,
             self.external_modules.as_ref(),
         );
+        {
+            let mut supertrait_edges: Vec<(DeclarationId, DeclarationId)> = Vec::new();
+            for (module, shard) in &self.semantic_structure_shards {
+                for statement in &shard.source.program.statements {
+                    if let Statement::Trait(trait_def) = statement {
+                        let decl = DeclarationId::new(module.clone(), trait_def.name.clone().into());
+                        for supertrait in &trait_def.supertraits {
+                            if let Some(symbol) = supertrait.trait_type.origin_symbol_ref() {
+                                let members = symbol.members.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
+                                if let Some(super_decl) = resolver.resolve_trait_name(module, &symbol.root, &members) {
+                                    supertrait_edges.push((decl.clone(), super_decl));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            for _ in 0..supertrait_edges.len() {
+                let mut changed = false;
+                for (sub_decl, super_decl) in &supertrait_edges {
+                    let Some(super_assoc) = trait_associated_types.get(super_decl).cloned() else {
+                        continue;
+                    };
+                    let sub_assoc = trait_associated_types.entry(sub_decl.clone()).or_default();
+                    for (name, req) in super_assoc {
+                        if !sub_assoc.contains_key(&name) {
+                            sub_assoc.insert(name, req);
+                            changed = true;
+                        }
+                    }
+                }
+                if !changed {
+                    break;
+                }
+            }
+            resolver = resolver.with_trait_associated_types(Arc::new(trait_associated_types.clone()));
+        }
         if let Some(seed) = &self.external_seed {
             resolver.update_static_definitions(&seed.static_definitions);
         } else if let Some(previous) = previous_snapshot.as_ref() {

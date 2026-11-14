@@ -1067,6 +1067,60 @@ mod tests {
         assert_eq!(vm.frames[0].ip, 0);
     }
 
+    /// P09 bilateral lease: both halves of one operator dispatch resolve in
+    /// the world captured at operation start, even after a publication; a
+    /// child frame and the next independent operation capture the newer world.
+    #[test]
+    fn bilateral_dispatch_world_lease_pins_one_world_until_the_operation_ends() {
+        use crate::heap::{ClassObject, Object};
+        use crate::method::{MethodKind, MethodObject, Signature, SignatureKind};
+
+        let (mut vm, _) = vm_with_frames(2);
+        let range = SourceRange::default();
+        let class = vm.heap.alloc_class(ClassObject::bare("BilateralWorld"));
+        let selector = vm.get_or_intern("value");
+        let method = |vm: &mut VM| {
+            vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+                Signature::new(selector, SignatureKind::Getter, 0),
+                MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::nil()))),
+            ))))
+        };
+
+        let v0 = method(&mut vm);
+        vm.heap.class_mut(class).add_method(selector, v0);
+        vm.publish_dispatch_class(class);
+
+        // The owning frame (index 0) starts the bilateral operation in W0.
+        let child = vm.frames.pop().expect("child frame");
+        let lease = vm.begin_bilateral_dispatch_world(range);
+        vm.frames.push(child);
+        let w0_generation = lease.generation();
+
+        // Publication of W1 happens between the two candidate halves.
+        let v1 = method(&mut vm);
+        vm.heap.class_mut(class).add_method(selector, v1);
+        vm.publish_dispatch_class(class);
+        assert!(!vm.dispatch_world_capture_is_current(&lease), "W0 lease is historical after publication");
+
+        // A child frame never matches the owner token: independent capture of W1.
+        let from_child = vm.capture_dispatch_world_for_send_site(range);
+        assert!(from_child.generation() > w0_generation);
+        assert_eq!(from_child.world().lookup_method(&vm.heap, class, selector).map(|b| b.head()), Some(v1));
+
+        // The owning frame's second half reuses W0 and still sees the old binding.
+        let child = vm.frames.pop().expect("child frame");
+        let second_half = vm.capture_dispatch_world_for_send_site(range);
+        assert_eq!(second_half.generation(), w0_generation, "both halves share one world");
+        assert_eq!(second_half.world().lookup_method(&vm.heap, class, selector).map(|b| b.head()), Some(v0));
+
+        // Ending the operation releases the pin; the next send captures W1.
+        vm.finish_bilateral_dispatch_world(range);
+        let next = vm.capture_dispatch_world_for_send_site(range);
+        assert!(next.generation() > w0_generation);
+        assert_eq!(next.world().lookup_method(&vm.heap, class, selector).map(|b| b.head()), Some(v1));
+        vm.frames.push(child);
+    }
+
     #[test]
     fn terminal_vm_rejects_every_drive_without_running_guest_code() {
         let (mut vm, _) = vm_with_frames(1);

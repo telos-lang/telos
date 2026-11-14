@@ -8,3 +8,4 @@ telos-ast = { path = "../telos-ast" }
 telos-common = { path = "../telos-common" }
 telos-core = { path = "../telos-core" }
 telos-diagnostics = { path = "../telos-diagnostics" }
+telos-modules = { path = "../telos-modules" }

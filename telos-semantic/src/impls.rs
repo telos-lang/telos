@@ -4631,8 +4631,15 @@ impl ConditionalInherentMemberSet {
     }
 
     pub fn get_member(&self, side: DispatchSide, selector: &Selector) -> Option<&ConditionalInherentMember> {
-        let indices = self.get_members(side, selector)?;
-        indices.first().map(|&idx| &self.members[idx])
+        if let Some(indices) = self.get_members(side, selector) {
+            return indices.first().map(|&idx| &self.members[idx]);
+        }
+        // A rest-carrying member (`of(_, ***arguments)`) is indexed under its
+        // fixed-slot selector; an incoming send with more slots only matches
+        // through `accepts_selector`.
+        self.members
+            .iter()
+            .find(|member| member.signature_template.side == side && crate::checker::declaration_signature::project_semantic_signature(&member.signature_template).accepts_selector(selector))
     }
 }
 
@@ -5091,8 +5098,17 @@ pub fn build_effective_surface(
                 continue;
             }
 
+            // A typed source declaration bound to an untyped catalog row replaces
+            // the catalog-imported placeholder; it is not a user-visible conflict.
+            let replaces_catalog_native = member.signature.native_id.is_some()
+                && matches!(
+                    reserved_selectors.get(&(side, selector.clone())),
+                    Some(EffectiveMemberOrigin::PrimaryCallable(primary_id))
+                        if primary_signatures.get(primary_id).is_none_or(|sig| sig.implementation == telos_common::modifier::ImplementationKind::Native && sig.source.is_none())
+                );
+
             // Conflict check
-            if let Some(existing) = reserved_selectors.get(&(side, selector.clone())) {
+            if let Some(existing) = reserved_selectors.get(&(side, selector.clone())).filter(|_| !replaces_catalog_native) {
                 let is_primary_final = matches!(existing, EffectiveMemberOrigin::PrimaryCallable(primary_id)
                     if primary_signatures.get(primary_id).is_some_and(|sig| sig.is_final));
 
@@ -6809,6 +6825,56 @@ pub fn type_contains_impl_param(store: &TypeStore, ty: TypeId, impl_id: &ImplId)
     !parameters.is_empty()
 }
 
+/// Finds the exact-signature catalog row for a bodyless `native` inherent
+/// member whose catalog callable carries no usable type information.
+///
+/// A row is untyped when any slot is `Unknown`, every slot is the ABI-erased `Object`, or
+/// its selector spells a rest family (`name(_,***)`) with no rest parameter
+/// metadata. The typed source declaration is then the checked signature and the
+/// row supplies only native identity, effects, raises, flow and lifecycle.
+/// The source selector is the canonical fixed-slot form, so a rest-family row
+/// matches one slot short of its own spelling.
+fn untyped_exact_catalog_record(
+    owner: &DeclarationId,
+    side: DispatchSide,
+    source_selector: &telos_common::selector::Selector,
+) -> Option<&'static telos_native_surface::NativeSurfaceRecord> {
+    use telos_native_meta::TypeExprSpec;
+    let erased = |ty: &TypeExprSpec| matches!(ty, TypeExprSpec::Unknown | TypeExprSpec::Universe(UniverseKey::Object));
+    telos_native_surface::NATIVE_SURFACES.iter().find(|record| {
+        if record.surface.signature_mode != telos_native_meta::NativeSignatureMode::Exact
+            || universe_declaration(record.owner()) != *owner
+            || !match record.side() {
+                telos_native_meta::NativeDispatch::Instance => side == DispatchSide::Instance,
+                telos_native_meta::NativeDispatch::Class => side == DispatchSide::Class,
+            }
+        {
+            return false;
+        }
+        let Ok(selector) = telos_common::selector::Selector::try_decode_exact(record.selector()) else {
+            return false;
+        };
+        let rest_family = record.selector().ends_with("***)");
+        let selector_matches = selector == *source_selector
+            || (rest_family
+                && selector.kind == source_selector.kind
+                && selector.base == source_selector.base
+                && selector.slots.len() == source_selector.slots.len() + 1);
+        if !selector_matches {
+            return false;
+        }
+        let spec = record.callable();
+        let params_erased = spec.params.positional.iter().all(|ty| erased(ty))
+            && spec.params.labeled.iter().all(|parameter| erased(parameter.ty))
+            && spec.params.rest.is_none_or(|rest| rest.ty.is_none_or(|ty| erased(ty)));
+        let any_unknown = spec.params.positional.iter().any(|ty| matches!(ty, TypeExprSpec::Unknown))
+            || spec.params.labeled.iter().any(|parameter| matches!(parameter.ty, TypeExprSpec::Unknown))
+            || spec.params.rest.is_some_and(|rest| rest.ty.is_none_or(|ty| matches!(ty, TypeExprSpec::Unknown)))
+            || matches!(spec.return_type, TypeExprSpec::Unknown);
+        any_unknown || (params_erased && erased(spec.return_type))
+    })
+}
+
 fn abi_erased_native_anchor_error(
     store: &TypeStore,
     owner: &DeclarationId,
@@ -7233,6 +7299,25 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             });
 
         let _is_class_side = syntax.dispatch_side() == DispatchSide::Class;
+        let mut catalog_typed_record: Option<&'static telos_native_surface::NativeSurfaceRecord> = None;
+        // A catalog row that carries no real type information (every slot
+        // `Unknown` or the erased `Object`) cannot own the checked signature:
+        // the typed source declaration is published instead, bound to the
+        // row's native identity, effects, raises, flow and lifecycle.
+        if !syntax.has_body()
+            && syntax.implementation() == telos_common::modifier::ImplementationKind::Native
+            && native_anchor_record.is_none()
+        {
+            catalog_typed_record = callable_id_for_syntax(&target_owner, syntax, side)
+                .and_then(|source| untyped_exact_catalog_record(target_owner.declaration(), side, &source.selector));
+        }
+        if target_owner.declaration().name.as_ref() == "MethodTable" && !syntax.has_body() {
+            let src = callable_id_for_syntax(&target_owner, syntax, side).map(|c| c.selector.encode());
+            eprintln!("DBGMT src={:?} impl={:?} typed={} anchor={}", src, syntax.implementation(), catalog_typed_record.is_some(), native_anchor_record.is_some());
+            for r in telos_native_surface::NATIVE_SURFACES.iter().filter(|r| universe_declaration(r.owner()) == *target_owner.declaration()) {
+                eprintln!("DBGMT   row {} mode={:?} side={:?}", r.selector(), r.surface.signature_mode, r.side());
+            }
+        }
         if is_exact_case {
             if side == DispatchSide::Class {
                 diagnostics.push(SemanticDiagnostic::error_in(
@@ -7275,6 +7360,7 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                         true
                     }
                     EnumRootBodylessMemberPolicy::ConcreteImplementation => false,
+                    EnumRootBodylessMemberPolicy::CatalogOwnedNative if catalog_typed_record.is_some() => false,
                     EnumRootBodylessMemberPolicy::CatalogOwnedNative => continue,
                     EnumRootBodylessMemberPolicy::Unsupported => {
                         diagnostics.push(SemanticDiagnostic::error_in(
@@ -7289,23 +7375,26 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
             }
         } else if !is_exact_case {
             if !syntax.has_body() {
-                if syntax.implementation() == telos_common::modifier::ImplementationKind::Native
-                    && (ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns)
-                    && native_anchor_record.is_none()
-                {
-                    // The canonical native surface catalog owns the checked
-                    // signature and dispatch descriptor. This impl declaration
-                    // is its source anchor unless the catalog explicitly marks
-                    // the host signature as ABI-erased.
+                if catalog_typed_record.is_none() {
+                    if syntax.implementation() == telos_common::modifier::ImplementationKind::Native
+                        && (ctx.declarations.intrinsic_runtime_owner(target_owner.declaration()).is_some() || exact_catalog_row_owns)
+                        && native_anchor_record.is_none()
+                    {
+                        // The canonical native surface catalog owns the checked
+                        // signature and dispatch descriptor. This impl declaration
+                        // is its source anchor unless the catalog explicitly marks
+                        // the host signature as ABI-erased.
+                        continue;
+                    }
+                    diagnostics.push(SemanticDiagnostic::error_in(
+                        ctx.current_module.clone(),
+                        DiagnosticCode::ImplBodylessMemberUnsupported,
+                        "bodyless member declarations in inherent impl blocks are not supported",
+                        syntax.range(),
+                    ));
                     continue;
                 }
-                diagnostics.push(SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::ImplBodylessMemberUnsupported,
-                    "bodyless member declarations in inherent impl blocks are not supported",
-                    syntax.range(),
-                ));
-                continue;
+                // Otherwise: a typed source member published over an untyped catalog row.
             }
             false
         } else {
@@ -7381,6 +7470,13 @@ pub fn build_inherent_impl_contribution_with_prepared_target_and_record_keys(
                 ));
                 continue;
             }
+            final_sig.native_id = Some(record.id());
+            final_sig.effects = record.effects();
+            final_sig.raises = record.raises();
+            final_sig.flow = record.flow();
+            final_sig.lifecycle = record.lifecycle();
+        }
+        if let Some(record) = catalog_typed_record {
             final_sig.native_id = Some(record.id());
             final_sig.effects = record.effects();
             final_sig.raises = record.raises();

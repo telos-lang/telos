@@ -7,7 +7,7 @@ use crate::system::protocol::{
     ApiErrorCodeDto, BrowserSnapshotDto, CellResponseDto, EnvironmentCatalogDto, QueryRequestDto,
     QueryResponseDto, RuntimeSnapshotDto, SystemSessionDto,
 };
-use crate::system::query::{QueryExecutionBudget, execute_query};
+use crate::system::query::{QueryError, QueryExecutionBudget, execute_query};
 use crate::system::runtime_worker::RuntimeWorkerHandle;
 use crate::system::static_world::StaticWorld;
 use std::collections::HashMap;
@@ -176,7 +176,21 @@ impl SessionManager {
             .get(root_pkg.node_index)
             .map(|n| n.root_dir.clone())
             .unwrap_or_else(|| std::path::PathBuf::from("."));
-        let runtime = Arc::new(RuntimeWorkerHandle::spawn(cwd, self.limits.clone()));
+        let runtime = Arc::new(
+            RuntimeWorkerHandle::spawn(
+                cwd,
+                Arc::clone(&env_entry.toolchain.universe),
+                self.limits.clone(),
+                Arc::clone(&static_world.runtime_links),
+            )
+            .map_err(|e| {
+                HostApiError::simple(
+                    http::StatusCode::INTERNAL_SERVER_ERROR,
+                    ApiErrorCodeDto::Internal,
+                    format!("Failed to initialize session VM: {e}"),
+                )
+            })?,
+        );
         let snapshot_version = static_world.snapshot_version.clone();
         let runtime_version = runtime.initial_runtime_version().to_string();
 
@@ -221,12 +235,21 @@ impl SessionManager {
     ) -> Result<QueryResponseDto, HostApiError> {
         let session = self.lookup_session(session_id)?;
         let budget = QueryExecutionBudget::new(self.limits.query_timeout, self.limits.query_max_ops);
-        execute_query(&session.static_world, request, budget).map_err(|stale| HostApiError {
-            http_status: http::StatusCode::CONFLICT,
-            code: ApiErrorCodeDto::StaleSnapshot,
-            message: "Expected snapshotVersion does not match session snapshot.".to_string(),
-            current_snapshot_version: Some(stale.current_snapshot_version),
-            current_runtime_version: None,
+        execute_query(&session.static_world, request, budget).map_err(|err| match err {
+            QueryError::StaleSnapshot {
+                current_snapshot_version,
+            } => HostApiError {
+                http_status: http::StatusCode::CONFLICT,
+                code: ApiErrorCodeDto::StaleSnapshot,
+                message: "Expected snapshotVersion does not match session snapshot.".to_string(),
+                current_snapshot_version: Some(current_snapshot_version),
+                current_runtime_version: None,
+            },
+            QueryError::InvalidRequest { message } => HostApiError::simple(
+                http::StatusCode::BAD_REQUEST,
+                ApiErrorCodeDto::InvalidRequest,
+                message,
+            ),
         })
     }
 

@@ -26,7 +26,7 @@ use telos_modules::{ModuleId, ProjectIdentity, ResolvedProjectId};
 use telos_semantic::api_surface::build_api_surface;
 use telos_semantic::identity::{CallableId, DeclarationId, FieldId};
 use telos_semantic::metadata::stable_identity::{
-    StableIdentityContext, from_stable_callable, from_stable_declaration,
+    StableIdentityContext, artifact_scope, from_stable_callable, from_stable_declaration,
     from_stable_dispatch_side, from_stable_module,
 };
 
@@ -95,6 +95,10 @@ pub fn project_static_browser_snapshot(
         });
     }
 
+    let _artifact_scope = artifact_scope::ArtifactIdentityScope::enter(
+        &image.snapshot.module_products.universe,
+        None,
+    );
     let id_ctx = StableIdentityContext::new(&image.snapshot.module_products.universe);
     let api_surface = build_api_surface(
         &image.snapshot,
@@ -109,11 +113,16 @@ pub fn project_static_browser_snapshot(
     let mut declaration_by_key = HashMap::new();
     let mut member_dtos = Vec::new();
     let mut member_by_key = HashMap::new();
+    let mut member_idx_by_key: HashMap<String, usize> = HashMap::new();
 
     // Index canonical entity ref -> published wire key for edge projection.
     let mut entity_to_wire_key: HashMap<PortableApiEntityRefV1, String> = HashMap::new();
     let mut metaclass_wire_keys: HashSet<String> = HashSet::new();
     let mut anchor_to_member_key: HashMap<String, String> = HashMap::new();
+    let mut decl_wire_by_id: HashMap<DeclarationId, String> = HashMap::new();
+    let mut meta_wire_by_decl_id: HashMap<DeclarationId, String> = HashMap::new();
+    let mut field_member_keys: HashMap<(String, String), String> = HashMap::new();
+    let mut pending_member_parents: Vec<(usize, PortableApiEntityRefV1)> = Vec::new();
 
     for sym in &api_surface.symbols {
         let pkg_key;
@@ -129,6 +138,7 @@ pub fn project_static_browser_snapshot(
                 pkg_key = identity.packages.get_or_insert(decl_id.module.project);
                 mod_key = identity.modules.get_or_insert(decl_id.module.clone());
                 wire_key = identity.declarations.get_or_insert(decl_id.clone());
+                decl_wire_by_id.insert(decl_id, wire_key.clone());
                 decl_kind = match (&sym.kind, &sym.shape) {
                     (PortableApiSymbolKind::Class, _) => BrowserDeclarationKindDto::Class,
                     (PortableApiSymbolKind::Trait, _) => BrowserDeclarationKindDto::Trait,
@@ -152,6 +162,7 @@ pub fn project_static_browser_snapshot(
                 pkg_key = identity.packages.get_or_insert(decl_id.module.project);
                 mod_key = identity.modules.get_or_insert(decl_id.module.clone());
                 wire_key = identity.declarations.get_or_insert(meta_decl);
+                meta_wire_by_decl_id.insert(decl_id, wire_key.clone());
                 metaclass_wire_keys.insert(wire_key.clone());
                 decl_kind = BrowserDeclarationKindDto::Metaclass;
             }
@@ -195,14 +206,30 @@ pub fn project_static_browser_snapshot(
             name: sym.name.to_string(),
             kind: decl_kind,
         };
-        declaration_by_key.insert(wire_key.clone(), decl_dto.clone());
+        if !matches!(
+            decl_kind,
+            BrowserDeclarationKindDto::Function | BrowserDeclarationKindDto::Constant
+        ) {
+            declaration_by_key.insert(wire_key.clone(), decl_dto.clone());
+        }
         declaration_dtos.push(decl_dto);
 
-        // Emit members belonging to nominal declarations.
-        if let PortableApiEntityRefV1::Declaration(stable_decl)
-        | PortableApiEntityRefV1::Metaclass(stable_decl) = &sym.entity
-            && let Ok(owner_decl_id) = from_stable_declaration(stable_decl)
-        {
+        // Emit members belonging to nominal declarations and metaclasses.
+        let member_owner_decl_id = match &sym.entity {
+            PortableApiEntityRefV1::Declaration(stable_decl) => {
+                from_stable_declaration(stable_decl).ok()
+            }
+            PortableApiEntityRefV1::Metaclass(stable_decl) => {
+                from_stable_declaration(stable_decl).ok().map(|decl_id| {
+                    DeclarationId::new(
+                        decl_id.module,
+                        format!("{}.metaclass", decl_id.name).into(),
+                    )
+                })
+            }
+            _ => None,
+        };
+        if let Some(owner_decl_id) = member_owner_decl_id {
             for member in &sym.members {
                 let mem_target = StaticMemberTarget {
                     owner: owner_decl_id.clone(),
@@ -214,29 +241,53 @@ pub fn project_static_browser_snapshot(
                 entity_to_wire_key.insert(member.entity.clone(), mem_key.clone());
                 anchor_to_member_key.insert(member.anchor.to_string(), mem_key.clone());
 
-                let parent_identity_key = member
-                    .parent
-                    .as_ref()
-                    .and_then(|p| entity_to_wire_key.get(p).cloned());
+                if matches!(
+                    member.kind,
+                    PortableApiMemberKindV1::InstanceField
+                        | PortableApiMemberKindV1::ClassField
+                        | PortableApiMemberKindV1::VariantField
+                        | PortableApiMemberKindV1::DataComponent
+                ) {
+                    field_member_keys
+                        .insert((wire_key.clone(), member.name.to_string()), mem_key.clone());
+                }
+
+                if let Some(parent_ref) = &member.parent {
+                    pending_member_parents.push((member_dtos.len(), parent_ref.clone()));
+                }
 
                 let signature = project_member_signature(&image, &member.entity, &member.kind);
                 let member_dto = BrowserMemberDto {
                     identity_key: mem_key.clone(),
                     owner_identity_key: wire_key.clone(),
-                    parent_identity_key,
+                    parent_identity_key: None,
                     package_identity_key: pkg_key.clone(),
                     module_identity_key: mod_key.clone(),
                     name: member.name.to_string(),
                     kind: map_member_kind(member.kind),
                     signature,
                 };
-                member_by_key.insert(mem_key, member_dto.clone());
+                member_by_key.insert(mem_key.clone(), member_dto.clone());
+                member_idx_by_key.insert(mem_key, member_dtos.len());
                 member_dtos.push(member_dto);
             }
         }
     }
 
-    // Second pass over member parents in case a parent was encountered after child.
+    // Second pass over member parents when `parent` itself resolves to a published member
+    // (e.g., VariantField -> Variant), ignoring owner-declaration `parent` refs (`decl_...`).
+    for (idx, parent_ref) in pending_member_parents {
+        if let Some(parent_key) = entity_to_wire_key.get(&parent_ref).cloned()
+            && member_by_key.contains_key(&parent_key)
+        {
+            let mem_key = member_dtos[idx].identity_key.clone();
+            member_dtos[idx].parent_identity_key = Some(parent_key.clone());
+            if let Some(entry) = member_by_key.get_mut(&mem_key) {
+                entry.parent_identity_key = Some(parent_key);
+            }
+        }
+    }
+
     // Collect distinct published relations.
     let mut relations = Vec::new();
     let mut relation_edges = HashSet::new();
@@ -273,6 +324,15 @@ pub fn project_static_browser_snapshot(
             PortableApiRelationshipKind::Implements => BrowserRelationKindDto::TraitImplementation,
             PortableApiRelationshipKind::Overrides => BrowserRelationKindDto::MemberOverride,
         };
+        if kind == BrowserRelationKindDto::MemberOverride
+            && member_by_key.contains_key(&dst_key)
+            && let Some(&idx) = member_idx_by_key.get(&src_key)
+        {
+            member_dtos[idx].parent_identity_key = Some(dst_key.clone());
+            if let Some(entry) = member_by_key.get_mut(&src_key) {
+                entry.parent_identity_key = Some(dst_key.clone());
+            }
+        }
         if relation_edges.insert((kind, src_key.clone(), dst_key.clone())) {
             relations.push(BrowserRelationDto {
                 source_identity_key: src_key,
@@ -323,6 +383,21 @@ pub fn project_static_browser_snapshot(
         artifact_products: artifact_product_dtos,
     };
 
+    let mut all_decl_ids: HashSet<DeclarationId> = decl_wire_by_id.keys().cloned().collect();
+    all_decl_ids.extend(meta_wire_by_decl_id.keys().cloned());
+    let runtime_declarations = all_decl_ids
+        .into_iter()
+        .map(|decl_id| {
+            let decl_key = decl_wire_by_id.get(&decl_id).cloned();
+            let meta_key = meta_wire_by_decl_id.get(&decl_id).cloned();
+            (decl_id, decl_key, meta_key)
+        })
+        .collect();
+    let runtime_links = Arc::new(crate::system::static_world::RuntimeStaticLinks {
+        declarations: runtime_declarations,
+        field_member_keys,
+    });
+
     Ok(Arc::new(StaticWorld {
         snapshot_version,
         root_package_identity_key,
@@ -337,6 +412,7 @@ pub fn project_static_browser_snapshot(
         relation_edges,
         conformance_pairs,
         artifact_products,
+        runtime_links,
     }))
 }
 

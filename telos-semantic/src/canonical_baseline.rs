@@ -22,6 +22,7 @@ use crate::types::id::KindId;
 use crate::types::native::register_native_surfaces;
 use crate::types::parameter::{GenericBinderHeader, TypeParameterData, TypeParameterOwner};
 use crate::types::relation::MapTypeHierarchy;
+use crate::types::annotation::TypeResolver;
 use crate::types::store::TypeStore;
 use crate::types::type_member::TypeMemberDeclarationId;
 
@@ -389,8 +390,54 @@ impl CanonicalUniverseSemanticBaseline {
                 }
             }
         }
-        let resolver = LinkedTypeResolver::new(canonical_linked.clone(), known_declarations, ModuleId::universe_root())
+        let mut resolver = LinkedTypeResolver::new(canonical_linked.clone(), known_declarations, ModuleId::universe_root())
             .with_trait_associated_types(Arc::new(trait_associated_types.clone()));
+        {
+            let mut supertrait_edges: Vec<(DeclarationId, DeclarationId)> = Vec::new();
+            for node in provider.nodes() {
+                let path = telos_modules::ModulePath::from_components(
+                    node.path
+                        .iter()
+                        .map(|p| telos_modules::ModuleComponent::from_identifier(p).expect("valid component"))
+                        .collect::<Vec<_>>(),
+                );
+                let module_id = telos_modules::ModuleId::universe(path);
+                let parsed = provider
+                    .load_parsed(&module_id)
+                    .unwrap_or_else(|e| panic!("failed to load universe module {module_id}: {e}"));
+                for stmt in &parsed.program.statements {
+                    let Statement::Trait(trait_def) = stmt else { continue };
+                    let decl = DeclarationId::new(module_id.clone(), trait_def.name.clone().into());
+                    for supertrait in &trait_def.supertraits {
+                        if let Some(symbol) = supertrait.trait_type.origin_symbol_ref() {
+                            let members = symbol.members.iter().map(|m| m.name.clone()).collect::<Vec<_>>();
+                            if let Some(super_decl) = resolver.resolve_trait_name(&module_id, &symbol.root, &members) {
+                                supertrait_edges.push((decl.clone(), super_decl));
+                            }
+                        }
+                    }
+                }
+            }
+            for _ in 0..supertrait_edges.len() {
+                let mut changed = false;
+                for (sub_decl, super_decl) in &supertrait_edges {
+                    let Some(super_assoc) = trait_associated_types.get(super_decl).cloned() else {
+                        continue;
+                    };
+                    let sub_assoc = trait_associated_types.entry(sub_decl.clone()).or_default();
+                    for (name, req) in super_assoc {
+                        if !sub_assoc.contains_key(&name) {
+                            sub_assoc.insert(name, req);
+                            changed = true;
+                        }
+                    }
+                }
+                if !changed {
+                    break;
+                }
+            }
+            resolver = resolver.with_trait_associated_types(Arc::new(trait_associated_types.clone()));
+        }
 
         // Universe source owns class inheritance. Native metadata contributes
         // implementation attachment and native-only relations; add each
@@ -484,6 +531,33 @@ impl CanonicalUniverseSemanticBaseline {
             for stmt in &parsed.program.statements {
                 let Statement::Class(class_def) = stmt else { continue };
                 let declaration = DeclarationId::new(module_id.clone(), class_def.name.clone().into());
+                if !class_def.generic_parameters.is_empty() && class_def.where_clause.is_some() {
+                    if let Some(mut info) = base_declarations.get(&declaration).cloned() {
+                        let formation_site = crate::types::annotation::TypeFormationSite::member(
+                            module_id.clone(),
+                            declaration.clone(),
+                            DispatchSide::Instance,
+                        );
+                        let mut header_diags = Vec::new();
+                        if let crate::types::annotation::TypeFormationOutcome::Ready(signature) =
+                            crate::types::annotation::resolve_generic_signature(
+                                &mut store,
+                                &base_declarations,
+                                &resolver,
+                                &formation_site,
+                                TypeParameterOwner::Declaration(declaration.clone()),
+                                crate::types::annotation::GenericBinderSite::NominalDeclaration,
+                                &class_def.generic_parameters,
+                                class_def.where_clause.as_ref(),
+                                &mut header_diags,
+                            )
+                        {
+                            info.generic_binder_header = Some(GenericBinderHeader::from_signature(&store, &signature));
+                            info.generic_signature = Some(signature);
+                            base_declarations.replace_authoritative(info);
+                        }
+                    }
+                }
                 let mut context =
                     CheckingContext::new_with_dispatch_ref(&mut store, &base_hierarchy, &resolver, &base_declarations, &base_dispatch, module_id.clone());
                 let (source_surface, source_signatures) = crate::checker::declaration::build_declared_class_surface(&mut context, class_def);
@@ -505,7 +579,11 @@ impl CanonicalUniverseSemanticBaseline {
                         }
                     }
                     for (selector, signature) in &source_side.callable_signatures {
-                        if merged.surface(side).get_callable(selector).is_none() {
+                        let replace_existing = merged.surface(side).get_callable(selector).is_none_or(|existing| {
+                            (!existing.return_type.is_known() || existing.parameters.iter().any(|p| !p.ty.is_known()))
+                                && (signature.return_type.is_known() || signature.parameters.iter().any(|p| p.ty.is_known()))
+                        });
+                        if replace_existing {
                             merged.add_callable_with_visibility(
                                 side,
                                 signature.clone(),
@@ -588,7 +666,17 @@ impl CanonicalUniverseSemanticBaseline {
                             Some(native) if native.implementation != telos_common::modifier::ImplementationKind::Native => {
                                 Some("canonical implementation category is not native".to_string())
                             }
-                            Some(native) => signature.native_contract_mismatch_with_store(native, Some(&store)),
+                            Some(native) => {
+                                let mismatch = signature.native_contract_mismatch_with_store(native, Some(&store));
+                                if mismatch.is_none() {
+                                    signature.native_id = native.native_id;
+                                    signature.effects = native.effects;
+                                    signature.raises = native.raises;
+                                    signature.flow = native.flow;
+                                    signature.lifecycle = native.lifecycle;
+                                }
+                                mismatch
+                            }
                         };
                         if let Some(reason) = mismatch {
                             canonical_native_diagnostics
@@ -606,7 +694,10 @@ impl CanonicalUniverseSemanticBaseline {
                                 ));
                         }
                     }
-                    if base_callable_signatures.get(&signature.callable).is_none() {
+                    let replace_existing = base_callable_signatures
+                        .get(&signature.callable)
+                        .is_none_or(|existing| !existing.is_complete() && signature.is_complete());
+                    if replace_existing {
                         base_callable_signatures.insert(signature);
                     }
                 }

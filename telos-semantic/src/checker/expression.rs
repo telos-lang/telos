@@ -7984,6 +7984,14 @@ pub(crate) fn coverage_subject_for_expression(
     };
     let (scrutinee_ty, refinement_block) = match refinement {
         crate::generic_evidence::GenericTypeRefinement::Known(ty) | crate::generic_evidence::GenericTypeRefinement::Refined(ty) => (ty, None),
+        crate::generic_evidence::GenericTypeRefinement::Unavailable(crate::types::ProjectionNormalizationResult::Symbolic(ty))
+            if !matches!(
+                ctx.store.get(ty),
+                crate::types::store::TypeData::AssociatedProjection(_) | crate::types::store::TypeData::TypeMemberProjection(_)
+            ) =>
+        {
+            (ty, None)
+        }
         crate::generic_evidence::GenericTypeRefinement::Unavailable(outcome) => {
             use crate::types::ProjectionNormalizationResult as Outcome;
             use crate::types::outcome::BlockReason;
