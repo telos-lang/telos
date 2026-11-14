@@ -275,6 +275,51 @@ Proof.
       exact Hresult.
 Qed.
 
+
+(* Successful fail-closed projection emits a row for every input call.
+   This converse complements project_rows_sound without assuming that
+   resolve_call succeeded separately. *)
+Theorem project_rows_complete
+    (world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (rows : list (nat * Binding)) :
+  project_rows world metadata calls = Some rows ->
+  forall call,
+    In call calls ->
+    exists binding,
+      In (encode_exact_call call, binding) rows /\\
+      project_call_row world metadata call =
+        Some (encode_exact_call call, binding).
+Proof.
+  revert rows.
+  induction calls as [|head tail IH]; intros rows Hproject call Hin.
+  - simpl in Hin. contradiction.
+  - simpl in Hproject.
+    destruct (project_call_row world metadata head)
+      as [[head_key head_binding] |] eqn:Hhead; try discriminate.
+    destruct (project_rows world metadata tail)
+      as [tail_rows |] eqn:Htail; try discriminate.
+    inversion Hproject; subst rows.
+    simpl in Hin. destruct Hin as [Hsame | HtailIn].
+    + subst call.
+      pose proof
+        (project_call_row_sound
+          world metadata head head_key head_binding Hhead)
+        as [arm [_ [Hkey _]]].
+      subst head_key.
+      exists head_binding.
+      split.
+      * simpl. left. reflexivity.
+      * exact Hhead.
+    + destruct (IH tail_rows Htail call HtailIn)
+        as [binding [Hmember Hrow]].
+      exists binding.
+      split.
+      * simpl. right. exact Hmember.
+      * exact Hrow.
+Qed.
+
 Definition project_world
     (projected_world_id : nat)
     (world : SemanticWorld)
