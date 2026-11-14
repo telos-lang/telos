@@ -35,46 +35,45 @@ global encoding theorem and production correspondence remain open.
 ## Post-audit operational continuation (source only; not checked)
 
 The subsequent `next` continuation through operational source commit
-`3974523f0383b98e9bef0443ee28d7f353b199d2` extends
-`MixedWorldMachineOutline.v` without executing the probe chain.
+`41badb747a219518fbfae2626f98061e88a4aa79` extends the seed,
+projection bridge, and mixed-world machine without executing the probe chain.
 
 Authored changes include:
 
-- certificate domains are no longer trusted arbitrary lists: `check_body`
-  verifies that each `CallDependency` domain is exactly
-  `map encode_exact_call (generate_call_domain ...)`;
-- `encoding_domain_complete` derives captured-key membership from typed
-  runtime receiver/arguments and the generated domain;
-- encoded-domain soundness deliberately returns an existential structural-call
-  witness instead of assuming global `encode_exact_call` injectivity;
+- `CallCert` now retains both `cert_exact_domain` and its encoded key
+  projection; body checking requires the structural domain to equal
+  `generate_call_domain ...` and the encoded domain to equal
+  `map encode_exact_call cert_exact_domain`;
+- `BehaviorWorldSeed.call_cert_okb` now checks each structural exact call by
+  resolving its encoded key and validating exact receiver provenance,
+  selected-target argument admission, and result covariance;
+- semantic projection correspondence is strengthened to the same receiver,
+  argument, and result facts without assuming global
+  `encode_exact_call` injectivity;
+- `encoding_domain_complete` derives both structural-call and encoded-key
+  membership for captured runtime values;
 - `world_link_checker_sound` is authored for the executable
-  `code_world_linkb`;
-- declarative `BindingLinked` is monotone under retained body-set extension;
-- capture preservation and return-to-caller preservation are authored without
-  adding safety premises to their operational rules;
-- historical world linkage and captured-control typing are retained across
-  accepted publication;
-- candidate world linkage, registry/code agreement, current dependency
-  satisfaction, and full publication-step preservation are authored;
-- `program_step_preservation_from_invoke`,
-  `preservation_from_invoke`, and
-  `preservation_decomposition_from_invoke` reduce the remaining preservation
-  proof to `InvokeStepPreservationObligation`;
-- `mixed_world_safety_from_preservation` and
-  `mixed_world_safety_from_invoke` reduce finite-prefix result safety to the
-  same invocation-preservation lane.
+  `code_world_linkb`, while declarative `BindingLinked` remains monotone under
+  retained body extension;
+- capture, invocation, return-to-caller, and publication preservation are
+  authored without adding safety premises to the operational rules;
+- historical linkage and captured-control typing survive publication, and
+  resolved body identity/admission is recovered from historical `WorldLinked`;
+- unconditional `program_step_preservation`, combined `preservation`, and
+  `preservation_decomposition` are authored;
+- operand and operand-list evaluation completeness plus retained invocation
+  existence support an authored `program_progress` over `ProgramStep` only;
+- unconditional finite-prefix `mixed_world_safety` is authored from
+  preservation.
 
-**Remaining architectural blocker:** a generic resolved `DispatchWorld` does
-not yet carry enough structural provenance to prove that the row found by an
-encoded `lease_key` is the row projected from that lease's
-`lease_exact_call`. `WorldLinked` proves that a resolved binding links to a
-checked body, but it does not by itself establish that the captured receiver
-and arguments inhabit that binding's receiver/argument domain. This must be
-resolved by a representation/provenance theorem or model refinement; it must
-not be patched by assuming the desired admission fact in `S_Invoke`.
+**Architectural status:** the invocation provenance gap is closed in the
+bounded model by retaining the structural exact-call domain in certificates.
+`S_Invoke` still performs encoded-key lookup, but its preservation proof gets
+receiver/argument admission from the checked structural call that produced the
+key. No global key-injectivity theorem and no extra invocation safety premise
+is used.
 
-**Verification status:** all items in this section are authored source only.
-No Coq/Rocq command or probe was run for this continuation.
+**Verification status:** all items in this section are authored source only. No Coq/Rocq command, test, syntax checker, or probe was run for this continuation. The next gate must compile the strengthened `CallCert` representation, the projection correspondence updates, the full preservation theorem, `program_progress`, and `mixed_world_safety`, then assumption-audit those declarations.
 
 ## Why these are useful
 
