@@ -117,8 +117,8 @@ Fixpoint nat_pair_list_eqb
 
 Definition finite_types_eqb (left right : FiniteTypes) : bool :=
   nat_list_eqb (finite_types left) (finite_types right) &&
-  nat_list_eqb (runtime_types left) (runtime_types right) &&
-  nat_pair_list_eqb (subtype_pairs left) (subtype_pairs right).
+  (nat_list_eqb (runtime_types left) (runtime_types right) &&
+   nat_pair_list_eqb (subtype_pairs left) (subtype_pairs right)).
 
 Definition FiniteTypesEqbExact : Prop :=
   forall left right,
@@ -208,19 +208,22 @@ Proof.
   destruct left as [left_types left_runtime left_pairs].
   destruct right as [right_types right_runtime right_pairs].
   unfold finite_types_eqb. simpl.
-  repeat rewrite andb_true_iff.
   split.
   - intro H.
+    apply andb_true_iff in H.
     destruct H as [Htypes Hrest].
+    apply andb_true_iff in Hrest.
     destruct Hrest as [Hruntime Hpairs].
     apply nat_list_eqb_exact in Htypes.
     apply nat_list_eqb_exact in Hruntime.
     apply nat_pair_list_eqb_exact in Hpairs.
     subst. reflexivity.
   - intro H. inversion H. subst.
+    apply andb_true_iff.
     split.
     + apply nat_list_eqb_refl.
-    + split.
+    + apply andb_true_iff.
+      split.
       * apply nat_list_eqb_refl.
       * apply nat_pair_list_eqb_refl.
 Qed.
