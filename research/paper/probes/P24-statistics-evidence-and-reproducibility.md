@@ -17,11 +17,24 @@ Future commands from `probes/analysis/`:
 ```sh
 python3 -m unittest -v test_summarize_samples
 python3 -m unittest -v test_summarize_corpus
+python3 -m unittest -v test_summarize_tail_latency
+python3 -m unittest -v test_summarize_publication_recovery
+python3 -m unittest -v test_summarize_memory
+
 python3 summarize_samples.py /absolute/path/to/process-samples.csv --resamples 10000 --seed 20261113
 python3 summarize_corpus.py /absolute/path/to/corpus-records.csv --policy semantic-certificate
+python3 summarize_tail_latency.py /absolute/path/to/dispatch-latency-samples.csv --resamples 10000 --seed 20261114
+python3 summarize_publication_recovery.py /absolute/path/to/publication-recovery-samples.csv
+python3 summarize_memory.py /absolute/path/to/memory-samples.csv
 ```
 
-Use [evidence/process-samples.csv](evidence/process-samples.csv) as the header-only schema. `summarize_corpus.py` separately validates P21 corpus classifications/verdicts, preserves unavailable records, reports reason counts, and supplies a Wilson 95% interval for its explicit replayable-behavior-only denominator. It does not use the gate's verdict as an independent compatibility oracle. Keep raw inner-loop measurements separately. Exclude a run only under predeclared rules, retaining its data and reason. Analyze failures, timeouts, and refused candidates as outcomes, not missing fast samples.
+Use [evidence/process-samples.csv](evidence/process-samples.csv) as the
+header-only process-level throughput schema. P23 additionally defines
+`dispatch-latency-samples.csv`, `publication-recovery-samples.csv`, and
+`memory-samples.csv`. Tail-latency intervals use a hierarchical
+process/block bootstrap; individual sends are not independent bootstrap units.
+Publication recovery and memory remain descriptive by semantic category unless
+a separate preregistered inferential comparison is supplied. `summarize_corpus.py` separately validates P21 corpus classifications/verdicts, preserves unavailable records, reports reason counts, and supplies a Wilson 95% interval for its explicit replayable-behavior-only denominator. It does not use the gate's verdict as an independent compatibility oracle. Keep raw inner-loop measurements separately. Exclude a run only under predeclared rules, retaining its data and reason. Analyze failures, timeouts, and refused candidates as outcomes, not missing fast samples.
 
 ## Run-record validator
 

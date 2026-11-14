@@ -1,0 +1,1 @@
+scenario,variant,process_id,publication_id,commit_pause_ns,send_index_after_publish,send_latency_ns,cache_hit,target_ok

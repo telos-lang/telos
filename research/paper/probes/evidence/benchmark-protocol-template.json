@@ -1,0 +1,22 @@
+{
+  "template_only": true,
+  "status": "UNFILLED",
+  "protocol_revision": null,
+  "frozen_at": null,
+  "source_revision": null,
+  "runtime_configuration": null,
+  "hardware_os_description": null,
+  "warmup_policy": null,
+  "stopping_rule": null,
+  "independent_processes_per_variant": null,
+  "block_definition": null,
+  "workloads": [],
+  "variants": [],
+  "update_patterns": [],
+  "allocation_counter": null,
+  "memory_collection_boundary": null,
+  "instrumentation_policy": null,
+  "preregistered_effects": [],
+  "unsupported_paths": [],
+  "amendments": []
+}

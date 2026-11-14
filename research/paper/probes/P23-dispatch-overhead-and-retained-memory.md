@@ -1,10 +1,36 @@
 # P23 — Steady-state dispatch, publication recovery, and memory
 
-**Status:** NOT RUN. Requires completed world capture and production dispatch paths.
+**Status:** NOT RUN. Benchmark preregistration, raw-data schemas, and offline analyzers are authored but unrun; production world capture and dispatch paths remain required for measurements.
 
 ## Questions
 
 What does per-send capture cost when no update occurs? What happens immediately after publication? How much old behavior remains resident under long-lived frames and frozen handles? These are separate measurements; one aggregate benchmark score cannot answer them.
+
+## Current measurement artifact
+
+The evidence directory now includes a frozen benchmark-protocol template and
+three raw schemas rather than one aggregate benchmark file. Dispatch samples
+record process/block identity, per-send latency, allocation count, target
+correctness, and checksum. Publication-recovery samples keep commit pause
+separate from indexed post-publication sends and cache recovery. Memory samples
+retain explicit semantic byte classes and retention-root counts.
+
+The analysis directory now contains:
+
+- `summarize_tail_latency.py`, which computes p50/p95/p99 and hierarchical
+  bootstrap intervals by resampling independent processes and then blocks,
+  never individual sends as independent replicates;
+- `summarize_publication_recovery.py`, which reports commit-pause distribution
+  separately from the send-index recovery curve and keeps target failures
+  visible; and
+- `summarize_memory.py`, which preserves shared, candidate-private,
+  current-world, retired-but-reachable, and unreachable-uncollected categories
+  rather than labeling all old bytes as leaks.
+
+Authored controls cover preregistration completeness, pseudo-replication
+guards, duplicate operation identities, target-failure retention, inconsistent
+publication records, and retention-category accounting. None was executed in
+this continuation, and the repository contains no acquired P23 measurements.
 
 ## Workloads and baselines
 
@@ -23,3 +49,22 @@ P15 establishes cache correctness before performance comparison; P17 establishes
 ## Interpretation
 
 Use process-level independent repetitions and fixed stopping rules from P24. A suggested 5% warm-send overhead budget is a provisional engineering goal; it is neither a safety threshold nor a fact supplied by the paper. Report the confidence interval around the effect, not only whether a point estimate crosses 5%. Retained memory and worst-case latency may overturn a favorable throughput result. Unsupported paths stay unavailable and must not disappear from the workload table.
+
+
+## Future acquisition commands
+
+After production instrumentation exists and the benchmark protocol is frozen,
+the intended offline analysis entry points from `research/paper/probes/analysis`
+are:
+
+```sh
+python3 -m unittest -v test_summarize_tail_latency
+python3 -m unittest -v test_summarize_publication_recovery
+python3 -m unittest -v test_summarize_memory
+
+python3 summarize_tail_latency.py /absolute/path/to/dispatch-latency-samples.csv --resamples 10000 --seed 20261114
+python3 summarize_publication_recovery.py /absolute/path/to/publication-recovery-samples.csv
+python3 summarize_memory.py /absolute/path/to/memory-samples.csv
+```
+
+These commands are procedures, not recorded results.
