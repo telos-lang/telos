@@ -561,6 +561,117 @@ Definition ProjectionCallCorrespondence
   =
   projected_seed_call_okb resolved_world cert.
 
+
+(* Success-conditioned correspondence uses the row emitted for this exact
+   source call. It does not require global encoding injectivity. *)
+Theorem project_world_selected_row
+    (projected_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (resolved_world : DispatchWorld)
+    (call : ExactCall) :
+  project_world projected_id semantic_world metadata calls =
+    Some resolved_world ->
+  In call calls ->
+  exists arm target,
+    resolve_call semantic_world call = Selected arm /\
+    resolve resolved_world (encode_exact_call call) = Some target /\
+    binding_id target = arm_binding arm /\
+    binding_result target = arm_result arm.
+Proof.
+  intros Hworld Hin.
+  pose proof (project_world_success_inv
+    projected_id semantic_world metadata calls resolved_world Hworld)
+    as [_ [rows [Hrows [Hunique [_ [_ Hroutes]]]]]].
+  destruct (project_rows_complete
+    semantic_world metadata calls rows Hrows call Hin)
+    as [target [Hmember Hrow]].
+  pose proof (project_call_row_sound
+    semantic_world metadata call (encode_exact_call call)
+    target Hrow)
+    as [arm [Hselected [_ [Hid [_ [_ Hresult]]]]]].
+  exists arm, target.
+  split; [exact Hselected |].
+  split.
+  - apply resolve_unique_member.
+    + rewrite Hroutes. exact Hunique.
+    + rewrite Hroutes. exact Hmember.
+  - split; assumption.
+Qed.
+
+Theorem project_world_resolve_sound
+    (projected_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (resolved_world : DispatchWorld) :
+  project_world projected_id semantic_world metadata calls =
+    Some resolved_world ->
+  ProjectionResolveSound semantic_world resolved_world calls.
+Proof.
+  intros Hworld call arm Hin Hselected.
+  destruct (project_world_selected_row
+    projected_id semantic_world metadata calls resolved_world call
+    Hworld Hin)
+    as [selected [target [Hsemantic [Hlookup [Hid Hresult]]]]].
+  rewrite Hselected in Hsemantic.
+  inversion Hsemantic; subst selected.
+  exists target. repeat split; assumption.
+Qed.
+
+Theorem project_world_resolve_complete
+    (projected_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (resolved_world : DispatchWorld) :
+  project_world projected_id semantic_world metadata calls =
+    Some resolved_world ->
+  ProjectionResolveComplete semantic_world resolved_world calls.
+Proof.
+  intros Hworld call target Hin Hlookup.
+  destruct (project_world_selected_row
+    projected_id semantic_world metadata calls resolved_world call
+    Hworld Hin)
+    as [arm [selected [Hsemantic [Hselected [Hid Hresult]]]]].
+  rewrite Hlookup in Hselected.
+  inversion Hselected; subst selected.
+  exists arm. repeat split; assumption.
+Qed.
+
+Theorem projected_call_point_correspondence
+    (projected_id : nat)
+    (semantic_world : SemanticWorld)
+    (metadata : list BindingMetadata)
+    (calls : list ExactCall)
+    (resolved_world : DispatchWorld)
+    (call : ExactCall)
+    (result_bound : TypeId) :
+  project_world projected_id semantic_world metadata calls =
+    Some resolved_world ->
+  In call calls ->
+  semantic_call_point_okb semantic_world call result_bound =
+  match resolve resolved_world (encode_exact_call call) with
+  | Some target =>
+      subtypeb (world_types resolved_world)
+        (binding_result target) result_bound
+  | None => false
+  end.
+Proof.
+  intros Hworld Hin.
+  destruct (project_world_selected_row
+    projected_id semantic_world metadata calls resolved_world call
+    Hworld Hin)
+    as [arm [target [Hselected [Hlookup [_ Hresult]]]]].
+  pose proof (project_world_success_inv
+    projected_id semantic_world metadata calls resolved_world Hworld)
+    as [_ [rows [_ [_ [_ [Htypes _]]]]]].
+  unfold semantic_call_point_okb, call_result_okb.
+  rewrite Hselected, Hlookup, Hresult, Htypes.
+  reflexivity.
+Qed.
+
 (*
   Next proof order:
 
