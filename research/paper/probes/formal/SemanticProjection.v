@@ -1,5 +1,5 @@
 (*
-  STATUS: UNCHECKED ROCQ/COQ PROJECTION BRIDGE.
+  STATUS: BASELINE DECLARATIONS CHECKED WITH COQ 8.20.1 AT 0deac9ae;\n  NEW CORRESPONDENCE PROOFS AUTHORED AFTER THAT COMMIT ARE UNCHECKED.
 
   This file connects the explicit finite dispatch semantics in
   FiniteDispatchCore.v to the resolved-row representation used by
@@ -775,17 +775,21 @@ Proof.
 Qed.
 
 (*
-  Next proof order:
+  Authored, pending the Coq 8.20.1 validation gate:
 
-  1. pair_nat_injective and encode_type_list_injective.
-  2. encode_exact_call_injective.
-  3. generated-domain exactness and NoDup encoded-domain corollary.
-  4. project_rows preserves one row per selected exact call.
-  5. project_world success -> ProjectionResolveSound/Complete.
-  6. ProjectionCallCorrespondence for project_call_cert + project_world.
-  7. Lift that correspondence through dependency_okb/registry_okb so accepted
-     resolved-row publication is justified by the same nominal subtype relation
-     as semantic_call_okb.
+  - Exact-row membership and unique-key resolved lookup lemmas.
+  - Projected row completeness and project_world success inversion.
+  - Success-conditioned semantic/resolved lookup correspondence.
+  - Pointwise and whole-certificate Boolean checker correspondence.
+
+  Later obligations:
+
+  1. Coq-check the entire five-file formal chain and assumption audit.
+  2. Add a theorem-backed FirstResults example.
+  3. Prove global encoder injectivity independently if useful.
+  4. Investigate canonical NoDup finite runtime domains.
+  5. Lift correspondence through dependency and publication registry checks.
+  6. Prove semantic world validity and the mixed-world machine obligations.
 
   The old numeric-result-order blocker has been removed from BehaviorWorldSeed;
   do not reintroduce a numeric ranking layer in later extraction work.
