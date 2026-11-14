@@ -113,8 +113,19 @@ Proof.
   intro Hbinding.
   inversion Hbinding; subst binding.
   exists metadata.
-  repeat split; try reflexivity.
-  exact Hmetadata.
+  split.
+  - exact Hmetadata.
+  - split.
+    + reflexivity.
+    + split.
+      * reflexivity.
+      * split.
+        -- reflexivity.
+        -- split.
+           ++ reflexivity.
+           ++ split.
+              ** reflexivity.
+              ** split; reflexivity.
 Qed.
 
 Definition project_call_row
@@ -166,7 +177,17 @@ Proof.
               [Hinline
                 [Hreceiver [Harguments Hresult]]]]]]]].
   exists arm.
-  repeat split; try assumption; reflexivity.
+  split.
+  - exact Hresolve.
+  - split.
+    + reflexivity.
+    + split.
+      * exact Hid.
+      * split.
+        -- exact Hreceiver.
+        -- split.
+           ++ exact Harguments.
+           ++ exact Hresult.
 Qed.
 
 Fixpoint project_rows
@@ -220,16 +241,38 @@ Proof.
       destruct Hsound as
         [arm [Hresolve [Hkey [Hid [Hreceiver [Harguments Hresult]]]]]].
       exists call, arm.
-      repeat split; try assumption.
-      left. reflexivity.
+      split.
+      * left. reflexivity.
+      * split.
+        -- exact Hresolve.
+        -- split.
+           ++ exact Hkey.
+           ++ split.
+              ** exact Hid.
+              ** split.
+                 --- exact Hreceiver.
+                 --- split.
+                     +++ exact Harguments.
+                     +++ exact Hresult.
     + specialize (IH tail_rows Htail key binding HtailIn).
       destruct IH as
         [source [arm
           [HinSource
             [Hresolve [Hkey [Hid [Hreceiver [Harguments Hresult]]]]]]]].
       exists source, arm.
-      repeat split; try assumption.
-      right. exact HinSource.
+      split.
+      * right. exact HinSource.
+      * split.
+        -- exact Hresolve.
+        -- split.
+           ++ exact Hkey.
+           ++ split.
+              ** exact Hid.
+              ** split.
+                 --- exact Hreceiver.
+                 --- split.
+                     +++ exact Harguments.
+                     +++ exact Hresult.
 Qed.
 
 Definition project_world
