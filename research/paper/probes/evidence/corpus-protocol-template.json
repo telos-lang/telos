@@ -1,0 +1,32 @@
+{
+  "template_only": true,
+  "status": "UNFILLED",
+  "protocol_revision": null,
+  "frozen_at": null,
+  "research_question": null,
+  "primary_endpoint": null,
+  "repositories": [],
+  "revision_ranges": [],
+  "parent_merge_policy": null,
+  "enumeration_procedure": null,
+  "sampling": {
+    "mode": null,
+    "seed": null,
+    "size": null,
+    "stopping_rule": null
+  },
+  "eligibility_rule": null,
+  "logical_change_deduplication": null,
+  "review": {
+    "reviewers": [],
+    "blinded_to_gate_outcomes": null,
+    "double_review_fraction": null,
+    "adjudication_procedure": null
+  },
+  "policies": [],
+  "workloads_and_retained_roots": null,
+  "hypotheses": [],
+  "practical_thresholds": [],
+  "unavailable_timeout_handling": null,
+  "amendments": []
+}

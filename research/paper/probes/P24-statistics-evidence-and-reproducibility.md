@@ -16,10 +16,12 @@ Future commands from `probes/analysis/`:
 
 ```sh
 python3 -m unittest -v test_summarize_samples
+python3 -m unittest -v test_summarize_corpus
 python3 summarize_samples.py /absolute/path/to/process-samples.csv --resamples 10000 --seed 20261113
+python3 summarize_corpus.py /absolute/path/to/corpus-records.csv --policy semantic-certificate
 ```
 
-Use [evidence/process-samples.csv](evidence/process-samples.csv) as the header-only schema. Keep raw inner-loop measurements separately. Exclude a run only under predeclared rules, retaining its data and reason. Analyze failures, timeouts, and refused candidates as outcomes, not missing fast samples.
+Use [evidence/process-samples.csv](evidence/process-samples.csv) as the header-only schema. `summarize_corpus.py` separately validates P21 corpus classifications/verdicts, preserves unavailable records, reports reason counts, and supplies a Wilson 95% interval for its explicit replayable-behavior-only denominator. It does not use the gate's verdict as an independent compatibility oracle. Keep raw inner-loop measurements separately. Exclude a run only under predeclared rules, retaining its data and reason. Analyze failures, timeouts, and refused candidates as outcomes, not missing fast samples.
 
 ## Run-record validator
 

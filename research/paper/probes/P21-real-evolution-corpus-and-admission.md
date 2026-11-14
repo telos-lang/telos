@@ -1,10 +1,32 @@
 # P21 — Real update histories and practical permissiveness
 
-**Status:** NOT RUN. No repository history has been sampled or replayed for this packet.
+**Status:** NOT RUN. Machine-readable preregistration validation, deterministic sampling, and corpus-funnel analysis are authored; no repository history has been sampled or replayed.
 
 ## Research question
 
 Does the gate admit useful compatible behavior changes, or does accumulated dependency precision effectively freeze the program? Hand-designed examples establish possibility but cannot answer prevalence. Acceptance percentage needs an explicit sampling frame and denominator.
+
+## Current non-runtime tooling
+
+The evidence directory now contains a machine-readable corpus protocol template,
+a frozen-protocol validator, a candidate-manifest template, and a deterministic
+sampler. Sampling is permitted only after the protocol is explicitly frozen and
+a complete immutable candidate population has been enumerated. The sampler uses
+only candidate identities and the preregistered mode/seed; it does not inspect
+diff contents or admission verdicts.
+
+`analysis/summarize_corpus.py` reads completed `corpus-records.csv` rows,
+preserves unavailable/outside-model candidates in the funnel, reports
+reason-coded verdict counts, and computes a Wilson interval only for the
+explicit denominator "accepted over replayable behavior-only records" under one
+selected policy. It deliberately does **not** infer independent semantic
+compatibility from the gate's own verdict.
+
+Authored controls cover invalid/unfrozen protocols, deterministic seeded
+sampling, complete-population mode, overlarge samples, duplicate candidates,
+repository drift, unavailable funnel retention, duplicate candidate/policy
+rows, rejection reasons, and Wilson boundary cases. None was executed in this
+continuation.
 
 ## Sampling protocol
 
