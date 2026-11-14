@@ -789,6 +789,89 @@ Proof.
       * exact Hid.
 Qed.
 
+Lemma body_identity_unique
+    (all_bodies : list Body) (left right : Body) :
+  NoDup (map body_identity all_bodies) ->
+  In left all_bodies ->
+  In right all_bodies ->
+  body_identity left = body_identity right ->
+  left = right.
+Proof.
+  intro Hunique.
+  induction all_bodies as [|head tail IH].
+  - intros Hleft. contradiction.
+  - inversion Hunique as [|mapped_head mapped_tail Hfresh HtailUnique];
+      subst mapped_head mapped_tail.
+    intros Hleft Hright Heq.
+    simpl in Hleft, Hright.
+    destruct Hleft as [Hleft | Hleft];
+      destruct Hright as [Hright | Hright].
+    + subst. reflexivity.
+    + subst left.
+      exfalso.
+      apply Hfresh.
+      apply in_map.
+      rewrite Heq.
+      exact Hright.
+    + subst right.
+      exfalso.
+      apply Hfresh.
+      apply in_map.
+      rewrite <- Heq.
+      exact Hleft.
+    + eapply IH; eauto.
+Qed.
+
+Lemma world_linked_resolved_body
+    (world : DispatchWorld)
+    (all_bodies : list Body)
+    (key : nat)
+    (target : Binding)
+    (body : Body) :
+  WorldLinked world all_bodies ->
+  resolve world key = Some target ->
+  find_body all_bodies (binding_body_id target) = Some body ->
+  subtypeb
+    (world_types world)
+    (binding_receiver_bound target)
+    (receiver_bound body) = true /\
+  vector_subtypeb
+    (world_types world)
+    (binding_argument_bounds target)
+    (argument_bounds body) = true /\
+  subtypeb
+    (world_types world)
+    (return_bound body)
+    (binding_result target) = true /\
+  BodyTyped (world_types world) body.
+Proof.
+  intros Hlinked Hresolve Hfind.
+  unfold WorldLinked in Hlinked.
+  destruct Hlinked as
+    [HbodyIds [_ [_ [_ Hlinks]]]].
+  pose proof (resolve_sound_member world key target Hresolve) as Hroute.
+  destruct (Hlinks key target Hroute) as
+    [linked_body
+      [HlinkedIn
+        [HlinkedId
+          [_ [_ [Hreceiver [Harguments [Hresult HbodyTyped]]]]]]]].
+  destruct (find_body_sound
+    all_bodies (binding_body_id target) body Hfind)
+    as [HbodyIn HbodyId].
+  assert (Heq : body = linked_body).
+  {
+    eapply body_identity_unique.
+    - exact HbodyIds.
+    - exact HbodyIn.
+    - exact HlinkedIn.
+    - rewrite HbodyId, HlinkedId. reflexivity.
+  }
+  subst linked_body.
+  split; [exact Hreceiver |].
+  split; [exact Harguments |].
+  split; assumption.
+Qed.
+
 Lemma body_matches_bindingb_sound
     (g : FiniteTypes) (body : Body) (binding : Binding) :
   body_matches_bindingb g body binding = true ->
@@ -1042,6 +1125,51 @@ Proof.
   - simpl. constructor.
     + exact Hvalue.
     + exact IH.
+Qed.
+
+Lemma vector_subtypeb_transitive_local
+    (g : FiniteTypes)
+    (actual middle upper : list TypeId) :
+  finite_types_validb g = true ->
+  vector_subtypeb g actual middle = true ->
+  vector_subtypeb g middle upper = true ->
+  vector_subtypeb g actual upper = true.
+Proof.
+  revert middle upper.
+  induction actual as [|actual_head actual_tail IH];
+    intros middle upper Hvalid Hleft Hright;
+    destruct middle as [|middle_head middle_tail];
+    destruct upper as [|upper_head upper_tail];
+    simpl in Hleft, Hright |-; try discriminate; try reflexivity.
+  apply andb_true_iff in Hleft as [HleftHead HleftTail].
+  apply andb_true_iff in Hright as [HrightHead HrightTail].
+  apply andb_true_iff. split.
+  - eapply finite_types_subtypeb_transitive; eauto.
+  - eapply IH; eauto.
+Qed.
+
+Lemma values_rebound_from_vector
+    (g : FiniteTypes)
+    (values : list Value)
+    (source_bounds target_bounds : list TypeId) :
+  Forall2 (ValueTyped g) values source_bounds ->
+  vector_subtypeb g (map value_type values) target_bounds = true ->
+  Forall2 (ValueTyped g) values target_bounds.
+Proof.
+  intro Htyped.
+  revert target_bounds.
+  induction Htyped as
+    [|value source values source_bounds Hvalue Htail IH];
+    intros target_bounds Hvector;
+    destruct target_bounds as [|target target_tail];
+    simpl in Hvector; try discriminate.
+  - constructor.
+  - apply andb_true_iff in Hvector as [Hhead HtailVector].
+    constructor.
+    + unfold ValueTyped in Hvalue |-.
+      destruct Hvalue as [Hruntime _].
+      split; assumption.
+    + apply IH. exact HtailVector.
 Qed.
 
 Lemma exact_call_of_within_bounds
