@@ -1,6 +1,6 @@
 # P09 — Capture timing and one-send coherence
 
-**Status:** NOT RUN. The first production runtime capture-generation seam is authored in `telos-core/src/vm/send.rs` / `dispatch.rs`; immutable world snapshots and runtime trace hooks remain pending. Offline trace checker is authored and unrun.
+**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for the ordinary method/rest/DNU + typed-route path; runtime trace hooks and non-ordinary dispatch correspondence remain pending. Offline trace checker is authored and unrun.
 
 ## Why this matters
 
@@ -17,17 +17,33 @@ generation. The bytecode `Invoke` path likewise captures once before the inline
 cache probe; cache-hit validation, cache refill after exact lookup, rest refill,
 and terminal-miss forwarding are tied to that same generation.
 
-The current token is intentionally only the existing monotonic
-`world_version` cache-invalidation generation. Method dictionaries are still
-mutable live structures, so this is **not** the paper's immutable
-`DispatchWorld` implementation and does not permit old captured sends to
-continue through an independently retained historical table. It establishes a
-production boundary and fail-closed mixed-generation check that the immutable
-world handle can later replace.
+The production VM now also owns an immutable `DispatchWorld` snapshot. Each
+published behavior mutation advances `world_version` and replaces exactly one
+class-local snapshot row; unchanged rows are shared. A send capture retains the
+snapshot by `Arc`. Local exact/rest bindings come from the captured world, and
+typed route bindings freeze the route-head arm array rather than retaining only
+the mutable heap route head.
 
-The source also authors a focused control that captures a generation, mutates
-`world_version`, and requires the stale token to be rejected. It has not been
-executed in this continuation.
+The bytecode inline cache remains a one-entry cache, but its version is compared
+to the captured world's generation. A matching cached direct method is safe to
+reuse because method identity is immutable. A cached route head is not enough:
+selection is repeated against the captured world's frozen arm table. If an old
+capture is resolved after a newer world becomes current, it does not overwrite
+the newer call-site cache entry. DNU lookup likewise remains inside the
+originating send's captured world.
+
+Superclass links are not snapshotted in this first production cut: P20's
+fixed-type-universe scope already forbids hierarchy mutation as a compatible
+behavior update. Escaped historical-world retention/reclamation is also not yet
+a production feature; the current snapshot is a GC root and each synchronous
+send owns its captured `Arc` through lookup/select/bind.
+
+Authored source controls retain an old exact binding across replacement and
+freeze an old route arm array across in-place route-head mutation. None has
+been executed in this continuation.
+
+Behavioral `Family` activation and trait/witness dispatch still use their own
+runtime resolution paths and are explicitly outside this completed slice.
 
 ## Deterministic schedules
 

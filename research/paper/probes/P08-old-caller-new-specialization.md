@@ -1,6 +1,6 @@
 # P08 — The decisive old-caller experiment
 
-**Status:** NOT RUN. Runtime experiment remains BLOCKED on immutable world retention, certificate emission, and publication. A provisional send-local generation capture seam now exists in the VM, but it is not historical-world support. Offline oracle code is authored but unrun.
+**Status:** NOT RUN. Ordinary runtime sends now retain immutable dispatch snapshots, including frozen typed-route arm membership, but the decisive experiment remains BLOCKED on compiler certificate emission and checked atomic publication. Offline oracle code is authored but unrun.
 
 ## Claim and reasoning
 

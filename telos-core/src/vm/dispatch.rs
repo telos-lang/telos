@@ -643,6 +643,90 @@ impl VM {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_rest_world_binding_as(
+        &mut self,
+        receiver: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+    ) -> VmDriveResult<()> {
+        self.activate_rest_world_binding_as_with_environment(
+            receiver,
+            binding,
+            receiver_idx,
+            positional_count,
+            labels,
+            selector,
+            source_range,
+            caller_authority,
+            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn activate_rest_world_binding_as_with_environment(
+        &mut self,
+        receiver: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        receiver_idx: usize,
+        positional_count: usize,
+        labels: &[Symbol],
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<crate::heap::ClassId>, crate::method::RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
+        let total = self.stack.len() - receiver_idx - 1;
+        let method = match self.resolve_world_binding_method(binding, total, caller_authority)? {
+            super::send::WorldBindingResolution::Selected(method) => method,
+            super::send::WorldBindingResolution::Consumed => return Ok(()),
+        };
+        let signature = self.heap.method(method).signature.clone();
+        crate::method::InvocationLayout::validate_signature_shape(&signature, positional_count, labels, false)?;
+        let layout = crate::method::InvocationLayout::ordinary(positional_count, labels.to_vec().into_boxed_slice());
+        layout.validate_window(receiver_idx, self.stack.len())?;
+        if layout.physical_arity() != total {
+            return Err(RuntimeError::Internal(format!(
+                "rest invocation layout arity {} does not match physical arity {total}",
+                layout.physical_arity()
+            ))
+            .into());
+        }
+        if matches!(
+            self.heap.method(method).kind,
+            crate::method::MethodKind::Primitive(crate::method::PrimitiveFn::Shape(_))
+        ) {
+            return self.call_method_with_selector_as_and_environments(
+                receiver,
+                method,
+                total,
+                selector,
+                Some(layout),
+                source_range,
+                caller_authority,
+                type_environment,
+                conformance_environment,
+            );
+        }
+        self.call_rest_method_as_with_environments(
+            receiver,
+            method,
+            receiver_idx,
+            positional_count,
+            labels,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+        )
+    }
     /// Validates all rest-specific installation invariants before mutating
     /// method tables. Both bytecode and shape-aware native methods may occupy
     /// a rest family; the ABI choice is carried by `MethodKind`, not rejected
@@ -741,6 +825,26 @@ impl VM {
         let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref() else {
             return Err(RuntimeError::Internal("route head has no arm table".into()));
         };
+        self.select_route_arms(head, arms, arity)
+    }
+
+    /// Selects from an immutable arm table captured with a dispatch world.
+    ///
+    /// `head` supplies stable route metadata/authority. Arm membership comes
+    /// exclusively from `arms`; callers retaining an older world therefore do
+    /// not observe later in-place mutations of the legacy route-head object.
+    pub(crate) fn select_route_arms(
+        &self,
+        head: ObjRef,
+        arms: &[Option<ObjRef>],
+        arity: usize,
+    ) -> Result<RouteSelection, RuntimeError> {
+        if !matches!(
+            self.heap.method(head).route.as_deref(),
+            Some(crate::method::MethodRoute::Head { .. })
+        ) {
+            return Err(RuntimeError::Internal("captured route head lost route identity".into()));
+        }
         let base = self.stack.len().checked_sub(arity).ok_or_else(|| RuntimeError::Internal("route selection stack underflow".into()))?;
         if arms.is_empty() {
             return Err(RuntimeError::Internal("typed route head has no arms".into()));
@@ -800,10 +904,6 @@ impl VM {
                 }
             }
         }
-        // Arm choice is owned by the shared route kernel (DSP-ROUTE-KERNEL); this
-        // adapter only answers "does arm `rank` admit the runtime value in `slot`"
-        // with the certified class-ancestry predicates. `viable` is indexed by
-        // canonical rank (validated above) and `slots` is ascending and distinct.
         let mut oracle = |rank: u16, slot: u16| {
             let (_, runtime) = &viable[usize::from(rank)];
             let predicate = &runtime.slots.iter().find(|(candidate, _)| *candidate == slot).expect("slot sets validated").1;
@@ -826,7 +926,6 @@ impl VM {
             telos_semantic::route_kernel::LeastArm::Invalid(_) => Err(RuntimeError::Internal("typed route head has an unselectable shape".into())),
         }
     }
-
     /// Composes the frontier's expected type from semantic atoms and certified relations.
     pub(crate) fn route_miss_expected_type(
         &mut self,
@@ -836,6 +935,22 @@ impl VM {
         let Some(crate::method::MethodRoute::Head { arms }) = self.heap.method(head).route.as_deref() else {
             return Err(RuntimeError::Internal("route head has no arm table".into()));
         };
+        let arms = arms.clone();
+        self.route_miss_expected_type_from_arms(head, &arms, frontier)
+    }
+
+    pub(crate) fn route_miss_expected_type_from_arms(
+        &mut self,
+        head: ObjRef,
+        arms: &[Option<ObjRef>],
+        frontier: &RouteMissFrontier,
+    ) -> Result<crate::typing::RuntimeTypeRef, RuntimeError> {
+        if !matches!(
+            self.heap.method(head).route.as_deref(),
+            Some(crate::method::MethodRoute::Head { .. })
+        ) {
+            return Err(RuntimeError::Internal("captured route head lost route identity".into()));
+        }
         let first = arms.first().copied().flatten().ok_or_else(|| RuntimeError::Internal("typed route has no first arm".into()))?;
         let Some(crate::method::MethodRoute::Arm(arm)) = self.heap.method(first).route.as_deref() else {
             return Err(RuntimeError::Internal("typed route arm lost its diagnostic product".into()));
@@ -874,7 +989,6 @@ impl VM {
             _ => Ok(self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Union(members.into_boxed_slice()))),
         }
     }
-
     /// Builds a [`CallFrame`] stamped with a fresh, monotonically-increasing
     /// generation for the frame-token infrastructure
     /// ([ADR-0013](../../../docs/adr/0013-block-closure-upvalues.md)).
@@ -1894,10 +2008,11 @@ impl VM {
             return Ok(());
         }
 
-        // Cache probe. `chunk` is a shared borrow; the `Cell` is what lets us
-        // write back through it (U-IC §2.1). `span_at(cache_ip)` rides along in
-        // the same borrow (S2): the loop head no longer reads it, and this arm
-        // needs it for whichever `call_method` / dNU forward it reaches.
+        // Cache probe. A direct method cached under the captured generation is
+        // self-contained and may be entered even if a newer world is now
+        // current. Route heads are different: their heap arm table is mutable,
+        // so a cached head must be re-associated with the captured world's
+        // frozen arm array before selection.
         let (cached, source_range) = {
             let chunk = &callable.chunk;
             let cached = chunk.caches[cache_ip]
@@ -1909,14 +2024,16 @@ impl VM {
 
         let type_environment = type_environment.unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         let conformance_environment = conformance_environment.unwrap_or(crate::typing::RuntimeConformanceEnvironmentId::EMPTY);
+        let caller_authority = self.current_caller_authority();
 
-        if let Some(method) = cached {
-            self.require_current_dispatch_world(&dispatch_world)?;
+        if let Some(method) = cached
+            && !matches!(self.heap.method(method).kind, MethodKind::RouteHead)
+        {
             if let Some(recipe) = call_environment {
                 self.validate_specialized_call(recipe, method)?;
             }
             if self.heap.method(method).signature.rest.is_some() {
-                let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
+                let (_, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
                 let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
                 let labels = slots
                     .iter()
@@ -1925,9 +2042,16 @@ impl VM {
                     .collect::<Vec<_>>();
                 if !matches!(kind, SignatureKind::Method(_)) {
                     let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
-                    return self.forward_does_not_understand_at_site(receiver_idx, selector_sym, source_range, contract);
+                    return self.forward_does_not_understand_with_contract_in_world(
+                        receiver_idx,
+                        selector_sym,
+                        source_range,
+                        caller_authority,
+                        contract,
+                        &dispatch_world,
+                    );
                 }
-                self.activate_rest_method_with_environment(
+                self.activate_rest_method_as_with_environment(
                     &receiver,
                     method,
                     receiver_idx,
@@ -1935,6 +2059,7 @@ impl VM {
                     &labels,
                     selector_sym,
                     source_range,
+                    caller_authority,
                     type_environment,
                     conformance_environment,
                 )?;
@@ -1946,80 +2071,109 @@ impl VM {
                     selector_sym,
                     Some(layout.clone()),
                     source_range,
-                    self.current_caller_authority(),
+                    caller_authority,
                     type_environment,
                     conformance_environment,
                 )?;
             }
-        } else {
-            if let Some(method) = receiver.lookup_method(self, selector_sym) {
-                // The send's generation was captured before lookup. Fail
-                // closed if authority changed during resolution; only then may
-                // this method be cached under that captured generation.
-                self.require_current_dispatch_world(&dispatch_world)?;
-                let entry = crate::chunk::InlineCache {
+            return Ok(());
+        }
+
+        if let Some(binding) = dispatch_world
+            .world()
+            .lookup_method(&self.heap, receiver_class, selector_sym)
+        {
+            let selected = match self.resolve_world_binding_method(&binding, arity, caller_authority)? {
+                super::send::WorldBindingResolution::Selected(method) => method,
+                super::send::WorldBindingResolution::Consumed => return Ok(()),
+            };
+            if self.dispatch_world_capture_is_current(&dispatch_world) {
+                callable.chunk.caches[cache_ip].set(Some(crate::chunk::InlineCache {
                     class: receiver_class,
-                    method,
+                    method: binding.head(),
                     version: dispatch_world.generation(),
-                };
-                callable.chunk.caches[cache_ip].set(Some(entry));
-                if let Some(recipe) = call_environment {
-                    self.validate_specialized_call(recipe, method)?;
-                }
-                self.call_method_with_selector_as_and_environments(
-                    &receiver,
-                    method,
-                    arity,
-                    selector_sym,
-                    Some(layout.clone()),
-                    source_range,
-                    self.current_caller_authority(),
-                    type_environment,
-                    conformance_environment,
-                )?;
-            } else {
-                let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
-                let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
-                let labels = slots
-                    .iter()
-                    .filter_map(|slot| slot.as_ref())
-                    .map(|label| self.interner.intern(label))
-                    .collect::<Vec<_>>();
-                let rest = matches!(kind, SignatureKind::Method(_))
-                    .then(|| self.interner.intern(&name))
-                    .and_then(|base| self.lookup_rest_method(receiver_class, base, positional_count, &labels));
-                if let Some(method) = rest {
-                    self.require_current_dispatch_world(&dispatch_world)?;
-                    let entry = crate::chunk::InlineCache {
-                        class: receiver_class,
-                        method,
-                        version: dispatch_world.generation(),
-                    };
-                    callable.chunk.caches[cache_ip].set(Some(entry));
-                    self.activate_rest_method_with_environment(
-                        &receiver,
-                        method,
-                        receiver_idx,
+                }));
+            }
+            if let Some(recipe) = call_environment {
+                self.validate_specialized_call(recipe, selected)?;
+            }
+            self.call_method_with_selector_as_and_environments(
+                &receiver,
+                selected,
+                arity,
+                selector_sym,
+                Some(layout.clone()),
+                source_range,
+                caller_authority,
+                type_environment,
+                conformance_environment,
+            )?;
+            return Ok(());
+        }
+
+        let (name, slots, kind) = decode_selector(self.resolve_symbol(selector_sym));
+        let positional_count = slots.iter().filter(|slot| slot.is_none()).count();
+        let labels = slots
+            .iter()
+            .filter_map(|slot| slot.as_ref())
+            .map(|label| self.interner.intern(label))
+            .collect::<Vec<_>>();
+        let rest = if matches!(kind, SignatureKind::Method(_)) {
+            let base = self.interner.intern(&name);
+            dispatch_world
+                .world()
+                .lookup_rest_method(&self.heap, receiver_class, base)
+                .filter(|binding| {
+                    InvocationLayout::validate_signature_shape(
+                        &self.heap.method(binding.head()).signature,
                         positional_count,
                         &labels,
-                        selector_sym,
-                        source_range,
-                        type_environment,
-                        conformance_environment,
-                    )?;
-                } else {
-                    // Terminal miss is also a selected outcome of this send's
-                    // captured generation; do not forward a miss observed from
-                    // one generation after authority has already changed.
-                    self.require_current_dispatch_world(&dispatch_world)?;
-                    // Reify the site's own caller contract, if the checker
-                    // published one.
-                    let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
-                    self.forward_does_not_understand_at_site(receiver_idx, selector_sym, source_range, contract)?;
-                }
+                        false,
+                    )
+                    .is_ok()
+                })
+        } else {
+            None
+        };
+
+        if let Some(binding) = rest {
+            let selected = match self.resolve_world_binding_method(&binding, arity, caller_authority)? {
+                super::send::WorldBindingResolution::Selected(method) => method,
+                super::send::WorldBindingResolution::Consumed => return Ok(()),
+            };
+            if self.dispatch_world_capture_is_current(&dispatch_world) {
+                callable.chunk.caches[cache_ip].set(Some(crate::chunk::InlineCache {
+                    class: receiver_class,
+                    method: binding.head(),
+                    version: dispatch_world.generation(),
+                }));
             }
-        }
-        Ok(())
+            if let Some(recipe) = call_environment {
+                self.validate_specialized_call(recipe, selected)?;
+            }
+            self.activate_rest_method_as_with_environment(
+                &receiver,
+                selected,
+                receiver_idx,
+                positional_count,
+                &labels,
+                selector_sym,
+                source_range,
+                caller_authority,
+                type_environment,
+                conformance_environment,
+            )?;
+        } else {
+            let contract = callable.chunk.send_site_contract_at(cache_ip).cloned();
+            self.forward_does_not_understand_with_contract_in_world(
+                receiver_idx,
+                selector_sym,
+                source_range,
+                caller_authority,
+                contract,
+                &dispatch_world,
+            )?;
+        }        Ok(())
     }
 
     /// Confirms that a specialized callsite still dispatches to the canonical

@@ -37,6 +37,12 @@ impl DispatchWorldCapture {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WorldBindingResolution {
+    Selected(ObjRef),
+    Consumed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FamilyInvocationKind {
     Method,
     Getter,
@@ -537,6 +543,106 @@ impl VM {
         )
     }
 
+    pub(crate) fn resolve_world_binding_method(
+        &mut self,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+    ) -> VmDriveResult<WorldBindingResolution> {
+        match binding {
+            super::dispatch_world::WorldMethodBinding::Direct(method) => {
+                Ok(WorldBindingResolution::Selected(*method))
+            }
+            super::dispatch_world::WorldMethodBinding::Route { head, arms } => {
+                self.authorize_method_access_as(*head, caller_authority.0, caller_authority.1)?;
+                match self.select_route_arms(*head, arms, arity)? {
+                    super::dispatch::RouteSelection::Selected(arm) => {
+                        Ok(WorldBindingResolution::Selected(arm))
+                    }
+                    super::dispatch::RouteSelection::NoAdmittingArm(_)
+                        if self.native_candidate_boundary == Some(self.native_activation_depth + 1) =>
+                    {
+                        Err(crate::error::PhError::NativeDecline.into())
+                    }
+                    super::dispatch::RouteSelection::NoAdmittingArm(_)
+                        if self.pending_candidate_probe.is_some_and(|pending| pending.frames_before == self.frames.len()) =>
+                    {
+                        let pending = self.pending_candidate_probe.take().expect("pending candidate checked above");
+                        self.stack.truncate(pending.stack_base);
+                        self.frames
+                            .last_mut()
+                            .ok_or_else(|| RuntimeError::Internal("candidate continuation has no frame".into()))?
+                            .ip = pending.decline_ip;
+                        Ok(WorldBindingResolution::Consumed)
+                    }
+                    super::dispatch::RouteSelection::NoAdmittingArm(frontier) => {
+                        let signature = &self.heap.method(*head).signature;
+                        let selected_selector = signature.selector;
+                        let assigned = matches!(signature.kind, SignatureKind::Setter | SignatureKind::SubscriptSet(_))
+                            && usize::from(frontier.slot) + 1 == arity;
+                        let expected = self.route_miss_expected_type_from_arms(*head, arms, &frontier)?;
+                        Err(self
+                            .route_type_error(selected_selector, frontier.slot, assigned, frontier.actual, expected)?
+                            .into())
+                    }
+                }
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_world_binding_with_selector_as_and_environments(
+        &mut self,
+        callee: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
+        let method = match self.resolve_world_binding_method(binding, arity, caller_authority)? {
+            WorldBindingResolution::Selected(method) => method,
+            WorldBindingResolution::Consumed => return Ok(()),
+        };
+        self.call_method_with_selector_as_and_environments(
+            callee,
+            method,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_world_binding_with_selector_as(
+        &mut self,
+        callee: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+    ) -> VmDriveResult<()> {
+        self.call_world_binding_with_selector_as_and_environments(
+            callee,
+            binding,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+            crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+        )
+    }
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn call_method_with_selector_as_and_environments(
         &mut self,
@@ -893,17 +999,13 @@ impl VM {
         capture: DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         layout.validate_window(receiver_idx, self.stack.len())?;
-        self.require_current_dispatch_world(&capture)?;
         let receiver = self.stack[receiver_idx];
+        let receiver_class = receiver.class(self);
         let before = self.frames.len();
-        if let Some(method) = receiver.lookup_method(self, selector) {
-            // Lookup and target entry must belong to the same captured
-            // generation. The called method may later mutate behavior; that is
-            // outside this send's lookup/select/bind interval.
-            self.require_current_dispatch_world(&capture)?;
-            self.call_method_with_selector_as(
+        if let Some(binding) = capture.world().lookup_method(&self.heap, receiver_class, selector) {
+            self.call_world_binding_with_selector_as(
                 &receiver,
-                method,
+                &binding,
                 layout.physical_arity(),
                 selector,
                 Some(layout.clone()),
@@ -912,14 +1014,27 @@ impl VM {
             )?;
         } else {
             let (name, _, kind) = decode_selector(self.resolve_symbol(selector));
-            let rest = matches!(kind, SignatureKind::Method(_))
-                .then(|| self.interner.intern(&name))
-                .and_then(|base| self.lookup_rest_method(receiver.class(self), base, layout.structural_positionals(), layout.labels()));
-            if let Some(method) = rest {
-                self.require_current_dispatch_world(&capture)?;
-                self.activate_rest_method_as(
+            let rest = if matches!(kind, SignatureKind::Method(_)) {
+                let base = self.interner.intern(&name);
+                capture
+                    .world()
+                    .lookup_rest_method(&self.heap, receiver_class, base)
+                    .filter(|binding| {
+                        crate::method::InvocationLayout::validate_signature_shape(
+                            &self.heap.method(binding.head()).signature,
+                            layout.structural_positionals(),
+                            layout.labels(),
+                            false,
+                        )
+                        .is_ok()
+                    })
+            } else {
+                None
+            };
+            if let Some(binding) = rest {
+                self.activate_rest_world_binding_as(
                     &receiver,
-                    method,
+                    &binding,
                     receiver_idx,
                     layout.structural_positionals(),
                     layout.labels(),
@@ -928,8 +1043,14 @@ impl VM {
                     caller_authority,
                 )?;
             } else {
-                self.require_current_dispatch_world(&capture)?;
-                self.forward_does_not_understand_with_contract(receiver_idx, selector, source_range, caller_authority, site_contract)?;
+                self.forward_does_not_understand_with_contract_in_world(
+                    receiver_idx,
+                    selector,
+                    source_range,
+                    caller_authority,
+                    site_contract,
+                    &capture,
+                )?;
             }
         }
         if self.frames.len() > before {
@@ -938,7 +1059,6 @@ impl VM {
             Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
         }
     }
-
     /// Dispatches one selector-shaped window through the shared runtime ABI.
     ///
     /// Subscript calls on Family and AssociatedFamily receivers are intercepted
@@ -1863,32 +1983,77 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
     ) -> VmDriveResult<()> {
+        let capture = self.capture_dispatch_world();
+        self.forward_does_not_understand_with_contract_in_world(
+            receiver_idx,
+            selector,
+            source_range,
+            caller_authority,
+            contract,
+            &capture,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn forward_does_not_understand_with_contract_in_world(
+        &mut self,
+        receiver_idx: usize,
+        selector: Symbol,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+        capture: &DispatchWorldCapture,
+    ) -> VmDriveResult<()> {
         let receiver = self.stack[receiver_idx];
         if std::env::var_os("TELOS_DEBUG_DNU").is_some() {
             let class = receiver.class(self);
-            eprintln!("[DNU] selector={} class={:?} name={:?} range={:?}", self.resolve_symbol(selector), class, self.heap.class(class).name, source_range);
+            eprintln!(
+                "[DNU] selector={} class={:?} name={:?} range={:?} world={}",
+                self.resolve_symbol(selector),
+                class,
+                self.heap.class(class).name,
+                source_range,
+                capture.generation()
+            );
         }
         let args: Vec<Value> = self.stack[receiver_idx + 1..].to_vec();
         if !self.message_declaration_registered() {
-            // No `Message` type exists yet (kernel-only VM, or a miss before
-            // `universe.message` loads), so no Telos handler can receive one.
-            // Raise the default `MessageNotUnderstood` directly.
             self.stack.truncate(receiver_idx + 1);
-            return Err(crate::primitive::object::message_not_understood(self, &receiver, Some(selector), Value::nil()).into());
+            return Err(crate::primitive::object::message_not_understood(
+                self,
+                &receiver,
+                Some(selector),
+                Value::nil(),
+            )
+            .into());
         }
-        // The arguments stay on the stack, and so rooted, until the message exists.
         let message = self.reify_message(selector, &args, contract.as_deref())?;
         self.stack.truncate(receiver_idx + 1);
         self.stack.push(message);
 
-        let dnu_str = crate::method::encode_selector("doesNotUnderstand", &[None], crate::method::SignatureKind::Method(1));
+        let dnu_str = crate::method::encode_selector(
+            "doesNotUnderstand",
+            &[None],
+            crate::method::SignatureKind::Method(1),
+        );
         let dnu_sym = self.get_or_intern(&dnu_str);
-        match receiver.lookup_method(self, dnu_sym) {
-            Some(method) => self.call_method_with_selector_as(&receiver, method, 1, dnu_sym, None, source_range, caller_authority),
-            None => Err(RuntimeError::Internal("doesNotUnderstand(_) missing from Object — kernel invariant violated".into()).into()),
+        let receiver_class = receiver.class(self);
+        match capture.world().lookup_method(&self.heap, receiver_class, dnu_sym) {
+            Some(binding) => self.call_world_binding_with_selector_as(
+                &receiver,
+                &binding,
+                1,
+                dnu_sym,
+                None,
+                source_range,
+                caller_authority,
+            ),
+            None => Err(RuntimeError::Internal(
+                "doesNotUnderstand(_) missing from captured dispatch world — kernel invariant violated".into(),
+            )
+            .into()),
         }
     }
-
     /// Sends `selector` to `receiver` with `args`, runs the resolved method to
     /// completion, and returns its result value (messages-and-selectors.md §5).
     pub fn send_dynamic(&mut self, receiver: Value, selector: Symbol, args: &[Value]) -> VmDriveResult<Value> {
@@ -2014,6 +2179,86 @@ mod tests {
     use crate::vm::VM;
     use std::sync::Arc;
 
+    #[test]
+    fn dispatch_world_capture_retains_replaced_exact_binding() {
+        let mut vm = VM::new_kernel();
+        let class = vm.heap.alloc_class(ClassObject::bare("WorldExact"));
+        let selector = vm.get_or_intern("value");
+        let old = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(1)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, old);
+        vm.publish_dispatch_class(class);
+        let old_capture = vm.capture_dispatch_world();
+
+        let new = vm.heap.alloc(Object::Method(Box::new(MethodObject::new_single(
+            Signature::new(selector, SignatureKind::Getter, 0),
+            MethodKind::Primitive(crate::method::PrimitiveFn::Legacy(|_, _, _| Ok(Value::int(2)))),
+        ))));
+        vm.heap.class_mut(class).add_method(selector, new);
+        vm.publish_dispatch_class(class);
+        let new_capture = vm.capture_dispatch_world();
+
+        assert_eq!(
+            old_capture.world().lookup_method(&vm.heap, class, selector).map(|binding| binding.head()),
+            Some(old),
+        );
+        assert_eq!(
+            new_capture.world().lookup_method(&vm.heap, class, selector).map(|binding| binding.head()),
+            Some(new),
+        );
+    }
+
+    #[test]
+    fn dispatch_world_capture_freezes_route_arm_membership() {
+        let mut vm = VM::new_kernel();
+        let class = vm.heap.alloc_class(ClassObject::bare("WorldRoute"));
+        let selector = vm.get_or_intern("pick(_)");
+        let module = vm.create_module("audit", "world_route_capture");
+        let body = vm.compile_closure(module, "42\n").expect("route body");
+        let signature = Signature::new(selector, SignatureKind::Method(1), 1);
+
+        let mut old_arm = MethodObject::new_single(signature.clone(), MethodKind::Closure(body));
+        old_arm.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: 0,
+            arm_count: 1,
+            expected_slots: 0,
+            slots: Vec::new(),
+            expected: Some(Vec::new().into()),
+        })));
+        let old_arm = vm.heap.alloc(Object::Method(Box::new(old_arm)));
+
+        let mut new_arm = MethodObject::new_single(signature.clone(), MethodKind::Closure(body));
+        new_arm.route = Some(Box::new(crate::method::MethodRoute::Arm(crate::method::RouteArmRuntime {
+            rank: 0,
+            arm_count: 1,
+            expected_slots: 0,
+            slots: Vec::new(),
+            expected: Some(Vec::new().into()),
+        })));
+        let new_arm = vm.heap.alloc(Object::Method(Box::new(new_arm)));
+
+        let mut head = MethodObject::new(signature, MethodKind::RouteHead, Some(class));
+        head.route = Some(Box::new(crate::method::MethodRoute::Head { arms: vec![Some(old_arm)] }));
+        let head = vm.heap.alloc(Object::Method(Box::new(head)));
+        vm.heap.class_mut(class).add_method(selector, head);
+        vm.publish_dispatch_class(class);
+        let old_capture = vm.capture_dispatch_world();
+
+        if let Some(crate::method::MethodRoute::Head { arms }) = vm.heap.method_mut(head).route.as_deref_mut() {
+            arms[0] = Some(new_arm);
+        } else {
+            panic!("route head missing");
+        }
+        vm.publish_dispatch_class(class);
+        let new_capture = vm.capture_dispatch_world();
+
+        let old_binding = old_capture.world().lookup_method(&vm.heap, class, selector).expect("old binding");
+        let new_binding = new_capture.world().lookup_method(&vm.heap, class, selector).expect("new binding");
+        assert_eq!(old_binding.route_arms().expect("old route"), &[Some(old_arm)]);
+        assert_eq!(new_binding.route_arms().expect("new route"), &[Some(new_arm)]);
+    }
     #[test]
     fn dispatch_world_capture_is_send_local_generation_provenance() {
         let mut vm = VM::new_kernel();
