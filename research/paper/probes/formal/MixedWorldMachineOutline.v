@@ -345,6 +345,32 @@ Proof.
       eapply IH; eassumption.
 Qed.
 
+Lemma forall2_nth_error_right_exists {A B : Type}
+    (relation : A -> B -> Prop)
+    (left : list A) (right : list B)
+    (index : nat) (y : B) :
+  Forall2 relation left right ->
+  nth_error right index = Some y ->
+  exists x,
+    nth_error left index = Some x /\
+    relation x y.
+Proof.
+  intro Hrelated.
+  revert index y.
+  induction Hrelated as
+    [|left_head right_head left_tail right_tail
+      Hhead Htail IH];
+    intros index y Hright.
+  - destruct index; discriminate.
+  - destruct index as [|index].
+    + simpl in Hright.
+      inversion Hright; subst y.
+      exists left_head.
+      split; [reflexivity | exact Hhead].
+    + simpl in Hright.
+      eapply IH. exact Hright.
+Qed.
+
 Definition RegistryCodeAgreement (c : Configuration) : Prop :=
   let g := world_types (state_world (runtime c)) in
   Forall (BodyTyped g) (bodies c) /\
@@ -787,6 +813,32 @@ Proof.
       split.
       * right. exact Hin.
       * exact Hid.
+Qed.
+
+Lemma find_body_exists_for_identity
+    (all_bodies : list Body) (identity : nat) :
+  (exists witness,
+     In witness all_bodies /\
+     body_identity witness = identity) ->
+  exists body,
+    find_body all_bodies identity = Some body.
+Proof.
+  unfold find_body.
+  induction all_bodies as [|head tail IH].
+  - intros [witness [Hin _]]. contradiction.
+  - intro Hexists.
+    simpl.
+    destruct (Nat.eqb (body_identity head) identity)
+      eqn:Hhead.
+    + exists head. reflexivity.
+    + apply IH.
+      destruct Hexists as [witness [Hin Hid]].
+      simpl in Hin.
+      destruct Hin as [Heq | Hin].
+      * subst witness.
+        rewrite Hid, Nat.eqb_refl in Hhead.
+        discriminate.
+      * exists witness. split; assumption.
 Qed.
 
 Lemma body_identity_unique
@@ -2008,6 +2060,54 @@ Definition EvalOperandsSoundObligation : Prop :=
     eval_operands env ops = Some values ->
     Forall2 (ValueTyped g) values bounds.
 
+Definition EvalOperandCompleteObligation : Prop :=
+  forall g gamma env op bound,
+    EnvironmentTyped g env gamma ->
+    OperandTyped g gamma op bound ->
+    exists value, eval_operand env op = Some value.
+
+Definition EvalOperandsCompleteObligation : Prop :=
+  forall g gamma env ops bounds,
+    EnvironmentTyped g env gamma ->
+    Forall2 (OperandTyped g gamma) ops bounds ->
+    exists values, eval_operands env ops = Some values.
+
+Theorem eval_operand_complete :
+  EvalOperandCompleteObligation.
+Proof.
+  unfold EvalOperandCompleteObligation.
+  intros g gamma env op bound Henv Htyped.
+  inversion Htyped; subst; simpl.
+  - eexists. reflexivity.
+  - destruct
+      (forall2_nth_error_right_exists
+        (ValueTyped g)
+        env gamma index source
+        Henv H)
+      as [value [Hvalue _]].
+    rewrite Hvalue.
+    eexists. reflexivity.
+Qed.
+
+Theorem eval_operands_complete :
+  EvalOperandsCompleteObligation.
+Proof.
+  unfold EvalOperandsCompleteObligation.
+  intros g gamma env ops bounds Henv Htyped.
+  induction Htyped as
+    [|op bound ops bounds Hop Htail IH].
+  - exists []. reflexivity.
+  - destruct
+      (eval_operand_complete
+        g gamma env op bound Henv Hop)
+      as [value Hvalue].
+    destruct IH as [values Hvalues].
+    exists (value :: values).
+    simpl.
+    rewrite Hvalue, Hvalues.
+    reflexivity.
+Qed.
+
 Definition CurrentCallDependencySatisfiedObligation : Prop :=
   forall c body cert,
     CurrentWorldInvariant c ->
@@ -2208,6 +2308,45 @@ Proof.
   inversion Hresolved; subst resolved.
   split; [exact Hreceiver |].
   split; assumption.
+Qed.
+
+Lemma lease_certified_invocation_exists
+    (lease : Lease) (all_bodies : list Body) :
+  LeaseCertified lease ->
+  WorldLinked (lease_world lease) all_bodies ->
+  exists target body,
+    resolve (lease_world lease) (lease_key lease) = Some target /\
+    find_body all_bodies (binding_body_id target) = Some body.
+Proof.
+  intros Hlease Hlinked.
+  destruct Hlease as
+    [Hexact
+      [Hkey
+        [HexactIn [_ Hsatisfied]]]].
+  specialize
+    (Hsatisfied (lease_exact_call lease) HexactIn).
+  destruct Hsatisfied as
+    [target [Hresolve _]].
+  rewrite <- Hkey in Hresolve.
+  unfold WorldLinked in Hlinked.
+  destruct Hlinked as
+    [_ [_ [_ [_ Hlinks]]]].
+  pose proof
+    (resolve_sound_member
+      (lease_world lease)
+      (lease_key lease)
+      target Hresolve) as Hroute.
+  destruct (Hlinks (lease_key lease) target Hroute) as
+    [linked_body [HbodyIn [HbodyId _]]].
+  destruct
+    (find_body_exists_for_identity
+      all_bodies
+      (binding_body_id target))
+    as [body Hfind].
+  - exists linked_body.
+    split; assumption.
+  - exists target, body.
+    split; assumption.
 Qed.
 
 Definition CaptureStepPreservationObligation : Prop :=
