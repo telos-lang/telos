@@ -19,7 +19,7 @@
 | TI-M19 | use concrete broad caller Result as the handler bound instead of `Rekey<Arm>.Result` | TI-NEG / TI-REKEY | site-only mixed witness becomes spuriously admissible |
 | TI-M20 | concrete caller Result fails to contain one armwise mapped caller bound | TI-RESULT-REP / trace representation gate | selected rekeyed result is not admitted by caller static Result |
 | TI-M21 | claim exact caller Result representation despite a spurious known subtype | TI-RESULT-PRECISION | exact representation equivalence fails |
-| TI-M22 | resume outer stacked handler with result wider than retained outer Arm | TI-STACK-UNWIND | unwind escapes enclosing Arm result contract |
+| TI-M22 | resume outer stacked handler with result wider than retained outer Arm | TI-STACK-UNWIND | unwind escapes enclosing Arm result contract |\n| TI-M23 | admit an inner transformed caller result because it matches the outer mapped HandlerBound even though it does not refine the outer retained source Arm | TI-STACK-TRANSFORMED | child mapped result is incorrectly accepted as a Proceed result |\n| TI-M24 | let a mapped outer handler `ReturnLast` export an untransformed child Proceed result that does not refine its Rekeyed Arm bound | TI-STACK-TRANSFORMED | parent leaks source result through transformed caller contract |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
