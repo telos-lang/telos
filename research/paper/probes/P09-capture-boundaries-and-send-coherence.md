@@ -1,6 +1,6 @@
 # P09 — Capture timing and one-send coherence
 
-**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored for ordinary method/rest/DNU, typed-route, `super`, live behavioral `Family`, conditional override dispatch, and bilateral operator candidate paths; runtime trace hooks and AssociatedFamily/trait/witness correspondence remain pending. Offline trace checker is authored and unrun.
+**Status:** NOT RUN. Production immutable dispatch snapshots and send-local capture are now authored across ordinary method/rest/DNU, typed-route, `super`, live behavioral `Family`, `AssociatedFamily`, resolved associated calls, conditional override dispatch, trait/existential witness dispatch, interception target resolution, reflection/message queries, and bilateral operator candidate paths; runtime trace hooks and `Proxy`/`Proceed` retention remain pending. Offline trace checker is authored and unrun.
 
 ## Why this matters
 
@@ -89,8 +89,31 @@ when suspension actually parks that operation, avoiding a large per-FiberObject
 shell increase and avoiding allocation on ordinary bilateral execution. No
 lease check is added to the ordinary per-opcode hot loop.
 
-`AssociatedFamily` activation and trait/witness dispatch still use separate
-runtime resolution paths and remain outside this slice.
+`AssociatedFamily` activation, resolved associated calls, trait/existential witness
+dispatch, interception target resolution, and live reflection/message queries
+now resolve through the same immutable world model:
+
+- Behavioral `AssociatedFamily` activation, `InvokeResolvedAssociated`,
+  `InvokeAssociatedFamilyStatic`, and `MakeResolvedBoundMethod` resolve module
+  rows and class-side metaclass exact/rest bindings from a single
+  `DispatchWorldCapture` rather than reading `ClassObject.methods` or
+  `rest_methods`.
+- Trait and existential dispatch (`InvokeTraitSelected`,
+  `InvokeTraitRequirement`, `PackExistential`, `InvokeExistentialRequirement`,
+  `MakeTraitBoundMethod`, `MakeConditionalFamily`, conformance-environment
+  materialization, and `RuntimeConformanceSlot`) resolve inside one captured
+  `DispatchWorld`, preserve frozen typed-route arm arrays alongside the route
+  head, root those retained arm handles for GC, and check dynamic subclass
+  witness overrides against strict-subclass definers in that invocation world.
+- Interception target selection (`resolve_interception_target`),
+  `Any#understands`, `Any#respondsTo`, `Any#methodFor`, `MessageNotUnderstood`
+  candidate suggestions, `Module#understands`, `Behavior#>>`,
+  `Behavior.methods`/`effectiveMethods`, structural surface conformance checks,
+  star-expansion iterable checks, and `Value::lookup_method` now read immutable
+  `DispatchWorld` state instead of walking legacy class dictionaries directly.
+  `BoundMethodObject` likewise retains capture-time frozen route arms and traces
+  them through GC. Proxy/`Proceed` retention and runtime trace hooks remain
+  outside this slice.
 
 ## Deterministic schedules
 

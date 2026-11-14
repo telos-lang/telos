@@ -1,6 +1,6 @@
 # P16 — Reflection, frozen snapshots, proxies, and live continuations
 
-**Status:** NOT RUN. Bounded Python exact-handle, frozen-family, proxy-shape/live-forwarding, and `Proceed` semantics are authored. Production `MethodFamily` snapshots now acquire one immutable behavior world and freeze typed-route arm arrays/direct method identities; ordinary live `Family` activation is world-threaded. Formal extension proofs and proxy/`Proceed` runtime correspondence remain pending.
+**Status:** NOT RUN. Bounded Python exact-handle, frozen-family, proxy-shape/live-forwarding, and `Proceed` semantics are authored. Production `MethodFamily` snapshots acquire one immutable behavior world and freeze typed-route arm arrays/direct method identities, `BoundMethod` objects and conformance/existential witness slots retain capture-time frozen route-arm arrays, and ordinary live `Family` activation is world-threaded. Formal extension proofs, copy-on-write route heads for bare `Method` handles, and proxy/`Proceed` runtime correspondence remain pending.
 
 ## Why a separate extension proof is needed
 
@@ -25,9 +25,13 @@ frozen arm array is execution metadata, not a new public selector.
 
 Ordinary live `Family` activation is separately world-threaded at its
 invocation boundary, preserving the temporal distinction between live Family
-and frozen MethodFamily. These increments are source-authored only and were not
-executed in this continuation. Proxy/`Proceed` production retention remains
-unimplemented.
+and frozen MethodFamily. `BoundMethod` handles (created via `Method#bind`,
+`MakeResolvedBoundMethod`, or `MakeTraitBoundMethod`) and materialized
+conformance/existential witness slots likewise capture and trace frozen
+typed-route arm arrays (`FrozenMethodBinding`) rather than selecting against a
+mutable route head later. These increments are source-authored only and were not
+executed in this continuation. Copy-on-write route heads for bare `Method`
+handles and proxy/`Proceed` production retention remain unimplemented.
 
 ## Current model artifact
 
