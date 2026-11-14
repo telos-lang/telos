@@ -669,6 +669,34 @@ impl VM {
     }
 
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn dispatch_world_binding_with_selector_as(
+        &mut self,
+        callee: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+    ) -> VmDriveResult<CallOutcome> {
+        let before = self.frames.len();
+        self.call_world_binding_with_selector_as(
+            callee,
+            binding,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+        )?;
+        if self.frames.len() > before {
+            Ok(CallOutcome::EnteredFrame)
+        } else {
+            Ok(CallOutcome::Returned(self.stack.last().copied().unwrap_or_else(Value::nil)))
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn call_world_binding_with_selector_as(
         &mut self,
         callee: &Value,
@@ -1798,7 +1826,7 @@ impl VM {
             .into());
         };
         let family = match self.heap.get(family_id) {
-            Object::AssociatedFamily(_) => return self.activate_associated_family_with_kind(view, invocation, source_range),
+            Object::AssociatedFamily(_) => return self.activate_associated_family_with_kind(view, invocation, source_range, capture),
             Object::Family(family) => family.clone(),
             _ => {
                 return Err(RuntimeError::Type {
@@ -2042,6 +2070,7 @@ impl VM {
         view: ArgumentView,
         invocation: FamilyInvocationKind,
         source_range: SourceRange,
+        capture: &DispatchWorldCapture,
     ) -> VmDriveResult<CallOutcome> {
         let receiver_idx = view.receiver_index();
         let family_id = self.stack[receiver_idx].as_obj().ok_or(RuntimeError::NotAnAssociatedFamily)?;
@@ -2101,7 +2130,7 @@ impl VM {
                 Ok(CallOutcome::Returned(value))
             }
             crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral { target } => {
-                let resolved = self.bind_behavioral_associated_target(&target)?;
+                let resolved = self.bind_behavioral_associated_target_in_world(&target, capture)?;
                 let selector = match &target {
                     crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. } => {
                         self.get_or_intern(&callable.selector.to_string())
@@ -2110,9 +2139,9 @@ impl VM {
                     | crate::modules::semantic_lowering::ExecutableInvocationTarget::DataConstructor { .. } => unreachable!(),
                 };
                 self.stack[receiver_idx] = resolved.receiver;
-                self.dispatch_selected_method_as(
+                self.dispatch_world_binding_with_selector_as(
                     &resolved.receiver,
-                    resolved.method,
+                    &resolved.binding,
                     view.physical_arity(),
                     selector,
                     Some(view.layout().clone()),

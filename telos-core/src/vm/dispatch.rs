@@ -3948,9 +3948,10 @@ impl VM {
                 }
                 Bytecode::MakeResolvedBoundMethod(target_idx) => {
                     let target = callable.chunk.executable_semantics.associated_target(target_idx).clone();
-                    let resolved = self.bind_behavioral_associated_target(&target)?;
+                    let dispatch_world = self.capture_dispatch_world();
+                    let resolved = self.bind_behavioral_associated_target_in_world(&target, &dispatch_world)?;
                     let bound_ref = self.heap.alloc(Object::BoundMethod(crate::heap::BoundMethodObject {
-                        method: resolved.method,
+                        method: resolved.binding.head(),
                         receiver: resolved.receiver,
                         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
                     }));
@@ -3976,24 +3977,26 @@ impl VM {
                         crate::modules::semantic_lowering::ExecutableInvocationTarget::Behavioral { callable, .. }
                             if callable.is_module_function()
                     );
-                    let resolved = self.bind_behavioral_associated_target(&target)?;
+                    let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
+                    let resolved = self.bind_behavioral_associated_target_in_world(&target, &dispatch_world)?;
                     let receiver_idx = self.stack.len() - argc;
                     self.stack.insert(receiver_idx, resolved.receiver);
                     let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                     let frames_before = self.frames.len();
-                    let selector = self.heap.method(resolved.method).signature.selector;
+                    let method_head = resolved.binding.head();
+                    let selector = self.heap.method(method_head).signature.selector;
                     let caller_authority = if is_module_function_target {
-                        (None, self.heap.method(resolved.method).origin)
+                        (None, self.heap.method(method_head).origin)
                     } else {
                         self.current_caller_authority()
                     };
                     if let Some(recipe) = callable.chunk.resolved_call_environment_at(ip).cloned() {
-                        self.validate_specialized_call(&recipe, resolved.method)?;
+                        self.validate_specialized_call(&recipe, method_head)?;
                         let type_environment = self.materialize_call_environment(&recipe)?;
                         let conformance_environment = self.materialize_conformance_environment(&recipe)?;
-                        self.call_method_with_selector_as_and_environments(
+                        self.call_world_binding_with_selector_as_and_environments(
                             &resolved.receiver,
-                            resolved.method,
+                            &resolved.binding,
                             argc,
                             selector,
                             None,
@@ -4003,9 +4006,9 @@ impl VM {
                             conformance_environment,
                         )?;
                     } else {
-                        self.call_method_with_selector_as_and_environments(
+                        self.call_world_binding_with_selector_as_and_environments(
                             &resolved.receiver,
-                            resolved.method,
+                            &resolved.binding,
                             argc,
                             selector,
                             None,
@@ -4071,11 +4074,21 @@ impl VM {
                             self.stack.push(value);
                         }
                         crate::modules::semantic_lowering::ExecutableFamilyTarget::Behavioral { target } => {
-                            let resolved = self.bind_behavioral_associated_target(target)?;
+                            let dispatch_world = self.capture_dispatch_world_for_send_site(source_range);
+                            let resolved = self.bind_behavioral_associated_target_in_world(target, &dispatch_world)?;
                             self.stack[callee_idx] = resolved.receiver;
                             let foreign_guard = self.frames.last().and_then(|frame| frame.foreign_receiver_guard);
                             let frames_before = self.frames.len();
-                            self.call_method(&resolved.receiver, resolved.method, argc, source_range)?;
+                            let selector = self.heap.method(resolved.binding.head()).signature.selector;
+                            self.call_world_binding_with_selector_as(
+                                &resolved.receiver,
+                                &resolved.binding,
+                                argc,
+                                selector,
+                                None,
+                                source_range,
+                                self.current_caller_authority(),
+                            )?;
                             if self.frames.len() > frames_before {
                                 self.frames.last_mut().unwrap().foreign_receiver_guard = foreign_guard;
                             }

@@ -7,11 +7,11 @@ use crate::value::Value;
 use crate::vm::{ClassKey, VM};
 use telos_modules::DeclarationId;
 
-/// Statically bound exact behavioral associated target.
-#[derive(Clone, Copy, Debug)]
-pub struct ResolvedBehavioralAssociatedTarget {
+/// Statically bound behavioral associated target resolved in one dispatch world.
+#[derive(Clone, Debug)]
+pub(crate) struct ResolvedBehavioralAssociatedTarget {
     pub receiver: Value,
-    pub method: ObjRef,
+    pub binding: super::dispatch_world::WorldMethodBinding,
 }
 
 impl VM {
@@ -72,13 +72,17 @@ impl VM {
         )))
     }
 
-    /// Binds an exact behavioral associated target to a live method handle and receiver.
+    /// Binds an exact behavioral associated target against one captured dispatch world.
     ///
-    /// Per invariant I-RT-4:
-    /// - Direct address lookup on defining owner class/metaclass.
-    /// - Receiver bound to lookup_owner class object.
+    /// Per invariant I-RT-4 and TD-WORLD-DIRECT-BINDING-LATEST:
+    /// - Direct address lookup on defining owner class/metaclass (or module behavior row) in `capture.world()`.
+    /// - Receiver bound to lookup_owner class object (or module object).
     /// - No hierarchy walk, no family-base search, no rest candidate ranking, no dNU, no visibility check.
-    pub fn bind_behavioral_associated_target(&mut self, target: &ExecutableInvocationTarget) -> Result<ResolvedBehavioralAssociatedTarget, RuntimeError> {
+    pub(crate) fn bind_behavioral_associated_target_in_world(
+        &mut self,
+        target: &ExecutableInvocationTarget,
+        capture: &super::send::DispatchWorldCapture,
+    ) -> Result<ResolvedBehavioralAssociatedTarget, RuntimeError> {
         match target {
             ExecutableInvocationTarget::Behavioral {
                 lookup_owner,
@@ -108,34 +112,43 @@ impl VM {
                                 callable.selector, module_id
                             ))
                         })?;
-                    // A typed route arm is entered through its entry head, so
-                    // residual calls re-select the least admitting arm; a
-                    // statically selected arm is re-selected identically.
-                    let method = if matches!(self.heap.method(method).route.as_deref(), Some(crate::method::MethodRoute::Arm(_))) {
+                    // Resolve module behavior through the captured world's module
+                    // behavior row (TD-WORLD-MODULE-TABLE, TD-WORLD-DIRECT-BINDING-LATEST).
+                    // Typed route arms are entered through their route head and
+                    // capture-time arm array.
+                    let binding = if let Some(holder) = self.heap.module(module_object).behavior_class {
                         let selector = self.heap.method(method).signature.selector;
-                        self.heap
-                            .module(module_object)
-                            .behavior_class
-                            .and_then(|holder| self.heap.class(holder).get_method(selector))
-                            .filter(|head| matches!(self.heap.method(*head).route.as_deref(), Some(crate::method::MethodRoute::Head { .. })))
-                            .unwrap_or(method)
+                        if matches!(self.heap.method(method).route.as_deref(), Some(crate::method::MethodRoute::Arm(_))) {
+                            capture
+                                .world()
+                                .local_method(holder, selector)
+                                .filter(|binding| matches!(self.heap.method(binding.head()).route.as_deref(), Some(crate::method::MethodRoute::Head { .. })))
+                                .unwrap_or(super::dispatch_world::WorldMethodBinding::Direct(method))
+                        } else {
+                            capture
+                                .world()
+                                .local_method(holder, selector)
+                                .unwrap_or(super::dispatch_world::WorldMethodBinding::Direct(method))
+                        }
                     } else {
-                        method
+                        super::dispatch_world::WorldMethodBinding::Direct(method)
                     };
                     return Ok(ResolvedBehavioralAssociatedTarget {
                         receiver: Value::obj(module_object),
-                        method,
+                        binding,
                     });
                 }
                 let receiver_class = self.resolve_declaration_class(lookup_owner)?;
-                let method = if callable.conformance_owner().is_some() {
+                let binding = if callable.conformance_owner().is_some() {
                     // Conformance witnesses are detached methods, not class
                     // dictionary entries. The semantic selection was already
                     // frozen by lowering; runtime only retrieves that handle.
-                    self.detached_method_objects
+                    let method = self
+                        .detached_method_objects
                         .get(callable)
                         .copied()
-                        .ok_or_else(|| RuntimeError::Message(format!("detached conformance method `{}` is unavailable", callable.selector)))?
+                        .ok_or_else(|| RuntimeError::Message(format!("detached conformance method `{}` is unavailable", callable.selector)))?;
+                    super::dispatch_world::WorldMethodBinding::capture(&self.heap, method)
                 } else {
                     let defining_class = self.resolve_declaration_class(callable.owner.declaration())?;
 
@@ -143,14 +156,14 @@ impl VM {
                     let defining_metaclass = self.heap.class(defining_class).class;
 
                     let selector_sym = self.get_or_intern(&callable.selector.to_string());
-                    let method = match rest_mode {
-                        ExecutableRestMode::None => self.heap.class(defining_metaclass).methods.get(&selector_sym).copied(),
+                    let binding = match rest_mode {
+                        ExecutableRestMode::None => capture.world().local_method(defining_metaclass, selector_sym),
                         ExecutableRestMode::Positional | ExecutableRestMode::Labeled | ExecutableRestMode::Complete => {
-                            self.heap.class(defining_metaclass).rest_methods.get(&selector_sym).copied()
+                            capture.world().local_rest_method(defining_metaclass, selector_sym)
                         }
                     };
 
-                    method.ok_or_else(|| {
+                    binding.ok_or_else(|| {
                         RuntimeError::Message(format!(
                             "associated method `{}` not found on defining class `{}`",
                             callable.selector,
@@ -161,7 +174,7 @@ impl VM {
 
                 Ok(ResolvedBehavioralAssociatedTarget {
                     receiver: Value::obj(receiver_class),
-                    method,
+                    binding,
                 })
             }
             ExecutableInvocationTarget::VariantConstructor { variant } => Err(RuntimeError::Message(format!(
