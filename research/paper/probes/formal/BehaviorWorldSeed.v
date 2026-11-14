@@ -193,12 +193,16 @@ Proof.
     apply andb_true_iff in H as [Hid Hrest].
     apply andb_true_iff in Hrest as [Hbody_id Hrest].
     apply andb_true_iff in Hrest as [Hbody_digest Hinline].
-    exists target. repeat split.
+    exists target.
+    split.
     + exact Hresolve.
-    + apply Nat.eqb_eq. exact Hid.
-    + apply Nat.eqb_eq. exact Hbody_id.
-    + apply Nat.eqb_eq. exact Hbody_digest.
-    + apply option_nat_eqb_sound in Hinline.
+    + split.
+      * apply Nat.eqb_eq. exact Hid.
+      * split.
+        -- apply Nat.eqb_eq. exact Hbody_id.
+        -- split.
+           ++ apply Nat.eqb_eq. exact Hbody_digest.
+           ++ apply option_nat_eqb_sound in Hinline.
       destruct (direct_inline_digest d) as [expected |] eqn:Hexpected.
       * rewrite Hexpected in Hinline. exact Hinline.
       * exact I.
