@@ -74,6 +74,8 @@ injectivity.
 | `cache.py` | World-aware semantic resolution cache keyed by `(world_id, ExactCall)`, with structural world-ID reuse detection and an intentionally broken unversioned mutant. |
 | `handles.py` | Exact-method handles and frozen-family snapshots with distinct frozen-target vs live-nested-send temporal semantics. |
 | `retention.py` | Abstract executable-root ownership, dependency lifetime, retired-world retention, and conservative body/world reclamation. |
+| `staging.py` | Private candidate staging, structured failure/cancellation/stale outcomes, and one atomic authority-changing publication boundary. |
+| `dynamic_boundary.py` | Checked vs trusted dynamic-result boundaries for native/reflective/foreign/serialized producers. |
 | `test_structural_model.py` | Structural-domain, encoded-domain, budget, projection-provenance, and widening controls. |
 | `test_compiler_model.py` | Certificate-producing elaboration and body-result controls. |
 | `test_machine_model.py` | One-send coherence, later-send freshness, historical invocation, terminal result, and atomic rejection controls. |
@@ -85,6 +87,8 @@ injectivity.
 | `test_cache_model.py` | Cold/warm equivalence, cross-world specialization, generic-key separation, world-ID reuse, and stale unversioned-cache controls. |
 | `test_handles_model.py` | Exact-handle freezing, frozen-family selection, live resolution, and nested live-send freshness from an old frozen body. |
 | `test_retention_model.py` | Public-code ownership, escaped-handle dependency retention, body reclamation, and frozen-world lifetime controls. |
+| `test_staging_model.py` | Fault-matrix atomicity, cancellation, stale generation, budget exhaustion, recovery, and successful commit controls. |
+| `test_dynamic_boundary.py` | Checked dynamic-result subtype/mismatch cases plus explicit trusted-boundary assumption classification. |
 | `fixtures.py` | Original fixed nominal hierarchy used by the metadata probes. |
 | `enumerate.py` | Original bounded selector differential enumerator. |
 | `history.py` | Original seeded metadata-edit history. |
@@ -250,6 +254,33 @@ This extension does not model proxies, `Proceed`, weak references, cycles,
 native roots, or the concurrent acquire/reclaim race. Those remain separate
 P16/P17 obligations.
 
+## Private staging and dynamic trust boundaries
+
+`staging.py` wraps the abstract publication operation in an explicit private
+candidate lifecycle. Artifact decode, relocation, body checking, route
+formation, guard evaluation, certificate enumeration, reverse-index work,
+allocation, initializer staging, generation comparison, and ownership transfer
+are modeled as pre-publication stages. Fault injection or cancellation at any
+stage returns the original `Configuration` unchanged. The only authority-
+changing operation is the final existing `publication_step`.
+
+This does not model real initialization side effects or allocator behavior; it
+models the paper's atomic-visibility law and structured outcomes. Budget
+exhaustion remains `Unknown`, cancellation is `Unknown`, and a stale
+generation is a definite non-mutating rejection.
+
+`dynamic_boundary.py` models the point where an unproved producer returns a
+runtime-tagged value to typed code. Checked boundaries resume typed code only
+when the exact runtime tag is below the promised result type. A mismatch is
+rejected before typed consumption. Trusted boundaries use the separate
+`TRUSTED_UNCHECKED` verdict and explicitly set `theorem_covered=False`;
+trust is therefore recorded as an assumption rather than mislabeled as a
+successful check.
+
+The model assumes runtime tags are truthful. Memory corruption, forged object
+layout, FFI ABI validity, and artifact provenance remain outside this bounded
+result-boundary model.
+
 ## Canonical paper scenario
 
 `scenarios.build_paper_scenario()` constructs source data for the decisive
@@ -287,6 +318,8 @@ python3 -m unittest model.test_trace_vectors
 python3 -m unittest model.test_cache_model
 python3 -m unittest model.test_handles_model
 python3 -m unittest model.test_retention_model
+python3 -m unittest model.test_staging_model
+python3 -m unittest model.test_dynamic_boundary
 ```
 
 Two additional executable model probes are authored for local acquisition:

@@ -1,10 +1,31 @@
 # P19 — Native, dynamic, reflective, and artifact trust boundaries
 
-**Status:** NOT RUN. Boundary audit plus targeted future integration tests.
+**Status:** NOT RUN. A bounded Python checked/trusted dynamic-result boundary model is authored in `model/dynamic_boundary.py`; the production boundary audit and targeted integration tests remain required.
 
 ## Claim boundary
 
 The core theorem assumes checked bodies and faithful runtime types. Native functions, dynamic messages, FFI, unchecked artifacts, and reflective mutation can violate those premises. The research claim must name which components are trusted and where a dynamic result is checked before entering typed code.
+
+## Current model artifact
+
+The Python model now defines explicit dynamic-result boundary kinds for native
+code, reflective invocation, proxy forwarding, dynamic messages, foreign
+callbacks, and serialized executables. A `CHECKED` boundary accepts only when
+the runtime result tag is a known subtype of the promised type and otherwise
+prevents typed code from resuming. A `TRUSTED` boundary is represented by the
+separate `TRUSTED_UNCHECKED` verdict with `theorem_covered=False`; it is not
+reported as a successful dynamic check.
+
+`trust_boundary_record` produces a machine-readable distinction between
+checked facts, unchecked assumptions, and failure mode. The authored controls
+in `model/test_dynamic_boundary.py` cover a valid DogText-as-Text result,
+Socket-as-Text rejection, an unknown/forged runtime tag, and a trusted native
+boundary. None has been executed in this continuation.
+
+The model still assumes runtime type tags truthfully describe values. It does
+not authenticate artifacts, prove native implementation semantics, validate an
+FFI ABI, or enumerate the actual production entry paths; those remain the P19
+repository/runtime audit.
 
 ## Audit and discriminating cases
 

@@ -1,10 +1,27 @@
 # P18 — Failed candidates, initialization, and resource exhaustion
 
-**Status:** NOT RUN; requires production candidate builder and commit path.
+**Status:** NOT RUN. A bounded Python private-staging/fault-injection model is authored in `model/staging.py`; production candidate construction, initialization isolation, and commit-path evidence remain required.
 
 ## Reasoning
 
 “Validation failed” is not sufficient if parts of the candidate became visible first. A system that edits live dictionaries and increments an epoch afterward violates atomic publication even if it eventually restores most entries. The world law also does not promise rollback of arbitrary user I/O or external initialization effects.
+
+## Current model artifact
+
+The Python model now represents candidate construction as a `PrivateCandidate`
+captured from one base epoch. `attempt_publication` exposes named private
+stages for decode, relocation, body checking, route formation, guard
+evaluation, certificate enumeration, reverse-index work, allocation,
+initializer staging, commit comparison, and ownership transfer. Every injected
+failure or cancellation returns the exact original published `Configuration`;
+a stale generation is likewise non-mutating. Only the final
+`publication_step` can replace authority.
+
+`model/test_staging_model.py` authors controls for every modeled failure stage,
+cancellation, stale generation, zero work budget, recovery after a failed
+candidate, and one successful commit. None has been executed in this
+continuation. This model does not claim rollback of external initializer effects
+and does not emulate real allocator or lock behavior.
 
 ## Fault-injection matrix
 
