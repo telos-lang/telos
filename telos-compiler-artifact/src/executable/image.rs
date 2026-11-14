@@ -31,8 +31,8 @@ fn is_canonical_message_constructor(constructor: &StableDeclarationRef) -> bool 
 
 fn has_canonical_message_construction_shape(construction: &PortableDataConstructionV1) -> bool {
     const MESSAGE_COMPONENTS: [u32; 3] = [0, 1, 2];
-    construction.argument_to_component.as_slice() == MESSAGE_COMPONENTS
-        && construction.component_to_logical.as_slice() == MESSAGE_COMPONENTS
+    construction.argument_to_component.as_slice() == MESSAGE_COMPONENTS.as_slice()
+        && construction.component_to_logical.as_slice() == MESSAGE_COMPONENTS.as_slice()
         && construction.layout.components.len() == MESSAGE_COMPONENTS.len()
         && construction
             .layout
@@ -232,7 +232,7 @@ impl ExecutableImageV1 {
         Ok(())
     }
 
-    fn validate_structure_inner(&self, caps: &ExecutableImageLimitsV1, allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
+    fn validate_structure_inner(&self, caps: &ExecutableImageLimitsV1, mut allocations: Option<&mut AllocationBudget>) -> Result<(), ArtifactError> {
         let compatible_abi = match self.compatibility.executable_schema {
             EXECUTABLE_SCHEMA_V1 | EXECUTABLE_SCHEMA_V2 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V2,
             EXECUTABLE_SCHEMA_V3 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V3,
@@ -436,7 +436,8 @@ impl ExecutableImageV1 {
         for (index, constant) in self.constants.iter().enumerate() {
             self.validate_constant(index as u32, constant)?;
         }
-        reject_constant_cycles(&self.constants, allocations)?;
+        reject_constant_cycles(&self.constants, allocations.as_deref_mut())?;
+        validate_data_construction_shapes(&self.semantic_pools, allocations.as_deref_mut())?;
         for pool in &self.semantic_pools {
             pool.validate_references(self.constants.len())?;
         }
@@ -982,6 +983,58 @@ fn require_strict_order<T: Ord>(values: impl Iterator<Item = T>, item: &'static 
             return Err(invalid(format!("{item} must be strictly ordered")));
         }
         previous = Some(value);
+    }
+    Ok(())
+}
+
+fn validate_data_construction_shapes(
+    pools: &[PortableSemanticPoolV1],
+    allocations: Option<&mut AllocationBudget>,
+) -> Result<(), ArtifactError> {
+    let max_components = pools
+        .iter()
+        .flat_map(|pool| pool.data_constructions.iter())
+        .map(|construction| construction.layout.components.len())
+        .max()
+        .unwrap_or(0);
+    let mut seen = match allocations {
+        Some(budget) => budget.vector::<u8>(max_components)?,
+        None => try_scratch_vec::<u8>(max_components)?,
+    };
+    seen.resize(max_components, 0);
+
+    for construction in pools.iter().flat_map(|pool| pool.data_constructions.iter()) {
+        let component_count = construction.layout.components.len();
+        if construction
+            .layout
+            .components
+            .iter()
+            .enumerate()
+            .any(|(index, component)| component.logical_index != index as u32)
+        {
+            return Err(invalid("data construction layout logical indexes must be canonical dense 0..N"));
+        }
+        if construction.argument_to_component.len() != component_count {
+            return Err(invalid("data construction argument map must cover every product component exactly once"));
+        }
+
+        seen[..component_count].fill(0);
+        for &slot in &construction.argument_to_component {
+            let slot = slot as usize;
+            if slot >= component_count || seen[slot] != 0 {
+                return Err(invalid("data construction argument map must be a permutation of product components"));
+            }
+            seen[slot] = 1;
+        }
+
+        seen[..component_count].fill(0);
+        for &slot in &construction.component_to_logical {
+            let slot = slot as usize;
+            if slot >= component_count || seen[slot] != 0 {
+                return Err(invalid("data construction fixed-component map must contain unique in-range logical slots"));
+            }
+            seen[slot] = 1;
+        }
     }
     Ok(())
 }

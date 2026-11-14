@@ -83,9 +83,15 @@ version cannot stand in for the caller contract. Because the authored Message
 constructor has exactly three non-expanded components, V7 also requires the
 portable construction to preserve the canonical `[0,1,2]` argument/component
 mapping and dense logical layout. Slot representation remains specialization
-dependent and is not frozen by this check. The source-free materializer resolves
-each retained construction through the existing P7-backed portable type-recipe
-path; it does not reopen source metadata.
+dependent and is not frozen by this check. Independently of the Message-specific
+rule, full-image structural validation now checks every portable Data
+construction before materialization: layout logical indexes are dense and
+canonical, argument mappings are a permutation of all physical components, and
+fixed declaration-component mappings are unique and in range. The validator
+uses one allocation-budgeted scratch vector across the image rather than an
+attacker-sized unbudgeted set. The source-free materializer resolves each
+retained construction through the existing P7-backed portable type-recipe path;
+it does not reopen source metadata.
 
 No codec, compiler, loader, or runtime command was executed while authoring
 this slice.
