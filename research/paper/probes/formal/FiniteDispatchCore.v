@@ -210,7 +210,9 @@ Proof.
   unfold finite_types_eqb. simpl.
   repeat rewrite andb_true_iff.
   split.
-  - intros [Htypes [Hruntime Hpairs]].
+  - intro H.
+    destruct H as [Htypes Hrest].
+    destruct Hrest as [Hruntime Hpairs].
     apply nat_list_eqb_exact in Htypes.
     apply nat_list_eqb_exact in Hruntime.
     apply nat_pair_list_eqb_exact in Hpairs.
