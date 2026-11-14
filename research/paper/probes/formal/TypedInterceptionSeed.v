@@ -22,6 +22,8 @@ Context {Ty Selector Generic Value : Type}.
 
 Variable subtype : Ty -> Ty -> Prop.
 Variable denotes : Value -> Ty -> Prop.
+Hypothesis subtype_transitive :
+  forall a b c, subtype a b -> subtype b c -> subtype a c.
 
 Record CallKey : Type := {
   key_selector : Selector;
@@ -85,10 +87,47 @@ Record RekeyShape (source target : CallKey) : Prop := {
     key_result target = F (key_result source);
 }.
 
+Record ProceedSelection (arm target : CallKey) : Prop := {
+  proceed_same_selector :
+    key_selector arm = key_selector target;
+  proceed_same_generic :
+    key_generic arm = key_generic target;
+  proceed_target_result_refines_arm :
+    subtype (key_result target) (key_result arm);
+}.
+
+Lemma proceed_result_refines_site :
+  forall site arm target,
+    InvocationEvidence site arm ->
+    ProceedSelection arm target ->
+    subtype (key_result target) (key_result site).
+Proof.
+  intros site arm target Hinv Hproceed.
+  destruct Hinv as [_ _ HarmSite].
+  destruct Hproceed as [_ _ HtargetArm].
+  eapply subtype_transitive.
+  - exact HtargetArm.
+  - exact HarmSite.
+Qed.
+
 Definition stack_site_matches_outer_arm
     (outer_site outer_arm inner_site : CallKey) : Prop :=
   InvocationEvidence outer_site outer_arm /\
   inner_site = outer_arm.
+
+Lemma two_layer_stack_result_refinement :
+  forall site0 arm0 arm1,
+    InvocationEvidence site0 arm0 ->
+    InvocationEvidence arm0 arm1 ->
+    subtype (key_result arm1) (key_result site0).
+Proof.
+  intros site0 arm0 arm1 Houter Hinner.
+  destruct Houter as [_ _ Harm0Site].
+  destruct Hinner as [_ _ Harm1Arm0].
+  eapply subtype_transitive.
+  - exact Harm1Arm0.
+  - exact Harm0Site.
+Qed.
 
 (**
   Central theorem targets, deliberately left as documentation rather than

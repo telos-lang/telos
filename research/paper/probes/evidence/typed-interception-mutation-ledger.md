@@ -1,0 +1,23 @@
+# Typed-interception mutation ledger
+
+**Status:** planned controls. No mutation was executed while authoring this file.
+
+| Mutant ID | Deliberate defect | Primary kill probe | Failure expected |
+|---|---|---|---|
+| TI-M01 | compute transformed return from `Site` instead of `Arm` | TI-NEG-01/02, canonical negative fixture | `box-mixed` becomes incorrectly admissible |
+| TI-M02 | drop `Arm::Result <: Site::Result` at invocation construction | TI-KEY-02/03 + generated route fuzz | constructed invocation exceeds caller result |
+| TI-M03 | choose first admitting arm instead of unique least | SH-SEL + TI-GEN | selected arm disagrees with reference |
+| TI-M04 | admit non-monotone mapped route | TI-REKEY monotonicity control | mapped specific result widens broad result |
+| TI-M05 | identify Rekey by selector only | TI-REKEY unique-correspondence | wrong same-selector arm accepted |
+| TI-M06 | reuse original outer Site for inner proxy | TI-STACK | stack trace violates `Site_inner = Arm_outer` |
+| TI-M07 | freeze Proceed to proxy-selected binding instead of ordinary target reselection | TI-PROCEED | more-specific target arm is not observed |
+| TI-M08 | allow Proceed replacement args outside `Arm::Arguments` | TI-PROCEED | target call escapes retained arm contract |
+| TI-M09 | permit handler on exact target-final arm | TI-FINAL | trace contains interception entry instead of bypass |
+| TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
+| TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
+| TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
+| TI-M13 | let escaped Proceed retain unrooted activation pointer | TI-ALLOC / GC stress | stale capability survives activation lifetime |
+| TI-M14 | route typed interception through universal untyped message result | TI-REFL / runtime trace oracle | forbidden typed-path event appears |
+| TI-M15 | expose target/interceptor through generated proxy reflection | TI-AUTH | opacity attack obtains hidden capability |
+
+A surviving mutant blocks the affected claim until either the probe is strengthened or the invariant is removed from the paper.

@@ -13,10 +13,10 @@ Status values follow [../EVIDENCE-CONTRACT.md](../EVIDENCE-CONTRACT.md). This fi
 | TI-P1 | typed-interception | machine-created Site/Arm evidence aligns selector/G and Arm result refines Site result | finite invocation construction | alignment theorem | invocation trace + construction audit | AUTHORED_NOT_RUN |
 | TI-P2 | typed-interception | arm-indexed Rekey result lies within transformed caller result | mapped-route model | Rekey theorem | generated-stub/key audit | AUTHORED_NOT_RUN |
 | TI-P3 | typed-interception | Proceed target reselection remains within retained Arm result | transition model | reselection lemma | target-selection trace | PLANNED |
-| TI-P6 | typed-interception | stacked proxies compose with inner Site equal to outer Arm | stack model | composition theorem | nested trace | PLANNED |
+| TI-P6 | typed-interception | stacked proxies compose with inner Site equal to outer Arm | stack model authored | composition theorem target | nested trace oracle authored | AUTHORED_NOT_RUN |
 | TI-P8 | typed-interception | escaped Proceed remains typed across compatible later worlds | composed P1/P3 model | theorem using BWR-W4/W5 | publication + escaped-Proceed trace | BLOCKED on certified dependency |
 | TI-P9 | typed-interception | rest stub preserves exact incoming selector with finite synthesis | rest generator | exactness lemma | stub-count/key trace | PLANNED |
-| TI-P10 | typed-interception | target finality bypasses handlers and survives transformation | finality controls | finality theorem | handler-bypass trace | PLANNED |
+| TI-P10 | typed-interception | target finality bypasses handlers and survives transformation | finality controls authored | finality theorem target | handler-bypass oracle authored | AUTHORED_NOT_RUN |
 | TI-P11 | typed-interception | Invocation/CallKey authority is not forgeable or unwrap-able through typed reflection | negative surface model | scoped no-forgery theorem | reflection/authority attack suite | PLANNED |
 | TI-E1 | typed-interception | no-op nonescaping interception can execute without heap allocation of argument/message/invocation/proceed views | n/a | n/a | allocation/GC benchmark | PLANNED |
 

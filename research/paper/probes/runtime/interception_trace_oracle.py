@@ -1,0 +1,363 @@
+"""Offline oracle for typed-interception traces.
+
+This checker is research infrastructure, not the Telos runtime.  It consumes an
+independently reviewed manifest plus a serialized trace and verifies the
+cross-layer invariants that a production correspondence experiment must expose.
+
+Status: AUTHORED_NOT_RUN.  No command was executed while adding this file.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+
+class TraceError(ValueError):
+    pass
+
+
+def _load(path: Path) -> dict[str, Any]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise TraceError(f"{path}: top-level JSON must be an object")
+    return value
+
+
+def _require_object(value: Any, where: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise TraceError(f"{where}: expected object")
+    return value
+
+
+def _require_list(value: Any, where: str) -> list[Any]:
+    if not isinstance(value, list):
+        raise TraceError(f"{where}: expected array")
+    return value
+
+
+def _key_shape(value: Any, where: str) -> dict[str, Any]:
+    obj = _require_object(value, where)
+    required = ("selector", "generic", "arguments", "result")
+    missing = [field for field in required if field not in obj]
+    if missing:
+        raise TraceError(f"{where}: missing fields {','.join(missing)}")
+    if not isinstance(obj["selector"], str) or not obj["selector"]:
+        raise TraceError(f"{where}.selector: expected nonempty string")
+    if obj["generic"] is not None and not isinstance(obj["generic"], str):
+        raise TraceError(f"{where}.generic: expected string or null")
+    args = _require_list(obj["arguments"], f"{where}.arguments")
+    if any(not isinstance(item, str) or not item for item in args):
+        raise TraceError(f"{where}.arguments: expected nonempty strings")
+    if not isinstance(obj["result"], str) or not obj["result"]:
+        raise TraceError(f"{where}.result: expected nonempty string")
+    return {
+        "selector": obj["selector"],
+        "generic": obj["generic"],
+        "arguments": tuple(args),
+        "result": obj["result"],
+        **({"arm_id": obj["arm_id"]} if "arm_id" in obj else {}),
+    }
+
+
+def _exact_call_shape(value: Any, where: str) -> dict[str, Any]:
+    obj = _require_object(value, where)
+    required = ("receiver", "selector", "generic", "arguments")
+    missing = [field for field in required if field not in obj]
+    if missing:
+        raise TraceError(f"{where}: missing fields {','.join(missing)}")
+    args = _require_list(obj["arguments"], f"{where}.arguments")
+    return {
+        "receiver": obj["receiver"],
+        "selector": obj["selector"],
+        "generic": obj["generic"],
+        "arguments": tuple(args),
+    }
+
+
+class Subtyping:
+    def __init__(self, pairs: list[Any]) -> None:
+        self.parents: dict[str, set[str]] = defaultdict(set)
+        self.types: set[str] = set()
+        for index, pair in enumerate(pairs):
+            if (
+                not isinstance(pair, list)
+                or len(pair) != 2
+                or not all(isinstance(item, str) and item for item in pair)
+            ):
+                raise TraceError(
+                    f"subtype_pairs[{index}]: expected [child,parent]"
+                )
+            child, parent = pair
+            self.types.add(child)
+            self.types.add(parent)
+            self.parents[child].add(parent)
+
+    def is_subtype(self, child: str, parent: str) -> bool:
+        if child == parent:
+            return True
+        pending = list(self.parents.get(child, ()))
+        seen: set[str] = set()
+        while pending:
+            current = pending.pop()
+            if current == parent:
+                return True
+            if current in seen:
+                continue
+            seen.add(current)
+            pending.extend(self.parents.get(current, ()))
+        return False
+
+    def vector_leq(
+        self,
+        left: tuple[str, ...],
+        right: tuple[str, ...],
+    ) -> bool:
+        return len(left) == len(right) and all(
+            self.is_subtype(a, b)
+            for a, b in zip(left, right)
+        )
+
+
+def _canonical_key(value: Any, where: str) -> dict[str, Any]:
+    key = _key_shape(value, where)
+    return {
+        "selector": key["selector"],
+        "generic": key["generic"],
+        "arguments": key["arguments"],
+        "result": key["result"],
+    }
+
+
+def _check_manifest_call(
+    invocation_id: str,
+    spec: dict[str, Any],
+    subtype: Subtyping,
+) -> dict[str, Any]:
+    site = _key_shape(spec.get("site"), f"calls.{invocation_id}.site")
+    arm = _key_shape(spec.get("arm"), f"calls.{invocation_id}.arm")
+    exact = _exact_call_shape(
+        spec.get("exact_call"),
+        f"calls.{invocation_id}.exact_call",
+    )
+    if "arm_id" not in arm or not isinstance(arm["arm_id"], str):
+        raise TraceError(f"calls.{invocation_id}.arm.arm_id: required")
+    if site["selector"] != arm["selector"]:
+        raise TraceError(f"{invocation_id}: Site/Arm selector mismatch")
+    if site["selector"] != exact["selector"]:
+        raise TraceError(f"{invocation_id}: Site/exact selector mismatch")
+    if site["generic"] != arm["generic"] or site["generic"] != exact["generic"]:
+        raise TraceError(f"{invocation_id}: generic descriptor mismatch")
+    if not subtype.vector_leq(exact["arguments"], arm["arguments"]):
+        raise TraceError(f"{invocation_id}: exact arguments outside Arm")
+    if not subtype.vector_leq(exact["arguments"], site["arguments"]):
+        raise TraceError(f"{invocation_id}: exact arguments outside Site")
+    if not subtype.is_subtype(arm["result"], site["result"]):
+        raise TraceError(f"{invocation_id}: Arm result does not refine Site")
+
+    parent = spec.get("parent_invocation_id")
+    if parent is not None and not isinstance(parent, str):
+        raise TraceError(f"{invocation_id}: parent_invocation_id must be string/null")
+    final = spec.get("target_final", False)
+    if not isinstance(final, bool):
+        raise TraceError(f"{invocation_id}: target_final must be boolean")
+    expected_proceed_count = spec.get("expected_proceed_count", 0)
+    if not isinstance(expected_proceed_count, int) or expected_proceed_count < 0:
+        raise TraceError(
+            f"{invocation_id}: expected_proceed_count must be nonnegative integer"
+        )
+    handler_bound = spec.get("handler_result_bound", arm["result"])
+    if not isinstance(handler_bound, str) or not handler_bound:
+        raise TraceError(f"{invocation_id}: invalid handler_result_bound")
+
+    return {
+        "site": site,
+        "arm": arm,
+        "exact_call": exact,
+        "parent_invocation_id": parent,
+        "target_final": final,
+        "expected_proceed_count": expected_proceed_count,
+        "handler_result_bound": handler_bound,
+    }
+
+
+def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]:
+    if manifest.get("template_only") is True:
+        raise TraceError("manifest is still template_only")
+    subtype = Subtyping(
+        _require_list(manifest.get("subtype_pairs", []), "subtype_pairs")
+    )
+    raw_calls = _require_object(manifest.get("calls"), "calls")
+    calls = {
+        invocation_id: _check_manifest_call(
+            invocation_id,
+            _require_object(spec, f"calls.{invocation_id}"),
+            subtype,
+        )
+        for invocation_id, spec in raw_calls.items()
+    }
+
+    for invocation_id, spec in calls.items():
+        parent_id = spec["parent_invocation_id"]
+        if parent_id is None:
+            continue
+        if parent_id not in calls:
+            raise TraceError(f"{invocation_id}: unknown parent {parent_id}")
+        parent_arm = _canonical_key(
+            calls[parent_id]["arm"],
+            f"calls.{parent_id}.arm",
+        )
+        child_site = _canonical_key(
+            spec["site"],
+            f"calls.{invocation_id}.site",
+        )
+        if child_site != parent_arm:
+            raise TraceError(
+                f"{invocation_id}: inner Site is not parent selected Arm"
+            )
+
+    events = _require_list(trace.get("events"), "events")
+    by_invocation: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    previous_seq: int | None = None
+    forbidden_kinds = {
+        "untyped_message_dispatch",
+        "dynamic_result_cast",
+        "forged_invocation",
+    }
+
+    for index, raw in enumerate(events):
+        event = _require_object(raw, f"events[{index}]")
+        seq = event.get("seq")
+        if not isinstance(seq, int):
+            raise TraceError(f"events[{index}].seq: expected integer")
+        if previous_seq is not None and seq <= previous_seq:
+            raise TraceError("trace sequence numbers must be strictly increasing")
+        previous_seq = seq
+
+        kind = event.get("kind")
+        invocation_id = event.get("invocation_id")
+        if not isinstance(kind, str) or not kind:
+            raise TraceError(f"events[{index}].kind: expected string")
+        if kind in forbidden_kinds:
+            raise TraceError(f"forbidden typed-path event: {kind}")
+        if not isinstance(invocation_id, str) or invocation_id not in calls:
+            raise TraceError(f"events[{index}]: unknown invocation_id")
+        by_invocation[invocation_id].append(event)
+
+    observations: list[str] = []
+    for invocation_id, spec in calls.items():
+        invocation_events = by_invocation.get(invocation_id, [])
+        enters = [e for e in invocation_events if e.get("kind") == "interception_enter"]
+        bypasses = [e for e in invocation_events if e.get("kind") == "final_bypass"]
+        proceeds = [e for e in invocation_events if e.get("kind") == "proceed_select"]
+        returns = [e for e in invocation_events if e.get("kind") == "handler_return"]
+
+        if spec["target_final"]:
+            if len(bypasses) != 1 or enters:
+                raise TraceError(
+                    f"{invocation_id}: final target must bypass exactly once"
+                )
+        else:
+            if len(enters) != 1 or bypasses:
+                raise TraceError(
+                    f"{invocation_id}: interceptable target must enter exactly once"
+                )
+
+        if len(proceeds) != spec["expected_proceed_count"]:
+            raise TraceError(
+                f"{invocation_id}: expected {spec['expected_proceed_count']} "
+                f"Proceed selections, observed {len(proceeds)}"
+            )
+
+        for event in enters + bypasses:
+            site = _canonical_key(
+                event.get("site"),
+                f"{invocation_id}.{event.get('kind')}.site",
+            )
+            arm = _key_shape(
+                event.get("arm"),
+                f"{invocation_id}.{event.get('kind')}.arm",
+            )
+            exact = _exact_call_shape(
+                event.get("exact_call"),
+                f"{invocation_id}.{event.get('kind')}.exact_call",
+            )
+            if site != _canonical_key(spec["site"], "expected.site"):
+                raise TraceError(f"{invocation_id}: traced Site differs from manifest")
+            if arm != spec["arm"]:
+                raise TraceError(f"{invocation_id}: traced Arm differs from manifest")
+            if exact != spec["exact_call"]:
+                raise TraceError(
+                    f"{invocation_id}: traced exact call differs from manifest"
+                )
+
+        for event in proceeds:
+            target = _key_shape(
+                event.get("target_arm"),
+                f"{invocation_id}.proceed_select.target_arm",
+            )
+            if "arm_id" not in target:
+                raise TraceError(f"{invocation_id}: Proceed target arm_id missing")
+            if target["selector"] != spec["arm"]["selector"]:
+                raise TraceError(f"{invocation_id}: Proceed selector changed")
+            if target["generic"] != spec["arm"]["generic"]:
+                raise TraceError(f"{invocation_id}: Proceed generic changed")
+            if not subtype.vector_leq(
+                target["arguments"],
+                spec["arm"]["arguments"],
+            ):
+                raise TraceError(
+                    f"{invocation_id}: Proceed target arm does not refine Arm arguments"
+                )
+            if not subtype.is_subtype(
+                target["result"],
+                spec["arm"]["result"],
+            ):
+                raise TraceError(
+                    f"{invocation_id}: Proceed target result widens retained Arm"
+                )
+
+        for event in returns:
+            result_type = event.get("result_type")
+            if not isinstance(result_type, str) or not result_type:
+                raise TraceError(f"{invocation_id}: handler_return result_type missing")
+            if not subtype.is_subtype(
+                result_type,
+                spec["handler_result_bound"],
+            ):
+                raise TraceError(
+                    f"{invocation_id}: handler result exceeds typed bound"
+                )
+
+        observations.append(
+            f"{invocation_id}:"
+            + ("final-bypass" if spec["target_final"] else "intercepted")
+            + f":proceed={len(proceeds)}"
+        )
+
+    return tuple(observations)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("trace", type=Path)
+    args = parser.parse_args()
+
+    try:
+        observations = validate(_load(args.manifest), _load(args.trace))
+    except (OSError, json.JSONDecodeError, TraceError) as error:
+        print(f"FAIL: {error}")
+        return 1
+
+    print("PASS")
+    for observation in observations:
+        print(observation)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

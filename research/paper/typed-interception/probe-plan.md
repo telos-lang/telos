@@ -4,12 +4,13 @@ The canonical cross-paper probe taxonomy is [../probes/PROBE-ARCHITECTURE.md](..
 
 ## Phase A — negative result
 
-1. Build the smallest two-arm route family whose static result joins two branch results.
-2. Instantiate an admitted monotone transform that does not preserve that join.
-3. Produce a concrete value accepted by hypothetical `F(Site.Result)` but outside the armwise transformed caller result.
-4. Shrink and preserve the counterexample.
+1. Start from the canonical admitted fixture in `../probes/model/interception_examples.py`: abstract `Node`, exact runtime `Expr`/`Stmt`, covariant branch results, and a mapped route that remains monotone.
+2. Confirm surface admission independently from the denotational witness.
+3. Produce the `box-mixed` value accepted by hypothetical `F(Site.Result)` but outside the armwise transformed caller result.
+4. Shrink and preserve any independently generated counterexample to the same essential shape.
 5. Add the join-preserving positive control.
-6. Mutate the positive dual-index rule back to Site-indexing and require the suite to fail.
+6. Separate the exact-join characterization from the wider-static-upper-bound case.
+7. Mutate the positive dual-index rule back to Site-indexing and require the suite to fail.
 
 Gate: no positive implementation claim until the negative witness is independently reproducible.
 

@@ -50,11 +50,13 @@ Then define the hypothetical site-only handler rule and derive preservation fail
 
 ### TI-N2 — join-preservation boundary
 
-For finite result families induced by route coverage, characterize the safety condition:
+For finite result families induced by route coverage, first state the general safety condition using the actual caller result `SiteResult`:
 
-`F(join Ri) <: join F(Ri)`.
+`F(SiteResult) <: join F(Ri)`.
 
-If the chosen transform notion is monotone, record the converse monotone direction separately and state exactly when equality follows. Avoid claiming general lattice homomorphism results beyond the modeled join family.
+When `SiteResult = join Ri` in the modeled fragment, this specializes to `F(join Ri) <: join F(Ri)`. If `F` is monotone, the converse inclusion `join F(Ri) <: F(join Ri)` follows from the branch inclusions, so caller-site-only safety is equivalent to preserving that finite join up to subtype equivalence. If `SiteResult` is only a wider declared upper bound, do **not** claim the equivalence: the general inclusion is strictly stronger.
+
+Avoid claiming general lattice-homomorphism results beyond the route-derived finite join family.
 
 ## 4. Dual-index lemmas
 

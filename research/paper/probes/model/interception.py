@@ -17,11 +17,13 @@ from dataclasses import dataclass
 from typing import Iterable, TypeAlias
 
 from .core import (
+    Arm,
     CallCert,
     DispatchKey,
     DispatchWorld,
     GenericId,
     RouteEntry,
+    RouteKey,
     SelectionKind,
     Selector,
     TypeGraph,
@@ -372,3 +374,479 @@ def same_surface_stack_aligned(
     inner: InvocationEvidence,
 ) -> bool:
     return inner.site == site_from_arm(outer.arm)
+
+
+# ---------------------------------------------------------------------------
+# Arm-correspondence model
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class ResultMappedArm:
+    """One target-surface arm corresponding to one source declared arm."""
+
+    source_arm_id: str
+    parameters: tuple[TypeId, ...]
+    source_result: TypeId
+    target_result: TypeId
+
+
+@dataclass(frozen=True)
+class ResultMappedRoute:
+    """Finite armwise result mapping for one exact route entry.
+
+    The source arm identity is retained as correspondence evidence.  Target
+    binding/body identity is intentionally absent: this object models the
+    structural surface relation, not executable code generation.
+    """
+
+    route: RouteKey
+    arms: tuple[ResultMappedArm, ...]
+
+    def corresponding(
+        self,
+        arm: ArmKey,
+    ) -> tuple[ResultMappedArm, ...]:
+        if arm.selector != self.route.selector:
+            return ()
+        return tuple(
+            candidate
+            for candidate in self.arms
+            if candidate.source_arm_id == arm.arm_id
+            and candidate.parameters == arm.arguments
+            and candidate.source_result == arm.result
+        )
+
+    def well_formed(self, graph: TypeGraph) -> bool:
+        if len({arm.source_arm_id for arm in self.arms}) != len(self.arms):
+            return False
+        if any(
+            arm.source_result not in graph.types
+            or arm.target_result not in graph.types
+            or any(parameter not in graph.types for parameter in arm.parameters)
+            for arm in self.arms
+        ):
+            return False
+
+        for specific in self.arms:
+            for broad in self.arms:
+                if specific.source_arm_id == broad.source_arm_id:
+                    continue
+                if graph.vector_leq(
+                    specific.parameters,
+                    broad.parameters,
+                ) and not graph.is_subtype(
+                    specific.target_result,
+                    broad.target_result,
+                ):
+                    return False
+        return True
+
+
+@dataclass(frozen=True)
+class MappedRouteConstruction:
+    ok: bool
+    route: ResultMappedRoute | None = None
+    reasons: tuple[str, ...] = ()
+
+
+def build_result_mapped_route(
+    graph: TypeGraph,
+    entry: RouteEntry,
+    mapping: ResultRekey,
+) -> MappedRouteConstruction:
+    """Build the armwise target route, failing closed on incomplete mapping."""
+
+    arms: list[ResultMappedArm] = []
+    missing: list[str] = []
+    for arm in entry.arms:
+        try:
+            target_result = mapping.apply(arm.result)
+        except KeyError:
+            missing.append(arm.arm_id)
+            continue
+        arms.append(
+            ResultMappedArm(
+                source_arm_id=arm.arm_id,
+                parameters=arm.parameters,
+                source_result=arm.result,
+                target_result=target_result,
+            )
+        )
+
+    if missing:
+        return MappedRouteConstruction(
+            False,
+            None,
+            tuple(
+                f"REKEY_RESULT_MISSING:{arm_id}"
+                for arm_id in sorted(missing)
+            ),
+        )
+
+    route = ResultMappedRoute(entry.key, tuple(arms))
+    if not route.well_formed(graph):
+        return MappedRouteConstruction(
+            False,
+            None,
+            ("MAPPED_ROUTE_NOT_MONOTONE_OR_WELL_FORMED",),
+        )
+    return MappedRouteConstruction(True, route)
+
+
+@dataclass(frozen=True)
+class RekeyConstruction:
+    ok: bool
+    target: RekeyedArm | None = None
+    reasons: tuple[str, ...] = ()
+
+
+def rekey_in_mapped_route(
+    invocation: InvocationEvidence,
+    mapped_route: ResultMappedRoute,
+) -> RekeyConstruction:
+    """Resolve Rekey from the actual Arm, never from the caller Site."""
+
+    matches = mapped_route.corresponding(invocation.arm)
+    if len(matches) != 1:
+        return RekeyConstruction(
+            False,
+            None,
+            ("REKEY_CORRESPONDING_ARM_NOT_UNIQUE",),
+        )
+    mapped = matches[0]
+    return RekeyConstruction(
+        True,
+        RekeyedArm(
+            source_arm_id=mapped.source_arm_id,
+            selector=invocation.arm.selector,
+            generic=invocation.arm.generic,
+            arguments=mapped.parameters,
+            result=mapped.target_result,
+        ),
+    )
+
+
+def compose_result_rekeys(
+    first: ResultRekey,
+    second: ResultRekey,
+    source_results: Iterable[TypeId],
+) -> ResultRekey:
+    """Compose two finite result maps over an explicit source-result domain."""
+
+    rows: list[tuple[TypeId, TypeId]] = []
+    for source in source_results:
+        middle = first.apply(source)
+        target = second.apply(middle)
+        rows.append((source, target))
+    return ResultRekey(tuple(rows))
+
+
+def rekey_composition_holds(
+    invocation: InvocationEvidence,
+    first: ResultRekey,
+    second: ResultRekey,
+) -> bool:
+    composed = compose_result_rekeys(
+        first,
+        second,
+        (invocation.arm.result,),
+    )
+    return (
+        second.apply(first.apply(invocation.arm.result))
+        == composed.apply(invocation.arm.result)
+    )
+
+
+# ---------------------------------------------------------------------------
+# Proceed / target-reselection model
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class ProceedSelection:
+    ok: bool
+    target_call: DispatchKey | None = None
+    target_arm: ArmKey | None = None
+    reasons: tuple[str, ...] = ()
+
+
+def proceed_reselect(
+    target_world: DispatchWorld,
+    invocation: InvocationEvidence,
+    *,
+    target_receiver: TypeId,
+    arguments: tuple[TypeId, ...] | None = None,
+) -> ProceedSelection:
+    """Model Proceed as a fresh ordinary target send.
+
+    The retained Arm is a contract.  The target is allowed to select a more
+    specific declared arm, but not an unrelated/broader arm, and the selected
+    target result must remain below the retained Arm result.
+    """
+
+    actual_arguments = (
+        invocation.exact_call.arguments
+        if arguments is None
+        else arguments
+    )
+    if len(actual_arguments) != len(invocation.arm.arguments):
+        return ProceedSelection(
+            False,
+            reasons=("PROCEED_ARGUMENT_ARITY_MISMATCH",),
+        )
+    if not all(
+        target_world.graph.is_subtype(actual, bound)
+        for actual, bound in zip(
+            actual_arguments,
+            invocation.arm.arguments,
+        )
+    ):
+        return ProceedSelection(
+            False,
+            reasons=("PROCEED_ARGUMENT_OUTSIDE_ARM",),
+        )
+
+    target_call = DispatchKey(
+        receiver=target_receiver,
+        selector=invocation.arm.selector,
+        arguments=actual_arguments,
+        generic=invocation.arm.generic,
+    )
+    selected = select_minima(target_world, target_call)
+    if selected.kind is not SelectionKind.SELECTED or selected.arm is None:
+        return ProceedSelection(
+            False,
+            target_call=target_call,
+            reasons=(
+                "PROCEED_TARGET_" + selected.kind.value.upper(),
+            ),
+        )
+
+    target = selected.arm
+    if not target_world.graph.vector_leq(
+        target.parameters,
+        invocation.arm.arguments,
+    ):
+        return ProceedSelection(
+            False,
+            target_call=target_call,
+            reasons=("PROCEED_TARGET_ARM_NOT_REFINEMENT",),
+        )
+    if not target_world.graph.is_subtype(
+        target.result,
+        invocation.arm.result,
+    ):
+        return ProceedSelection(
+            False,
+            target_call=target_call,
+            reasons=("PROCEED_TARGET_RESULT_WIDENS_ARM",),
+        )
+
+    return ProceedSelection(
+        True,
+        target_call,
+        ArmKey(
+            arm_id=target.arm_id,
+            selector=invocation.arm.selector,
+            generic=invocation.arm.generic,
+            arguments=target.parameters,
+            result=target.result,
+        ),
+    )
+
+
+def proceed_result_refines_site(
+    graph: TypeGraph,
+    invocation: InvocationEvidence,
+    selected: ProceedSelection,
+) -> bool:
+    if not selected.ok or selected.target_arm is None:
+        return False
+    return (
+        graph.is_subtype(
+            selected.target_arm.result,
+            invocation.arm.result,
+        )
+        and graph.is_subtype(
+            invocation.arm.result,
+            invocation.site.result,
+        )
+        and graph.is_subtype(
+            selected.target_arm.result,
+            invocation.site.result,
+        )
+    )
+
+
+# ---------------------------------------------------------------------------
+# Stacking
+# ---------------------------------------------------------------------------
+
+def same_surface_stack_chain(
+    graph: TypeGraph,
+    invocations: tuple[InvocationEvidence, ...],
+) -> bool:
+    """Check the dual-index chain for a same-surface proxy stack."""
+
+    if not invocations:
+        return True
+
+    for invocation in invocations:
+        if not graph.is_subtype(
+            invocation.arm.result,
+            invocation.site.result,
+        ):
+            return False
+
+    for outer, inner in zip(invocations, invocations[1:]):
+        if inner.site != site_from_arm(outer.arm):
+            return False
+
+    return graph.is_subtype(
+        invocations[-1].arm.result,
+        invocations[0].site.result,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Finality boundary
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class FinalityIndex:
+    """Finite model of exact target-final selected arms."""
+
+    rows: tuple[tuple[RouteKey, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        if len(set(self.rows)) != len(self.rows):
+            raise ValueError("duplicate finality row")
+
+    def is_final(
+        self,
+        route: RouteKey,
+        arm_id: str,
+    ) -> bool:
+        return (route, arm_id) in self.rows
+
+
+@dataclass(frozen=True)
+class InterceptionEntry:
+    ok: bool
+    intercepted: bool
+    invocation: InvocationEvidence | None = None
+    reasons: tuple[str, ...] = ()
+
+
+def construct_interception_entry(
+    world: DispatchWorld,
+    cert: CallCert,
+    exact_call: DispatchKey,
+    finality: FinalityIndex = FinalityIndex(),
+) -> InterceptionEntry:
+    """Construct invocation evidence or bypass an exact target-final arm."""
+
+    built = construct_invocation(world, cert, exact_call)
+    if not built.ok or built.evidence is None:
+        return InterceptionEntry(
+            False,
+            False,
+            None,
+            built.reasons,
+        )
+
+    route = RouteKey(exact_call.receiver, exact_call.selector)
+    if finality.is_final(route, built.evidence.arm.arm_id):
+        return InterceptionEntry(
+            True,
+            False,
+            built.evidence,
+            ("TARGET_FINAL_BYPASS",),
+        )
+    return InterceptionEntry(
+        True,
+        True,
+        built.evidence,
+    )
+
+
+def mapped_route_preserves_final_arms(
+    source: RouteEntry,
+    mapped: ResultMappedRoute,
+    finality: FinalityIndex,
+) -> bool:
+    """A result transform may not semantically alter an exact final arm."""
+
+    mapped_by_id = {
+        arm.source_arm_id: arm
+        for arm in mapped.arms
+    }
+    for source_arm in source.arms:
+        if not finality.is_final(source.key, source_arm.arm_id):
+            continue
+        target = mapped_by_id.get(source_arm.arm_id)
+        if target is None:
+            return False
+        if (
+            target.parameters != source_arm.parameters
+            or target.target_result != source_arm.result
+        ):
+            return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Symbolic-rest synthesis boundary
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RestClauseStub:
+    """One symbolic stub that derives exact call keys from incoming selectors."""
+
+    clause_id: str
+    receiver_bound: TypeId
+    argument_bounds: tuple[TypeId, ...]
+    result_bound: TypeId
+    generic: GenericId = None
+
+    @property
+    def generated_stub_count(self) -> int:
+        return 1
+
+    def site_cert(
+        self,
+        exact_selector: Selector,
+    ) -> CallCert:
+        return CallCert(
+            receiver_bound=self.receiver_bound,
+            selector=exact_selector,
+            argument_bounds=self.argument_bounds,
+            result_bound=self.result_bound,
+            generic_descriptor=self.generic,
+            cert_id=f"{self.clause_id}:{exact_selector}",
+        )
+
+
+def construct_rest_invocation(
+    world: DispatchWorld,
+    stub: RestClauseStub,
+    exact_call: DispatchKey,
+) -> InvocationConstruction:
+    """Resolve one symbolic rest stub using the exact incoming selector."""
+
+    cert = stub.site_cert(exact_call.selector)
+    return construct_invocation(
+        world,
+        cert,
+        exact_call,
+    )
+
+
+def rest_invocation_uses_exact_selector(
+    invocation: InvocationEvidence,
+    incoming_selector: Selector,
+) -> bool:
+    return (
+        invocation.site.selector == incoming_selector
+        and invocation.arm.selector == incoming_selector
+        and invocation.exact_call.selector == incoming_selector
+    )

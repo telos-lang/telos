@@ -14,7 +14,7 @@ The Python modules in this directory form a common research model for both paper
 
 ### Interception extension
 
-`interception.py` adds P3-only concepts on top of the shared kernel: site keys, arm keys, machine-constructed invocation evidence, finite result-transform/join witnesses, arm-indexed rekeying, and stacking constraints. It must not implement a second route selector.
+`interception.py` adds P3-only concepts on top of the shared kernel: Site/Arm keys, machine-constructed invocation evidence, mapped-route correspondence, arm-indexed Rekey, Proceed reselection, stack chains, finality/rest boundaries, and finite result-transform/join witnesses. `interception_examples.py` contains the canonical admitted site-only counterexample fixture. These modules must not implement a second route selector.
 
 `proxy.py` predates the P3 split and models bounded fixed-shape forwarding/`Proceed` for the behavior-world paper. P3 should reuse only the parts whose semantics agree with the typed-interception specification; otherwise the interception extension owns the stricter rule.
 

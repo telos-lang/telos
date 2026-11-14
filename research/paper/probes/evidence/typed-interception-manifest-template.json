@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "template_only": true,
+  "paper": "typed-interception",
+  "revision": "",
+  "shared_model_revision": "",
+  "subtype_pairs": [],
+  "calls": {
+    "replace-with-independent-invocation-id": {
+      "site": {
+        "selector": "",
+        "generic": null,
+        "arguments": [],
+        "result": ""
+      },
+      "arm": {
+        "arm_id": "",
+        "selector": "",
+        "generic": null,
+        "arguments": [],
+        "result": ""
+      },
+      "exact_call": {
+        "receiver": "",
+        "selector": "",
+        "generic": null,
+        "arguments": []
+      },
+      "parent_invocation_id": null,
+      "target_final": false,
+      "expected_proceed_count": 0,
+      "handler_result_bound": ""
+    }
+  },
+  "review": {
+    "source": "",
+    "reviewer": "",
+    "notes": ""
+  }
+}

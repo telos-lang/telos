@@ -22,6 +22,8 @@ A typed-interception trace should be able to record, at minimum:
 
 Expected Site/Arm relationships must come from an independent model/manifest, not from a second rendering of the runtime's own selected-arm field.
 
+`interception_trace_oracle.py` is the authored P3 offline checker. It validates Site/Arm/exact-call identity, result refinement, Proceed target refinement, stack parentage, final-route bypass, and rejects explicit untyped-dispatch/cast/forgery events. `test_interception_trace_oracle.py` contains synthetic controls only; neither file has been run in this workstream.
+
 ## Correspondence rule
 
 A runtime trace proves only the observed execution. The paper still needs a compiler/runtime construction argument showing that all generated stubs and all machine-created invocation capabilities satisfy the same invariants for all well-formed calls in scope.
