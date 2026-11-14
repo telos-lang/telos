@@ -328,6 +328,7 @@ fn descriptor_class_for_handle(vm: &VM, context: ObjRef, handle: RuntimeTypeRef)
                     RuntimeOverlayTypeNode::Applied { .. } => "AppliedType",
                     RuntimeOverlayTypeNode::Union(_) => "UnionType",
                     RuntimeOverlayTypeNode::Tuple(_) => "TupleType",
+                    RuntimeOverlayTypeNode::Pack(_) => "PackType",
                     RuntimeOverlayTypeNode::Record(_) => "RecordType",
                     RuntimeOverlayTypeNode::Callable { .. } => "CallableType",
                     RuntimeOverlayTypeNode::TypeLambda { .. } => "TypeLambda",

@@ -15,6 +15,56 @@ use telos_core::vm::{BufferedOutput, VM};
 use std::path::Path;
 
 #[test]
+fn generic_reified_type_tests_survive_source_free_package_loading() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V8, PORTABLE_BYTECODE_ABI_V6};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "reifiedmembership",
+        &[],
+        &[
+            (".telos", "expose .main\n"),
+            (
+                "main.telos",
+                "class Probe {\n  Self.accept<T>(_ value: Any) -> Bool { value is T }\n}\nSystem.print(Probe.accept<Int>(1))\nSystem.print(Probe.accept<Int>(\"miss\"))\n",
+            ),
+        ],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build generic reified membership package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
+    let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("package executable section"),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut budget,
+    )
+    .expect("decode reified membership executable");
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V8);
+    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V6);
+    assert!(image.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. })));
+    assert!(image.semantic_pools.iter().any(|pool| !pool.type_tests.is_empty()));
+    image.encode().expect("re-encode reified membership executable");
+
+    std::fs::remove_dir_all(project.join("src")).expect("remove source before loading");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load generic reified membership without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute generic reified membership without source");
+    assert_eq!(String::from_utf8_lossy(&captured.bytes()), "true\nfalse\n");
+}
+
+#[test]
 fn nested_static_data_survives_source_free_package_loading() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");

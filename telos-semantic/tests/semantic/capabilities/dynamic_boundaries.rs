@@ -151,7 +151,7 @@ class Probe {
 "#);
     f.assert_no_error_diagnostics();
     let mut count = 0;
-    for analysis in f.snapshot.callable_analyses.values() {
+    for analysis in f.analysis.snapshot.callable_analyses.values() {
         for test in analysis.type_tests.values() {
             assert!(matches!(&test.classification, TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, .. }) if *target == test.target_type));
             count += 1;

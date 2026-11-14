@@ -442,6 +442,8 @@ impl VM {
         arity: usize,
         source_range: SourceRange,
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<()> {
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
         let kind = self.heap.method(method).kind;
@@ -472,8 +474,8 @@ impl VM {
                         class: class_sym,
                         selector: selector_sym,
                     },
-                    type_environment: crate::typing::RuntimeTypeEnvironmentId::EMPTY,
-                    conformance_environment: crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                    type_environment,
+                    conformance_environment,
                     activation_id,
                 };
                 self.switch_pending = false;
@@ -499,16 +501,17 @@ impl VM {
                     fatal @ crate::error::VmDriveError::Fatal(_) => fatal,
                     res @ crate::error::VmDriveError::Resource(_) => res,
                 });
-                result.map(|result| {
-                    if self.switch_pending {
-                        self.switch_pending = false;
-                    } else if self.frames.len() >= frames_before {
-                        self.stack.truncate(receiver_idx);
-                        self.stack.push(result);
-                    } else {
-                        self.stack.push(result);
-                    }
-                })
+                let result = result?;
+                self.retain_native_result_runtime_type(result, method, type_environment)?;
+                if self.switch_pending {
+                    self.switch_pending = false;
+                } else if self.frames.len() >= frames_before {
+                    self.stack.truncate(receiver_idx);
+                    self.stack.push(result);
+                } else {
+                    self.stack.push(result);
+                }
+                Ok(())
             }
             MethodKind::Primitive(PrimitiveFn::Shape(_)) => Err(RuntimeError::Internal("shape-aware primitive reached legacy activation".into()).into()),
             MethodKind::ModuleProjection(_) => Err(RuntimeError::Internal("module projection reached legacy activation".into()).into()),
@@ -518,7 +521,9 @@ impl VM {
                 let context = callee.to_context(&self.heap);
                 let receiver_idx = self.stack.len() - arity - 1;
                 let stack_offset = receiver_idx;
-                let new_frame = self.new_call_frame(closure_id, context, 0, stack_offset, Some(source_range));
+                let mut new_frame = self.new_call_frame(closure_id, context, 0, stack_offset, Some(source_range));
+                new_frame.type_environment = type_environment;
+                new_frame.conformance_environment = conformance_environment;
                 self.push_frame(new_frame)?;
                 Ok(())
             }
@@ -764,7 +769,7 @@ impl VM {
             method
         };
         if matches!(self.heap.method(method).kind, MethodKind::Primitive(PrimitiveFn::Legacy(_))) {
-            return self.call_method_legacy(callee, method, arity, source_range, caller_authority);
+            return self.call_method_legacy(callee, method, arity, source_range, caller_authority, type_environment, conformance_environment);
         }
 
         self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
@@ -842,6 +847,7 @@ impl VM {
                         Ok(())
                     }
                     CallOutcome::Returned(value) => {
+                        self.retain_native_result_runtime_type(value, method, type_environment)?;
                         if self.switch_pending {
                             self.switch_pending = false;
                         } else if self.frames.len() >= frames_before {

@@ -15,6 +15,7 @@ pub mod loader;
 pub mod membership;
 pub mod overlay;
 pub mod registry;
+pub(crate) mod relation;
 pub mod reify;
 pub mod side_table;
 

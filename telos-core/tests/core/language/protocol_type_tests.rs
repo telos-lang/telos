@@ -98,3 +98,34 @@ export let r_union: Bool = Probe.toDyn(Account(42)) is (Int | HasBalance)
     assert_eq!(named(&vm, module, "r_exact_wide").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(named(&vm, module, "r_union").and_then(|v| v.as_bool()), Some(true));
 }
+
+#[test]
+fn reified_membership_distinguishes_native_and_class_specializations() {
+    let (mut vm, module) = run_protocol_project(r#"
+class Box<T> {
+    _value: T
+    init Self(_ value: T) { _value = value }
+}
+class Probe {
+    Self.admits<T>(_ value: Any) -> Bool { value is T }
+}
+export let ints = List<Int>()
+export let strings = List<String>()
+export let boxed_int = Box<Int>(1)
+export let boxed_string = Box<String>("one")
+export let list_yes = Probe.admits<List<Int>>(ints)
+export let list_no = Probe.admits<List<Int>>(strings)
+export let class_yes = Probe.admits<Box<Int>>(boxed_int)
+export let class_no = Probe.admits<Box<Int>>(boxed_string)
+"#);
+    for (name, expected) in [("list_yes", true), ("list_no", false), ("class_yes", true), ("class_no", false)] {
+        assert_eq!(named(&vm, module, name).and_then(|value| value.as_bool()), Some(expected), "{name}");
+    }
+    let ints = named(&vm, module, "ints").unwrap();
+    let strings = named(&vm, module, "strings").unwrap();
+    let before = telos_core::typing::reify::runtime_type_of_value(&mut vm, ints);
+    let other = telos_core::typing::reify::runtime_type_of_value(&mut vm, strings);
+    assert_ne!(before, other, "the same native origin retains distinct type arguments");
+    vm.force_gc();
+    assert_eq!(telos_core::typing::reify::runtime_type_of_value(&mut vm, ints), before);
+}

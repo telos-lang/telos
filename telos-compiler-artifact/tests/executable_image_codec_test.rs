@@ -237,6 +237,46 @@ fn executable_image_encoding_is_deterministic_and_round_trips() {
 }
 
 #[test]
+fn reified_type_test_targets_round_trip_and_require_schema_eight() {
+    use telos_compiler_artifact::executable::semantic::{PortableReifiedTypeTestV1, PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
+
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    original.semantic_pools[0].type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    original.semantic_pools[0].type_tests.push(PortableReifiedTypeTestV1 {
+        target: PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) },
+        viewer: module_ref(),
+    });
+    original.prototypes[0].code = vec![PortableInstructionV1::Nil {}, PortableInstructionV1::TypeTestReified { index: 0, negated: true }, PortableInstructionV1::Return {}];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 3];
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+
+    original.compatibility = ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(original.encode().is_err(), "schema 7 cannot carry reified type tests");
+}
+
+#[test]
+fn legacy_semantic_pool_wire_shapes_preserve_empty_reified_targets() {
+    for compatibility in [
+        ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+        ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+        ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+        ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+    ] {
+        let mut original = image();
+        original.compatibility = compatibility;
+        let bytes = original.encode().unwrap();
+        let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+        let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+        assert_eq!(decoded, original);
+        assert!(decoded.semantic_pools[0].type_tests.is_empty());
+    }
+}
+
+#[test]
 fn executable_decode_budget_is_transactional_at_n_and_n_minus_one() {
     let bytes = image().encode().unwrap();
     let mut exact = AllocationBudget::new(4 * 1024 * 1024);

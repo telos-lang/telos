@@ -147,9 +147,17 @@ pub type ClassId = ObjRef;
 /// called `self.borrow()` / `self.borrow_mut()` now take `&Heap` / `&mut Heap`
 /// and dereference a handle through it. Realizes
 /// [ADR-0009](../../../docs/adr/accepted/0009-handle-arena-heap.md).
+#[derive(Clone, Debug)]
+struct RetainedRuntimeType {
+    exact_type: crate::typing::RuntimeTypeRef,
+    class_roots: Box<[ObjRef]>,
+}
+
 pub struct Heap {
     /// Backing arena. Generational keys make stale handles resolve to `None`.
     objects: SlotMap<ObjRef, Object>,
+    /// Exact specialization attachments share the arena's generational lifetime.
+    runtime_types: SecondaryMap<ObjRef, RetainedRuntimeType>,
     /// Live-object count at which `alloc` next latches `gc_pending`.
     next_gc: usize,
     /// Set by `alloc` when `objects.len()` crosses `next_gc`; serviced only at
@@ -229,12 +237,24 @@ impl Heap {
     pub fn new() -> Self {
         Self {
             objects: SlotMap::with_key(),
+            runtime_types: SecondaryMap::new(),
             next_gc: INITIAL_GC_THRESHOLD,
             gc_pending: false,
             gc_stress_interval: gc_stress_interval_from_env(),
             gc_stress_safepoints: 0,
             live_estimated_bytes: 0,
             product_layouts: crate::product::ProductLayoutRegistry::new(),
+        }
+    }
+
+    pub(crate) fn retained_runtime_type(&self, object: ObjRef) -> Option<crate::typing::RuntimeTypeRef> {
+        self.objects.contains_key(object).then(|| self.runtime_types.get(object).map(|entry| entry.exact_type)).flatten()
+    }
+
+    pub(crate) fn retain_runtime_type(&mut self, object: ObjRef, exact_type: crate::typing::RuntimeTypeRef, class_roots: Box<[ObjRef]>) {
+        assert!(self.objects.contains_key(object), "runtime type attachment requires a live object");
+        if !self.runtime_types.contains_key(object) {
+            self.runtime_types.insert(object, RetainedRuntimeType { exact_type, class_roots });
         }
     }
 
@@ -694,6 +714,13 @@ impl Heap {
             // immutably inside the closure alongside `object`'s own borrow (both
             // shared, so they coexist); `marked`/`gray` are locals, disjoint from
             // the arena. This is what keeps marking allocation-free per object.
+            if let Some(retained) = self.runtime_types.get(id) {
+                for &class in retained.class_roots.iter() {
+                    if objects.contains_key(class) && marked.insert(class, ()).is_none() {
+                        gray.push(class);
+                    }
+                }
+            }
             trace_object(object, &self.product_layouts, &mut |child| {
                 if objects.contains_key(child) && marked.insert(child, ()).is_none() {
                     gray.push(child);
@@ -703,6 +730,7 @@ impl Heap {
 
         let before = self.objects.len();
         self.objects.retain(|id, _| marked.contains_key(id));
+        self.runtime_types.retain(|id, _| marked.contains_key(id));
         let live = self.objects.len();
         self.live_estimated_bytes = self.objects.values().map(estimated_object_bytes).sum();
         // Scale the next threshold by how much this cycle actually reclaimed.
@@ -724,6 +752,23 @@ impl Heap {
 #[cfg(test)]
 mod gc_stress_tests {
     use super::*;
+
+    #[test]
+    fn exact_type_attachments_follow_object_generations_and_trace_type_classes() {
+        let mut heap = Heap::new();
+        let object = heap.alloc_list(Vec::new());
+        let nominal_root = heap.alloc_string("nominal type root".into());
+        let exact = crate::typing::RuntimeTypeRef::Overlay(crate::typing::handle::RuntimeOverlayTypeId(3));
+        heap.retain_runtime_type(object, exact, vec![nominal_root].into_boxed_slice());
+        heap.collect(&[object]);
+        assert!(heap.try_get(nominal_root).is_some());
+        assert_eq!(heap.retained_runtime_type(object), Some(exact));
+        heap.collect(&[]);
+        assert!(heap.runtime_types.is_empty());
+        let replacement = heap.alloc_list(Vec::new());
+        assert_ne!(object, replacement);
+        assert_eq!(heap.retained_runtime_type(replacement), None);
+    }
 
     fn heap_with_stress(interval: Option<usize>) -> Heap {
         let mut heap = Heap::new();

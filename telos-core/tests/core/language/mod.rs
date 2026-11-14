@@ -77,3 +77,6 @@ mod record_spread;
 mod strings_text_model;
 #[path = "traits.rs"]
 mod traits;
+
+#[path = "typed_interception.rs"]
+mod typed_interception;

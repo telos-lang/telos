@@ -224,8 +224,8 @@ fn entry_satisfied(
     visited: &mut HashSet<(SurfaceTypeSpec, SurfaceTypeSpec)>,
 ) -> bool {
     let Some((pool, callable_rec)) = lookup_callable_record(vm, owner_class, is_class_side, selector) else {
-        // Fallback when runtime metadata is stripped/unavailable: match arity only for non-final, non-generic arms.
-        return required_arms.iter().all(|arm| !arm.is_final && arm.generic_arity == 0);
+        // A selector alone cannot establish its parameter and result contracts.
+        return false;
     };
     let Some(offered_arm) = arm_from_callable_record(vm, pool, callable_rec) else {
         return false;
@@ -611,6 +611,9 @@ pub(crate) fn reflected_value_membership(
     if crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, target) {
         return ReflectedMembership::Member;
     }
+    if let Some(member) = crate::typing::relation::subtype(&vm.runtime_typing_context, &vm.typing_registry, &vm.heap, actual, target) {
+        return if member { ReflectedMembership::Member } else { ReflectedMembership::NotMember };
+    }
 
     if let Some(target_class) = crate::typing::inspect::nominal_class(&vm.runtime_typing_context, &vm.typing_registry, target) {
         return if crate::typing::membership::value_in_class_ancestry(vm, value, target_class) {
@@ -648,7 +651,7 @@ pub(crate) fn value_satisfies_reified(
 ) -> Result<bool, crate::error::RuntimeError> {
     let env = vm.runtime_type_environments.get(environment).cloned()
         .ok_or_else(|| crate::error::RuntimeError::Internal("missing type-test frame environment".into()))?;
-    let target = crate::typing::instantiate_type_recipe(spec.target, &env, &mut vm.runtime_typing_context, &vm.typing_registry)
+    let target = crate::typing::instantiate_ground_type_recipe(spec.target, &env, &mut vm.runtime_typing_context, &vm.typing_registry)
         .ok_or_else(|| crate::error::RuntimeError::Message("type-test target has no ground runtime witness in this frame".into()))?;
     match reflected_value_membership(vm, value, target) {
         ReflectedMembership::Member => Ok(true),

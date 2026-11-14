@@ -828,7 +828,7 @@ pub(super) fn runtime_metadata_type_requirements(
                     .map(|(range, ty)| (module.clone(), range, ty)),
             );
         }
-        for (callable, analysis) in snapshot.callable_analyses.iter().filter(|(callable, _)| callable.owner.module() == module) {
+        for (callable, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
             let _ = callable;
             for expression in analysis.expressions.values() {
                 let range = expression.range;
@@ -2487,7 +2487,7 @@ impl ProgramCompiler {
                 runtime_route_root_specs.push((id.clone(), ty, super::semantic_lowering::route_expected_runtime_root_key(ordinal)));
             }
             let mut type_test_targets = BTreeSet::new();
-            for (_, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
+            for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
                 for test in analysis.type_tests.values() {
                     if let telos_semantic::checker::type_test::TypeTestClassification::Runtime(
                         telos_semantic::checker::type_test::TypeTestRuntimeEvidence::Reified { target, .. },
@@ -2499,7 +2499,7 @@ impl ProgramCompiler {
             for (ordinal, target) in type_test_targets.into_iter().enumerate() {
                 runtime_route_root_specs.push((id.clone(), target, format!("type-test-target-{ordinal}")));
             }
-            for (callable, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
+            for (callable, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
                 for expression in analysis.expressions.values() {
                     if let Some(realization) = expression.contextual_realization.as_ref() {
                         add_contextual_realization_trait_roots(&mut runtime_trait_root_specs, &mut runtime_trait_root_seen, id, realization);

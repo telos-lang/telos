@@ -25,6 +25,8 @@ pub enum RuntimeOverlayTypeNode {
     },
     Union(Box<[RuntimeTypeRef]>),
     Tuple(Box<[RuntimeTupleElement]>),
+    /// Closed argument pack with positional order and canonical labeled entries.
+    Pack(Box<[RuntimeTupleElement]>),
     Record(Box<[RuntimeRecordField]>),
     Callable {
         parameters: Box<[RuntimeCallableParameter]>,
@@ -131,7 +133,10 @@ impl RuntimeTypingOverlay {
         Self::default()
     }
 
-    pub fn intern_type(&mut self, node: RuntimeOverlayTypeNode) -> RuntimeOverlayTypeId {
+    pub fn intern_type(&mut self, mut node: RuntimeOverlayTypeNode) -> RuntimeOverlayTypeId {
+        if let RuntimeOverlayTypeNode::Pack(elements) = &mut node {
+            elements.sort_by(|left, right| left.label.cmp(&right.label));
+        }
         if let Some(&id) = self.type_interner.get(&node) {
             return id;
         }

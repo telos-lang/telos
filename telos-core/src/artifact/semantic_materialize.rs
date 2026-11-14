@@ -22,7 +22,7 @@ use telos_compiler_artifact::executable::prototype::ConstantId;
 use telos_compiler_artifact::executable::semantic as portable;
 use telos_semantic::enum_semantics::VariantShape;
 use telos_semantic::identity::{DataComponentId, DataConstructorId, VariantFieldId};
-use telos_semantic::metadata::stable_identity::{from_stable_callable, from_stable_declaration, from_stable_dispatch_side, from_stable_variant};
+use telos_semantic::metadata::stable_identity::{from_stable_callable, from_stable_declaration, from_stable_dispatch_side, from_stable_module, from_stable_variant};
 use telos_semantic::traits::TraitRequirementId;
 use telos_semantic::types::family::{FamilyMemberTypeKind, FamilyOperationShape};
 use telos_type_meta::fingerprint::Fingerprint128;
@@ -199,6 +199,12 @@ impl<'a> SemanticPoolRelocator<'a> {
             let target_decl = from_stable_declaration(&row.target_trait_ref).map_err(internal)?;
             let pack_spec = self.existential_pack(row, target_decl)?;
             output.existential_packs.push(pack_spec);
+        }
+        for row in &self.source.type_tests {
+            output.type_tests.push(Arc::new(crate::typing::membership::ReifiedTypeTestSpec {
+                target: self.runtime_type_recipe(&row.target)?,
+                viewer: from_stable_module(&row.viewer).map_err(internal)?,
+            }));
         }
 
         output.type_parameter_class_receivers = self
@@ -650,8 +656,18 @@ impl<'a> SemanticPoolRelocator<'a> {
                     .overlay
                     .type_ref(RuntimeOverlayTypeNode::Record(fields.into_boxed_slice()))
             }
-            portable::PortableTypeRecipeV1::Pack { .. } => {
-                return Err(internal("portable Pack type recipe has no current RuntimeTypingOverlay representation"));
+            portable::PortableTypeRecipeV1::Pack { positionals, labels, labeled } => {
+                if labels.len() != labeled.len() {
+                    return Err(internal("artifact Pack type recipe label/value arity mismatch"));
+                }
+                let mut elements = Vec::with_capacity(positionals.len() + labels.len());
+                for ty in positionals {
+                    elements.push(RuntimeTupleElement { label: None, ty: self.type_recipe(ty)? });
+                }
+                for (label, ty) in labels.into_iter().zip(labeled) {
+                    elements.push(RuntimeTupleElement { label: Some(label.into_boxed_str()), ty: self.type_recipe(ty)? });
+                }
+                self.vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice()))
             }
             portable::PortableTypeRecipeV1::Union { members } => {
                 let members = members.into_iter().map(|member| self.type_recipe(member)).collect::<PhResult<Vec<_>>>()?;

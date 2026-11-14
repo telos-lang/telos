@@ -1,0 +1,97 @@
+//! Reified membership targets inside a VM-created Invocation frame.
+
+use super::vm_support;
+use std::sync::Arc;
+use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
+use telos_core::modules::semantic_lowering::DataConstructionLoweringSpec;
+use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
+use telos_core::value::Value;
+use telos_core::vm::interception::InterceptionRequest;
+
+#[test]
+fn invocation_frame_grounds_arm_arguments_and_result_for_membership() {
+    let source = r#"
+from universe.type.dispatch import Call, Intercepted, Invocation
+
+class Target {
+  init Self() {}
+  compute(_ value: Int, debug flag: Bool) -> Int { value + 1 }
+}
+
+class Handler {
+  mut argumentsMatch: Bool
+  mut argumentsReject: Bool
+  mut resultMatch: Bool
+  mut resultReject: Bool
+  init Self() {
+    argumentsMatch = false
+    argumentsReject = false
+    resultMatch = false
+    resultReject = false
+  }
+  around<S, Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    let arguments: Any = inv.arguments
+    let wrong: Any = false
+    self.argumentsMatch = arguments is Arm::Arguments
+    self.argumentsReject = wrong is not Arm::Arguments
+    let exact = inv.proceed()
+    let result: Any = exact
+    self.resultMatch = result is Arm::Result
+    self.resultReject = wrong is not Arm::Result
+    exact
+  }
+}
+
+let target = Target()
+let handler = Handler()
+"#;
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("Invocation handler compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("Invocation fixture initializes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let target_symbol = vm.get_or_intern("target");
+    let handler_symbol = vm.get_or_intern("handler");
+    let target = vm.heap.module(module).get(target_symbol).expect("target");
+    let handler = vm.heap.module(module).get(handler_symbol).expect("handler");
+    let surface = telos_core::typing::reify::runtime_type_of_value(&mut vm, target);
+    let int_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.int_class });
+    let bool_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.bool_class });
+    let pack = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([
+        RuntimeTupleElement { label: None, ty: int_type },
+        RuntimeTupleElement { label: Some("debug".into()), ty: bool_type },
+    ])));
+    let message = telos_semantic::caller_contract::message_declaration();
+    let message_class = vm.data_registry.declaration(&message).expect("Message declaration").behavior_class;
+    let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: message_class });
+    let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
+        origin: message_type,
+        arguments: Box::new([RuntimeStaticArgument::Term(pack), RuntimeStaticArgument::Term(int_type)]),
+    });
+    let contract = Arc::new(DataConstructionLoweringSpec {
+        constructor: telos_semantic::identity::DataConstructorId::new(message),
+        exact_type: None,
+        type_recipe: RuntimeTypeRecipe::Closed(message_type),
+        layout: telos_core::product::ProductLayoutSpec::empty(),
+        argument_to_component: Box::new([]),
+        component_to_logical: Box::new([]),
+    });
+    let selector = vm.get_or_intern("compute(_,debug:)");
+    let request = InterceptionRequest {
+        target,
+        selector,
+        arguments: vec![Value::int(7), Value::bool(false)],
+        type_arguments: Some(Vec::new()),
+        surface,
+        site_contract: contract,
+        caller_environment: RuntimeTypeEnvironmentId::EMPTY,
+        access_class: None,
+        access_origin: Default::default(),
+    };
+    assert_eq!(vm.deliver_interception(handler, request).expect("Invocation handler executes").as_int(), Some(8));
+    for name in ["argumentsMatch", "argumentsReject", "resultMatch", "resultReject"] {
+        let selector = vm.get_or_intern(name);
+        assert_eq!(vm.send_dynamic(handler, selector, &[]).expect("membership observation").as_bool(), Some(true), "{name}");
+    }
+}

@@ -3550,7 +3550,10 @@ impl VM {
                         }
                         if self.heap.as_class(class_id).is_some() {
                             let instance_ref = self.allocate_class_instance(class_id);
-                            self.stack.push(Value::obj(instance_ref));
+                            let value = Value::obj(instance_ref);
+                            let environment = self.frames.last().map(|frame| frame.type_environment).unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+                            self.retain_class_runtime_type(value, class_id, environment)?;
+                            self.stack.push(value);
                         } else if self.heap.as_instance(class_id).is_some() {
                             // Super-construct (U-INH §3.5): a parent initializer
                             // reached via `super.construct(…)` runs on the child

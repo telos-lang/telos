@@ -34,7 +34,7 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                 Some(children)
             }
             RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
-            RuntimeOverlayTypeNode::Tuple(elements) => Some(elements.iter().map(|element| element.ty).collect()),
+            RuntimeOverlayTypeNode::Tuple(elements) | RuntimeOverlayTypeNode::Pack(elements) => Some(elements.iter().map(|element| element.ty).collect()),
             RuntimeOverlayTypeNode::Record(fields) => Some(fields.iter().map(|f| f.ty).collect()),
             RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
                 let mut children = parameters.iter().map(|parameter| parameter.ty).collect::<Vec<_>>();
@@ -76,6 +76,15 @@ pub fn children(context: &TypingContextData, registry: &RuntimeTypingRegistry, h
                     Some(children)
                 }
                 TypeNode::Union(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
+                TypeNode::Pack(pack) => {
+                    let mut children = pack.elements.iter().map(|element| RuntimeTypeRef::Base { pool, node: element.ty }).collect::<Vec<_>>();
+                    for remainder in [pack.positional_remainder, pack.labeled_remainder] {
+                        if let telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(node) = remainder {
+                            children.push(RuntimeTypeRef::Base { pool, node });
+                        }
+                    }
+                    Some(children)
+                }
                 _ => Some(Vec::new()),
             }
         }
@@ -137,7 +146,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 .collect(),
             RuntimeOverlayTypeNode::Union(members) => Some(members.to_vec()),
             RuntimeOverlayTypeNode::Nominal { .. } => Some(Vec::new()),
-            RuntimeOverlayTypeNode::Tuple(elements) => Some(elements.iter().map(|element| element.ty).collect()),
+            RuntimeOverlayTypeNode::Tuple(elements) | RuntimeOverlayTypeNode::Pack(elements) => Some(elements.iter().map(|element| element.ty).collect()),
             RuntimeOverlayTypeNode::Record(fields) => Some(fields.iter().map(|f| f.ty).collect()),
             RuntimeOverlayTypeNode::Callable { parameters, .. } => Some(parameters.iter().map(|parameter| parameter.ty).collect()),
             RuntimeOverlayTypeNode::TypeLambda { .. }
@@ -154,6 +163,7 @@ pub fn arguments(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                 })
                 .collect(),
             TypeNode::Union(members) => Some(members.iter().map(|node| RuntimeTypeRef::Base { pool, node: *node }).collect()),
+            TypeNode::Pack(pack) => Some(pack.elements.iter().map(|element| RuntimeTypeRef::Base { pool, node: element.ty }).collect()),
             _ => Some(Vec::new()),
         },
     }
@@ -204,6 +214,7 @@ pub fn remaining_parameter_count(context: &TypingContextData, registry: &Runtime
             }
             Some(RuntimeOverlayTypeNode::Union(_))
             | Some(RuntimeOverlayTypeNode::Tuple(_))
+            | Some(RuntimeOverlayTypeNode::Pack(_))
             | Some(RuntimeOverlayTypeNode::Record(_))
             | Some(RuntimeOverlayTypeNode::Callable { .. })
             | Some(RuntimeOverlayTypeNode::TypeLambda { .. })
@@ -289,6 +300,13 @@ fn display_inner(context: &TypingContextData, registry: &RuntimeTypingRegistry, 
                     .map(|element| display_inner(context, registry, heap, element.ty, depth + 1))
                     .collect::<Vec<_>>()
                     .join(", ")
+            ),
+            Some(RuntimeOverlayTypeNode::Pack(elements)) => format!(
+                "Pack<{}>",
+                elements.iter().map(|element| {
+                    let ty = display_inner(context, registry, heap, element.ty, depth + 1);
+                    element.label.as_ref().map_or(ty.clone(), |label| format!("{label}: {ty}"))
+                }).collect::<Vec<_>>().join(", ")
             ),
             Some(RuntimeOverlayTypeNode::Record(fields)) => format!(
                 "{{{}}}",

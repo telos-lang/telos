@@ -265,6 +265,7 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
             Bytecode::LoadTypeParameterClass(operand0) => PortableInstructionV1::LoadTypeParameterClass { operand0 },
             Bytecode::LoadCallKeySelector(operand0) => PortableInstructionV1::LoadCallKeySelector { operand0 },
             Bytecode::TypeTestSurface { index, negated } => PortableInstructionV1::TypeTestSurface { index, negated },
+            Bytecode::TypeTestReified { index, negated } => PortableInstructionV1::TypeTestReified { index, negated },
     })
 }
 
@@ -462,6 +463,7 @@ impl Bytecode {
             PortableInstructionV1::LoadTypeParameterClass { operand0 } => Self::LoadTypeParameterClass(operand0),
             PortableInstructionV1::LoadCallKeySelector { operand0 } => Self::LoadCallKeySelector(operand0),
             PortableInstructionV1::TypeTestSurface { index, negated } => Self::TypeTestSurface { index, negated },
+            PortableInstructionV1::TypeTestReified { index, negated } => Self::TypeTestReified { index, negated },
         })
     }
 }
@@ -483,6 +485,15 @@ mod tests {
             fallback_method: 6,
             call_environment_recipe: 2,
         }
+    }
+
+    #[test]
+    fn reified_type_test_instruction_round_trips() {
+        let mut pool = ExecutableSemanticPool::new();
+        let instruction = Bytecode::TypeTestReified { index: 7, negated: true };
+        let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
+        assert_eq!(portable, PortableInstructionV1::TypeTestReified { index: 7, negated: true });
+        assert_eq!(Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(), instruction);
     }
 
     #[test]

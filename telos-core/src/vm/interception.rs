@@ -242,7 +242,18 @@ impl VM {
                 .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
                 .collect::<Box<[_]>>();
             let site_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack), site_result, false);
-            let arm_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Lanes(lanes), result_type, true);
+            let selector = telos_common::selector::Selector::decode(self.resolve_symbol(request.selector));
+            let elements = selector.slots.iter().zip(lanes.iter()).map(|(slot, ty)| {
+                crate::typing::overlay::RuntimeTupleElement {
+                    label: match slot {
+                        telos_common::selector::SelectorSlot::Label(label) => Some(label.clone().into_boxed_str()),
+                        _ => None,
+                    },
+                    ty: *ty,
+                }
+            }).collect::<Box<[_]>>();
+            let arm_pack = self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements));
+            let arm_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack), result_type, true);
             let call = InterceptionCall {
                 target: request.target,
                 selector: request.selector,

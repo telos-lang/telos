@@ -424,6 +424,9 @@ fn runtime_descriptor_plan(vm: &VM, handle: RuntimeTypeRef, depth: usize) -> Out
                         .collect::<Outcome<Vec<_>>>()
                         .map(DescriptorPlan::Tuple)
                 }
+                RuntimeOverlayTypeNode::Pack(_) => Err(MaterializeError::UnsupportedRuntimeType(
+                    "argument packs have no canonical TypeDescriptor case".into(),
+                )),
                 RuntimeOverlayTypeNode::Record(fields) => {
                     let fields = fields
                         .iter()

@@ -7,7 +7,7 @@ use telos_compiler_artifact::executable::constant::{SelectorPatternV1, StableCla
 use telos_compiler_artifact::executable::prototype::{ConstantId, PortableSendSiteContractV1};
 use telos_compiler_artifact::executable::semantic::*;
 use telos_semantic::impls::RequirementSelectionTemplate;
-use telos_semantic::metadata::stable_identity::{to_stable_callable, to_stable_declaration, to_stable_impl, to_stable_variant};
+use telos_semantic::metadata::stable_identity::{to_stable_callable, to_stable_declaration, to_stable_impl, to_stable_module, to_stable_variant};
 use telos_semantic::snapshot::SemanticSnapshot;
 use telos_type_meta::fingerprint::Fingerprint128;
 use telos_type_meta::generic::StableTypeParameterOwnerRef;
@@ -65,6 +65,7 @@ pub(crate) fn project_semantic_pool(
         type_parameter_class_receivers: _,
         existential_requirement_invocations: _,
         existential_packs: _,
+        type_tests: _,
     } = source;
     if source.trait_invocations.len() != source.runtime_trait_invocations.len() {
         return fail(
@@ -201,6 +202,13 @@ pub(crate) fn project_semantic_pool(
     for pack in &source.existential_packs {
         let portable = project.existential_pack(pack)?;
         project.output.existential_packs.push(portable);
+    }
+    for test in &source.type_tests {
+        let target = project.runtime_type_recipe(test.target)?;
+        project.output.type_tests.push(PortableReifiedTypeTestV1 {
+            target,
+            viewer: to_stable_module(&test.viewer),
+        });
     }
     let mut site_rows = send_site_contracts.iter().collect::<Vec<_>>();
     site_rows.sort_by_key(|(instruction, _)| **instruction);
@@ -696,6 +704,9 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
     }
     for product in &mut pool.anonymous_products {
         remap_runtime_type_recipe(&mut product.type_recipe, &remap)?;
+    }
+    for test in &mut pool.type_tests {
+        remap_runtime_type_recipe(&mut test.target, &remap)?;
     }
     for environment in &mut pool.call_environments {
         for binding in &mut environment.bindings {
@@ -1330,6 +1341,22 @@ impl SemanticPoolProjector<'_> {
                             .map(|member| self.type_recipe(*member, depth + 1, preserve_parameter_identity))
                             .collect::<ProjectionResult<Vec<_>>>()?,
                     },
+                    crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
+                        let mut positionals = Vec::new();
+                        let mut labels = Vec::new();
+                        let mut labeled = Vec::new();
+                        for element in elements.iter() {
+                            let ty = self.type_recipe(element.ty, depth + 1, preserve_parameter_identity)?;
+                            match &element.label {
+                                Some(label) => {
+                                    labels.push(label.to_string());
+                                    labeled.push(ty);
+                                }
+                                None => positionals.push(ty),
+                            }
+                        }
+                        PortableTypeRecipeV1::Pack { positionals, labels, labeled }
+                    }
                     crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) => PortableTypeRecipeV1::TupleLabeled {
                         elements: elements
                             .iter()

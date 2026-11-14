@@ -485,10 +485,10 @@ impl<'a> ExecutableValidationContext<'a> {
 /// Executable images must be schema 5, 6, or 7: older schemas decode for inspection only.
 /// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8};
     if !matches!(
         image.compatibility.executable_schema,
-        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7
+        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 | EXECUTABLE_SCHEMA_V8
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -2037,6 +2037,7 @@ fn validate_instruction_operand(
         | OperandDomainV1::ExistentialPack
         | OperandDomainV1::ExistentialRequirementInvocation
         | OperandDomainV1::TypeParameterReceiver
+        | OperandDomainV1::ReifiedTypeTest
         | OperandDomainV1::VariantTarget => {
             let Some(index) = unsigned_operand(value).and_then(|value| usize::try_from(value).ok()) else {
                 return Err(invalid("operand is not an unsigned semantic-pool index".to_owned()));
@@ -2047,6 +2048,9 @@ fn validate_instruction_operand(
             let table_len = semantic_operand_table_len(pool, domain);
             if index >= table_len {
                 return Err(invalid(format!("semantic-pool index {index} exceeds table length {table_len}")));
+            }
+            if domain == OperandDomainV1::ReifiedTypeTest && &pool.type_tests[index].viewer != prototype_module(image, prototype_index)? {
+                return Err(invalid("reified type-test viewer does not match the prototype's lexical module".to_owned()));
             }
         }
         OperandDomainV1::Component => {
@@ -2694,7 +2698,7 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 1))
         }
-        I::TypeTestSurface { .. } => {
+        I::TypeTestSurface { .. } | I::TypeTestReified { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -4521,6 +4525,7 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         OperandDomainV1::ExistentialPack => pool.existential_packs.len(),
         OperandDomainV1::ExistentialRequirementInvocation => pool.existential_requirement_invocations.len(),
         OperandDomainV1::TypeParameterReceiver => pool.type_parameter_class_receivers.len(),
+        OperandDomainV1::ReifiedTypeTest => pool.type_tests.len(),
         OperandDomainV1::VariantTarget => pool.variant_targets.len(),
         OperandDomainV1::Access
         | OperandDomainV1::Arity
@@ -4580,6 +4585,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::ExistentialPack => "existential pack reference",
         OperandDomainV1::ExistentialRequirementInvocation => "existential-requirement invocation reference",
         OperandDomainV1::TypeParameterReceiver => "type-parameter receiver reference",
+        OperandDomainV1::ReifiedTypeTest => "reified type-test reference",
         OperandDomainV1::Upvalue => "upvalue operand",
         OperandDomainV1::VariantTarget => "variant target reference",
     }
@@ -4845,6 +4851,16 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
         }
         for (row, product) in pool.anonymous_products.iter().enumerate() {
             validate_runtime_type_recipe(pool_index, "anonymous product", row, pool, &product.type_recipe)?;
+        }
+        for (row, test) in pool.type_tests.iter().enumerate() {
+            validate_runtime_type_recipe(pool_index, "reified type test", row, pool, &test.target)?;
+            if !context.has_p7_module(&test.viewer) {
+                return Err(ExecutableValidationError::UnknownSemanticIdentity {
+                    pool: pool_index,
+                    family: "reified type-test viewer",
+                    row,
+                });
+            }
         }
 
         for (row, environment) in pool.call_environments.iter().enumerate() {

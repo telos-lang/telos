@@ -120,8 +120,28 @@ pub fn instantiate_type_recipe(
 ) -> Option<RuntimeTypeRef> {
     match recipe {
         RuntimeTypeRecipe::Closed(ty) => Some(ty),
-        RuntimeTypeRecipe::Template(ty) => instantiate_type_ref(ty, env, context, registry, 0),
+        RuntimeTypeRecipe::Template(ty) => instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::Erased, 0),
     }
+}
+
+/// Instantiates a certified membership target without erasing missing evidence.
+///
+/// Both recipe variants are checked. Missing parameters, unresolved projections,
+/// unbound `Self`, and explicit erased type arguments make instantiation fail.
+pub fn instantiate_ground_type_recipe(
+    recipe: RuntimeTypeRecipe,
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<RuntimeTypeRef> {
+    let (RuntimeTypeRecipe::Closed(ty) | RuntimeTypeRecipe::Template(ty)) = recipe;
+    instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::Ground, 0)
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum RecipeInstantiationMode {
+    Erased,
+    Ground,
 }
 
 /// Outcome of reducing an associated projection against a runtime call key.
@@ -147,7 +167,8 @@ pub(crate) const CALL_REQUIREMENT_RESULT: u32 = 4;
 
 /// Whether a stable declaration is Universe `type.dispatch` member `name`.
 pub(crate) fn is_dispatch_declaration(declaration: &telos_type_meta::StableDeclarationRef, name: &str) -> bool {
-    declaration.path.len() == 1
+    declaration.module.project == telos_semantic::metadata::stable_identity::to_stable_project(&telos_modules::ProjectIdentity::Universe)
+        && declaration.path.len() == 1
         && &*declaration.path[0] == name
         && declaration.module.path.iter().map(|component| &**component).eq(["type", "dispatch"])
 }
@@ -185,6 +206,7 @@ fn instantiate_type_ref(
     env: &RuntimeTypeEnvironment,
     context: &mut crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
     depth: usize,
 ) -> Option<RuntimeTypeRef> {
     if depth > 64 {
@@ -196,18 +218,22 @@ fn instantiate_type_ref(
             match node {
                 crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { .. } => Some(ty),
                 crate::typing::overlay::RuntimeOverlayTypeNode::Applied { origin, arguments } => {
-                    let new_origin = instantiate_type_ref(origin, env, context, registry, depth + 1)?;
+                    let new_origin = instantiate_type_ref(origin, env, context, registry, mode, depth + 1)?;
                     let mut new_args = Vec::with_capacity(arguments.len());
                     for arg in arguments.iter() {
                         new_args.push(match arg {
                             crate::typing::overlay::RuntimeStaticArgument::Term(arg) => {
-                                crate::typing::overlay::RuntimeStaticArgument::Term(instantiate_type_ref(*arg, env, context, registry, depth + 1)?)
+                                crate::typing::overlay::RuntimeStaticArgument::Term(instantiate_type_ref(*arg, env, context, registry, mode, depth + 1)?)
                             }
                             crate::typing::overlay::RuntimeStaticArgument::RecordRow(row) => {
-                                crate::typing::overlay::RuntimeStaticArgument::RecordRow(instantiate_record_row(row, env, context, registry, depth + 1)?)
+                                crate::typing::overlay::RuntimeStaticArgument::RecordRow(instantiate_record_row(row, env, context, registry, mode, depth + 1)?)
                             }
+                            crate::typing::overlay::RuntimeStaticArgument::DynamicType if mode == RecipeInstantiationMode::Ground => return None,
                             crate::typing::overlay::RuntimeStaticArgument::DynamicType => crate::typing::overlay::RuntimeStaticArgument::DynamicType,
                             crate::typing::overlay::RuntimeStaticArgument::Value { pool, node } => {
+                                if mode == RecipeInstantiationMode::Ground {
+                                    require_ground_static_value(*pool, *node, context, registry, depth + 1)?;
+                                }
                                 crate::typing::overlay::RuntimeStaticArgument::Value { pool: *pool, node: *node }
                             }
                         });
@@ -220,7 +246,7 @@ fn instantiate_type_ref(
                 crate::typing::overlay::RuntimeOverlayTypeNode::Union(members) => {
                     let mut new_members = Vec::with_capacity(members.len());
                     for m in members.iter() {
-                        new_members.push(instantiate_type_ref(*m, env, context, registry, depth + 1)?);
+                        new_members.push(instantiate_type_ref(*m, env, context, registry, mode, depth + 1)?);
                     }
                     Some(
                         context
@@ -231,7 +257,7 @@ fn instantiate_type_ref(
                 crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements) => {
                     let mut new_elements = Vec::with_capacity(elements.len());
                     for el in elements.iter() {
-                        let new_ty = instantiate_type_ref(el.ty, env, context, registry, depth + 1)?;
+                        let new_ty = instantiate_type_ref(el.ty, env, context, registry, mode, depth + 1)?;
                         new_elements.push(crate::typing::overlay::RuntimeTupleElement {
                             label: el.label.clone(),
                             ty: new_ty,
@@ -243,10 +269,20 @@ fn instantiate_type_ref(
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(new_elements.into_boxed_slice())),
                     )
                 }
+                crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
+                    let mut instantiated = Vec::with_capacity(elements.len());
+                    for element in elements.iter() {
+                        instantiated.push(crate::typing::overlay::RuntimeTupleElement {
+                            label: element.label.clone(),
+                            ty: instantiate_type_ref(element.ty, env, context, registry, mode, depth + 1)?,
+                        });
+                    }
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(instantiated.into_boxed_slice())))
+                }
                 crate::typing::overlay::RuntimeOverlayTypeNode::Record(fields) => {
                     let mut new_fields = Vec::with_capacity(fields.len());
                     for f in fields.iter() {
-                        let new_ty = instantiate_type_ref(f.ty, env, context, registry, depth + 1)?;
+                        let new_ty = instantiate_type_ref(f.ty, env, context, registry, mode, depth + 1)?;
                         new_fields.push(crate::typing::overlay::RuntimeRecordField {
                             key: f.key.clone(),
                             ty: new_ty,
@@ -261,14 +297,14 @@ fn instantiate_type_ref(
                 crate::typing::overlay::RuntimeOverlayTypeNode::Callable { parameters, return_type } => {
                     let mut new_params = Vec::with_capacity(parameters.len());
                     for p in parameters.iter() {
-                        let new_ty = instantiate_type_ref(p.ty, env, context, registry, depth + 1)?;
+                        let new_ty = instantiate_type_ref(p.ty, env, context, registry, mode, depth + 1)?;
                         new_params.push(crate::typing::overlay::RuntimeCallableParameter {
                             label: p.label.clone(),
                             ty: new_ty,
                             rest: p.rest,
                         });
                     }
-                    let new_return = instantiate_type_ref(return_type, env, context, registry, depth + 1)?;
+                    let new_return = instantiate_type_ref(return_type, env, context, registry, mode, depth + 1)?;
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Callable {
                         parameters: new_params.into_boxed_slice(),
                         return_type: new_return,
@@ -276,83 +312,88 @@ fn instantiate_type_ref(
                 }
                 crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(key) => {
                     let mut key = *key;
-                    key.surface = instantiate_type_ref(key.surface, env, context, registry, depth + 1)?;
+                    key.surface = instantiate_type_ref(key.surface, env, context, registry, mode, depth + 1)?;
                     for generic in key.generics.iter_mut() {
-                        *generic = instantiate_type_ref(*generic, env, context, registry, depth + 1)?;
+                        *generic = instantiate_type_ref(*generic, env, context, registry, mode, depth + 1)?;
                     }
                     key.pack = match key.pack {
                         crate::typing::overlay::RuntimeCallKeyPack::Caller(pack) => {
-                            crate::typing::overlay::RuntimeCallKeyPack::Caller(instantiate_type_ref(pack, env, context, registry, depth + 1)?)
+                            crate::typing::overlay::RuntimeCallKeyPack::Caller(instantiate_type_ref(pack, env, context, registry, mode, depth + 1)?)
                         }
                         crate::typing::overlay::RuntimeCallKeyPack::Lanes(mut lanes) => {
                             for lane in lanes.iter_mut() {
-                                *lane = instantiate_type_ref(*lane, env, context, registry, depth + 1)?;
+                                *lane = instantiate_type_ref(*lane, env, context, registry, mode, depth + 1)?;
                             }
                             crate::typing::overlay::RuntimeCallKeyPack::Lanes(lanes)
                         }
                     };
-                    key.result = instantiate_type_ref(key.result, env, context, registry, depth + 1)?;
+                    key.result = instantiate_type_ref(key.result, env, context, registry, mode, depth + 1)?;
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(Box::new(key))))
                 }
+                crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) => {
+                    (mode != RecipeInstantiationMode::Ground || name.as_ref() != "Dynamic").then_some(ty)
+                }
+                crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(Some(class)) if mode == RecipeInstantiationMode::Ground => {
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Nominal { class }))
+                }
                 crate::typing::overlay::RuntimeOverlayTypeNode::TypeLambda { .. }
-                | crate::typing::overlay::RuntimeOverlayTypeNode::Special(_)
-                | crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(_) => Some(ty),
+                | crate::typing::overlay::RuntimeOverlayTypeNode::SelfType(_) => {
+                    (mode != RecipeInstantiationMode::Ground).then_some(ty)
+                }
             }
         }
         RuntimeTypeRef::Base { pool, node } => {
             let loaded = registry.get_pool(pool)?;
             let entry = loaded.bundle.types.get(node.0 as usize)?;
             match &entry.form {
-                telos_type_meta::type_node::TypeNode::Parameter(param) => {
-                    // The parameter is bound when the caller carried a reified type
-                    // environment (e.g. an InvokeSpecialized call threading T through).
-                    // When the parameter is *absent* the type argument has been erased at
-                    // this call site — e.g. a method on ListIterator<T> called via a plain
-                    // Invoke from a native List frame that never carries reified T.
-                    // Degrade to Dynamic: the correct erasure fallback. Dynamic dispatch is
-                    // always by selector, never by the value of a type argument, so the
-                    // missing binding does not affect correctness of the call itself.
-                    Some(env.get(param).unwrap_or_else(|| {
-                        context
-                            .overlay
-                            .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Dynamic".into()))
-                    }))
-                }
+                telos_type_meta::type_node::TypeNode::Parameter(param) => match env.get(param) {
+                    Some(bound) if mode == RecipeInstantiationMode::Ground => {
+                        instantiate_type_ref(bound, env, context, registry, mode, depth + 1)
+                    }
+                    Some(bound) => Some(bound),
+                    None if mode == RecipeInstantiationMode::Ground => None,
+                    // Ordinary erased dispatch still accepts a missing binding.
+                    None => Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Dynamic".into()))),
+                },
                 telos_type_meta::type_node::TypeNode::AssociatedProjection { subject, requirement, .. } => {
-                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *subject }, env, context, registry, depth + 1)?;
+                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *subject }, env, context, registry, mode, depth + 1)?;
                     match call_key_projection(context, subject, requirement) {
-                        CallKeyProjection::Reduced(reduced) => Some(reduced),
+                        CallKeyProjection::Reduced(reduced) => instantiate_type_ref(reduced, env, context, registry, mode, depth + 1),
                         // A requirement of `Call<S>` that has no runtime type term yet.
                         CallKeyProjection::Unrepresentable => None,
                         // Not a call-key requirement: projections stay as published.
+                        CallKeyProjection::NotCallKey if mode == RecipeInstantiationMode::Ground => None,
                         CallKeyProjection::NotCallKey => Some(ty),
                     }
                 }
                 telos_type_meta::type_node::TypeNode::Nominal { .. }
                 | telos_type_meta::type_node::TypeNode::Never
-                | telos_type_meta::type_node::TypeNode::Unit => Some(ty),
+                | telos_type_meta::type_node::TypeNode::Unit
+                | telos_type_meta::type_node::TypeNode::Any
+                | telos_type_meta::type_node::TypeNode::ConstInt(_)
+                | telos_type_meta::type_node::TypeNode::TypeForm(_) => Some(ty),
                 telos_type_meta::type_node::TypeNode::Applied { origin, arguments } => {
                     if arguments
                         .iter()
-                        .any(|argument| matches!(argument, telos_type_meta::type_node::StaticArgumentRef::RecordRow(row) if row.tail.is_some()))
+                        .any(|argument| matches!(argument, telos_type_meta::type_node::StaticArgumentRef::RecordRow(row) if row.tail.is_some() || row.remainder.is_some()))
                     {
                         // Runtime type environments bind proper type terms only.
                         // An open row cannot be made exact by erasing or closing its tail.
                         return None;
                     }
-                    let new_origin = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *origin }, env, context, registry, depth + 1)?;
+                    let new_origin = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *origin }, env, context, registry, mode, depth + 1)?;
                     let mut new_args = Vec::with_capacity(arguments.len());
                     for arg in arguments.iter() {
                         new_args.push(match arg {
                             telos_type_meta::type_node::StaticArgumentRef::Term(arg) => crate::typing::overlay::RuntimeStaticArgument::Term(
-                                instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *arg }, env, context, registry, depth + 1)?,
+                                instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *arg }, env, context, registry, mode, depth + 1)?,
                             ),
                             telos_type_meta::type_node::StaticArgumentRef::RecordRow(row) => {
                                 let mut fields = Vec::with_capacity(row.fields.len());
                                 for field in row.fields.iter() {
                                     fields.push(crate::typing::overlay::RuntimeRecordField {
                                         key: telos_semantic::metadata::stable_identity::from_field_key_ref(&field.key),
-                                        ty: instantiate_type_ref(RuntimeTypeRef::Base { pool, node: field.ty }, env, context, registry, depth + 1)?,
+                                        ty: instantiate_type_ref(RuntimeTypeRef::Base { pool, node: field.ty }, env, context, registry, mode, depth + 1)?,
                                     });
                                 }
                                 crate::typing::overlay::RuntimeStaticArgument::RecordRow(crate::typing::overlay::RuntimeRecordRow {
@@ -361,9 +402,12 @@ fn instantiate_type_ref(
                                 })
                             }
                             telos_type_meta::type_node::StaticArgumentRef::GeneralRecordRow(_) => return None,
+                            telos_type_meta::type_node::StaticArgumentRef::DynamicType if mode == RecipeInstantiationMode::Ground => return None,
                             telos_type_meta::type_node::StaticArgumentRef::DynamicType => crate::typing::overlay::RuntimeStaticArgument::DynamicType,
-                            // A value argument is closed: it mentions no type parameter to substitute.
                             telos_type_meta::type_node::StaticArgumentRef::Value(value) => {
+                                if mode == RecipeInstantiationMode::Ground {
+                                    require_ground_static_value(pool, *value, context, registry, depth + 1)?;
+                                }
                                 crate::typing::overlay::RuntimeStaticArgument::Value { pool, node: *value }
                             }
                         });
@@ -381,6 +425,7 @@ fn instantiate_type_ref(
                             env,
                             context,
                             registry,
+                            mode,
                             depth + 1,
                         )?);
                     }
@@ -391,9 +436,12 @@ fn instantiate_type_ref(
                     )
                 }
                 telos_type_meta::type_node::TypeNode::Tuple(elements) => {
+                    if mode == RecipeInstantiationMode::Ground && elements.iter().any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required) {
+                        return None;
+                    }
                     let mut new_elements = Vec::with_capacity(elements.len());
                     for el in elements.iter() {
-                        let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: el.ty }, env, context, registry, depth + 1)?;
+                        let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: el.ty }, env, context, registry, mode, depth + 1)?;
                         new_elements.push(crate::typing::overlay::RuntimeTupleElement {
                             label: el.label.clone(),
                             ty: new_ty,
@@ -405,10 +453,29 @@ fn instantiate_type_ref(
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(new_elements.into_boxed_slice())),
                     )
                 }
+                telos_type_meta::type_node::TypeNode::Pack(pack) => {
+                    if pack.positional_remainder != telos_type_meta::type_node::AnonymousTupleRemainderRef::None
+                        || pack.labeled_remainder != telos_type_meta::type_node::AnonymousTupleRemainderRef::None
+                        || pack.elements.iter().any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required)
+                    {
+                        return None;
+                    }
+                    let mut elements = Vec::with_capacity(pack.elements.len());
+                    for element in pack.elements.iter() {
+                        elements.push(crate::typing::overlay::RuntimeTupleElement {
+                            label: element.label.clone(),
+                            ty: instantiate_type_ref(RuntimeTypeRef::Base { pool, node: element.ty }, env, context, registry, mode, depth + 1)?,
+                        });
+                    }
+                    Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice())))
+                }
                 telos_type_meta::type_node::TypeNode::Record(fields) => {
+                    if mode == RecipeInstantiationMode::Ground && fields.iter().any(|field| field.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required) {
+                        return None;
+                    }
                     let mut new_fields = Vec::with_capacity(fields.len());
                     for f in fields.iter() {
-                        let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: f.ty }, env, context, registry, depth + 1)?;
+                        let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: f.ty }, env, context, registry, mode, depth + 1)?;
                         new_fields.push(crate::typing::overlay::RuntimeRecordField {
                             key: telos_semantic::metadata::stable_identity::from_field_key_ref(&f.key),
                             ty: new_ty,
@@ -423,7 +490,7 @@ fn instantiate_type_ref(
                 telos_type_meta::type_node::TypeNode::Callable(callable) => {
                     let mut new_params = Vec::with_capacity(callable.parameters.len());
                     for p in callable.parameters.iter() {
-                        let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: p.ty }, env, context, registry, depth + 1)?;
+                        let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: p.ty }, env, context, registry, mode, depth + 1)?;
                         new_params.push(crate::typing::overlay::RuntimeCallableParameter {
                             label: p.label.clone(),
                             ty: new_ty,
@@ -438,6 +505,7 @@ fn instantiate_type_ref(
                         env,
                         context,
                         registry,
+                        mode,
                         depth + 1,
                     )?;
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Callable {
@@ -445,10 +513,61 @@ fn instantiate_type_ref(
                         return_type: new_return,
                     }))
                 }
+                _ if mode == RecipeInstantiationMode::Ground => None,
                 _ => Some(ty),
             }
         }
     }
+}
+
+// Static arguments retain their original metadata value identity, so any type
+// embedded in them must already be ground without applying frame bindings.
+fn require_ground_static_value(
+    pool: crate::typing::handle::MetadataPoolId,
+    node: telos_type_meta::static_value::StaticValueNodeId,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    depth: usize,
+) -> Option<()> {
+    use telos_type_meta::static_value::StaticValueNode;
+
+    if depth > 64 {
+        return None;
+    }
+    let value = &registry.get_pool(pool)?.bundle.static_values.get(node.0 as usize)?.node;
+    let mut children = Vec::new();
+    let mut types = Vec::new();
+    match value {
+        StaticValueNode::Type(ty) | StaticValueNode::StaticTerm(ty) => types.push(*ty),
+        StaticValueNode::Tuple(elements) => children.extend(elements.iter().copied()),
+        StaticValueNode::Sequence { result_type, elements, .. } => {
+            types.push(*result_type);
+            children.extend(elements.iter().copied());
+        }
+        StaticValueNode::Record(fields) => children.extend(fields.iter().map(|(_, child)| *child)),
+        StaticValueNode::Pack { positionals, labeled } => {
+            children.extend(positionals.iter().copied());
+            children.extend(labeled.iter().map(|(_, child)| *child));
+        }
+        StaticValueNode::Data { result_type, components, .. } => {
+            types.push(*result_type);
+            children.extend(components.iter().map(|(_, child)| *child));
+        }
+        StaticValueNode::Variant { result_type, fields, .. } => {
+            types.push(*result_type);
+            children.extend(fields.iter().map(|(_, child)| *child));
+        }
+        StaticValueNode::Unit | StaticValueNode::Bool(_) | StaticValueNode::Char(_) | StaticValueNode::Int(_)
+        | StaticValueNode::FloatBits(_) | StaticValueNode::String(_) | StaticValueNode::Symbol(_) => {}
+    }
+    let empty = RuntimeTypeEnvironment::new(Vec::new());
+    for node in types {
+        instantiate_type_ref(RuntimeTypeRef::Base { pool, node }, &empty, context, registry, RecipeInstantiationMode::Ground, depth + 1)?;
+    }
+    for child in children {
+        require_ground_static_value(pool, child, context, registry, depth + 1)?;
+    }
+    Some(())
 }
 
 fn instantiate_record_row(
@@ -456,6 +575,7 @@ fn instantiate_record_row(
     env: &RuntimeTypeEnvironment,
     context: &mut crate::typing::context::TypingContextData,
     registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
     depth: usize,
 ) -> Option<crate::typing::overlay::RuntimeRecordRow> {
     if row.tail.is_some() || depth > 64 {
@@ -465,7 +585,7 @@ fn instantiate_record_row(
     for field in row.fields.iter() {
         fields.push(crate::typing::overlay::RuntimeRecordField {
             key: field.key.clone(),
-            ty: instantiate_type_ref(field.ty, env, context, registry, depth + 1)?,
+            ty: instantiate_type_ref(field.ty, env, context, registry, mode, depth + 1)?,
         });
     }
     Some(crate::typing::overlay::RuntimeRecordRow {
@@ -662,6 +782,91 @@ mod tests {
     }
 
     #[test]
+    fn ground_recipe_rejects_missing_and_transitively_missing_parameters() {
+        let (bundle, parameter, _) = row_test_bundle();
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let empty = RuntimeTypeEnvironment::new(Vec::new());
+        let template = RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(2) };
+        let int_type = RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(0) };
+        for recipe in [RuntimeTypeRecipe::Closed(template), RuntimeTypeRecipe::Template(template)] {
+            assert_eq!(instantiate_ground_type_recipe(recipe, &empty, &mut context, &registry), None);
+        }
+        let nested = context.overlay.type_ref(RuntimeOverlayTypeNode::Tuple(Box::new([RuntimeTupleElement {
+            label: None,
+            ty: template,
+        }])));
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Closed(nested), &empty, &mut context, &registry), None);
+        let recursive = RuntimeTypeEnvironment::new(vec![(parameter.clone(), template)]);
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(template), &recursive, &mut context, &registry), None);
+        let bound = RuntimeTypeEnvironment::new(vec![(parameter, int_type)]);
+        assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Template(template), &bound, &mut context, &registry), Some(int_type));
+
+        let erased = instantiate_type_recipe(RuntimeTypeRecipe::Template(template), &empty, &mut context, &registry).expect("ordinary erased recipe");
+        assert!(matches!(
+            erased,
+            RuntimeTypeRef::Overlay(id) if matches!(context.overlay.type_node(id), Some(RuntimeOverlayTypeNode::Special(name)) if name.as_ref() == "Dynamic")
+        ));
+    }
+
+    #[test]
+    fn ground_recipe_rejects_erased_arguments_and_unbound_self() {
+        let mut context = TypingContextData::new(Box::new([]));
+        let registry = RuntimeTypingRegistry::new();
+        let empty = RuntimeTypeEnvironment::new(Vec::new());
+        let dynamic = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("Dynamic".into()));
+        let self_type = context.overlay.type_ref(RuntimeOverlayTypeNode::SelfType(None));
+        let nominal = context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: ObjRef::from_opaque_u64(1) });
+        let erased_application = context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
+            origin: nominal,
+            arguments: Box::new([RuntimeStaticArgument::DynamicType]),
+        });
+        for ty in [dynamic, self_type, erased_application] {
+            assert_eq!(instantiate_ground_type_recipe(RuntimeTypeRecipe::Closed(ty), &empty, &mut context, &registry), None);
+        }
+    }
+
+    #[test]
+    fn ground_call_key_projection_reduces_exact_arm_pack_and_result() {
+        let (mut bundle, parameter, _) = row_test_bundle();
+        let mut types = bundle.types.into_vec();
+        for requirement in [CALL_REQUIREMENT_ARGUMENTS, CALL_REQUIREMENT_RESULT] {
+            types.push(TypeNodeEntry {
+                kind: KindNodeId(0),
+                form: TypeNode::AssociatedProjection {
+                    subject: TypeNodeId(2),
+                    trait_application: telos_type_meta::generic::StableTraitApplicationRef {
+                        declaration: call_requirement("Call", &["type", "dispatch"], requirement).owner,
+                        arguments: Box::new([]),
+                    },
+                    requirement: call_requirement("Call", &["type", "dispatch"], requirement),
+                },
+                structural_fingerprint: Fingerprint128::ZERO,
+            });
+        }
+        bundle.types = types.into_boxed_slice();
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let int_type = RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(0) };
+        let string_type = RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(1) };
+        let pack = context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([
+            RuntimeTupleElement { label: None, ty: int_type },
+            RuntimeTupleElement { label: Some("debug".into()), ty: string_type },
+        ])));
+        let (arm, result) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack));
+        let env = RuntimeTypeEnvironment::new(vec![(parameter, arm)]);
+        let arguments_projection = RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(7) });
+        let result_projection = RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(8) });
+        assert_eq!(instantiate_ground_type_recipe(arguments_projection, &env, &mut context, &registry), Some(pack));
+        assert_eq!(instantiate_ground_type_recipe(result_projection, &env, &mut context, &registry), Some(result));
+
+        let nonground = RuntimeTypeEnvironment::new(Vec::new());
+        assert_eq!(instantiate_ground_type_recipe(arguments_projection, &nonground, &mut context, &registry), None);
+        let nonkey = RuntimeTypeEnvironment::new(vec![(env.bindings[0].0.clone(), int_type)]);
+        assert_eq!(instantiate_ground_type_recipe(result_projection, &nonkey, &mut context, &registry), None);
+    }
+
+    #[test]
     fn applied_record_row_arguments_preserve_identity_and_substitute_closed_fields() {
         let (bundle, parameter, _) = row_test_bundle();
         let registry = row_test_registry(bundle);
@@ -844,7 +1049,7 @@ mod tests {
         telos_type_meta::generic::StableAssociatedTypeRequirementRef {
             owner: StableDeclarationRef {
                 module: StableModuleRef {
-                    project: StableProjectRef::Builtin { namespace: "universe".into(), version: "1.0.0".into() },
+                    project: telos_semantic::metadata::stable_identity::to_stable_project(&telos_modules::ProjectIdentity::Universe),
                     path: module.iter().map(|component| Box::<str>::from(*component)).collect(),
                 },
                 path: Box::new([owner.into()]),

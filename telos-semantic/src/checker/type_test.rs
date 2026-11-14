@@ -119,7 +119,7 @@ enum StaticMembership {
     AlwaysTrue,
     AlwaysFalse,
     Undecided,
-    Blocked,
+    Terminal(RelationOutcome<()>),
 }
 
 /// Why no runtime plan exists for an undecided test.
@@ -169,14 +169,12 @@ pub(crate) fn synthesize_type_test(ctx: &mut CheckingContext<'_>, test: &TypeTes
             warn_constant(ctx, test, subject_type, target, false);
             TypeTestClassification::ProvenFalse
         }
-        StaticMembership::Blocked => {
-            let cause = ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                ctx.current_module.clone(),
-                DiagnosticCode::TypeTestProofBlocked,
-                "the membership proof for this type test could not be completed",
-                test.range,
-            ));
-            return invalid_result(subject, cause);
+        StaticMembership::Terminal(outcome) => {
+            let applied = ctx.apply_relation_outcome(outcome, DiagnosticCode::TypeTestProofBlocked,
+                "the membership proof for this type test could not be completed", test.range, expression, None);
+            let mut result = invalid_result(subject, None);
+            if let Some(status) = applied.status { result.status = status; }
+            return result;
         }
         StaticMembership::Undecided => match runtime_evidence(ctx, subject_type, target) {
             // Every residual member was disjoint from the subject.
@@ -239,7 +237,32 @@ fn form_target(ctx: &mut CheckingContext<'_>, test: &TypeTestExpr) -> Option<Typ
     }
     let (resolution, causal) = ctx.resolve_type_form(&resolver, &site, &test.target);
     match resolution {
-        TypeFormResolution::Ready(target) if ctx.store.kind_of(target) == KindId::TYPE => Some(target),
+        TypeFormResolution::Ready(target) if ctx.store.kind_of(target) == KindId::TYPE => {
+            use crate::types::ProjectionNormalizationResult as N;
+            match super::iteration::normalize_projection(ctx, target) {
+                N::Normalized(target) | N::Symbolic(target) => Some(target),
+                N::Cancelled => {
+                    ctx.record_terminal_status(super::analysis::AnalysisStatus::Cancelled);
+                    None
+                }
+                N::BudgetExceeded(report) => {
+                    ctx.record_terminal_status(super::analysis::AnalysisStatus::BudgetExceeded(report));
+                    None
+                }
+                N::InternalFailure(message) => {
+                    ctx.apply_relation_outcome(RelationOutcome::InternalFailure(message.to_string()),
+                        DiagnosticCode::TypeTestProofBlocked, "type-test target normalization failed", test.range,
+                        ctx.current_expression_id(), None);
+                    None
+                }
+                _ => {
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(),
+                        DiagnosticCode::TypeTestMissingTypeWitness,
+                        "type-test target could not be normalized under the available generic evidence", test.target.range));
+                    None
+                }
+            }
+        },
         TypeFormResolution::Ready(target) => {
             let message = format!(
                 "type test requires a proper Type, but `{}` has kind `{}`",
@@ -292,13 +315,14 @@ fn prove_membership(ctx: &mut CheckingContext<'_>, subject: TypeId, target: Type
     if matches!(ctx.store.get(target), TypeData::Never) {
         return StaticMembership::AlwaysFalse;
     }
-    let mut budget = crate::types::outcome::QueryBudget::default();
-    let cancellation = crate::types::outcome::CancellationToken::new();
-    match relation::check_subtype_bounded(ctx.store, &ctx.hierarchy, subject, target, &mut budget, &cancellation) {
+    let outcome = ctx.control.relation(|budget, cancellation| {
+        relation::check_subtype_bounded(ctx.store, &ctx.hierarchy, subject, target, budget, cancellation)
+    });
+    match outcome {
         RelationOutcome::Proven { .. } => return StaticMembership::AlwaysTrue,
-        RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) | RelationOutcome::Blocked(_) | RelationOutcome::BudgetExceeded(_) => {}
-        RelationOutcome::Cancelled | RelationOutcome::InternalFailure(_) => {
-            return StaticMembership::Blocked;
+        RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) | RelationOutcome::Blocked(_) => {},
+        terminal @ (RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_)) => {
+            return StaticMembership::Terminal(terminal);
         }
     }
     if prove_disjoint(ctx.store, &ctx.hierarchy, subject, target) {

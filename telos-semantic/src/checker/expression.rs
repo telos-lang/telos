@@ -4757,8 +4757,7 @@ fn synthesize_method_call(ctx: &mut CheckingContext<'_>, call: &MethodCallExpr, 
         receiver_trait_dispatch_side(&recv_typed),
         &selector,
         recv_typed.dispatch_lookup.clone(),
-    );
-    {
+    ) {
         ResolvedDispatchResult::Found(resolved) => {
             if let Some(reason) = expansion_fallback
                 && super::call::bind_static_arguments(&arguments, &resolved.signature.parameters).is_err()
