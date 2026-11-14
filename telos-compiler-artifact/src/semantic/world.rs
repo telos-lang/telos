@@ -756,6 +756,7 @@ tagged!(CallableTypeTestClassificationV1 {
     1 => ProvenFalse,
     2 => NominalAncestry { classes: Vec<StableDeclarationRef> },
     3 => Surface { classes: Vec<StableDeclarationRef>, surfaces: Vec<ArtifactTypeId>, viewer: StableModuleRef },
+    4 => Reified { target: ArtifactTypeId, viewer: StableModuleRef },
 });
 
 record!(CallableTypeTestV1 {
@@ -3198,6 +3199,12 @@ impl SemanticWorldValidationView<'_> {
                 match &test.classification {
                     CallableTypeTestClassificationV1::NominalAncestry { classes } if classes.is_empty() => {
                         return Err(invalid("type-test nominal ancestry names no runtime class"));
+                    }
+                    CallableTypeTestClassificationV1::Reified { target, .. } => {
+                        self.validate_denotation_type(*target)?;
+                        if *target != test.target_type {
+                            return Err(invalid("reified type-test target disagrees with formed target"));
+                        }
                     }
                     CallableTypeTestClassificationV1::Surface { surfaces, .. } => {
                         if surfaces.is_empty() {

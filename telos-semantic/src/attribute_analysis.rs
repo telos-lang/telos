@@ -3,9 +3,9 @@
 
 use crate::checker::CallableAnalysis;
 use crate::identity::{CallableId, DeclarationId, FieldId, ModuleId};
-use telos_ast::ast::{Attribute, ClassMember, Expr, Program, Statement};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use telos_ast::ast::{AttrKind, Attribute, ClassMember, Expr, MethodCallExpr, PackItem, Program, Statement};
 
 /// Canonical source owner of an attribute site.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -70,7 +70,43 @@ pub struct AttributeArgumentId {
     pub consumer_callable: Option<CallableId>,
 }
 
+/// Reserved argument identity for the complete runtime attribute construction.
+pub const ATTRIBUTE_CONSTRUCTION_ARGUMENT: u32 = u32::MAX;
+
+/// Canonical marker declaration, independent of native runtime class catalogs.
+pub fn attribute_trait_declaration() -> DeclarationId {
+    DeclarationId::new(crate::core_surface::universe_module(&["attribute"]), "Attribute".into())
+}
+
+/// The ordinary constructor expression shared by semantic checking and lowering.
+pub fn runtime_attribute_construction(attribute: &Attribute) -> Expr {
+    let range = attribute.range;
+    Expr::MethodCall(Box::new(MethodCallExpr {
+        object: Expr::Var {
+            value: attribute.name.clone(),
+            range,
+        },
+        method: "call".into(),
+        method_range: None,
+        args: attribute
+            .args
+            .iter()
+            .map(|expression| PackItem::Positional {
+                expr: expression.clone(),
+                range: expression.range(),
+            })
+            .collect(),
+        type_arguments: Vec::new(),
+        invocation_authority: Default::default(),
+        range,
+    }))
+}
+
 impl AttributeArgumentId {
+    pub fn is_construction(&self) -> bool {
+        self.argument == ATTRIBUTE_CONSTRUCTION_ARGUMENT
+    }
+
     pub fn module(&self) -> &ModuleId {
         match &self.owner {
             AttributeOwnerId::Module(module) => module,
@@ -79,6 +115,59 @@ impl AttributeArgumentId {
             AttributeOwnerId::Field(field) => &field.owner.module,
         }
     }
+}
+
+/// Checks the constructed value against the canonical marker contract.
+pub(crate) fn validate_runtime_attribute_conformance(
+    analysis: &mut CallableAnalysis,
+    id: &AttributeArgumentId,
+    store: &mut crate::types::store::TypeStore,
+    declarations: &crate::declarations::DeclarationTypeTable,
+    hierarchy: &dyn crate::types::relation::TypeHierarchy,
+    conformance: Option<&crate::trait_dispatch::ConformanceSemanticView<'_>>,
+) {
+    use crate::checker::analysis::SemanticDependency;
+    let marker = attribute_trait_declaration();
+    let mut dependencies = analysis.semantic_dependencies.to_vec();
+    dependencies.push(SemanticDependency::TraitSurface(marker.clone()));
+    let result_type = analysis.exits.normal_returns.last().and_then(|result| result.publication_knowledge().ty());
+    let evidence = result_type.zip(conformance).and_then(|(target, conformance)| {
+        match crate::impls::resolve_conformance_evidence_with_surfaces(
+            conformance.conformance_index,
+            conformance.witness_plans,
+            conformance.trait_surfaces,
+            declarations,
+            store,
+            hierarchy,
+            target,
+            &crate::traits::TraitRef::new(marker, Vec::new()),
+        ) {
+            crate::impls::ConformanceResolution::Proven(evidence) => Some(evidence),
+            _ => None,
+        }
+    });
+    if let Some(evidence) = evidence {
+        dependencies.push(SemanticDependency::ConformanceDispatch(evidence.source_head.clone()));
+    } else if !analysis
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.severity == crate::diagnostic::DiagnosticSeverity::Error)
+    {
+        let mut diagnostics = analysis.diagnostics.to_vec();
+        diagnostics.push(crate::diagnostic::SemanticDiagnostic::error_in(
+            id.module().clone(),
+            crate::diagnostic::DiagnosticCode::AttributeConformanceRequired,
+            format!(
+                "attribute `@{}` requires its constructed type to implement `universe.attribute::Attribute`",
+                id.attribute_name
+            ),
+            analysis.body_range,
+        ));
+        analysis.diagnostics = diagnostics.into();
+    }
+    dependencies.sort();
+    dependencies.dedup();
+    analysis.semantic_dependencies = dependencies.into();
 }
 
 /// Canonical checker evidence captured for one executable attribute argument.
@@ -110,20 +199,31 @@ pub fn collect_supported_attribute_argument_sites(module: &ModuleId, program: &P
     let mut append = |owner: AttributeOwnerId, attribute: &Attribute, context: AttributeAnalysisContext, callable_context: Option<CallableId>| {
         let occurrence_key = (owner.clone(), attribute.name.clone().into_boxed_str(), context);
         let occurrence = occurrences.entry(occurrence_key).or_default();
-        for (argument, expression) in attribute.args.iter().enumerate() {
+        let runtime_construction = matches!(&attribute.kind, AttrKind::User(_)) && attribute.name != "__synthetic";
+        let expressions = if runtime_construction {
+            vec![(ATTRIBUTE_CONSTRUCTION_ARGUMENT, runtime_attribute_construction(attribute))]
+        } else {
+            attribute
+                .args
+                .iter()
+                .enumerate()
+                .map(|(argument, expression)| (argument as u32, expression.clone()))
+                .collect()
+        };
+        for (argument, expression) in expressions {
             sites.push(AttributeArgumentSite {
                 id: AttributeArgumentId {
                     owner: owner.clone(),
                     attribute_name: attribute.name.clone().into_boxed_str(),
                     occurrence: *occurrence,
-                    argument: argument as u32,
+                    argument,
                     context,
                     consumer_callable: (context == AttributeAnalysisContext::ClassInvariant)
                         .then(|| callable_context.clone())
                         .flatten(),
                 },
                 module: module.clone(),
-                expression: expression.clone(),
+                expression,
                 callable_context: callable_context.clone(),
             });
         }
@@ -238,7 +338,9 @@ mod tests {
 
     #[test]
     fn class_field_and_contract_arguments_get_distinct_semantic_contexts() {
-        let sites = sites("@custom(1)\nclass Box {\n  @requires(self.value) read() -> Unit {}\n  @ensures(self.value) read2() -> Unit {}\n  @custom(2) _value: Int\n}\n");
+        let sites = sites(
+            "@custom(1)\nclass Box {\n  @requires(self.value) read() -> Unit {}\n  @ensures(self.value) read2() -> Unit {}\n  @custom(2) _value: Int\n}\n",
+        );
 
         assert_eq!(sites.len(), 4);
         assert_eq!(sites[0].id.context, AttributeAnalysisContext::ModuleInitialization);

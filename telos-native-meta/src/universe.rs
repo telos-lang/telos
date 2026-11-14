@@ -89,7 +89,6 @@ pub enum UniverseKey {
     TimeZone,
     /// Source-owned OS secure random-byte capability.
     SecureRandom,
-    Attribute,
 
     Error,
     MessageNotUnderstood,
@@ -358,10 +357,6 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
-        class: UniverseKey::Attribute,
-        superclass: Some(UniverseKey::Object),
-    },
-    UniverseClassRelationSpec {
         class: UniverseKey::Error,
         superclass: Some(UniverseKey::Object),
     },
@@ -514,7 +509,6 @@ impl UniverseKey {
             Self::SystemWallClock => &["time", "timestamp"],
             Self::TimeZone => &["time", "timezone"],
             Self::SecureRandom => &["random", "secure"],
-            Self::Attribute => &["attribute"],
             Self::Error | Self::MessageNotUnderstood | Self::CannotYieldAcrossNativeFrame | Self::UseAfterCloseError => &["diagnostic", "error"],
             Self::ProjectManifest => &["reflect", "project_manifest"],
             Self::PackageInfo => &["reflect", "package_info"],
@@ -614,7 +608,6 @@ impl UniverseKey {
             Self::SystemWallClock => "SystemWallClock",
             Self::TimeZone => "TimeZone",
             Self::SecureRandom => "SecureRandom",
-            Self::Attribute => "Attribute",
             Self::Error => "Error",
             Self::MessageNotUnderstood => "MessageNotUnderstood",
             Self::CannotYieldAcrossNativeFrame => "CannotYieldAcrossNativeFrame",
@@ -719,7 +712,6 @@ impl UniverseKey {
             "SystemWallClock" => Some(Self::SystemWallClock),
             "TimeZone" => Some(Self::TimeZone),
             "SecureRandom" => Some(Self::SecureRandom),
-            "Attribute" => Some(Self::Attribute),
             "Error" => Some(Self::Error),
             "MessageNotUnderstood" => Some(Self::MessageNotUnderstood),
             "CannotYieldAcrossNativeFrame" => Some(Self::CannotYieldAcrossNativeFrame),
@@ -1149,13 +1141,6 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         prelude: true,
     },
     UniverseBindingSpec {
-        key: UniverseKey::Attribute,
-        name: "Attribute",
-        kind: UniverseBindingKind::Class,
-        exported: true,
-        prelude: true,
-    },
-    UniverseBindingSpec {
         key: UniverseKey::Error,
         name: "Error",
         kind: UniverseBindingKind::Class,
@@ -1575,10 +1560,7 @@ mod collection_tests {
             assert_eq!(relation.superclass, expected_super, "superclass for {name}");
         }
 
-        let nil_binding = UNIVERSE_BINDINGS
-            .iter()
-            .find(|b| b.key == UniverseKey::Nil)
-            .expect("canonical Nil binding");
+        let nil_binding = UNIVERSE_BINDINGS.iter().find(|b| b.key == UniverseKey::Nil).expect("canonical Nil binding");
         assert_eq!(nil_binding.name, "Nil");
         assert!(!nil_binding.exported, "Nil must not be exported");
         assert!(!nil_binding.prelude, "Nil must not be in the prelude");

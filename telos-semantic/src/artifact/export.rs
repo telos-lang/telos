@@ -2901,6 +2901,12 @@ fn export_callable_analysis_record(
                         .collect(),
                 }
             }
+            crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified { target, viewer }) => {
+                wire::CallableTypeTestClassificationV1::Reified {
+                    target: types.ty(*target)?,
+                    viewer: to_stable_module_with_context(viewer, types.identity_context()),
+                }
+            }
             crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Surface {
                 classes,
                 surfaces,

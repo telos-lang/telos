@@ -1652,6 +1652,61 @@ fn combined_generic_impl_binds_parameters_in_each_head() {
     assert!(index.query_exact(&mut store, target, &wrong).is_empty());
 }
 
+#[test]
+fn exact_conformance_retains_generic_requirement_projection_bounds() {
+    let source = r#"
+trait Result {
+  type Item
+  value -> Self::Item
+}
+trait Handler {
+  type Own
+  handle<T>(_ x: T) -> (Self::Own, T::Item) where T |= Result
+}
+class Gate {}
+impl Handler for Gate {
+  type Own = Unit
+  handle<T>(_ x: T) -> (Unit, T::Item) where T |= Result { ((), x.value) }
+}
+class Probe {
+  Self.accept<H>(_ handler: H) -> Unit where H |= Handler {}
+  Self.run(_ gate: Gate) -> Unit { Probe.accept(gate) }
+}
+"#;
+    let module = test_module();
+    let mut session = SemanticWorkspaceSession::new();
+    let output = session.update(single_module_input(module.clone(), source)).expect("semantic update");
+    assert!(!output.snapshot.has_errors(), "diagnostics: {:?}", output.snapshot.diagnostics);
+
+    let target = output.snapshot.declarations.form(&owner("Gate")).expect("Gate type");
+    let trait_ref = TraitRef::new(owner("Handler"), Vec::new());
+    let mut store = (*output.snapshot.store).clone();
+    let resolution = telos_semantic::impls::resolve_conformance_evidence_with_surfaces(
+        &output.snapshot.conformance_index,
+        &output.snapshot.conformance_witness_plans,
+        &output.snapshot.trait_surfaces,
+        &output.snapshot.declarations,
+        &mut store,
+        output.snapshot.hierarchy.as_ref(),
+        target,
+        &trait_ref,
+    );
+    let telos_semantic::impls::ConformanceResolution::Proven(evidence) = resolution else {
+        panic!("expected exact conformance, got {resolution:?}");
+    };
+    let requirement = evidence.requirement_views.values().next().expect("handle requirement");
+    let telos_semantic::declaration_type::DeclaredTypeState::Known(telos_semantic::types::parameter::TypeTerm::Canonical(result)) =
+        requirement.signature.declared_return.state
+    else {
+        panic!("expected typed result");
+    };
+    let telos_semantic::types::store::TypeData::Tuple(elements) = store.get(result) else {
+        panic!("expected tuple result");
+    };
+    assert!(matches!(store.get(elements.elements[0].ty), telos_semantic::types::store::TypeData::Unit));
+    assert!(matches!(store.get(elements.elements[1].ty), telos_semantic::types::store::TypeData::AssociatedProjection(_)));
+}
+
 /// Generic code inside an impl body that needs List<T> |= Show evidence resolves
 /// the evidence environment binding T in both cold and incremental paths.
 #[test]

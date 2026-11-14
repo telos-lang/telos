@@ -163,7 +163,7 @@ impl ReflectionCache {
         metadata: Option<&telos_modules::metadata::ModuleMetadata>,
     ) -> Result<Value, RuntimeError> {
         let metadata_target_owner = Self::source_universe_declaration(&["reflect", "metadata_target"], "MetadataTarget");
-        let attribute_owner = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Attribute);
+        let attribute_owner = Self::source_universe_declaration(&["reflect", "metadata_attribute"], "MetadataAttribute");
         let mut attributes = Vec::new();
         if let Some(metadata) = metadata {
             attributes.reserve(metadata.attributes.len());

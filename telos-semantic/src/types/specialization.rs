@@ -11,8 +11,8 @@ use super::outcome::{BlockReason, BudgetReport};
 use super::relation::TypeHierarchy;
 use super::store::{StaticArgument, TypeData, TypeStore};
 use crate::identity::DeclarationId;
-use telos_native_meta::UniverseKey;
 use std::collections::HashSet;
+use telos_native_meta::UniverseKey;
 
 /// Control shared with the checker for bounded, cancellable specialization.
 pub trait SpecializationControl {
@@ -55,6 +55,8 @@ pub enum ReceiverSpecializationFailure {
 
 fn receiver_parts(store: &TypeStore, receiver: TypeId) -> Option<(DeclarationId, Vec<StaticArgument>)> {
     match store.get(receiver) {
+        // The universal root's nominal form is canonicalized to the top type.
+        TypeData::Any => Some((crate::core_surface::universe_declaration(UniverseKey::Any), Vec::new())),
         TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => Some((declaration.clone(), Vec::new())),
         TypeData::Applied { .. } | TypeData::ExactCase { .. } => store.applied_nominal_static_parts(receiver),
         _ => None,
@@ -174,7 +176,7 @@ pub fn specialize_receiver_to_owner<C: SpecializationControl>(
             return Err(ReceiverSpecializationFailure::TargetNotReachable);
         };
 
-        let Some((next_owner, next_args)) = store.applied_nominal_static_parts(next_form) else {
+        let Some((next_owner, next_args)) = receiver_parts(store, next_form) else {
             return Err(ReceiverSpecializationFailure::InvalidSupertypeTemplate);
         };
         current_owner = next_owner;
@@ -186,9 +188,9 @@ pub fn specialize_receiver_to_owner<C: SpecializationControl>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::Variance;
     use crate::types::id::KindId;
     use crate::types::parameter::{GenericParameterMode, TypeParameterData, TypeParameterOwner};
-    use crate::types::Variance;
     use telos_modules::identity::ModuleId;
 
     #[test]

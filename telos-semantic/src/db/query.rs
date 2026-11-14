@@ -4603,7 +4603,7 @@ pub fn query_attribute_argument(
     }
     db.metrics().record_miss();
 
-    let analysis = crate::checker::body::analyze_attribute_argument(
+    let mut analysis = crate::checker::body::analyze_attribute_argument(
         crate::checker::body::BodyAnalysisContext {
             store,
             hierarchy,
@@ -4640,6 +4640,11 @@ pub fn query_attribute_argument(
         },
         attribute_context,
     );
+    if id.is_construction() {
+        crate::attribute_analysis::validate_runtime_attribute_conformance(
+            &mut analysis, &id, store, declarations, hierarchy, inputs.conformance_semantics,
+        );
+    }
     let product_fingerprint = crate::db::fingerprint::callable_body_product_fingerprint(&analysis, store);
     let mut full_product_hasher = StableHasher::new();
     id.hash(&mut full_product_hasher);

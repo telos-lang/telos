@@ -188,8 +188,6 @@ impl Universe {
 
         let bytes_class = make_core_class(heap, "Bytes", object_class, metaclass_class);
 
-        let attribute_class = make_core_class(heap, "Attribute", object_class, metaclass_class);
-
         // `Error` root + `MessageNotUnderstood < Error` (U-CORE-6, ADR-0008):
         // the minimal reification slice of the surface error hierarchy. Like
         // `Message`, both are ordinary fixed-slot `InstanceObject`s stamped in
@@ -302,7 +300,6 @@ impl Universe {
             pack_class,
             range_class,
             bytes_class,
-            attribute_class,
             error_class,
             message_not_understood_class,
             fiber_class,
@@ -422,13 +419,7 @@ impl Universe {
 }
 
 /// Allocates a class and its companion metaclass, wiring the parallel rule.
-pub(crate) fn make_class_pair(
-    heap: &mut Heap,
-    name: &str,
-    superclass: ClassId,
-    metaclass_class: ClassId,
-    stratum: crate::heap::InstanceStratum,
-) -> ClassId {
+pub(crate) fn make_class_pair(heap: &mut Heap, name: &str, superclass: ClassId, metaclass_class: ClassId, stratum: crate::heap::InstanceStratum) -> ClassId {
     let metaclass_superclass = heap.class(superclass).class;
 
     let metaclass = heap.alloc_class(crate::heap::ClassObject::bare(&format!("{name} class")));
@@ -676,8 +667,6 @@ pub struct CoreClasses {
     pub dynamic_method_class: ClassId,
     /// `DynamicRoute` (native route-reflection class).
     pub dynamic_route_class: ClassId,
-    /// `Attribute`.
-    pub attribute_class: ClassId,
 }
 
 impl CoreClasses {
@@ -751,7 +740,6 @@ impl CoreClasses {
             UniverseKey::DependencyPhase => panic!("source-owned Universe data DependencyPhase has no primordial class slot"),
             UniverseKey::DependencyReason => panic!("source-owned Universe data DependencyReason has no primordial class slot"),
             UniverseKey::ProjectDependencyDeclaration => panic!("source-owned Universe data ProjectDependencyDeclaration has no primordial class slot"),
-            UniverseKey::Attribute => self.attribute_class,
             UniverseKey::Error => self.error_class,
             UniverseKey::MessageNotUnderstood => self.message_not_understood_class,
             UniverseKey::CannotYieldAcrossNativeFrame => self.cannot_yield_across_native_frame_class,
@@ -881,7 +869,6 @@ impl CoreClasses {
             type_descriptor_view_class,
             dynamic_method_class,
             dynamic_route_class,
-            attribute_class,
         } = self;
 
         for handle in [
@@ -936,7 +923,6 @@ impl CoreClasses {
             pack_class,
             range_class,
             bytes_class,
-            attribute_class,
             error_class,
             message_not_understood_class,
             fiber_class,

@@ -9,8 +9,7 @@ use crate::value::Value;
 use crate::vm::ClassKey;
 use indexmap::IndexMap;
 use telos_ast::ast::{
-    AttrKind, Attribute, BuiltinAttr, ClassDef, ClassMember, ClosureParameters, DelegatedAccessorKind, Expr, ImplementationKind, IndexAccessor, MethodCallExpr,
-    PackItem, RestMode, Statement, Visibility,
+    AttrKind, Attribute, BuiltinAttr, ClassDef, ClassMember, ClosureParameters, DelegatedAccessorKind, Expr, ImplementationKind, IndexAccessor, PackItem, RestMode, Statement, Visibility,
 };
 use telos_common::range::SourceRange;
 
@@ -325,15 +324,9 @@ impl<'vm> Compiler<'vm> {
                 }
             }
         }
-        // M-ATTR-ROOT: whether this class itself is a would-be `Attribute`
-        // subclass — a direct `extends Attribute` (transitively-inherited
-        // `On`/tier declarations are v0.3, `attribute-classes.md`'s A-1 "at
-        // most one tier per class" scope). Read before `expand_class_attributes`
-        // consumes `class_def` and before `ctx` borrows `self.vm.interner`
-        // mutably (borrow-order matters, see the handoff's "still unknown"
-        // list — `class_parents` is read-only here, `interner` mutable).
-        let is_attribute_class = class_def.superclass_ref().is_some_and(|sc| sc.leaf_name() == "Attribute");
-        let universe_module = self.vm.universe_module();
+        let semantic_owner = telos_modules::DeclarationId::new(self.vm.heap.module(self.module).id.clone(), class_def.name.clone().into());
+        let is_attribute_class = self.lowering().is_some_and(|lowering| lowering.attribute_classes.contains(&semantic_owner));
+        let runtime_attributes = self.lowering().map(|lowering| lowering.runtime_attributes.clone()).unwrap_or_default();
         let (constructor_initializations, callable_signatures, constructor_super_initializers, constructor_module, stored_property_products) =
             self.lowering().map_or((None, None, None, None, None), |lowering| {
                 (
@@ -349,9 +342,7 @@ impl<'vm> Compiler<'vm> {
             interner: &mut self.vm.interner,
             compile_mode: self.vm.compile_mode,
             strip_metadata,
-            class_parents: &self.vm.class_parents,
-            module: self.module,
-            universe_module,
+            runtime_attributes: &runtime_attributes,
             privileged_universe: is_privileged,
             constructor_initializations: constructor_initializations.as_deref(),
             callable_signatures: callable_signatures.as_deref(),
@@ -1025,9 +1016,11 @@ impl<'vm> Compiler<'vm> {
         // join their route head first: each is the exact catalog row the
         // semantic layer bound, never a selector-level binding.
         for arm in std::mem::take(&mut native_route_arms) {
-            let key = arm
-                .key
-                .ok_or_else(|| CompilerError::Message(format!("typed native arm `{}` (source ordinal {}) has no native surface identity", arm.selector, arm.local)))?;
+            let key = arm.key.ok_or_else(|| {
+                CompilerError::Message(format!(
+                    "typed native arm `{}` (source ordinal {}) has no native surface identity", arm.selector, arm.local
+                ))
+            })?;
             let method_obj = crate::native::install::typed_arm_method(self.vm, key)
                 .map_err(|error| CompilerError::Message(format!("typed native arm `{}` cannot be installed: {error:?}", arm.selector)))?;
             let method_obj_idx = self.add_constant(Value::obj(method_obj), range)?;
@@ -1285,9 +1278,10 @@ impl<'vm> Compiler<'vm> {
                             .ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_product_missing: `{}`", property.name)))?;
                         let layout = self.vm.field_layouts.get(&name_key).unwrap().clone();
                         let field_sym = self.vm.interner.intern(&product.backing_field.name);
-                        let slot = *layout.static_field_slots.get(&field_sym).ok_or_else(|| {
-                            CompilerError::Message(format!("stored_property.semantic_field_missing: `{}`", product.backing_field.name))
-                        })?;
+                        let slot = *layout
+                            .static_field_slots
+                            .get(&field_sym)
+                            .ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_field_missing: `{}`", product.backing_field.name)))?;
                         self.emit(Bytecode::Dup, property.range);
                         let previous_context = self.is_static_context;
                         self.is_static_context = true;
@@ -1534,18 +1528,7 @@ impl<'vm> Compiler<'vm> {
     /// global, a malformed argument expression).
     fn emit_attribute_attach(&mut self, attr: &Attribute) -> Result<(), CompilerError> {
         let range = attr.range;
-        let ctor_call = Expr::MethodCall(Box::new(MethodCallExpr {
-            object: Expr::Var {
-                value: attr.name.clone(),
-                range,
-            },
-            method: "call".to_string(),
-            method_range: None,
-            args: attr.args.iter().map(|expr| PackItem::Positional { expr: expr.clone(), range }).collect(),
-            type_arguments: Vec::new(),
-            invocation_authority: Default::default(),
-            range,
-        }));
+        let ctor_call = telos_semantic::attribute_analysis::runtime_attribute_construction(attr);
         self.compile_expr(ctor_call)?;
 
         let attach_selector = make_signature("attachAttribute", SignatureKind::Method(1));

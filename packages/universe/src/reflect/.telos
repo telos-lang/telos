@@ -19,6 +19,7 @@ expose .resolved_project_dependency
 expose .module_dependency
 expose .dependency_phase
 expose .dependency_reason
+expose .metadata_attribute
 expose .metadata_target
 expose .metadata_value
 expose .module_metadata
@@ -114,6 +115,7 @@ export ResolvedProjectDependency from .resolved_project_dependency
 export ModuleDependency from .module_dependency
 export DependencyPhase from .dependency_phase
 export DependencyReason from .dependency_reason
+export MetadataAttribute from .metadata_attribute
 export MetadataTarget from .metadata_target
 export MetadataValue, MetadataField from .metadata_value
 export ModuleMetadata from .module_metadata

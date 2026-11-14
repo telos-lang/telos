@@ -51,8 +51,8 @@ pub fn attribute_attach(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResu
     Object,
     "rawAttributes",
     params = [],
-    returns = "List<Attribute>",
-    types = "() -> List<Attribute>",
+    returns = "List<Any>",
+    types = "() -> List<Any>",
     visibility = internal
 )]
 pub fn attribute_attributes(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {

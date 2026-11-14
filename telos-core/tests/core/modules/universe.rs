@@ -3,6 +3,8 @@
 //! PRE-01..04, NONE-01, PROJ-01..04, NAME-01..03, PKG-01, EXP-01, REF-01..05,
 //! META-01..03, SEL-01..03, SHADOW-01..03, STD-01, SCC-01..03.
 
+use std::fs;
+use std::path::PathBuf;
 use telos_core::modules::RuntimeLinkedRead;
 use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompileError, ProgramCompiler};
 use telos_core::native::NativeSourceIndex;
@@ -14,8 +16,6 @@ use telos_core::vm::VM;
 use telos_modules::{DunderPolicy, DunderRole, ModuleComponent, ModuleId, ModulePath, ProjectError, ProjectUniverse};
 use telos_native_meta::UniverseKey;
 use telos_semantic::diagnostic::DiagnosticSeverity;
-use std::fs;
-use std::path::PathBuf;
 use tempfile::TempDir;
 
 fn fixture_path(sub: &str) -> PathBuf {
@@ -41,6 +41,81 @@ fn dependency_free_minimal_project_compiles_in_process() {
     let temp = minimal_compile_project();
     let result = ProgramCompiler::compile_entry_selection(EntrySelection::Project(temp.path().to_path_buf()));
     assert!(result.is_ok(), "minimal project should compile: {result:#?}");
+}
+
+#[test]
+fn runtime_attributes_construct_imported_data_and_class_marker_types() {
+    let project = minimal_compile_project();
+    fs::write(project.path().join("src/.telos"), "expose .annotations\nexpose .main\n").unwrap();
+    fs::write(
+        project.path().join("src/annotations.telos"),
+        r#"
+from universe.attribute import Attribute
+export data Marker()
+impl Attribute for Marker {}
+export data Label(_ label: String)
+impl Attribute for Label {}
+export class Author {
+  mut _name: String
+  init Self(_ name: String) { _name = name }
+  name -> String = _name
+}
+impl Attribute for Author {}
+"#,
+    )
+    .unwrap();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+from .annotations import Marker, Label, Author
+@Marker
+@Label("group")
+@Author("Ada")
+class Engine {
+  @Label("hot")
+  run() -> Int = 42
+}
+export Engine
+"#,
+    )
+    .unwrap();
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect("marker-conforming runtime attributes compile through ordinary construction");
+    let mut vm = VM::new();
+    vm.run_compiled(&program).expect("data and class attributes initialize");
+    let module = program.modules.keys().find(|module| module.path.to_string() == "main").unwrap();
+    let module_object = vm.module_registry.get(module).unwrap().object;
+    let engine_name = vm.interner.intern("Engine");
+    let engine = vm.heap.module(module_object).get(engine_name).unwrap().as_obj().unwrap();
+    let attributes = vm.heap.class(engine).attributes.clone();
+    assert_eq!(attributes.len(), 3, "all marker instances remain in source order");
+    let label = metadata_send(&mut vm, attributes[1], "label", &[]);
+    assert_eq!(vm.heap.string(label.as_obj().unwrap()).as_str(), "group");
+    let author = metadata_send(&mut vm, attributes[2], "name", &[]);
+    assert_eq!(vm.heap.string(author.as_obj().unwrap()).as_str(), "Ada");
+    let method_name = vm.interner.intern("run()");
+    let method = vm.heap.class(engine).methods.get(&method_name).copied().unwrap();
+    let method_attributes = vm.heap.method(method).attributes.clone();
+    assert_eq!(method_attributes.len(), 1);
+    let label = metadata_send(&mut vm, method_attributes[0], "label", &[]);
+    assert_eq!(vm.heap.string(label.as_obj().unwrap()).as_str(), "hot");
+}
+
+#[test]
+fn runtime_attributes_require_canonical_marker_conformance() {
+    let project = minimal_compile_project();
+    fs::write(
+        project.path().join("src/main.telos"),
+        r#"
+data Unmarked()
+@Unmarked
+class Engine {}
+"#,
+    )
+    .unwrap();
+    let error = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.path().to_path_buf()))
+        .expect_err("a constructible data type needs Attribute conformance");
+    assert!(error.to_string().contains("attr.conformance_required"), "{error:#?}");
 }
 
 #[test]
@@ -778,7 +853,11 @@ fn metadata_variant(vm: &VM, value: Value) -> (String, Vec<Value>) {
         let layout_id = descriptor.layout.expect("metadata enum payload has a layout");
         let layout = vm.heap.product_layouts.get(layout_id).expect("metadata enum payload layout exists");
         (0..descriptor.payload_arity)
-            .map(|index| case.storage.load_component(layout, u32::from(index)).expect("metadata enum payload is readable"))
+            .map(|index| {
+                case.storage
+                    .load_component(layout, u32::from(index))
+                    .expect("metadata enum payload is readable")
+            })
             .collect()
     };
     (name, payload)
@@ -804,6 +883,8 @@ fn module_metadata_materializes_typed_attributes_and_literals() {
     assert_eq!(metadata_pack_size(&mut vm, attributes), 2, "documentation and typed metadata are retained in source order");
 
     let typed_attribute = metadata_pack_at(&mut vm, attributes, 1);
+    let literal_class = typed_attribute.class(&vm);
+    assert_eq!(vm.heap.class(literal_class).name, "MetadataAttribute");
     let name = metadata_send(&mut vm, typed_attribute, "name", &[]);
     assert_eq!(name.as_symbol().expect("metadata name is a Symbol"), vm.interner.intern("typed_metadata"));
     let target = metadata_send(&mut vm, typed_attribute, "target", &[]);

@@ -3,8 +3,8 @@
 use crate::executable::constant::{MethodSignatureV1, StableClassRefV1};
 use crate::executable::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7,
-    NATIVE_RUNTIME_ABI_V1,
-    PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5,
+    EXECUTABLE_SCHEMA_V8, NATIVE_RUNTIME_ABI_V1,
+    PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6,
     VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire, record, tagged};
@@ -135,6 +135,15 @@ impl ExecutableCompatibilityV1 {
             EXECUTABLE_SCHEMA_V7,
             PORTABLE_BYTECODE_ABI_V5,
         )
+    }
+
+    /// Builds schema 8 compatibility with reified membership bytecode ABI 6.
+    pub fn current_v8(
+        compilation_profile: CompilationProfileV1,
+        native_anchors: &[PortableNativeAnchorV1],
+        primordial_roles: &[PrimordialRoleV1],
+    ) -> Result<Self, ArtifactError> {
+        Self::current_for_schema(compilation_profile, native_anchors, primordial_roles, EXECUTABLE_SCHEMA_V8, PORTABLE_BYTECODE_ABI_V6)
     }
 
     fn current_for_schema(

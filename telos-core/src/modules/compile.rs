@@ -884,6 +884,13 @@ pub(super) fn runtime_metadata_type_requirements(
                     roots.extend(evidence.impl_environment.bindings.values().copied().map(|ty| (module.clone(), range, ty)));
                 }
             }
+            for test in analysis.type_tests.values() {
+                if let telos_semantic::checker::type_test::TypeTestClassification::Runtime(
+                    telos_semantic::checker::type_test::TypeTestRuntimeEvidence::Reified { target, .. },
+                ) = &test.classification {
+                    roots.push((module.clone(), test.source_range, *target));
+                }
+            }
             for (expression_id, resolution) in analysis.callable_reference_resolutions.iter() {
                 let Some(range) = analysis.expressions.get(expression_id).map(|expression| expression.range) else {
                     continue;
@@ -2478,6 +2485,19 @@ impl ProgramCompiler {
             }
             for (ordinal, ty) in super::semantic_lowering::route_expected_type_roots(id, &analyzed.semantic).into_iter().enumerate() {
                 runtime_route_root_specs.push((id.clone(), ty, super::semantic_lowering::route_expected_runtime_root_key(ordinal)));
+            }
+            let mut type_test_targets = BTreeSet::new();
+            for (_, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
+                for test in analysis.type_tests.values() {
+                    if let telos_semantic::checker::type_test::TypeTestClassification::Runtime(
+                        telos_semantic::checker::type_test::TypeTestRuntimeEvidence::Reified { target, .. },
+                    ) = &test.classification {
+                        type_test_targets.insert(*target);
+                    }
+                }
+            }
+            for (ordinal, target) in type_test_targets.into_iter().enumerate() {
+                runtime_route_root_specs.push((id.clone(), target, format!("type-test-target-{ordinal}")));
             }
             for (callable, analysis) in analyzed.semantic.callable_analyses.iter_module(id) {
                 for expression in analysis.expressions.values() {

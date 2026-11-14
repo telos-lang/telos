@@ -1,16 +1,87 @@
 //! SC-2 owner-relative receiver specialization laws.
 
 use crate::semantic::support::{Fixture, applied};
+use telos_native_meta::UniverseKey;
 use telos_semantic::checker::analysis::AnalysisStatus;
 use telos_semantic::checker::context::CheckerControl;
+use telos_semantic::core_surface::universe_declaration;
 use telos_semantic::explain::ExplanationStep;
 use telos_semantic::identity::DispatchSide;
-use telos_semantic::types::instantiation::{
-    GenericInstantiation, RowMaterializationMode, TypeMaterializationError, materialize_type,
-};
+use telos_semantic::types::instantiation::{GenericInstantiation, RowMaterializationMode, TypeMaterializationError, materialize_type};
 use telos_semantic::types::parameter::TypeParameterOwner;
 use telos_semantic::types::specialization::specialize_receiver_to_owner;
 use telos_semantic::types::store::StaticArgument;
+
+#[test]
+fn canonical_any_receiver_preserves_typed_universal_members() {
+    let fixture = Fixture::new(
+        r#"
+class Probe {
+  Self.run(_ value: Any) -> Unit {
+    let behavior = value.class
+    let name = value.class.name
+    let text = value.toString
+  }
+}
+"#,
+    );
+    let run = fixture.callable("Probe", "run", DispatchSide::Class);
+    let behavior_type = fixture
+        .analysis
+        .snapshot
+        .declarations
+        .form(&universe_declaration(UniverseKey::Behavior))
+        .expect("Behavior type");
+    assert_eq!(fixture.binding(run, "behavior").current.ty(), Some(behavior_type));
+    assert_eq!(fixture.binding(run, "name").current.ty(), Some(fixture.ty("String")));
+    assert_eq!(fixture.binding(run, "text").current.ty(), Some(fixture.ty("String")));
+    fixture.assert_no_error_diagnostics();
+}
+
+#[test]
+fn canonical_any_ancestor_preserves_typed_members_and_actual_self() {
+    let fixture = Fixture::new(
+        r#"
+class Child {}
+class Probe {
+  Self.run(_ child: Child) -> Unit {
+    let behavior = child.class
+    let name = child.class.name
+    let text = child.toString
+  }
+}
+"#,
+    );
+    let run = fixture.callable("Probe", "run", DispatchSide::Class);
+    let behavior_type = fixture
+        .analysis
+        .snapshot
+        .declarations
+        .form(&universe_declaration(UniverseKey::Behavior))
+        .expect("Behavior type");
+    assert_eq!(fixture.binding(run, "behavior").current.ty(), Some(behavior_type));
+    assert_eq!(fixture.binding(run, "name").current.ty(), Some(fixture.ty("String")));
+    assert_eq!(fixture.binding(run, "text").current.ty(), Some(fixture.ty("String")));
+
+    let mut store = (*fixture.analysis.snapshot.store).clone();
+    let any_owner = universe_declaration(UniverseKey::Any);
+    for receiver in [store.any(), fixture.ty("Child")] {
+        let specialization = specialize_receiver_to_owner(
+            &mut store,
+            &*fixture.analysis.snapshot.hierarchy,
+            receiver,
+            &any_owner,
+            &CheckerControl::default(),
+        )
+        .expect("canonical Any owner is reachable");
+        assert_eq!(specialization.receiver, receiver);
+        assert_eq!(specialization.environment.get_self(), Some(receiver));
+        let ancestor = specialization.path.last().expect("Any specialization path");
+        assert_eq!(ancestor.owner, any_owner);
+        assert_eq!(ancestor.specialized_form, store.any());
+    }
+    fixture.assert_no_error_diagnostics();
+}
 
 #[test]
 fn value_binding_is_not_dynamic_and_survives_nested_type_application() {

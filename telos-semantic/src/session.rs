@@ -11395,6 +11395,7 @@ impl SemanticWorkspaceSession {
             snapshot_obj.import_phase_products = Arc::new(import_phase_products.into());
             snapshot_obj.generated_runtime_requirements = Arc::from(generated_runtime_requirements);
         }
+        snapshot_obj.attribute_analyses = Arc::new(attribute_analyses);
         let snapshot = Arc::new(snapshot_obj);
 
         // These are observational counters. The current snapshot builder

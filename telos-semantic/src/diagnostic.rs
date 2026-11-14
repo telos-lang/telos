@@ -174,6 +174,7 @@ pub enum DiagnosticCode {
     DataDuplicateComponent,
     DataComponentImmutable,
     DataUsedAsSuperclass,
+    AttributeConformanceRequired,
     /// A class is not explicitly eligible to be used as a superclass.
     ClassNotBase,
     /// A sealed base class is subclassed from a different module.
@@ -370,6 +371,7 @@ impl DiagnosticCode {
             Self::DataDuplicateComponent => "data.duplicate_component",
             Self::DataComponentImmutable => "data.component_immutable",
             Self::DataUsedAsSuperclass => "data.used_as_superclass",
+            Self::AttributeConformanceRequired => "attr.conformance_required",
             Self::ClassNotBase => "class.not_base",
             Self::SealedSuperclassOutsideModule => "class.sealed_superclass_outside_module",
             Self::ImplForeignTarget => "impl.target.foreign",
@@ -560,6 +562,7 @@ impl DiagnosticCode {
             "data.duplicate_component" => Self::DataDuplicateComponent,
             "data.component_immutable" => Self::DataComponentImmutable,
             "data.used_as_superclass" => Self::DataUsedAsSuperclass,
+            "attr.conformance_required" => Self::AttributeConformanceRequired,
             "class.not_base" => Self::ClassNotBase,
             "class.sealed_superclass_outside_module" => Self::SealedSuperclassOutsideModule,
             "impl.target.foreign" => Self::ImplForeignTarget,
@@ -769,11 +772,7 @@ impl SemanticDiagnostic {
         )
     }
 
-    pub fn superclass_not_base(
-        subclass: crate::identity::DeclarationId,
-        superclass: crate::identity::DeclarationId,
-        range: SourceRange,
-    ) -> Self {
+    pub fn superclass_not_base(subclass: crate::identity::DeclarationId, superclass: crate::identity::DeclarationId, range: SourceRange) -> Self {
         Self::error_in(
             subclass.module,
             DiagnosticCode::ClassNotBase,
@@ -792,11 +791,7 @@ impl SemanticDiagnostic {
         )
     }
 
-    pub fn sealed_superclass_outside_module(
-        subclass: crate::identity::DeclarationId,
-        superclass: crate::identity::DeclarationId,
-        range: SourceRange,
-    ) -> Self {
+    pub fn sealed_superclass_outside_module(subclass: crate::identity::DeclarationId, superclass: crate::identity::DeclarationId, range: SourceRange) -> Self {
         Self::error_in(
             subclass.module,
             DiagnosticCode::SealedSuperclassOutsideModule,

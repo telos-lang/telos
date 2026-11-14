@@ -840,7 +840,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             returns: &::telos_native_meta::TypeExprSpec::Applied {
                 origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::List),
-                arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Attribute)],
+                arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
             },
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
@@ -851,7 +851,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Applied {
                     origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::List),
-                    arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Attribute)],
+                    arguments: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Any)],
                 },
                 constraints: &[],
             },

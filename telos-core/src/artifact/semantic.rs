@@ -1544,6 +1544,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         trait_invocations: Vec::new(),
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
+        type_tests: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         provenance: None,

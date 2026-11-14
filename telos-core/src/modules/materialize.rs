@@ -217,6 +217,13 @@ fn remap_family_application_data_recipes(spec: &mut crate::modules::semantic_low
 }
 
 fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering::ModuleLoweringSemantics, pool_id: crate::typing::MetadataPoolId) {
+    for test in lowering.type_tests.values_mut() {
+        if let crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(spec) = &mut test.operation {
+            let spec = Arc::make_mut(spec);
+            spec.target = remap_runtime_type_recipe(spec.target, pool_id);
+        }
+    }
+
     for constant in lowering.static_constants.values_mut() {
         if let Some(descriptor) = &mut constant.runtime_descriptor {
             remap_static_constant_data_recipes(descriptor, pool_id);

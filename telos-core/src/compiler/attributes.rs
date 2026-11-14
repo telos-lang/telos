@@ -1,7 +1,6 @@
 use crate::compiler::lib::{CompilerError, checked_send_arity};
-use crate::heap::ObjRef;
 use crate::method::{SignatureKind, encode_selector};
-use crate::vm::ClassKey;
+use std::collections::{BTreeMap, BTreeSet};
 use telos_ast::ast::{
     AssignmentExpr, AttrKind, Attribute, BinaryExpr, BinaryOp, BuiltinAttr, ClassDef, ClassMember, Expr, FieldDef, FieldKind, GetPropertyExpr, GetterDef,
     ImplementationKind, IndexAccessor, MemberBody, MethodDef, ParameterDef, RestMode, ReturnStatement, SetterDef, Visibility,
@@ -9,7 +8,6 @@ use telos_ast::ast::{
 use telos_common::range::SourceRange;
 use telos_semantic::identity::{CallableId, DeclarationId};
 use telos_semantic::signature::{ConstructorInitializationProduct, ConstructorOrigin};
-use std::collections::{BTreeMap, HashMap};
 
 /// The active contract-stripping mode (U-ANNOT-CONTRACTS plan §3.6,
 /// `annotations-contract-semantics.md`'s stripping table).
@@ -55,20 +53,8 @@ pub struct ExpandCtx<'a> {
     /// override — see `Compiler::new`'s call site — never coupled to guard
     /// stripping directly.
     pub strip_metadata: bool,
-    /// The compile-time superclass-edge map
-    /// ([`crate::vm::VM::class_parents`]), read-only here — used to walk an
-    /// attribute name's `extends` chain up to the `Attribute` root (M-ATTR-ROOT,
-    /// `attribute-classes.md` §"Decision") so an unrecognized attribute name
-    /// that *does* name a user `Attribute` subclass is retained silently
-    /// instead of raising `attr.unknown` (see `resolves_to_attribute_class`
-    /// in this module).
-    pub class_parents: &'a HashMap<ClassKey, ClassKey>,
-    /// The module handle for the currently-compiling unit. Used to build a
-    /// [`ClassKey`] for lookups in `class_parents`.
-    pub module: ObjRef,
-    /// Handle to the Universe root, used for canonical builtin fallback in
-    /// [`ClassKey`]-based lookups (when a name resolves from the core module).
-    pub universe_module: Option<ObjRef>,
+    /// Source sites with canonical checked construction and marker conformance.
+    pub runtime_attributes: &'a BTreeSet<SourceRange>,
     /// Whether the currently-compiling module is privileged bootstrap Universe.
     pub privileged_universe: bool,
     /// Semantic constructor paths owned by the declaring class currently
@@ -790,7 +776,10 @@ fn statements_mut_for_weaving(body: &mut MemberBody) -> Option<&mut Vec<Statemen
     *body = match prior {
         MemberBody::Expression(expression) => {
             let range = expression.range();
-            MemberBody::Block(vec![Statement::Return(ReturnStatement { value: Some(expression), range })])
+            MemberBody::Block(vec![Statement::Return(ReturnStatement {
+                value: Some(expression),
+                range,
+            })])
         }
         other => other,
     };
@@ -1326,10 +1315,7 @@ pub(crate) fn storage_fields_for_class(
     storage_fields_for_members(&class.members, products)
 }
 
-fn storage_fields_for_members(
-    members: &[ClassMember],
-    products: &[telos_semantic::signature::StoredPropertyProduct],
-) -> Result<Vec<FieldDef>, CompilerError> {
+fn storage_fields_for_members(members: &[ClassMember], products: &[telos_semantic::signature::StoredPropertyProduct]) -> Result<Vec<FieldDef>, CompilerError> {
     let mut fields = Vec::new();
     for member in members {
         match member {
@@ -1339,15 +1325,13 @@ fn storage_fields_for_members(
                     .iter()
                     .find(|product| {
                         product.property_name.as_ref() == property.name
-                            && (property.side == telos_ast::ast::MemberSideSyntax::Class)
-                                == (product.side == telos_semantic::identity::DispatchSide::Class)
+                            && (property.side == telos_ast::ast::MemberSideSyntax::Class) == (product.side == telos_semantic::identity::DispatchSide::Class)
                     })
                     .ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_product_missing: `{}`", property.name)))?;
                 if product.backing_origin == telos_semantic::signature::StoredPropertyBackingOrigin::Existing {
                     continue;
                 }
-                let mutable = property.writable
-                    || matches!(property.backing, telos_ast::ast::PropertyBackingSyntax::Fused { mutable: true, .. });
+                let mutable = property.writable || matches!(property.backing, telos_ast::ast::PropertyBackingSyntax::Fused { mutable: true, .. });
                 fields.push(FieldDef {
                     name: product.backing_field.name.to_string(),
                     name_range: property.name_range,
@@ -1379,10 +1363,14 @@ pub(crate) fn stored_property_accessors(
 ) -> Result<Vec<ClassMember>, CompilerError> {
     let mut members = Vec::new();
     for product in products {
-        let property = class.members.iter().find_map(|member| match member {
-            ClassMember::StoredProperty(property) if property.name == product.property_name.as_ref() => Some(property),
-            _ => None,
-        }).ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_source_missing: `{}`", product.property_name)))?;
+        let property = class
+            .members
+            .iter()
+            .find_map(|member| match member {
+                ClassMember::StoredProperty(property) if property.name == product.property_name.as_ref() => Some(property),
+                _ => None,
+            })
+            .ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_source_missing: `{}`", product.property_name)))?;
         let side = match product.side {
             telos_semantic::identity::DispatchSide::Instance => telos_ast::ast::MemberSideSyntax::Instance,
             telos_semantic::identity::DispatchSide::Class => telos_ast::ast::MemberSideSyntax::Class,
@@ -1390,7 +1378,9 @@ pub(crate) fn stored_property_accessors(
         let getter_name = match &product.getter.selector.base {
             telos_common::selector::SelectorBase::Named(name) => name.clone(),
             telos_common::selector::SelectorBase::Subscript => {
-                return Err(CompilerError::Message("stored_property.semantic_selector_mismatch: getter is a subscript".to_string()));
+                return Err(CompilerError::Message(
+                    "stored_property.semantic_selector_mismatch: getter is a subscript".to_string(),
+                ));
             }
         };
         members.push(ClassMember::Getter(GetterDef {
@@ -1421,11 +1411,14 @@ pub(crate) fn stored_property_accessors(
             name_range: property.name_range,
         }));
         if let Some(setter) = &product.setter {
-            let signature = signatures.get(setter).ok_or_else(|| {
-                CompilerError::Message(format!("stored_property.semantic_signature_missing: setter `{}`", setter.selector.encode()))
-            })?;
+            let signature = signatures
+                .get(setter)
+                .ok_or_else(|| CompilerError::Message(format!("stored_property.semantic_signature_missing: setter `{}`", setter.selector.encode())))?;
             let parameter = signature.parameters.first().ok_or_else(|| {
-                CompilerError::Message(format!("stored_property.semantic_signature_mismatch: setter `{}` has no parameter", setter.selector.encode()))
+                CompilerError::Message(format!(
+                    "stored_property.semantic_signature_mismatch: setter `{}` has no parameter",
+                    setter.selector.encode()
+                ))
             })?;
             let parameter_range = parameter.source.as_ref().map(|source| source.range);
             let param_name = parameter.local_name.to_string();
@@ -1447,7 +1440,9 @@ pub(crate) fn stored_property_accessors(
                 name: match &setter.selector.base {
                     telos_common::selector::SelectorBase::Named(name) => name.clone(),
                     telos_common::selector::SelectorBase::Subscript => {
-                        return Err(CompilerError::Message("stored_property.semantic_selector_mismatch: setter is a subscript".to_string()));
+                        return Err(CompilerError::Message(
+                            "stored_property.semantic_selector_mismatch: setter is a subscript".to_string(),
+                        ));
                     }
                 },
                 generic_parameters: Vec::new(),
@@ -1467,7 +1462,10 @@ pub(crate) fn stored_property_accessors(
                 where_clause: None,
                 body: MemberBody::Expression(Expr::Assignment(Box::new(AssignmentExpr {
                     name: Box::new(target),
-                    value: Expr::Var { value: param_name, range: parameter_range.unwrap_or(property.range) },
+                    value: Expr::Var {
+                        value: param_name,
+                        range: parameter_range.unwrap_or(property.range),
+                    },
                     range: property.range,
                 }))),
                 side,
@@ -1971,10 +1969,7 @@ fn derive_data(class: &mut ClassDef, ctx: &mut ExpandCtx, attr_range: SourceRang
         })
         .collect();
 
-    let has_primary_initializer = class
-        .members
-        .iter()
-        .any(|member| matches!(member, ClassMember::Initializer(_)));
+    let has_primary_initializer = class.members.iter().any(|member| matches!(member, ClassMember::Initializer(_)));
     if !has_primary_initializer {
         derive_construct(class, ctx, attr_range, ConstructorOrigin::DataPrimary)?;
     }
@@ -2188,54 +2183,6 @@ fn make_signature_getter(base: &str) -> String {
     encode_selector(base, &[], SignatureKind::Getter)
 }
 
-/// Walks `name`'s compile-time `extends` chain
-/// ([`ExpandCtx::class_parents`]) up to the `Attribute` root, returning
-/// whether `name` names a (possibly transitive) `Attribute` subclass.
-///
-/// Used by [`expand_class_attributes`] to decide whether an attribute name
-/// unrecognized by the [`AttributeRegistry`] (`@requires`/`@ensures`/
-/// `@invariant`/`@data`/`@On` are the only registered names) is a real
-/// user `Attribute` subclass — retained silently — or genuinely unknown —
-/// `attr.unknown` (M-ATTR-ROOT, `attribute-classes.md` §"Decision"). The walk
-/// terminates at the implicit `Object` root (no entry in `class_parents`) or
-/// on revisiting an already-seen symbol (a reopen-redefinition back-edge, the
-/// same guard [`crate::compiler::lib::Compiler::inherits_new_construct`]
-/// uses).
-fn resolves_to_attribute_class(
-    class_parents: &HashMap<ClassKey, ClassKey>,
-    interner: &mut crate::interner::Interner,
-    name: &str,
-    module: ObjRef,
-    universe_module: Option<ObjRef>,
-) -> bool {
-    let attribute_sym = interner.intern("Attribute");
-    let mut sym = interner.intern(name);
-    let mut visited = std::collections::HashSet::new();
-    while visited.insert(sym) {
-        if sym == attribute_sym {
-            return true;
-        }
-        // Try current module key, then core module fallback.
-        let key = ClassKey { module, name: sym };
-        let parent = if let Some(&p) = class_parents.get(&key) {
-            Some(p.name)
-        } else if let Some(universe_mod) = universe_module {
-            let universe_key = ClassKey {
-                module: universe_mod,
-                name: sym,
-            };
-            class_parents.get(&universe_key).map(|p| p.name)
-        } else {
-            None
-        };
-        match parent {
-            Some(p) => sym = p,
-            None => return false,
-        }
-    }
-    false
-}
-
 /// The hook selectors reserved for an `Attribute` subclass's tier
 /// declaration ([`validate_attribute_class`]), each paired with the tier
 /// name (as matched against a bare `@On(...)` argument `Var`) it belongs to.
@@ -2446,7 +2393,7 @@ pub fn expand_class_attributes(
                 },
                 AttrKind::User(_) => {}
             }
-        } else if attr.name == "__synthetic" || resolves_to_attribute_class(ctx.class_parents, ctx.interner, &attr.name, ctx.module, ctx.universe_module) {
+        } else if attr.name == "__synthetic" || ctx.runtime_attributes.contains(&attr.range) {
             // M-ATTR-ROOT: an unrecognized name that resolves to a user
             // `Attribute` subclass is retained silently — its runtime
             // instantiate+attach codegen is emitted separately by
@@ -2456,7 +2403,11 @@ pub fn expand_class_attributes(
         }
     }
 
-    let init_derivation_range = class.derivations.iter().find(|derivation| derivation.target.leaf_name() == "Init").map(|derivation| derivation.range);
+    let init_derivation_range = class
+        .derivations
+        .iter()
+        .find(|derivation| derivation.target.leaf_name() == "Init")
+        .map(|derivation| derivation.range);
     if let Some(range) = init_derivation_range {
         derive_construct(&mut class, ctx, range, ConstructorOrigin::DerivedFields)?;
     }
@@ -2573,7 +2524,7 @@ pub fn expand_class_attributes(
                     )));
                 }
                 expander.expand(ctx, member, &attr.args)?;
-            } else if attr.name == "__synthetic" || resolves_to_attribute_class(ctx.class_parents, ctx.interner, &attr.name, ctx.module, ctx.universe_module) {
+            } else if attr.name == "__synthetic" || ctx.runtime_attributes.contains(&attr.range) {
                 // Retained silently — see the class-level branch above.
             } else {
                 return Err(CompilerError::Message(format!("attr.unknown: unknown attribute `@{}`", attr.name)));
@@ -2660,11 +2611,10 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
         };
 
         let range = initializer.range;
-        let product = ctx.constructor_products_by_range.remove(&range).ok_or_else(|| {
-            CompilerError::Message(format!(
-                "constructor.semantic_product_missing: no canonical construction path at {range:?}"
-            ))
-        })?;
+        let product = ctx
+            .constructor_products_by_range
+            .remove(&range)
+            .ok_or_else(|| CompilerError::Message(format!("constructor.semantic_product_missing: no canonical construction path at {range:?}")))?;
         validate_constructor_signature_pair(ctx, &product, range)?;
         let parameters = constructor_parameters(ctx, &product, range)?;
         let mut initializer_body = match std::mem::replace(&mut initializer.body, MemberBody::Block(Vec::new())) {
@@ -2675,7 +2625,9 @@ fn lower_constructors(members: &mut Vec<ClassMember>, ctx: &mut ExpandCtx<'_>) -
                 )));
             }
             MemberBody::Expression(_) => {
-                return Err(CompilerError::Message(format!("constructor.expression_body_forbidden: initializer at {range:?}")));
+                return Err(CompilerError::Message(format!(
+                    "constructor.expression_body_forbidden: initializer at {range:?}"
+                )));
             }
         };
         match product.origin {

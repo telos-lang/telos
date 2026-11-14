@@ -5247,6 +5247,14 @@ impl VM {
                         .any(|class| crate::typing::membership::value_in_class_ancestry(self, subject, *class));
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
+                Bytecode::TypeTestReified { index, negated } => {
+                    let subject = self.pop()?;
+                    let spec = callable.chunk.executable_semantics.type_tests.get(index as usize).cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing reified type-test target".into()))?;
+                    let environment = self.frames.last().ok_or_else(|| RuntimeError::Internal("type test has no frame".into()))?.type_environment;
+                    let matched = crate::typing::membership::value_satisfies_reified(self, subject, &spec, environment)?;
+                    self.stack.push(if matched != negated { TRUE } else { FALSE });
+                }
                 Bytecode::TypeTestSurface { index, negated } => {
                     let subject = self.pop()?;
                     let spec = callable

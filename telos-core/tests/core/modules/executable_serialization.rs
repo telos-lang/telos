@@ -87,6 +87,22 @@ fn canonical_universe_executable_capture_structurally_round_trips() {
 
     assert!(!decoded.modules.is_empty(), "canonical executable image must contain module initializers");
     assert!(!decoded.prototypes.is_empty(), "canonical executable image must contain emitted prototypes");
+    let mut module_function_templates = 0;
+    for constant in &decoded.constants {
+        let ConstantRecipeV1::ClosureTemplate { prototype, lexical_class, super_anchor, .. } = constant else {
+            continue;
+        };
+        let telos_compiler_artifact::executable::prototype::PrototypeOwnerV1::Callable { callable } = &decoded.prototypes[prototype.0 as usize].owner else {
+            continue;
+        };
+        let callable = telos_semantic::metadata::stable_identity::from_stable_callable(callable).expect("canonical callable identity");
+        if callable.is_module_function() {
+            module_function_templates += 1;
+            assert!(lexical_class.is_none(), "module installation reconstructs its behavior holder");
+            assert!(super_anchor.is_none(), "module installation reconstructs its lexical super anchor");
+        }
+    }
+    assert!(module_function_templates > 0, "capture must exercise module-function templates");
     assert_eq!(decoded.modules.len(), decoded.source_maps.len(), "every canonical module needs one source map");
     assert_eq!(
         decoded.bootstrap.eager_modules.len() + decoded.bootstrap.deferred_modules.len(),

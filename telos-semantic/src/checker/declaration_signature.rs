@@ -17,13 +17,13 @@ use crate::types::annotation::{TypeFormResolution, TypeFormationOutcome, TypeFor
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
 use crate::types::id::KindId;
 use crate::types::parameter::{TypeParameterOwner, TypeTerm};
+use std::collections::HashMap;
 use telos_ast::ast::{
     BehaviorMember, ClassMember, DelegatedAccessorDef, DelegatedAccessorKind, ExpansionMode, FunctionDef, GetterDef, IndexAccessor, IndexMethodDef,
     InitializerDef, InitializerFactorySyntax, MethodDef, ParameterAnnotationSyntax, ParameterDef, RestMode, SetterDef,
 };
 use telos_common::range::SourceRange;
 use telos_common::selector::{Selector, SelectorSlot};
-use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum DelegationError {
@@ -99,8 +99,8 @@ pub(crate) fn stored_property_products(
     let mut signatures = vec![getter_signature];
     if let Some(setter_id) = &setter {
         let selector = setter_id.selector.clone();
-        let parameter = CallableParameterSemantic::new(CallableParameterId::new(setter_id.clone(), 0), "value", field.declared_type.clone())
-            .with_source(source.clone());
+        let parameter =
+            CallableParameterSemantic::new(CallableParameterId::new(setter_id.clone(), 0), "value", field.declared_type.clone()).with_source(source.clone());
         signatures.push(CallableSemanticSignature {
             callable: setter_id.clone(),
             owner: owner.clone(),
@@ -402,7 +402,9 @@ pub(crate) fn callable_id_for_member(owner: &DeclarationId, member: &ClassMember
         ClassMember::Getter(g) => CallableSyntaxRef::Getter(g),
         ClassMember::Setter(s) => CallableSyntaxRef::Setter(s),
         ClassMember::Index(i) => CallableSyntaxRef::Index(i),
-        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return None,
+        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {
+            return None;
+        }
     };
     callable_id_for_syntax(&CallableOwnerId::Declaration(owner.clone()), syntax, declared_side)
 }
@@ -454,7 +456,9 @@ pub(crate) fn callable_type_annotations(member: &ClassMember) -> Vec<&telos_ast:
         ClassMember::Getter(getter) => CallableSyntaxRef::Getter(getter),
         ClassMember::Setter(setter) => CallableSyntaxRef::Setter(setter),
         ClassMember::Index(index) => CallableSyntaxRef::Index(index),
-        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return Vec::new(),
+        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {
+            return Vec::new();
+        }
     };
     callable_syntax_type_annotations(syntax)
 }
@@ -633,16 +637,6 @@ fn parameter_fact(
                         }
                         _ => None,
                     };
-                    if lane_id.is_none() && std::env::var_os("TELOS_DBG_LANE").is_some() {
-                        eprintln!(
-                            "DBGLANE {:?} {} operand={:?} constraints={:?} diags={:?}",
-                            callable.selector.encode(),
-                            parameter.name,
-                            match crate::types::annotation::resolve_type_form(ctx.store, ctx.declarations, resolver, site, &lane.operand, &mut Vec::new()) { TypeFormResolution::Ready(t) => format!("{} {:?} {:?}", ctx.store.format_type(t), t, ctx.store.get(t)), _ => "-".into() },
-                            site.generic_evidence.as_ref().map(|env| env.constraints().iter().map(|c| match c { crate::types::parameter::GenericConstraint::Subtype { lower: crate::types::parameter::TypeTerm::Canonical(l), upper: crate::types::parameter::TypeTerm::Canonical(u) } => format!("{} {:?} {:?} <: {}", ctx.store.format_type(*l), l, ctx.store.get(*l), ctx.store.format_type(*u)), other => format!("{other:?}") }).collect::<Vec<_>>()),
-                            diagnostics.iter().map(|d| d.message.clone()).collect::<Vec<_>>()
-                        );
-                    }
                     ctx.publish_diagnostics(diagnostics);
                     match lane_id {
                         Some(lane_ty) => ParameterContract::Rest {
@@ -777,9 +771,13 @@ pub(crate) fn semantic_signature_for_initializer(
         initializer.range,
         "initializer",
     );
-    let member_site = formation_site
-        .clone()
-        .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, owner, generic_signature.as_ref()));
+    let member_site = formation_site.clone().with_generic_evidence(compose_signature_evidence(
+        ctx,
+        &formation_site,
+        owner,
+        generic_signature.as_ref(),
+        initializer.range,
+    )?);
     let initializer_type_parameters = generic_signature
         .as_ref()
         .map(|signature| signature.parameters.to_vec())
@@ -923,13 +921,7 @@ pub(crate) fn semantic_field_signature_for_member_with_initializer_mode(
                 ctx.current_class = old_class;
                 ctx.current_side = old_side;
             }
-            annotation_fact(
-                ctx,
-                &declaration_resolver,
-                &formation_site,
-                None,
-                UnknownReason::UnannotatedDeclaration,
-            )
+            annotation_fact(ctx, &declaration_resolver, &formation_site, None, UnknownReason::UnannotatedDeclaration)
         };
         let mutable = match &property.backing {
             telos_ast::ast::PropertyBackingSyntax::Implicit => property.writable,
@@ -1045,11 +1037,14 @@ pub(crate) fn semantic_signature_for_impl_member_syntax(
             .map(|v| v.trait_surfaces)
             .or(ctx.trait_surface_table)
             .unwrap_or(&empty_surfaces);
-        if let Ok(env) =
-            crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&impl_signature.constraints, impl_signature.owner.clone(), trait_surfaces)
-        {
-            formation_site = formation_site.with_generic_evidence(env);
-        }
+        let evidence = crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+            &impl_signature.constraints,
+            impl_signature.owner.clone(),
+            trait_surfaces,
+        )
+        .map_err(|error| report_signature_evidence_error(ctx, error, syntax.range()))
+        .ok()?;
+        formation_site = formation_site.with_generic_evidence(evidence);
     }
     semantic_signature_for_syntax_with_owner_and_site(ctx, owner, &declaration_owner, impl_resolver, &formation_site, syntax, declared_side)
 }
@@ -1073,12 +1068,7 @@ pub(crate) fn semantic_signature_for_syntax_with_owner(
     semantic_signature_for_syntax_with_owner_and_site(ctx, owner, declaration_owner, declaration_resolver, &formation_site, syntax, declared_side)
 }
 
-fn is_bounded_by_pack_top(
-    ctx: &mut CheckingContext<'_>,
-    site: &TypeFormationSite,
-    operand_ty: crate::types::id::TypeId,
-    mode: RestMode,
-) -> bool {
+fn is_bounded_by_pack_top(ctx: &mut CheckingContext<'_>, site: &TypeFormationSite, operand_ty: crate::types::id::TypeId, mode: RestMode) -> bool {
     let any_ty = ctx.store.nominal_type(ctx.core_ids.any.clone());
     let pack_top = match mode {
         RestMode::Positional => ctx.store.open_pack(
@@ -1100,11 +1090,7 @@ fn is_bounded_by_pack_top(
     let Ok(pack_top) = pack_top else {
         return false;
     };
-    let constraints = site
-        .generic_evidence
-        .as_ref()
-        .map(|env| env.constraints())
-        .unwrap_or(&[]);
+    let constraints = site.generic_evidence.as_ref().map(|env| env.constraints()).unwrap_or(&[]);
     let mut visited = std::collections::HashSet::new();
     let mut queue = std::collections::VecDeque::from([operand_ty]);
     while let Some(ty) = queue.pop_front() {
@@ -1142,11 +1128,14 @@ fn is_bounded_by_pack_top(
 /// `where` clauses over its own parameters), the declaration owner's
 /// constraints, and the callable's local generic constraints.
 fn compose_signature_evidence(
-    ctx: &CheckingContext<'_>,
+    ctx: &mut CheckingContext<'_>,
     site: &TypeFormationSite,
     declaration_owner: &DeclarationId,
     generic_signature: Option<&crate::types::parameter::GenericSignature>,
-) -> crate::generic_evidence::GenericEvidenceEnvironment {
+    range: SourceRange,
+) -> Option<crate::generic_evidence::GenericEvidenceEnvironment> {
+    use crate::generic_evidence::GenericEvidenceEnvironment;
+
     let empty_surfaces = crate::traits::TraitSurfaceTable::default();
     let trait_surfaces = ctx
         .conformance_semantics
@@ -1154,23 +1143,39 @@ fn compose_signature_evidence(
         .or(ctx.trait_surface_table)
         .unwrap_or(&empty_surfaces);
 
-    let mut method_env = crate::generic_evidence::GenericEvidenceEnvironment::empty();
-    if let Some(generics) = generic_signature {
-        if let Ok(env) =
-            crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), trait_surfaces)
-        {
-            method_env = env;
+    let evidence = (|| {
+        let method_env = generic_signature
+            .map(|generics| GenericEvidenceEnvironment::try_from_constraints(&generics.constraints, generics.owner.clone(), trait_surfaces))
+            .transpose()?
+            .unwrap_or_default();
+        let owner_env = ctx
+            .declaration_generic_signature(declaration_owner)
+            .map(|signature| GenericEvidenceEnvironment::try_from_constraints(&signature.constraints, signature.owner.clone(), trait_surfaces))
+            .transpose()?
+            .unwrap_or_default();
+        let composed = owner_env.try_compose(&method_env, trait_surfaces)?;
+        match site.generic_evidence.as_ref() {
+            Some(base) => base.try_compose(&composed, trait_surfaces),
+            None => Ok(composed),
         }
-    }
-    let owner_env = ctx
-        .declaration_generic_signature(declaration_owner)
-        .and_then(|sig| crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(&sig.constraints, sig.owner.clone(), trait_surfaces).ok())
-        .unwrap_or_default();
-    let composed = owner_env.try_compose(&method_env, trait_surfaces).unwrap_or(method_env);
-    match site.generic_evidence.as_ref() {
-        Some(base) => base.try_compose(&composed, trait_surfaces).unwrap_or(composed),
-        None => composed,
-    }
+    })();
+    evidence.map_err(|error| report_signature_evidence_error(ctx, error, range)).ok()
+}
+
+fn report_signature_evidence_error(ctx: &mut CheckingContext<'_>, error: crate::generic_evidence::GenericEvidenceLayoutError, range: SourceRange) {
+    use crate::generic_evidence::GenericEvidenceLayoutError;
+
+    let (code, message) = match error {
+        GenericEvidenceLayoutError::SlotCapacityExceeded(slot) => (
+            DiagnosticCode::AnalysisBudgetExceeded,
+            format!("cannot form this callable signature because generic evidence exceeds the 65536-slot limit at slot {slot}"),
+        ),
+        GenericEvidenceLayoutError::MissingTraitParameterForm(parameter) => (
+            DiagnosticCode::AnalysisInternalFailure,
+            format!("cannot form this callable signature because generic evidence references missing trait parameter form {parameter:?}"),
+        ),
+    };
+    ctx.publish_diagnostics([SemanticDiagnostic::error_in(ctx.current_module.clone(), code, message, range)]);
 }
 
 pub(crate) fn semantic_signature_for_syntax_with_owner_and_site(
@@ -1210,9 +1215,13 @@ fn signature_for_callable_syntax(
                 method.range,
                 "method",
             );
-            let member_site = formation_site
-                .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
+            let member_site = formation_site.clone().with_generic_evidence(compose_signature_evidence(
+                ctx,
+                formation_site,
+                declaration_owner,
+                generic_signature.as_ref(),
+                method.range,
+            )?);
             let method_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())
@@ -1257,9 +1266,13 @@ fn signature_for_callable_syntax(
                 getter.range,
                 "getter",
             );
-            let member_site = formation_site
-                .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
+            let member_site = formation_site.clone().with_generic_evidence(compose_signature_evidence(
+                ctx,
+                formation_site,
+                declaration_owner,
+                generic_signature.as_ref(),
+                getter.range,
+            )?);
             let getter_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())
@@ -1300,9 +1313,13 @@ fn signature_for_callable_syntax(
                 setter.range,
                 "setter",
             );
-            let member_site = formation_site
-                .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
+            let member_site = formation_site.clone().with_generic_evidence(compose_signature_evidence(
+                ctx,
+                formation_site,
+                declaration_owner,
+                generic_signature.as_ref(),
+                setter.range,
+            )?);
             let setter_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())
@@ -1344,9 +1361,13 @@ fn signature_for_callable_syntax(
                 index.range,
                 "index member",
             );
-            let member_site = formation_site
-                .clone()
-                .with_generic_evidence(compose_signature_evidence(ctx, &formation_site, declaration_owner, generic_signature.as_ref()));
+            let member_site = formation_site.clone().with_generic_evidence(compose_signature_evidence(
+                ctx,
+                formation_site,
+                declaration_owner,
+                generic_signature.as_ref(),
+                index.range,
+            )?);
             let index_type_parameters = generic_signature
                 .as_ref()
                 .map(|signature| signature.parameters.to_vec())
@@ -1613,7 +1634,9 @@ pub(crate) fn semantic_signature_for_member(ctx: &mut CheckingContext<'_>, owner
         ClassMember::Getter(g) => CallableSyntaxRef::Getter(g),
         ClassMember::Setter(s) => CallableSyntaxRef::Setter(s),
         ClassMember::Index(i) => CallableSyntaxRef::Index(i),
-        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => return None,
+        ClassMember::Initializer(_) | ClassMember::Field(_) | ClassMember::StoredProperty(_) | ClassMember::Delegation(_) | ClassMember::TypeMember(_) => {
+            return None;
+        }
     };
     semantic_signature_for_syntax(ctx, &CallableOwnerId::Declaration(owner.clone()), syntax, declared_side)
 }
@@ -1778,4 +1801,89 @@ pub(crate) fn project_semantic_signature_with_allocation_budget(
         kind,
         route: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generic_evidence::GenericEvidenceEnvironment;
+    use crate::types::annotation::SimpleTypeResolver;
+    use crate::types::parameter::{GenericConstraint, GenericSignature};
+    use std::sync::Arc;
+
+    #[test]
+    fn signature_evidence_capacity_failure_rejects_owner_method_and_impl_environments() {
+        let module = crate::identity::ModuleId::universe_root();
+        let source: Arc<str> = Arc::from("trait Required { required -> Int }\nclass Owner { value -> Int { 1 } }\n");
+        let parsed = telos_ast::parse(&source, 0);
+        assert!(parsed.errors.is_empty(), "{:#?}", parsed.errors);
+        let program = Arc::new(parsed.program);
+        let analysis = crate::workspace::try_analyze_single_module_with_request(
+            module.clone(),
+            source,
+            program.clone(),
+            crate::request::SemanticProductRequest::workspace_full(),
+        )
+        .expect("signature fixture analysis");
+        let owner = DeclarationId::new(module.clone(), "Owner".into());
+        let required = crate::traits::TraitRef::new(DeclarationId::new(module.clone(), "Required".into()), Box::new([]));
+        let mut store = (*analysis.snapshot.store).clone();
+        let constraints = (0..=u16::MAX as usize + 1)
+            .map(|index| GenericConstraint::Conforms {
+                subject: TypeTerm::Canonical(store.nominal_type(DeclarationId::new(module.clone(), format!("Subject{index}").into_boxed_str()))),
+                trait_ref: required.clone(),
+            })
+            .collect::<Vec<_>>()
+            .into_boxed_slice();
+        let signature = GenericSignature::with_constraints(TypeParameterOwner::Declaration(owner.clone()), Box::new([]), constraints);
+        let mut declarations = (*analysis.snapshot.declarations).clone();
+        let mut owner_info = declarations.get(&owner).expect("Owner declaration").clone();
+        owner_info.generic_signature = Some(signature.clone());
+        declarations.replace_authoritative(owner_info);
+        let resolver = SimpleTypeResolver::new();
+        let mut ctx = CheckingContext::new_with_dispatch(
+            &mut store,
+            analysis.snapshot.hierarchy.as_ref(),
+            &resolver,
+            &declarations,
+            crate::dispatch::SurfaceDispatchResolver::new(),
+            module.clone(),
+        );
+        ctx.trait_surface_table = Some(&analysis.snapshot.trait_surfaces);
+        let site = TypeFormationSite::member(module, owner.clone(), DispatchSide::Instance).with_generic_evidence(GenericEvidenceEnvironment::empty());
+        let range = SourceRange { start: 0, end: 1 };
+
+        assert!(
+            compose_signature_evidence(&mut ctx, &site, &owner, None, range).is_none(),
+            "owner evidence overflow rejects the signature"
+        );
+        assert!(
+            compose_signature_evidence(&mut ctx, &site, &owner, Some(&signature), range).is_none(),
+            "method evidence overflow rejects the signature"
+        );
+        let telos_ast::ast::Statement::Class(class) = &program.statements[1] else {
+            panic!("Owner class");
+        };
+        let ClassMember::Getter(getter) = &class.members[0] else {
+            panic!("Owner.value getter");
+        };
+        assert!(
+            semantic_signature_for_impl_member_syntax(
+                &mut ctx,
+                &CallableOwnerId::Declaration(owner),
+                &resolver,
+                Some(&signature),
+                CallableSyntaxRef::Getter(getter),
+                DispatchSide::Instance,
+            )
+            .is_none(),
+            "impl evidence overflow rejects the signature"
+        );
+        assert_eq!(ctx.diagnostics.len(), 3);
+        assert!(
+            ctx.diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.code == DiagnosticCode::AnalysisBudgetExceeded)
+        );
+    }
 }

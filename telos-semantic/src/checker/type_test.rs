@@ -82,6 +82,14 @@ pub enum TypeTestClassification {
 /// Authoritative runtime evidence certified for a runtime-dependent test.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum TypeTestRuntimeEvidence {
+    /// The target is instantiated in the executing frame's canonical type environment.
+    /// Runtime membership consumes the resulting ground type, including projections.
+    Reified {
+        /// Proper target type template, owned by the semantic store.
+        target: TypeId,
+        /// Lexical viewer for behavioral membership.
+        viewer: ModuleId,
+    },
     /// The value is a member iff its runtime class inherits from one of these
     /// class declarations (spec §9, §13.2). Every listed declaration is a
     /// non-generic runtime class whose instances are exactly its semantic
@@ -288,8 +296,8 @@ fn prove_membership(ctx: &mut CheckingContext<'_>, subject: TypeId, target: Type
     let cancellation = crate::types::outcome::CancellationToken::new();
     match relation::check_subtype_bounded(ctx.store, &ctx.hierarchy, subject, target, &mut budget, &cancellation) {
         RelationOutcome::Proven { .. } => return StaticMembership::AlwaysTrue,
-        RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) => {}
-        RelationOutcome::Blocked(_) | RelationOutcome::Cancelled | RelationOutcome::BudgetExceeded(_) | RelationOutcome::InternalFailure(_) => {
+        RelationOutcome::Refuted(_) | RelationOutcome::DynamicBoundary(_) | RelationOutcome::Blocked(_) | RelationOutcome::BudgetExceeded(_) => {}
+        RelationOutcome::Cancelled | RelationOutcome::InternalFailure(_) => {
             return StaticMembership::Blocked;
         }
     }
@@ -303,6 +311,11 @@ fn prove_membership(ctx: &mut CheckingContext<'_>, subject: TypeId, target: Type
 /// Builds the certified runtime plan for an undecided test, testing only the
 /// target members that are not provably disjoint from the subject (§13.1).
 fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, target: TypeId) -> Result<TypeTestRuntimeEvidence, RuntimeUnavailable> {
+    if crate::checker::associated::contains_any_type_parameter(ctx.store, target)
+        || matches!(ctx.store.get(target), TypeData::SelfType(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_))
+    {
+        return Ok(TypeTestRuntimeEvidence::Reified { target, viewer: ctx.current_module.clone() });
+    }
     let members = match ctx.store.get(target) {
         TypeData::Union(members) => members.to_vec(),
         _ => vec![target],

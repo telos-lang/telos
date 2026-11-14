@@ -11,8 +11,8 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
-    EXECUTABLE_SCHEMA_V7,
-    NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5,
+    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8,
+    NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6,
     VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
@@ -95,6 +95,12 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    /// Reports whether membership targets or instructions require schema 8.
+    pub fn requires_executable_schema_v8(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.type_tests.is_empty())
+            || self.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. }))
+    }
+
     /// Returns whether this image contains existential portable forms that
     /// require executable schema 3 and portable bytecode ABI 3.
     pub fn requires_executable_schema_v3(&self) -> bool {
@@ -183,6 +189,9 @@ impl ExecutableImageV1 {
         constants.write(&mut out)?;
         if compatibility.executable_schema < EXECUTABLE_SCHEMA_V3 {
             write_legacy_semantic_pools(semantic_pools, &mut out)?;
+        } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 {
+            let legacy = semantic_pools.iter().map(PortableSemanticPoolPreReifiedV1::try_from).collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -238,6 +247,7 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V3 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V3,
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
+            EXECUTABLE_SCHEMA_V8 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V6,
             _ => false,
         };
         if !compatible_abi
@@ -271,6 +281,9 @@ impl ExecutableImageV1 {
             && self.prototypes.iter().any(|prototype| !prototype.send_site_contracts.is_empty())
         {
             return Err(invalid("send-site caller contracts require executable schema 7"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
+            return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));
         }
         if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V5 && self.classes.iter().any(|class| class.sealed && !class.is_base) {
             return Err(invalid("sealed class recipes must also be eligible base classes"));
@@ -815,6 +828,7 @@ fn decode_inner(
             | EXECUTABLE_SCHEMA_V5
             | EXECUTABLE_SCHEMA_V6
             | EXECUTABLE_SCHEMA_V7
+            | EXECUTABLE_SCHEMA_V8
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -859,6 +873,9 @@ fn decode_inner(
     input.items_left = semantic_items_left;
     let semantic_pools = if schema < EXECUTABLE_SCHEMA_V3 {
         read_legacy_semantic_pools(&mut input, caps.max_semantic_pools)?
+    } else if schema < EXECUTABLE_SCHEMA_V8 {
+        read_vec_with_cap::<PortableSemanticPoolPreReifiedV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter().map(Into::into).collect()
     } else {
         read_vec_with_cap::<PortableSemanticPoolV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
     };
@@ -1206,6 +1223,7 @@ impl PortableSemanticPoolV1 {
             self.existential_requirement_invocations.len(),
             self.existential_packs.len(),
             self.type_parameter_class_receivers.len(),
+            self.type_tests.len(),
         ]
         .into_iter()
         .try_fold(0usize, usize::checked_add)?;
@@ -1405,6 +1423,9 @@ impl PortableSemanticPoolV1 {
         }
         for product in &self.anonymous_products {
             check_runtime_type_recipe(&product.type_recipe, type_len)?;
+        }
+        for test in &self.type_tests {
+            check_runtime_type_recipe(&test.target, type_len)?;
         }
         for target in &self.associated_targets {
             check_invocation_target(target, construction_len)?;

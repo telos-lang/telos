@@ -3,7 +3,7 @@ use crate::checker::incident::InternalSemanticIncident;
 use crate::declarations::DeclarationTypeTable;
 use crate::diagnostic::{DiagnosticSeverity, SemanticDiagnostic};
 use crate::dispatch::SurfaceDispatchResolver;
-use crate::identity::{DeclarationId, ModuleId, SemanticRevision, SnapshotId, SourceSiteId, SourceSiteRef, TypeId, WorkspaceId};
+use crate::identity::{CallableId, DeclarationId, ModuleId, SemanticRevision, SnapshotId, SourceSiteId, SourceSiteRef, TypeId, WorkspaceId};
 use crate::impls::{ConformanceEvidence, ConformanceIndex, ConformanceResolution, EffectiveCallableDefinition};
 use crate::module_bindings::ModuleStaticBindingIndex;
 use crate::module_functions::ModuleFunctionTable;
@@ -21,6 +21,9 @@ use crate::traits::{TraitHeaderTable, TraitRef, TraitSurfaceTable};
 use crate::type_alias::TypeAliasTable;
 use crate::types::relation::MapTypeHierarchy;
 use crate::types::store::TypeStore;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::PathBuf;
+use std::sync::Arc;
 use telos_common::selector::Selector;
 use telos_modules::authority::{ModuleAuthorityMap, ModuleAuthoritySet};
 use telos_modules::canonical_products::CanonicalExternalModuleWorld;
@@ -31,9 +34,6 @@ use telos_modules::project::ProjectUniverse;
 use telos_modules::query::ModuleQueryFacade;
 use telos_modules::stabilization::ResolverGeneration;
 use telos_modules::topology::ModuleTopology;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::PathBuf;
-use std::sync::Arc;
 
 fn collect_internal_incidents(callable_analyses: impl IntoIterator<Item = Arc<crate::checker::CallableAnalysis>>) -> Arc<[InternalSemanticIncident]> {
     let mut incidents = Vec::new();
@@ -374,6 +374,8 @@ pub struct SemanticSnapshot {
     pub diagnostics: Arc<BTreeMap<ModuleId, Arc<[SemanticDiagnostic]>>>,
     pub semantic_graph: Arc<SemanticGraph>,
     pub callable_analyses: Arc<crate::checker::CallableAnalysisTable>,
+    /// Checked runtime attribute constructions, retained for ordinary executable lowering.
+    pub attribute_analyses: Arc<BTreeMap<crate::attribute_analysis::AttributeArgumentId, Arc<crate::attribute_analysis::AttributeArgumentAnalysis>>>,
     /// Internal analyzer incidents, kept separate from source diagnostics.
     pub internal_incidents: Arc<[InternalSemanticIncident]>,
     pub formal_projection: Arc<FormalSemanticProjection>,
@@ -427,6 +429,16 @@ pub struct SemanticSnapshot {
 }
 
 impl SemanticSnapshot {
+    /// All ordinary bodies and retained runtime attribute constructor bodies.
+    pub fn executable_analyses(&self) -> impl Iterator<Item = (&CallableId, &Arc<crate::checker::CallableAnalysis>)> {
+        self.callable_analyses.iter().chain(
+            self.attribute_analyses
+                .values()
+                .filter(|product| product.id.is_construction())
+                .map(|product| (&product.analysis.callable, &product.analysis)),
+        )
+    }
+
     pub fn is_source_free_artifact_complete(&self) -> bool {
         self.status.is_complete() && self.has_source_free_artifact_contents()
     }
@@ -506,6 +518,7 @@ impl SemanticSnapshot {
             surfaces,
             dispatch,
             callable_signatures,
+            attribute_analyses: Arc::new(BTreeMap::new()),
             constructor_initializations: Arc::new(ConstructorInitializationTable::default()),
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),
             conformance_index: Arc::new(ConformanceIndex::new()),
@@ -580,6 +593,7 @@ impl SemanticSnapshot {
             surfaces,
             dispatch,
             callable_signatures,
+            attribute_analyses: Arc::new(BTreeMap::new()),
             constructor_initializations: Arc::new(ConstructorInitializationTable::default()),
             callable_definitions: Arc::new(crate::parent_map::ParentMap::default()),
             conformance_index: Arc::new(ConformanceIndex::new()),

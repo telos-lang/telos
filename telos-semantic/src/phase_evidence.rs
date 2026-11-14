@@ -12,6 +12,8 @@ use crate::source::ParsedModuleUnit;
 use crate::source_index::{OccurrenceHint, OccurrenceRole, SourceDeclarationKind, SourceNameResolution, SourceSemanticIndex};
 use crate::static_constant::StaticConstantTable;
 use crate::types::store::TypeStore;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 use telos_ast::ast::{
     AttrKind, Attribute, BehaviorMember, CasePayloadSyntax, ClassMember, Expr, GenericArgumentSyntax, GenericConstraintSyntax, ImplKind, MemberBody, Statement,
     TraitMember, TraitRequirementSyntax, TypeAnnotation, TypeAnnotationExpr, TypeCallableItem, TypeTupleItem, WhereClauseSyntax,
@@ -22,11 +24,7 @@ use telos_modules::linker::{
     ImportPhaseSummary, LinkedReadSpec, ModuleImportPhaseProduct, PhaseEvidenceCoverage, RuntimeDependencyRequirement, SemanticLinkedProgram, SymbolId,
     SymbolicImportTarget,
 };
-use telos_modules::{
-    RuntimeRequirementProducer, RuntimeRequirementProduct, RuntimeRequirementProvenance, RuntimeRequirementTarget, RuntimeRequirementTiming,
-};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::Arc;
+use telos_modules::{RuntimeRequirementProducer, RuntimeRequirementProduct, RuntimeRequirementProvenance, RuntimeRequirementTarget, RuntimeRequirementTiming};
 
 /// Read-only callable-analysis input accepted by phase-product projection.
 pub trait CallableAnalysisCollection {
@@ -1884,7 +1882,10 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         let attribute_context = attribute.args.iter().find_map(|argument| {
                             supported_attribute_sites
                                 .iter()
-                                .find(|site| site.id.attribute_name.as_ref() == attribute.name && site.expression.range() == argument.range())
+                                .find(|site| {
+                                    site.id.attribute_name.as_ref() == attribute.name && (site.expression.range() == argument.range()
+                                            || (site.id.is_construction() && site.expression.range() == attribute.range))
+                                })
                                 .map(|site| site.id.context)
                         });
                         if attribute_context.is_some_and(|context| !context.is_emitted_in(execution_mode)) {
@@ -1909,9 +1910,10 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
                         }
                         let mut uncovered = Vec::new();
                         for argument in &attribute.args {
-                            let site = supported_attribute_sites
-                                .iter()
-                                .find(|site| site.id.attribute_name.as_ref() == attribute.name && site.expression.range() == argument.range());
+                            let site = supported_attribute_sites.iter().find(|site| {
+                                site.id.attribute_name.as_ref() == attribute.name && (site.expression.range() == argument.range()
+                                        || (site.id.is_construction() && site.expression.range() == attribute.range))
+                            });
                             let covered = attribute_argument_has_closed_runtime_dependencies(site.and_then(|site| attribute_analyses.get(&site.id)));
                             if !covered {
                                 uncovered.push(argument);

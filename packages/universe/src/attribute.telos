@@ -1,17 +1,4 @@
-//! Reified decorator and attribute metadata.
+//! Marker contract for runtime declaration attributes.
 
-from universe.pack import PositionalPack
-from universe.reflect.metadata_target import MetadataTarget
-from universe.reflect.metadata_value import MetadataValue
-
-/// Reified decorator or attribute attached to a declaration or member.
-export native data Attribute(
-  /// The declaration category targeted by this attribute.
-  target: MetadataTarget,
-
-  /// The attribute's source name.
-  name: Symbol,
-
-  /// Literal arguments retained in source order.
-  arguments: PositionalPack<MetadataValue>
-)
+/// Marks a class or data type whose instances may be attached with `@Name`.
+export trait Attribute {}

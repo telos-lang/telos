@@ -78,6 +78,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
+        type_tests: Vec::new(),
         provenance: None,
     }
 }

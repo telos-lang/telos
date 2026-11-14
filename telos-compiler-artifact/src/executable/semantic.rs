@@ -4,7 +4,7 @@
 use crate::executable::constant::{SelectorPatternV1, StableClassRefV1};
 use crate::module_world::{Decode, SpanV1, Wire, invalid, record, tagged};
 use crate::{ArtifactError, BinaryWriter, ValidationLimits};
-use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef, StableVariantRef};
+use telos_type_meta::identity::{StableCallableRef, StableDeclarationRef, StableDispatchSide, StableImplRef, StableModuleRef, StableVariantRef};
 
 macro_rules! id {
     ($name:ident) => {
@@ -335,7 +335,38 @@ record!(PortableExistentialPackSpecV1 {
     alternatives: Vec<PortableExistentialAlternativeV1>,
 });
 
+/// Reified membership target with its lexical behavioral-surface authority.
+record!(PortableReifiedTypeTestV1 {
+    target: PortableRuntimeTypeRecipeV1,
+    viewer: StableModuleRef,
+});
+
 record!(PortableSemanticPoolV1 {
+    type_recipes: Vec<PortableTypeRecipeV1>,
+    kind_recipes: Vec<PortableKindRecipeV1>,
+    enum_specs: Vec<PortableEnumSpecV1>,
+    variant_targets: Vec<StableVariantRef>,
+    data_specs: Vec<PortableDataSpecV1>,
+    data_targets: Vec<StableDeclarationRef>,
+    data_constructions: Vec<PortableDataConstructionV1>,
+    anonymous_products: Vec<PortableAnonymousProductV1>,
+    call_environments: Vec<PortableCallEnvironmentV1>,
+    associated_targets: Vec<PortableInvocationTargetV1>,
+    family_descriptors: Vec<PortableFamilyDescriptorV1>,
+    conditional_families: Vec<PortableConditionalFamilyV1>,
+    family_operations: Vec<PortableFamilyOperationV1>,
+    family_candidate_sets: Vec<PortableFamilyCandidateSetV1>,
+    trait_invocations: Vec<PortableTraitInvocationV1>,
+    trait_requirement_invocations: Vec<PortableTraitRequirementInvocationV1>,
+    existential_requirement_invocations: Vec<PortableExistentialRequirementInvocationV1>,
+    existential_packs: Vec<PortableExistentialPackSpecV1>,
+    type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
+    type_tests: Vec<PortableReifiedTypeTestV1>,
+    provenance: Option<SpanV1>,
+});
+
+// Preserve the semantic-pool wire layout used by executable schemas 3–7.
+record!(PortableSemanticPoolPreReifiedV1 {
     type_recipes: Vec<PortableTypeRecipeV1>,
     kind_recipes: Vec<PortableKindRecipeV1>,
     enum_specs: Vec<PortableEnumSpecV1>,
@@ -357,6 +388,66 @@ record!(PortableSemanticPoolV1 {
     type_parameter_class_receivers: Vec<PortableTypeParameterRefV1>,
     provenance: Option<SpanV1>,
 });
+
+impl From<PortableSemanticPoolPreReifiedV1> for PortableSemanticPoolV1 {
+    fn from(pool: PortableSemanticPoolPreReifiedV1) -> Self {
+        Self {
+            type_recipes: pool.type_recipes,
+            kind_recipes: pool.kind_recipes,
+            enum_specs: pool.enum_specs,
+            variant_targets: pool.variant_targets,
+            data_specs: pool.data_specs,
+            data_targets: pool.data_targets,
+            data_constructions: pool.data_constructions,
+            anonymous_products: pool.anonymous_products,
+            call_environments: pool.call_environments,
+            associated_targets: pool.associated_targets,
+            family_descriptors: pool.family_descriptors,
+            conditional_families: pool.conditional_families,
+            family_operations: pool.family_operations,
+            family_candidate_sets: pool.family_candidate_sets,
+            trait_invocations: pool.trait_invocations,
+            trait_requirement_invocations: pool.trait_requirement_invocations,
+            existential_requirement_invocations: pool.existential_requirement_invocations,
+            existential_packs: pool.existential_packs,
+            type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: Vec::new(),
+            provenance: pool.provenance,
+        }
+    }
+}
+
+impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreReifiedV1 {
+    type Error = ArtifactError;
+
+    fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.type_tests.is_empty() {
+            return Err(invalid("reified type-test semantic-pool entries require executable schema 8"));
+        }
+        Ok(Self {
+            type_recipes: pool.type_recipes.clone(),
+            kind_recipes: pool.kind_recipes.clone(),
+            enum_specs: pool.enum_specs.clone(),
+            variant_targets: pool.variant_targets.clone(),
+            data_specs: pool.data_specs.clone(),
+            data_targets: pool.data_targets.clone(),
+            data_constructions: pool.data_constructions.clone(),
+            anonymous_products: pool.anonymous_products.clone(),
+            call_environments: pool.call_environments.clone(),
+            associated_targets: pool.associated_targets.clone(),
+            family_descriptors: pool.family_descriptors.clone(),
+            conditional_families: pool.conditional_families.clone(),
+            family_operations: pool.family_operations.clone(),
+            family_candidate_sets: pool.family_candidate_sets.clone(),
+            trait_invocations: pool.trait_invocations.clone(),
+            trait_requirement_invocations: pool.trait_requirement_invocations.clone(),
+            existential_requirement_invocations: pool.existential_requirement_invocations.clone(),
+            existential_packs: pool.existential_packs.clone(),
+            type_parameter_class_receivers: pool.type_parameter_class_receivers.clone(),
+            provenance: pool.provenance.clone(),
+        })
+    }
+}
 
 // Semantic-pool layout used by executable schemas 1 and 2. Keep this wire
 // shape available so current readers can load older executable artifacts.
@@ -403,6 +494,7 @@ impl From<PortableSemanticPoolPreExistentialV1> for PortableSemanticPoolV1 {
             existential_requirement_invocations: Vec::new(),
             existential_packs: Vec::new(),
             type_parameter_class_receivers: pool.type_parameter_class_receivers,
+            type_tests: Vec::new(),
             provenance: pool.provenance,
         }
     }
@@ -412,6 +504,9 @@ impl TryFrom<&PortableSemanticPoolV1> for PortableSemanticPoolPreExistentialV1 {
     type Error = ArtifactError;
 
     fn try_from(pool: &PortableSemanticPoolV1) -> Result<Self, Self::Error> {
+        if !pool.type_tests.is_empty() {
+            return Err(invalid("reified type-test semantic-pool entries require executable schema 8"));
+        }
         if !pool.existential_requirement_invocations.is_empty() || !pool.existential_packs.is_empty() {
             return Err(invalid("existential semantic-pool entries require executable schema 3"));
         }

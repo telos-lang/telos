@@ -3258,14 +3258,6 @@ fn apply_generic_callable_in_context(
         }
         crate::checker::inference::InferenceOutcome::Conflicting(conflict) => {
             let session = session_handle.borrow();
-            if std::env::var_os("TELOS_DBG_INFER").is_some() {
-                let fmt = |t: &crate::checker::inference::InferenceTerm| match t { crate::checker::inference::InferenceTerm::Canonical(ty) => ctx.store.format_type(*ty), other => format!("{other:?}") };
-                let detail = match &conflict.failure {
-                    crate::checker::inference::InferenceFailureReason::StructuralMismatch { left, right } => format!("mismatch {} vs {}", fmt(left), fmt(right)),
-                    other => format!("{other:?}"),
-                };
-                eprintln!("DBGINFER {:?} {detail} origins={:?}", call_range, conflict.constraint_indices.iter().map(|i| format!("{:?}", session.constraint_origin(*i)).chars().take(80).collect::<String>()).collect::<Vec<_>>());
-            }
             let range = conflict_source_range(ctx, &session, conflict, call_range);
             let parameter = match &conflict.failure {
                 crate::checker::inference::InferenceFailureReason::ConflictingBounds { var, .. }

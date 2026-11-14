@@ -144,6 +144,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "RouteArmSlot",
     "LoadCallKeySelector",
     "TypeTestSurface",
+    "TypeTestReified",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -609,6 +610,14 @@ pub enum Bytecode {
         /// Whether the source test was `is not`.
         negated: bool,
     },
+    /// Compiler-certified membership against a reified frame target.
+    /// Stack effect is one subject replaced by its Boolean membership result.
+    TypeTestReified {
+        /// Index into the executable semantic pool's type tests.
+        index: u16,
+        /// Whether the source test was `is not`.
+        negated: bool,
+    },
     /// Compiler-certified structural surface type test (`REIFY-TYPETEST`).
     ///
     /// Stack effect: `[subject]` becomes one `Bool`.
@@ -1071,6 +1080,7 @@ impl Bytecode {
             Bytecode::RouteArmSlot { .. } => 137,
             Bytecode::LoadCallKeySelector(..) => 138,
             Bytecode::TypeTestSurface { .. } => 139,
+            Bytecode::TypeTestReified { .. } => 140,
         }
     }
 

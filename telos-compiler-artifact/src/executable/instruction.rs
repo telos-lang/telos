@@ -43,6 +43,7 @@ pub enum OperandDomainV1 {
     ExistentialPack,
     ExistentialRequirementInvocation,
     TypeParameterReceiver,
+    ReifiedTypeTest,
     Upvalue,
     VariantTarget,
 }
@@ -128,6 +129,7 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::ExistentialPack
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
+        | Domain::ReifiedTypeTest
         | Domain::VariantTarget => Some(RelocationRequirementV1::SemanticPoolEntry),
         Domain::Access
         | Domain::Arity
@@ -169,6 +171,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         | Domain::ExistentialPack
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
+        | Domain::ReifiedTypeTest
         | Domain::VariantTarget => ValidatorRequirementV1::SemanticPoolReference,
         Domain::Component => ValidatorRequirementV1::SemanticComponentReference,
         Domain::Local => ValidatorRequirementV1::FrameSlot,
@@ -519,6 +522,7 @@ instructions! {
     133 => InvokeExistentialRequirement => Fallthrough { spec: u16 => ExistentialRequirementInvocation, arity: u8 => Arity },
     139 => LoadCallKeySelector => Fallthrough { operand0: u16 => TypeParameterReceiver },
     140 => TypeTestSurface => Fallthrough { index: u16 => Count, negated: bool => Flag },
+    141 => TypeTestReified => Fallthrough { index: u16 => ReifiedTypeTest, negated: bool => Flag },
 }
 
 const _: () = {

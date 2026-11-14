@@ -2537,6 +2537,12 @@ impl<'vm> Compiler<'vm> {
                         }
                         self.emit(Bytecode::TypeTestClasses { count, negated: spec.negated }, test.range);
                     }
+                    crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(target) => {
+                        let pool = &mut self.functions.last_mut().expect("active compiler function").chunk.executable_semantics;
+                        let index = u16::try_from(pool.type_tests.len()).map_err(|_| CompilerError::MissingTypeTestLowering(test.range))?;
+                        pool.type_tests.push(target);
+                        self.emit(Bytecode::TypeTestReified { index, negated: spec.negated }, test.range);
+                    }
                     crate::modules::semantic_lowering::TypeTestLoweringOperation::Surface(surface_spec) => {
                         let index = self
                             .functions

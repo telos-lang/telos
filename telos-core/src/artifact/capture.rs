@@ -852,8 +852,19 @@ impl ExecutableImageCapture {
                 let nested_owner = PrototypeOwnerV1::Nested { parent, ordinal };
                 let prototype = self.capture_closure(vm, object, nested_owner)?;
                 let closure_module = vm.heap.module(closure.module).id.clone();
-                let lexical_class = closure.lexical_class.map(|class| self.class_reference(vm, class)).transpose()?;
-                let super_anchor = closure.super_anchor.map(|class| self.class_reference(vm, class)).transpose()?;
+                // Module installation restores the synthetic behavior holder.
+                // Nested templates inherit it from the executing parent closure.
+                let module_holder = vm.heap.module(closure.module).behavior_class;
+                let lexical_class = closure
+                    .lexical_class
+                    .filter(|class| Some(*class) != module_holder)
+                    .map(|class| self.class_reference(vm, class))
+                    .transpose()?;
+                let super_anchor = closure
+                    .super_anchor
+                    .filter(|class| Some(*class) != module_holder)
+                    .map(|class| self.class_reference(vm, class))
+                    .transpose()?;
                 Ok(ConstantRecipeV1::ClosureTemplate {
                     prototype,
                     module: to_stable_module(&closure_module),
@@ -1473,6 +1484,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         trait_invocations: Vec::new(),
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
+        type_tests: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         provenance: None,

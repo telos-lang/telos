@@ -21,6 +21,15 @@ use telos_type_meta::declaration::{
 use telos_type_meta::identity::StableDeclarationRef;
 use telos_type_meta::type_node::{StaticArgumentRef, TypeNode, TypeNodeId};
 
+/// Compiler-certified target template and lexical viewer for reified membership.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReifiedTypeTestSpec {
+    /// Target instantiated in the active frame's type environment.
+    pub target: crate::typing::RuntimeTypeRecipe,
+    /// Authority for viewer-relative behavioral membership.
+    pub viewer: ModuleId,
+}
+
 /// Certified runtime specification for a ground `is` / `is not` over structural
 /// surfaces (and optional residual nominal classes in a union).
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -536,4 +545,116 @@ fn surface_row_is_subtype(
     sup_stack.pop();
     sub_stack.pop();
     ok
+}
+
+/// Exact membership of an interception capability. `Invocation` and
+/// `Proceed` are invariant, so an applied target matches only when its origin
+/// is the capability class and every index is equivalent.
+fn interception_membership(vm: &VM, value: Value, target: crate::typing::RuntimeTypeRef) -> Option<ReflectedMembership> {
+    let Some(crate::heap::Object::Interception(object)) = value.as_obj().and_then(|id| vm.heap.try_get(id)) else {
+        return None;
+    };
+    let origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target)?;
+    if origin != object.class {
+        return None;
+    }
+    let arguments = crate::typing::inspect::arguments(&vm.runtime_typing_context, &vm.typing_registry, target)?;
+    if arguments.is_empty() {
+        // The unapplied capability class: ordinary nominal membership decides.
+        return None;
+    }
+    let exact = arguments.len() == object.indices.len()
+        && arguments.iter().zip(object.indices.iter()).all(|(expected, actual)| {
+            crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, *expected, *actual)
+        });
+    Some(if exact { ReflectedMembership::Member } else { ReflectedMembership::NotMember })
+}
+
+/// Runtime membership result for typed reflection filters.
+pub(crate) enum ReflectedMembership {
+    Member,
+    NotMember,
+    /// The current runtime has no complete membership plan for this target
+    /// shape. Reflection must not turn that absence into a negative answer.
+    Unavailable,
+}
+
+/// Checks one retained reflection value against a reified generic target.
+///
+/// Exact runtime type equality is authoritative for specialized data values.
+/// A non-generic nominal target uses the one canonical class-ancestry
+/// membership kernel. Applied/structural targets can prove an obvious negative
+/// when their nominal origins are unrelated; otherwise the runtime lacks a
+/// complete generic membership plan and reports Unavailable.
+pub(crate) fn reflected_value_membership(
+    vm: &mut VM,
+    value: Value,
+    target: crate::typing::RuntimeTypeRef,
+) -> ReflectedMembership {
+    if let crate::typing::RuntimeTypeRef::Base { pool, node } = target
+        && let Some(form) = vm
+            .typing_registry
+            .get_pool(pool)
+            .and_then(|loaded| loaded.bundle.types.get(node.0 as usize))
+            .map(|entry| &entry.form)
+    {
+        match form {
+            telos_type_meta::type_node::TypeNode::Any => return ReflectedMembership::Member,
+            telos_type_meta::type_node::TypeNode::Never => return ReflectedMembership::NotMember,
+            _ => {}
+        }
+    }
+    if let Some(member) = interception_membership(vm, value, target) {
+        return member;
+    }
+    let actual = crate::typing::reify::runtime_type_of_value(vm, value);
+    if crate::typing::inspect::equivalent(&vm.runtime_typing_context, &vm.typing_registry, actual, target) {
+        return ReflectedMembership::Member;
+    }
+
+    if let Some(target_class) = crate::typing::inspect::nominal_class(&vm.runtime_typing_context, &vm.typing_registry, target) {
+        return if crate::typing::membership::value_in_class_ancestry(vm, value, target_class) {
+            ReflectedMembership::Member
+        } else {
+            ReflectedMembership::NotMember
+        };
+    }
+
+    let actual_origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, actual);
+    let target_origin = crate::typing::inspect::nominal_origin_class(&vm.runtime_typing_context, &vm.typing_registry, target);
+    if let (Some(actual_origin), Some(target_origin)) = (actual_origin, target_origin) {
+        let mut current = Some(actual_origin);
+        let mut related = false;
+        while let Some(class) = current {
+            if class == target_origin { related = true; break; }
+            current = vm.heap.class(class).superclass;
+        }
+        if !related {
+            return ReflectedMembership::NotMember;
+        }
+    }
+
+    ReflectedMembership::Unavailable
+}
+
+
+/// Executes a compiler-certified generic type test in the active frame.
+/// Missing or erased witnesses fail explicitly before a Boolean is published.
+pub(crate) fn value_satisfies_reified(
+    vm: &mut VM,
+    value: Value,
+    spec: &ReifiedTypeTestSpec,
+    environment: crate::typing::RuntimeTypeEnvironmentId,
+) -> Result<bool, crate::error::RuntimeError> {
+    let env = vm.runtime_type_environments.get(environment).cloned()
+        .ok_or_else(|| crate::error::RuntimeError::Internal("missing type-test frame environment".into()))?;
+    let target = crate::typing::instantiate_type_recipe(spec.target, &env, &mut vm.runtime_typing_context, &vm.typing_registry)
+        .ok_or_else(|| crate::error::RuntimeError::Message("type-test target has no ground runtime witness in this frame".into()))?;
+    match reflected_value_membership(vm, value, target) {
+        ReflectedMembership::Member => Ok(true),
+        ReflectedMembership::NotMember => Ok(false),
+        ReflectedMembership::Unavailable => Err(crate::error::RuntimeError::Message(
+            "type-test target requires unavailable runtime membership evidence".into(),
+        )),
+    }
 }

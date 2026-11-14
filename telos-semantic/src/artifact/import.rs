@@ -5611,6 +5611,12 @@ pub(super) fn import_callable_resolution_authority(
                     classes: imported.into_iter().collect(),
                 })
             }
+            wire::CallableTypeTestClassificationV1::Reified { target, viewer } => {
+                crate::checker::type_test::TypeTestClassification::Runtime(crate::checker::type_test::TypeTestRuntimeEvidence::Reified {
+                    target: relocation.ty(*target)?,
+                    viewer: import_stable_module_with_allocation_budget(viewer, importer.allocations)?,
+                })
+            }
             wire::CallableTypeTestClassificationV1::Surface { classes, surfaces, viewer } => {
                 let mut imported_classes = importer.allocations.vector(classes.len()).map_err(allocation_error)?;
                 for class in classes {
@@ -8369,6 +8375,7 @@ fn validate_and_import_semantic_world_inner_scoped(
         diagnostics: snap_diagnostics,
         semantic_graph: snap_semantic_graph,
         callable_analyses: snap_callable_analyses,
+        attribute_analyses: Arc::new(BTreeMap::new()),
         internal_incidents: snap_internal_incidents,
         formal_projection,
         source_index: snap_source_index,

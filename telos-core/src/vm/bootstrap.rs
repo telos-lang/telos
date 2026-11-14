@@ -554,11 +554,7 @@ impl VM {
         Ok(())
     }
 
-    fn compile_universe_module(
-        &mut self,
-        canonical: &crate::modules::CanonicalUniverseProgram,
-        id: &telos_modules::ModuleId,
-    ) -> PhResult<crate::heap::ObjRef> {
+    fn compile_universe_module(&mut self, canonical: &crate::modules::CanonicalUniverseProgram, id: &telos_modules::ModuleId) -> PhResult<crate::heap::ObjRef> {
         #[cfg(any(test, feature = "test-timings"))]
         crate::instrumentation::record_universe_module_compilation();
         let parsed = canonical
@@ -765,7 +761,6 @@ impl VM {
         // mirroring `List`; the core.telos `class Bytes` block is a stub
         // completion of this row, not a fresh class.
         add_class!(bytes_class);
-        add_class!(attribute_class);
         // `Error` root + `MessageNotUnderstood < Error` (U-CORE-6, ADR-0008):
         // globals only, no `.telos` reopen — an empty reopen would be harmless
         // (like `Message`'s) but is skipped as unnecessary; a reopen with a
@@ -1015,11 +1010,7 @@ impl VM {
                 telos_native_meta::UniverseKey::Option,
                 telos_common::selector::Selector::method("Some", vec![telos_common::selector::SelectorSlot::Positional]),
             ),
-            (
-                "None",
-                telos_native_meta::UniverseKey::Option,
-                telos_common::selector::Selector::getter("None"),
-            ),
+            ("None", telos_native_meta::UniverseKey::Option, telos_common::selector::Selector::getter("None")),
             (
                 "Ok",
                 telos_native_meta::UniverseKey::Result,

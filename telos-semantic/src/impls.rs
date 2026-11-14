@@ -1069,29 +1069,57 @@ fn normalize_exact_requirement_signature(
     hierarchy: &dyn TypeHierarchy,
     mut signature: CallableSemanticSignature,
 ) -> Result<CallableSemanticSignature, crate::types::ProjectionNormalizationResult> {
+    // An exact receiver does not instantiate the method's own quantifiers.
+    // Keep their projection bounds available while specializing the signature.
+    let method_evidence = signature
+        .generics
+        .as_ref()
+        .map(|generics| {
+            crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+                &generics.constraints,
+                generics.owner.clone(),
+                trait_surfaces,
+            )
+        })
+        .transpose()
+        .map_err(|error| {
+            crate::types::ProjectionNormalizationResult::InternalFailure(
+                format!("generic requirement evidence construction failed: {error:?}").into_boxed_str(),
+            )
+        })?;
+    let normalize = |store: &mut TypeStore, ty| {
+        let mode = match &method_evidence {
+            Some(evidence) => crate::types::ProjectionNormalizationMode::Generic {
+                evidence,
+                conformance_index: Some(index),
+                witness_plans: Some(plans),
+                trait_surfaces,
+                derived_rules: None,
+                declarations,
+                hierarchy,
+            },
+            None => crate::types::ProjectionNormalizationMode::Exact {
+                conformance_index: index,
+                witness_plans: plans,
+                trait_surfaces,
+                derived_rules: None,
+                declarations,
+                hierarchy,
+            },
+        };
+        let mut budget = QueryBudget::default();
+        let cancel = CancellationToken::new();
+        let mut context = crate::types::ProjectionNormalizationContext::new(mode, &mut budget, &cancel)
+            .with_current_exact_evidence(target, trait_ref, associated_types);
+        match crate::types::normalize_type(store, ty, &mut context) {
+            crate::types::ProjectionNormalizationResult::Normalized(normalized)
+            | crate::types::ProjectionNormalizationResult::Symbolic(normalized) => Ok(normalized),
+            other => Err(other),
+        }
+    };
     let mut normalize_fact = |fact: &mut crate::declaration_type::DeclaredTypeFact| -> Result<(), crate::types::ProjectionNormalizationResult> {
         if let DeclaredTypeState::Known(TypeTerm::Canonical(ty)) = &mut fact.state {
-            let mut budget = QueryBudget::default();
-            let cancel = CancellationToken::new();
-            let mut context = crate::types::ProjectionNormalizationContext::new(
-                crate::types::ProjectionNormalizationMode::Exact {
-                    conformance_index: index,
-                    witness_plans: plans,
-                    trait_surfaces,
-                    derived_rules: None,
-                    declarations,
-                    hierarchy,
-                },
-                &mut budget,
-                &cancel,
-            )
-            .with_current_exact_evidence(target, trait_ref, associated_types);
-            match crate::types::normalize_type(store, *ty, &mut context) {
-                crate::types::ProjectionNormalizationResult::Normalized(normalized) | crate::types::ProjectionNormalizationResult::Symbolic(normalized) => {
-                    *ty = normalized
-                }
-                other => return Err(other),
-            }
+            *ty = normalize(store, *ty)?;
         }
         Ok(())
     };
@@ -1104,30 +1132,11 @@ fn normalize_exact_requirement_signature(
     normalize_fact(&mut signature.declared_return)?;
     if let Some(inferred_return) = &mut signature.inferred_return {
         let mut failure = None;
-        *inferred_return = inferred_return.map_type(|ty| {
-            let mut budget = QueryBudget::default();
-            let cancel = CancellationToken::new();
-            let mut context = crate::types::ProjectionNormalizationContext::new(
-                crate::types::ProjectionNormalizationMode::Exact {
-                    conformance_index: index,
-                    witness_plans: plans,
-                    trait_surfaces,
-                    derived_rules: None,
-                    declarations,
-                    hierarchy,
-                },
-                &mut budget,
-                &cancel,
-            )
-            .with_current_exact_evidence(target, trait_ref, associated_types);
-            match crate::types::normalize_type(store, ty, &mut context) {
-                crate::types::ProjectionNormalizationResult::Normalized(normalized) | crate::types::ProjectionNormalizationResult::Symbolic(normalized) => {
-                    normalized
-                }
-                other => {
-                    failure = Some(other);
-                    ty
-                }
+        *inferred_return = inferred_return.map_type(|ty| match normalize(store, ty) {
+            Ok(normalized) => normalized,
+            Err(result) => {
+                failure = Some(result);
+                ty
             }
         });
         if let Some(failure) = failure {

@@ -174,6 +174,8 @@ pub struct ExecutableSemanticPool {
     pub existential_requirement_invocations: Vec<ExistentialRequirementInvocationSpec>,
     pub existential_packs: Vec<ExistentialPackSpec>,
     pub type_parameter_class_receivers: Vec<StableTypeParameterRef>,
+    /// Certified reified membership targets addressed by TypeTestReified.
+    pub type_tests: Vec<Arc<crate::typing::membership::ReifiedTypeTestSpec>>,
 }
 
 impl ExecutableSemanticPool {
