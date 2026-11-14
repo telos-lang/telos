@@ -14,3 +14,4 @@ TypedInterceptionFiniteMachineBridge.v
 TypedInterceptionFiniteExtensions.v
 TypedInterceptionResultRepresentation.v
 TypedInterceptionFiniteStack.v
+TypedInterceptionTransformedStack.v
