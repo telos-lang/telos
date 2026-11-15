@@ -58,6 +58,10 @@ A source audit of `next@149746fcfcd04278359c9e54da0237af12823e4e` now maps the p
 
 The audit also records three important limits: (1) current Arm construction stores the selected-arm Pack in `RuntimeCallKeyPack::Caller` even though the overlay enum documents `Lanes` for Arm keys; (2) no concrete runtime Rekey reduction path was identified, so transformed handler production correspondence is still open; (3) `capture_intercepted_call` unconditionally heap-allocates Invocation, so TI-E1 is an implementation gap today. See `production-correspondence-149746fc.md` and `probes/model/interception_production_bridge.py`.
 
+### Reflection/authority source correspondence
+
+The TI-P11 source-audit slice now includes `reflection-authority-correspondence.md`, `probes/analysis/interception_authority_audit.py`, and synthetic mutation controls. Current source exposes no Invocation target/raw-call projection; `InterceptionCall` is a host-public Rust type but its sensitive fields remain `pub(crate)`; `Object.rawAttributes` remains internal; audited generic reflection has no `Object::Interception` raw-state branch; canonical TypeDescriptor materialization rejects runtime CallKey. Internal typing machinery may classify/inspect a CallKey handle, but no capability-strengthening inverse was identified. These are source-shape observations, not a no-forgery proof; executable TI-AUTH attacks remain unrun.
+
 ### Runtime correspondence source
 
 Authored but unrun:
@@ -92,6 +96,6 @@ Authored but unrun:
 3. Certify the staged transformed-stack source and extend the two-frame formal boundary result to arbitrary-depth operational correspondence. Preserve the source-Arm/HandlerBound distinction; do not replace it with a blanket `F(G(R))` law.
 4. Add production instrumentation at the now-identified VM ownership points: `capture_intercepted_call`, handler `around` resolution, `resume_interception`, final-bypass selection, and nested child return/resume. Emit Site/Arm runtime key identities before pretty-printing, and do not fabricate Rekey evidence until the runtime can reduce it concretely.
 5. Author production Telos probe programs once those implementation points stabilize.
-6. Add reflection/authority attack probes. Separately, treat zero-allocation interception as an optimization task: the audited VM currently allocates Invocation unconditionally, while Message remains lazy.
+6. Execute/port the now-specified TI-AUTH attack suite into production compiler/runtime tests, and review any future public CallKey descriptor for a capability-strengthening inverse. Separately, treat zero-allocation interception as an optimization task: the audited VM currently allocates Invocation unconditionally, while Message remains lazy.
 7. Compose escaped/live Proceed with the certified P1 behavior-world theorem only after that dependency is available.
 8. When execution is allowed, run model controls first, then the complete proof dependency slice, mutation controls, and production trace adapters.
