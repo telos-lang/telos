@@ -91,5 +91,6 @@
 | TI-M81 | activate the compiler-selected handler callable with an empty conformance environment, dropping antecedent/default/nested trait evidence | TI-HANDLER-WITNESS | handler body may execute without the proof slots under which it was type-checked |
 | TI-M82 | freeze the selected handler to a capture-time `ObjRef`/world binding instead of realizing the compiler-selected stable callable identity in the current compatible dispatch world | TI-HANDLER-WITNESS / TI-P8 | escaped/live proxy execution stops following compatible publication despite retaining semantic handler identity |
 | TI-M83 | let rooted Invocation/Proceed survive GC while exposing captured target/Arm/authority through new post-GC selectors or reflection state | TI-AUTH-08 | GC/identity observation becomes a capability-unwrapping channel |
+| TI-M84 | remove canonical `Rekey` identity from `DispatchUniverseIds` or conflate it with the sealed trait-capability predicate | TI-PRODUCTION-REKEY | runtime/compiler code cannot recognize Rekey precisely, or an intrinsic type is misclassified as an implementable trait capability |
 
 A surviving mutant blocks the affected claim until either the probe is strengthened or the invariant is removed from the paper.
