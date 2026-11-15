@@ -235,7 +235,32 @@ source exists" for TI-AUTH-03/05/06, but does not promote TI-P11.
 The exact diagnostic spelling is not theorem-significant. The capability
 boundary is.
 
-## 9. Mutation obligations
+## 9. Scoped formal no-forgery model
+
+`probes/formal/TypedInterceptionAuthority.v` now formalizes the audited boundary without treating it as a theorem about all of Telos. Its source/reflection transition grammar can produce descriptive type/call-key/selector/argument/result facts and can use capabilities already possessed, but it has no descriptor-to-capability constructor. Trusted VM transitions are the only transitions that mint Invocation/Proceed identities; Proceed minting additionally requires possession of an Invocation capability.
+
+The file authors two central results:
+
+```text
+reflection_only_cannot_forge_capability
+    reflection-only reachability preserves the possessed capability list exactly
+
+every_capability_has_initial_or_vm_provenance
+    every capability possessed after a mixed trace was either initially
+    possessed or appears in the VM mint log
+```
+
+The useful corollary for an initially capability-free source context is:
+
+```text
+final capability possession -> VM mint provenance
+```
+
+This theorem source is intentionally scoped. It does not model unsafe native extensions, debugger/tooling authority, memory corruption, or any future public CallKey descriptor inverse. Production correspondence therefore still depends on the source/runtime attack suite and the audited absence of a capability-strengthening inverse.
+
+**Status:** authored, not proof-assistant checked in this session.
+
+## 10. Mutation obligations
 
 The following changes must fail TI-P11 certification:
 
@@ -252,7 +277,7 @@ allow user construction of Invocation/Proceed from type indices alone
 A public CallKey descriptor is not itself a failure if it is immutable
 descriptive metadata and has no capability-strengthening inverse.
 
-## 10. Current claim strength
+## 11. Current claim strength
 
 The current audited production source supports:
 
