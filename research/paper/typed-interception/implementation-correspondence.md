@@ -230,7 +230,9 @@ At `next@149746fc`, the relevant implementation facts are:
 - `Invocation` is a native primitive class with no source constructor and no
   public target/interceptor/raw-call projection;
 - `Proceed` is constructed by the VM from an existing VM-created Invocation;
-- captured state is held in crate-private `InterceptionCall`;
+- captured state is held in a host-public `InterceptionCall` Rust type whose
+  sensitive fields are `pub(crate)`; external host code can name the type but
+  cannot read/construct its raw capture fields;
 - the root `Object.rawAttributes` escape hatch remains internal;
 - generic reflection code audited in this slice has no
   `Object::Interception` raw-state branch;
