@@ -61,6 +61,9 @@ class HandlerDeliverySnapshot:
     mode: HandlerMode
     expected_result: TypeId
     rekey_result_witness: TypeId | None = None
+    # Mirrors resolved.instantiated.result_type before deliver_interception's
+    # current unwrap_or(call.result_type) fallback.
+    resolved_result_type: TypeId | None = None
 
 
 @dataclass(frozen=True)
@@ -157,6 +160,10 @@ def analyze_production_correspondence(
         source_ok = not reasons
         mapped_ok = source_ok
     elif handler.mode == "mapped":
+        if handler.resolved_result_type is None:
+            reasons.append("PROD_MAPPED_HANDLER_RESULT_WOULD_FALL_BACK_TO_SOURCE_ARM")
+        elif handler.expected_result != handler.resolved_result_type:
+            reasons.append("PROD_MAPPED_HANDLER_EXPECTED_RESULT_DRIFT")
         if handler.rekey_result_witness is None:
             reasons.append("PROD_REKEY_RUNTIME_REDUCTION_UNEVIDENCED")
         elif handler.expected_result != handler.rekey_result_witness:
