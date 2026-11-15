@@ -351,7 +351,10 @@ The missing link is the arm-specific mapped key:
 - `DispatchUniverseIds` identifies `CallKey`, `Call`, and `Intercepted`
   but does not identify `Rekey` as a compiler-derived dispatch capability;
 - `call_key_projection` reduces `Call<S>` requirements only;
-- canonical `Rekey` declaration identity is now registered in `DispatchUniverseIds`, but no concrete semantic/runtime reduction from `Rekey<Arm,T>` to a target-surface ground call key exists yet.
+- canonical `Rekey` declaration identity is registered in `DispatchUniverseIds`;
+- `ground_result_rekey_witness` now binds a compiler-supplied stable Arm parameter to the actual intercepted source key and strictly grounds a pre-lowered mapped-result recipe;
+- `RuntimeTypingOverlay::rekey_result_call_key` constructs the target ground key while preserving selector/fixed G/pack and clearing intercepted authority;
+- no compiler-certified proxy/Transformer metadata transport currently reaches these helpers, so there is still no executable language-level `Rekey<Arm,T>` path.
 
 Handler delivery makes this boundary operationally important. After executing
 `around`, `deliver_interception` currently checks:
