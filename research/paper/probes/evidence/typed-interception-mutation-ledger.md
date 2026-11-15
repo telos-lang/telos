@@ -84,4 +84,11 @@
 | TI-M75 | leave `ProxyStub` with no immutable synthesis-descriptor link and rediscover mapping/handler authority per invocation | TI-REKEY-METADATA / TI-PROXY-SYNTHESIS | runtime behavior can drift from the compiler-certified proxy construction relationship |
 | TI-M76 | dynamically rediscover `Transformer.around` by selector at interception time instead of consuming the exact compiler-proven trait invocation witness | TI-REKEY-METADATA / TI-P4 | handler implementation identity can diverge from the conformance checked at proxy construction |
 
+| TI-M77 | execute the exact handler witness without a late ground `Site` binding | TI-HANDLER-WITNESS / TI-P4 | handler projections observe an unbound/erased caller key instead of the actual invocation Site |
+| TI-M78 | execute the exact handler witness without a late ground `Arm` binding | TI-HANDLER-WITNESS / TI-P4 | `Arm::Arguments`, `Arm::Result`, and Rekey lose the actual selected source Arm identity |
+| TI-M79 | infer or positionally guess `Site`/`Arm` handler generic roles from Invocation shape or binder arity instead of compiler-projected stable parameter identities | TI-HANDLER-WITNESS | ABI changes or extra generics can bind the wrong parameter while appearing well typed |
+| TI-M80 | let late ground handler bindings silently overwrite a disagreeing compiler-projected type binding | TI-HANDLER-WITNESS | runtime interception evidence can contradict the selected conformance proof environment |
+| TI-M81 | activate the compiler-selected handler callable with an empty conformance environment, dropping antecedent/default/nested trait evidence | TI-HANDLER-WITNESS | handler body may execute without the proof slots under which it was type-checked |
+| TI-M82 | freeze the selected handler to a capture-time `ObjRef`/world binding instead of realizing the compiler-selected stable callable identity in the current compatible dispatch world | TI-HANDLER-WITNESS / TI-P8 | escaped/live proxy execution stops following compatible publication despite retaining semantic handler identity |
+
 A surviving mutant blocks the affected claim until either the probe is strengthened or the invariant is removed from the paper.
