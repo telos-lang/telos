@@ -229,9 +229,6 @@ def audit_checkout(root: Path) -> HandlerWitnessAudit:
     def read(relative: str) -> str:
         return (root / relative).read_text(encoding="utf-8")
 
-    proxy_paths = (
-        "research/paper/typed-interception/rekey-metadata-placement.md",
-    )
     return audit_sources(
         chunk_source=read("telos-core/src/chunk.rs"),
         dispatch_source=read("telos-core/src/vm/dispatch.rs"),
@@ -239,7 +236,5 @@ def audit_checkout(root: Path) -> HandlerWitnessAudit:
         semantic_lowering_source=read(
             "telos-core/src/modules/semantic_lowering.rs"
         ),
-        proxy_semantic_sources=tuple(
-            read(path) for path in proxy_paths if (root / path).exists()
-        ),
+        proxy_semantic_sources=(),
     )
