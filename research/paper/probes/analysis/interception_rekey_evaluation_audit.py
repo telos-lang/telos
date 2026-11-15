@@ -28,6 +28,7 @@ class RekeyEvaluationAudit:
     source_correspondence_ok: bool
     canonical_rekey_identity_available: bool
     runtime_rekey_constructor_available: bool
+    runtime_rekey_recipe_grounding_available: bool
     semantic_transform_prelowered: bool
     runtime_template_grounding_available: bool
     runtime_general_lambda_grounding: bool
@@ -78,6 +79,25 @@ def audit_sources(
         reasons.append("REKEY_RUNTIME_GROUND_CONSTRUCTOR_MISSING")
     else:
         observations.append("REKEY_RUNTIME_GROUND_CONSTRUCTOR_AVAILABLE")
+
+    runtime_rekey_recipe_grounding_available = (
+        "pub(crate) fn ground_result_rekey_witness"
+        in runtime_environment_source
+        and "RuntimeTypeEnvironment::new(vec![(arm_parameter, source_arm)])"
+        in runtime_environment_source
+        and "instantiate_ground_type_recipe("
+        in runtime_environment_source
+        and "RuntimeResultRekeyWitness::new("
+        in runtime_environment_source
+        and "!source_key.intercepted"
+        in runtime_environment_source
+        and "source_key.surface != source_surface"
+        in runtime_environment_source
+    )
+    if not runtime_rekey_recipe_grounding_available:
+        reasons.append("REKEY_RUNTIME_RECIPE_GROUNDING_HELPER_MISSING")
+    else:
+        observations.append("REKEY_RUNTIME_RECIPE_GROUNDING_HELPER_AVAILABLE")
 
     semantic_transform_prelowered = (
         "fn map_structural_payload" in projection_source
@@ -185,6 +205,7 @@ def audit_sources(
         source_correspondence_ok=not reasons,
         canonical_rekey_identity_available=canonical_rekey_identity_available,
         runtime_rekey_constructor_available=runtime_rekey_constructor_available,
+        runtime_rekey_recipe_grounding_available=runtime_rekey_recipe_grounding_available,
         semantic_transform_prelowered=semantic_transform_prelowered,
         runtime_template_grounding_available=runtime_template_grounding_available,
         runtime_general_lambda_grounding=runtime_general_lambda_grounding,
