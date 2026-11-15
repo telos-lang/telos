@@ -602,6 +602,7 @@ impl<'input> Lexer<'input> {
                 "self" => Token::SelfKw,
                 "super" => Token::Super,
                 "in" => Token::In,
+                "then" => Token::Then,
                 "as" => Token::As,
                 "is" => Token::Is,
                 "and" => Token::And,

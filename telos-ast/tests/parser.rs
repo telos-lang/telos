@@ -931,8 +931,12 @@ fn error_unexpected_token() {
 // --- Retired closure syntax diagnostics ---
 
 #[test]
-fn bare_brace_closure_is_rejected() {
-    assert!(parse_source("{ System.print(\"hi\") }", 0).is_err());
+fn bare_brace_block_is_a_lexical_block_expression() {
+    let program = parse_source("{ System.print(\"hi\") }", 0).expect("bare braced block should parse");
+    let Statement::Expr { expr: Expr::LexicalBlock(block), .. } = &program.statements[0] else {
+        panic!("expected bare braced block to be a lexical block expression")
+    };
+    assert_eq!(block.body.len(), 1);
 }
 
 #[test]
@@ -2686,7 +2690,10 @@ fn qualified_projection_is_a_type_form_expression_in_if_and_return() {
         panic!("expected comparison condition")
     };
     assert!(matches!(condition.op, telos_ast::ast::BinaryOp::LessThan));
-    let Statement::Expr { expr: Expr::TypeForm(projection), .. } = &if_expr.then_body.body[0] else {
+    let Expr::LexicalBlock(then_block) = &if_expr.then_branch else {
+        panic!("expected braced then branch to be a lexical block")
+    };
+    let Statement::Expr { expr: Expr::TypeForm(projection), .. } = &then_block.body[0] else {
         panic!("expected projection TypeForm in then branch")
     };
     assert!(matches!(&projection.expr, TypeAnnotationExpr::QualifiedAssociatedTypeProjection { .. }));
@@ -2700,7 +2707,10 @@ fn qualified_projection_is_a_type_form_expression_in_if_and_return() {
     let Statement::Expr { expr: Expr::If(if_expr), .. } = &body.body[0] else {
         panic!("expected if statement")
     };
-    let Statement::Return(return_statement) = &if_expr.then_body.body[0] else {
+    let Expr::LexicalBlock(then_block) = &if_expr.then_branch else {
+        panic!("expected braced then branch to be a lexical block")
+    };
+    let Statement::Return(return_statement) = &then_block.body[0] else {
         panic!("expected return statement")
     };
     let Some(Expr::TypeForm(projection)) = &return_statement.value else {
@@ -3144,7 +3154,7 @@ fn type_test_target_does_not_swallow_if_block() {
     match &program.statements[0] {
         Statement::Expr { expr: Expr::If(if_expr), .. } => {
             assert!(matches!(if_expr.condition, Expr::TypeTest(_)));
-            assert!(if_expr.else_body.is_some());
+            assert!(if_expr.else_branch.is_some());
         }
         other => panic!("expected If, got {other:?}"),
     }
@@ -3258,4 +3268,79 @@ fn selector_specs_parse_in_import_export_and_reexport_items() {
         telos_ast::ast::SelectorSpecSyntax::Pattern(selector)
             if matches!(selector.kind, telos_common::selector::SelectorKindPattern::Exact(telos_common::selector::SelectorKind::Method))
     ));
+}
+
+// --- Brace-less `then` forms and keyword-selector boundaries ---
+
+#[test]
+fn let_then_parses_as_let_expression() {
+    let program = parse_source("let x = 1 then x + 1", 0).expect("let-then should parse");
+    let Statement::Expr { expr: Expr::Let(let_expr), .. } = &program.statements[0] else {
+        panic!("expected let expression statement")
+    };
+    assert!(matches!(let_expr.body, Expr::Binary(_)));
+}
+
+#[test]
+fn if_then_else_parses_brace_less_branches() {
+    let program = parse_source("if c then 1 else 2", 0).expect("if-then-else should parse");
+    let Statement::Expr { expr: Expr::If(if_expr), .. } = &program.statements[0] else {
+        panic!("expected if expression statement")
+    };
+    assert!(if_expr.else_branch.is_some());
+}
+
+#[test]
+fn if_let_then_else_parses_brace_less_branches() {
+    let program = parse_source("if let Some(n) = v then n else 0", 0).expect("if-let-then should parse");
+    let Statement::Expr { expr: Expr::IfLet(if_let), .. } = &program.statements[0] else {
+        panic!("expected if-let expression statement")
+    };
+    assert!(if_let.else_branch.is_some());
+}
+
+#[test]
+fn loop_then_forms_parse_with_brace_less_bodies() {
+    parse_source("while c then f()", 0).expect("while-then should parse");
+    parse_source("for x in xs then f(x)", 0).expect("for-then should parse");
+    parse_source("while let Some(v) = q then f(v)", 0).expect("while-let-then should parse");
+}
+
+#[test]
+fn braced_then_body_is_lexical_block() {
+    let program = parse_source("while c then { f() }", 0).expect("while-then braced should parse");
+    let Statement::Expr { expr: Expr::While(while_expr), .. } = &program.statements[0] else {
+        panic!("expected while expression statement")
+    };
+    assert!(matches!(while_expr.body, Expr::LexicalBlock(_)));
+}
+
+#[test]
+fn in_and_then_are_reserved_as_binding_names() {
+    for src in ["let in = 1", "let then = 1"] {
+        assert!(parse_source(src, 0).is_err(), "expected `{src}` to be rejected");
+    }
+}
+
+#[test]
+fn in_is_reserved_as_parameter_name() {
+    assert!(parse_source("fn f(_ in: Int) -> Int { 1 }", 0).is_err());
+}
+
+#[test]
+fn dangling_then_forms_are_rejected() {
+    for src in ["let x = value then", "let x = then body", "if condition then"] {
+        assert!(parse_source(src, 0).is_err(), "expected `{src}` to be rejected");
+    }
+}
+
+#[test]
+fn then_and_in_are_selectors_after_dot() {
+    parse_source("Pipeline().then(1)", 0).expect("then selector should parse");
+    parse_source("Bag().in(1)", 0).expect("in selector should parse");
+}
+
+#[test]
+fn empty_braces_stay_record_literal_in_expression_position() {
+    parse_source("Map.from({})", 0).expect("empty braces should stay a literal argument");
 }

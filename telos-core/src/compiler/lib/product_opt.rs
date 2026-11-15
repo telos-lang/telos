@@ -619,9 +619,7 @@ impl<'a> ProductPlanner<'a> {
                 for lane in &for_stmt.lanes {
                     self.visit_expression(&lane.iter, UseContext::Value);
                 }
-                for s in &for_stmt.body {
-                    self.visit_statement(s);
-                }
+                self.visit_expression(&for_stmt.body, UseContext::Value);
                 self.current_loop_depth -= 1;
             }
             Statement::Break { .. }
@@ -812,46 +810,40 @@ impl<'a> ProductPlanner<'a> {
             }
             Expr::IfLet(if_let) => {
                 self.visit_expression(&if_let.value, UseContext::Value);
-                for stmt in &if_let.then_body.body {
-                    self.visit_statement(stmt);
-                }
-                if let Some(else_branch) = &if_let.else_body {
-                    for stmt in &else_branch.body {
-                        self.visit_statement(stmt);
-                    }
+                self.visit_expression(&if_let.then_branch, UseContext::Value);
+                if let Some(else_branch) = &if_let.else_branch {
+                    self.visit_expression(else_branch, UseContext::Value);
                 }
             }
             Expr::If(if_expr) => {
                 self.visit_expression(&if_expr.condition, UseContext::Value);
-                for stmt in &if_expr.then_body.body {
-                    self.visit_statement(stmt);
-                }
-                if let Some(else_body) = &if_expr.else_body {
-                    match else_body {
-                        telos_ast::ast::IfElseBody::Block(block) => {
-                            for stmt in &block.body {
-                                self.visit_statement(stmt);
-                            }
-                        }
-                        telos_ast::ast::IfElseBody::ElseIf(expr) => self.visit_expression(expr, UseContext::Value),
-                    }
+                self.visit_expression(&if_expr.then_branch, UseContext::Value);
+                if let Some(else_branch) = &if_expr.else_branch {
+                    self.visit_expression(else_branch, UseContext::Value);
                 }
             }
             Expr::WhileLet(while_let) => {
                 self.current_loop_depth += 1;
                 self.visit_expression(&while_let.value, UseContext::Value);
-                for stmt in &while_let.body {
-                    self.visit_statement(stmt);
-                }
+                self.visit_expression(&while_let.body, UseContext::Value);
                 self.current_loop_depth -= 1;
             }
             Expr::While(while_expr) => {
                 self.current_loop_depth += 1;
                 self.visit_expression(&while_expr.condition, UseContext::Value);
-                for stmt in &while_expr.body.body {
+                self.visit_expression(&while_expr.body, UseContext::Value);
+                self.current_loop_depth -= 1;
+            }
+            Expr::LexicalBlock(block) => {
+                for stmt in &block.body {
                     self.visit_statement(stmt);
                 }
-                self.current_loop_depth -= 1;
+            }
+            Expr::Let(let_expr) => {
+                // The product optimizer owns no candidate for a `let`
+                // expression head, so only its initializer and body are walked.
+                self.visit_expression(&let_expr.initializer, UseContext::Value);
+                self.visit_expression(&let_expr.body, UseContext::Value);
             }
             Expr::TupleLiteral(t) => {
                 for entry in &t.entries {

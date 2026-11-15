@@ -2721,6 +2721,11 @@ impl<'vm> Compiler<'vm> {
             Expr::If(if_expr) => self.compile_if_expr(*if_expr)?,
             Expr::While(while_expr) => self.compile_while_expr(*while_expr)?,
             Expr::WhileLet(while_let) => self.compile_while_let(*while_let)?,
+            // The one lexical-block implementation: braced conditional and
+            // loop bodies, `then { ... }`, `else { ... }`, and `let ... then`
+            // bodies all reach this arm through ordinary expression lowering.
+            Expr::LexicalBlock(block) => self.compile_inline_lexical_body(block.body, block.range)?,
+            Expr::Let(let_expr) => self.compile_let_expr(*let_expr)?,
             Expr::Match(match_expr) => self.compile_match_expr(match_expr)?,
             Expr::Ellipsis { range } => {
                 self.emit(Bytecode::GetEllipsis, range);
@@ -3093,9 +3098,9 @@ impl<'vm> Compiler<'vm> {
         self.emit_executable_pattern(&spec.pattern, value_slot, &frame, &mut failures, node.pattern.range())?;
         let pattern_scratch_count = self.functions.last().unwrap().num_locals - frame.scope_start as usize;
         self.commit_pattern_frame(&frame, node.pattern.range())?;
-        self.compile_inline_lexical_body(node.then_body.body, node.then_body.range)?;
+        self.compile_expr(node.then_branch)?;
         self.end_scope(range);
-        if node.else_body.is_none() {
+        if node.else_branch.is_none() {
             self.emit(Bytecode::WrapSome, range);
         }
         self.emit_release_scratch_range(frame.scope_start, pattern_scratch_count, range);
@@ -3108,8 +3113,8 @@ impl<'vm> Compiler<'vm> {
         }
         self.emit_release_scratch_range(frame.scope_start, pattern_scratch_count, range);
         self.emit_release_scratch_range(value_slot, 1, range);
-        if let Some(else_body) = node.else_body {
-            self.compile_inline_lexical_body(else_body.body, else_body.range)?;
+        if let Some(else_branch) = node.else_branch {
+            self.compile_expr(else_branch)?;
         } else {
             self.emit(Bytecode::Nil, range);
         }
@@ -3119,13 +3124,39 @@ impl<'vm> Compiler<'vm> {
         Ok(())
     }
 
+    /// Lowers `let P [: T] = E1 then E2` onto the ordinary `let` binding path.
+    ///
+    /// The enclosing lexical scope keeps the bindings local (never module
+    /// globals), and the binding statement is compiled exactly as a `let`
+    /// statement, so pattern validity, product virtualization, and
+    /// redeclaration rules are shared. The initializer is evaluated once
+    /// before the bindings enter scope. The body's value is the expression's
+    /// value; `end_scope_releasing_locals` removes the bindings beneath it.
+    fn compile_let_expr(&mut self, node: telos_ast::ast::LetExpr) -> Result<(), CompilerError> {
+        let range = node.range;
+        let binding_range: SourceRange = (range.start..node.initializer.range().end).into();
+        self.begin_scope();
+        let binding = telos_ast::ast::LetBinding {
+            kind: telos_ast::ast::BindingKind::Let,
+            pattern: node.pattern,
+            annotation: node.annotation,
+            value: Some(node.initializer),
+            export_range: None,
+            range: binding_range,
+        };
+        self.compile_statement_with_pop_control(telos_ast::ast::Statement::Let(binding), false)?;
+        self.compile_expr(node.body)?;
+        self.end_scope_releasing_locals(range);
+        Ok(())
+    }
+
     fn compile_if_expr(&mut self, node: telos_ast::ast::IfExpr) -> Result<(), CompilerError> {
         let range = node.range;
         self.begin_scope();
         self.compile_expr(node.condition)?;
         let to_else = self.emit_forward_jump(Bytecode::JumpIfFalse, range);
-        self.compile_inline_lexical_body(node.then_body.body, node.then_body.range)?;
-        let unit_constant = if node.else_body.is_none() {
+        self.compile_expr(node.then_branch)?;
+        let unit_constant = if node.else_branch.is_none() {
             self.emit(Bytecode::Pop, range);
             let index = self.add_constant(crate::value::Value::unit(), range)?;
             self.emit(Bytecode::Constant(index), range);
@@ -3135,11 +3166,8 @@ impl<'vm> Compiler<'vm> {
         };
         let to_end = self.emit_forward_jump(Bytecode::Jump, range);
         self.patch_forward_jump_to(to_else, self.chunk_len());
-        match node.else_body {
-            Some(telos_ast::ast::IfElseBody::Block(block)) => {
-                self.compile_inline_lexical_body(block.body, block.range)?;
-            }
-            Some(telos_ast::ast::IfElseBody::ElseIf(expr)) => self.compile_expr(*expr)?,
+        match node.else_branch {
+            Some(else_branch) => self.compile_expr(else_branch)?,
             None => {
                 let index = unit_constant.expect("one-arm if records its Unit constant");
                 self.emit(Bytecode::Constant(index), range);
@@ -3177,7 +3205,7 @@ impl<'vm> Compiler<'vm> {
         self.commit_pattern_frame(&frame, node.pattern.range())?;
 
         self.begin_scope();
-        for statement in node.body {
+        for statement in node.body.into_inline_statements() {
             self.compile_statement_with_pop_control(statement, true)?;
         }
         self.end_scope_releasing_locals(range);

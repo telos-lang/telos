@@ -2227,14 +2227,37 @@ impl SourceScopeBuilder<'_> {
         for lane in &statement.lanes {
             self.visit_expr(parent, &lane.iter);
         }
-        let scope = self.new_scope(parent, statements_range(&statement.body));
+        let scope = self.new_scope(parent, branch_statements_range(&statement.body));
         for lane in &statement.lanes {
             self.declare_pattern(scope, &lane.pattern, SourceBindingKind::ForBinding, false);
             if let Some(index) = &lane.index {
                 self.declare(scope, index.name.clone(), SourceBindingKind::ForBinding, index.range, false);
             }
         }
-        self.visit_statements(scope, &statement.body, false);
+        self.visit_branch_statements_in(scope, &statement.body);
+    }
+
+    /// Visits a branch or loop body inside `scope`, which the caller created
+    /// for it. A lexical block contributes its statements to that scope; any
+    /// other expression is visited there directly.
+    fn visit_branch_statements_in(&mut self, scope: SourceScopeId, branch: &Expr) {
+        match branch {
+            Expr::LexicalBlock(block) => self.visit_statements(scope, &block.body, false),
+            other => self.visit_expr(scope, other),
+        }
+    }
+
+    /// Visits an `else` branch. A braced block owns its own scope; a
+    /// brace-less branch shares the enclosing scope, since only a block or a
+    /// `let` expression declares names.
+    fn visit_else_branch(&mut self, scope: SourceScopeId, branch: &Expr) {
+        match branch {
+            Expr::LexicalBlock(block) => {
+                let else_scope = self.new_scope(scope, block.range);
+                self.visit_statements(else_scope, &block.body, false);
+            }
+            other => self.visit_expr(scope, other),
+        }
     }
 
     fn visit_expr(&mut self, scope: SourceScopeId, expr: &Expr) {
@@ -2271,32 +2294,25 @@ impl SourceScopeBuilder<'_> {
             }
             Expr::IfLet(if_let) => {
                 self.visit_expr(scope, &if_let.value);
-                let then_scope = self.new_scope(scope, if_let.then_body.range);
+                let then_scope = self.new_scope(scope, if_let.then_branch.range());
                 self.declare_pattern_with_annotation(then_scope, &if_let.pattern, SourceBindingKind::Destructure, false, if_let.annotation.is_some());
-                self.visit_statements(then_scope, &if_let.then_body.body, false);
-                if let Some(else_body) = &if_let.else_body {
-                    let else_scope = self.new_scope(scope, else_body.range);
-                    self.visit_statements(else_scope, &else_body.body, false);
+                self.visit_branch_statements_in(then_scope, &if_let.then_branch);
+                if let Some(else_branch) = &if_let.else_branch {
+                    self.visit_else_branch(scope, else_branch);
                 }
             }
             Expr::If(if_expr) => {
                 self.visit_expr(scope, &if_expr.condition);
-                let then_scope = self.new_scope(scope, if_expr.then_body.range);
-                self.visit_statements(then_scope, &if_expr.then_body.body, false);
-                if let Some(else_body) = &if_expr.else_body {
-                    match else_body {
-                        telos_ast::ast::IfElseBody::Block(block) => {
-                            let else_scope = self.new_scope(scope, block.range);
-                            self.visit_statements(else_scope, &block.body, false);
-                        }
-                        telos_ast::ast::IfElseBody::ElseIf(expr) => self.visit_expr(scope, expr),
-                    }
+                let then_scope = self.new_scope(scope, if_expr.then_branch.range());
+                self.visit_branch_statements_in(then_scope, &if_expr.then_branch);
+                if let Some(else_branch) = &if_expr.else_branch {
+                    self.visit_else_branch(scope, else_branch);
                 }
             }
             Expr::While(while_expr) => {
                 self.visit_expr(scope, &while_expr.condition);
-                let loop_scope = self.new_scope(scope, while_expr.body.range);
-                self.visit_statements(loop_scope, &while_expr.body.body, false);
+                let loop_scope = self.new_scope(scope, while_expr.body.range());
+                self.visit_branch_statements_in(loop_scope, &while_expr.body);
             }
             Expr::WhileLet(while_let) => {
                 let loop_scope = self.new_scope(scope, while_let.range);
@@ -2308,7 +2324,19 @@ impl SourceScopeBuilder<'_> {
                     false,
                     while_let.annotation.is_some(),
                 );
-                self.visit_statements(loop_scope, &while_let.body, false);
+                self.visit_branch_statements_in(loop_scope, &while_let.body);
+            }
+            Expr::LexicalBlock(block) => {
+                let block_scope = self.new_scope(scope, block.range);
+                self.visit_statements(block_scope, &block.body, false);
+            }
+            Expr::Let(let_expr) => {
+                // The initializer resolves in the enclosing scope; the pattern
+                // is declared only in the body's scope, as in `visit_let`.
+                self.visit_expr(scope, &let_expr.initializer);
+                let body_scope = self.new_scope(scope, let_expr.body.range());
+                self.declare_pattern_with_annotation(body_scope, &let_expr.pattern, SourceBindingKind::LocalLet, false, let_expr.annotation.is_some());
+                self.visit_branch_statements_in(body_scope, &let_expr.body);
             }
             Expr::Membership(membership) => {
                 self.visit_expr(scope, &membership.left);
@@ -2596,6 +2624,15 @@ pub(crate) fn statements_range(statements: &[Statement]) -> SourceRange {
         .map(statement_range)
         .reduce(|left, right| left.merge(&right))
         .unwrap_or_default()
+}
+
+/// The range of a loop body's executable content: the statements of a braced
+/// block, or the whole expression of a brace-less body.
+pub(crate) fn branch_statements_range(branch: &Expr) -> SourceRange {
+    match branch {
+        Expr::LexicalBlock(block) => statements_range(&block.body),
+        other => other.range(),
+    }
 }
 
 #[allow(deprecated)]

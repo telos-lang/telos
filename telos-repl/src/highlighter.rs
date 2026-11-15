@@ -96,6 +96,7 @@ impl Highlighter for TelosHighlighter {
                 | Token::SelfKw
                 | Token::Super
                 | Token::In
+                | Token::Then
                 | Token::As
                 | Token::Is
                 | Token::And

@@ -118,8 +118,15 @@ fn analyze_statement(statement: &Statement, context: &AdvisoryFlowContext<'_>, p
                         product.bindings.insert(binding.declaration_site.clone(), fact);
                     }
                 }
-                for body_statement in &for_statement.body {
-                    let _ = analyze_statement(body_statement, context, product);
+                match &for_statement.body {
+                    telos_ast::ast::Expr::LexicalBlock(block) => {
+                        for body_statement in &block.body {
+                            let _ = analyze_statement(body_statement, context, product);
+                        }
+                    }
+                    body => {
+                        let _ = analyze_expression(body, context, product);
+                    }
                 }
             }
             None

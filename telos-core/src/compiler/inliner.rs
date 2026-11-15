@@ -535,11 +535,12 @@ impl<'vm> Compiler<'vm> {
             expr_body: true,
             range: condition_range,
         }));
+        let body_range = node.body.range();
         let body_block = Expr::Block(Box::new(telos_ast::ast::BlockExpr {
             params: telos_ast::ast::ClosureParameters::default(),
-            body: node.body.body,
+            body: node.body.into_inline_statements(),
             expr_body: false,
-            range: node.body.range,
+            range: body_range,
         }));
         self.compile_while_true(condition_block, body_block, node.range)
     }

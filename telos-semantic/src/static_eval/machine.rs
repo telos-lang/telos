@@ -46,7 +46,7 @@ use crate::types::relation::{TypeHierarchy, check_subtype_bounded};
 use crate::types::substitution::TypeSubstitution;
 use num_bigint::BigInt;
 use telos_ast::ast::{
-    BinaryOp, BracketLiteralElement, BracketLiteralExpr, Expr, ForIndexBinding, ForStatement, GenericArgumentSyntax, IfElseBody, LexicalBlock, MatchArmBody,
+    BinaryOp, BracketLiteralElement, BracketLiteralExpr, Expr, ForIndexBinding, ForStatement, GenericArgumentSyntax, LexicalBlock, MatchArmBody,
     MatchExpr, Pattern, ProductLabel, RecordLiteralEntry, Statement, SymbolLiteralKind, TupleLiteralEntry, TypeAnnotationExpr,
 };
 use telos_common::range::SourceRange;
@@ -662,14 +662,12 @@ struct SavedFrame<'a> {
 #[derive(Clone, Copy)]
 enum StatementContainer<'a> {
     Block(&'a LexicalBlock),
-    ForBody(&'a ForStatement),
 }
 
 impl<'a> StatementContainer<'a> {
     fn statements(&self) -> &'a [Statement] {
         match self {
             Self::Block(b) => &b.body,
-            Self::ForBody(f) => &f.body,
         }
     }
 }
@@ -802,6 +800,8 @@ enum Work<'a> {
     StatementAfter(StatementContainer<'a>, usize),
     FinishReturn,
     StoreLocal(BindingId, StatementContainer<'a>, usize),
+    /// Binds a `let` expression's initializer value, then evaluates its body.
+    StoreLetBody(BindingId, &'a Expr),
     StoreAssignment(BindingId),
     AfterIf(&'a telos_ast::ast::IfExpr),
     PopConditionProofs,
@@ -3215,6 +3215,14 @@ impl<'a> StaticEvaluator<'a> {
                             work.push(Work::AfterWhileCondition(while_expression));
                             work.push(Work::Evaluate(&while_expression.condition));
                         }
+                        // Lexical block expressions share the statement-container
+                        // evaluator with every other block body.
+                        Expr::LexicalBlock(block) => work.push(Work::EvaluateBlock(block)),
+                        Expr::Let(let_expression) => {
+                            let binding = self.local_binding_for_pattern(&let_expression.pattern)?;
+                            work.push(Work::StoreLetBody(binding, &let_expression.body));
+                            work.push(Work::Evaluate(&let_expression.initializer));
+                        }
                         Expr::Assignment(assignment) => {
                             let id = self.expression_id(assignment.range)?;
                             let binding = self
@@ -3556,6 +3564,14 @@ impl<'a> StaticEvaluator<'a> {
                     self.locals[slot] = Some(value);
                     work.push(Work::StatementNext(container, next, Some(self.values.intern_unit())));
                 }
+                // `let P = E1 then E2`: the initializer's single value is bound,
+                // then the body is the expression's value.
+                Work::StoreLetBody(binding, body) => {
+                    let value = stack.pop().ok_or_else(|| Stop::invalid(StaticEvalError::UnsupportedExpression))?;
+                    let slot = self.local_slot(binding)?;
+                    self.locals[slot] = Some(value);
+                    work.push(Work::Evaluate(body));
+                }
                 Work::AfterMatchScrutinee(match_expr, expression_id) => {
                     if let Some(residual) = self.completed_residual_result.take() {
                         let scrutinee = self.expression_id(match_expr.value.range())?;
@@ -3889,7 +3905,9 @@ impl<'a> StaticEvaluator<'a> {
                                     item_index: current_index,
                                 });
                                 work.push(Work::AfterForBody(container, statement_index, for_stmt, cursor, saved_locals));
-                                work.push(Work::StatementNext(StatementContainer::ForBody(for_stmt), 0, None));
+                                // The body is an ordinary block or expression; a block
+                                // body reaches the statement evaluator through `EvaluateBlock`.
+                                work.push(Work::Evaluate(&for_stmt.body));
                             }
                             StaticPatternMatchOutcome::NoMatch => {
                                 return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
@@ -3966,11 +3984,10 @@ impl<'a> StaticEvaluator<'a> {
                     self.condition_proof_scopes.push(proofs);
                     work.push(Work::PopConditionProofs);
                     if condition {
-                        work.push(Work::EvaluateBlock(&if_expression.then_body));
+                        work.push(Work::Evaluate(&if_expression.then_branch));
                     } else {
-                        match &if_expression.else_body {
-                            Some(IfElseBody::Block(block)) => work.push(Work::EvaluateBlock(block)),
-                            Some(IfElseBody::ElseIf(expression)) => work.push(Work::Evaluate(expression)),
+                        match &if_expression.else_branch {
+                            Some(branch) => work.push(Work::Evaluate(branch)),
                             None => stack.push(self.values.intern_unit()),
                         }
                     }
@@ -3998,7 +4015,7 @@ impl<'a> StaticEvaluator<'a> {
                         self.condition_proof_scopes.push(proofs);
                         work.push(Work::AfterWhileBody(while_expression));
                         work.push(Work::PopConditionProofs);
-                        work.push(Work::EvaluateBlock(&while_expression.body));
+                        work.push(Work::Evaluate(&while_expression.body));
                     } else {
                         stack.push(self.values.intern_unit());
                     }
@@ -6666,7 +6683,13 @@ impl<'a> StaticEvaluator<'a> {
     }
 
     fn local_binding(&self, binding: &telos_ast::ast::LetBinding) -> Result<BindingId, Stop> {
-        let Pattern::Name { name, range } = &binding.pattern else {
+        self.local_binding_for_pattern(&binding.pattern)
+    }
+
+    /// Resolves the single local binding a `let` pattern declares. Both the
+    /// statement and expression forms of `let` resolve through this path.
+    fn local_binding_for_pattern(&self, pattern: &Pattern) -> Result<BindingId, Stop> {
+        let Pattern::Name { name, range } = pattern else {
             return Err(Stop::invalid(StaticEvalError::UnsupportedExpression));
         };
         let mut candidates = self

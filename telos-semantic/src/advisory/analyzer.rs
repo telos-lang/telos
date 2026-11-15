@@ -424,20 +424,9 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
         }
         Expr::If(if_expr) => {
             let _ = analyze_expr(&if_expr.condition, context);
-            for statement in &if_expr.then_body.body {
-                let _ = analyze_statement(statement, context);
-            }
-            if let Some(else_body) = &if_expr.else_body {
-                match else_body {
-                    telos_ast::ast::IfElseBody::Block(block) => {
-                        for statement in &block.body {
-                            let _ = analyze_statement(statement, context);
-                        }
-                    }
-                    telos_ast::ast::IfElseBody::ElseIf(expr) => {
-                        let _ = analyze_expr(expr, context);
-                    }
-                }
+            let _ = analyze_expr(&if_expr.then_branch, context);
+            if let Some(else_branch) = &if_expr.else_branch {
+                let _ = analyze_expr(else_branch, context);
             }
             unknown_at(context, range)
         }
@@ -447,10 +436,18 @@ fn analyze_non_binary_expr(expr: &Expr, context: &AdvisoryExpressionContext<'_>)
         }
         Expr::While(while_expr) => {
             let _ = analyze_expr(&while_expr.condition, context);
-            for statement in &while_expr.body.body {
+            let _ = analyze_expr(&while_expr.body, context);
+            unknown_at(context, range)
+        }
+        Expr::LexicalBlock(block) => {
+            for statement in &block.body {
                 let _ = analyze_statement(statement, context);
             }
             unknown_at(context, range)
+        }
+        Expr::Let(let_expr) => {
+            let _ = analyze_expr(&let_expr.initializer, context);
+            analyze_expr(&let_expr.body, context)
         }
         Expr::Match(match_expr) => {
             let _ = analyze_expr(&match_expr.value, context);

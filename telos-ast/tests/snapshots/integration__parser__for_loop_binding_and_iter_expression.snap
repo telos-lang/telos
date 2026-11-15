@@ -61,42 +61,50 @@ Program {
                         },
                     },
                 ],
-                body: [
-                    Expr {
-                        expr: Assignment(
-                            AssignmentExpr {
-                                name: Var {
-                                    value: "total",
-                                    range: CopyRange {
-                                        start: 26,
-                                        end: 31,
-                                    },
-                                },
-                                value: Binary(
-                                    BinaryExpr {
-                                        op: Add,
-                                        op_range: Some(
-                                            CopyRange {
-                                                start: 40,
-                                                end: 41,
-                                            },
-                                        ),
-                                        left: Var {
+                body: LexicalBlock(
+                    LexicalBlock {
+                        body: [
+                            Expr {
+                                expr: Assignment(
+                                    AssignmentExpr {
+                                        name: Var {
                                             value: "total",
                                             range: CopyRange {
-                                                start: 34,
-                                                end: 39,
+                                                start: 26,
+                                                end: 31,
                                             },
                                         },
-                                        right: Var {
-                                            value: "item",
-                                            range: CopyRange {
-                                                start: 42,
-                                                end: 46,
+                                        value: Binary(
+                                            BinaryExpr {
+                                                op: Add,
+                                                op_range: Some(
+                                                    CopyRange {
+                                                        start: 40,
+                                                        end: 41,
+                                                    },
+                                                ),
+                                                left: Var {
+                                                    value: "total",
+                                                    range: CopyRange {
+                                                        start: 34,
+                                                        end: 39,
+                                                    },
+                                                },
+                                                right: Var {
+                                                    value: "item",
+                                                    range: CopyRange {
+                                                        start: 42,
+                                                        end: 46,
+                                                    },
+                                                },
+                                                range: CopyRange {
+                                                    start: 34,
+                                                    end: 46,
+                                                },
                                             },
-                                        },
+                                        ),
                                         range: CopyRange {
-                                            start: 34,
+                                            start: 26,
                                             end: 46,
                                         },
                                     },
@@ -106,13 +114,13 @@ Program {
                                     end: 46,
                                 },
                             },
-                        ),
+                        ],
                         range: CopyRange {
-                            start: 26,
-                            end: 46,
+                            start: 24,
+                            end: 48,
                         },
                     },
-                ],
+                ),
                 range: CopyRange {
                     start: 0,
                     end: 48,

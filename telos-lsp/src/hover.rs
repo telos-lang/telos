@@ -144,6 +144,10 @@ const KEYWORD_DOCS: &[(&str, &str)] = &[
         "in",
         "Membership test (`x in y` calls `y.contains(x)`) and loop keyword (`for (x in coll) { ... }`).",
     ),
+    (
+        "then",
+        "Introduces the body of a brace-less `if`, `while`, `for`, or `let` form: `let x = v then x + 1` (`if c then a else b`).",
+    ),
     ("as", "Binds an import under an alias: `import .path as Name` (modules.md)."),
     (
         "is",
@@ -214,6 +218,7 @@ fn keyword_spelling(token: &Token) -> Option<&'static str> {
         Token::SelfKw => Some("self"),
         Token::Super => Some("super"),
         Token::In => Some("in"),
+        Token::Then => Some("then"),
         Token::As => Some("as"),
         Token::Is => Some("is"),
         Token::And => Some("and"),

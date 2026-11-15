@@ -1207,7 +1207,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
 
             ctx.flow = before.clone();
             let (subject, refinement_block) = coverage_subject_for_expression(ctx, &val_typed);
-            let then_result = super::control::analyze_executable_region_with_prelude(ctx, &if_let.then_body.body, if_let.then_body.range, expected, |ctx| {
+            let then_result = super::control::analyze_branch_with_prelude(ctx, &if_let.then_branch, expected, |ctx| {
                 let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
                 if let Some(reason) = refinement_block {
                     engine.retain_blocked(reason);
@@ -1241,8 +1241,8 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
             });
 
             ctx.flow = before.clone();
-            let else_result = if let Some(ref else_body) = if_let.else_body {
-                super::control::analyze_executable_region(ctx, &else_body.body, else_body.range, expected)
+            let else_result = if let Some(else_branch) = &if_let.else_branch {
+                super::control::analyze_branch(ctx, else_branch, expected)
             } else {
                 super::control::ExecutableRegionResult {
                     value: Some(TypedExpression::established(ctx.store.unit(), EvidenceOrigin::Syntax, if_let.range)),
@@ -1255,6 +1255,11 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
         }
         Expr::If(if_expr) => synthesize_if_expr(ctx, if_expr, expected),
         Expr::While(while_expr) => synthesize_while_expr(ctx, while_expr),
+        Expr::LexicalBlock(block) => {
+            let region = super::control::analyze_executable_region(ctx, &block.body, block.range, expected);
+            super::control::join_single_region(ctx, &region, expected, block.range)
+        }
+        Expr::Let(let_expr) => synthesize_let_expr(ctx, let_expr, expected),
         Expr::WhileLet(while_let) => {
             let before = ctx.flow.clone();
 
@@ -1285,7 +1290,7 @@ fn analyze_non_binary_expression(ctx: &mut CheckingContext<'_>, expr: &Expr, exp
                 let (subject, refinement_block) = coverage_subject_for_expression(step_ctx, &val_typed);
 
                 step_ctx.push_loop_frame();
-                let body_res = super::control::analyze_executable_region_with_prelude(step_ctx, &while_let.body, while_let.range, &ExpectedType::None, |ctx| {
+                let body_res = super::control::analyze_branch_with_prelude(step_ctx, &while_let.body, &ExpectedType::None, |ctx| {
                     let mut engine = crate::checker::coverage::CoverageEngine::new(subject.clone(), ctx.control.clone());
                     if let Some(reason) = refinement_block {
                         engine.retain_blocked(reason);
@@ -1532,14 +1537,14 @@ fn synthesize_if_expr(ctx: &mut CheckingContext<'_>, if_expr: &telos_ast::ast::I
     let split = analyze_condition_split(ctx, &if_expr.condition);
 
     let no_branch_result_expectation = ExpectedType::None;
-    let branch_expected = if if_expr.else_body.is_some() {
+    let branch_expected = if if_expr.else_branch.is_some() {
         expected
     } else {
         &no_branch_result_expectation
     };
     let then_result = if split.when_true.is_reachable() {
         ctx.flow = split.when_true;
-        analyze_executable_region(ctx, &if_expr.then_body.body, if_expr.then_body.range, branch_expected)
+        super::control::analyze_branch(ctx, &if_expr.then_branch, branch_expected)
     } else {
         ExecutableRegionResult {
             value: None,
@@ -1549,19 +1554,10 @@ fn synthesize_if_expr(ctx: &mut CheckingContext<'_>, if_expr: &telos_ast::ast::I
     };
 
     ctx.flow = before;
-    let else_result = match &if_expr.else_body {
-        Some(telos_ast::ast::IfElseBody::Block(block)) if split.when_false.is_reachable() => {
+    let else_result = match &if_expr.else_branch {
+        Some(else_branch) if split.when_false.is_reachable() => {
             ctx.flow = split.when_false;
-            analyze_executable_region(ctx, &block.body, block.range, branch_expected)
-        }
-        Some(telos_ast::ast::IfElseBody::ElseIf(expr)) if split.when_false.is_reachable() => {
-            ctx.flow = split.when_false;
-            let value = analyze_contextual_expression(ctx, expr, branch_expected);
-            ExecutableRegionResult {
-                causal_invalidity: value.causal_invalidity,
-                value: Some(value),
-                flow: ctx.flow.clone(),
-            }
+            super::control::analyze_branch(ctx, else_branch, branch_expected)
         }
         Some(_) => ExecutableRegionResult {
             value: None,
@@ -1581,11 +1577,36 @@ fn synthesize_if_expr(ctx: &mut CheckingContext<'_>, if_expr: &telos_ast::ast::I
     };
 
     let mut result = join_branch_results(ctx, split.causal_invalidity, &then_result, &else_result, expected, if_expr.range);
-    if if_expr.else_body.is_none() {
+    if if_expr.else_branch.is_none() {
         result.knowledge = TypeKnowledge::established(ctx.store.unit(), EvidenceOrigin::Flow);
         result.local_type = None;
     }
     result
+}
+
+/// Checks `let P [: T] = E1 then E2`. The head is checked as an ordinary `let`
+/// binding inside a fresh scope, so `E1` resolves against the enclosing scope.
+/// The body is checked inside that scope, and the expression takes the body's
+/// type and flow once the bindings have been closed.
+fn synthesize_let_expr(ctx: &mut CheckingContext<'_>, let_expr: &telos_ast::ast::LetExpr, expected: &ExpectedType) -> TypedExpression {
+    use super::control::{analyze_branch, join_single_region};
+    use super::statement::{LetBindingParts, check_let_binding};
+
+    let binding_range: telos_common::range::SourceRange = (let_expr.range.start..let_expr.initializer.range().end).into();
+    ctx.push_scope();
+    check_let_binding(
+        ctx,
+        LetBindingParts {
+            kind: telos_ast::ast::BindingKind::Let,
+            pattern: &let_expr.pattern,
+            annotation: let_expr.annotation.as_ref(),
+            value: Some(&let_expr.initializer),
+            range: binding_range,
+        },
+    );
+    let body = analyze_branch(ctx, &let_expr.body, expected);
+    ctx.pop_scope();
+    join_single_region(ctx, &body, expected, let_expr.range)
 }
 
 pub(crate) fn callable_target_for_data_info(data_info: &DataInfo) -> CallableApplicationTarget {
@@ -5201,7 +5222,7 @@ fn synthesize_while_expr(ctx: &mut CheckingContext<'_>, while_expr: &telos_ast::
 
         step_ctx.flow = when_true;
         step_ctx.push_loop_frame();
-        let body_res = super::control::analyze_executable_region(step_ctx, &while_expr.body.body, while_expr.body.range, &ExpectedType::None);
+        let body_res = super::control::analyze_branch(step_ctx, &while_expr.body, &ExpectedType::None);
         let body_flow = step_ctx.flow.clone();
         let loop_frame = step_ctx.pop_loop_frame();
         let normal_backedge = if body_res.completes_normally() { Some(body_flow) } else { None };

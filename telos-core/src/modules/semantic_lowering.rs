@@ -4426,28 +4426,30 @@ fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, o
         Expr::ComparisonChain(e) => e.operands.iter().for_each(|operand| collect_anonymous_product_expr(operand, out)),
         Expr::IfLet(e) => {
             collect_anonymous_product_expr(&e.value, out);
-            collect_anonymous_product_statements(&e.then_body.body, out);
-            if let Some(body) = &e.else_body {
-                collect_anonymous_product_statements(&body.body, out);
+            collect_anonymous_product_expr(&e.then_branch, out);
+            if let Some(branch) = &e.else_branch {
+                collect_anonymous_product_expr(branch, out);
             }
         }
         Expr::If(e) => {
             collect_anonymous_product_expr(&e.condition, out);
-            collect_anonymous_product_statements(&e.then_body.body, out);
-            if let Some(body) = &e.else_body {
-                match body {
-                    telos_ast::ast::IfElseBody::Block(block) => collect_anonymous_product_statements(&block.body, out),
-                    telos_ast::ast::IfElseBody::ElseIf(expr) => collect_anonymous_product_expr(expr, out),
-                }
+            collect_anonymous_product_expr(&e.then_branch, out);
+            if let Some(branch) = &e.else_branch {
+                collect_anonymous_product_expr(branch, out);
             }
         }
         Expr::WhileLet(e) => {
             collect_anonymous_product_expr(&e.value, out);
-            collect_anonymous_product_statements(&e.body, out);
+            collect_anonymous_product_expr(&e.body, out);
         }
         Expr::While(e) => {
             collect_anonymous_product_expr(&e.condition, out);
-            collect_anonymous_product_statements(&e.body.body, out);
+            collect_anonymous_product_expr(&e.body, out);
+        }
+        Expr::LexicalBlock(block) => collect_anonymous_product_statements(&block.body, out),
+        Expr::Let(e) => {
+            collect_anonymous_product_expr(&e.initializer, out);
+            collect_anonymous_product_expr(&e.body, out);
         }
         Expr::UnqualifiedCall(e) => {
             let mut positional_len = 0u32;
@@ -4595,7 +4597,7 @@ fn collect_anonymous_product_statements<S: AstSiteSink>(statements: &[telos_ast:
                 for lane in &for_statement.lanes {
                     collect_anonymous_product_expr(&lane.iter, out);
                 }
-                collect_anonymous_product_statements(&for_statement.body, out);
+                collect_anonymous_product_expr(&for_statement.body, out);
             }
             Statement::Class(class) => {
                 for invariant in &class.invariants {

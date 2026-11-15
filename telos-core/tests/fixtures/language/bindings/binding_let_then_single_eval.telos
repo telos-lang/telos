@@ -1,0 +1,29 @@
+// area: bindings
+// spec: let P = E1 then E2 evaluates E1 once and scopes P to E2
+
+class Counter {
+  @get mut _curr
+  init Self() { _curr = 0 }
+
+  next -> Int {
+    _curr = _curr + 1
+    _curr
+  }
+}
+
+let mut counter = Counter()
+
+// 1. the initializer runs exactly once
+let doubled = let x = counter.next then x + x
+System.print("doubled: \(doubled)")
+System.print("after: \(counter.next)")
+
+// 2. shadowing is visible only in the body
+let x = 1
+let y = let x = 10 then x + 1
+System.print("y: \(y)")
+System.print("x: \(x)")
+
+// 3. the value is the body value, usable in parentheses
+let z = (let a = 2 then a * a)
+System.print("z: \(z)")

@@ -88,8 +88,13 @@ pub enum Token {
     SelfKw,
     /// The `super` keyword denoting the superclass receiver.
     Super,
-    /// The `in` keyword.
+    /// The `in` keyword: collection membership, the `for`-loop domain
+    /// delimiter, and a selector spelling where a member name is parsed.
     In,
+    /// The `then` keyword: a grammar delimiter in `let P = E then E`,
+    /// `if C then E else E`, and `while`/`for` brace-less bodies. It is not an
+    /// operator and carries no precedence.
+    Then,
     /// The `as` keyword.
     As,
     /// The `is` keyword.

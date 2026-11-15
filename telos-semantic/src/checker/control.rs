@@ -107,6 +107,68 @@ pub(crate) fn analyze_executable_region_with_prelude(
     }
 }
 
+/// Analyzes a conditional or loop branch: a lexical block is an executable
+/// region, and any other expression is its single tail value.
+///
+/// Both forms apply the same tail rules: the value is kept only when the
+/// branch is reachable and does not produce `Never`. This is the one path
+/// that gives brace-less `then E` / `else E` bodies the same semantics as a
+/// braced block whose tail is `E`.
+pub(crate) fn analyze_branch_with_prelude(
+    ctx: &mut CheckingContext<'_>,
+    branch: &Expr,
+    expected: &ExpectedType,
+    prelude: impl FnOnce(&mut CheckingContext<'_>),
+) -> ExecutableRegionResult {
+    if let Expr::LexicalBlock(block) = branch {
+        return analyze_executable_region_with_prelude(ctx, &block.body, block.range, expected, prelude);
+    }
+
+    ctx.push_scope();
+    prelude(ctx);
+    let mut value = None;
+    let mut causal = CausalInvalidity::Clean;
+    if ctx.flow.is_reachable() {
+        ctx.record_expression_reached(branch);
+        let typed = analyze_expression(ctx, branch, expected);
+        causal = causal.join(typed.causal_invalidity);
+        if ctx.flow.is_reachable() && typed.knowledge.ty() != Some(ctx.store.never()) {
+            value = Some(typed);
+        }
+    } else {
+        ctx.record_expression_skipped_as_unreachable(branch);
+    }
+    let flow = ctx.flow.clone();
+    ctx.pop_scope();
+    ExecutableRegionResult {
+        value: value.filter(|_| flow.is_reachable()),
+        flow,
+        causal_invalidity: causal,
+    }
+}
+
+/// [`analyze_branch_with_prelude`] without a prelude.
+pub(crate) fn analyze_branch(ctx: &mut CheckingContext<'_>, branch: &Expr, expected: &ExpectedType) -> ExecutableRegionResult {
+    analyze_branch_with_prelude(ctx, branch, expected, |_| {})
+}
+
+/// Turns a single region into an expression value by joining it with an
+/// absent alternative. The result is the region's type and flow when it
+/// completes normally, and `Never` with an unreachable flow otherwise.
+pub(crate) fn join_single_region(
+    ctx: &mut CheckingContext<'_>,
+    region: &ExecutableRegionResult,
+    expected: &ExpectedType,
+    range: SourceRange,
+) -> TypedExpression {
+    let absent = ExecutableRegionResult {
+        value: None,
+        flow: FlowState::unreachable(),
+        causal_invalidity: CausalInvalidity::Clean,
+    };
+    join_branch_results(ctx, CausalInvalidity::Clean, region, &absent, expected, range)
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ConditionTruth {
     AlwaysTrue,

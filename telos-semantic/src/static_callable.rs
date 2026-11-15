@@ -19,8 +19,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use telos_ast::ast::{
-    BinaryOp, BinaryExpr, BehaviorMember, ClassMember, Expr, IfElseBody, ImplMember, InitializerDef, LexicalBlock, MatchArmBody, MemberBody, PackItem, Pattern,
-    Statement,
+    BinaryOp, BinaryExpr, BehaviorMember, ClassMember, Expr, ImplMember, InitializerDef, LetExpr, LexicalBlock, MatchArmBody, MemberBody, PackItem,
+    Pattern, Statement,
 };
 use telos_common::range::SourceRange;
 use telos_modules::linker::SymbolId;
@@ -478,6 +478,26 @@ impl<'a> Lowerer<'a> {
         self.lower_statements(&block.body, block.range)
     }
 
+    /// Lowers `let P = E1 then E2` as a lexical block: write the initializer
+    /// into the binding's slot once, then yield the body's value. The binding
+    /// is visible only to the body because it is declared in this block.
+    fn lower_let_expr(&mut self, let_expr: &LetExpr) -> Lowered {
+        let Pattern::Name { range, .. } = &let_expr.pattern else {
+            return Err((let_expr.range, StaticBlockReason::Construct("a destructuring `let` expression")));
+        };
+        let Some(id) = self.declared_binding(*range) else {
+            return Err((let_expr.range, StaticBlockReason::MissingAuthority));
+        };
+        let value = self.lower_expr(&let_expr.initializer)?;
+        let slot = self.slot(id);
+        let body = self.lower_expr(&let_expr.body)?;
+        Ok(OperationalNode::Block {
+            local_count: 0,
+            statements: vec![OperationalNode::WriteLocal(slot, Box::new(value))],
+            result: Some(Box::new(body)),
+        })
+    }
+
     fn lower_statement(&mut self, statement: &Statement) -> Lowered {
         match statement {
             Statement::Expr { expr, .. } => self.lower_expr(expr),
@@ -565,10 +585,9 @@ impl<'a> Lowerer<'a> {
             }
             Expr::If(if_expr) => {
                 let condition = self.lower_expr(&if_expr.condition)?;
-                let then_branch = self.lower_block(&if_expr.then_body)?;
-                let else_branch = match &if_expr.else_body {
-                    Some(IfElseBody::Block(block)) => Some(Box::new(self.lower_block(block)?)),
-                    Some(IfElseBody::ElseIf(expr)) => Some(Box::new(self.lower_expr(expr)?)),
+                let then_branch = self.lower_expr(&if_expr.then_branch)?;
+                let else_branch = match &if_expr.else_branch {
+                    Some(branch) => Some(Box::new(self.lower_expr(branch)?)),
                     None => None,
                 };
                 Ok(OperationalNode::If {
@@ -579,12 +598,14 @@ impl<'a> Lowerer<'a> {
             }
             Expr::While(while_expr) => {
                 let condition = self.lower_expr(&while_expr.condition)?;
-                let body = self.lower_block(&while_expr.body)?;
+                let body = self.lower_expr(&while_expr.body)?;
                 Ok(OperationalNode::While {
                     condition: Box::new(condition),
                     body: Box::new(body),
                 })
             }
+            Expr::LexicalBlock(block) => self.lower_block(block),
+            Expr::Let(let_expr) => self.lower_let_expr(let_expr),
             Expr::Match(match_expr) => self.lower_match(match_expr),
             Expr::GetProperty(get) => {
                 if let Some((_, kind)) = self.associated_at(get.range) {

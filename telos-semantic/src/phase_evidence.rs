@@ -688,7 +688,7 @@ fn collect_attribute_pack_roots(items: &[telos_ast::ast::PackItem], roots: &mut 
 }
 
 fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, complete: &mut bool) {
-    use telos_ast::ast::{BracketLiteralElement, IfElseBody, MapLiteralKey, MatchArmBody, RecordLiteralEntry, SetLiteralEntry, TupleLiteralEntry};
+    use telos_ast::ast::{BracketLiteralElement, MapLiteralKey, MatchArmBody, RecordLiteralEntry, SetLiteralEntry, TupleLiteralEntry};
 
     match expression {
         Expr::Var { value, .. } => roots.push(value.clone()),
@@ -723,30 +723,36 @@ fn collect_attribute_expr_roots(expression: &Expr, roots: &mut Vec<String>, comp
             *complete = false;
             collect_pattern_syntax_roots(&expr.pattern, roots);
             collect_attribute_expr_roots(&expr.value, roots, complete);
-            collect_attribute_block_roots(&expr.then_body.body, roots, complete);
-            if let Some(else_body) = &expr.else_body {
-                collect_attribute_block_roots(&else_body.body, roots, complete);
+            collect_attribute_expr_roots(&expr.then_branch, roots, complete);
+            if let Some(else_branch) = &expr.else_branch {
+                collect_attribute_expr_roots(else_branch, roots, complete);
             }
         }
         Expr::WhileLet(expr) => {
             *complete = false;
             collect_pattern_syntax_roots(&expr.pattern, roots);
             collect_attribute_expr_roots(&expr.value, roots, complete);
-            collect_attribute_block_roots(&expr.body, roots, complete);
+            collect_attribute_expr_roots(&expr.body, roots, complete);
         }
         Expr::If(expr) => {
             collect_attribute_expr_roots(&expr.condition, roots, complete);
-            collect_attribute_block_roots(&expr.then_body.body, roots, complete);
-            if let Some(else_body) = &expr.else_body {
-                match else_body {
-                    IfElseBody::Block(block) => collect_attribute_block_roots(&block.body, roots, complete),
-                    IfElseBody::ElseIf(expr) => collect_attribute_expr_roots(expr, roots, complete),
-                }
+            collect_attribute_expr_roots(&expr.then_branch, roots, complete);
+            if let Some(else_branch) = &expr.else_branch {
+                collect_attribute_expr_roots(else_branch, roots, complete);
             }
         }
         Expr::While(expr) => {
             collect_attribute_expr_roots(&expr.condition, roots, complete);
-            collect_attribute_block_roots(&expr.body.body, roots, complete);
+            collect_attribute_expr_roots(&expr.body, roots, complete);
+        }
+        Expr::LexicalBlock(block) => collect_attribute_block_roots(&block.body, roots, complete),
+        Expr::Let(expr) => {
+            collect_pattern_syntax_roots(&expr.pattern, roots);
+            if let Some(annotation) = &expr.annotation {
+                collect_type_annotation_roots(annotation, roots);
+            }
+            collect_attribute_expr_roots(&expr.initializer, roots, complete);
+            collect_attribute_expr_roots(&expr.body, roots, complete);
         }
         Expr::MethodCall(call) => {
             collect_attribute_expr_roots(&call.object, roots, complete);
@@ -930,7 +936,7 @@ fn collect_attribute_block_roots(statements: &[Statement], roots: &mut Vec<Strin
                     collect_pattern_syntax_roots(&lane.pattern, roots);
                     collect_attribute_expr_roots(&lane.iter, roots, complete);
                 }
-                collect_attribute_block_roots(&for_stmt.body, roots, complete);
+                collect_attribute_expr_roots(&for_stmt.body, roots, complete);
                 *complete = false;
             }
             Statement::Function(_) => *complete = false,
@@ -978,7 +984,7 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                         scan_expr(&lane.iter, function_depth, loop_depths, traps);
                     }
                     loop_depths.push(function_depth);
-                    scan_statements(&for_statement.body, function_depth, loop_depths, traps);
+                    scan_expr(&for_statement.body, function_depth, loop_depths, traps);
                     loop_depths.pop();
                 }
                 Statement::Function(function) => {
@@ -1007,7 +1013,7 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
     }
 
     fn scan_expr(expression: &Expr, function_depth: usize, loop_depths: &mut Vec<usize>, traps: &mut Vec<SourceRange>) {
-        use telos_ast::ast::{BracketLiteralElement, IfElseBody, MapLiteralKey, MatchArmBody, RecordLiteralEntry, SetLiteralEntry, TupleLiteralEntry};
+        use telos_ast::ast::{BracketLiteralElement, MapLiteralKey, MatchArmBody, RecordLiteralEntry, SetLiteralEntry, TupleLiteralEntry};
 
         match expression {
             Expr::Assignment(assignment) => {
@@ -1034,25 +1040,22 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
             }
             Expr::IfLet(expr) => {
                 scan_expr(&expr.value, function_depth, loop_depths, traps);
-                scan_statements(&expr.then_body.body, function_depth, loop_depths, traps);
-                if let Some(else_body) = &expr.else_body {
-                    scan_statements(&else_body.body, function_depth, loop_depths, traps);
+                scan_expr(&expr.then_branch, function_depth, loop_depths, traps);
+                if let Some(else_branch) = &expr.else_branch {
+                    scan_expr(else_branch, function_depth, loop_depths, traps);
                 }
             }
             Expr::WhileLet(expr) => {
                 loop_depths.push(function_depth);
                 scan_expr(&expr.value, function_depth, loop_depths, traps);
-                scan_statements(&expr.body, function_depth, loop_depths, traps);
+                scan_expr(&expr.body, function_depth, loop_depths, traps);
                 loop_depths.pop();
             }
             Expr::If(expr) => {
                 scan_expr(&expr.condition, function_depth, loop_depths, traps);
-                scan_statements(&expr.then_body.body, function_depth, loop_depths, traps);
-                if let Some(else_body) = &expr.else_body {
-                    match else_body {
-                        IfElseBody::Block(block) => scan_statements(&block.body, function_depth, loop_depths, traps),
-                        IfElseBody::ElseIf(expr) => scan_expr(expr, function_depth, loop_depths, traps),
-                    }
+                scan_expr(&expr.then_branch, function_depth, loop_depths, traps);
+                if let Some(else_branch) = &expr.else_branch {
+                    scan_expr(else_branch, function_depth, loop_depths, traps);
                 }
             }
             Expr::While(expr) => {
@@ -1062,8 +1065,13 @@ fn collect_materialized_loop_control_trap_ranges(statements: &[Statement]) -> Ve
                 // nested loop establishes its own target at the current depth.
                 loop_depths.push(function_depth);
                 scan_expr(&expr.condition, function_depth + 1, loop_depths, traps);
-                scan_statements(&expr.body.body, function_depth + 1, loop_depths, traps);
+                scan_expr(&expr.body, function_depth + 1, loop_depths, traps);
                 loop_depths.pop();
+            }
+            Expr::LexicalBlock(block) => scan_statements(&block.body, function_depth, loop_depths, traps),
+            Expr::Let(expr) => {
+                scan_expr(&expr.initializer, function_depth, loop_depths, traps);
+                scan_expr(&expr.body, function_depth, loop_depths, traps);
             }
             Expr::UnqualifiedCall(call) => scan_pack(&call.args, function_depth, loop_depths, traps),
             Expr::MethodCall(call) => {

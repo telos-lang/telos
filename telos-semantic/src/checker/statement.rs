@@ -19,7 +19,8 @@ use crate::types::id::TypeId;
 use crate::types::outcome::{DynamicBoundaryObligation, RelationOutcome};
 use crate::types::rigid::LocalType;
 use crate::types::store::TypeData;
-use telos_ast::ast::{BindingKind, ForIndexBinding, Pattern, Statement};
+use telos_ast::ast::{BindingKind, Expr, ForIndexBinding, LetBinding, Pattern, Statement, TypeAnnotation};
+use telos_common::range::SourceRange;
 
 type ForLaneFact<'a> = (
     &'a Pattern,
@@ -82,263 +83,7 @@ fn set_static_iteration_pattern_denotation(
 pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> StatementControl {
     match statement {
         Statement::Let(binding) => {
-            // `const` initializers are checked in the static phase. Keep that
-            // phase visible to nested expression synthesis so phase-owned
-            // defaults (including bare sequence literals) agree with the
-            // canonical static-constant product. Runtime `let` bindings keep
-            // the caller's phase, which also preserves static-definition
-            // locals checked within an already-static body.
-            let previous_phase = ctx.phase;
-            if matches!(binding.kind, BindingKind::Const) {
-                ctx.phase = super::context::EvaluationPhase::Static;
-            }
-
-            // A module static-constant owner forms annotations containing
-            // computed Record keys only after its selected constants have
-            // reduced. Resolving such an annotation in this generic pass
-            // would create a competing literal-only interpretation before the
-            // owner can supply its checked projection facts.
-            let defer_computed_record_key_annotation = matches!(binding.kind, BindingKind::Const)
-                && binding
-                    .annotation
-                    .as_ref()
-                    .is_some_and(|annotation| !crate::static_key::type_record_key_expressions(annotation, 0).is_empty());
-
-            let resolver = ctx.resolver.clone();
-            let (elaboration, mut annotation_invalidity) = if !defer_computed_record_key_annotation {
-                if let Some(annotation) = binding.annotation.as_ref() {
-                    ctx.elaborate_type_annotation(&resolver, annotation)
-                } else {
-                    (None, crate::checker::causal::CausalInvalidity::Clean)
-                }
-            } else {
-                (None, crate::checker::causal::CausalInvalidity::Clean)
-            };
-
-            let expected_init = match &elaboration {
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
-                    ExpectedType::proper_from(*ty, ExpectationOrigin::DeclarationContract)
-                }
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, term, .. }) => {
-                    ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::DeclarationContract)
-                }
-                None => ExpectedType::None,
-            };
-
-            let (mut val_typed, init_state) = if let Some(expr) = &binding.value {
-                (
-                    analyze_expression(ctx, expr, &expected_init),
-                    crate::checker::flow::InitializationState::DefinitelyInitialized,
-                )
-            } else {
-                if binding.kind.requires_initializer() || !matches!(binding.pattern, Pattern::Name { .. }) {
-                    let message = if matches!(binding.pattern, Pattern::Name { .. }) {
-                        match binding.kind {
-                            BindingKind::Const => "const binding requires an initializer",
-                            BindingKind::Let => "let binding requires an initializer",
-                            BindingKind::LetMut => "uninitialized binding requires an initializer",
-                        }
-                    } else {
-                        "a destructuring let/const pattern requires an initializer to unpack"
-                    };
-                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(
-                        ctx.current_module.clone(),
-                        DiagnosticCode::ConstWithoutInitializer,
-                        message,
-                        binding.range,
-                    ));
-                }
-                (
-                    TypedExpression::unknown(UnknownReason::MissingInitializer),
-                    crate::checker::flow::InitializationState::Uninitialized,
-                )
-            };
-            ctx.phase = previous_phase;
-
-            let annotation_owner = match &elaboration {
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, frame, .. }) => {
-                    Some(super::sequence_publication::PublicationOwner(*context, *frame))
-                }
-                _ => None,
-            };
-            let declared_k = match elaboration {
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
-                    Some(TypeKnowledge::established(ty, EvidenceOrigin::ContextualDerivation))
-                }
-                Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, frame, term, holes }) => {
-                    let outcome = if let Some(session) = ctx.inference_session(context) {
-                        ctx.solve_inference_in_frame(&mut session.borrow_mut(), frame)
-                    } else {
-                        crate::checker::inference::InferenceOutcome::Cancelled
-                    };
-
-                    let solved_ty = if outcome.is_solved() {
-                        if let Some(session) = ctx.inference_session(context) {
-                            session.borrow().materialize(&term, ctx.store).ok()
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    };
-
-                    if let Some(ty) = solved_ty {
-                        Some(TypeKnowledge::established(ty, EvidenceOrigin::ContextualDerivation))
-                    } else {
-                        for hole in holes.iter() {
-                            let diag_code = match &outcome {
-                                crate::checker::inference::InferenceOutcome::Conflicting(_) => DiagnosticCode::GenericInferenceConflict,
-                                _ => DiagnosticCode::GenericInferenceUnderconstrained,
-                            };
-                            let msg = match &outcome {
-                                crate::checker::inference::InferenceOutcome::Conflicting(_) => {
-                                    "conflicting type constraints for inference hole `_`".to_string()
-                                }
-                                _ => "inference hole `_` could not be solved; insufficient type evidence from initializer".to_string(),
-                            };
-                            ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), diag_code, msg, hole.range));
-                        }
-                        let cause = ctx.alloc_diagnostic_cause();
-                        annotation_invalidity = annotation_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
-                        None
-                    }
-                }
-                None => None,
-            };
-
-            let contract = if let Some(declared_k) = declared_k.as_ref().and_then(TypeKnowledge::ty) {
-                Some(BindingContract {
-                    ty: declared_k,
-                    origin: BindingContractOrigin::SourceAnnotation,
-                    source: binding.annotation.as_ref().map(|annotation| annotation.range),
-                })
-            } else if binding.annotation.is_none() {
-                val_typed.knowledge.ty().map(|ty| BindingContract {
-                    ty,
-                    origin: BindingContractOrigin::InferredInitializer,
-                    source: binding.value.as_ref().map(|value| value.range()),
-                })
-            } else {
-                None
-            };
-            let relation = match contract.as_ref() {
-                None => RelationOutcome::proven(()),
-                Some(contract) => match &val_typed.knowledge {
-                    TypeKnowledge::Unknown(reason)
-                        if matches!(contract.origin, BindingContractOrigin::SourceAnnotation)
-                            && reason.contract_assumption_eligibility() == ContractAssumptionEligibility::MaySupplyAssumption =>
-                    {
-                        RelationOutcome::proven(())
-                    }
-                    TypeKnowledge::Unknown(reason) => RelationOutcome::Blocked(crate::types::outcome::BlockReason::UnknownType(reason.clone())),
-                    TypeKnowledge::Dynamic(_) => RelationOutcome::DynamicBoundary(DynamicBoundaryObligation {
-                        reason: "binding contract crosses dynamic boundary".into(),
-                    }),
-                    TypeKnowledge::Known(_) => ctx.check_knowledge_against_type(&val_typed.knowledge, contract.ty),
-                },
-            };
-            if let (Some(contract), Some(value)) = (contract.as_ref(), binding.value.as_ref()) {
-                ctx.record_proven_existential_coercion(&relation, &val_typed.knowledge, contract.ty, value.range());
-            }
-            let relation_explanation = contract.as_ref().map(|contract| {
-                let parents = val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)).into_iter().collect();
-                ctx.record_type_relation_with_parents(&val_typed.knowledge, contract.ty, &relation, binding.range, parents)
-            });
-            let reconciliation = reconcile_binding_relation(contract.as_ref(), &val_typed.knowledge, relation.clone());
-            let mut causal_invalidity = val_typed.causal_invalidity.join(annotation_invalidity);
-            if matches!(reconciliation.consistency, crate::checker::binding::BindingConsistency::Refuted { .. }) {
-                let mut diag = SemanticDiagnostic::error_in(
-                    ctx.current_module.clone(),
-                    DiagnosticCode::BindingInitializerMismatch,
-                    "initializer expression is not assignable to declared type",
-                    binding.range,
-                );
-                if let Some(ann) = &binding.annotation {
-                    diag = diag.with_label(ann.range, "declared type");
-                }
-                if let Some(val) = &binding.value {
-                    diag = diag.with_label(val.range(), "inferred type");
-                }
-                if binding.annotation.is_some()
-                    && let Some(contract) = contract.as_ref()
-                {
-                    diag = diag.with_guidance(crate::diagnostic::DiagnosticGuidance::SupplyAssignableValue { expected: contract.ty });
-                }
-                if let (Some(expected), TypeKnowledge::Known(actual)) = (contract.as_ref().map(|contract| contract.ty), &val_typed.knowledge) {
-                    let expected_is_canonical_map = ctx
-                        .store
-                        .applied_nominal_static_parts(expected)
-                        .is_some_and(|(declaration, arguments)| declaration == ctx.core_ids.map && arguments.len() == 2);
-                    if expected_is_canonical_map && matches!(ctx.store.get(actual.ty()), TypeData::Record(_)) {
-                        diag = diag.with_help("use `Map { ... }` for runtime-keyed associations; `{ ... }` constructs a structural Record");
-                    }
-                }
-                if let (Some(callable), Some(explanation)) = (ctx.current_callable.clone(), relation_explanation) {
-                    diag = diag.with_explanation(crate::diagnostic::ExplanationRef::new(callable, explanation));
-                }
-                if let (Some(annotation), TypeKnowledge::Known(evidence)) = (&binding.annotation, &val_typed.knowledge) {
-                    if evidence.status() == crate::types::evidence::EvidenceStatus::Established {
-                        diag = diag.with_guidance(crate::diagnostic::DiagnosticGuidance::ChangeAnnotation {
-                            range: annotation.range,
-                            ty: evidence.ty(),
-                        });
-                    }
-                }
-                let cause = ctx.emit_diagnostic(diag).expect("error diagnostic has cause");
-                val_typed.invalidate(cause);
-                causal_invalidity = val_typed.causal_invalidity.join(annotation_invalidity);
-            } else {
-                if !matches!(val_typed.status, AnalysisStatus::Invalid(_)) {
-                    val_typed.status = match relation {
-                        RelationOutcome::Blocked(reason) => AnalysisStatus::Blocked(reason),
-                        RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
-                        RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report),
-                        RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
-                        RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
-                        _ => val_typed.status.clone(),
-                    };
-                }
-            }
-            ctx.sync_expression_outcome(&val_typed);
-            if let Some(owner) = annotation_owner {
-                if declared_k.is_some() && val_typed.status.allows_sequence_publication() && matches!(causal_invalidity, CausalInvalidity::Clean) {
-                    if let Err(status) = ctx.accept_sequence_owner(owner) {
-                        val_typed.status = status;
-                        ctx.sync_expression_outcome(&val_typed);
-                    }
-                } else {
-                    ctx.reject_sequence_owner(owner);
-                }
-                ctx.pop_inference_frame(owner.0, owner.1);
-                ctx.finish_inference_context(owner.0);
-            }
-
-            validate_declaration_pattern(ctx, &binding.pattern);
-            let bound_knowledge = if let Some(contract) = contract.as_ref() {
-                if matches!(ctx.store.get(contract.ty), crate::types::store::TypeData::Existential { .. }) {
-                    TypeKnowledge::assumed(contract.ty, EvidenceOrigin::DeveloperAnnotation)
-                } else {
-                    reconciliation.current
-                }
-            } else {
-                reconciliation.current
-            };
-            bind_declaration_pattern(
-                ctx,
-                &binding.pattern,
-                ValueSemanticFact {
-                    knowledge: bound_knowledge,
-                    denotation: val_typed.denotation,
-                },
-                contract,
-                causal_invalidity,
-                binding.kind.is_mutable(),
-                binding.kind.phase(),
-                init_state,
-                binding.range,
-                val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)),
-                val_typed.local_type.clone(),
-            );
+            check_let_binding(ctx, LetBindingParts::from(binding));
             StatementControl::FallsThrough
         }
         Statement::Return(ret) => {
@@ -590,10 +335,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                             };
                             let body_res = step_ctx.with_static_iteration_path_frame(iteration_frame, |step_ctx| {
                                 step_ctx.with_type_level_binding_overrides(&type_level_overrides, |step_ctx| {
-                                    super::control::analyze_executable_region_with_prelude(
+                                    super::control::analyze_branch_with_prelude(
                                         step_ctx,
                                         &for_stmt.body,
-                                        for_stmt.range,
                                         &ExpectedType::None,
                                         |ctx| {
                                     for (pat, fact, causal, explanation, index_binding, type_forms, _) in &lane_facts {
@@ -677,10 +421,9 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                                 let type_level_overrides = static_iteration_type_form_overrides(probe_ctx, &lane_facts, item_idx);
                                 let body_res = probe_ctx.with_static_iteration_path_frame(iteration_frame, |probe_ctx| {
                                     probe_ctx.with_type_level_binding_overrides(&type_level_overrides, |probe_ctx| {
-                                        super::control::analyze_executable_region_with_prelude(
+                                        super::control::analyze_branch_with_prelude(
                                             probe_ctx,
                                             &for_stmt.body,
-                                            for_stmt.range,
                                             &ExpectedType::None,
                                             |ctx| {
                                         for (pat, fact, causal, explanation, index_binding, type_forms, _) in &lane_facts {
@@ -759,7 +502,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
                 }
 
                 step_ctx.push_loop_frame();
-                let body_res = super::control::analyze_executable_region_with_prelude(step_ctx, &for_stmt.body, for_stmt.range, &ExpectedType::None, |ctx| {
+                let body_res = super::control::analyze_branch_with_prelude(step_ctx, &for_stmt.body, &ExpectedType::None, |ctx| {
                     for (pat, fact, causal, explanation, index_binding, _, _) in &lane_facts {
                         if let Some(index) = index_binding {
                             let int_ty = ctx.core_type(&ctx.core_ids.int.clone()).unwrap_or_else(|| ctx.store.unit());
@@ -1163,4 +906,296 @@ fn validate_declaration_pattern(ctx: &mut CheckingContext<'_>, pattern: &Pattern
         }
         Pattern::Name { .. } | Pattern::Wildcard { .. } => {}
     }
+}
+
+/// Borrowed parts of a `let` binding. The statement form (`Statement::Let`)
+/// and the head of a `let P [: T] = E then E` expression both check through
+/// [`check_let_binding`], so pattern contracts and redeclaration rules stay
+/// identical for both spellings.
+#[derive(Clone, Copy)]
+pub(crate) struct LetBindingParts<'a> {
+    /// Immutable, mutable, or static-constant binding kind.
+    pub kind: BindingKind,
+    /// The bound name or destructuring pattern.
+    pub pattern: &'a Pattern,
+    /// Optional type annotation attached to the pattern.
+    pub annotation: Option<&'a TypeAnnotation>,
+    /// The initializer, absent for an uninitialized `let mut`.
+    pub value: Option<&'a Expr>,
+    /// The source range of the binding head.
+    pub range: SourceRange,
+}
+
+impl<'a> From<&'a LetBinding> for LetBindingParts<'a> {
+    fn from(binding: &'a LetBinding) -> Self {
+        Self {
+            kind: binding.kind,
+            pattern: &binding.pattern,
+            annotation: binding.annotation.as_ref(),
+            value: binding.value.as_ref(),
+            range: binding.range,
+        }
+    }
+}
+
+/// Checks a `let` binding: its initializer, annotation contract, and the
+/// declaration of its pattern in the current lexical scope.
+pub(crate) fn check_let_binding(ctx: &mut CheckingContext<'_>, binding: LetBindingParts<'_>) {
+    // `const` initializers are checked in the static phase. Keep that
+    // phase visible to nested expression synthesis so phase-owned
+    // defaults (including bare sequence literals) agree with the
+    // canonical static-constant product. Runtime `let` bindings keep
+    // the caller's phase, which also preserves static-definition
+    // locals checked within an already-static body.
+    let previous_phase = ctx.phase;
+    if matches!(binding.kind, BindingKind::Const) {
+        ctx.phase = super::context::EvaluationPhase::Static;
+    }
+
+    // A module static-constant owner forms annotations containing
+    // computed Record keys only after its selected constants have
+    // reduced. Resolving such an annotation in this generic pass
+    // would create a competing literal-only interpretation before the
+    // owner can supply its checked projection facts.
+    let defer_computed_record_key_annotation = matches!(binding.kind, BindingKind::Const)
+        && binding
+            .annotation
+            .as_ref()
+            .is_some_and(|annotation| !crate::static_key::type_record_key_expressions(annotation, 0).is_empty());
+
+    let resolver = ctx.resolver.clone();
+    let (elaboration, mut annotation_invalidity) = if !defer_computed_record_key_annotation {
+        if let Some(annotation) = binding.annotation.as_ref() {
+            ctx.elaborate_type_annotation(&resolver, annotation)
+        } else {
+            (None, crate::checker::causal::CausalInvalidity::Clean)
+        }
+    } else {
+        (None, crate::checker::causal::CausalInvalidity::Clean)
+    };
+
+    let expected_init = match &elaboration {
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
+            ExpectedType::proper_from(*ty, ExpectationOrigin::DeclarationContract)
+        }
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, term, .. }) => {
+            ExpectedType::inference_from(*context, term.clone(), ExpectationOrigin::DeclarationContract)
+        }
+        None => ExpectedType::None,
+    };
+
+    let (mut val_typed, init_state) = if let Some(expr) = &binding.value {
+        (
+            analyze_expression(ctx, expr, &expected_init),
+            crate::checker::flow::InitializationState::DefinitelyInitialized,
+        )
+    } else {
+        if binding.kind.requires_initializer() || !matches!(binding.pattern, Pattern::Name { .. }) {
+            let message = if matches!(binding.pattern, Pattern::Name { .. }) {
+                match binding.kind {
+                    BindingKind::Const => "const binding requires an initializer",
+                    BindingKind::Let => "let binding requires an initializer",
+                    BindingKind::LetMut => "uninitialized binding requires an initializer",
+                }
+            } else {
+                "a destructuring let/const pattern requires an initializer to unpack"
+            };
+            ctx.emit_diagnostic(SemanticDiagnostic::error_in(
+                ctx.current_module.clone(),
+                DiagnosticCode::ConstWithoutInitializer,
+                message,
+                binding.range,
+            ));
+        }
+        (
+            TypedExpression::unknown(UnknownReason::MissingInitializer),
+            crate::checker::flow::InitializationState::Uninitialized,
+        )
+    };
+    ctx.phase = previous_phase;
+
+    let annotation_owner = match &elaboration {
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, frame, .. }) => {
+            Some(super::sequence_publication::PublicationOwner(*context, *frame))
+        }
+        _ => None,
+    };
+    let declared_k = match elaboration {
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Canonical(ty)) => {
+            Some(TypeKnowledge::established(ty, EvidenceOrigin::ContextualDerivation))
+        }
+        Some(crate::checker::annotation_elaboration::AnnotationElaboration::Inference { context, frame, term, holes }) => {
+            let outcome = if let Some(session) = ctx.inference_session(context) {
+                ctx.solve_inference_in_frame(&mut session.borrow_mut(), frame)
+            } else {
+                crate::checker::inference::InferenceOutcome::Cancelled
+            };
+
+            let solved_ty = if outcome.is_solved() {
+                if let Some(session) = ctx.inference_session(context) {
+                    session.borrow().materialize(&term, ctx.store).ok()
+                } else {
+                    None
+                }
+            } else {
+                None
+            };
+
+            if let Some(ty) = solved_ty {
+                Some(TypeKnowledge::established(ty, EvidenceOrigin::ContextualDerivation))
+            } else {
+                for hole in holes.iter() {
+                    let diag_code = match &outcome {
+                        crate::checker::inference::InferenceOutcome::Conflicting(_) => DiagnosticCode::GenericInferenceConflict,
+                        _ => DiagnosticCode::GenericInferenceUnderconstrained,
+                    };
+                    let msg = match &outcome {
+                        crate::checker::inference::InferenceOutcome::Conflicting(_) => {
+                            "conflicting type constraints for inference hole `_`".to_string()
+                        }
+                        _ => "inference hole `_` could not be solved; insufficient type evidence from initializer".to_string(),
+                    };
+                    ctx.emit_diagnostic(SemanticDiagnostic::error_in(ctx.current_module.clone(), diag_code, msg, hole.range));
+                }
+                let cause = ctx.alloc_diagnostic_cause();
+                annotation_invalidity = annotation_invalidity.join(crate::checker::causal::CausalInvalidity::One(cause));
+                None
+            }
+        }
+        None => None,
+    };
+
+    let contract = if let Some(declared_k) = declared_k.as_ref().and_then(TypeKnowledge::ty) {
+        Some(BindingContract {
+            ty: declared_k,
+            origin: BindingContractOrigin::SourceAnnotation,
+            source: binding.annotation.as_ref().map(|annotation| annotation.range),
+        })
+    } else if binding.annotation.is_none() {
+        val_typed.knowledge.ty().map(|ty| BindingContract {
+            ty,
+            origin: BindingContractOrigin::InferredInitializer,
+            source: binding.value.as_ref().map(|value| value.range()),
+        })
+    } else {
+        None
+    };
+    let relation = match contract.as_ref() {
+        None => RelationOutcome::proven(()),
+        Some(contract) => match &val_typed.knowledge {
+            TypeKnowledge::Unknown(reason)
+                if matches!(contract.origin, BindingContractOrigin::SourceAnnotation)
+                    && reason.contract_assumption_eligibility() == ContractAssumptionEligibility::MaySupplyAssumption =>
+            {
+                RelationOutcome::proven(())
+            }
+            TypeKnowledge::Unknown(reason) => RelationOutcome::Blocked(crate::types::outcome::BlockReason::UnknownType(reason.clone())),
+            TypeKnowledge::Dynamic(_) => RelationOutcome::DynamicBoundary(DynamicBoundaryObligation {
+                reason: "binding contract crosses dynamic boundary".into(),
+            }),
+            TypeKnowledge::Known(_) => ctx.check_knowledge_against_type(&val_typed.knowledge, contract.ty),
+        },
+    };
+    if let (Some(contract), Some(value)) = (contract.as_ref(), binding.value.as_ref()) {
+        ctx.record_proven_existential_coercion(&relation, &val_typed.knowledge, contract.ty, value.range());
+    }
+    let relation_explanation = contract.as_ref().map(|contract| {
+        let parents = val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)).into_iter().collect();
+        ctx.record_type_relation_with_parents(&val_typed.knowledge, contract.ty, &relation, binding.range, parents)
+    });
+    let reconciliation = reconcile_binding_relation(contract.as_ref(), &val_typed.knowledge, relation.clone());
+    let mut causal_invalidity = val_typed.causal_invalidity.join(annotation_invalidity);
+    if matches!(reconciliation.consistency, crate::checker::binding::BindingConsistency::Refuted { .. }) {
+        let mut diag = SemanticDiagnostic::error_in(
+            ctx.current_module.clone(),
+            DiagnosticCode::BindingInitializerMismatch,
+            "initializer expression is not assignable to declared type",
+            binding.range,
+        );
+        if let Some(ann) = &binding.annotation {
+            diag = diag.with_label(ann.range, "declared type");
+        }
+        if let Some(val) = &binding.value {
+            diag = diag.with_label(val.range(), "inferred type");
+        }
+        if binding.annotation.is_some()
+            && let Some(contract) = contract.as_ref()
+        {
+            diag = diag.with_guidance(crate::diagnostic::DiagnosticGuidance::SupplyAssignableValue { expected: contract.ty });
+        }
+        if let (Some(expected), TypeKnowledge::Known(actual)) = (contract.as_ref().map(|contract| contract.ty), &val_typed.knowledge) {
+            let expected_is_canonical_map = ctx
+                .store
+                .applied_nominal_static_parts(expected)
+                .is_some_and(|(declaration, arguments)| declaration == ctx.core_ids.map && arguments.len() == 2);
+            if expected_is_canonical_map && matches!(ctx.store.get(actual.ty()), TypeData::Record(_)) {
+                diag = diag.with_help("use `Map { ... }` for runtime-keyed associations; `{ ... }` constructs a structural Record");
+            }
+        }
+        if let (Some(callable), Some(explanation)) = (ctx.current_callable.clone(), relation_explanation) {
+            diag = diag.with_explanation(crate::diagnostic::ExplanationRef::new(callable, explanation));
+        }
+        if let (Some(annotation), TypeKnowledge::Known(evidence)) = (&binding.annotation, &val_typed.knowledge) {
+            if evidence.status() == crate::types::evidence::EvidenceStatus::Established {
+                diag = diag.with_guidance(crate::diagnostic::DiagnosticGuidance::ChangeAnnotation {
+                    range: annotation.range,
+                    ty: evidence.ty(),
+                });
+            }
+        }
+        let cause = ctx.emit_diagnostic(diag).expect("error diagnostic has cause");
+        val_typed.invalidate(cause);
+        causal_invalidity = val_typed.causal_invalidity.join(annotation_invalidity);
+    } else {
+        if !matches!(val_typed.status, AnalysisStatus::Invalid(_)) {
+            val_typed.status = match relation {
+                RelationOutcome::Blocked(reason) => AnalysisStatus::Blocked(reason),
+                RelationOutcome::Cancelled => AnalysisStatus::Cancelled,
+                RelationOutcome::BudgetExceeded(report) => AnalysisStatus::BudgetExceeded(report),
+                RelationOutcome::InternalFailure(message) => AnalysisStatus::InternalFailure(ctx.publish_analysis_incident(message)),
+                RelationOutcome::DynamicBoundary(_) => AnalysisStatus::DynamicBoundary(DynamicReason::RuntimeReflection),
+                _ => val_typed.status.clone(),
+            };
+        }
+    }
+    ctx.sync_expression_outcome(&val_typed);
+    if let Some(owner) = annotation_owner {
+        if declared_k.is_some() && val_typed.status.allows_sequence_publication() && matches!(causal_invalidity, CausalInvalidity::Clean) {
+            if let Err(status) = ctx.accept_sequence_owner(owner) {
+                val_typed.status = status;
+                ctx.sync_expression_outcome(&val_typed);
+            }
+        } else {
+            ctx.reject_sequence_owner(owner);
+        }
+        ctx.pop_inference_frame(owner.0, owner.1);
+        ctx.finish_inference_context(owner.0);
+    }
+
+    validate_declaration_pattern(ctx, &binding.pattern);
+    let bound_knowledge = if let Some(contract) = contract.as_ref() {
+        if matches!(ctx.store.get(contract.ty), crate::types::store::TypeData::Existential { .. }) {
+            TypeKnowledge::assumed(contract.ty, EvidenceOrigin::DeveloperAnnotation)
+        } else {
+            reconciliation.current
+        }
+    } else {
+        reconciliation.current
+    };
+    bind_declaration_pattern(
+        ctx,
+        &binding.pattern,
+        ValueSemanticFact {
+            knowledge: bound_knowledge,
+            denotation: val_typed.denotation,
+        },
+        contract,
+        causal_invalidity,
+        binding.kind.is_mutable(),
+        binding.kind.phase(),
+        init_state,
+        binding.range,
+        val_typed.expression_id.and_then(|id| ctx.explanation_for_expression(id)),
+        val_typed.local_type.clone(),
+    );
 }

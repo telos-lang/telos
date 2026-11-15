@@ -177,6 +177,7 @@ fn classify(token: &Token) -> Option<SemanticTokenKind> {
         | Token::SelfKw
         | Token::Super
         | Token::In
+        | Token::Then
         | Token::As
         | Token::Is
         | Token::And
@@ -734,7 +735,7 @@ fn collect_decl_names(statements: &[Statement], out: &mut Vec<DeclNameOverride>)
                     }
                 }
             }
-            Statement::For(for_stmt) => collect_decl_names(&for_stmt.body, out),
+            Statement::For(for_stmt) => collect_decl_names_in_expr(&for_stmt.body, out),
             Statement::Let(binding) => {
                 if let Some(value) = &binding.value {
                     collect_decl_names_in_expr(value, out);
@@ -970,6 +971,11 @@ fn collect_member_body_names(body: &telos_ast::ast::MemberBody, out: &mut Vec<De
 fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
     match expr {
         Expr::Block(block_expr) => collect_decl_names(&block_expr.body, out),
+        Expr::LexicalBlock(block) => collect_decl_names(&block.body, out),
+        Expr::Let(let_expr) => {
+            collect_decl_names_in_expr(&let_expr.initializer, out);
+            collect_decl_names_in_expr(&let_expr.body, out);
+        }
         Expr::Assignment(assignment) => {
             collect_decl_names_in_expr(&assignment.name, out);
             collect_decl_names_in_expr(&assignment.value, out);
@@ -994,28 +1000,25 @@ fn collect_decl_names_in_expr(expr: &Expr, out: &mut Vec<DeclNameOverride>) {
         }
         Expr::IfLet(if_let) => {
             collect_decl_names_in_expr(&if_let.value, out);
-            collect_decl_names(&if_let.then_body.body, out);
-            if let Some(else_body) = &if_let.else_body {
-                collect_decl_names(&else_body.body, out);
+            collect_decl_names_in_expr(&if_let.then_branch, out);
+            if let Some(else_branch) = &if_let.else_branch {
+                collect_decl_names_in_expr(else_branch, out);
             }
         }
         Expr::WhileLet(while_let) => {
             collect_decl_names_in_expr(&while_let.value, out);
-            collect_decl_names(&while_let.body, out);
+            collect_decl_names_in_expr(&while_let.body, out);
         }
         Expr::If(if_expr) => {
             collect_decl_names_in_expr(&if_expr.condition, out);
-            collect_decl_names(&if_expr.then_body.body, out);
-            if let Some(else_body) = &if_expr.else_body {
-                match else_body {
-                    telos_ast::ast::IfElseBody::Block(block) => collect_decl_names(&block.body, out),
-                    telos_ast::ast::IfElseBody::ElseIf(expr) => collect_decl_names_in_expr(expr, out),
-                }
+            collect_decl_names_in_expr(&if_expr.then_branch, out);
+            if let Some(else_branch) = &if_expr.else_branch {
+                collect_decl_names_in_expr(else_branch, out);
             }
         }
         Expr::While(while_expr) => {
             collect_decl_names_in_expr(&while_expr.condition, out);
-            collect_decl_names(&while_expr.body.body, out);
+            collect_decl_names_in_expr(&while_expr.body, out);
         }
         Expr::UnqualifiedCall(call) => collect_pack_item_overrides(&call.args, out),
         Expr::MethodCall(call) => {

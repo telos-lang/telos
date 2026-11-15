@@ -1994,6 +1994,17 @@ impl<'a> CheckingContext<'a> {
         self.skipped_unreachable_statements.extend(statements.iter().map(telos_ast::ast::Statement::range));
     }
 
+    /// Records a brace-less branch expression the checker reached, keyed by
+    /// its range just as an expression statement is.
+    pub(crate) fn record_expression_reached(&mut self, expr: &telos_ast::ast::Expr) {
+        self.reached_statements.insert(expr.range());
+    }
+
+    /// Records a brace-less branch expression control flow cannot reach.
+    pub(crate) fn record_expression_skipped_as_unreachable(&mut self, expr: &telos_ast::ast::Expr) {
+        self.skipped_unreachable_statements.insert(expr.range());
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.control.is_cancelled()
     }

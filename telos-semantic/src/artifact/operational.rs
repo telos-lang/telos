@@ -17,7 +17,7 @@ use crate::static_value::{StaticExportContext, StaticFloat, StaticRelocation, St
 use crate::types::store::TypeStore;
 use crate::types::store::artifact::{TypeExportContext, TypeRelocation};
 use num_bigint::BigInt;
-use telos_ast::ast::{BinaryOp, BracketLiteralElement, Expr, IfElseBody, LexicalBlock, Pattern, Statement, TupleLiteralEntry, UnaryOp};
+use telos_ast::ast::{BinaryOp, BracketLiteralElement, Expr, LexicalBlock, Pattern, Statement, TupleLiteralEntry, UnaryOp};
 use telos_compiler_artifact::semantic::operational::*;
 use telos_compiler_artifact::{ArtifactError, ValidationError};
 use telos_type_meta::allocation::AllocationBudget;
@@ -411,12 +411,37 @@ fn lower_expr_with_path(
                 operand: Box::new(operand),
             })
         }
+        Expr::LexicalBlock(block) => lower_block_with_path(block, body, values, types, iteration_path),
+        // `let P = E1 then E2` lowers as a block: write the initializer into the
+        // binding's slot once, then yield the body's value.
+        Expr::Let(let_expr) => {
+            let Pattern::Name { name, range } = &let_expr.pattern else {
+                return Err(referential("unsupported destructuring pattern in static let expression"));
+            };
+            let binding_id = body
+                .bindings
+                .iter()
+                .find(|(_, s)| s.name == *name && s.range == *range && body.local_slots.contains_key(&s.binding))
+                .map(|(id, _)| *id)
+                .ok_or_else(|| referential("missing let expression binding analysis"))?;
+            let slot = body
+                .local_slots
+                .get(&binding_id)
+                .copied()
+                .ok_or_else(|| referential("missing local slot for let expression binding"))?;
+            let value = lower_expr_with_path(&let_expr.initializer, body, values, types, iteration_path)?;
+            let result = lower_expr_with_path(&let_expr.body, body, values, types, iteration_path)?;
+            Ok(OperationalNode::Block {
+                local_count: body.local_slots.len() as u32,
+                statements: vec![OperationalNode::WriteLocal(slot, Box::new(value))],
+                result: Some(Box::new(result)),
+            })
+        }
         Expr::If(if_expr) => {
             let condition = lower_expr_with_path(&if_expr.condition, body, values, types, iteration_path)?;
-            let then_branch = lower_block_with_path(&if_expr.then_body, body, values, types, iteration_path)?;
-            let else_branch = match &if_expr.else_body {
-                Some(IfElseBody::Block(block)) => Some(Box::new(lower_block_with_path(block, body, values, types, iteration_path)?)),
-                Some(IfElseBody::ElseIf(else_if)) => Some(Box::new(lower_expr_with_path(else_if, body, values, types, iteration_path)?)),
+            let then_branch = lower_expr_with_path(&if_expr.then_branch, body, values, types, iteration_path)?;
+            let else_branch = match &if_expr.else_branch {
+                Some(else_branch) => Some(Box::new(lower_expr_with_path(else_branch, body, values, types, iteration_path)?)),
                 None => None,
             };
             Ok(OperationalNode::If {
@@ -540,6 +565,22 @@ fn lower_binary_value_operand_with_path(
     lower_expr_with_path(expr, body, values, types, iteration_path)
 }
 
+/// Lowers a `for` body to the statements one unrolled iteration executes. A
+/// lexical block contributes its statements; a brace-less body contributes
+/// its single expression.
+fn lower_loop_body_with_path(
+    body_expr: &Expr,
+    body: &CheckedStaticBody,
+    values: &mut StaticValueStore,
+    types: &TypeStore,
+    iteration_path: &[crate::checker::static_iteration::StaticIterationPathStep],
+) -> Result<Vec<OperationalNode>, ArtifactError> {
+    match body_expr {
+        Expr::LexicalBlock(block) => lower_statements_with_path(&block.body, body, values, types, iteration_path),
+        other => Ok(vec![lower_expr_with_path(other, body, values, types, iteration_path)?]),
+    }
+}
+
 fn lower_block_with_path(
     block: &LexicalBlock,
     body: &CheckedStaticBody,
@@ -623,7 +664,7 @@ fn lower_statements_with_path(
                         source_expression,
                         item_index: item_idx,
                     });
-                    let mut unrolled = lower_statements_with_path(&for_stmt.body, body, values, types, &step_path)?;
+                    let mut unrolled = lower_loop_body_with_path(&for_stmt.body, body, values, types, &step_path)?;
                     statements.append(&mut unrolled);
                 }
             }

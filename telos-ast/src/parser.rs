@@ -2170,10 +2170,7 @@ impl<'source> Parser<'source> {
                 break;
             }
         }
-        let body = match self.parse_brace_block()? {
-            Expr::Block(block) => block.body,
-            _ => unreachable!("parse_brace_block must produce a block"),
-        };
+        let body = self.parse_loop_body()?;
         let range = (start..self.prev_end).into();
         Ok(Statement::For(ForStatement { lanes, body, range }))
     }
@@ -4202,7 +4199,18 @@ impl<'source> Parser<'source> {
         };
         let pattern = self.parse_pattern()?;
         let annotation = if self.eat(&Token::Colon) { Some(self.parse_type_annotation()?) } else { None };
-        let value = if self.eat(&Token::Equal) { Some(self.parse_expr()?) } else { None };
+        let value = if self.eat(&Token::Equal) {
+            self.skip_newlines();
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+        // `let P = E then body` at statement position is the expression form:
+        // the initializer ends at the `then` delimiter, which is never a
+        // statement start, so it may also begin the following line.
+        if self.skip_newlines_if_followed_by(&Token::Then) || matches!(self.peek(), Token::Then) {
+            return self.finish_statement_let_expression(start, kind, export_range, pattern, annotation, value);
+        }
         let range = (start..self.prev_end).into();
         Ok(Statement::Let(LetBinding {
             kind,
@@ -4212,6 +4220,75 @@ impl<'source> Parser<'source> {
             export_range,
             range,
         }))
+    }
+
+    /// Completes `let P [: T] = E then body` once the binding head has been
+    /// parsed at statement position. The result is an expression statement, so
+    /// it shares the expression form's scope, typing and lowering.
+    ///
+    /// # Errors
+    ///
+    /// Returns a diagnostic if the binding is not a plain `let`, has no
+    /// initializer, or lacks a body after `then`.
+    fn finish_statement_let_expression(
+        &mut self,
+        start: usize,
+        kind: BindingKind,
+        export_range: Option<SourceRange>,
+        pattern: Pattern,
+        annotation: Option<TypeAnnotation>,
+        value: Option<Expr>,
+    ) -> ParserResult<Statement> {
+        if kind != BindingKind::Let || export_range.is_some() {
+            return Err(self.error_message_here("only a plain `let` can be a `let ... then` expression"));
+        }
+        let Some(initializer) = value else {
+            return Err(self.error_message_here("`let ... then` needs an initializer: write `let P = E then body`"));
+        };
+        self.advance(); // 'then'
+        self.skip_newlines();
+        let body = self.parse_expr()?;
+        let range: SourceRange = (start..self.prev_end).into();
+        Ok(Statement::Expr {
+            expr: Expr::Let(Box::new(LetExpr {
+                pattern,
+                annotation,
+                initializer,
+                body,
+                range,
+            })),
+            range,
+        })
+    }
+
+    /// Parses `let P [: T] = E1 then E2` at expression position. The
+    /// initializer ends at the structural `then` delimiter, never at an
+    /// operator, and bindings are visible only in the body.
+    ///
+    /// # Errors
+    ///
+    /// Returns a diagnostic for a malformed pattern, a missing `=`, a missing
+    /// `then`, or a missing body.
+    fn parse_let_expression(&mut self) -> ParserResult<Expr> {
+        let start = self.cur_start();
+        self.advance(); // 'let'
+        let pattern = self.parse_pattern()?;
+        let annotation = if self.eat(&Token::Colon) { Some(self.parse_type_annotation()?) } else { None };
+        self.expect(&Token::Equal, &["\"=\""])?;
+        self.skip_newlines();
+        let initializer = self.parse_expr()?;
+        self.skip_newlines_if_followed_by(&Token::Then);
+        self.expect(&Token::Then, &["\"then\""])?;
+        self.skip_newlines();
+        let body = self.parse_expr()?;
+        let range = (start..self.prev_end).into();
+        Ok(Expr::Let(Box::new(LetExpr {
+            pattern,
+            annotation,
+            initializer,
+            body,
+            range,
+        })))
     }
 
     /// Parses a `let`/`var` binding's left-hand side [`Pattern`] (U14,
@@ -4781,6 +4858,7 @@ impl<'source> Parser<'source> {
                 | Token::Pipe
                 | Token::If
                 | Token::While
+                | Token::Let
                 // Range endpoints may be omitted; accept `..` / `..=` as
                 // expression starts so constructs like `return ..` parse
                 // as a Range expression with an omitted lower bound.
@@ -4844,6 +4922,7 @@ impl<'source> Parser<'source> {
             Token::SelfKw => "self",
             Token::Super => "super",
             Token::In => "in",
+            Token::Then => "then",
             Token::As => "as",
             Token::Is => "is",
             Token::And => "and",
@@ -8808,6 +8887,7 @@ impl<'source> Parser<'source> {
             // `in` is the membership/iteration keyword elsewhere, but is also
             // the natural unit-observation selector (`quantity.in(unit)`).
             Token::In => "in".to_string(),
+            Token::Then => "then".to_string(),
             Token::Native => "native".to_string(),
             Token::Internal => "internal".to_string(),
             Token::Private => "private".to_string(),
@@ -11262,6 +11342,9 @@ impl<'source> Parser<'source> {
             // `in` stays a keyword in expression position (`x in xs`) but is a
             // valid selector after `.` (`quantity.in(unit)`).
             Token::In => "in".to_string(),
+            // `then` is a grammar delimiter in conditionals and `let` bodies,
+            // but a valid selector after `.` (`pipeline.then(step)`).
+            Token::Then => "then".to_string(),
             // `type` is a declaration keyword but a valid selector after `.`
             // (`field.type`).
             Token::TypeKw => "type".to_string(),
@@ -11388,37 +11471,153 @@ impl<'source> Parser<'source> {
             let annotation = if self.eat(&Token::Colon) { Some(self.parse_type_annotation()?) } else { None };
             self.expect(&Token::Equal, &["\"=\""])?;
             let value = self.parse_expr_without_trailing_closures()?;
-            let then_body = self.parse_lexical_block()?;
-            let else_body = if self.eat(&Token::Else) { Some(self.parse_lexical_block()?) } else { None };
+            let then_branch = self.parse_conditional_consequent()?;
+            let else_branch = self.parse_conditional_alternative()?;
             let range = (start..self.prev_end).into();
             return Ok(Expr::IfLet(Box::new(IfLetExpr {
                 pattern,
                 annotation,
                 value,
-                then_body,
-                else_body,
+                then_branch,
+                else_branch,
                 range,
             })));
         }
         let condition = self.parse_expr_without_trailing_closures()?;
-        let then_body = self.parse_lexical_block()?;
-        let else_body = if self.eat(&Token::Else) {
-            Some(if matches!(self.peek(), Token::If) {
-                IfElseBody::ElseIf(Box::new(self.parse_if()?))
-            } else {
-                IfElseBody::Block(self.parse_lexical_block()?)
-            })
-        } else {
-            None
-        };
-
+        let then_branch = self.parse_conditional_consequent()?;
+        let else_branch = self.parse_conditional_alternative()?;
         let range = (start..self.prev_end).into();
         Ok(Expr::If(Box::new(IfExpr {
             condition,
-            then_body,
-            else_body,
+            then_branch,
+            else_branch,
             range,
         })))
+    }
+
+    /// Parses the consequent of a conditional: `then E`, or the legacy braced
+    /// form `{ ... }` when no `then` follows the head.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the consequent is malformed, or if the braced form
+    /// lacks its `{`.
+    fn parse_conditional_consequent(&mut self) -> ParserResult<Expr> {
+        if self.eat_past_newlines(&Token::Then) {
+            self.skip_newlines();
+            self.parse_conditional_branch()
+        } else {
+            Ok(Expr::LexicalBlock(Box::new(self.parse_lexical_block()?)))
+        }
+    }
+
+    /// Parses an optional `else` alternative. `else if` chains through the
+    /// ordinary `if` parser, so `else` binds to the nearest unmatched
+    /// conditional. An `else` may begin the following line.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the alternative is malformed.
+    fn parse_conditional_alternative(&mut self) -> ParserResult<Option<Expr>> {
+        if !self.eat_past_newlines(&Token::Else) {
+            return Ok(None);
+        }
+        self.skip_newlines();
+        if matches!(self.peek(), Token::If) {
+            return self.parse_if().map(Some);
+        }
+        self.parse_conditional_branch().map(Some)
+    }
+
+    /// Parses a branch or loop body that follows `then`, `else`, or a braced
+    /// head. A braced body that is not a labelled record is a lexical block;
+    /// any other form is an ordinary expression, so block-valued branches
+    /// compose through expression grammar rather than a mixed production.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the branch expression is malformed.
+    fn parse_conditional_branch(&mut self) -> ParserResult<Expr> {
+        if matches!(self.peek(), Token::LBrace) && !self.brace_opens_labelled_record() {
+            return Ok(Expr::LexicalBlock(Box::new(self.parse_lexical_block()?)));
+        }
+        self.parse_expr()
+    }
+
+    /// Parses a loop body: `then E` (brace-less) or the braced lexical block.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the body is malformed or a braced body lacks `{`.
+    fn parse_loop_body(&mut self) -> ParserResult<Expr> {
+        if self.eat_past_newlines(&Token::Then) {
+            self.skip_newlines();
+            self.parse_conditional_branch()
+        } else {
+            Ok(Expr::LexicalBlock(Box::new(self.parse_lexical_block()?)))
+        }
+    }
+
+    /// Consumes `token` at the cursor, first skipping newlines when the next
+    /// non-newline token is `token`. Newlines are kept when it is absent.
+    fn eat_past_newlines(&mut self, token: &Token) -> bool {
+        self.skip_newlines_if_followed_by(token);
+        self.eat(token)
+    }
+
+    /// Returns `true` when the `{` at the cursor opens a labelled record
+    /// literal rather than a lexical block: an explicit `**` expansion, a
+    /// label (`name:`, `_:`, `"name":`) or a bracketed computed label, or a
+    /// shorthand list (`name, ...`). A bare name, a statement, and `{}` are
+    /// not labelled records here.
+    fn brace_opens_labelled_record(&self) -> bool {
+        let token_at = |index: usize| self.tokens.get(index).map(|lexeme| &lexeme.token);
+        let first = self.skip_newlines_at(self.pos + 1);
+        match token_at(first) {
+            Some(Token::DoubleAsterisk | Token::Power) => true,
+            Some(Token::Underscore | Token::QuotedSymbol(_)) => matches!(token_at(first + 1), Some(Token::Colon)),
+            Some(Token::LBracket) => {
+                let mut depth = 0usize;
+                let mut index = first;
+                while let Some(token) = token_at(index) {
+                    match token {
+                        Token::LBracket => depth += 1,
+                        Token::RBracket => {
+                            depth -= 1;
+                            if depth == 0 {
+                                return matches!(token_at(index + 1), Some(Token::Colon));
+                            }
+                        }
+                        Token::Eof => break,
+                        _ => {}
+                    }
+                    index += 1;
+                }
+                false
+            }
+            Some(token) if Self::label_name(token).is_some() => {
+                matches!(token_at(first + 1), Some(Token::Colon | Token::Comma))
+            }
+            _ => false,
+        }
+    }
+
+    /// Returns `true` when a bare `{` in expression position is a record
+    /// literal: the empty record `{}` (existing `Map.from({})` spelling) or a
+    /// labelled record. Any other braced form is a lexical block expression.
+    fn brace_opens_empty_or_labelled_record(&self) -> bool {
+        let first = self.skip_newlines_at(self.pos + 1);
+        matches!(self.tokens.get(first).map(|lexeme| &lexeme.token), Some(Token::RBrace)) || self.brace_opens_labelled_record()
+    }
+
+    /// Parses a braced lexical block in expression position, e.g. the
+    /// `{ ... }` of `if c then { ... } else ...`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the block's statements are malformed.
+    fn parse_bare_lexical_block(&mut self) -> ParserResult<Expr> {
+        Ok(Expr::LexicalBlock(Box::new(self.parse_lexical_block()?)))
     }
 
     /// Parses plain `while` as explicit lexical control flow. An explicit
@@ -11435,10 +11634,7 @@ impl<'source> Parser<'source> {
             let annotation = if self.eat(&Token::Colon) { Some(self.parse_type_annotation()?) } else { None };
             self.expect(&Token::Equal, &["\"=\""])?;
             let value = self.parse_expr_without_trailing_closures()?;
-            let body = match self.parse_brace_block()? {
-                Expr::Block(block) => block.body,
-                _ => unreachable!("parse_brace_block must produce a block"),
-            };
+            let body = self.parse_loop_body()?;
             let range = (start..self.prev_end).into();
             return Ok(Expr::WhileLet(Box::new(WhileLetExpr {
                 pattern,
@@ -11449,7 +11645,7 @@ impl<'source> Parser<'source> {
             })));
         }
         let condition = self.parse_expr_without_trailing_closures()?;
-        let body = self.parse_lexical_block()?;
+        let body = self.parse_loop_body()?;
         let range = (start..self.prev_end).into();
         Ok(Expr::While(Box::new(WhileExpr { condition, body, range })))
     }
@@ -11573,6 +11769,7 @@ impl<'source> Parser<'source> {
             }
             Token::If => self.parse_if(),
             Token::While => self.parse_while(),
+            Token::Let => self.parse_let_expression(),
             Token::True => {
                 self.advance();
                 Ok(Expr::Boolean { value: true, range })
@@ -11693,7 +11890,11 @@ impl<'source> Parser<'source> {
             Token::LParen => self.parse_paren_or_tuple(),
             Token::SetLBrace => self.parse_set_literal(),
             Token::Pipe => self.parse_closure_literal(ClosureBodyRequirement::Any),
-            Token::LBrace => self.parse_record_literal(),
+            // A bare `{` is a record literal only when it is `{}` or opens a
+            // labelled entry; any other braced form is a lexical block
+            // expression whose value is its tail statement.
+            Token::LBrace if self.brace_opens_empty_or_labelled_record() => self.parse_record_literal(),
+            Token::LBrace => self.parse_bare_lexical_block(),
             Token::Less if self.is_type_lambda_ahead() => {
                 let lambda = self.parse_type_lambda()?;
                 Ok(Expr::TypeForm(Box::new(lambda)))
@@ -13127,7 +13328,10 @@ mod tests {
             panic!("expected explicit while expression");
         };
         assert!(matches!(while_expr.condition, Expr::Var { ref value, .. } if value == "ready"));
-        assert!(matches!(while_expr.body.body.as_slice(), [Statement::Break { .. }]));
+        let Expr::LexicalBlock(body) = &while_expr.body else {
+            panic!("expected braced body to be a lexical block");
+        };
+        assert!(matches!(body.body.as_slice(), [Statement::Break { .. }]));
 
         let Statement::Expr {
             expr: Expr::MethodCall(call), ..

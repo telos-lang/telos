@@ -148,44 +148,34 @@ fn collect_bindings_from_expr(expr: &Expr, lets: &mut Vec<LetBinding>) {
         }
         Expr::If(i) => {
             collect_bindings_from_expr(&i.condition, lets);
-            for s in &i.then_body.body {
-                collect_bindings_from_stmt(s, lets);
-            }
-            if let Some(eb) = &i.else_body {
-                match eb {
-                    IfElseBody::Block(b) => {
-                        for s in &b.body {
-                            collect_bindings_from_stmt(s, lets);
-                        }
-                    }
-                    IfElseBody::ElseIf(e) => {
-                        collect_bindings_from_expr(e, lets);
-                    }
-                }
+            collect_bindings_from_expr(&i.then_branch, lets);
+            if let Some(eb) = &i.else_branch {
+                collect_bindings_from_expr(eb, lets);
             }
         }
         Expr::While(w) => {
             collect_bindings_from_expr(&w.condition, lets);
-            for s in &w.body.body {
+            collect_bindings_from_expr(&w.body, lets);
+        }
+        Expr::LexicalBlock(block) => {
+            for s in &block.body {
                 collect_bindings_from_stmt(s, lets);
             }
         }
+        Expr::Let(l) => {
+            collect_bindings_from_expr(&l.initializer, lets);
+            collect_bindings_from_expr(&l.body, lets);
+        }
         Expr::IfLet(i) => {
             collect_bindings_from_expr(&i.value, lets);
-            for s in &i.then_body.body {
-                collect_bindings_from_stmt(s, lets);
-            }
-            if let Some(eb) = &i.else_body {
-                for s in &eb.body {
-                    collect_bindings_from_stmt(s, lets);
-                }
+            collect_bindings_from_expr(&i.then_branch, lets);
+            if let Some(eb) = &i.else_branch {
+                collect_bindings_from_expr(eb, lets);
             }
         }
         Expr::WhileLet(w) => {
             collect_bindings_from_expr(&w.value, lets);
-            for s in &w.body {
-                collect_bindings_from_stmt(s, lets);
-            }
+            collect_bindings_from_expr(&w.body, lets);
         }
         Expr::Match(m) => {
             collect_bindings_from_expr(&m.value, lets);
@@ -341,9 +331,7 @@ fn collect_bindings_from_stmt(stmt: &Statement, lets: &mut Vec<LetBinding>) {
             for lane in &f.lanes {
                 collect_bindings_from_expr(&lane.iter, lets);
             }
-            for s in &f.body {
-                collect_bindings_from_stmt(s, lets);
-            }
+            collect_bindings_from_expr(&f.body, lets);
         }
         Statement::Throw { expr, .. } => {
             collect_bindings_from_expr(expr, lets);
@@ -456,27 +444,23 @@ fn collect_assigned_fields(expr: &Expr, fields: &mut Vec<String>) {
         }
         Expr::If(i) => {
             collect_assigned_fields(&i.condition, fields);
-            for s in &i.then_body.body {
-                collect_assigned_fields_stmt(s, fields);
-            }
-            if let Some(eb) = &i.else_body {
-                match eb {
-                    IfElseBody::Block(b) => {
-                        for s in &b.body {
-                            collect_assigned_fields_stmt(s, fields);
-                        }
-                    }
-                    IfElseBody::ElseIf(e) => {
-                        collect_assigned_fields(e, fields);
-                    }
-                }
+            collect_assigned_fields(&i.then_branch, fields);
+            if let Some(eb) = &i.else_branch {
+                collect_assigned_fields(eb, fields);
             }
         }
         Expr::While(w) => {
             collect_assigned_fields(&w.condition, fields);
-            for statement in &w.body.body {
+            collect_assigned_fields(&w.body, fields);
+        }
+        Expr::LexicalBlock(block) => {
+            for statement in &block.body {
                 collect_assigned_fields_stmt(statement, fields);
             }
+        }
+        Expr::Let(l) => {
+            collect_assigned_fields(&l.initializer, fields);
+            collect_assigned_fields(&l.body, fields);
         }
         Expr::MapLiteral(map) => {
             for entry in &map.entries {
@@ -544,9 +528,7 @@ fn collect_assigned_fields_stmt(stmt: &Statement, fields: &mut Vec<String>) {
             for lane in &for_stmt.lanes {
                 collect_assigned_fields(&lane.iter, fields);
             }
-            for body_stmt in &for_stmt.body {
-                collect_assigned_fields_stmt(body_stmt, fields);
-            }
+            collect_assigned_fields(&for_stmt.body, fields);
         }
         Statement::Throw { expr, .. } => {
             collect_assigned_fields(expr, fields);

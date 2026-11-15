@@ -175,6 +175,7 @@ const BUILTIN_KEYWORDS: &[&str] = &[
     "self",
     "super",
     "in",
+    "then",
     "is",
     "as",
     "static",

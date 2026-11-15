@@ -1,0 +1,27 @@
+// area: control flow
+// spec: brace-less then forms (if, if let, while, for) and braced then bodies
+
+// 1. if-then-else with brace-less branches
+let flag = true
+let picked = if flag then "yes" else "no"
+System.print(picked)
+
+// 2. if-let-then-else
+let maybe = Option::Some(5)
+let out = if let Option::Some(n) = maybe then n * 2 else 0
+System.print("out: \(out)")
+
+// 3. while-then with brace-less assignment body
+let mut i = 0
+while i < 3 then i = i + 1
+System.print("i: \(i)")
+
+// 4. for-then with brace-less body
+let mut total = 0
+for n in [1, 2, 3] then total = total + n
+System.print("total: \(total)")
+
+// 5. braced then body is a lexical block
+let mut j = 0
+while j < 2 then { j = j + 1 }
+System.print("j: \(j)")

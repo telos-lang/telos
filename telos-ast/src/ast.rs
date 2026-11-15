@@ -3088,9 +3088,11 @@ pub struct ReturnStatement {
 pub struct ForStatement {
     /// Non-empty lockstep lanes, each evaluated once from left to right.
     pub lanes: Vec<ForLane>,
-    /// The loop body statements, run once per element under jump-based control
-    /// flow (no `block_call` on the taken path, ADR-0035 §2).
-    pub body: Vec<Statement>,
+    /// The loop body, run once per element under jump-based control flow (no
+    /// `block_call` on the taken path, ADR-0035 §2). It is an
+    /// [`Expr::LexicalBlock`] for the braced form, or any expression for the
+    /// brace-less `for ... then body` form.
+    pub body: Expr,
     /// The source span covering the whole `for` statement.
     pub range: SourceRange,
 }
@@ -3185,6 +3187,14 @@ pub enum Expr {
     If(Box<IfExpr>),
     /// A lexical condition loop. Its body executes inline and is not a Closure.
     While(Box<WhileExpr>),
+    /// A brace-delimited lexical block in expression position, e.g. the
+    /// consequent of `if c then { ... } else ...` or the body of
+    /// `let P = E then { ... }`. Its value is the value of its tail
+    /// statement; it executes inline and is not a Closure (contrast
+    /// [`Expr::Block`]).
+    LexicalBlock(Box<LexicalBlock>),
+    /// A local-binding expression `let P [: T] = E1 then E2`. See [`LetExpr`].
+    Let(Box<LetExpr>),
     /// The ordinary expression value represented by `...`.
     Ellipsis {
         range: SourceRange,
@@ -3263,6 +3273,8 @@ impl Expr {
             Expr::WhileLet(e) => e.range,
             Expr::If(e) => e.range,
             Expr::While(e) => e.range,
+            Expr::LexicalBlock(e) => e.range,
+            Expr::Let(e) => e.range,
             Expr::Ellipsis { range } => *range,
             Expr::UnqualifiedCall(e) => e.range,
             Expr::MethodCall(e) => e.range,
@@ -3286,6 +3298,24 @@ impl Expr {
             Expr::TypeTest(e) => e.range,
             Expr::TypeForm(t) => t.range,
             Expr::Match(m) => m.range,
+        }
+    }
+}
+
+impl Expr {
+    /// Returns the statements that execute inline for this body expression.
+    ///
+    /// A [`Expr::LexicalBlock`] contributes its statements unchanged. Any
+    /// other expression becomes one tail expression statement spanning the
+    /// same range, so braced and brace-less bodies lower through the same
+    /// statement path.
+    pub fn into_inline_statements(self) -> Vec<Statement> {
+        match self {
+            Expr::LexicalBlock(block) => block.body,
+            other => {
+                let range = other.range();
+                vec![Statement::Expr { expr: other, range }]
+            }
         }
     }
 }
@@ -3333,26 +3363,53 @@ pub struct LexicalBlock {
     pub range: SourceRange,
 }
 
+/// `if condition then_branch else else_branch`.
+///
+/// Both branches are ordinary expressions. A braced branch (`if c { ... }`,
+/// `else { ... }`) is an [`Expr::LexicalBlock`]; a brace-less branch (`then E`,
+/// `else E`, `else if ...`) is any expression. There is no separate
+/// mixed-form production: block and expression branches share one
+/// conditional semantics.
 #[derive(Debug, Clone)]
 pub struct IfExpr {
     pub condition: Expr,
-    pub then_body: LexicalBlock,
-    pub else_body: Option<IfElseBody>,
+    /// The consequent branch, evaluated when the condition holds.
+    pub then_branch: Expr,
+    /// The alternative branch, if an `else` was written. `else if` is an
+    /// [`Expr::If`] here.
+    pub else_branch: Option<Expr>,
     pub range: SourceRange,
 }
 
-/// `while condition { body }` as an explicit lexical control-flow expression.
+/// `while condition body` as an explicit lexical control-flow expression.
+///
+/// The body is an [`Expr::LexicalBlock`] for the braced form or any
+/// expression for the brace-less `while condition then body` form.
 #[derive(Debug, Clone)]
 pub struct WhileExpr {
     pub condition: Expr,
-    pub body: LexicalBlock,
+    pub body: Expr,
     pub range: SourceRange,
 }
 
+/// `let pattern [: T] = initializer then body`: a local-binding expression.
+///
+/// The initializer is evaluated exactly once. Bindings introduced by
+/// `pattern` are visible only in `body`, never in `initializer`. The
+/// expression's value is the value of `body`. The pattern follows ordinary
+/// `let` binding validity.
 #[derive(Debug, Clone)]
-pub enum IfElseBody {
-    Block(LexicalBlock),
-    ElseIf(Box<Expr>),
+pub struct LetExpr {
+    /// The binding pattern, validated with ordinary `let` rules.
+    pub pattern: Pattern,
+    /// Optional type annotation attached to the binding pattern.
+    pub annotation: Option<TypeAnnotation>,
+    /// The expression evaluated once before the bindings are introduced.
+    pub initializer: Expr,
+    /// The expression evaluated inside the bindings' scope; its value is the
+    /// value of the `let` expression.
+    pub body: Expr,
+    pub range: SourceRange,
 }
 
 /// Range bounds as written in source. Omitted bounds are structurally absent,
@@ -3391,24 +3448,30 @@ pub enum RelationOp {
     Understands,
 }
 
-/// `if let pattern = value { then } else { otherwise }`.
+/// `if let pattern = value then_branch else else_branch`.
+///
+/// Branches follow the same rules as [`IfExpr`]. The pattern's bindings are
+/// visible only in `then_branch`.
 #[derive(Debug, Clone)]
 pub struct IfLetExpr {
     pub pattern: Pattern,
     pub annotation: Option<TypeAnnotation>,
     pub value: Expr,
-    pub then_body: LexicalBlock,
-    pub else_body: Option<LexicalBlock>,
+    pub then_branch: Expr,
+    pub else_branch: Option<Expr>,
     pub range: SourceRange,
 }
 
-/// `while let pattern = value { body }`.
+/// `while let pattern = value body`.
+///
+/// The body is an [`Expr::LexicalBlock`] for the braced form or any
+/// expression for the brace-less `while let P = V then body` form.
 #[derive(Debug, Clone)]
 pub struct WhileLetExpr {
     pub pattern: Pattern,
     pub annotation: Option<TypeAnnotation>,
     pub value: Expr,
-    pub body: Vec<Statement>,
+    pub body: Expr,
     pub range: SourceRange,
 }
 

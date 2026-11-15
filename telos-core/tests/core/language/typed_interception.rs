@@ -219,8 +219,8 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     // Descriptive reflection may later gain a CallKeyDescriptor, but this test
     // must then be replaced by a no-capability-strengthening inverse check.
     let invocation_type =
-        telos_core::typing::reify::runtime_type_of_value(&mut vm, invocation);
-    match reify_runtime_type(&mut vm, invocation_type) {
+        telos_core::typing::reify::runtime_type_of_value(vm, invocation);
+    match reify_runtime_type(vm, invocation_type) {
         Err(MaterializeError::UnsupportedRuntimeType(message)) => assert!(
             message.contains("runtime call keys have no canonical TypeDescriptor case"),
             "unexpected CallKey reflection rejection: {message}"

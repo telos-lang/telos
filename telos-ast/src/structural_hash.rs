@@ -1757,10 +1757,19 @@ impl StructuralHash for Expr {
             Self::CurrentModule { range: _ } => {
                 42u16.hash_structure(state);
             }
+            Self::LexicalBlock(value0) => {
+                43u16.hash_structure(state);
+                value0.hash_structure(state);
+            }
+            Self::Let(value0) => {
+                44u16.hash_structure(state);
+                value0.hash_structure(state);
+            }
         }
     }
 }
 
+structure!(LetExpr { pattern, annotation, initializer, body ; range });
 structure!(MatchExpr { value, arms ; range });
 structure!(MatchArm { pattern, branch ; arrow_range, range });
 #[allow(deprecated)]
@@ -1781,24 +1790,8 @@ impl StructuralHash for MatchArmBody {
 }
 
 structure!(LexicalBlock { body ; range });
-structure!(IfExpr { condition, then_body, else_body ; range });
+structure!(IfExpr { condition, then_branch, else_branch ; range });
 structure!(WhileExpr { condition, body ; range });
-#[allow(deprecated)]
-impl StructuralHash for IfElseBody {
-    fn hash_structure(&self, state: &mut impl Hasher) {
-        "IfElseBody".hash_structure(state);
-        match self {
-            Self::Block(value0) => {
-                0u16.hash_structure(state);
-                value0.hash_structure(state);
-            }
-            Self::ElseIf(value0) => {
-                1u16.hash_structure(state);
-                value0.hash_structure(state);
-            }
-        }
-    }
-}
 
 structure!(RangeExpr { lower, upper, upper_inclusive ; range });
 structure!(BinaryExpr { op, left, right ; op_range, range });
@@ -1822,7 +1815,7 @@ impl StructuralHash for RelationOp {
     }
 }
 
-structure!(IfLetExpr { pattern, annotation, value, then_body, else_body ; range });
+structure!(IfLetExpr { pattern, annotation, value, then_branch, else_branch ; range });
 structure!(WhileLetExpr { pattern, annotation, value, body ; range });
 structure!(SetPropertyExpr { object, property, value ; property_range, range });
 structure!(IndexExpr { object, args ; selector_range, range });

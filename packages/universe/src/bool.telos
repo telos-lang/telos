@@ -56,11 +56,11 @@ impl Bool {
   /// @returns `false` for `true` and `true` for `false`.
   const native not -> Bool
 
-  /// Runs `then` when this value is true.
+  /// Runs `thenValue` when this value is true.
   ///
-  /// @param then Value or callback used for the true case.
+  /// @param thenValue Value or callback used for the true case.
   /// @returns The selected branch result.
-  native ifTrue(_ then: Dynamic) -> Dynamic
+  native ifTrue(_ thenValue: Dynamic) -> Dynamic
 
   /// Runs `otherwise` when this value is false.
   ///
@@ -70,10 +70,10 @@ impl Bool {
 
   /// Runs the branch corresponding to this value.
   ///
-  /// @param then Value or callback used for the true case.
+  /// @param thenValue Value or callback used for the true case.
   /// @param ifFalse Value or callback used for the false case.
   /// @returns The result of the selected branch.
-  native ifTrue(_ then: Dynamic, ifFalse: Dynamic) -> Dynamic
+  native ifTrue(_ thenValue: Dynamic, ifFalse: Dynamic) -> Dynamic
 
   /// Returns the hash code for this boolean value.
   ///

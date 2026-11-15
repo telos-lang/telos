@@ -440,6 +440,16 @@ struct CfgBuilder {
 
 impl CfgBuilder {
     #[allow(deprecated)]
+    /// Builds flow for a branch or loop body. A lexical block contributes its
+    /// statements; any other expression is a single flow expression. Braced
+    /// and brace-less bodies therefore share one flow shape.
+    fn build_branch_flow(&mut self, branch: &Expr, stmt_idx: usize, incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
+        match branch {
+            Expr::LexicalBlock(block) => self.build_statements(&block.body, incoming),
+            other => self.build_expression_flow(other, other.range(), stmt_idx, incoming),
+        }
+    }
+
     fn build_statements(&mut self, statements: &[Statement], mut incoming: Vec<FlowNodeId>) -> Vec<FlowNodeId> {
         for (idx, stmt) in statements.iter().enumerate() {
             if incoming.is_empty() {
@@ -514,7 +524,7 @@ impl CfgBuilder {
                     });
 
                     // Body statements
-                    let body_tails = self.build_statements(&for_stmt.body, vec![header_node]);
+                    let body_tails = self.build_branch_flow(&for_stmt.body, idx, vec![header_node]);
                     for tail in body_tails {
                         self.graph.add_source_edge(tail, header_node, FlowEdgeKind::BackEdge, None);
                     }
@@ -561,9 +571,9 @@ impl CfgBuilder {
                 for prev in incoming {
                     self.graph.add_source_edge(prev, cond_node, FlowEdgeKind::Normal, None);
                 }
-                let then_tails = self.build_statements(&if_let.then_body.body, vec![cond_node]);
-                let else_tails = if let Some(ref else_body) = if_let.else_body {
-                    self.build_statements(&else_body.body, vec![cond_node])
+                let then_tails = self.build_branch_flow(&if_let.then_branch, stmt_idx, vec![cond_node]);
+                let else_tails = if let Some(else_branch) = &if_let.else_branch {
+                    self.build_branch_flow(else_branch, stmt_idx, vec![cond_node])
                 } else {
                     vec![cond_node]
                 };
@@ -586,10 +596,9 @@ impl CfgBuilder {
                 for prev in incoming {
                     self.graph.add_source_edge(prev, cond_node, FlowEdgeKind::Normal, None);
                 }
-                let then_tails = self.build_statements(&if_expr.then_body.body, vec![cond_node]);
-                let else_tails = match &if_expr.else_body {
-                    Some(telos_ast::ast::IfElseBody::Block(block)) => self.build_statements(&block.body, vec![cond_node]),
-                    Some(telos_ast::ast::IfElseBody::ElseIf(expr)) => self.build_expression_flow(expr, expr.range(), stmt_idx, vec![cond_node]),
+                let then_tails = self.build_branch_flow(&if_expr.then_branch, stmt_idx, vec![cond_node]);
+                let else_tails = match &if_expr.else_branch {
+                    Some(else_branch) => self.build_branch_flow(else_branch, stmt_idx, vec![cond_node]),
                     None => vec![cond_node],
                 };
                 let mut all_tails = then_tails;
@@ -621,7 +630,7 @@ impl CfgBuilder {
                     exit_join: loop_exit_join,
                 });
 
-                let body_tails = self.build_statements(&while_expr.body.body, vec![cond_node]);
+                let body_tails = self.build_branch_flow(&while_expr.body, stmt_idx, vec![cond_node]);
                 for tail in body_tails {
                     self.graph.add_source_edge(tail, header_node, FlowEdgeKind::BackEdge, None);
                 }
@@ -645,7 +654,7 @@ impl CfgBuilder {
                     exit_join: loop_exit_join,
                 });
 
-                let body_tails = self.build_statements(&while_let.body, vec![cond_node]);
+                let body_tails = self.build_branch_flow(&while_let.body, stmt_idx, vec![cond_node]);
                 for tail in body_tails {
                     self.graph.add_source_edge(tail, header_node, FlowEdgeKind::BackEdge, None);
                 }
@@ -653,6 +662,17 @@ impl CfgBuilder {
                 self.graph.add_source_edge(cond_node, loop_exit_join, FlowEdgeKind::FalseBranch, None);
                 self.loop_stack.pop();
                 return vec![loop_exit_join];
+            }
+            Expr::LexicalBlock(block) => return self.build_statements(&block.body, incoming),
+            Expr::Let(let_expr) => {
+                // Like a `let` statement, the head is one binding node; the
+                // body continues the flow from it.
+                let binding_range: SourceRange = (let_expr.range.start..let_expr.initializer.range().end).into();
+                let node = self.graph.add_source_node(FlowNodeKind::Statement(stmt_idx), binding_range);
+                for prev in incoming {
+                    self.graph.add_source_edge(prev, node, FlowEdgeKind::Normal, None);
+                }
+                return self.build_branch_flow(&let_expr.body, stmt_idx, vec![node]);
             }
             _ => {}
         }

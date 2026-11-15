@@ -498,7 +498,7 @@ impl OccurrenceBuilder<'_> {
                 for lane in &for_statement.lanes {
                     self.expr(&lane.iter, OccurrenceRole::Read);
                 }
-                self.statements(&for_statement.body);
+                self.expr(&for_statement.body, OccurrenceRole::Read);
             }
             Statement::Export(export) => self.export_items(export),
             Statement::Break { .. }
@@ -612,28 +612,30 @@ impl OccurrenceBuilder<'_> {
             }
             Expr::IfLet(if_let) => {
                 self.expr(&if_let.value, OccurrenceRole::Read);
-                self.statements(&if_let.then_body.body);
-                if let Some(else_body) = &if_let.else_body {
-                    self.statements(&else_body.body);
+                self.expr(&if_let.then_branch, OccurrenceRole::Read);
+                if let Some(else_branch) = &if_let.else_branch {
+                    self.expr(else_branch, OccurrenceRole::Read);
                 }
             }
             Expr::If(if_expr) => {
                 self.expr(&if_expr.condition, OccurrenceRole::Read);
-                self.statements(&if_expr.then_body.body);
-                if let Some(else_body) = &if_expr.else_body {
-                    match else_body {
-                        telos_ast::ast::IfElseBody::Block(block) => self.statements(&block.body),
-                        telos_ast::ast::IfElseBody::ElseIf(expr) => self.expr(expr, OccurrenceRole::Read),
-                    }
+                self.expr(&if_expr.then_branch, OccurrenceRole::Read);
+                if let Some(else_branch) = &if_expr.else_branch {
+                    self.expr(else_branch, OccurrenceRole::Read);
                 }
             }
             Expr::While(while_expr) => {
                 self.expr(&while_expr.condition, OccurrenceRole::Read);
-                self.statements(&while_expr.body.body);
+                self.expr(&while_expr.body, OccurrenceRole::Read);
             }
             Expr::WhileLet(while_let) => {
                 self.expr(&while_let.value, OccurrenceRole::Read);
-                self.statements(&while_let.body);
+                self.expr(&while_let.body, OccurrenceRole::Read);
+            }
+            Expr::LexicalBlock(block) => self.statements(&block.body),
+            Expr::Let(let_expr) => {
+                self.expr(&let_expr.initializer, OccurrenceRole::Read);
+                self.expr(&let_expr.body, OccurrenceRole::Read);
             }
             Expr::UnqualifiedCall(call) => {
                 if let Some(range) = call.name_range {

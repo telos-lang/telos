@@ -147,7 +147,7 @@ impl<'vm> Compiler<'vm> {
         self.emit(Bytecode::Pop, range);
 
         self.begin_scope();
-        for statement in body {
+        for statement in body.into_inline_statements() {
             self.compile_statement_with_pop_control(statement, true)?;
         }
         self.end_scope_releasing_locals(range);
@@ -315,7 +315,7 @@ impl<'vm> Compiler<'vm> {
         self.release_pack_scratch_from(temporary_base as u16, temporary_count, range);
 
         self.begin_scope();
-        for statement in body {
+        for statement in body.into_inline_statements() {
             self.compile_statement_with_pop_control(statement, true)?;
         }
         self.end_scope_releasing_locals(range);
