@@ -55,7 +55,16 @@ Record ProceedArmCertificate
 
   proceed_cert_result :
     cert_result_bound proceed_call_cert =
-      arm_result source_arm
+      arm_result source_arm;
+
+  proceed_cert_exact_domain :
+    cert_exact_domain proceed_call_cert =
+      generate_call_domain
+        (semantic_types source_world)
+        proceed_surface
+        (site_selector site)
+        (arm_parameters source_arm)
+        (site_generic site)
 }.
 
 Arguments proceed_invocation
@@ -73,6 +82,8 @@ Arguments proceed_cert_arguments
 Arguments proceed_cert_generic
   {source_world site source_call source_arm} _.
 Arguments proceed_cert_result
+  {source_world site source_call source_arm} _.
+Arguments proceed_cert_exact_domain
   {source_world site source_call source_arm} _.
 
 Definition ProceedRegistration
@@ -136,6 +147,31 @@ Proof.
   - exact Hdependency.
 Qed.
 
+Lemma escaped_proceed_exact_call_is_certified :
+  forall source_world site source_call source_arm
+         (contract :
+            ProceedArmCertificate
+              source_world site source_call source_arm)
+         exact,
+    ExactCallWithinBounds
+      (semantic_types source_world)
+      (proceed_surface contract)
+      (site_selector site)
+      (arm_parameters source_arm)
+      (site_generic site)
+      exact ->
+    In exact
+      (cert_exact_domain
+        (proceed_call_cert contract)).
+Proof.
+  intros
+    source_world site source_call source_arm
+    contract exact Hwithin.
+  rewrite (proceed_cert_exact_domain contract).
+  eapply generate_call_domain_complete.
+  exact Hwithin.
+Qed.
+
 Theorem escaped_proceed_later_target_result_refines_source_arm :
   forall st candidate next
          source_world site source_call source_arm
@@ -146,9 +182,13 @@ Theorem escaped_proceed_later_target_result_refines_source_arm :
     In registration (state_loaded_code st) ->
     ProceedRegistration contract registration ->
     publish st candidate = Some next ->
-    In exact
-      (cert_exact_domain
-        (proceed_call_cert contract)) ->
+    ExactCallWithinBounds
+      (semantic_types source_world)
+      (proceed_surface contract)
+      (site_selector site)
+      (arm_parameters source_arm)
+      (site_generic site)
+      exact ->
     exists target,
       resolve
         (state_world next)
@@ -164,7 +204,15 @@ Proof.
     st candidate next
     source_world site source_call source_arm
     contract registration exact
-    Hregistration Hdependency Hpublish Hexact.
+    Hregistration Hdependency Hpublish Hwithin.
+  assert (Hexact :
+    In exact
+      (cert_exact_domain
+        (proceed_call_cert contract))).
+  {
+    eapply escaped_proceed_exact_call_is_certified.
+    exact Hwithin.
+  }
   pose proof
     (escaped_proceed_contract_survives_publication
       st candidate next
@@ -213,7 +261,10 @@ Qed.
   Interpretation.
 
   P3 supplies the machine-created source Arm evidence. The ProceedArmCertificate
-  converts that retained Arm contract into the P1 CallCert shape. Keeping the
+  converts that retained Arm contract into the P1 CallCert shape and requires
+  its explicit exact-call domain to equal the complete finite domain generated
+  from surface + Arm arguments + fixed G. This prevents an empty/incomplete
+  certificate from making publication compatibility vacuous. Keeping the
   registration live means an accepted publication must satisfy that CallCert.
   Therefore a later Proceed may select a newly published target arm, but that
   target result remains below the retained source Arm.Result.
