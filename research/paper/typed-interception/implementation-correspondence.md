@@ -182,7 +182,7 @@ The reference stack machine models nested same-surface return/unwind. Each outer
 
 The ordinary finite formal relation proves that bound through arbitrary depth. The transformed formal source now also has an arbitrary-depth staged relation: it carries one caller-visible result per frame, proves every child result refines the immediate parent's retained source `Arm.Result`, and keeps each frame's own mapped caller acceptance separate. It deliberately does **not** equate adjacent results or propagate one innermost result unchanged through all frames. This source remains unchecked until the proof-assistant gate runs.
 
-The runtime trace schema is no longer structural-parentage-only: it now specifies the exact parent Proceed identity, nested lifecycle ordering, child-completion/parent-resume result equality, and transformed child caller-result containment in the parent source Arm. What remains missing is **production emission** of those identities from the real suspended continuation/return path. An oracle over synthetic fields is not VM correspondence by itself.
+The runtime trace schema is no longer structural-parentage-only: it specifies the exact logical parent Proceed identity, nested lifecycle ordering, child-completion/parent-resume result equality, transformed child caller-result containment in the parent source Arm, and now an execution-specific continuation token that must agree across parent `proceed_select`, nested child entry, and parent resume. Production already has generation-stamped `FrameToken` and synchronous target-drive windows, but one handler activation may issue multiple Proceeds, so FrameToken alone is insufficient. The missing bridge is a per-Proceed ordinal/sequence plus active target-drive token propagation into nested capture. An oracle over synthetic fields is not VM correspondence by itself.
 
 ## 18. Concrete production bridge at `next@149746fc`
 
@@ -387,3 +387,41 @@ target -> source Arm -> Site result chain.
 
 Until that transport/gate exists, TI-P10's model/formal/oracle artifacts are
 specification targets, not correspondence evidence for current VM behavior.
+
+
+## 22. Concrete nested continuation identity target
+
+The runtime stack correspondence now has a production instrumentation design in
+[production-continuation-correspondence.md](production-continuation-correspondence.md).
+
+The existing VM provides the activation half:
+
+```text
+FrameToken {
+    frame_index,
+    generation
+}
+```
+
+with monotonically assigned frame generations and `current_frame_token()`.
+
+The interception driver also has a synchronous target window delimited by the
+saved frame depth used by `run_until`. Neither mechanism alone identifies one
+specific Proceed edge. The required runtime identity is:
+
+```text
+(fiber identity, handler FrameToken, per-activation Proceed ordinal)
+```
+
+or an equivalent globally unique token tied to that activation.
+
+Production instrumentation must push that token while the Proceed target is
+being driven, copy it into any nested interception entry, and emit it again on
+the parent resume return. The v2 oracle requires equality of all three tokens
+in addition to logical `parent_proceed_id`, lifecycle ordering, and dynamic
+result equality.
+
+The active correlation token must be cleared on abnormal exits as well as
+normal returns; otherwise a later unrelated interception could inherit stale
+parentage. This is an instrumentation/correspondence requirement even though
+effects/exceptions remain outside the first transformed-stack theorem.
