@@ -64,7 +64,12 @@ Record ProceedArmCertificate
         proceed_surface
         (site_selector site)
         (arm_parameters source_arm)
-        (site_generic site)
+        (site_generic site);
+
+  proceed_cert_encoded_domain :
+    cert_finite_domain proceed_call_cert =
+      map encode_exact_call
+        (cert_exact_domain proceed_call_cert)
 }.
 
 Arguments proceed_invocation
@@ -84,6 +89,8 @@ Arguments proceed_cert_generic
 Arguments proceed_cert_result
   {source_world site source_call source_arm} _.
 Arguments proceed_cert_exact_domain
+  {source_world site source_call source_arm} _.
+Arguments proceed_cert_encoded_domain
   {source_world site source_call source_arm} _.
 
 Definition ProceedRegistration
@@ -263,8 +270,10 @@ Qed.
   P3 supplies the machine-created source Arm evidence. The ProceedArmCertificate
   converts that retained Arm contract into the P1 CallCert shape and requires
   its explicit exact-call domain to equal the complete finite domain generated
-  from surface + Arm arguments + fixed G. This prevents an empty/incomplete
-  certificate from making publication compatibility vacuous. Keeping the
+  from surface + Arm arguments + fixed G. Its encoded runtime-key domain must
+  also be exactly map encode_exact_call over that structural authority. This
+  prevents an empty/incomplete certificate or a structural/runtime domain
+  mismatch from making publication compatibility vacuous. Keeping the
   registration live means an accepted publication must satisfy that CallCert.
   Therefore a later Proceed may select a newly published target arm, but that
   target result remains below the retained source Arm.Result.
