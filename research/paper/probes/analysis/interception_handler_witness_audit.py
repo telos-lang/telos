@@ -92,17 +92,28 @@ def audit_sources(
 
     joined_proxy_sources = "\n".join(proxy_semantic_sources)
 
-    stable_late_binding_roles = _any(
-        chunk_source + "\n" + semantic_lowering_source + "\n" + joined_proxy_sources,
+    role_source = (
+        chunk_source
+        + "\n"
+        + semantic_lowering_source
+        + "\n"
+        + joined_proxy_sources
+    )
+    has_site_role = _any(
+        role_source,
         (
-            "InterceptionHandlerGroundBindings",
-            "HandlerGroundBindings",
             "site_parameter",
-            "arm_parameter",
             "site_binding_parameter",
+        ),
+    )
+    has_arm_role = _any(
+        role_source,
+        (
+            "arm_parameter",
             "arm_binding_parameter",
         ),
     )
+    stable_late_binding_roles = has_site_role and has_arm_role
     if stable_late_binding_roles:
         observations.append("HANDLER_STABLE_LATE_BINDING_ROLES_PRESENT")
     else:
