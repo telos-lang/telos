@@ -27,6 +27,7 @@ import re
 class RekeyEvaluationAudit:
     source_correspondence_ok: bool
     canonical_rekey_identity_available: bool
+    runtime_rekey_constructor_available: bool
     semantic_transform_prelowered: bool
     runtime_template_grounding_available: bool
     runtime_general_lambda_grounding: bool
@@ -43,6 +44,7 @@ def audit_sources(
     route_reflection_source: str,
     type_node_source: str,
     dispatch_identity_source: str,
+    runtime_overlay_source: str,
 ) -> RekeyEvaluationAudit:
     reasons: list[str] = []
     observations: list[str] = []
@@ -57,6 +59,25 @@ def audit_sources(
         reasons.append("REKEY_CANONICAL_DISPATCH_IDENTITY_MISSING")
     else:
         observations.append("REKEY_CANONICAL_DISPATCH_IDENTITY_AVAILABLE")
+
+    runtime_rekey_constructor_available = (
+        "pub(crate) struct RuntimeResultRekeyWitness"
+        in runtime_overlay_source
+        and "pub(crate) fn rekey_result_call_key"
+        in runtime_overlay_source
+        and "if !source.intercepted" in runtime_overlay_source
+        and "source.surface != witness.source_surface"
+        in runtime_overlay_source
+        and "selector: source.selector" in runtime_overlay_source
+        and "generics: source.generics.clone()" in runtime_overlay_source
+        and "pack: source.pack.clone()" in runtime_overlay_source
+        and "result: witness.mapped_result" in runtime_overlay_source
+        and "intercepted: false" in runtime_overlay_source
+    )
+    if not runtime_rekey_constructor_available:
+        reasons.append("REKEY_RUNTIME_GROUND_CONSTRUCTOR_MISSING")
+    else:
+        observations.append("REKEY_RUNTIME_GROUND_CONSTRUCTOR_AVAILABLE")
 
     semantic_transform_prelowered = (
         "fn map_structural_payload" in projection_source
@@ -163,6 +184,7 @@ def audit_sources(
     return RekeyEvaluationAudit(
         source_correspondence_ok=not reasons,
         canonical_rekey_identity_available=canonical_rekey_identity_available,
+        runtime_rekey_constructor_available=runtime_rekey_constructor_available,
         semantic_transform_prelowered=semantic_transform_prelowered,
         runtime_template_grounding_available=runtime_template_grounding_available,
         runtime_general_lambda_grounding=runtime_general_lambda_grounding,
@@ -189,4 +211,5 @@ def audit_checkout(root: Path) -> RekeyEvaluationAudit:
         dispatch_identity_source=read(
             "telos-semantic/src/core_surface/identity.rs"
         ),
+        runtime_overlay_source=read("telos-core/src/typing/overlay.rs"),
     )
