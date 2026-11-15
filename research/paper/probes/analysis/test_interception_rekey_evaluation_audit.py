@@ -70,6 +70,31 @@ fn instantiate_type_ref(
         },
     }
 }
+
+pub(crate) fn ground_result_rekey_witness(
+    mapped_result_recipe: RuntimeTypeRecipe,
+    arm_parameter: StableTypeParameterRef,
+    source_arm: RuntimeTypeRef,
+    source_surface: RuntimeTypeRef,
+    target_surface: RuntimeTypeRef,
+) -> Option<RuntimeResultRekeyWitness> {
+    if !source_key.intercepted || source_key.surface != source_surface {
+        return None;
+    }
+    let environment =
+        RuntimeTypeEnvironment::new(vec![(arm_parameter, source_arm)]);
+    let mapped_result = instantiate_ground_type_recipe(
+        mapped_result_recipe,
+        &environment,
+        context,
+        registry,
+    )?;
+    Some(RuntimeResultRekeyWitness::new(
+        source_surface,
+        target_surface,
+        mapped_result,
+    ))
+}
 """
 
 GOOD_ROUTE = r"""
@@ -198,6 +223,7 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         self.assertTrue(result.source_correspondence_ok, result.reasons)
         self.assertTrue(result.canonical_rekey_identity_available)
         self.assertTrue(result.runtime_rekey_constructor_available)
+        self.assertTrue(result.runtime_rekey_recipe_grounding_available)
         self.assertTrue(result.semantic_transform_prelowered)
         self.assertTrue(result.runtime_template_grounding_available)
         self.assertFalse(result.runtime_general_lambda_grounding)
@@ -228,6 +254,18 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         self.assertFalse(result.runtime_rekey_constructor_available)
         self.assertIn(
             "REKEY_RUNTIME_GROUND_CONSTRUCTOR_MISSING",
+            result.reasons,
+        )
+
+    def test_rekey_recipe_grounding_helper_is_required(self):
+        runtime_env = GOOD_RUNTIME_ENV.replace(
+            "pub(crate) fn ground_result_rekey_witness",
+            "pub(crate) fn unrelated_rekey_helper",
+        )
+        result = self.audit(runtime_env=runtime_env)
+        self.assertFalse(result.runtime_rekey_recipe_grounding_available)
+        self.assertIn(
+            "REKEY_RUNTIME_RECIPE_GROUNDING_HELPER_MISSING",
             result.reasons,
         )
 
