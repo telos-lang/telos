@@ -41,6 +41,10 @@
 | TI-M41 | let the escaped Proceed certificate's encoded runtime-key domain differ from the structural exact-call domain | TI-LIVE-PROCEED | publication validates one set of calls while runtime lookup can execute another projection |
 | TI-M42 | derive `Rekey<Arm,T>` by guessing a target surface arm from structural resemblance without compiler-preserved mapping correspondence | TI-PRODUCTION-REKEY | handler authority can attach to an unrelated same-shaped target arm |
 | TI-M43 | treat canonical mapped surface row order as stable source-arm identity after signatures are rewritten/sorted | TI-PRODUCTION-REKEY | Rekey correspondence changes under canonical row reordering |
+| TI-M44 | remove canonical dispatch capabilities from the explicit-`impl` seal or omit `Call`/`Intercepted` from the seal set | TI-AUTH-03 | source can inject forged conformance evidence into the ordinary impl index |
+| TI-M45 | add a source initializer to `Invocation` or `Proceed` | TI-AUTH-01/02 | ordinary source construction can bypass VM-owned capability creation |
+| TI-M46 | make a VM-created Invocation answer guessed raw-state selectors such as `target`, `rawCall`, `siteKey`, or `armKey` | TI-AUTH-06 | dynamic dispatch unwraps retained capability state |
+| TI-M47 | allow exact Invocation type reflection to materialize runtime CallKey as public descriptor authority before a no-inverse design exists | TI-AUTH-05 | internal ground call-key identity crosses into a public capability-strengthening channel |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
