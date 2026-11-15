@@ -86,7 +86,7 @@ ProceedCallCert = {
 }
 ```
 
-The formal bridge additionally requires the certificate's explicit exact-call domain to equal the complete finite domain generated from `S`, `Arm.Arguments`, the exact selector and fixed `G`. An empty or partial certificate is therefore not a valid escaped-Proceed dependency.
+The formal bridge additionally requires the certificate's explicit exact-call domain to equal the complete finite domain generated from `S`, `Arm.Arguments`, the exact selector and fixed `G`. Its encoded runtime-key domain must equal `map encode_exact_call` over that structural domain. An empty, partial, or structurally/runtime-mismatched certificate is therefore not a valid escaped-Proceed dependency.
 
 It then registers that certificate as a live dependency:
 
@@ -383,6 +383,7 @@ M37: later invocation reuses capture world instead of latest accepted world
 M38: dependency is dropped while a callable capability remains
 M39: later invocation reconstructs/infer a different G
 M40: registered exact-call domain omits callable Arm tuples
+M41: encoded runtime-key domain disagrees with structural exact-call domain
 ```
 
 Each violates a different part of the composition.
