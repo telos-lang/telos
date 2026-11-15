@@ -78,6 +78,29 @@ def _exact_call_shape(value: Any, where: str) -> dict[str, Any]:
     }
 
 
+def _continuation_token_shape(
+    value: Any,
+    where: str,
+) -> tuple[int, int, int, int]:
+    obj = _require_object(value, where)
+    required = ("fiber_seq", "frame_index", "generation", "ordinal")
+    missing = [field for field in required if field not in obj]
+    if missing:
+        raise TraceError(
+            f"{where}: missing fields {','.join(missing)}"
+        )
+    values = tuple(obj[field] for field in required)
+    if any(not isinstance(item, int) or item < 0 for item in values):
+        raise TraceError(
+            f"{where}: continuation token fields must be nonnegative integers"
+        )
+    if values[0] == 0:
+        raise TraceError(
+            f"{where}.fiber_seq: expected positive fiber sequence"
+        )
+    return values
+
+
 class Subtyping:
     def __init__(
         self,
@@ -532,13 +555,19 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
             )
 
         proceed_ids = []
+        proceed_tokens: dict[str, tuple[int, int, int, int]] = {}
         for event in proceeds:
             proceed_id = event.get("proceed_id")
             if not isinstance(proceed_id, str) or not proceed_id:
                 raise TraceError(
                     f"{invocation_id}: Proceed event needs nonempty proceed_id"
                 )
+            token = _continuation_token_shape(
+                event.get("continuation_token"),
+                f"{invocation_id}.proceed_select.continuation_token",
+            )
             proceed_ids.append(proceed_id)
+            proceed_tokens[proceed_id] = token
         if len(set(proceed_ids)) != len(proceed_ids):
             raise TraceError(
                 f"{invocation_id}: duplicate proceed_id"
@@ -549,6 +578,17 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
                 raise TraceError(
                     f"{invocation_id}: target_return return_to must be handler or caller"
                 )
+            if event.get("return_to") == "handler":
+                proceed_id = event.get("proceed_id")
+                expected_token = proceed_tokens.get(proceed_id)
+                actual_token = _continuation_token_shape(
+                    event.get("continuation_token"),
+                    f"{invocation_id}.target_return.continuation_token",
+                )
+                if expected_token is not None and actual_token != expected_token:
+                    raise TraceError(
+                        f"{invocation_id}: target return continuation token differs from Proceed"
+                    )
 
         handler_target_returns = [
             event
@@ -605,6 +645,11 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
                 )
 
         for event in enters + bypasses:
+            if spec["parent_invocation_id"] is not None:
+                _continuation_token_shape(
+                    event.get("parent_continuation_token"),
+                    f"{invocation_id}.{event.get('kind')}.parent_continuation_token",
+                )
             site = _canonical_key(
                 event.get("site"),
                 f"{invocation_id}.{event.get('kind')}.site",
@@ -799,6 +844,30 @@ def validate(manifest: dict[str, Any], trace: dict[str, Any]) -> tuple[str, ...]
         completion = completions[0]
         parent_proceed = parent_proceeds[0]
         parent_return = parent_returns[0]
+        parent_token = _continuation_token_shape(
+            parent_proceed.get("continuation_token"),
+            f"{parent_id}.proceed_select.continuation_token",
+        )
+        parent_return_token = _continuation_token_shape(
+            parent_return.get("continuation_token"),
+            f"{parent_id}.target_return.continuation_token",
+        )
+        if parent_return_token != parent_token:
+            raise TraceError(
+                f"{invocation_id}: parent resume continuation token differs from parent Proceed"
+            )
+        child_entry = min(
+            child_events,
+            key=lambda event: event["seq"],
+        )
+        child_parent_token = _continuation_token_shape(
+            child_entry.get("parent_continuation_token"),
+            f"{invocation_id}.parent_continuation_token",
+        )
+        if child_parent_token != parent_token:
+            raise TraceError(
+                f"{invocation_id}: child parent continuation token does not match parent Proceed"
+            )
         if not (
             parent_proceed["seq"]
             < first_child_seq
