@@ -52,31 +52,39 @@ def audit_proxy_synthesis(
     ordinary_blockers: list[str] = []
     transform_blockers: list[str] = []
 
+    ordinary_native = "native Self.of<" in proxy_source
     ordinary = _method_body(proxy_source, "of")
-    if ordinary is None:
+    if not ordinary_native and ordinary is None:
         ordinary_blockers.append("PROXY_OF_DECLARATION_NOT_FOUND")
-    else:
-        head, body = ordinary
-        if not head.lstrip().startswith("native "):
-            ordinary_blockers.append("PROXY_OF_NOT_NATIVE_SYNTHESIS_ENTRY")
+    elif not ordinary_native:
+        ordinary_blockers.append("PROXY_OF_NOT_NATIVE_SYNTHESIS_ENTRY")
+        assert ordinary is not None
+        _, body = ordinary
         if re.fullmatch(r"\s*target\s*", body):
             ordinary_blockers.append("PROXY_OF_PLACEHOLDER_RETURNS_TARGET")
+    else:
+        observations.append("PROXY_OF_NATIVE_SYNTHESIS_ENTRY_DECLARED")
 
+    transforming_native = "native Self.transforming<" in proxy_source
     transforming = _method_body(proxy_source, "transforming")
-    if transforming is None:
+    if not transforming_native and transforming is None:
         transform_blockers.append(
             "PROXY_TRANSFORMING_DECLARATION_NOT_FOUND"
         )
-    else:
-        head, body = transforming
-        if not head.lstrip().startswith("native "):
-            transform_blockers.append(
-                "PROXY_TRANSFORMING_NOT_NATIVE_SYNTHESIS_ENTRY"
-            )
+    elif not transforming_native:
+        transform_blockers.append(
+            "PROXY_TRANSFORMING_NOT_NATIVE_SYNTHESIS_ENTRY"
+        )
+        assert transforming is not None
+        _, body = transforming
         if re.fullmatch(r"\s*target\s*", body):
             transform_blockers.append(
                 "PROXY_TRANSFORMING_PLACEHOLDER_RETURNS_TARGET"
             )
+    else:
+        observations.append(
+            "PROXY_TRANSFORMING_NATIVE_SYNTHESIS_ENTRY_DECLARED"
+        )
 
     if "ProxyStub" in method_source:
         observations.append("PROXY_STUB_METHOD_KIND_EXISTS")
