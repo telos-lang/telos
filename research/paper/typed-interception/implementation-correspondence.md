@@ -180,7 +180,7 @@ The v2 manifest/oracle now has `caller_result_type` and `caller_representation_c
 
 The reference stack machine models nested same-surface return/unwind. Each outer Proceed suspends the outer machine contract, remaining handler program, and prior last-result state. When an inner layer completes with `R`, the stack driver requires `R <: outer Arm.Result` before restoring the outer handler.
 
-The ordinary finite formal relation proves that bound through arbitrary depth. The transformed formal layer currently proves the staged two-frame boundary and the Python transformed driver models arbitrary operational depth; a corresponding arbitrary-depth transformed theorem is still open.
+The ordinary finite formal relation proves that bound through arbitrary depth. The transformed formal source now also has an arbitrary-depth staged relation: it carries one caller-visible result per frame, proves every child result refines the immediate parent's retained source `Arm.Result`, and keeps each frame's own mapped caller acceptance separate. It deliberately does **not** equate adjacent results or propagate one innermost result unchanged through all frames. This source remains unchecked until the proof-assistant gate runs.
 
 The runtime trace schema is no longer structural-parentage-only: it now specifies the exact parent Proceed identity, nested lifecycle ordering, child-completion/parent-resume result equality, and transformed child caller-result containment in the parent source Arm. What remains missing is **production emission** of those identities from the real suspended continuation/return path. An oracle over synthetic fields is not VM correspondence by itself.
 
