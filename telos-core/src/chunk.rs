@@ -4,8 +4,8 @@ use crate::heap::ClassId;
 use crate::interner::Symbol;
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionLoweringSpec, DataConstructionLoweringSpec, DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidateSet,
-    ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec, TraitInvocationSpec,
-    TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
+    ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec,
+    InterceptionHandlerInvocationSpec, TraitInvocationSpec, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
 };
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
 use crate::value::Value;
@@ -143,6 +143,29 @@ impl ExecutableTraitInvocationSpec {
     }
 }
 
+/// Runtime-owned projection of one exact typed-interception handler witness.
+///
+/// This is transport only: no generated proxy or stub references it until
+/// proxy synthesis explicitly installs the returned semantic-pool index.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct ExecutableInterceptionHandlerSpec {
+    pub handler_invocation: ExecutableTraitInvocationSpec,
+    pub site_parameter: StableTypeParameterRef,
+    pub arm_parameter: StableTypeParameterRef,
+}
+
+impl ExecutableInterceptionHandlerSpec {
+    pub(crate) fn from_semantic(spec: &InterceptionHandlerInvocationSpec) -> Self {
+        Self {
+            handler_invocation: ExecutableTraitInvocationSpec::from_semantic(
+                &spec.handler_invocation,
+            ),
+            site_parameter: spec.ground_bindings.site_parameter.clone(),
+            arm_parameter: spec.ground_bindings.arm_parameter.clone(),
+        }
+    }
+}
+
 /// Typed executable semantic side table stored directly on Chunk.
 #[derive(Debug, Clone, Default)]
 pub struct ExecutableSemanticPool {
@@ -170,6 +193,9 @@ pub struct ExecutableSemanticPool {
     pub trait_invocations: Vec<TraitInvocationSpec>,
     /// Runtime projection consumed by the VM and reconstructible from .telosc.
     pub runtime_trait_invocations: Vec<ExecutableTraitInvocationSpec>,
+    /// Exact typed-interception handler products available to generated
+    /// proxy/stub descriptors. These entries are not yet serialized.
+    pub interception_handlers: Vec<ExecutableInterceptionHandlerSpec>,
     pub trait_requirement_invocations: Vec<TraitRequirementInvocationSpec>,
     pub existential_requirement_invocations: Vec<ExistentialRequirementInvocationSpec>,
     pub existential_packs: Vec<ExistentialPackSpec>,
@@ -371,6 +397,29 @@ impl ExecutableSemanticPool {
 
     pub fn trait_invocation(&self, index: u16) -> &ExecutableTraitInvocationSpec {
         &self.runtime_trait_invocations[index as usize]
+    }
+
+    pub fn add_interception_handler(
+        &mut self,
+        spec: InterceptionHandlerInvocationSpec,
+        span: SourceRange,
+    ) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.interception_handlers.len()).map_err(|_| {
+            CompilerError::ExecutableSemanticPoolOverflow {
+                kind: "InterceptionHandler",
+                span,
+            }
+        })?;
+        self.interception_handlers
+            .push(ExecutableInterceptionHandlerSpec::from_semantic(&spec));
+        Ok(index)
+    }
+
+    pub fn interception_handler(
+        &self,
+        index: u16,
+    ) -> &ExecutableInterceptionHandlerSpec {
+        &self.interception_handlers[index as usize]
     }
 
     pub fn add_trait_requirement_invocation(&mut self, spec: TraitRequirementInvocationSpec, span: SourceRange) -> Result<u16, CompilerError> {
