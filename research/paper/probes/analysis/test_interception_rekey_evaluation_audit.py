@@ -126,6 +126,35 @@ impl DispatchUniverseIds {
 }
 """
 
+GOOD_OVERLAY = r"""
+pub(crate) struct RuntimeResultRekeyWitness {
+    source_surface: RuntimeTypeRef,
+    target_surface: RuntimeTypeRef,
+    mapped_result: RuntimeTypeRef,
+}
+impl RuntimeTypingOverlay {
+    pub(crate) fn rekey_result_call_key(
+        &mut self,
+        source_arm: RuntimeTypeRef,
+        witness: &RuntimeResultRekeyWitness,
+    ) -> Option<RuntimeTypeRef> {
+        if !source.intercepted || source.surface != witness.source_surface {
+            return None;
+        }
+        Some(self.type_ref(RuntimeOverlayTypeNode::CallKey(Box::new(
+            RuntimeCallKey {
+                surface: witness.target_surface,
+                selector: source.selector,
+                generics: source.generics.clone(),
+                pack: source.pack.clone(),
+                result: witness.mapped_result,
+                intercepted: false,
+            },
+        ))))
+    }
+}
+"""
+
 GOOD_TYPE_NODE = r"""
 pub enum TypeNode {
     Never,
@@ -152,6 +181,7 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         route=GOOD_ROUTE,
         type_node=GOOD_TYPE_NODE,
         identity=GOOD_IDENTITY,
+        overlay=GOOD_OVERLAY,
     ):
         return audit_sources(
             projection_source=projection,
@@ -160,12 +190,14 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
             route_reflection_source=route,
             type_node_source=type_node,
             dispatch_identity_source=identity,
+            runtime_overlay_source=overlay,
         )
 
     def test_current_minimal_seam_is_accepted(self):
         result = self.audit()
         self.assertTrue(result.source_correspondence_ok, result.reasons)
         self.assertTrue(result.canonical_rekey_identity_available)
+        self.assertTrue(result.runtime_rekey_constructor_available)
         self.assertTrue(result.semantic_transform_prelowered)
         self.assertTrue(result.runtime_template_grounding_available)
         self.assertFalse(result.runtime_general_lambda_grounding)
@@ -184,6 +216,18 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         self.assertFalse(result.canonical_rekey_identity_available)
         self.assertIn(
             "REKEY_CANONICAL_DISPATCH_IDENTITY_MISSING",
+            result.reasons,
+        )
+
+    def test_ground_rekey_constructor_is_required(self):
+        overlay = GOOD_OVERLAY.replace(
+            "pub(crate) fn rekey_result_call_key",
+            "pub(crate) fn unrelated_call_key",
+        )
+        result = self.audit(overlay=overlay)
+        self.assertFalse(result.runtime_rekey_constructor_available)
+        self.assertIn(
+            "REKEY_RUNTIME_GROUND_CONSTRUCTOR_MISSING",
             result.reasons,
         )
 
