@@ -99,6 +99,33 @@ pub(crate) fn instantiate_route_arm(
 }
 """
 
+GOOD_IDENTITY = r"""
+pub struct DispatchUniverseIds {
+    pub call_key: DeclarationId,
+    pub call: DeclarationId,
+    pub intercepted: DeclarationId,
+    pub rekey: DeclarationId,
+}
+impl DispatchUniverseIds {
+    pub fn new() -> Self {
+        let module = universe_module(&["type", "dispatch"]);
+        Self {
+            call_key: DeclarationId::new(module.clone(), "CallKey".into()),
+            call: DeclarationId::new(module.clone(), "Call".into()),
+            intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
+            rekey: DeclarationId::new(module, "Rekey".into()),
+        }
+    }
+    pub fn is_rekey(&self, decl: &DeclarationId) -> bool {
+        decl == &self.rekey
+    }
+    pub fn is_canonical_rekey(decl: &DeclarationId) -> bool {
+        static IDS: OnceLock<DispatchUniverseIds> = OnceLock::new();
+        IDS.get_or_init(DispatchUniverseIds::new).is_rekey(decl)
+    }
+}
+"""
+
 GOOD_TYPE_NODE = r"""
 pub enum TypeNode {
     Never,
@@ -124,6 +151,7 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         runtime_env=GOOD_RUNTIME_ENV,
         route=GOOD_ROUTE,
         type_node=GOOD_TYPE_NODE,
+        identity=GOOD_IDENTITY,
     ):
         return audit_sources(
             projection_source=projection,
@@ -131,11 +159,13 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
             runtime_environment_source=runtime_env,
             route_reflection_source=route,
             type_node_source=type_node,
+            dispatch_identity_source=identity,
         )
 
     def test_current_minimal_seam_is_accepted(self):
         result = self.audit()
         self.assertTrue(result.source_correspondence_ok, result.reasons)
+        self.assertTrue(result.canonical_rekey_identity_available)
         self.assertTrue(result.semantic_transform_prelowered)
         self.assertTrue(result.runtime_template_grounding_available)
         self.assertFalse(result.runtime_general_lambda_grounding)
@@ -143,6 +173,18 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         self.assertIn(
             "REKEY_PRELOWERED_RESULT_RECIPE_IS_MINIMAL_CURRENT_SEAM",
             result.observations,
+        )
+
+    def test_canonical_rekey_identity_is_required(self):
+        identity = GOOD_IDENTITY.replace(
+            '    pub rekey: DeclarationId,\n',
+            '',
+        )
+        result = self.audit(identity=identity)
+        self.assertFalse(result.canonical_rekey_identity_available)
+        self.assertIn(
+            "REKEY_CANONICAL_DISPATCH_IDENTITY_MISSING",
+            result.reasons,
         )
 
     def test_semantic_transform_must_be_applied_before_runtime(self):
