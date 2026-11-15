@@ -39,6 +39,8 @@
 | TI-M39 | rebuild or infer a new generic descriptor when invoking escaped Proceed after publication | TI-LIVE-PROCEED | retained source Arm and later target send no longer share the initiating fixed `G` |
 | TI-M40 | register an empty/incomplete exact-call domain for the escaped Proceed Arm contract | TI-LIVE-PROCEED | publication compatibility becomes vacuous for omitted callable tuples |
 | TI-M41 | let the escaped Proceed certificate's encoded runtime-key domain differ from the structural exact-call domain | TI-LIVE-PROCEED | publication validates one set of calls while runtime lookup can execute another projection |
+| TI-M42 | derive `Rekey<Arm,T>` by guessing a target surface arm from structural resemblance without compiler-preserved mapping correspondence | TI-PRODUCTION-REKEY | handler authority can attach to an unrelated same-shaped target arm |
+| TI-M43 | treat canonical mapped surface row order as stable source-arm identity after signatures are rewritten/sorted | TI-PRODUCTION-REKEY | Rekey correspondence changes under canonical row reordering |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
