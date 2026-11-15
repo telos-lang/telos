@@ -82,9 +82,11 @@ Target finality decision, handler bypass, and target invocation must refer to on
 
 ## 10. Allocation correspondence
 
-The language semantics treats arguments/message/invocation/proceed as typed views/capabilities; it does not require heap allocation. The optimized VM may virtualize them in the active-call window. Escape or identity observation may materialize.
+The language semantics treats arguments/message/invocation/proceed as typed views/capabilities; it does not require heap allocation. An optimized VM may virtualize them in the active-call window, with escape or identity observation forcing materialization.
 
-Allocation claims require counters at materialization points plus GC-root evidence, not inference from profiler silence.
+The audited production implementation at `next@149746fc` does **not** yet realize that optimization for `Invocation`: `capture_intercepted_call` unconditionally allocates an `Object::Interception` before handler delivery. `capture_proceed` likewise allocates when a `Proceed` capability is explicitly captured. `Invocation.message`, by contrast, is structurally lazy and is materialized only when requested.
+
+Therefore TI-E1 is currently an implementation/optimization gap, not merely an unmeasured performance claim. Any later zero-allocation promotion requires both a changed runtime representation and allocation counters at the materialization/escape boundaries. GC-root evidence remains required for promoted capabilities.
 
 ## 11. Construction theorem target
 
@@ -143,11 +145,22 @@ The production bridge must still prove that the real transformed static Result t
 
 See [finite-kernel-correspondence.md](finite-kernel-correspondence.md) for the exact dependency map.
 
-## 15. Same-surface stack handoff
+## 15. Stack composition
 
-The Python fixed-surface machine now contains an explicit bounded stack-handoff transition. It requires the outer target world to be the inner source world and requires the inner Site selector, fixed `G`, arguments, and result to equal the outer selected Arm. Reusing the original broad Site or reconstructing `G` is an explicit rejection.
+The Python model now contains both arbitrary-depth ordinary same-surface unwind and a separate result-only transformed-stack driver. Ordinary links require the inner Site to equal the outer selected Arm. Transformed links retain that source-key relation and additionally require every child caller-visible semantic result to refine the enclosing retained **source Arm** before resuming the parent's `Proceed`.
 
-This is not yet full stack semantics: return/unwind through nested handlers and transformed stack composition remain separate obligations.
+The transformed composition is staged:
+
+```text
+child caller result <: parent source Arm.Result
+    -> resume parent Proceed
+    -> parent handler executes
+    -> parent handler result <: Rekey<parent Arm,T>.Result
+```
+
+No generic equation `outer_result = F(child_result)` or blanket `F(G(R))` law is assumed.
+
+The v2 oracle now carries `parent_invocation_id` plus `parent_proceed_id`, requires the child lifecycle to occur within the named parent Proceed suspension interval, and requires the child caller-visible completion type to equal the dynamic type used to resume the parent. This remains authored oracle source until actual VM instrumentation emits those identities.
 
 
 ## 16. Concrete caller Result representation
@@ -165,12 +178,41 @@ The v2 manifest/oracle now has `caller_result_type` and `caller_representation_c
 
 ## 17. Stack unwind correspondence
 
-The reference stack machine now models nested same-surface return/unwind, not only entry handoff. Each outer Proceed suspends:
+The reference stack machine models nested same-surface return/unwind. Each outer Proceed suspends the outer machine contract, remaining handler program, and prior last-result state. When an inner layer completes with `R`, the stack driver requires `R <: outer Arm.Result` before restoring the outer handler.
 
-- the outer machine contract;
-- the remaining handler program;
-- the prior last-result state.
+The ordinary finite formal relation proves that bound through arbitrary depth. The transformed formal layer currently proves the staged two-frame boundary and the Python transformed driver models arbitrary operational depth; a corresponding arbitrary-depth transformed theorem is still open.
 
-When an inner layer completes with `R`, the stack driver requires `R <: outer Arm.Result` before resuming the suspended outer handler with `R` as its last target result.
+The runtime trace schema is no longer structural-parentage-only: it now specifies the exact parent Proceed identity, nested lifecycle ordering, child-completion/parent-resume result equality, and transformed child caller-result containment in the parent source Arm. What remains missing is **production emission** of those identities from the real suspended continuation/return path. An oracle over synthetic fields is not VM correspondence by itself.
 
-The finite formal stack relation proves this bound through arbitrary depth. Production runtime correspondence still needs an explicit nested child-return-to-parent observation or VM-level construction argument; the current trace schema's structural `parent_invocation_id` check alone is not sufficient to promote the full unwind claim.
+## 18. Concrete production bridge at `next@149746fc`
+
+The source audit in [production-correspondence-149746fc.md](production-correspondence-149746fc.md) identifies concrete owners for the ordinary Site/Arm/Proceed evidence:
+
+- `RuntimeOverlayTypeNode::CallKey` / `RuntimeCallKey` represent ground runtime call keys;
+- `InterceptionCall` retains exact selector, fixed `G`, actual selected method identity, instantiated Arm lanes/result, surface, Site key, Arm key, caller message contract, target and authority;
+- `capture_intercepted_call` performs ordinary target selection, closes the caller `Message<A,R>` contract, builds Site and Arm keys, and checks selected Arm result against caller Site result before capability construction;
+- `resume_interception` performs fresh target selection under captured `G` and checks the target return against the retained source Arm result;
+- `Object::Interception` tracing owns the escaped target/arguments/selected arm/authority state, with no raw activation pointer retained;
+- `Invocation.message` is lazy and cached on first access.
+
+The production-shaped finite checker is `probes/model/interception_production_bridge.py`. It deliberately distinguishes **source correspondence** from **mapped correspondence**.
+
+### 18.1 Current Arm-key representation drift
+
+`RuntimeCallKeyPack` documents `Lanes` as the selected-Arm representation, but `capture_intercepted_call` currently creates the Arm key with `RuntimeCallKeyPack::Caller(arm_pack)`. The current `call_key_projection` also reduces `Call<S>::Pack`/`Arguments` only for `Caller`, so simply changing construction to `Lanes` would break the runtime `Arm::Arguments` projection unless that reducer changes too.
+
+This is recorded as implementation/documentation drift rather than normalized away by the research bridge. The semantic requirement is only that Site retain the caller pack and Arm retain the selected-arm pack; the internal enum spelling is not theorem-significant.
+
+### 18.2 Mapped/Rekey gap
+
+The audited runtime can reduce `Call<S>::Result`, `Pack`, and `Arguments` from a `RuntimeCallKey`. No concrete runtime reduction/construction path for `Rekey<Arm,T>::Result` was identified in the audited typing layer. Consequently a resolved `around` return type is not, by itself, sufficient production evidence that the handler is bounded by the correct arm-specific Rekey result.
+
+Until a concrete Rekey witness exists, TI-P2/TI-P4 mapped correspondence must remain unpromoted. The bridge explicitly returns `PROD_REKEY_RUNTIME_REDUCTION_UNEVIDENCED` for mapped delivery without such a witness.
+
+### 18.3 Caller Result boundary
+
+For ordinary interception the concrete Site Result is the `R` extracted from the closed initiating `Message<A,R>` contract and copied into `RuntimeCallKey.result`; the VM checks `Arm.Result <: Site.Result` during construction. For transformed calls, the concrete static caller Result representation after mapping remains unresolved and must still satisfy the safe-containment contract from section 16.
+
+### 18.4 Schema skew
+
+The new buildwork proposal specifies selector-indexed `Message<TSel,A,R>` and `Invocation.message -> Message<Site::Sel,Site::Arguments,Site::Result>`. The current Universe declaration and ratified typed-interception spec at the audited revision still expose the older two-index `Message<Arguments,Result>` shape. Production evidence must name the schema/revision it actually exercised; proposal text is not runtime evidence.
