@@ -62,6 +62,8 @@ These facts must be combined without generic inference.
 
 ## 4. Stable late-binding roles
 
+**Compiler projection landed:** `project_interception_handler_ground_bindings` now recognizes only canonical `Interceptor`/`Transformer` instance `around(_)` selections, requires the exact selected trait application, separately loads the selected witness callable's canonical signature, checks the already-proven requirement/candidate callable-generic correspondence remains exactly two kind-compatible binders, requires those selected binders to be owned by the selected callable, and exports their stable identities as `site_parameter` / `arm_parameter`. This is projection only; no proxy/stub/executable product transports the roles yet.
+
 Runtime correctness should not depend on guessing handler generic roles from
 parameter names or from the current two-versus-three binder-arity convention.
 
