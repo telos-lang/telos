@@ -31,6 +31,7 @@ class HandlerWitnessAudit:
     current_world_selected_identity: bool
     role_projection_available: bool
     exact_handler_projection_available: bool
+    executable_handler_transport_available: bool
     stable_late_binding_roles: bool
     ground_binding_merge: bool
     binding_conflict_rejected: bool
@@ -130,10 +131,25 @@ def audit_sources(
     else:
         reasons.append("HANDLER_EXACT_INVOCATION_PROJECTION_MISSING")
 
-    # Projection and transport are separate. The semantic helper can derive
-    # authoritative stable roles without any proxy/stub/runtime product yet
-    # carrying them. Transport is established only by executable/proxy-facing
-    # source, never by the projector itself.
+    # Projection and transport are separate. Runtime-owned executable transport
+    # may exist before any generated proxy/stub points at it.
+    executable_handler_transport_available = (
+        "struct ExecutableInterceptionHandlerSpec"
+        in chunk_source
+        and "handler_invocation: ExecutableTraitInvocationSpec"
+        in chunk_source
+        and "site_parameter: StableTypeParameterRef"
+        in chunk_source
+        and "arm_parameter: StableTypeParameterRef"
+        in chunk_source
+        and "interception_handlers" in chunk_source
+        and "add_interception_handler" in chunk_source
+    )
+    if executable_handler_transport_available:
+        observations.append("HANDLER_EXECUTABLE_TRANSPORT_PRESENT")
+    else:
+        reasons.append("HANDLER_EXECUTABLE_TRANSPORT_MISSING")
+
     transport_source = chunk_source + "\n" + joined_proxy_sources
     has_site_role = _any(
         transport_source,
@@ -190,13 +206,14 @@ def audit_sources(
         reasons.append("HANDLER_GROUND_BINDING_CONFLICT_REJECTION_MISSING")
 
     proxy_carries_exact_witness = _any(
-        joined_proxy_sources + "\n" + chunk_source + "\n" + semantic_lowering_source,
+        joined_proxy_sources,
         (
             "handler_invocation",
             "handler_trait_invocation",
             "proxy_trait_invocation",
             "ExecutableProxyConstructionSpec",
             "ProxyConstructionLoweringSpec",
+            "interception_handler_index",
         ),
     )
     if proxy_carries_exact_witness:
@@ -248,6 +265,7 @@ def audit_sources(
         and current_world_selected_identity
         and role_projection_available
         and exact_handler_projection_available
+        and executable_handler_transport_available
         and stable_late_binding_roles
         and ground_binding_merge
         and binding_conflict_rejected
@@ -264,6 +282,7 @@ def audit_sources(
         current_world_selected_identity=current_world_selected_identity,
         role_projection_available=role_projection_available,
         exact_handler_projection_available=exact_handler_projection_available,
+        executable_handler_transport_available=executable_handler_transport_available,
         stable_late_binding_roles=stable_late_binding_roles,
         ground_binding_merge=ground_binding_merge,
         binding_conflict_rejected=binding_conflict_rejected,
