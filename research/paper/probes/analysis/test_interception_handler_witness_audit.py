@@ -96,6 +96,15 @@ fn project_interception_handler_ground_bindings() {
     let _ = exporter.export_type_parameter(_site);
     let _ = exporter.export_type_parameter(_arm);
 }
+
+pub struct InterceptionHandlerInvocationSpec {
+    pub handler_invocation: TraitInvocationSpec,
+    pub ground_bindings: InterceptionHandlerGroundBindings,
+}
+
+fn project_interception_handler_invocation_spec() {
+    let _ = project_trait_invocation_spec(selection, snapshot);
+}
 """
 
 
@@ -123,6 +132,7 @@ class HandlerWitnessAuditTests(unittest.TestCase):
         self.assertTrue(result.evidence_environment_preserved)
         self.assertTrue(result.current_world_selected_identity)
         self.assertTrue(result.role_projection_available)
+        self.assertTrue(result.exact_handler_projection_available)
         self.assertFalse(result.stable_late_binding_roles)
         self.assertTrue(result.ground_binding_merge)
         self.assertTrue(result.binding_conflict_rejected)
@@ -177,6 +187,18 @@ fn deliver_interception(&mut self, spec: &ExecutableTraitInvocationSpec) {
         )
         self.assertTrue(result.exact_handler_delivery_ready, result.reasons)
         self.assertFalse(result.ordinary_around_lookup_present)
+
+    def test_missing_exact_handler_projection_is_not_ready(self):
+        lowering = BASE_LOWERING.replace(
+            "project_interception_handler_invocation_spec",
+            "unrelated_handler_projection",
+        )
+        result = self.audit(lowering=lowering)
+        self.assertFalse(result.exact_handler_projection_available)
+        self.assertIn(
+            "HANDLER_EXACT_INVOCATION_PROJECTION_MISSING",
+            result.reasons,
+        )
 
     def test_missing_compiler_role_projection_is_not_ready(self):
         lowering = BASE_LOWERING.replace(
