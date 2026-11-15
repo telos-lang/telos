@@ -112,16 +112,18 @@ def audit_sources(
         else:
             if "results.iter()" not in residual:
                 reasons.append("CALLER_RESULT_RESIDUAL_NOT_KEYED_BY_RESULT_ARMS")
-            if "candidates.iter()" in _between(
+            result_construction = _between(
                 residual,
                 "let result_types",
                 "residual.return_type",
-            ) if _between(
-                residual,
-                "let result_types",
-                "residual.return_type",
-            ) is not None else False:
-                reasons.append("CALLER_RESULT_RESIDUAL_USES_CANDIDATES_FOR_RESULTS")
+            )
+            if (
+                result_construction is not None
+                and "candidates.iter()" in result_construction
+            ):
+                reasons.append(
+                    "CALLER_RESULT_RESIDUAL_USES_CANDIDATES_FOR_RESULTS"
+                )
             if "ctx.store.union(&result_types)" not in residual:
                 reasons.append("CALLER_RESULT_RESIDUAL_NOT_CANONICAL_UNION")
 
