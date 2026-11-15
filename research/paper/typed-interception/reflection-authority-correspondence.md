@@ -36,13 +36,17 @@ An escaped Proceed is constructed only through `capture_proceed`, which first
 requires an actual VM-created Invocation and clones its retained
 `Arc<InterceptionCall>`.
 
-The raw captured state is stored in:
+The raw captured state is stored in a host-visible Rust type:
 
 ```rust
-pub(crate) struct InterceptionCall
+pub struct InterceptionCall
 ```
 
-and its sensitive fields are crate-private.
+but every sensitive field is `pub(crate)`. `heap::mod` publicly re-exports the
+type, so host code can name it, but outside the crate it cannot construct a
+struct literal, read the captured target/Arm/authority fields, or mutate the
+call state through those fields. The type visibility and field visibility are
+therefore distinct authority questions.
 
 This supports the source-level proposition:
 
@@ -183,8 +187,8 @@ source-shape boundary. It checks that:
 
 - Invocation exposes its expected typed operations but no sensitive raw-state
   projection;
-- `InterceptionCall` remains crate-private and its sensitive fields are not
-  Rust-public;
+- the `InterceptionCall` type may remain host-public, but its sensitive fields
+  must not become externally Rust-public;
 - canonical TypeDescriptor materialization still rejects runtime CallKey;
 - generic reflection modules do not branch on `Object::Interception`;
 - `Object.rawAttributes` remains internal.
@@ -236,7 +240,7 @@ The current audited production source supports:
 
 ```text
 VM-only capability construction
-+ crate-private capture representation
++ host-public opaque `InterceptionCall` type with crate-private sensitive fields
 + no declared public target/capture projection
 + no canonical public runtime CallKey descriptor
 + no generic raw Interception reflection branch found
