@@ -178,6 +178,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         surface,
         site_contract: contract,
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
+        handler: None,
         access_class: None,
         access_origin: Default::default(),
     };
