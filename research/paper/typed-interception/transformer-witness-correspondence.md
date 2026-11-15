@@ -111,7 +111,7 @@ binder identities.
 
 ## 5. Ground-binding materialization helper
 
-**Production increment:** `RuntimeTypeEnvironment::with_binding_checked` is now landed. It provides the required low-level conflict-safe direct binding merge: a new stable parameter binding is inserted canonically, an identical existing binding is idempotent, and a disagreement fails closed. `ground_result_rekey_witness` already uses this primitive to add the actual source Arm without discarding its base environment. The remaining handler-witness work is to project the authoritative `Site`/`Arm` stable parameter roles and feed those ground bindings into exact trait-invocation materialization/activation.
+**Production increment:** `RuntimeTypeEnvironment::with_binding_checked` is landed, and `VM::materialize_trait_environment_with_ground_bindings_in_world` now integrates it into the exact trait-invocation materializer. Compiler recipe bindings are materialized first, late stable ground bindings are then merged conflict-safely, and the existing conformance slots plus selected callable/current-world realization are preserved. Ordinary trait invocation delegates with an empty ground-binding slice, so existing behavior is unchanged. `ground_result_rekey_witness` uses the same primitive to add the actual source Arm without discarding its base environment. The remaining handler-witness work is to transport the authoritative `Site`/`Arm` stable parameter roles and have interception call this exact materializer instead of ordinary `around(_)` lookup.
 
 The clean runtime extension is conceptually:
 
@@ -267,7 +267,7 @@ Present:
 - selected callable materialization in the current dispatch world.
 
 Missing:
-- conflict-safe late direct `RuntimeTypeRef` merge primitive **landed**; exact trait-invocation materialization still needs to consume it;
+- conflict-safe late direct `RuntimeTypeRef` merge **and exact trait-invocation materializer support landed**;
 - compiler-projected stable Site/Arm role record;
 - proxy construction product carrying the exact handler witness;
 - interception consumption of that exact witness.
