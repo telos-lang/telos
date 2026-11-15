@@ -49,7 +49,7 @@ class ProductionInterceptionBridgeTests(unittest.TestCase):
             surface="Surface",
             selector="add(_)",
             generics=("GExpr",),
-            pack_kind="lanes",
+            pack_kind="caller",
             pack=("ExprId",),
             result="ExprId",
             intercepted=True,
@@ -77,6 +77,38 @@ class ProductionInterceptionBridgeTests(unittest.TestCase):
         )
         self.assertTrue(analysis.ordinary_ok, analysis.reasons)
         self.assertTrue(analysis.mapped_ok, analysis.reasons)
+        self.assertIn(
+            "PROD_ARM_PACK_USES_CALLER_VARIANT_FOR_SELECTED_ARM",
+            analysis.observations,
+        )
+
+
+    def test_documented_lanes_variant_is_not_current_ground_arm_representation(self):
+        call = self.call()
+        lanes_arm = RuntimeCallKeySnapshot(
+            surface=call.arm_key.surface,
+            selector=call.arm_key.selector,
+            generics=call.arm_key.generics,
+            pack_kind="lanes",
+            pack=("ExprId",),
+            result=call.arm_key.result,
+            intercepted=True,
+        )
+        call = InterceptionCallSnapshot(
+            **{
+                **call.__dict__,
+                "arm_key": lanes_arm,
+            }
+        )
+        analysis = analyze_production_correspondence(
+            self.graph,
+            call,
+            HandlerDeliverySnapshot("ordinary", "ExprId"),
+        )
+        self.assertIn(
+            "PROD_ARM_PACK_NOT_CURRENT_GROUND_REPRESENTATION",
+            analysis.reasons,
+        )
 
     def test_site_result_must_come_from_closed_caller_message(self):
         call = self.call()
