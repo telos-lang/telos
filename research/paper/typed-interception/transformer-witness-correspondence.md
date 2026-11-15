@@ -274,7 +274,7 @@ Missing:
 - proxy construction product carrying the exact handler witness;
 - interception consumption of that exact witness.
 
-Current deliver_interception still performs ordinary around(_) lookup.
+`deliver_interception` now has an optional exact-handler branch: when `InterceptionRequest.handler` carries `ExecutableInterceptionHandlerSpec`, the VM conflict-binds the real Site/Arm call keys by stable selected-callable identity, materializes the exact trait witness/conformance environment in the current world, and activates that selected binding under the proxy creator authority. Exact ordinary Interceptor results are checked against retained `Arm.Result`. Exact Transformer delivery fails closed before handler entry until independently certified Rekey-result metadata is transported. The legacy ordinary `around(_)` lookup remains as a compatibility path when `handler` is absent; generated proxies must not use it.
 
 Therefore exact handler delivery is an adaptation of an existing
 proof-execution path, not a new dispatch subsystem.
@@ -293,7 +293,7 @@ proof-execution path, not a new dispatch subsystem.
 6. Preserve all requirement and antecedent conformance-slot construction.
 7. Add a VM helper that activates the selected trait binding with Invocation
    and the combined environments.
-8. Replace ordinary around(_) lookup in interception with that helper.
+8. **OPTIONAL EXACT PATH LANDED:** interception can consume `ExecutableInterceptionHandlerSpec` and activate the exact witness with stable Site/Arm bindings. The remaining cut is to make generated proxy/stub requests always carry the descriptor, then retire the compatibility ordinary `around(_)` path for generated interception.
 9. For ordinary handlers, check against source Arm.Result.
 10. For transformers, construct Rekey independently, require handler result
     typing to agree with Rekey, and check the returned value against
