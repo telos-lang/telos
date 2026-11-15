@@ -138,6 +138,59 @@ pub fn instantiate_ground_type_recipe(
     instantiate_type_ref(ty, env, context, registry, RecipeInstantiationMode::Ground, 0)
 }
 
+
+/// Grounds one compiler-prelowered result-map recipe against the actual source
+/// Arm and produces the trusted input for result-only runtime Rekey.
+///
+/// This helper does not establish mapping provenance. Its caller must obtain
+/// `mapped_result_recipe`, `arm_parameter`, and the source/target surface
+/// identities from compiler-certified proxy/Transformer metadata. Runtime work
+/// here is deliberately limited to:
+///
+/// * requiring an actual intercepted source call key on `source_surface`;
+/// * binding the compiler-projected stable Arm parameter to that ground key;
+/// * grounding the pre-lowered recipe in strict mode; and
+/// * packaging the closed result for `rekey_result_call_key`.
+///
+/// Raw type lambdas are not evaluated and a missing/wrong Arm binding fails
+/// closed through `instantiate_ground_type_recipe`.
+pub(crate) fn ground_result_rekey_witness(
+    mapped_result_recipe: RuntimeTypeRecipe,
+    arm_parameter: StableTypeParameterRef,
+    source_arm: RuntimeTypeRef,
+    source_surface: RuntimeTypeRef,
+    target_surface: RuntimeTypeRef,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+) -> Option<crate::typing::overlay::RuntimeResultRekeyWitness> {
+    let RuntimeTypeRef::Overlay(source_id) = source_arm else {
+        return None;
+    };
+    let crate::typing::overlay::RuntimeOverlayTypeNode::CallKey(source_key) =
+        context.overlay.type_node(source_id)?
+    else {
+        return None;
+    };
+    if !source_key.intercepted || source_key.surface != source_surface {
+        return None;
+    }
+
+    let environment =
+        RuntimeTypeEnvironment::new(vec![(arm_parameter, source_arm)]);
+    let mapped_result = instantiate_ground_type_recipe(
+        mapped_result_recipe,
+        &environment,
+        context,
+        registry,
+    )?;
+
+    Some(crate::typing::overlay::RuntimeResultRekeyWitness::new(
+        source_surface,
+        target_surface,
+        mapped_result,
+    ))
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum RecipeInstantiationMode {
     Erased,
@@ -1323,7 +1376,7 @@ mod tests {
 
     #[test]
     fn ground_call_key_projection_reduces_exact_arm_pack_and_result() {
-        let (mut bundle, parameter, _) = row_test_bundle();
+        let (mut bundle, parameter, open_tail) = row_test_bundle();
         let mut types = bundle.types.into_vec();
         for requirement in [CALL_REQUIREMENT_ARGUMENTS, CALL_REQUIREMENT_RESULT] {
             types.push(TypeNodeEntry {
@@ -1359,6 +1412,75 @@ mod tests {
         assert_eq!(instantiate_ground_type_recipe(arguments_projection, &nonground, &mut context, &registry), None);
         let nonkey = RuntimeTypeEnvironment::new(vec![(env.bindings[0].0.clone(), int_type)]);
         assert_eq!(instantiate_ground_type_recipe(result_projection, &nonkey, &mut context, &registry), None);
+
+        let RuntimeTypeRef::Overlay(arm_id) = arm else {
+            panic!("ground Arm must be an overlay key");
+        };
+        let RuntimeOverlayTypeNode::CallKey(source_key) =
+            context.overlay.type_node(arm_id).expect("source Arm key")
+        else {
+            panic!("ground Arm must remain a call key");
+        };
+        let source_surface = source_key.surface;
+        let target_surface = context
+            .overlay
+            .type_ref(RuntimeOverlayTypeNode::Special("MappedSurface".into()));
+
+        let witness = ground_result_rekey_witness(
+            result_projection,
+            parameter.clone(),
+            arm,
+            source_surface,
+            target_surface,
+            &mut context,
+            &registry,
+        )
+        .expect("Arm::Result recipe should ground against the actual source Arm");
+        let target_key = context
+            .overlay
+            .rekey_result_call_key(arm, &witness)
+            .expect("ground witness should construct target Rekey key");
+        let RuntimeTypeRef::Overlay(target_id) = target_key else {
+            panic!("target Rekey key must be an overlay type");
+        };
+        let RuntimeOverlayTypeNode::CallKey(target) =
+            context.overlay.type_node(target_id).expect("target Rekey key")
+        else {
+            panic!("target Rekey result must be a call key");
+        };
+        assert_eq!(target.surface, target_surface);
+        assert_eq!(target.result, result);
+        assert_eq!(target.selector, source_key.selector);
+        assert_eq!(target.generics, source_key.generics);
+        assert_eq!(target.pack, source_key.pack);
+        assert!(!target.intercepted);
+
+        assert!(
+            ground_result_rekey_witness(
+                result_projection,
+                open_tail,
+                arm,
+                source_surface,
+                target_surface,
+                &mut context,
+                &registry,
+            )
+            .is_none(),
+            "binding the wrong stable Arm parameter must fail closed"
+        );
+        assert!(
+            ground_result_rekey_witness(
+                result_projection,
+                parameter,
+                arm,
+                target_surface,
+                target_surface,
+                &mut context,
+                &registry,
+            )
+            .is_none(),
+            "source-surface mismatch must fail before recipe grounding"
+        );
     }
 
     #[test]
