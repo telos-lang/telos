@@ -459,3 +459,67 @@ The active correlation token must be cleared on abnormal exits as well as
 normal returns; otherwise a later unrelated interception could inherit stale
 parentage. This is an instrumentation/correspondence requirement even though
 effects/exceptions remain outside the first transformed-stack theorem.
+
+
+## 23. Production proxy-stub synthesis boundary
+
+The downstream VM can represent `MethodKind::ProxyStub` and can construct typed
+Invocation/Proceed state after receiving `InterceptionRequest`. The production
+audit in
+[production-proxy-synthesis-correspondence.md](production-proxy-synthesis-correspondence.md)
+shows that the upstream construction path is still absent:
+
+```text
+Proxy.of / Proxy.transforming
+    -> generated proxy type
+    -> generated route-family ProxyStub
+    -> selected stub diversion
+    -> InterceptionRequest
+```
+
+Universe currently implements both proxy constructors as target-return
+placeholders. No audited compiler/module source constructs and installs
+`MethodKind::ProxyStub`, and no selected-stub send path was located that forms
+`InterceptionRequest` and calls `deliver_interception`.
+
+The ordinary implementation should come first: generated type payload/cache,
+one exact-route-family stub per routable entry, one rest stub per routable rest
+declaration, exact incoming selector, fixed G, creator authority, and the
+entry-target finality gate.
+
+### 23.1 Transformer dual contracts
+
+A transforming proxy cannot reuse one runtime "caller contract" for every role.
+
+The handler remains source-indexed:
+
+```text
+Site |= Call<S>
+Arm  |= Intercepted<S>
+```
+
+while the external caller uses mapped surface `T/U` and the checker-produced
+mapped caller Result.
+
+Therefore production must retain separately:
+
+```text
+source handler Site contract
+external mapped caller contract/result
+```
+
+The current `InterceptionRequest { surface, site_contract }` shape does not
+make this distinction explicit. Supplying the mapped caller Result as
+`Site.Result` can invalidate `Site |= Call<S>`; supplying only the source
+Site Result loses the external transformed caller contract.
+
+The current
+`Invocation.message -> Message<Site::Arguments, Site::Result>` declaration
+exposes the same seam. For the first P3 implementation, the lower-risk rule is
+to keep `Invocation.message` source-Site indexed and carry the transformed
+external caller contract separately. Adding another caller-contract type index
+is possible but expands the language/theorem surface.
+
+This distinction is independent of the concrete mapped caller Result algorithm:
+the checker can already construct that Result, but it remains an external return
+representation, not source Site or handler authority.
