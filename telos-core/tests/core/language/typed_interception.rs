@@ -4,6 +4,7 @@ use super::vm_support;
 use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::semantic_lowering::DataConstructionLoweringSpec;
+use telos_core::typing::descriptor_materialize::{reify_runtime_type, MaterializeError};
 use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
 use telos_core::value::Value;
 use telos_core::vm::interception::InterceptionRequest;
@@ -123,6 +124,22 @@ let handler = Handler()
             vm.send_dynamic(invocation, guessed, &[]).is_err(),
             "Invocation unexpectedly exposed #{name}"
         );
+    }
+
+    // TI-AUTH-05: reflecting the exact runtime type of an Invocation must
+    // fail closed while runtime CallKey has no canonical public descriptor.
+    // Descriptive reflection may later gain a CallKeyDescriptor, but this test
+    // must then be replaced by a no-capability-strengthening inverse check.
+    let invocation_type =
+        telos_core::typing::reify::runtime_type_of_value(&mut vm, invocation);
+    match reify_runtime_type(&mut vm, invocation_type) {
+        Err(MaterializeError::UnsupportedRuntimeType(message)) => assert!(
+            message.contains("runtime call keys have no canonical TypeDescriptor case"),
+            "unexpected CallKey reflection rejection: {message}"
+        ),
+        other => panic!(
+            "Invocation type reflection unexpectedly materialized CallKey authority: {other:?}"
+        ),
     }
 
     assert_eq!(vm.deliver_interception(handler, request).expect("Invocation handler executes").as_int(), Some(8));
