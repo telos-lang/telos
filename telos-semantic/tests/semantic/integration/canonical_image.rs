@@ -11,7 +11,7 @@ fn canonical_universe_has_only_deferred_module_metadata_errors_and_retains_unord
     let image = canonical_universe_formal_image().expect("canonical Universe formal image");
     let snapshot = image.snapshot();
     let structural = ModuleId::universe(ModulePath::from_components(
-        ["reflection", "structural"]
+        ["reflect", "structural"]
             .into_iter()
             .map(|component| ModuleComponent::from_identifier(component).expect("valid module component"))
             .collect::<Vec<_>>(),
@@ -53,38 +53,13 @@ fn canonical_universe_has_only_deferred_module_metadata_errors_and_retains_unord
             .map(|component| ModuleComponent::from_identifier(component).expect("valid module component"))
             .collect::<Vec<_>>(),
     ));
-    let source = &snapshot.sources.get(&module).expect("module reflection source").text;
-    let mut expected_ranges = ["native metadata -> Map", "native __metadata__ -> Map"]
-        .into_iter()
-        .map(|declaration| {
-            let start = source.find(declaration).expect("expected Module metadata declaration") + declaration.rfind("Map").unwrap();
-            start..start + "Map".len()
-        })
-        .collect::<Vec<_>>();
-    expected_ranges.sort_by_key(|range| range.start);
-
-    let mut actual_ranges = errors
+    let details = errors
         .iter()
-        .map(|(owner, diagnostic)| {
-            assert_eq!(
-                owner, &&module,
-                "only Module reflection's currently unspecified metadata signature may remain: {:?}: {}",
-                diagnostic.code, diagnostic.message
-            );
-            assert_eq!(
-                diagnostic.code,
-                DiagnosticCode::AnnotationUnsaturatedConstructor,
-                "unexpected canonical Universe error: {}",
-                diagnostic.message
-            );
-            diagnostic.primary_range.start..diagnostic.primary_range.end
-        })
+        .map(|(owner, diagnostic)| format!("{owner}: {:?}: {} at {:?}", diagnostic.code, diagnostic.message, diagnostic.primary_range))
         .collect::<Vec<_>>();
-    actual_ranges.sort_by_key(|range| range.start);
-
-    assert_eq!(
-        actual_ranges, expected_ranges,
-        "canonical Universe must retain only the two classified Module.metadata errors"
+    assert!(
+        errors.is_empty(),
+        "canonical Universe image (including {module}) must have zero semantic errors: {details:#?}"
     );
 }
 

@@ -21,7 +21,7 @@ class Check {
     if not condition { Error("random acceptance assertion failed").raise() }
     ()
   }
-  Self.argument(_ action) -> Unit {
+  Self.argument(_ action: () -> Any) -> Unit {
     let mut caught = false
     try { action.call() } on ArgumentError error { caught = true }
     Check.ok(caught)

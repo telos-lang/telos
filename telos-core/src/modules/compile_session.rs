@@ -30,11 +30,19 @@ pub struct ProgramCompilationSession {
 }
 
 impl ProgramCompilationSession {
-    /// Creates a standalone session backed by the canonical semantic baseline.
+    /// Creates a standalone session backed by the configured or canonical Universe formal image.
     pub fn standalone() -> Result<Self, ProgramCompileError> {
         #[cfg(any(test, feature = "test-timings"))]
         let init_started = Instant::now();
-        let semantic_session = SemanticWorkspaceSession::new();
+        let image = if let Some(artifact) = crate::modules::universe_artifact_store::configured_universe_artifact() {
+            Arc::clone(&artifact.formal_image)
+        } else {
+            Arc::clone(
+                telos_semantic::canonical_image::canonical_universe_formal_image()
+                    .map_err(|error| ProgramCompileError::ExternalSemanticAuthority(error.to_string()))?,
+            )
+        };
+        let semantic_session = SemanticWorkspaceSession::from_image(telos_semantic::identity::WorkspaceId::from_raw(1), image);
         #[cfg(any(test, feature = "test-timings"))]
         let pending_session_init = init_started.elapsed();
         let mut synthetic_ids = SyntheticProjectIdAllocator;
@@ -135,7 +143,7 @@ impl ProgramCompilationSession {
         let semantic_started = Instant::now();
         let module_session = self.semantic_session.module_session();
         let project_universe = Arc::new(module_session.universe().clone());
-        let linker = telos_modules::ModuleLinker::new(
+        let mut linker = telos_modules::ModuleLinker::new(
             project_universe.clone(),
             module_session
                 .interfaces()
@@ -143,6 +151,9 @@ impl ProgramCompilationSession {
                 .map(|(id, (interface, _))| (id.clone(), interface.as_ref().clone()))
                 .collect(),
         );
+        if let Some(external) = self.semantic_session.external_modules() {
+            linker = linker.with_external_modules(Arc::clone(external));
+        }
         let entry = self.fixture_module_id.clone();
         let semantic_linked = Arc::new(linker.link_semantic(entry.clone(), module_session.resolved_imports())?);
         let publication = self.semantic_session.update_executable_module_workspace(

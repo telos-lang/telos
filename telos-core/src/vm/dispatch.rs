@@ -5258,6 +5258,36 @@ impl VM {
                     let matched = crate::typing::membership::value_satisfies_reified(self, subject, &spec, environment)?;
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
+                Bytecode::RetainRuntimeType(index) => {
+                    let value = *self
+                        .stack
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("RetainRuntimeType expects a value on the stack".into()))?;
+                    let recipe = *callable
+                        .chunk
+                        .executable_semantics
+                        .exact_value_types
+                        .get(index as usize)
+                        .ok_or_else(|| RuntimeError::Internal("missing exact value type recipe".into()))?;
+                    let environment = self
+                        .frames
+                        .last()
+                        .ok_or_else(|| RuntimeError::Internal("RetainRuntimeType has no frame".into()))?
+                        .type_environment;
+                    let env = self
+                        .runtime_type_environments
+                        .get(environment)
+                        .cloned()
+                        .ok_or_else(|| RuntimeError::Internal("missing frame type environment".into()))?;
+                    if let Some(exact) = crate::typing::instantiate_ground_type_recipe(
+                        recipe,
+                        &env,
+                        &mut self.runtime_typing_context,
+                        &self.typing_registry,
+                    ) {
+                        self.retain_value_runtime_type(value, exact);
+                    }
+                }
                 Bytecode::TypeTestSurface { index, negated } => {
                     let subject = self.pop()?;
                     let spec = callable
@@ -5266,7 +5296,8 @@ impl VM {
                         .get(index as usize)
                         .cloned()
                         .ok_or_else(|| RuntimeError::Internal("missing TypeTestSurface spec in chunk".into()))?;
-                    let matched = crate::typing::membership::value_satisfies_surface(self, subject, &spec);
+                    let environment = self.frames.last().ok_or_else(|| RuntimeError::Internal("type test has no frame".into()))?.type_environment;
+                    let matched = crate::typing::membership::value_satisfies_surface(self, subject, &spec, environment)?;
                     self.stack.push(if matched != negated { TRUE } else { FALSE });
                 }
                 Bytecode::TypeTestAnyOf { strict, negated } => {

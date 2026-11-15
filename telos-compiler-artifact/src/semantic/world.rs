@@ -3132,12 +3132,12 @@ impl SemanticWorldValidationView<'_> {
                     }
                     match &binding.argument {
                         StaticArgumentV1::Term { term } => {
-                            if term.0 as usize >= self.type_graph.types.len() || matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                            if term.0 as usize >= self.type_graph.types.len() || is_record_row_kind(kind) {
                                 return Err(invalid("call specialization term disagrees with its parameter kind or type graph"));
                             }
                         }
                         StaticArgumentV1::RecordRow { row } => {
-                            if row.0 as usize >= self.type_graph.rows.len() || !matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                            if row.0 as usize >= self.type_graph.rows.len() || !is_record_row_kind(kind) {
                                 return Err(invalid("call specialization row disagrees with its parameter kind or type graph"));
                             }
                         }
@@ -3147,7 +3147,7 @@ impl SemanticWorldValidationView<'_> {
                             }
                         }
                         StaticArgumentV1::Value { value } => {
-                            if value.0 as usize >= self.type_graph.values.values.len() || matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                            if value.0 as usize >= self.type_graph.values.values.len() || is_record_row_kind(kind) {
                                 return Err(invalid("call specialization value disagrees with its parameter kind or paired value graph"));
                             }
                         }
@@ -4019,12 +4019,12 @@ impl SemanticWorldValidationView<'_> {
                         }
                         match &binding.argument {
                             StaticArgumentV1::Term { term } => {
-                                if term.0 as usize >= self.type_graph.types.len() || matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                                if term.0 as usize >= self.type_graph.types.len() || is_record_row_kind(kind) {
                                     return Err(invalid("static callable specialization term disagrees with its parameter kind or type graph"));
                                 }
                             }
                             StaticArgumentV1::RecordRow { row } => {
-                                if row.0 as usize >= self.type_graph.rows.len() || !matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                                if row.0 as usize >= self.type_graph.rows.len() || !is_record_row_kind(kind) {
                                     return Err(invalid("static callable specialization row disagrees with its parameter kind or type graph"));
                                 }
                             }
@@ -4034,7 +4034,7 @@ impl SemanticWorldValidationView<'_> {
                                 }
                             }
                             StaticArgumentV1::Value { value } => {
-                                if value.0 as usize >= self.type_graph.values.values.len() || matches!(kind, crate::semantic::type_store::KindV1::RecordRow) {
+                                if value.0 as usize >= self.type_graph.values.values.len() || is_record_row_kind(kind) {
                                     return Err(invalid("static callable specialization value disagrees with its parameter kind or paired value graph"));
                                 }
                             }
@@ -7877,6 +7877,13 @@ fn allocation_error(error: AllocationError) -> ArtifactError {
         AllocationError::Failed => "semantic world allocation failed",
         AllocationError::UnaccountedBoundary => "semantic world has an unaccounted allocation boundary",
     })
+}
+
+fn is_record_row_kind(kind: &crate::semantic::type_store::KindV1) -> bool {
+    matches!(
+        kind,
+        crate::semantic::type_store::KindV1::RecordRow | crate::semantic::type_store::KindV1::Row { .. }
+    )
 }
 
 fn require_legacy_semantic_validation_allocation_accounting() -> Result<(), ArtifactError> {

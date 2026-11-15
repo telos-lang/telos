@@ -66,6 +66,7 @@ pub(crate) fn project_semantic_pool(
         existential_requirement_invocations: _,
         existential_packs: _,
         type_tests: _,
+        exact_value_types: _,
     } = source;
     if source.trait_invocations.len() != source.runtime_trait_invocations.len() {
         return fail(
@@ -209,6 +210,10 @@ pub(crate) fn project_semantic_pool(
             target,
             viewer: to_stable_module(&test.viewer),
         });
+    }
+    for &recipe in &source.exact_value_types {
+        let portable = project.runtime_type_recipe(recipe)?;
+        project.output.exact_value_types.push(portable);
     }
     let mut site_rows = send_site_contracts.iter().collect::<Vec<_>>();
     site_rows.sort_by_key(|(instruction, _)| **instruction);
@@ -707,6 +712,9 @@ fn canonicalize_type_recipe_ids(pool: &mut PortableSemanticPoolV1) -> Projection
     }
     for test in &mut pool.type_tests {
         remap_runtime_type_recipe(&mut test.target, &remap)?;
+    }
+    for recipe in &mut pool.exact_value_types {
+        remap_runtime_type_recipe(recipe, &remap)?;
     }
     for environment in &mut pool.call_environments {
         for binding in &mut environment.bindings {
@@ -1572,6 +1580,7 @@ fn empty_pool() -> PortableSemanticPoolV1 {
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
         type_tests: Vec::new(),
+        exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         provenance: None,

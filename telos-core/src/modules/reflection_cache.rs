@@ -42,6 +42,11 @@ impl ReflectionCache {
         finish_tuple(vm, values, Vec::new()).expect("reflection tuple storage construction")
     }
 
+    fn pack_value(vm: &mut VM, values: Vec<Value>) -> Value {
+        crate::product::finish_pack(vm, values, Vec::new())
+            .expect("reflection pack storage construction")
+    }
+
     /// Resolves a canonical source variant to its VM-local ADT identity.
     pub(crate) fn universe_variant_id(vm: &VM, owner: telos_native_meta::UniverseKey, variant_name: &str) -> Result<crate::adt::RuntimeVariantId, RuntimeError> {
         let selector = telos_common::selector::Selector::getter(variant_name)
@@ -140,7 +145,7 @@ impl ReflectionCache {
                     .iter()
                     .map(|value| Self::materialize_metadata_value(vm, value))
                     .collect::<Result<Vec<_>, _>>()?;
-                let values = Self::tuple_value(vm, values);
+                let values = Self::pack_value(vm, values);
                 Self::construct_source_variant(vm, &owner, "Tuple", vec![values])
             }
             MetadataLiteral::Record(fields) => {
@@ -151,7 +156,7 @@ impl ReflectionCache {
                     let value = Self::materialize_metadata_value(vm, value)?;
                     values.push(vm.construct_registered_data_named(&field_owner, [("name", name), ("value", value)])?);
                 }
-                let fields = Self::tuple_value(vm, values);
+                let fields = Self::pack_value(vm, values);
                 Self::construct_source_variant(vm, &owner, "Record", vec![fields])
             }
         }
@@ -179,7 +184,7 @@ impl ReflectionCache {
                 for argument in &attribute.arguments {
                     arguments.push(Self::materialize_metadata_value(vm, argument)?);
                 }
-                let arguments = Self::tuple_value(vm, arguments);
+                let arguments = Self::pack_value(vm, arguments);
                 let value = vm.construct_registered_data_named(
                     &attribute_owner,
                     [("target", target), ("name", name), ("arguments", arguments)],
@@ -187,7 +192,7 @@ impl ReflectionCache {
                 attributes.push(value);
             }
         }
-        let attributes = Self::tuple_value(vm, attributes);
+        let attributes = Self::pack_value(vm, attributes);
         let owner = Self::source_universe_declaration(&["reflect", "module_metadata"], "ModuleMetadata");
         vm.construct_registered_data_named(&owner, [("attributes", attributes)])
     }

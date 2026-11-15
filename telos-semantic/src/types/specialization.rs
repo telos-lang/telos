@@ -53,12 +53,40 @@ pub enum ReceiverSpecializationFailure {
     InternalFailure(String),
 }
 
-fn receiver_parts(store: &TypeStore, receiver: TypeId) -> Option<(DeclarationId, Vec<StaticArgument>)> {
-    match store.get(receiver) {
+fn structural_complete_pack_argument(store: &mut TypeStore, receiver: TypeId) -> Option<StaticArgument> {
+    let pos = store.project_positionals(receiver).ok()?;
+    let lab = store.project_labeled(receiver).ok()?;
+    let pack = store.complete_type_pack(pos, lab).ok()?;
+    Some(StaticArgument::Term(pack))
+}
+
+fn receiver_parts(store: &mut TypeStore, receiver: TypeId) -> Option<(DeclarationId, Vec<StaticArgument>)> {
+    let data = store.get(receiver).clone();
+    match data {
         // The universal root's nominal form is canonicalized to the top type.
         TypeData::Any => Some((crate::core_surface::universe_declaration(UniverseKey::Any), Vec::new())),
-        TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => Some((declaration.clone(), Vec::new())),
+        TypeData::Nominal { declaration } | TypeData::ClassObject { declaration } => Some((declaration, Vec::new())),
         TypeData::Applied { .. } | TypeData::ExactCase { .. } => store.applied_nominal_static_parts(receiver),
+        TypeData::Unit | TypeData::TupleFromPacks { .. } => Some((
+            crate::core_surface::universe_declaration(UniverseKey::Tuple),
+            vec![structural_complete_pack_argument(store, receiver)?],
+        )),
+        TypeData::Tuple(tuple) if tuple.is_closed() => Some((
+            crate::core_surface::universe_declaration(UniverseKey::Tuple),
+            vec![structural_complete_pack_argument(store, receiver)?],
+        )),
+        TypeData::PackFromPacks { .. } => Some((
+            crate::core_surface::universe_declaration(UniverseKey::Pack),
+            vec![structural_complete_pack_argument(store, receiver)?],
+        )),
+        TypeData::Pack(pack) if pack.is_closed() => Some((
+            crate::core_surface::universe_declaration(UniverseKey::Pack),
+            vec![structural_complete_pack_argument(store, receiver)?],
+        )),
+        TypeData::Record(row) => Some((
+            crate::core_surface::universe_declaration(UniverseKey::Record),
+            vec![StaticArgument::RecordRow(row)],
+        )),
         _ => None,
     }
 }

@@ -488,3 +488,23 @@ fn whole_artifact_digest_mismatch_is_rejected() {
     let error = TeloscContainerView::parse(&bytes, &ValidationLimits::default()).expect_err("whole artifact digest mismatch must be rejected");
     assert!(matches!(error, ArtifactError::Container(ContainerError::ArtifactDigestMismatch { .. })));
 }
+
+#[test]
+fn executable_section_admits_v7_and_v8_schemas() {
+    for schema in [
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V7,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V8,
+        telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V9,
+    ] {
+        let mut builder = TeloscContainerBuilder::new(create_sample_header());
+        builder.add_section(SectionKind::ModuleWorld, module_world_schema(), SectionFlags::REQUIRED, b"m".to_vec());
+        builder.add_section(SectionKind::SemanticWorld, semantic_world_schema(), SectionFlags::REQUIRED, b"s".to_vec());
+        builder.add_section(SectionKind::QueryImage, query_image_schema(), SectionFlags::REQUIRED, b"q".to_vec());
+        builder.add_section(SectionKind::Metadata, 1, SectionFlags::REQUIRED, b"meta".to_vec());
+        builder.add_section(SectionKind::Executable, schema, SectionFlags::empty(), b"exec".to_vec());
+
+        let bytes = builder.build().expect("build container carrying executable section");
+        let view = TeloscContainerView::parse(&bytes, &ValidationLimits::default()).expect("parse executable container");
+        assert_eq!(view.get_section(SectionKind::Executable), Some(&b"exec"[..]));
+    }
+}

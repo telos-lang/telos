@@ -112,7 +112,7 @@ fn finish_expression_analysis(
     if let Some(cause_id) = ctx.pop_expression_owner(expr_id) {
         typed.invalidate(cause_id);
     }
-    if !typed.status.is_ready() || !matches!(typed.causal_invalidity, CausalInvalidity::Clean) || typed.knowledge.ty().is_none() {
+    if !typed.status.allows_sequence_publication() || !matches!(typed.causal_invalidity, CausalInvalidity::Clean) || typed.knowledge.ty().is_none() {
         ctx.reject_sequence_expression(expr_id);
     }
 

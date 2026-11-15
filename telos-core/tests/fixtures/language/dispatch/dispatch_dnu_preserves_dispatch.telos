@@ -7,11 +7,19 @@
 // ordinary dispatch (IC-non-corruption guard; dispatch is a stateless chain
 // walk today, so this guards against a future regression).
 
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.pack import Pack
+
 class Speaker { say -> String = "hi"
 }
 class Proxy2 {
-  doesNotUnderstand(_ msg: Dynamic) -> String {
-    return "proxied"
+  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
+    let result = "proxied"
+    if result is R {
+      return result
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
   }
 }
 let s = Speaker()

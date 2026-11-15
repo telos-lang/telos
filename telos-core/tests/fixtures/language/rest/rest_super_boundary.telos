@@ -1,36 +1,40 @@
 // area: rest
-// spec: F.3-rest-capture-and-rest-pattern-dispatch-amended.md super fallback
+// spec: F.3-rest-capture-and-rest-pattern-dispatch-amended.md super dispatch
 // status: PASS
 
-class GrandRest {
-  choose(*items: PositionalPack<Int>) -> Int { return 300 + items.size }
-  fallback(*items: PositionalPack<Int>) -> Int { return 400 + items.size }
+base class GrandRest {
+  choose(*items: Int) -> Int {
+    if items.size == 2 { return 302 }
+    return 300
+  }
 }
 
-class ParentRestBoundary is GrandRest {
-  choose(_ left: Int, _ right: Int) -> Int { return 500 }
-  fallback(_ fixed: Int, **extra: LabeledPack<Dynamic>) -> Int { return 600 + extra.size }
+base class ParentRestBoundary is GrandRest {
+  chooseTwo(_ left: Int, _ right: Int) -> Int { return 500 }
 }
 
 class ChildRestBoundary is ParentRestBoundary {
-  choose(*items: PositionalPack<Int>) -> Int { return 700 + items.size }
-  fallback(*items: PositionalPack<Int>) -> Int { return 800 + items.size }
+  choose(*items: Int) -> Int {
+    if items.size == 2 { return 702 }
+    return 700
+  }
+  chooseTwo(_ left: Int, _ right: Int) -> Int { return 600 }
 
-  exactSuper() -> Int { return super.choose(1, 2) }
-  exactSuperDynamic() -> Int {
+  inheritedRestSuper() -> Int { return super.choose(1, 2) }
+  inheritedRestSuperDynamic() -> Int {
     let args = (1, 2)
     return super.choose(*args)
   }
 
-  fallbackSuper() -> Int { return super.fallback(1, 2) }
-  fallbackSuperDynamic() -> Int {
+  exactSuper() -> Int { return super.chooseTwo(1, 2) }
+  exactSuperDynamic() -> Int {
     let args = (1, 2)
-    return super.fallback(*args)
+    return super.chooseTwo(*args)
   }
 }
 
 let child = ChildRestBoundary()
+System.print(child.inheritedRestSuper())
+System.print(child.inheritedRestSuperDynamic())
 System.print(child.exactSuper())
 System.print(child.exactSuperDynamic())
-System.print(child.fallbackSuper())
-System.print(child.fallbackSuperDynamic())

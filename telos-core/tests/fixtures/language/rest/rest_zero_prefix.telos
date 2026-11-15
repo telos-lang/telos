@@ -1,15 +1,17 @@
 // area: rest
 // spec: F.3-rest-capture-and-rest-pattern-dispatch-amended.md §11-15
 // status: PASS
-// F.3 positional rest captures a canonical Tuple, with Unit for an empty
-// residual lane.
+// F.3 positional rest captures a canonical PositionalPack, with Pack() for an
+// empty residual lane.
+
+from universe.pack import Pack, PositionalPack
 
 class Summer {
-  count(*numbers: PositionalPack<Int>) -> Int {
+  count(*numbers: Int) -> Int {
     return numbers.size
   }
-  empty(*numbers: PositionalPack<Dynamic>) -> PositionalPack<Dynamic> { return numbers }
+  empty(*numbers: Any) -> PositionalPack<Any> { return numbers }
 }
 let s = Summer()
 System.print(s.count(1, 2, 3))
-System.print(s.empty())
+System.print(s.empty() == Pack())

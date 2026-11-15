@@ -845,6 +845,8 @@ pub struct ModuleLoweringSemantics {
     pub positional_expansions: BTreeMap<SourceRange, PositionalExpansionLoweringSpec>,
     pub known_invalid_positional_expansions: BTreeMap<SourceRange, TypeId>,
     pub sequence_literals: BTreeMap<SourceRange, SequenceLiteralLoweringSpec>,
+    /// Certified reified closure/block types keyed by `Expr::Block` range.
+    pub block_types: BTreeMap<SourceRange, RuntimeTypeRecipe>,
     /// Certified type-test operations keyed by the test's source range.
     pub type_tests: BTreeMap<SourceRange, TypeTestLoweringSpec>,
     /// Statements the checker proved unreachable and never analyzed. They carry
@@ -935,6 +937,8 @@ pub struct SequenceLiteralLoweringSpec {
     /// Checked host encoding of canonical extent for construction bytecodes.
     pub expected_extent: Option<u32>,
     pub exact_expansion_counts: BTreeMap<SourceRange, u32>,
+    /// Exact runtime type recipe (`List<T>`, `Array<T>`, `Vector<T, N>`) to retain when exportable.
+    pub exact_type: Option<RuntimeTypeRecipe>,
 }
 
 pub(crate) fn attach_runtime_trait_environments(lowering: &mut ModuleLoweringSemantics, environments: &RuntimeTraitEnvironmentBindings) {
@@ -1025,6 +1029,7 @@ impl ModuleLoweringSemantics {
             positional_expansions: BTreeMap::new(),
             known_invalid_positional_expansions: BTreeMap::new(),
             sequence_literals: BTreeMap::new(),
+            block_types: BTreeMap::new(),
             type_tests: BTreeMap::new(),
             unreachable_statements: BTreeSet::new(),
             detached_methods: BTreeMap::new(),
@@ -1710,6 +1715,7 @@ pub(crate) fn project_module_lowering_with_source(
     let mut positional_expansions = BTreeMap::new();
     let mut known_invalid_positional_expansions = BTreeMap::new();
     let mut sequence_literals = BTreeMap::new();
+    let mut block_types = BTreeMap::new();
     let mut type_tests = BTreeMap::new();
     let mut send_site_contracts = BTreeMap::new();
     // First message type seen per send site; a disagreeing later contract
@@ -1915,6 +1921,10 @@ pub(crate) fn project_module_lowering_with_source(
             }
         }
         for literal in analysis.sequence_literals.values() {
+            let exact_type = telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, literal.result_type)
+                .then(|| runtime_data_type_roots.get(&literal.result_type).copied())
+                .flatten()
+                .map(|runtime_type| runtime_type_recipe_for(&snapshot.store, literal.result_type, runtime_type));
             sequence_literals.insert(
                 literal.source_range,
                 SequenceLiteralLoweringSpec {
@@ -1936,6 +1946,7 @@ pub(crate) fn project_module_lowering_with_source(
                             snapshot.store.exact_int_value(extent).and_then(|value| u32::try_from(value.to_bigint()).ok()).map(|count| (*range, count))
                         })
                         .collect(),
+                    exact_type,
                 },
             );
         }
@@ -1962,7 +1973,7 @@ pub(crate) fn project_module_lowering_with_source(
                 expression.denotation.as_ref(),
                 Some(SemanticDenotation::AssociatedValue(assoc))
                     if matches!(&**assoc, AssociatedValueDenotation::Family { .. })
-            ) || matches!(expression.denotation.as_ref(), Some(SemanticDenotation::BehavioralFamily(_)));
+            );
             if is_associated_family
                 && let Some(ty) = expression.knowledge.ty()
                 && matches!(snapshot.store.get(ty), TypeData::Family(_))
@@ -2272,6 +2283,14 @@ pub(crate) fn project_module_lowering_with_source(
             by_owner
         });
 
+    if let Some(program) = source_program {
+        for (range, ty) in block_literal_type_roots(module, snapshot, program) {
+            if let Some(&runtime_type) = runtime_data_type_roots.get(&ty) {
+                block_types.insert(range, runtime_type_recipe_for(&snapshot.store, ty, runtime_type));
+            }
+        }
+    }
+
     Ok(ModuleLoweringSemantics {
         module: module.clone(),
         static_constants,
@@ -2309,6 +2328,7 @@ pub(crate) fn project_module_lowering_with_source(
         positional_expansions,
         known_invalid_positional_expansions,
         sequence_literals,
+        block_types,
         type_tests,
         unreachable_statements,
         detached_methods,
@@ -2487,8 +2507,402 @@ fn project_route_set(
 /// Projects a certified type-test product into its executable operation.
 /// This is a representation change only: membership was decided by the
 /// semantic checker and is never re-solved here.
+fn record_row_contains_surface(
+    store: &telos_semantic::types::store::TypeStore,
+    row_id: telos_semantic::types::id::RecordRowId,
+    visited: &mut std::collections::HashSet<TypeId>,
+) -> bool {
+    use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowTail};
+
+    let row = store.record_row(row_id);
+    if row.fields.iter().any(|field| type_contains_surface(store, field.ty, visited)) {
+        return true;
+    }
+    match row.tail {
+        RecordRowTail::Closed | RecordRowTail::Parameter(_) => false,
+        RecordRowTail::Projection(ty) => type_contains_surface(store, ty, visited),
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => type_contains_surface(store, key_type, visited),
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+            type_contains_surface(store, key_type, visited) || type_contains_surface(store, value_type, visited)
+        }
+    }
+}
+
+fn static_value_contains_surface(
+    store: &telos_semantic::types::store::TypeStore,
+    val_id: telos_semantic::static_value::StaticValueId,
+    visited: &mut std::collections::HashSet<TypeId>,
+) -> bool {
+    use telos_semantic::static_value::{StaticValueData, StaticValueRef};
+
+    let values = store.values();
+    let Ok(data) = values.get(StaticValueRef::new(values.id(), val_id)) else {
+        return false;
+    };
+    match data {
+        StaticValueData::Unit
+        | StaticValueData::Bool(_)
+        | StaticValueData::Char(_)
+        | StaticValueData::Int(_)
+        | StaticValueData::Float(_)
+        | StaticValueData::String(_)
+        | StaticValueData::Symbol(_) => false,
+        StaticValueData::Type(ty) => type_contains_surface(store, *ty, visited),
+        StaticValueData::Tuple(tid) => values
+            .get_tuple(*tid)
+            .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))),
+        StaticValueData::Sequence(sid) => values.get_sequence(*sid).is_ok_and(|seq| {
+            type_contains_surface(store, seq.result_type, visited)
+                || seq.elements.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited))
+        }),
+        StaticValueData::Record(rid) => values
+            .get_record(*rid)
+            .is_ok_and(|fields| fields.iter().any(|f| static_value_contains_surface(store, f.value.value_id(), visited))),
+        StaticValueData::Data(did) => values.get_data(*did).is_ok_and(|d| {
+            type_contains_surface(store, d.result_type, visited)
+                || d.components.iter().any(|(_, v)| static_value_contains_surface(store, v.value_id(), visited))
+        }),
+        StaticValueData::Variant(vid) => values.get_variant(*vid).is_ok_and(|v| {
+            type_contains_surface(store, v.result_type, visited)
+                || v.fields.iter().any(|(_, val)| static_value_contains_surface(store, val.value_id(), visited))
+        }),
+        StaticValueData::Pack(pid) => {
+            let pos = values
+                .pack_positionals(*pid)
+                .is_ok_and(|elems| elems.iter().any(|e| static_value_contains_surface(store, e.value_id(), visited)));
+            let lab = values
+                .pack_labeled(*pid)
+                .is_ok_and(|elems| elems.iter().any(|(_, e)| static_value_contains_surface(store, e.value_id(), visited)));
+            pos || lab
+        }
+    }
+}
+
+fn type_contains_surface(
+    store: &telos_semantic::types::store::TypeStore,
+    ty: TypeId,
+    visited: &mut std::collections::HashSet<TypeId>,
+) -> bool {
+    use telos_semantic::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData};
+
+    if !visited.insert(ty) {
+        return false;
+    }
+    let result = match store.get(ty) {
+        TypeData::Surface(_) | TypeData::RecursiveSurface(_) | TypeData::SurfaceRow(_) | TypeData::SurfaceSelf(_) => true,
+        TypeData::Union(members) | TypeData::TypePack(members) | TypeData::TypePackConcat(members) | TypeData::LabeledTypePackConcat(members) => {
+            members.iter().any(|&m| type_contains_surface(store, m, visited))
+        }
+        TypeData::Applied { origin, arguments } => {
+            type_contains_surface(store, *origin, visited)
+                || arguments.iter().any(|arg| match arg {
+                    StaticArgument::Term(t) => type_contains_surface(store, *t, visited),
+                    StaticArgument::RecordRow(row_id) => record_row_contains_surface(store, *row_id, visited),
+                    StaticArgument::Value(val_id) => static_value_contains_surface(store, *val_id, visited),
+                    StaticArgument::DynamicType => false,
+                })
+        }
+        TypeData::ExactCase { enum_type, .. } => type_contains_surface(store, *enum_type, visited),
+        TypeData::Tuple(tuple) => {
+            tuple.elements.iter().any(|e| type_contains_surface(store, e.ty, visited))
+                || matches!(tuple.positional_remainder, AnonymousTupleRemainder::Typed(rem) if type_contains_surface(store, rem, visited))
+                || matches!(tuple.labeled_remainder, AnonymousTupleRemainder::Typed(rem) if type_contains_surface(store, rem, visited))
+        }
+        TypeData::Pack(pack) => {
+            pack.elements.iter().any(|e| type_contains_surface(store, e.ty, visited))
+                || matches!(pack.positional_remainder, AnonymousTupleRemainder::Typed(rem) if type_contains_surface(store, rem, visited))
+                || matches!(pack.labeled_remainder, AnonymousTupleRemainder::Typed(rem) if type_contains_surface(store, rem, visited))
+        }
+        TypeData::Record(row_id) => record_row_contains_surface(store, *row_id, visited),
+        TypeData::Callable(callable) => {
+            callable.parameters.iter().any(|p| type_contains_surface(store, p.ty, visited))
+                || type_contains_surface(store, callable.return_type, visited)
+        }
+        TypeData::Exact(val_id) => static_value_contains_surface(store, *val_id, visited),
+        TypeData::LabeledTypePack(elems) => elems.iter().any(|e| type_contains_surface(store, e.element, visited)),
+        TypeData::CompleteTypePack { positionals, labeled }
+        | TypeData::TupleFromPacks { positionals, labeled }
+        | TypeData::PackFromPacks { positionals, labeled } => {
+            type_contains_surface(store, *positionals, visited) || type_contains_surface(store, *labeled, visited)
+        }
+        TypeData::CallableFromPacks {
+            positionals,
+            labeled,
+            return_type,
+        } => {
+            type_contains_surface(store, *positionals, visited)
+                || type_contains_surface(store, *labeled, visited)
+                || type_contains_surface(store, *return_type, visited)
+        }
+        TypeData::StaticApplication { arguments, .. } => arguments.iter().any(|&a| type_contains_surface(store, a, visited)),
+        _ => false,
+    };
+    visited.remove(&ty);
+    result
+}
+
+fn collect_static_value_non_surface_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    val_id: telos_semantic::static_value::StaticValueId,
+    out: &mut BTreeSet<TypeId>,
+    visited: &mut std::collections::HashSet<TypeId>,
+) {
+    use telos_semantic::static_value::{StaticValueData, StaticValueRef};
+
+    let values = store.values();
+    let Ok(data) = values.get(StaticValueRef::new(values.id(), val_id)) else {
+        return;
+    };
+    match data {
+        StaticValueData::Unit
+        | StaticValueData::Bool(_)
+        | StaticValueData::Char(_)
+        | StaticValueData::Int(_)
+        | StaticValueData::Float(_)
+        | StaticValueData::String(_)
+        | StaticValueData::Symbol(_) => {}
+        StaticValueData::Type(ty) => collect_maximal_non_surface_roots(store, *ty, out, visited),
+        StaticValueData::Tuple(tid) => {
+            if let Ok(elems) = values.get_tuple(*tid) {
+                for elem in elems {
+                    collect_static_value_non_surface_roots(store, elem.value_id(), out, visited);
+                }
+            }
+        }
+        StaticValueData::Sequence(sid) => {
+            if let Ok(seq) = values.get_sequence(*sid) {
+                collect_maximal_non_surface_roots(store, seq.result_type, out, visited);
+                for elem in &seq.elements {
+                    collect_static_value_non_surface_roots(store, elem.value_id(), out, visited);
+                }
+            }
+        }
+        StaticValueData::Record(rid) => {
+            if let Ok(fields) = values.get_record(*rid) {
+                for field in fields {
+                    collect_static_value_non_surface_roots(store, field.value.value_id(), out, visited);
+                }
+            }
+        }
+        StaticValueData::Data(did) => {
+            if let Ok(d) = values.get_data(*did) {
+                collect_maximal_non_surface_roots(store, d.result_type, out, visited);
+                for (_, val) in &d.components {
+                    collect_static_value_non_surface_roots(store, val.value_id(), out, visited);
+                }
+            }
+        }
+        StaticValueData::Variant(vid) => {
+            if let Ok(v) = values.get_variant(*vid) {
+                collect_maximal_non_surface_roots(store, v.result_type, out, visited);
+                for (_, val) in &v.fields {
+                    collect_static_value_non_surface_roots(store, val.value_id(), out, visited);
+                }
+            }
+        }
+        StaticValueData::Pack(pid) => {
+            if let Ok(pos) = values.pack_positionals(*pid) {
+                for elem in pos {
+                    collect_static_value_non_surface_roots(store, elem.value_id(), out, visited);
+                }
+            }
+            if let Ok(lab) = values.pack_labeled(*pid) {
+                for (_, elem) in lab {
+                    collect_static_value_non_surface_roots(store, elem.value_id(), out, visited);
+                }
+            }
+        }
+    }
+}
+
+fn collect_record_row_non_surface_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    row_id: telos_semantic::types::id::RecordRowId,
+    out: &mut BTreeSet<TypeId>,
+    visited: &mut std::collections::HashSet<TypeId>,
+) {
+    use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowTail};
+
+    let row = store.record_row(row_id);
+    for field in row.fields.iter() {
+        collect_maximal_non_surface_roots(store, field.ty, out, visited);
+    }
+    match row.tail {
+        RecordRowTail::Closed | RecordRowTail::Parameter(_) => {}
+        RecordRowTail::Projection(ty) => collect_maximal_non_surface_roots(store, ty, out, visited),
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
+            collect_maximal_non_surface_roots(store, key_type, out, visited);
+        }
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+            collect_maximal_non_surface_roots(store, key_type, out, visited);
+            collect_maximal_non_surface_roots(store, value_type, out, visited);
+        }
+    }
+}
+
+fn collect_surface_row_non_surface_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    row_id: telos_semantic::types::id::SurfaceRowId,
+    out: &mut BTreeSet<TypeId>,
+    visited: &mut std::collections::HashSet<TypeId>,
+) {
+    use telos_semantic::types::store::TypeData;
+
+    let row = store.surface_row(row_id);
+    for arm_sig in row
+        .entries
+        .iter()
+        .flat_map(|e| e.arms.iter().map(|a| a.signature))
+        .chain(row.rest_entries.iter().flat_map(|r| r.arms.iter().map(|a| a.signature)))
+    {
+        if let TypeData::Callable(callable) = store.get(arm_sig) {
+            for param in callable.parameters.iter() {
+                collect_maximal_non_surface_roots(store, param.ty, out, visited);
+            }
+            collect_maximal_non_surface_roots(store, callable.return_type, out, visited);
+        } else {
+            collect_maximal_non_surface_roots(store, arm_sig, out, visited);
+        }
+    }
+}
+
+fn collect_maximal_non_surface_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    ty: TypeId,
+    out: &mut BTreeSet<TypeId>,
+    visited: &mut std::collections::HashSet<TypeId>,
+) {
+    use telos_semantic::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData};
+
+    if !type_contains_surface(store, ty, &mut std::collections::HashSet::new()) {
+        out.insert(ty);
+        return;
+    }
+    if !visited.insert(ty) {
+        return;
+    }
+    match store.get(ty) {
+        TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) | TypeData::SurfaceRow(row_id) => {
+            collect_surface_row_non_surface_roots(store, *row_id, out, visited);
+        }
+        TypeData::SurfaceSelf(_) => {}
+        TypeData::Union(members) => {
+            for &member in members.iter() {
+                collect_maximal_non_surface_roots(store, member, out, visited);
+            }
+        }
+        TypeData::Applied { origin, arguments } => {
+            collect_maximal_non_surface_roots(store, *origin, out, visited);
+            for arg in arguments.iter() {
+                match arg {
+                    StaticArgument::Term(t) => collect_maximal_non_surface_roots(store, *t, out, visited),
+                    StaticArgument::RecordRow(row_id) => collect_record_row_non_surface_roots(store, *row_id, out, visited),
+                    StaticArgument::Value(val_id) => collect_static_value_non_surface_roots(store, *val_id, out, visited),
+                    StaticArgument::DynamicType => {}
+                }
+            }
+        }
+        TypeData::ExactCase { enum_type, .. } => collect_maximal_non_surface_roots(store, *enum_type, out, visited),
+        TypeData::Tuple(tuple) => {
+            for elem in tuple.elements.iter() {
+                collect_maximal_non_surface_roots(store, elem.ty, out, visited);
+            }
+            if let AnonymousTupleRemainder::Typed(rem) = tuple.positional_remainder {
+                collect_maximal_non_surface_roots(store, rem, out, visited);
+            }
+            if let AnonymousTupleRemainder::Typed(rem) = tuple.labeled_remainder {
+                collect_maximal_non_surface_roots(store, rem, out, visited);
+            }
+        }
+        TypeData::Pack(pack) => {
+            for elem in pack.elements.iter() {
+                collect_maximal_non_surface_roots(store, elem.ty, out, visited);
+            }
+            if let AnonymousTupleRemainder::Typed(rem) = pack.positional_remainder {
+                collect_maximal_non_surface_roots(store, rem, out, visited);
+            }
+            if let AnonymousTupleRemainder::Typed(rem) = pack.labeled_remainder {
+                collect_maximal_non_surface_roots(store, rem, out, visited);
+            }
+        }
+        TypeData::Record(row_id) => collect_record_row_non_surface_roots(store, *row_id, out, visited),
+        TypeData::Callable(callable) => {
+            for param in callable.parameters.iter() {
+                collect_maximal_non_surface_roots(store, param.ty, out, visited);
+            }
+            collect_maximal_non_surface_roots(store, callable.return_type, out, visited);
+        }
+        _ => {}
+    }
+}
+
+pub(super) fn collect_type_test_runtime_roots(
+    store: &telos_semantic::types::store::TypeStore,
+    test: &telos_semantic::checker::type_test::TypeTestAnalysis,
+) -> BTreeSet<TypeId> {
+    use telos_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
+
+    let mut out = BTreeSet::new();
+    let mut visited = std::collections::HashSet::new();
+    match &test.classification {
+        TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, .. }) => {
+            collect_maximal_non_surface_roots(store, *target, &mut out, &mut visited);
+        }
+        TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Surface { surfaces, .. }) => {
+            for &surface_ty in surfaces.iter() {
+                collect_maximal_non_surface_roots(store, surface_ty, &mut out, &mut visited);
+            }
+        }
+        TypeTestClassification::ProvenTrue
+        | TypeTestClassification::ProvenFalse
+        | TypeTestClassification::Runtime(TypeTestRuntimeEvidence::NominalAncestry { .. }) => {}
+    }
+    out
+}
+
+fn flatten_surface_union_members(
+    store: &telos_semantic::types::store::TypeStore,
+    ty: TypeId,
+    out: &mut Vec<TypeId>,
+) {
+    use telos_semantic::types::store::TypeData;
+
+    if let TypeData::Union(members) = store.get(ty) {
+        for &m in members.iter() {
+            flatten_surface_union_members(store, m, out);
+        }
+    } else {
+        out.push(ty);
+    }
+}
+
+fn push_surface_member(
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    member: TypeId,
+    reified: &mut Vec<RuntimeTypeRecipe>,
+    surfaces: &mut Vec<crate::typing::membership::SurfaceRowSpec>,
+    terms: &mut Vec<crate::typing::membership::SurfaceTypeTerm>,
+) -> Result<(), ProjectionError> {
+    use telos_semantic::types::store::TypeData;
+
+    if !type_contains_surface(store, member, &mut std::collections::HashSet::new()) {
+        let ty = runtime_types
+            .get(&member)
+            .copied()
+            .ok_or_else(|| ProjectionError::DataTypeMetadata(format!("missing reified union member {}", store.format_type(member))))?;
+        reified.push(RuntimeTypeRecipe::Template(ty));
+    } else if matches!(store.get(member), TypeData::Surface(_) | TypeData::RecursiveSurface(_)) {
+        surfaces.push(project_surface_row_spec(store, runtime_types, member)?);
+    } else {
+        terms.push(project_surface_type_term(store, runtime_types, member)?);
+    }
+    Ok(())
+}
+
 fn project_type_test(
-    test: &telos_semantic::checker::type_test::TypeTestAnalysis, store: &telos_semantic::types::store::TypeStore,
+    test: &telos_semantic::checker::type_test::TypeTestAnalysis,
+    store: &telos_semantic::types::store::TypeStore,
     runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
 ) -> Result<TypeTestLoweringSpec, ProjectionError> {
     use telos_semantic::checker::type_test::{TypeTestClassification, TypeTestRuntimeEvidence};
@@ -2498,14 +2912,32 @@ fn project_type_test(
             TypeTestLoweringOperation::Constant(test.constant_result().expect("statically decided type test has a constant result"))
         }
         TypeTestClassification::Runtime(TypeTestRuntimeEvidence::Reified { target, viewer }) => {
-            let ty = runtime_types
-                .get(target)
-                .copied()
-                .ok_or_else(|| ProjectionError::DataTypeMetadata(format!("missing reified type-test target {}", store.format_type(*target))))?;
-            TypeTestLoweringOperation::Reified(Arc::new(crate::typing::membership::ReifiedTypeTestSpec {
-                target: RuntimeTypeRecipe::Template(ty),
-                viewer: viewer.clone(),
-            }))
+            if !type_contains_surface(store, *target, &mut std::collections::HashSet::new()) {
+                let ty = runtime_types
+                    .get(target)
+                    .copied()
+                    .ok_or_else(|| ProjectionError::DataTypeMetadata(format!("missing reified type-test target {}", store.format_type(*target))))?;
+                TypeTestLoweringOperation::Reified(Arc::new(crate::typing::membership::ReifiedTypeTestSpec {
+                    target: RuntimeTypeRecipe::Template(ty),
+                    viewer: viewer.clone(),
+                }))
+            } else {
+                let mut flat = Vec::new();
+                flatten_surface_union_members(store, *target, &mut flat);
+                let mut reified = Vec::new();
+                let mut surfaces = Vec::new();
+                let mut terms = Vec::new();
+                for member in flat {
+                    push_surface_member(store, runtime_types, member, &mut reified, &mut surfaces, &mut terms)?;
+                }
+                TypeTestLoweringOperation::Surface(Arc::new(crate::typing::membership::SurfaceTestSpec {
+                    classes: Box::new([]),
+                    reified: reified.into_boxed_slice(),
+                    surfaces: surfaces.into_boxed_slice(),
+                    terms: terms.into_boxed_slice(),
+                    viewer: viewer.clone(),
+                }))
+            }
         }
         TypeTestClassification::Runtime(TypeTestRuntimeEvidence::NominalAncestry { classes }) => {
             TypeTestLoweringOperation::NominalAncestry { classes: classes.clone() }
@@ -2515,13 +2947,17 @@ fn project_type_test(
                 .iter()
                 .map(telos_semantic::metadata::stable_identity::to_stable_declaration)
                 .collect();
-            let surfaces = surfaces
-                .iter()
-                .map(|ty| project_surface_row_spec(store, *ty))
-                .collect();
+            let mut reified = Vec::new();
+            let mut projected_surfaces = Vec::new();
+            let mut terms = Vec::new();
+            for &member in surfaces.iter() {
+                push_surface_member(store, runtime_types, member, &mut reified, &mut projected_surfaces, &mut terms)?;
+            }
             TypeTestLoweringOperation::Surface(Arc::new(crate::typing::membership::SurfaceTestSpec {
                 classes,
-                surfaces,
+                reified: reified.into_boxed_slice(),
+                surfaces: projected_surfaces.into_boxed_slice(),
+                terms: terms.into_boxed_slice(),
                 viewer: viewer.clone(),
             }))
         }
@@ -2532,115 +2968,393 @@ fn project_type_test(
     })
 }
 
-fn project_surface_row_spec(store: &telos_semantic::types::store::TypeStore, ty: TypeId) -> crate::typing::membership::SurfaceRowSpec {
+fn project_surface_row_spec(
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    ty: TypeId,
+) -> Result<crate::typing::membership::SurfaceRowSpec, ProjectionError> {
     use telos_semantic::types::row::SurfaceRowTail;
     use telos_semantic::types::store::TypeData;
 
-    let row_id = match store.get(ty) {
-        TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => *row_id,
+    let (is_recursive, row_id) = match store.get(ty) {
+        TypeData::Surface(row_id) => (false, *row_id),
+        TypeData::RecursiveSurface(row_id) => (true, *row_id),
         _ => {
-            return crate::typing::membership::SurfaceRowSpec {
-                entries: Box::new([]),
-                closed: false,
-            };
+            return Err(ProjectionError::DataTypeMetadata(format!(
+                "expected structural surface row, got {}",
+                store.format_type(ty)
+            )));
         }
     };
     let row = store.surface_row(row_id);
-    let entries = row
-        .entries
-        .iter()
-        .map(|entry| crate::typing::membership::SurfaceEntrySpec {
+    if !matches!(row.tail, SurfaceRowTail::Closed | SurfaceRowTail::Open) {
+        return Err(ProjectionError::DataTypeMetadata(format!(
+            "surface row tail in {} is not ground for type test",
+            store.format_type(ty)
+        )));
+    }
+    let mut entries = Vec::with_capacity(row.entries.len());
+    for entry in row.entries.iter() {
+        let mut arms = Vec::with_capacity(entry.arms.len());
+        for arm in entry.arms.iter() {
+            arms.push(project_surface_arm_spec(store, runtime_types, arm.is_final, arm.routable, arm.signature)?);
+        }
+        entries.push(crate::typing::membership::SurfaceEntrySpec {
             selector: entry.selector.encode().into_boxed_str(),
             optional: entry.optional,
-            arms: entry
-                .arms
-                .iter()
-                .map(|arm| project_surface_arm_spec(store, arm.is_final, arm.signature))
-                .collect(),
-        })
-        .collect();
-    crate::typing::membership::SurfaceRowSpec {
-        entries,
+            arms: arms.into_boxed_slice(),
+        });
+    }
+    let mut rest_entries = Vec::with_capacity(row.rest_entries.len());
+    for rest in row.rest_entries.iter() {
+        let mut arms = Vec::with_capacity(rest.arms.len());
+        for arm in rest.arms.iter() {
+            arms.push(project_surface_arm_spec(store, runtime_types, arm.is_final, arm.routable, arm.signature)?);
+        }
+        rest_entries.push(crate::typing::membership::SurfaceRestEntrySpec {
+            pattern: rest.pattern.clone(),
+            optional: rest.optional,
+            arms: arms.into_boxed_slice(),
+        });
+    }
+    Ok(crate::typing::membership::SurfaceRowSpec {
+        is_recursive,
+        entries: entries.into_boxed_slice(),
+        rest_entries: rest_entries.into_boxed_slice(),
         closed: row.tail == SurfaceRowTail::Closed,
+    })
+}
+
+fn project_surface_rest_mode(rest: telos_ast::ast::RestMode) -> crate::typing::membership::SurfaceRestMode {
+    use telos_ast::ast::RestMode;
+    match rest {
+        RestMode::None => crate::typing::membership::SurfaceRestMode::None,
+        RestMode::Positional => crate::typing::membership::SurfaceRestMode::Positional,
+        RestMode::Labeled => crate::typing::membership::SurfaceRestMode::Labeled,
+        RestMode::Complete => crate::typing::membership::SurfaceRestMode::Complete,
     }
 }
 
-fn project_surface_arm_spec(store: &telos_semantic::types::store::TypeStore, is_final: bool, sig_ty: TypeId) -> crate::typing::membership::SurfaceArmSpec {
-    use telos_ast::ast::RestMode;
+fn project_surface_arm_spec(
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    is_final: bool,
+    routable: bool,
+    sig_ty: TypeId,
+) -> Result<crate::typing::membership::SurfaceArmSpec, ProjectionError> {
     use telos_semantic::types::store::TypeData;
 
     match store.get(sig_ty) {
         TypeData::Callable(callable) => {
-            let parameters = callable
-                .parameters
-                .iter()
-                .map(|param| crate::typing::membership::SurfaceParamSpec {
+            let mut parameters = Vec::with_capacity(callable.parameters.len());
+            for param in callable.parameters.iter() {
+                parameters.push(crate::typing::membership::SurfaceParamSpec {
                     label: param.label.clone(),
-                    rest: match param.rest {
-                        RestMode::None => crate::typing::membership::SurfaceRestMode::None,
-                        RestMode::Positional => crate::typing::membership::SurfaceRestMode::Positional,
-                        RestMode::Labeled => crate::typing::membership::SurfaceRestMode::Labeled,
-                        RestMode::Complete => crate::typing::membership::SurfaceRestMode::Complete,
-                    },
-                    ty: project_surface_type_spec(store, param.ty),
-                })
-                .collect();
-            crate::typing::membership::SurfaceArmSpec {
-                is_final,
-                generic_arity: 0,
-                parameters,
-                return_type: project_surface_type_spec(store, callable.return_type),
+                    rest: project_surface_rest_mode(param.rest),
+                    ty: project_surface_type_term(store, runtime_types, param.ty)?,
+                });
             }
+            Ok(crate::typing::membership::SurfaceArmSpec {
+                is_final,
+                routable,
+                parameters: parameters.into_boxed_slice(),
+                return_type: project_surface_type_term(store, runtime_types, callable.return_type)?,
+            })
         }
-        _ => crate::typing::membership::SurfaceArmSpec {
-            is_final,
-            generic_arity: 0,
-            parameters: Box::new([]),
-            return_type: crate::typing::membership::SurfaceTypeSpec::Other,
-        },
+        _ => Err(ProjectionError::DataTypeMetadata(format!(
+            "surface arm signature {} is not a callable type",
+            store.format_type(sig_ty)
+        ))),
     }
 }
 
-fn project_surface_type_spec(store: &telos_semantic::types::store::TypeStore, ty: TypeId) -> crate::typing::membership::SurfaceTypeSpec {
-    use telos_semantic::types::store::{StaticArgument, TypeData};
+fn project_surface_tuple_remainder(
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    remainder: telos_semantic::types::store::AnonymousTupleRemainder,
+) -> Result<crate::typing::membership::SurfaceTupleRemainderSpec, ProjectionError> {
+    use telos_semantic::types::store::AnonymousTupleRemainder;
 
-    match store.get(ty) {
-        TypeData::Any => crate::typing::membership::SurfaceTypeSpec::Any,
-        TypeData::Never => crate::typing::membership::SurfaceTypeSpec::Never,
-        TypeData::Unit => crate::typing::membership::SurfaceTypeSpec::Unit,
-        TypeData::Nominal { declaration } => crate::typing::membership::SurfaceTypeSpec::Nominal {
-            declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(declaration),
-            args: Box::new([]),
-        },
-        TypeData::Applied { origin, arguments } => {
-            if let TypeData::Nominal { declaration } = store.get(*origin) {
-                let args = arguments
-                    .iter()
-                    .map(|arg| match arg {
-                        StaticArgument::Term(t) => project_surface_type_spec(store, *t),
-                        StaticArgument::DynamicType => crate::typing::membership::SurfaceTypeSpec::Dynamic,
-                        _ => crate::typing::membership::SurfaceTypeSpec::Other,
-                    })
-                    .collect();
-                crate::typing::membership::SurfaceTypeSpec::Nominal {
-                    declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(declaration),
-                    args,
-                }
-            } else {
-                crate::typing::membership::SurfaceTypeSpec::Other
+    match remainder {
+        AnonymousTupleRemainder::None => Ok(crate::typing::membership::SurfaceTupleRemainderSpec::None),
+        AnonymousTupleRemainder::Unconstrained => Ok(crate::typing::membership::SurfaceTupleRemainderSpec::Unconstrained),
+        AnonymousTupleRemainder::Typed(ty) => Ok(crate::typing::membership::SurfaceTupleRemainderSpec::Typed(Box::new(
+            project_surface_type_term(store, runtime_types, ty)?,
+        ))),
+    }
+}
+
+fn project_surface_record_spec(
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    row_id: telos_semantic::types::id::RecordRowId,
+) -> Result<crate::typing::membership::SurfaceRecordSpec, ProjectionError> {
+    use telos_semantic::types::row::{AnonymousRecordRemainder, RecordRowTail};
+
+    let row = store.record_row(row_id);
+    let mut fields = Vec::with_capacity(row.fields.len());
+    for field in row.fields.iter() {
+        fields.push(crate::typing::membership::SurfaceRecordFieldSpec {
+            key: field.key.clone(),
+            ty: project_surface_type_term(store, runtime_types, field.ty)?,
+            optional: field.presence.is_optional(),
+        });
+    }
+    let tail = match row.tail {
+        RecordRowTail::Closed => crate::typing::membership::SurfaceRecordTailSpec::Closed,
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
+            crate::typing::membership::SurfaceRecordTailSpec::AnonymousUnconstrained {
+                key_type: Box::new(project_surface_type_term(store, runtime_types, key_type)?),
             }
         }
-        TypeData::Surface(_) | TypeData::RecursiveSurface(_) => crate::typing::membership::SurfaceTypeSpec::Surface(project_surface_row_spec(store, ty)),
-        TypeData::SurfaceSelf(depth) => crate::typing::membership::SurfaceTypeSpec::RecursiveSelf(*depth),
-        TypeData::Union(members) => crate::typing::membership::SurfaceTypeSpec::Union(members.iter().map(|m| project_surface_type_spec(store, *m)).collect()),
-        TypeData::Tuple(tuple) => {
-            crate::typing::membership::SurfaceTypeSpec::Tuple(tuple.elements.iter().map(|e| project_surface_type_spec(store, e.ty)).collect())
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+            crate::typing::membership::SurfaceRecordTailSpec::AnonymousTyped {
+                key_type: Box::new(project_surface_type_term(store, runtime_types, key_type)?),
+                value_type: Box::new(project_surface_type_term(store, runtime_types, value_type)?),
+            }
         }
-        TypeData::Callable(c) => crate::typing::membership::SurfaceTypeSpec::Callable {
-            params: c.parameters.iter().map(|p| project_surface_type_spec(store, p.ty)).collect(),
-            return_type: Box::new(project_surface_type_spec(store, c.return_type)),
-        },
-        _ => crate::typing::membership::SurfaceTypeSpec::Other,
+        RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) => {
+            return Err(ProjectionError::DataTypeMetadata(
+                "surface record row tail is not ground for type test".into(),
+            ));
+        }
+    };
+    Ok(crate::typing::membership::SurfaceRecordSpec {
+        fields: fields.into_boxed_slice(),
+        tail,
+    })
+}
+
+fn project_surface_static_value(
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    val_id: telos_semantic::static_value::StaticValueId,
+) -> Result<crate::typing::membership::SurfaceStaticValueSpec, ProjectionError> {
+    use crate::typing::membership::SurfaceStaticValueSpec;
+    use telos_semantic::metadata::stable_identity::{to_stable_declaration, to_stable_variant};
+    use telos_semantic::static_value::{StaticValueData, StaticValueRef};
+
+    let values = store.values();
+    let data = values
+        .get(StaticValueRef::new(values.id(), val_id))
+        .map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+    match data {
+        StaticValueData::Unit => Ok(SurfaceStaticValueSpec::Unit),
+        StaticValueData::Bool(b) => Ok(SurfaceStaticValueSpec::Bool(*b)),
+        StaticValueData::Char(c) => Ok(SurfaceStaticValueSpec::Char(*c)),
+        StaticValueData::Int(i) => Ok(SurfaceStaticValueSpec::Int(i.clone())),
+        StaticValueData::Float(f) => Ok(SurfaceStaticValueSpec::FloatBits(f.bits())),
+        StaticValueData::String(sid) => Ok(SurfaceStaticValueSpec::String(
+            values
+                .get_string(*sid)
+                .ok_or_else(|| ProjectionError::DataTypeMetadata("missing static string value".into()))?
+                .into(),
+        )),
+        StaticValueData::Symbol(sid) => Ok(SurfaceStaticValueSpec::Symbol(
+            values
+                .get_symbol(*sid)
+                .ok_or_else(|| ProjectionError::DataTypeMetadata("missing static symbol value".into()))?
+                .into(),
+        )),
+        StaticValueData::Type(ty) => Ok(SurfaceStaticValueSpec::Type(Box::new(project_surface_type_term(
+            store,
+            runtime_types,
+            *ty,
+        )?))),
+        StaticValueData::Tuple(tid) => {
+            let elems = values.get_tuple(*tid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+            let projected = elems
+                .iter()
+                .map(|e| project_surface_static_value(store, runtime_types, e.value_id()))
+                .collect::<Result<Box<[_]>, _>>()?;
+            Ok(SurfaceStaticValueSpec::Tuple(projected))
+        }
+        StaticValueData::Sequence(sid) => {
+            let seq = values.get_sequence(*sid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+            let result_type = Box::new(project_surface_type_term(store, runtime_types, seq.result_type)?);
+            let elements = seq
+                .elements
+                .iter()
+                .map(|e| project_surface_static_value(store, runtime_types, e.value_id()))
+                .collect::<Result<Box<[_]>, _>>()?;
+            Ok(SurfaceStaticValueSpec::Sequence { result_type, elements })
+        }
+        StaticValueData::Record(rid) => {
+            let rec = values.get_record(*rid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+            let fields = rec
+                .iter()
+                .map(|f| Ok((f.key.clone(), project_surface_static_value(store, runtime_types, f.value.value_id())?)))
+                .collect::<Result<Box<[_]>, ProjectionError>>()?;
+            Ok(SurfaceStaticValueSpec::Record(fields))
+        }
+        StaticValueData::Data(did) => {
+            let d = values.get_data(*did).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+            let result_type = Box::new(project_surface_type_term(store, runtime_types, d.result_type)?);
+            let components = d
+                .components
+                .iter()
+                .map(|(comp, val)| Ok((comp.index, project_surface_static_value(store, runtime_types, val.value_id())?)))
+                .collect::<Result<Box<[_]>, ProjectionError>>()?;
+            Ok(SurfaceStaticValueSpec::Data {
+                declaration: to_stable_declaration(&d.owner),
+                result_type,
+                components,
+            })
+        }
+        StaticValueData::Variant(vid) => {
+            let v = values.get_variant(*vid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+            let result_type = Box::new(project_surface_type_term(store, runtime_types, v.result_type)?);
+            let fields = v
+                .fields
+                .iter()
+                .map(|(field, val)| Ok((field.index, project_surface_static_value(store, runtime_types, val.value_id())?)))
+                .collect::<Result<Box<[_]>, ProjectionError>>()?;
+            Ok(SurfaceStaticValueSpec::Variant {
+                variant: to_stable_variant(&v.variant),
+                result_type,
+                fields,
+            })
+        }
+        StaticValueData::Pack(pid) => {
+            let pos = values.pack_positionals(*pid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+            let lab = values.pack_labeled(*pid).map_err(|e| ProjectionError::DataTypeMetadata(e.to_string()))?;
+            let positionals = pos
+                .iter()
+                .map(|e| project_surface_static_value(store, runtime_types, e.value_id()))
+                .collect::<Result<Box<[_]>, _>>()?;
+            let labeled = lab
+                .iter()
+                .map(|(sym, val)| {
+                    let name: Box<str> = values
+                        .get_symbol(*sym)
+                        .ok_or_else(|| ProjectionError::DataTypeMetadata("missing pack label symbol".into()))?
+                        .into();
+                    Ok((name, project_surface_static_value(store, runtime_types, val.value_id())?))
+                })
+                .collect::<Result<Box<[_]>, ProjectionError>>()?;
+            Ok(SurfaceStaticValueSpec::Pack { positionals, labeled })
+        }
+    }
+}
+
+fn project_surface_type_term(
+    store: &telos_semantic::types::store::TypeStore,
+    runtime_types: &BTreeMap<TypeId, RuntimeTypeRef>,
+    ty: TypeId,
+) -> Result<crate::typing::membership::SurfaceTypeTerm, ProjectionError> {
+    use crate::typing::membership::{SurfaceParamSpec, SurfaceStaticArgument, SurfaceTupleElementSpec, SurfaceTypeTerm};
+    use telos_semantic::types::store::{StaticArgument, TypeData};
+
+    if !type_contains_surface(store, ty, &mut std::collections::HashSet::new()) {
+        let reified = runtime_types
+            .get(&ty)
+            .copied()
+            .ok_or_else(|| ProjectionError::DataTypeMetadata(format!("missing reified type-test subterm {}", store.format_type(ty))))?;
+        return Ok(SurfaceTypeTerm::Reified(RuntimeTypeRecipe::Template(reified)));
+    }
+
+    match store.get(ty) {
+        TypeData::Surface(_) | TypeData::RecursiveSurface(_) => Ok(SurfaceTypeTerm::Surface(project_surface_row_spec(store, runtime_types, ty)?)),
+        TypeData::SurfaceSelf(depth) => Ok(SurfaceTypeTerm::RecursiveSelf(*depth)),
+        TypeData::Union(members) => {
+            let projected = members
+                .iter()
+                .map(|&m| project_surface_type_term(store, runtime_types, m))
+                .collect::<Result<Box<[_]>, _>>()?;
+            Ok(SurfaceTypeTerm::Union(projected))
+        }
+        TypeData::Applied { origin, arguments } => {
+            let origin = Box::new(project_surface_type_term(store, runtime_types, *origin)?);
+            let mut projected_args = Vec::with_capacity(arguments.len());
+            for arg in arguments.iter() {
+                match arg {
+                    StaticArgument::Term(t) => {
+                        projected_args.push(SurfaceStaticArgument::Term(project_surface_type_term(store, runtime_types, *t)?));
+                    }
+                    StaticArgument::RecordRow(row_id) => {
+                        projected_args.push(SurfaceStaticArgument::RecordRow(project_surface_record_spec(store, runtime_types, *row_id)?));
+                    }
+                    StaticArgument::Value(val_id) => {
+                        projected_args.push(SurfaceStaticArgument::Value(project_surface_static_value(store, runtime_types, *val_id)?));
+                    }
+                    StaticArgument::DynamicType => {
+                        return Err(ProjectionError::DataTypeMetadata(
+                            "erased Dynamic type argument is not supported in type-test term".into(),
+                        ));
+                    }
+                }
+            }
+            Ok(SurfaceTypeTerm::Applied {
+                origin,
+                arguments: projected_args.into_boxed_slice(),
+            })
+        }
+        TypeData::ExactCase { variant, enum_type } => {
+            let variant_id = store.variant_identity(*variant);
+            Ok(SurfaceTypeTerm::ExactCase {
+                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(&variant_id.owner),
+                selector: variant_id.selector.encode().into_boxed_str(),
+                enum_type: Box::new(project_surface_type_term(store, runtime_types, *enum_type)?),
+            })
+        }
+        TypeData::Tuple(tuple) => {
+            let elements = tuple
+                .elements
+                .iter()
+                .map(|elem| {
+                    Ok(SurfaceTupleElementSpec {
+                        label: elem.label.clone(),
+                        ty: project_surface_type_term(store, runtime_types, elem.ty)?,
+                    })
+                })
+                .collect::<Result<Box<[_]>, ProjectionError>>()?;
+            let positional_remainder = project_surface_tuple_remainder(store, runtime_types, tuple.positional_remainder)?;
+            let labeled_remainder = project_surface_tuple_remainder(store, runtime_types, tuple.labeled_remainder)?;
+            Ok(SurfaceTypeTerm::Tuple {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            })
+        }
+        TypeData::Pack(pack) => {
+            let elements = pack
+                .elements
+                .iter()
+                .map(|elem| {
+                    Ok(SurfaceTupleElementSpec {
+                        label: elem.label.clone(),
+                        ty: project_surface_type_term(store, runtime_types, elem.ty)?,
+                    })
+                })
+                .collect::<Result<Box<[_]>, ProjectionError>>()?;
+            let positional_remainder = project_surface_tuple_remainder(store, runtime_types, pack.positional_remainder)?;
+            let labeled_remainder = project_surface_tuple_remainder(store, runtime_types, pack.labeled_remainder)?;
+            Ok(SurfaceTypeTerm::Pack {
+                elements,
+                positional_remainder,
+                labeled_remainder,
+            })
+        }
+        TypeData::Record(row_id) => Ok(SurfaceTypeTerm::Record(project_surface_record_spec(store, runtime_types, *row_id)?)),
+        TypeData::Callable(c) => {
+            let parameters = c
+                .parameters
+                .iter()
+                .map(|param| {
+                    Ok(SurfaceParamSpec {
+                        label: param.label.clone(),
+                        rest: project_surface_rest_mode(param.rest),
+                        ty: project_surface_type_term(store, runtime_types, param.ty)?,
+                    })
+                })
+                .collect::<Result<Box<[_]>, ProjectionError>>()?;
+            let return_type = Box::new(project_surface_type_term(store, runtime_types, c.return_type)?);
+            Ok(SurfaceTypeTerm::Callable { parameters, return_type })
+        }
+        _ => Err(ProjectionError::DataTypeMetadata(format!(
+            "unsupported surface-bearing type-test term {}",
+            store.format_type(ty)
+        ))),
     }
 }
 
@@ -3419,7 +4133,36 @@ fn static_product_label(label: &telos_ast::ast::ProductLabel) -> Option<Box<str>
     }
 }
 
-fn collect_anonymous_product_expr(expr: &telos_ast::ast::Expr, out: &mut Vec<AnonymousProductSource>) {
+trait AstSiteSink {
+    fn push(&mut self, source: AnonymousProductSource);
+    fn record_block(&mut self, _range: SourceRange) {}
+    fn include_declarations(&self) -> bool {
+        false
+    }
+}
+
+impl AstSiteSink for Vec<AnonymousProductSource> {
+    fn push(&mut self, source: AnonymousProductSource) {
+        self.push(source);
+    }
+}
+
+#[derive(Default)]
+struct BlockRangeSink {
+    ranges: BTreeSet<SourceRange>,
+}
+
+impl AstSiteSink for BlockRangeSink {
+    fn push(&mut self, _: AnonymousProductSource) {}
+    fn record_block(&mut self, range: SourceRange) {
+        self.ranges.insert(range);
+    }
+    fn include_declarations(&self) -> bool {
+        true
+    }
+}
+
+fn collect_anonymous_product_expr<S: AstSiteSink>(expr: &telos_ast::ast::Expr, out: &mut S) {
     use telos_ast::ast::{BracketLiteralElement, Expr, MapLiteralEntry, RecordLiteralEntry, SetLiteralEntry, TupleLiteralEntry};
     match expr {
         Expr::TupleLiteral(tuple) => {
@@ -3589,7 +4332,10 @@ fn collect_anonymous_product_expr(expr: &telos_ast::ast::Expr, out: &mut Vec<Ano
             collect_anonymous_product_pack(&e.args, out);
             collect_anonymous_product_expr(&e.value, out);
         }
-        Expr::Block(e) => collect_anonymous_product_statements(&e.body, out),
+        Expr::Block(e) => {
+            out.record_block(e.range);
+            collect_anonymous_product_statements(&e.body, out);
+        }
         Expr::AssociatedLookup(e) => collect_anonymous_product_expr(&e.receiver, out),
         Expr::AssociatedInvoke(e) => {
             collect_anonymous_product_expr(&e.receiver, out);
@@ -3645,7 +4391,7 @@ fn collect_anonymous_product_expr(expr: &telos_ast::ast::Expr, out: &mut Vec<Ano
     }
 }
 
-fn collect_anonymous_product_pack(items: &[telos_ast::ast::PackItem], out: &mut Vec<AnonymousProductSource>) {
+fn collect_anonymous_product_pack<S: AstSiteSink>(items: &[telos_ast::ast::PackItem], out: &mut S) {
     for item in items {
         match item {
             telos_ast::ast::PackItem::Positional { expr, .. }
@@ -3656,7 +4402,7 @@ fn collect_anonymous_product_pack(items: &[telos_ast::ast::PackItem], out: &mut 
 }
 
 #[allow(deprecated)]
-fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement], out: &mut Vec<AnonymousProductSource>) {
+fn collect_anonymous_product_statements<S: AstSiteSink>(statements: &[telos_ast::ast::Statement], out: &mut S) {
     use telos_ast::ast::{ClassMember, Statement};
     for statement in statements {
         match statement {
@@ -3715,24 +4461,20 @@ fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement]
             }
             Statement::Impl(impl_def) => {
                 for impl_member in &impl_def.members {
-                    let Some(member) = impl_member.behavior() else {
-                        continue;
-                    };
-                    match member {
-                        telos_ast::ast::BehaviorMember::Method(method) => {
-                            collect_anonymous_product_body(&method.body, out);
-                        }
-                        telos_ast::ast::BehaviorMember::Getter(getter) => {
-                            collect_anonymous_product_body(&getter.body, out);
-                        }
-                        telos_ast::ast::BehaviorMember::Setter(setter) => {
-                            collect_anonymous_product_body(&setter.body, out);
-                        }
-                        telos_ast::ast::BehaviorMember::Index(index) => {
-                            collect_anonymous_product_body(&index.body, out);
-                        }
+                    if let Some(member) = impl_member.behavior() {
+                        collect_behavior_member(member, out);
                     }
                 }
+            }
+            Statement::Trait(trait_def) if out.include_declarations() => {
+                for trait_member in &trait_def.members {
+                    if let telos_ast::ast::TraitMember::Behavior(member) = trait_member {
+                        collect_behavior_member(member, out);
+                    }
+                }
+            }
+            Statement::Function(function) if out.include_declarations() => {
+                collect_behavior_member(function.behavior(), out);
             }
             Statement::TypeAlias(_)
             | Statement::TypeDefinition(_)
@@ -3747,12 +4489,64 @@ fn collect_anonymous_product_statements(statements: &[telos_ast::ast::Statement]
     }
 }
 
-fn collect_anonymous_product_body(body: &MemberBody, out: &mut Vec<AnonymousProductSource>) {
+fn collect_behavior_member<S: AstSiteSink>(member: &telos_ast::ast::BehaviorMember, out: &mut S) {
+    match member {
+        telos_ast::ast::BehaviorMember::Method(method) => collect_anonymous_product_body(&method.body, out),
+        telos_ast::ast::BehaviorMember::Getter(getter) => collect_anonymous_product_body(&getter.body, out),
+        telos_ast::ast::BehaviorMember::Setter(setter) => collect_anonymous_product_body(&setter.body, out),
+        telos_ast::ast::BehaviorMember::Index(index) => collect_anonymous_product_body(&index.body, out),
+    }
+}
+
+fn collect_anonymous_product_body<S: AstSiteSink>(body: &MemberBody, out: &mut S) {
     match body {
         MemberBody::Block(statements) => collect_anonymous_product_statements(statements, out),
         MemberBody::Expression(expression) => collect_anonymous_product_expr(expression, out),
         MemberBody::Declaration => {}
     }
+}
+
+fn runtime_type_recipe_for(store: &telos_semantic::types::store::TypeStore, ty: TypeId, runtime_type: RuntimeTypeRef) -> RuntimeTypeRecipe {
+    if telos_semantic::checker::associated::contains_any_type_parameter(store, ty) {
+        RuntimeTypeRecipe::Template(runtime_type)
+    } else {
+        RuntimeTypeRecipe::Closed(runtime_type)
+    }
+}
+
+fn collect_module_expression_types(module: &ModuleId, snapshot: &SemanticSnapshot) -> BTreeMap<SourceRange, Option<TypeId>> {
+    let mut expression_facts = BTreeMap::<SourceRange, Option<TypeId>>::new();
+    for (_, analysis) in snapshot.executable_analyses().filter(|(callable, _)| callable.owner.module() == module) {
+        for expression in analysis.expressions.values() {
+            expression_facts
+                .entry(expression.range)
+                .and_modify(|fact| {
+                    *fact = (*fact).or_else(|| expression.knowledge.ty());
+                })
+                .or_insert_with(|| expression.knowledge.ty());
+        }
+    }
+    expression_facts
+}
+
+/// Returns exportable semantic `Callable` type roots needed by `Expr::Block` literals.
+pub fn block_literal_type_roots(module: &ModuleId, snapshot: &SemanticSnapshot, program: &telos_ast::ast::Program) -> Vec<(SourceRange, TypeId)> {
+    let mut sink = BlockRangeSink::default();
+    collect_anonymous_product_statements(&program.statements, &mut sink);
+    if sink.ranges.is_empty() {
+        return Vec::new();
+    }
+    let expression_facts = collect_module_expression_types(module, snapshot);
+    let mut roots = Vec::new();
+    for range in sink.ranges {
+        if let Some(ty) = expression_facts.get(&range).copied().flatten()
+            && matches!(snapshot.store.get(ty), telos_semantic::types::store::TypeData::Callable(_))
+            && telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, ty)
+        {
+            roots.push((range, ty));
+        }
+    }
+    roots
 }
 
 /// Collects only direct module-body product expressions. Callable bodies are

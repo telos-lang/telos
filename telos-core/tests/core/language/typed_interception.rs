@@ -47,7 +47,18 @@ class Handler {
 let target = Target()
 let handler = Handler()
 "#;
-    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Inline(Arc::from(source))).expect("Invocation handler compiles");
+    let temp = tempfile::tempdir().expect("temporary project");
+    let root = temp.path();
+    std::fs::write(
+        root.join("Archon.toml"),
+        "[package]\nname = \"typed_interception_test\"\nnamespace = \"typed_interception_test\"\nversion = \"0.1.0\"\n[lib]\n[[bin]]\nname = \"typed_interception_test\"\nentry = \"typed_interception_test.main\"\n",
+    )
+    .expect("project manifest");
+    let source_root = root.join("src");
+    std::fs::create_dir_all(&source_root).expect("source directory");
+    std::fs::write(source_root.join(".telos"), "expose .main\n").expect("package manifest");
+    std::fs::write(source_root.join("main.telos"), source).expect("entry source");
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("Invocation handler compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("Invocation fixture initializes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
@@ -77,7 +88,7 @@ let handler = Handler()
         argument_to_component: Box::new([]),
         component_to_logical: Box::new([]),
     });
-    let selector = vm.get_or_intern("compute(_,debug:)");
+    let selector = vm.get_or_intern("compute(_,debug)");
     let request = InterceptionRequest {
         target,
         selector,

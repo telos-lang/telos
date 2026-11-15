@@ -4,6 +4,8 @@
 // `&receiver.name...` is whole-family lookup: it accepts the getter, setter, nullary method, and
 // ordinary method selector kinds sharing the same base name.
 
+from universe.callable.family import Family
+
 class Box {
   mut _value
   init Self() { _value = 1 }

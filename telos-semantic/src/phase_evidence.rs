@@ -2304,6 +2304,9 @@ pub fn compute_module_import_phase_products_with_attribute_analyses_and_mode(
         }
     }
 
+    generated_requirements.sort_by(RuntimeDependencyRequirement::canonical_cmp);
+    generated_requirements.dedup_by(|right, left| left.obligation_key() == right.obligation_key());
+
     (products, generated_requirements)
 }
 

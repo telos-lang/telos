@@ -485,10 +485,10 @@ impl<'a> ExecutableValidationContext<'a> {
 /// Executable images must be schema 5, 6, or 7: older schemas decode for inspection only.
 /// Schema 7 retains typed send-site caller contracts while keeping bytecode ABI 5.
 fn require_executable_schema(image: &ExecutableImageV1) -> Result<(), ExecutableValidationError> {
-    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8};
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6, EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9};
     if !matches!(
         image.compatibility.executable_schema,
-        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 | EXECUTABLE_SCHEMA_V8
+        EXECUTABLE_SCHEMA_V5 | EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 | EXECUTABLE_SCHEMA_V8 | EXECUTABLE_SCHEMA_V9
     ) {
         return Err(ExecutableValidationError::UnsupportedExecutableSchema(image.compatibility.executable_schema));
     }
@@ -554,7 +554,7 @@ pub(crate) fn validate_package_executable_image(
 ) -> Result<ValidatedExecutableImage, ExecutableValidationError> {
     image.validate_structure(limits)?;
     require_executable_schema(&image)?;
-    validate_class_policy_authority(&image, snapshot)?;
+    validate_class_policy_authority(&image, prefixes, snapshot)?;
     image.validate_upstream_over(prefixes)?;
     image.validate_conformance_owners_over(admitted_conformance)?;
     image.validate_native_abi_digest()?;
@@ -627,7 +627,7 @@ pub(crate) fn validate_executable_image(
     validate_primordial_roles(&image)?;
     validate_classes(&image, &context)?;
     if let Some(snapshot) = context.snapshot {
-        validate_class_policy_authority(&image, snapshot)?;
+        validate_class_policy_authority(&image, &[], snapshot)?;
     }
     validate_prototype_owners(&image, &context)?;
     validate_prototypes(&image, &context)?;
@@ -734,6 +734,11 @@ fn validate_native_anchors(image: &ExecutableImageV1) -> Result<(), ExecutableVa
     let mut expected = crate::native::PRIMITIVES
         .iter()
         .map(|descriptor| expected_native_anchor(descriptor, &catalog_fingerprint))
+        .chain(
+            crate::native::MODULE_FUNCTION_PRIMITIVES
+                .iter()
+                .map(|descriptor| expected_module_function_anchor(descriptor, &catalog_fingerprint)),
+        )
         .collect::<Result<Vec<_>, _>>()?;
     expected.sort_by(|left, right| left.binding_key.cmp(&right.binding_key));
 
@@ -772,20 +777,19 @@ fn validate_native_anchors(image: &ExecutableImageV1) -> Result<(), ExecutableVa
     Ok(())
 }
 
-fn expected_native_anchor(
-    descriptor: &crate::native::PrimitiveDescriptor,
-    catalog_fingerprint: &[u8; 16],
-) -> Result<PortableNativeAnchorV1, ExecutableValidationError> {
+fn expected_native_signature(
+    binding_key: &str,
+    selector_text: &str,
+    supports_rest: bool,
+) -> Result<MethodSignatureV1, ExecutableValidationError> {
     use telos_common::selector::{Selector, SelectorKind, SelectorSlot};
     use telos_compiler_artifact::executable::constant::MethodSignatureKindV1;
 
-    let key = descriptor.surface.key;
-    let binding_key = crate::native::primitive_binding_key(key);
-    let selector = Selector::try_decode_exact(key.selector).map_err(|error| ExecutableValidationError::InvalidHostNativeDescriptor {
-        binding_key: binding_key.clone(),
+    let selector = Selector::try_decode_exact(selector_text).map_err(|error| ExecutableValidationError::InvalidHostNativeDescriptor {
+        binding_key: binding_key.to_owned(),
         reason: error.to_string(),
     })?;
-    let has_rest = key.selector.contains("***");
+    let has_rest = supports_rest && selector_text.contains("***");
     let fixed_slots = if has_rest {
         &selector.slots[..selector.slots.len().saturating_sub(1)]
     } else {
@@ -793,7 +797,7 @@ fn expected_native_anchor(
     };
     let fixed_positionals = u8::try_from(fixed_slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count()).map_err(|_| {
         ExecutableValidationError::InvalidHostNativeDescriptor {
-            binding_key: binding_key.clone(),
+            binding_key: binding_key.to_owned(),
             reason: "fixed positional count exceeds the executable ABI".into(),
         }
     })?;
@@ -801,7 +805,7 @@ fn expected_native_anchor(
     let positional_arity = fixed_positionals
         .checked_add(u8::from(setter_value))
         .ok_or_else(|| ExecutableValidationError::InvalidHostNativeDescriptor {
-            binding_key: binding_key.clone(),
+            binding_key: binding_key.to_owned(),
             reason: "positional arity exceeds the executable ABI".into(),
         })?;
     let slot_count = if selector.kind == SelectorKind::Method && has_rest {
@@ -810,7 +814,7 @@ fn expected_native_anchor(
         selector.slots.len()
     };
     let slot_count = u8::try_from(slot_count).map_err(|_| ExecutableValidationError::InvalidHostNativeDescriptor {
-        binding_key: binding_key.clone(),
+        binding_key: binding_key.to_owned(),
         reason: "selector slot count exceeds the executable ABI".into(),
     })?;
     let kind = match selector.kind {
@@ -831,6 +835,21 @@ fn expected_native_anchor(
             .collect(),
         mode: RestModeV1::Complete { param_index: 0 },
     });
+    Ok(MethodSignatureV1 {
+        selector: selector_text.to_owned(),
+        kind,
+        positional_arity,
+        rest,
+    })
+}
+
+fn expected_native_anchor(
+    descriptor: &crate::native::PrimitiveDescriptor,
+    catalog_fingerprint: &[u8; 16],
+) -> Result<PortableNativeAnchorV1, ExecutableValidationError> {
+    let key = descriptor.surface.key;
+    let binding_key = crate::native::primitive_binding_key(key);
+    let signature = expected_native_signature(&binding_key, key.selector, true)?;
     let owner = StableClassRefV1 {
         declaration: to_stable_declaration(&telos_semantic::core_surface::universe_declaration(key.owner)),
         side: match key.side {
@@ -847,12 +866,38 @@ fn expected_native_anchor(
     Ok(PortableNativeAnchorV1 {
         binding_key,
         owner,
-        signature: MethodSignatureV1 {
-            selector: key.selector.to_owned(),
-            kind,
-            positional_arity,
-            rest,
-        },
+        signature,
+        contract_identity: Some(contract_identity),
+    })
+}
+
+fn expected_module_function_anchor(
+    descriptor: &crate::native::ModuleFunctionPrimitiveDescriptor,
+    catalog_fingerprint: &[u8; 16],
+) -> Result<PortableNativeAnchorV1, ExecutableValidationError> {
+    let key = descriptor.key;
+    let binding_key = crate::native::registry::module_function_binding_key(key);
+    let module_id = crate::native::registry::module_function_module_id(key).map_err(|reason| {
+        ExecutableValidationError::InvalidHostNativeDescriptor {
+            binding_key: binding_key.clone(),
+            reason,
+        }
+    })?;
+    let signature = expected_native_signature(&binding_key, key.selector, false)?;
+    let owner = StableClassRefV1 {
+        declaration: to_stable_declaration(&telos_semantic::identity::module_behavior_declaration(module_id)),
+        side: StableDispatchSide::Instance,
+    };
+    let abi = match descriptor.entry {
+        crate::native::PrimitiveEntry::Value(_) => "value",
+        crate::native::PrimitiveEntry::Shape(_) => "shape",
+    };
+    let contract_identity = format!("native-module-function-v1:{}:primitive-abi:{abi}", hex_digest(catalog_fingerprint));
+
+    Ok(PortableNativeAnchorV1 {
+        binding_key,
+        owner,
+        signature,
         contract_identity: Some(contract_identity),
     })
 }
@@ -1079,6 +1124,7 @@ fn validate_classes(image: &ExecutableImageV1, context: &ExecutableValidationCon
 /// objects.
 fn validate_class_policy_authority(
     image: &ExecutableImageV1,
+    prefixes: &[&ExecutableImageV1],
     snapshot: &telos_semantic::SemanticSnapshot,
 ) -> Result<(), ExecutableValidationError> {
     if image.compatibility.executable_schema < telos_compiler_artifact::executable::EXECUTABLE_SCHEMA_V5 {
@@ -1196,30 +1242,42 @@ fn validate_class_policy_authority(
                     detail: format!("superclass identity cannot be resolved for hierarchy policy: {error}"),
                 }
             })?;
-            let policy = snapshot
-                .hierarchy
-                .inheritance_policy(&declaration)
-                .ok_or_else(|| ExecutableValidationError::InvalidClassLayout {
+            let (is_base, is_sealed, variant_edge) = if let Some(policy) = snapshot.hierarchy.inheritance_policy(&declaration) {
+                // Variant edges are structural (see `is_sum_variant_edge`): a non-base sum
+                // root is extended only by its own generated variants.
+                let variant_edge = snapshot.enum_semantics.enum_info(&declaration).is_some_and(|info| {
+                    superclass.declaration.module == row.class.declaration.module
+                        && info.variants.iter().any(|variant_id| {
+                            snapshot.enum_semantics.variant_info(variant_id).is_some_and(|variant| {
+                                variant
+                                    .id
+                                    .selector
+                                    .name()
+                                    .is_some_and(|name| row.class.declaration.path.last().is_some_and(|last| last.as_ref() == name))
+                            })
+                        })
+                });
+                (policy.is_base, policy.is_sealed, variant_edge)
+            } else if !image.modules.iter().any(|module| module.identity.project == superclass.declaration.module.project)
+                && let Some(upstream) = prefixes.iter().find_map(|prefix| prefix.classes.iter().find(|candidate| &candidate.class == superclass))
+            {
+                // Upstream superclasses (for example `universe.object::Object` inside
+                // a package image) were already validated against their owning prefix
+                // snapshot; their `ClassRecipeV1` carries their authoritative policy.
+                (upstream.is_base, upstream.sealed, false)
+            } else {
+                return Err(ExecutableValidationError::InvalidClassLayout {
                     class: row.class.clone(),
                     detail: format!("canonical inheritance policy is missing for superclass {:?}", superclass.declaration),
-                })?;
-            // Variant edges are structural (see `is_sum_variant_edge`): a non-base sum
-            // root is extended only by its own generated variants.
-            let variant_edge = snapshot.enum_semantics.enum_info(&declaration).is_some_and(|info| {
-                superclass.declaration.module == row.class.declaration.module
-                    && info.variants.iter().any(|variant_id| {
-                        snapshot.enum_semantics.variant_info(variant_id).is_some_and(|variant| {
-                            variant.id.selector.name().is_some_and(|name| row.class.declaration.path.last().is_some_and(|last| last.as_ref() == name))
-                        })
-                    })
-            });
-            if !policy.is_base && !variant_edge {
+                });
+            };
+            if !is_base && !variant_edge {
                 return Err(ExecutableValidationError::InvalidClassLayout {
                     class: row.class.clone(),
                     detail: format!("semantic superclass {:?} is not marked as a base class", superclass.declaration),
                 });
             }
-            if policy.is_sealed && !sealed_extension_allowed(&superclass.declaration.module, &row.class.declaration.module) {
+            if is_sealed && !sealed_extension_allowed(&superclass.declaration.module, &row.class.declaration.module) {
                 return Err(ExecutableValidationError::InvalidClassLayout {
                     class: row.class.clone(),
                     detail: format!("semantic superclass {:?} is sealed to its declaring module", superclass.declaration),
@@ -1517,29 +1575,51 @@ fn validate_detached_methods(image: &ExecutableImageV1, context: &ExecutableVali
                 detail: "method recipe selector does not match its P7 callable identity".to_owned(),
             });
         }
-        if let telos_compiler_artifact::executable::constant::MethodBodyV1::Closure { template } = &recipe.body {
-            let template_index = template.0 as usize;
-            let Some(ConstantRecipeV1::ClosureTemplate { prototype, .. }) = image.constants.get(template_index) else {
-                return Err(ExecutableValidationError::InvalidExecutableReference {
-                    table: "detached methods",
-                    index,
-                    detail: format!("closure body references absent or non-template constant {template_index}"),
-                });
-            };
-            let prototype_index = prototype.0 as usize;
-            let Some(target) = image.prototypes.get(prototype_index) else {
-                return Err(ExecutableValidationError::InvalidExecutableReference {
-                    table: "detached methods",
-                    index,
-                    detail: format!("closure body references absent prototype {prototype_index}"),
-                });
-            };
-            if !matches!(&target.owner, PrototypeOwnerV1::Callable { callable } if callable == &detached.callable) {
-                return Err(ExecutableValidationError::InvalidExecutableReference {
-                    table: "detached methods",
-                    index,
-                    detail: format!("closure target prototype {prototype_index} is not owned by the detached P7 callable"),
-                });
+        match &recipe.body {
+            telos_compiler_artifact::executable::constant::MethodBodyV1::Closure { template } => {
+                let template_index = template.0 as usize;
+                let Some(ConstantRecipeV1::ClosureTemplate { prototype, .. }) = image.constants.get(template_index) else {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "detached methods",
+                        index,
+                        detail: format!("closure body references absent or non-template constant {template_index}"),
+                    });
+                };
+                let prototype_index = prototype.0 as usize;
+                let Some(target) = image.prototypes.get(prototype_index) else {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "detached methods",
+                        index,
+                        detail: format!("closure body references absent prototype {prototype_index}"),
+                    });
+                };
+                if !matches!(&target.owner, PrototypeOwnerV1::Callable { callable } if callable == &detached.callable) {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "detached methods",
+                        index,
+                        detail: format!("closure target prototype {prototype_index} is not owned by the detached P7 callable"),
+                    });
+                }
+            }
+            telos_compiler_artifact::executable::constant::MethodBodyV1::Native { anchor } => {
+                let Some(native_anchor) = image.native_anchors.get(anchor.0 as usize) else {
+                    return Err(ExecutableValidationError::InvalidExecutableReference {
+                        table: "detached methods",
+                        index,
+                        detail: format!("native body references absent anchor {}", anchor.0),
+                    });
+                };
+                if let telos_type_meta::identity::StableCallableOwnerRef::Declaration(decl) = &detached.callable.owner {
+                    if matches!(decl.path.as_ref(), [segment] if segment.as_ref() == "<module-behavior>")
+                        && (native_anchor.owner.declaration != *decl || native_anchor.owner.side != detached.callable.side)
+                    {
+                        return Err(ExecutableValidationError::InvalidExecutableReference {
+                            table: "detached methods",
+                            index,
+                            detail: format!("native body anchor {} does not belong to module behavior callable", anchor.0),
+                        });
+                    }
+                }
             }
         }
     }
@@ -2038,6 +2118,7 @@ fn validate_instruction_operand(
         | OperandDomainV1::ExistentialRequirementInvocation
         | OperandDomainV1::TypeParameterReceiver
         | OperandDomainV1::ReifiedTypeTest
+        | OperandDomainV1::ExactValueType
         | OperandDomainV1::VariantTarget => {
             let Some(index) = unsigned_operand(value).and_then(|value| usize::try_from(value).ok()) else {
                 return Err(invalid("operand is not an unsigned semantic-pool index".to_owned()));
@@ -2698,7 +2779,7 @@ fn instruction_stack_transfer(
             require_stack_values(state, prototype, instruction_index, 2)?;
             Ok(linear(2, 1))
         }
-        I::TypeTestSurface { .. } | I::TypeTestReified { .. } => {
+        I::TypeTestSurface { .. } | I::TypeTestReified { .. } | I::RetainRuntimeType { .. } => {
             require_stack_values(state, prototype, instruction_index, 1)?;
             Ok(linear(1, 1))
         }
@@ -4526,6 +4607,7 @@ fn semantic_operand_table_len(pool: &telos_compiler_artifact::executable::semant
         OperandDomainV1::ExistentialRequirementInvocation => pool.existential_requirement_invocations.len(),
         OperandDomainV1::TypeParameterReceiver => pool.type_parameter_class_receivers.len(),
         OperandDomainV1::ReifiedTypeTest => pool.type_tests.len(),
+        OperandDomainV1::ExactValueType => pool.exact_value_types.len(),
         OperandDomainV1::VariantTarget => pool.variant_targets.len(),
         OperandDomainV1::Access
         | OperandDomainV1::Arity
@@ -4586,6 +4668,7 @@ fn operand_domain_name(domain: OperandDomainV1) -> &'static str {
         OperandDomainV1::ExistentialRequirementInvocation => "existential-requirement invocation reference",
         OperandDomainV1::TypeParameterReceiver => "type-parameter receiver reference",
         OperandDomainV1::ReifiedTypeTest => "reified type-test reference",
+        OperandDomainV1::ExactValueType => "exact value-type reference",
         OperandDomainV1::Upvalue => "upvalue operand",
         OperandDomainV1::VariantTarget => "variant target reference",
     }
@@ -4861,6 +4944,9 @@ fn validate_semantic_pools(image: &ExecutableImageV1, context: &ExecutableValida
                     row,
                 });
             }
+        }
+        for (row, recipe) in pool.exact_value_types.iter().enumerate() {
+            validate_runtime_type_recipe(pool_index, "exact value type", row, pool, recipe)?;
         }
 
         for (row, environment) in pool.call_environments.iter().enumerate() {
@@ -5601,6 +5687,7 @@ mod tests {
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
             type_tests: vec![],
+            exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             provenance: None,
@@ -5649,6 +5736,7 @@ mod tests {
             trait_requirement_invocations: vec![],
             type_parameter_class_receivers: vec![],
             type_tests: vec![],
+            exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             provenance: None,
@@ -6004,7 +6092,7 @@ mod tests {
             Arc::new(telos_modules::graph::SemanticGraph::default()),
         )
         .with_class_instantiation(Arc::new(table));
-        validate_class_policy_authority(&image, &snapshot)
+        validate_class_policy_authority(&image, &[], &snapshot)
     }
 
     fn open_policy() -> Option<telos_semantic::types::relation::ClassInheritancePolicy> {
@@ -6390,8 +6478,9 @@ mod tests {
             family_candidate_sets: vec![],
             trait_invocations: vec![],
             trait_requirement_invocations: vec![],
-            type_parameter_class_receivers: vec![],
+        type_parameter_class_receivers: vec![],
             type_tests: vec![],
+            exact_value_types: vec![],
             existential_requirement_invocations: vec![],
             existential_packs: vec![],
             provenance: None,

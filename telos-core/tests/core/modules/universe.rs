@@ -816,9 +816,18 @@ fn metadata_send(vm: &mut VM, receiver: Value, selector: &str, arguments: &[Valu
 }
 
 fn metadata_pack_at(vm: &mut VM, pack: Value, index: i64) -> Value {
-    metadata_send(vm, pack, "at", &[Value::int(index)])
-        .unwrap_some()
-        .expect("metadata pack index is present")
+    assert!(index >= 0, "metadata pack index must be non-negative: {index}");
+    let mut current = pack;
+    for _ in 0..index {
+        let view = metadata_send(vm, current, "positionalView", &[]);
+        let (variant, fields) = metadata_variant(vm, view);
+        assert_eq!(variant, "Entry", "metadata pack index {index} out of bounds");
+        current = fields[1];
+    }
+    let view = metadata_send(vm, current, "positionalView", &[]);
+    let (variant, fields) = metadata_variant(vm, view);
+    assert_eq!(variant, "Entry", "metadata pack index {index} out of bounds");
+    fields[0]
 }
 
 fn metadata_pack_size(vm: &mut VM, pack: Value) -> i64 {

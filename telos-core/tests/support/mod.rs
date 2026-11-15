@@ -267,7 +267,9 @@ fn run_corpus_case(path: &Path, compilation_session: &mut ProgramCompilationSess
         Err(VmDriveError::Guest(PhError::Parse(error))) => CorpusOutcome::BytecodeParseFailure(error),
         Err(VmDriveError::Guest(PhError::ProgramCompile(error))) => CorpusOutcome::ProgramCompileFailure(*error),
         Err(VmDriveError::Guest(PhError::Io(error))) => CorpusOutcome::IoFailure(error),
-        Err(error @ VmDriveError::Guest(_)) | Err(error @ VmDriveError::Fatal(_)) => CorpusOutcome::RuntimeFailure(error),
+        Err(error @ VmDriveError::Guest(_)) | Err(error @ VmDriveError::Fatal(_)) | Err(error @ VmDriveError::Resource(_)) => {
+            CorpusOutcome::RuntimeFailure(error)
+        }
     };
     #[cfg(feature = "test-timings")]
     {

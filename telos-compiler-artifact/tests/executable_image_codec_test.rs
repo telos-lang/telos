@@ -79,6 +79,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         existential_packs: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
         type_tests: Vec::new(),
+        exact_value_types: Vec::new(),
         provenance: None,
     }
 }
@@ -259,12 +260,36 @@ fn reified_type_test_targets_round_trip_and_require_schema_eight() {
 }
 
 #[test]
+fn exact_value_types_round_trip_and_require_schema_nine() {
+    use telos_compiler_artifact::executable::semantic::{PortableRuntimeTypeRecipeV1, PortableTypeRecipeId, PortableTypeRecipeV1};
+
+    let mut original = image();
+    original.compatibility = ExecutableCompatibilityV1::current_v9(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    original.semantic_pools[0].type_recipes.push(PortableTypeRecipeV1::Special { name: "Any".into() });
+    original.semantic_pools[0].exact_value_types.push(PortableRuntimeTypeRecipeV1::Template { ty: PortableTypeRecipeId(0) });
+    original.prototypes[0].code = vec![
+        PortableInstructionV1::Nil {},
+        PortableInstructionV1::RetainRuntimeType { index: 0 },
+        PortableInstructionV1::Return {},
+    ];
+    original.prototypes[0].spans = vec![SpanV1 { start: 0, end: 0 }; 3];
+    let bytes = original.encode().unwrap();
+    let mut budget = AllocationBudget::new(4 * 1024 * 1024);
+    let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
+    assert_eq!(decoded, original);
+
+    original.compatibility = ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &[], &[]).unwrap();
+    assert!(original.encode().is_err(), "schema 8 cannot carry exact value type retention instructions or entries");
+}
+
+#[test]
 fn legacy_semantic_pool_wire_shapes_preserve_empty_reified_targets() {
     for compatibility in [
         ExecutableCompatibilityV1::current(CompilationProfileV1::Debug, &[], &[]).unwrap(),
         ExecutableCompatibilityV1::current_with_existentials(CompilationProfileV1::Debug, &[], &[]).unwrap(),
         ExecutableCompatibilityV1::current_v5(CompilationProfileV1::Debug, &[], &[]).unwrap(),
         ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &[], &[]).unwrap(),
+        ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &[], &[]).unwrap(),
     ] {
         let mut original = image();
         original.compatibility = compatibility;
@@ -273,6 +298,7 @@ fn legacy_semantic_pool_wire_shapes_preserve_empty_reified_targets() {
         let decoded = ExecutableImageV1::decode(&bytes, &ValidationLimits::default(), &ExecutableImageLimitsV1::default(), &mut budget).unwrap();
         assert_eq!(decoded, original);
         assert!(decoded.semantic_pools[0].type_tests.is_empty());
+        assert!(decoded.semantic_pools[0].exact_value_types.is_empty());
     }
 }
 

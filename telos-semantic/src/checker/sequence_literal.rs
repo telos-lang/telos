@@ -244,6 +244,8 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
                     let typed = check_typed_expr_with_publication(ctx, expr, &element_expected, element_dependencies.clone());
                     if let Some(ty) = typed.knowledge.ty() {
                         element_types.push(ty);
+                    } else if typed.knowledge.is_dynamic() {
+                        element_types.push(ctx.store.any());
                     } else {
                         valid = false;
                     }
@@ -571,7 +573,7 @@ pub(crate) fn synthesize(ctx: &mut CheckingContext<'_>, literal: &BracketLiteral
     })();
     if let Some(owner) = head_owner {
         if result.knowledge.ty().is_some()
-            && result.status.is_ready()
+            && result.status.allows_sequence_publication()
             && matches!(result.causal_invalidity, super::causal::CausalInvalidity::Clean)
             && ctx.owning_cause_for_current_expression().is_none()
         {

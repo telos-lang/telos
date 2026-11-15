@@ -9,7 +9,7 @@
 // `super.<name>` production only accepts an identifier or `class` after the
 // dot, not an operator token — see returned-report suspected gap.)
 
-class Box {
+base class Box {
   mut _val
  value -> Int = _val
   init Self(_ v) { _val = v }

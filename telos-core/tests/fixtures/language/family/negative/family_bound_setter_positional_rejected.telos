@@ -1,0 +1,13 @@
+// area: family/negative
+// spec: LANG004.C1.P2.R1 — a captured Setter BoundMethod rejects ordinary positional RHS lanes.
+// status: NEGATIVE
+
+class Box {
+  mut _value
+  init Self() { _value = 1 }
+  value -> Int = _value
+  value=(_ x: Int) -> Unit { _value = x }
+}
+let b = Box()
+let setter = (Box >> #value=(_)).bind(b)
+setter(8)

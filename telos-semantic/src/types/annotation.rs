@@ -1307,6 +1307,13 @@ fn static_type_definition_for_application(
     };
     let members = reference.members.iter().map(|member| member.name.clone()).collect::<Vec<_>>();
     let declaration = resolver.resolve_type_name(current_module, &reference.root, &members)?;
+    if resolver
+        .static_definitions_table()
+        .and_then(|table| table.get(&declaration).cloned())
+        .is_some_and(|product| product.alias_info.is_some())
+    {
+        return None;
+    }
     let product = resolver.resolve_static_definition(&declaration)?;
     (product.alias_info.is_none() && product.definition.signature.result_domain.as_kind() == Some(KindId::TYPE))
         .then_some((declaration, product))

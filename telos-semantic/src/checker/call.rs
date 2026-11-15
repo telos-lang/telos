@@ -4786,6 +4786,20 @@ fn publish_call_specialization(
     );
 }
 
+fn canonical_callable_generics(ctx: &CheckingContext<'_>, callable: &CallableId) -> Option<crate::types::parameter::GenericSignature> {
+    if let Some(generics) = ctx
+        .resolve_callable_signature(callable)
+        .and_then(|signature| signature.generics.clone())
+    {
+        return Some(generics);
+    }
+    let owner = callable.try_declaration_owner()?;
+    let surface = ctx.dispatch.get().surfaces().get(owner)?;
+    surface
+        .get_callable(callable.side, &callable.selector)
+        .and_then(|signature| signature.generics.clone())
+}
+
 fn target_has_generic_domains(ctx: &CheckingContext<'_>, target: &CallableApplicationTarget) -> bool {
     effective_declaration_generics(ctx, target).is_some_and(|signature| !signature.parameters.is_empty())
         || target.signature.generics.as_ref().is_some_and(|signature| !signature.parameters.is_empty())
@@ -5324,7 +5338,24 @@ fn apply_resolved_callable_unnormalized(
         let _ = call_id;
         ctx.record_call_dependency(CausalInvalidity::Clean, Some(root));
     }
-    let (knowledge, symbolic_result) = if target_has_generic_domains(ctx, target) {
+    let mut restored_target = None;
+    if target.signature.generics.is_none()
+        && target.signature.phantom_generic_arity > 0
+        && ctx
+            .explicit_method_type_arguments
+            .get(&call_range)
+            .is_some_and(|explicit| !explicit.is_empty() && explicit.len() <= target.signature.phantom_generic_arity)
+        && let Some(callable) = target.callable.as_ref()
+        && let Some(generics) = canonical_callable_generics(ctx, callable)
+    {
+        let mut updated = target.clone();
+        updated.signature.phantom_generic_arity = 0;
+        updated.signature.generics = Some(generics);
+        restored_target = Some(updated);
+    }
+    let target = restored_target.as_ref().unwrap_or(target);
+    let has_gens = target_has_generic_domains(ctx, target);
+    let (knowledge, symbolic_result) = if has_gens {
         let result = apply_generic_callable(ctx, target, premise, arguments, expected, call_range);
         let symbolic_result = ctx
             .current_expression_id()
@@ -6000,7 +6031,7 @@ pub(crate) fn apply_union_resolved_call(
         scope.finish(ctx, &mut status, causal_invalidity, all_found);
     }
     if let Some(owner) = argument_owner {
-        if all_found && status.is_ready() && matches!(causal_invalidity, CausalInvalidity::Clean) {
+        if all_found && status.allows_sequence_publication() && matches!(causal_invalidity, CausalInvalidity::Clean) {
             if let Err(failure) = ctx.accept_sequence_owner(owner) {
                 status = failure;
             }

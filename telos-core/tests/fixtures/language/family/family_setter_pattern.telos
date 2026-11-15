@@ -10,6 +10,6 @@ class Box {
 }
 
 let box = Box()
-let setter = (Box >> #value=(_)).bind(box)
-setter(12)
+let setter = &box.value=(_)
+setter.value = 12
 System.print(box.value)

@@ -60,10 +60,26 @@ protocol MaybeFlush { optional flush() -> Unit; ... }
 protocol AcceptsInt { accept(_ x: Int) -> Int; ... }
 protocol OnlyBalance { balance -> Int }
 
-class Probe {
-    Self.toDyn(_ x: Dynamic) -> Dynamic { x }
+class Box<+T> {
+    _value: T
+    init Self(_ value: T) { _value = value }
+}
 
-    Self.checkBalance(_ x: Dynamic) -> Int {
+class InvBox<T> {
+    _value: T
+    init Self(_ value: T) { _value = value }
+}
+
+class Bank {
+    init Self() {}
+    open(_ amount: Int) -> Account { Account(amount) }
+    close(_ amount: Int) -> Empty { Empty() }
+}
+
+class Probe {
+    Self.toAny(_ x: Any) -> Any { x }
+
+    Self.checkBalance(_ x: Any) -> Int {
         if x is HasBalance {
             x.balance
         } else {
@@ -72,17 +88,25 @@ class Probe {
     }
 }
 
-export let r_pos: Bool = Probe.toDyn(Account(42)) is HasBalance
-export let r_neg: Bool = Probe.toDyn(Account(42)) is not HasBalance
-export let r_miss: Bool = Probe.toDyn(Empty()) is HasBalance
-export let r_miss_neg: Bool = Probe.toDyn(Empty()) is not HasBalance
+export let r_pos: Bool = Probe.toAny(Account(42)) is HasBalance
+export let r_neg: Bool = Probe.toAny(Account(42)) is not HasBalance
+export let r_miss: Bool = Probe.toAny(Empty()) is HasBalance
+export let r_miss_neg: Bool = Probe.toAny(Empty()) is not HasBalance
 export let r_flow_ok: Int = Probe.checkBalance(Account(42))
 export let r_flow_miss: Int = Probe.checkBalance(Empty())
-export let r_opt: Bool = Probe.toDyn(Empty()) is MaybeFlush
-export let r_contra: Bool = Probe.toDyn(WideParam()) is AcceptsInt
-export let r_bad_ret: Bool = Probe.toDyn(WideReturn()) is HasBalance
-export let r_exact_wide: Bool = Probe.toDyn(Account(42)) is OnlyBalance
-export let r_union: Bool = Probe.toDyn(Account(42)) is (Int | HasBalance)
+export let r_opt: Bool = Probe.toAny(Empty()) is MaybeFlush
+export let r_contra: Bool = Probe.toAny(WideParam()) is AcceptsInt
+export let r_bad_ret: Bool = Probe.toAny(WideReturn()) is HasBalance
+export let r_exact_wide: Bool = Probe.toAny(Account(42)) is OnlyBalance
+export let r_union: Bool = Probe.toAny(Account(42)) is (Int | HasBalance)
+export let r_mixed_pair_yes: Bool = Probe.toAny((1, "ok")) is ((Int, String) | HasBalance)
+export let r_mixed_proto_yes: Bool = Probe.toAny(Account(7)) is ((Int, String) | HasBalance)
+export let r_mixed_no: Bool = Probe.toAny(Empty()) is ((Int, String) | HasBalance)
+export let r_box_cov_yes: Bool = Probe.toAny(Box<Account>(Account(1))) is Box<HasBalance>
+export let r_box_cov_no: Bool = Probe.toAny(Box<Empty>(Empty())) is Box<HasBalance>
+export let r_box_inv_no: Bool = Probe.toAny(InvBox<Account>(Account(1))) is InvBox<HasBalance>
+export let r_fn_yes: Bool = Probe.toAny((Bank >> #open(_)).bind(Bank())) is ((Int) -> HasBalance)
+export let r_fn_no: Bool = Probe.toAny((Bank >> #close(_)).bind(Bank())) is ((Int) -> HasBalance)
 "#;
 
     let (vm, module) = run_protocol_project(source);
@@ -97,15 +121,26 @@ export let r_union: Bool = Probe.toDyn(Account(42)) is (Int | HasBalance)
     assert_eq!(named(&vm, module, "r_bad_ret").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(named(&vm, module, "r_exact_wide").and_then(|v| v.as_bool()), Some(false));
     assert_eq!(named(&vm, module, "r_union").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(named(&vm, module, "r_mixed_pair_yes").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(named(&vm, module, "r_mixed_proto_yes").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(named(&vm, module, "r_mixed_no").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(named(&vm, module, "r_box_cov_yes").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(named(&vm, module, "r_box_cov_no").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(named(&vm, module, "r_box_inv_no").and_then(|v| v.as_bool()), Some(false));
+    assert_eq!(named(&vm, module, "r_fn_yes").and_then(|v| v.as_bool()), Some(true));
+    assert_eq!(named(&vm, module, "r_fn_no").and_then(|v| v.as_bool()), Some(false));
 }
 
 #[test]
 fn reified_membership_distinguishes_native_and_class_specializations() {
     let (mut vm, module) = run_protocol_project(r#"
+type NumRec = { x: Int }
 class Box<T> {
     _value: T
     init Self(_ value: T) { _value = value }
 }
+
+
 class Probe {
     Self.admits<T>(_ value: Any) -> Bool { value is T }
 }
@@ -117,8 +152,25 @@ export let list_yes = Probe.admits<List<Int>>(ints)
 export let list_no = Probe.admits<List<Int>>(strings)
 export let class_yes = Probe.admits<Box<Int>>(boxed_int)
 export let class_no = Probe.admits<Box<Int>>(boxed_string)
+export let tuple_yes = Probe.admits<(Int, String)>((1, "ok"))
+export let tuple_no = Probe.admits<(Int, String)>((1, 2))
+export let union_yes = Probe.admits<(Int | String)>("ok")
+export let union_no = Probe.admits<(Int | String)>(true)
+export let rec_yes = Probe.admits<NumRec>({ x: 1 })
+export let rec_no = Probe.admits<NumRec>({ x: "no" })
 "#);
-    for (name, expected) in [("list_yes", true), ("list_no", false), ("class_yes", true), ("class_no", false)] {
+    for (name, expected) in [
+        ("list_yes", true),
+        ("list_no", false),
+        ("class_yes", true),
+        ("class_no", false),
+        ("tuple_yes", true),
+        ("tuple_no", false),
+        ("union_yes", true),
+        ("union_no", false),
+        ("rec_yes", true),
+        ("rec_no", false),
+    ] {
         assert_eq!(named(&vm, module, name).and_then(|value| value.as_bool()), Some(expected), "{name}");
     }
     let ints = named(&vm, module, "ints").unwrap();
@@ -128,4 +180,41 @@ export let class_no = Probe.admits<Box<Int>>(boxed_string)
     assert_ne!(before, other, "the same native origin retains distinct type arguments");
     vm.force_gc();
     assert_eq!(telos_core::typing::reify::runtime_type_of_value(&mut vm, ints), before);
+}
+
+#[test]
+fn literal_values_retain_reified_types() {
+    let (vm, module) = run_protocol_project(r#"
+class Probe {
+    Self.admits<T>(_ value: Any) -> Bool { value is T }
+    Self.make<T>(_ value: T) -> Any { |x: T| { true } }
+}
+let ints: List<Int> = [1, 2]
+let nested: List<List<Int>> = [[1]]
+let array: Array<Int> = [1, 2]
+let vector: Vector<Int, 2> = <Int, 2>[1, 2]
+let block = |x: Int| { x > 0 }
+export let list_yes = Probe.admits<List<Int>>(ints)
+export let list_no = Probe.admits<List<String>>(ints)
+export let nested_yes = Probe.admits<List<List<Int>>>(nested)
+export let nested_no = Probe.admits<List<List<String>>>(nested)
+export let array_yes = Probe.admits<Array<Int>>(array)
+export let array_no = Probe.admits<Array<String>>(array)
+export let vector_yes = Probe.admits<Vector<Int, 2>>(vector)
+export let vector_no = Probe.admits<Vector<String, 2>>(vector)
+export let block_yes = Probe.admits<((Int) -> Bool)>(block)
+export let block_no = Probe.admits<((String) -> Bool)>(block)
+export let generic_yes = Probe.admits<((Int) -> Bool)>(Probe.make<Int>(1))
+export let generic_no = Probe.admits<((String) -> Bool)>(Probe.make<Int>(1))
+"#);
+    for (name, expected) in [
+        ("list_yes", true), ("list_no", false),
+        ("nested_yes", true), ("nested_no", false),
+        ("array_yes", true), ("array_no", false),
+        ("vector_yes", true), ("vector_no", false),
+        ("block_yes", true), ("block_no", false),
+        ("generic_yes", true), ("generic_no", false),
+    ] {
+        assert_eq!(named(&vm, module, name).and_then(|value| value.as_bool()), Some(expected), "{name}");
+    }
 }

@@ -301,7 +301,7 @@ pub fn check_statement(ctx: &mut CheckingContext<'_>, statement: &Statement) -> 
             }
             ctx.sync_expression_outcome(&val_typed);
             if let Some(owner) = annotation_owner {
-                if declared_k.is_some() && val_typed.status.is_ready() && matches!(causal_invalidity, CausalInvalidity::Clean) {
+                if declared_k.is_some() && val_typed.status.allows_sequence_publication() && matches!(causal_invalidity, CausalInvalidity::Clean) {
                     if let Err(status) = ctx.accept_sequence_owner(owner) {
                         val_typed.status = status;
                         ctx.sync_expression_outcome(&val_typed);

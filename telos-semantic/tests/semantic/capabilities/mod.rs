@@ -44,5 +44,6 @@ mod supertraits;
 mod time;
 mod traits;
 mod type_lambdas;
+mod type_tests;
 mod typed_routes;
 mod variance;

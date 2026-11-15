@@ -292,9 +292,16 @@ fn collections_literals_negative() {
 
 #[test]
 fn rest_dispatch() {
-    // F.3: lane-aware rest declarations, structural selectors, tuple capture,
-    // and exact-selector miss fallback.
+    // F.3: lane-aware rest declarations, structural selectors, pack capture,
+    // and compatible super dispatch.
     support::check_pass("rest");
+}
+
+#[test]
+fn rest_dispatch_negative() {
+    // RD-01 / RD-02 (`07-rest-dispatch.md`): incompatible overrides against an
+    // inherited rest contract fail override compatibility checking.
+    support::check_negative_at_phase("rest/negative", support::ExpectedFailurePhase::Semantic);
 }
 
 #[test]

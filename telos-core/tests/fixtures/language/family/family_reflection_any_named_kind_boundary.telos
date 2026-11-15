@@ -7,7 +7,7 @@ class Box {
   value -> Int = 1
   value() -> Int = 2
   value(_ x: Int) -> Int = 3
-  value=(_ x) -> Int { 4 }
+  value=(_ x: Int) -> Int { 4 }
 }
 
 System.print((Box >> #value...).size)

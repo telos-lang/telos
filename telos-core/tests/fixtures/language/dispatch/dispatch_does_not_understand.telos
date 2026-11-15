@@ -2,9 +2,17 @@
 // spec: method-lookup.md
 // status: PASS
 
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.pack import Pack
+
 class Proxy {
-  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
-    return "missing: " + msg.selector.base.toString;
+  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
+    let result = "missing: " + msg.selector.toString
+    if result is R {
+      return result
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
   }
 }
 System.print(Proxy().frobnicate())

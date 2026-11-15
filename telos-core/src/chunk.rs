@@ -7,7 +7,7 @@ use crate::modules::semantic_lowering::{
     ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec, TraitInvocationSpec,
     TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
 };
-use crate::typing::RuntimeCallEnvironmentRecipe;
+use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
 use crate::value::Value;
 use telos_common::range::SourceRange;
 use telos_semantic::identity::{DataConstructorId, VariantId};
@@ -176,6 +176,8 @@ pub struct ExecutableSemanticPool {
     pub type_parameter_class_receivers: Vec<StableTypeParameterRef>,
     /// Certified reified membership targets addressed by TypeTestReified.
     pub type_tests: Vec<Arc<crate::typing::membership::ReifiedTypeTestSpec>>,
+    /// Exact runtime value type recipes addressed by RetainRuntimeType.
+    pub exact_value_types: Vec<RuntimeTypeRecipe>,
 }
 
 impl ExecutableSemanticPool {
@@ -421,6 +423,15 @@ impl ExecutableSemanticPool {
 
     pub fn type_parameter_class_receiver(&self, index: u16) -> &StableTypeParameterRef {
         &self.type_parameter_class_receivers[index as usize]
+    }
+
+    pub fn add_exact_value_type(&mut self, recipe: RuntimeTypeRecipe, span: SourceRange) -> Result<u16, CompilerError> {
+        let index = u16::try_from(self.exact_value_types.len()).map_err(|_| CompilerError::ExecutableSemanticPoolOverflow {
+            kind: "ExactValueType",
+            span,
+        })?;
+        self.exact_value_types.push(recipe);
+        Ok(index)
     }
 }
 

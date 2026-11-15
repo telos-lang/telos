@@ -7,13 +7,25 @@
 // method name, `slots` are the keyword labels, and the argument pack retains
 // their values.
 
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.pack import Pack
+from universe.selector import SelectorBase
+
 class Recorder {
-  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
+  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
     System.print(msg.selector.toString)
-    System.print(msg.selector.base)
-    System.print(msg.selector.slots.toString)
+    match msg.selector.base {
+      SelectorBase::Named(name) => System.print(name.toString)
+      SelectorBase::Subscript => System.print("[]")
+    }
+    System.print(msg.selector.slots.size)
     System.print(msg.arguments.labeledSize)
-    return None
+    let fallback = ()
+    if fallback is R {
+      return fallback
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
   }
 }
 let r = Recorder()

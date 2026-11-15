@@ -44,6 +44,7 @@ pub enum OperandDomainV1 {
     ExistentialRequirementInvocation,
     TypeParameterReceiver,
     ReifiedTypeTest,
+    ExactValueType,
     Upvalue,
     VariantTarget,
 }
@@ -130,6 +131,7 @@ pub const fn relocation_requirement_v1(domain: OperandDomainV1) -> Option<Reloca
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::ReifiedTypeTest
+        | Domain::ExactValueType
         | Domain::VariantTarget => Some(RelocationRequirementV1::SemanticPoolEntry),
         Domain::Access
         | Domain::Arity
@@ -172,6 +174,7 @@ pub const fn validator_requirement_v1(domain: OperandDomainV1) -> ValidatorRequi
         | Domain::ExistentialRequirementInvocation
         | Domain::TypeParameterReceiver
         | Domain::ReifiedTypeTest
+        | Domain::ExactValueType
         | Domain::VariantTarget => ValidatorRequirementV1::SemanticPoolReference,
         Domain::Component => ValidatorRequirementV1::SemanticComponentReference,
         Domain::Local => ValidatorRequirementV1::FrameSlot,
@@ -523,6 +526,7 @@ instructions! {
     139 => LoadCallKeySelector => Fallthrough { operand0: u16 => TypeParameterReceiver },
     140 => TypeTestSurface => Fallthrough { index: u16 => Count, negated: bool => Flag },
     141 => TypeTestReified => Fallthrough { index: u16 => ReifiedTypeTest, negated: bool => Flag },
+    142 => RetainRuntimeType => Fallthrough { index: u16 => ExactValueType },
 }
 
 const _: () = {
@@ -549,7 +553,7 @@ mod tests {
     #[test]
     fn every_portable_opcode_variant_round_trips_and_matches_the_manifest() {
         let variants = PortableInstructionV1::test_variants();
-        assert_eq!(variants.len(), 139);
+        assert_eq!(variants.len(), 142);
         assert_eq!(OPCODE_MANIFEST_V1.len(), variants.len());
 
         let mut seen_tags = BTreeSet::new();

@@ -145,6 +145,7 @@ pub const BYTECODE_NAMES: [&str; Bytecode::VARIANTS] = [
     "LoadCallKeySelector",
     "TypeTestSurface",
     "TypeTestReified",
+    "RetainRuntimeType",
 ];
 
 /// Distinguishes exact selector identity from a structural selector pattern
@@ -627,6 +628,9 @@ pub enum Bytecode {
         /// Whether the source test was `is not`.
         negated: bool,
     },
+    /// Attach an exact ground/instantiated runtime type tag to the value on top
+    /// of the operand stack without modifying stack depth (`[v] -> [v]`).
+    RetainRuntimeType(u16),
     /// Compiler-lowered pack membership `subject is in (C1, .., Cn)`, `is! in`,
     /// and (with `negated`) `is not in`.
     ///
@@ -929,7 +933,7 @@ const _: () = assert!(std::mem::size_of::<Bytecode>() == 8);
 impl Bytecode {
     /// Number of distinct opcodes — the length of [`BYTECODE_NAMES`] and of the
     /// histogram in `opcode_stats`.
-    pub const VARIANTS: usize = 141;
+    pub const VARIANTS: usize = 142;
 
     /// This opcode's dense index in `0..VARIANTS`, for array-indexed bookkeeping.
     ///
@@ -1081,6 +1085,7 @@ impl Bytecode {
             Bytecode::LoadCallKeySelector(..) => 138,
             Bytecode::TypeTestSurface { .. } => 139,
             Bytecode::TypeTestReified { .. } => 140,
+            Bytecode::RetainRuntimeType(..) => 141,
         }
     }
 

@@ -825,6 +825,7 @@ pub(super) fn runtime_metadata_type_requirements(
             roots.extend(
                 super::semantic_lowering::anonymous_product_type_roots(module, snapshot, &source.program)
                     .into_iter()
+                    .chain(super::semantic_lowering::block_literal_type_roots(module, snapshot, &source.program))
                     .map(|(range, ty)| (module.clone(), range, ty)),
             );
         }
@@ -885,10 +886,13 @@ pub(super) fn runtime_metadata_type_requirements(
                 }
             }
             for test in analysis.type_tests.values() {
-                if let telos_semantic::checker::type_test::TypeTestClassification::Runtime(
-                    telos_semantic::checker::type_test::TypeTestRuntimeEvidence::Reified { target, .. },
-                ) = &test.classification {
-                    roots.push((module.clone(), test.source_range, *target));
+                for target in super::semantic_lowering::collect_type_test_runtime_roots(&snapshot.store, test) {
+                    roots.push((module.clone(), test.source_range, target));
+                }
+            }
+            for literal in analysis.sequence_literals.values() {
+                if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&snapshot.store, literal.result_type) {
+                    roots.push((module.clone(), literal.source_range, literal.result_type));
                 }
             }
             for (expression_id, resolution) in analysis.callable_reference_resolutions.iter() {
@@ -1285,8 +1289,12 @@ impl std::fmt::Display for ProgramSemanticDiagnostics {
                 first = false;
                 writeln!(
                     f,
-                    "{}: {:?} {:?}: {} at {:?}",
-                    module, diag.severity, diag.code, diag.message, diag.primary_range
+                    "{}: {:?} {}: {} at {:?}",
+                    module,
+                    diag.severity,
+                    diag.code.as_str(),
+                    diag.message,
+                    diag.primary_range
                 )?;
                 for label in &diag.labels {
                     writeln!(f, "  --> label: {} at {:?}", label.message, label.span.range)?;
@@ -2489,11 +2497,17 @@ impl ProgramCompiler {
             let mut type_test_targets = BTreeSet::new();
             for (_, analysis) in analyzed.semantic.executable_analyses().filter(|(callable, _)| callable.owner.module() == id) {
                 for test in analysis.type_tests.values() {
-                    if let telos_semantic::checker::type_test::TypeTestClassification::Runtime(
-                        telos_semantic::checker::type_test::TypeTestRuntimeEvidence::Reified { target, .. },
-                    ) = &test.classification {
-                        type_test_targets.insert(*target);
+                    type_test_targets.extend(super::semantic_lowering::collect_type_test_runtime_roots(&analyzed.semantic.store, test));
+                }
+                for literal in analysis.sequence_literals.values() {
+                    if telos_semantic::metadata::export::MetadataExporter::is_type_form_exportable(&analyzed.semantic.store, literal.result_type) {
+                        type_test_targets.insert(literal.result_type);
                     }
+                }
+            }
+            if let Some(source) = analyzed.sources.get(id) {
+                for (_, ty) in super::semantic_lowering::block_literal_type_roots(id, &analyzed.semantic, &source.program) {
+                    type_test_targets.insert(ty);
                 }
             }
             for (ordinal, target) in type_test_targets.into_iter().enumerate() {
@@ -3163,7 +3177,7 @@ impl ProgramCompiler {
             Ok(nested_slots.into_boxed_slice())
         };
 
-        for (callable, analysis) in analyzed.semantic.callable_analyses.iter() {
+        for (callable, analysis) in analyzed.semantic.executable_analyses() {
             if !analyzed.runtime_modules.contains(callable.owner.module()) {
                 continue;
             }

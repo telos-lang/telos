@@ -4,9 +4,17 @@
 // Family construction never probes the receiver. A missing exact getter can
 // still be called through a receiver-side doesNotUnderstand hook.
 
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.pack import Pack
+
 class Proxy {
-  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
-    return "caught " + msg.name
+  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
+    let out = "caught " + msg.selector.toString
+    if out is R {
+      return out
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
   }
 }
 let p = Proxy()

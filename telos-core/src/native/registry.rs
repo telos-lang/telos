@@ -52,6 +52,28 @@ pub fn primitive_binding_key(key: PrimitiveKey) -> String {
     binding
 }
 
+/// Durable executable-artifact identity for one native Universe module function.
+pub fn module_function_binding_key(key: telos_native_meta::NativeModuleFunctionKey) -> String {
+    format!(
+        "universe:module:{}:{}/{}:{}",
+        key.module_path.len(),
+        key.module_path,
+        key.selector.len(),
+        key.selector
+    )
+}
+
+/// Resolves the canonical Universe module identity for a native module function key.
+pub fn module_function_module_id(key: telos_native_meta::NativeModuleFunctionKey) -> Result<telos_modules::ModuleId, String> {
+    let components = key
+        .module_path
+        .split('.')
+        .map(telos_modules::ModuleComponent::from_identifier)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| format!("invalid native module path '{}': {error}", key.module_path))?;
+    Ok(telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(components)))
+}
+
 /// Returns whether descriptor installation covers the canonical native surface
 /// catalog.
 pub fn descriptor_floor_is_complete() -> bool {

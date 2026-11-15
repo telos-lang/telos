@@ -23,6 +23,7 @@ use thiserror::Error;
 struct MethodCaptureSnapshot {
     kind: crate::method::MethodKind,
     native_key: Option<telos_native_meta::PrimitiveKey>,
+    module_function_key: Option<telos_native_meta::NativeModuleFunctionKey>,
     signature: crate::method::Signature,
     holder: Option<crate::heap::ClassId>,
     visibility: crate::method::MemberVisibility,
@@ -201,6 +202,7 @@ pub(crate) struct ExecutableImageCapture {
     captured_detached_callables: BTreeSet<telos_type_meta::identity::StableCallableRef>,
     rooted_objects: HashSet<ObjRef>,
     native_anchor_by_key: HashMap<telos_native_meta::PrimitiveKey, NativeAnchorId>,
+    module_function_anchor_by_key: HashMap<telos_native_meta::NativeModuleFunctionKey, NativeAnchorId>,
     root_depth: Option<usize>,
     /// Projects whose classes this image carries; `None` carries every class.
     local_projects: Option<BTreeSet<telos_type_meta::identity::StableProjectRef>>,
@@ -262,6 +264,7 @@ impl ExecutableImageCapture {
             captured_detached_callables: BTreeSet::new(),
             rooted_objects: HashSet::new(),
             native_anchor_by_key: HashMap::new(),
+            module_function_anchor_by_key: HashMap::new(),
             root_depth: None,
             local_projects: canonical
                 .bounded_by_owned_projects()
@@ -279,10 +282,14 @@ impl ExecutableImageCapture {
             return;
         }
 
-        let mut descriptors = crate::native::PRIMITIVES.iter().collect::<Vec<_>>();
-        descriptors.sort_by_key(|descriptor| crate::native::primitive_binding_key(descriptor.surface.key));
+        enum AnchorKey {
+            Method(telos_native_meta::PrimitiveKey),
+            ModuleFunction(telos_native_meta::NativeModuleFunctionKey),
+        }
+
         let catalog_fingerprint = telos_native_surface::catalog_fingerprint();
-        for descriptor in descriptors {
+        let mut anchors = Vec::with_capacity(crate::native::PRIMITIVES.len() + crate::native::MODULE_FUNCTION_PRIMITIVES.len());
+        for descriptor in crate::native::PRIMITIVES {
             let key = descriptor.surface.key;
             let binding_key = crate::native::primitive_binding_key(key);
             let selector = vm.interner.intern(key.selector);
@@ -299,7 +306,52 @@ impl ExecutableImageCapture {
                 telos_native_meta::PrimitiveAbi::Value => "value",
                 telos_native_meta::PrimitiveAbi::Shape => "shape",
             };
-            let contract_identity = format!("native-surface-catalog-v1:{}:primitive-abi:{abi}", hex_digest(&catalog_fingerprint.0),);
+            let contract_identity = format!("native-surface-catalog-v1:{}:primitive-abi:{abi}", hex_digest(&catalog_fingerprint.0));
+            anchors.push((
+                AnchorKey::Method(key),
+                PortableNativeAnchorV1 {
+                    binding_key,
+                    owner,
+                    signature,
+                    contract_identity: Some(contract_identity),
+                },
+            ));
+        }
+        for descriptor in crate::native::MODULE_FUNCTION_PRIMITIVES {
+            let key = descriptor.key;
+            let module_id = match crate::native::registry::module_function_module_id(key) {
+                Ok(id) => id,
+                Err(error) => {
+                    self.failure = Some(ExecutableCaptureError::Codec(error));
+                    return;
+                }
+            };
+            let binding_key = crate::native::registry::module_function_binding_key(key);
+            let signature = descriptor.runtime_signature(vm);
+            let signature = crate::artifact::project::project_method_signature(&signature, &vm.interner);
+            let owner = telos_compiler_artifact::executable::constant::StableClassRefV1 {
+                declaration: telos_semantic::metadata::stable_identity::to_stable_declaration(
+                    &telos_semantic::identity::module_behavior_declaration(module_id),
+                ),
+                side: telos_type_meta::identity::StableDispatchSide::Instance,
+            };
+            let abi = match descriptor.entry {
+                crate::native::PrimitiveEntry::Value(_) => "value",
+                crate::native::PrimitiveEntry::Shape(_) => "shape",
+            };
+            let contract_identity = format!("native-module-function-v1:{}:primitive-abi:{abi}", hex_digest(&catalog_fingerprint.0));
+            anchors.push((
+                AnchorKey::ModuleFunction(key),
+                PortableNativeAnchorV1 {
+                    binding_key,
+                    owner,
+                    signature,
+                    contract_identity: Some(contract_identity),
+                },
+            ));
+        }
+        anchors.sort_by(|(_, left), (_, right)| left.binding_key.cmp(&right.binding_key));
+        for (kind, anchor) in anchors {
             let id = match u32::try_from(self.image.native_anchors.len()) {
                 Ok(id) => NativeAnchorId(id),
                 Err(_) => {
@@ -307,16 +359,15 @@ impl ExecutableImageCapture {
                     return;
                 }
             };
-            if self.native_anchor_by_key.insert(key, id).is_some() {
-                self.failure = Some(ExecutableCaptureError::Codec(format!("duplicate native anchor key {binding_key}")));
+            let duplicate = match kind {
+                AnchorKey::Method(key) => self.native_anchor_by_key.insert(key, id).is_some(),
+                AnchorKey::ModuleFunction(key) => self.module_function_anchor_by_key.insert(key, id).is_some(),
+            };
+            if duplicate {
+                self.failure = Some(ExecutableCaptureError::Codec(format!("duplicate native anchor key {}", anchor.binding_key)));
                 return;
             }
-            self.image.native_anchors.push(PortableNativeAnchorV1 {
-                binding_key,
-                owner,
-                signature,
-                contract_identity: Some(contract_identity),
-            });
+            self.image.native_anchors.push(anchor);
         }
 
         for binding in telos_native_meta::UNIVERSE_BINDINGS {
@@ -815,6 +866,11 @@ impl ExecutableImageCapture {
                     .method_implementations
                     .get(object)
                     .and_then(|implementation| implementation.key),
+                module_function_key: vm
+                    .typing_registry
+                    .method_implementations
+                    .get(object)
+                    .and_then(|implementation| implementation.module_function),
                 signature: value.signature.clone(),
                 holder: value.holder,
                 visibility: value.visibility,
@@ -1004,16 +1060,24 @@ impl ExecutableImageCapture {
                 MethodBodyV1::Closure { template }
             }
             MethodKind::Primitive(_) => {
-                let Some(key) = method.native_key else {
-                    return Err(self.unsupported(module, owner, index, "native method without stable primitive key"));
-                };
-                let Some(anchor) = self.native_anchor_by_key.get(&key).copied() else {
-                    return Err(ExecutableCaptureError::MissingNativeAnchor {
+                let anchor = if let Some(key) = method.native_key {
+                    self.native_anchor_by_key.get(&key).copied().ok_or_else(|| ExecutableCaptureError::MissingNativeAnchor {
                         module: to_stable_module(module),
                         owner: Box::new(owner.clone()),
                         index: u32::try_from(index).unwrap_or(u32::MAX),
                         binding_key: crate::native::primitive_binding_key(key),
-                    });
+                    })?
+                } else if let Some(key) = method.module_function_key {
+                    self.module_function_anchor_by_key.get(&key).copied().ok_or_else(|| {
+                        ExecutableCaptureError::MissingNativeAnchor {
+                            module: to_stable_module(module),
+                            owner: Box::new(owner.clone()),
+                            index: u32::try_from(index).unwrap_or(u32::MAX),
+                            binding_key: crate::native::registry::module_function_binding_key(key),
+                        }
+                    })?
+                } else {
+                    return Err(self.unsupported(module, owner, index, "native method without stable primitive key"));
                 };
                 MethodBodyV1::Native { anchor }
             }
@@ -1027,12 +1091,19 @@ impl ExecutableImageCapture {
                 return Err(self.unsupported(module, owner, index, "runtime proxy stub"));
             }
         };
+        let is_non_module_behavior = |class: &crate::heap::ClassId| {
+            !vm.module_registry.iter().any(|(_, r)| vm.heap.module(r.object).behavior_class == Some(*class))
+        };
         let holder = method
             .holder
-            .filter(|&class| !vm.module_registry.iter().any(|(_, r)| vm.heap.module(r.object).behavior_class == Some(class)))
+            .filter(is_non_module_behavior)
             .map(|class| self.class_reference(vm, class))
             .transpose()?;
-        let access_owner = method.access_owner.map(|class| self.class_reference(vm, class)).transpose()?;
+        let access_owner = method
+            .access_owner
+            .filter(is_non_module_behavior)
+            .map(|class| self.class_reference(vm, class))
+            .transpose()?;
         let origin = MethodOriginV1 {
             module: method
                 .origin
@@ -1248,7 +1319,9 @@ impl ExecutableImageCapture {
         self.image.bootstrap.native_runtime_roles = self.image.primordial_roles.iter().map(|role| role.role.clone()).collect();
         self.image.detached_methods.sort_by(|left, right| left.callable.cmp(&right.callable));
         // Each format extension selects the schema that carries all emitted products.
-        self.image.compatibility = if self.image.requires_executable_schema_v8() {
+        self.image.compatibility = if self.image.requires_executable_schema_v9() {
+            ExecutableCompatibilityV1::current_v9(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
+        } else if self.image.requires_executable_schema_v8() {
             ExecutableCompatibilityV1::current_v8(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
         } else if self.image.requires_executable_schema_v6() || self.image.prototypes.iter().any(|prototype| !prototype.send_site_contracts.is_empty()) {
             ExecutableCompatibilityV1::current_v7(CompilationProfileV1::Debug, &self.image.native_anchors, &self.image.primordial_roles)
@@ -1268,6 +1341,11 @@ impl ExecutableImageCapture {
             .map(|anchor| (anchor.binding_key.clone(), anchor.owner.clone()))
             .collect::<Vec<_>>();
         for (binding_key, owner) in native_owners {
+            if matches!(owner.declaration.path.as_ref(), [segment] if segment.as_ref() == "<module-behavior>")
+                && owner.side == telos_type_meta::identity::StableDispatchSide::Instance
+            {
+                continue;
+            }
             let instance_owner = telos_compiler_artifact::executable::constant::StableClassRefV1 {
                 declaration: owner.declaration.clone(),
                 side: telos_type_meta::identity::StableDispatchSide::Instance,
@@ -1485,6 +1563,7 @@ fn empty_semantic_pool() -> PortableSemanticPoolV1 {
         trait_requirement_invocations: Vec::new(),
         type_parameter_class_receivers: Vec::new(),
         type_tests: Vec::new(),
+        exact_value_types: Vec::new(),
         existential_requirement_invocations: Vec::new(),
         existential_packs: Vec::new(),
         provenance: None,

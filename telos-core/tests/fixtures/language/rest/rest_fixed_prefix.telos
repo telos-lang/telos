@@ -5,7 +5,7 @@
 // after the fixed prefix. Called with one and three residual arguments.
 
 class Formatter {
-  format(_ fmt: String, *args: PositionalPack<Dynamic>) -> Int {
+  format(_ fmt: String, *args: Any) -> Int {
     return args.size
   }
 }

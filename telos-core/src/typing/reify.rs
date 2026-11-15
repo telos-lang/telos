@@ -83,7 +83,9 @@ impl crate::vm::VM {
     ) -> Result<(), RuntimeError> {
         let Some(object) = value.as_obj() else { return Ok(()) };
         if self.heap.retained_runtime_type(object).is_some() { return Ok(()) }
-        let Some(callable) = self.typing_registry.method_semantics.get(method) else { return Ok(()) };
+        let Some(callable) = self.typing_registry.method_semantics.get(method) else {
+            return Ok(());
+        };
         let Some(loaded) = self.typing_registry.get_pool(callable.pool) else { return Ok(()) };
         let Some(record) = loaded.bundle.callables.get(callable.record.0 as usize) else { return Ok(()) };
         let telos_type_meta::declaration::PublishedTypeSlot::Known { form, .. } = &record.return_type else { return Ok(()) };
@@ -93,10 +95,15 @@ impl crate::vm::VM {
         }
         let env = self.runtime_type_environments.get(environment).cloned()
             .ok_or_else(|| RuntimeError::Internal("native result environment is unavailable".into()))?;
-        let exact = crate::typing::instantiate_ground_type_recipe(
+        let Some(exact) = crate::typing::instantiate_ground_type_recipe(
             crate::typing::RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: callable.pool, node: form }),
             &env, &mut self.runtime_typing_context, &self.typing_registry,
-        ).ok_or_else(|| RuntimeError::Internal("native result specialization is unavailable".into()))?;
+        ) else {
+            if environment == crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+                return Ok(());
+            }
+            return Err(RuntimeError::Internal("native result specialization is unavailable".into()));
+        };
         if crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, exact) == Some(value.class(self)) {
             self.retain_value_runtime_type(value, exact);
         }

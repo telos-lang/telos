@@ -218,9 +218,15 @@ fn remap_family_application_data_recipes(spec: &mut crate::modules::semantic_low
 
 fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering::ModuleLoweringSemantics, pool_id: crate::typing::MetadataPoolId) {
     for test in lowering.type_tests.values_mut() {
-        if let crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(spec) = &mut test.operation {
-            let spec = Arc::make_mut(spec);
-            spec.target = remap_runtime_type_recipe(spec.target, pool_id);
+        match &mut test.operation {
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Reified(spec) => {
+                let spec = Arc::make_mut(spec);
+                spec.target = remap_runtime_type_recipe(spec.target, pool_id);
+            }
+            crate::modules::semantic_lowering::TypeTestLoweringOperation::Surface(spec) => {
+                Arc::make_mut(spec).remap_recipes(|recipe| remap_runtime_type_recipe(recipe, pool_id));
+            }
+            _ => {}
         }
     }
 
@@ -232,6 +238,14 @@ fn remap_lowering_metadata_pool(lowering: &mut crate::modules::semantic_lowering
     for spec in lowering.anonymous_products.values_mut() {
         let spec = Arc::make_mut(spec);
         spec.type_recipe = remap_runtime_type_recipe(spec.type_recipe, pool_id);
+    }
+    for spec in lowering.sequence_literals.values_mut() {
+        if let Some(recipe) = &mut spec.exact_type {
+            *recipe = remap_runtime_type_recipe(*recipe, pool_id);
+        }
+    }
+    for recipe in lowering.block_types.values_mut() {
+        *recipe = remap_runtime_type_recipe(*recipe, pool_id);
     }
     for spec in lowering.associated.values_mut() {
         remap_associated_data_recipes(spec, pool_id);
@@ -1126,46 +1140,92 @@ impl VM {
                 self.pending_metadata_project_universe.as_ref().expect("pending metadata project universe"),
             ),
         );
-        let instance_methods = self.heap.class(class_id).methods.clone();
-        let metaclass_id = self.heap.class(class_id).class;
-        let class_methods = self.heap.class(metaclass_id).methods.clone();
         for declaration in metadata_bundle
             .declarations
             .iter()
             .filter(|record| record.declaration.module == stable_module && record.declaration.path.last().is_some_and(|name| name.as_ref() == class_name))
         {
-            let mut method_semantics = Vec::new();
-            for (record, callable) in metadata_bundle.callables.iter().enumerate() {
-                let target_methods = if declaration.instance_callables.iter().any(|candidate| candidate == &callable.callable) {
-                    &instance_methods
-                } else if declaration.class_callables.iter().any(|candidate| candidate == &callable.callable) {
-                    &class_methods
-                } else if matches!(&callable.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration)
-                {
-                    // Inherent `impl` members are owned by the declaration but
-                    // are not listed among its primary callables.
-                    match callable.callable.side {
-                        telos_type_meta::identity::StableDispatchSide::Instance => &instance_methods,
-                        telos_type_meta::identity::StableDispatchSide::Class => &class_methods,
-                    }
-                } else {
-                    continue;
-                };
-                let selector = self.interner.intern(&callable.callable.selector);
-                if let Some(method) = target_methods.get(&selector) {
-                    method_semantics.push((
-                        *method,
-                        crate::typing::side_table::RuntimeCallableRef {
-                            pool: metadata_pool_id,
-                            record: telos_type_meta::declaration::CallableRecordId(record as u32),
-                        },
-                    ));
+            self.bind_declaration_method_semantics(class_id, metadata_pool_id, &metadata_bundle, declaration);
+        }
+        Ok(())
+    }
+
+    fn bind_declaration_method_semantics(
+        &mut self,
+        class_id: crate::heap::ClassId,
+        metadata_pool_id: crate::typing::handle::MetadataPoolId,
+        metadata_bundle: &telos_type_meta::bundle::SemanticMetadataBundle,
+        declaration: &telos_type_meta::declaration::DeclarationTypeRecord,
+    ) {
+        let instance_methods = self.heap.class(class_id).methods.clone();
+        let metaclass_id = self.heap.class(class_id).class;
+        let class_methods = self.heap.class(metaclass_id).methods.clone();
+        let mut method_semantics = Vec::new();
+        for (record, callable) in metadata_bundle.callables.iter().enumerate() {
+            let target_methods = if declaration.instance_callables.iter().any(|candidate| candidate == &callable.callable) {
+                &instance_methods
+            } else if declaration.class_callables.iter().any(|candidate| candidate == &callable.callable) {
+                &class_methods
+            } else if matches!(&callable.callable.owner, telos_type_meta::identity::StableCallableOwnerRef::Declaration(owner) if owner == &declaration.declaration) {
+                // Inherent `impl` members are owned by the declaration but
+                // are not listed among its primary callables.
+                match callable.callable.side {
+                    telos_type_meta::identity::StableDispatchSide::Instance => &instance_methods,
+                    telos_type_meta::identity::StableDispatchSide::Class => &class_methods,
                 }
+            } else {
+                continue;
+            };
+            let selector = self.interner.intern(&callable.callable.selector);
+            if let Some(method) = target_methods.get(&selector) {
+                method_semantics.push((
+                    *method,
+                    crate::typing::side_table::RuntimeCallableRef {
+                        pool: metadata_pool_id,
+                        record: telos_type_meta::declaration::CallableRecordId(record as u32),
+                    },
+                ));
             }
-            self.typing_registry.register_nominal_binding(declaration.declaration.clone(), class_id);
-            for (method, callable) in method_semantics {
-                self.typing_registry.method_semantics.insert(method, callable);
+        }
+        self.typing_registry.register_nominal_binding(declaration.declaration.clone(), class_id);
+        for (method, callable) in method_semantics {
+            self.typing_registry.method_semantics.insert(method, callable);
+        }
+    }
+
+    /// Binds canonical Universe callable metadata (Pool 0) after source-owned
+    /// primitives and class aliases are installed.
+    pub(crate) fn bind_universe_metadata_callables(&mut self) -> PhResult<()> {
+        let pool_id = crate::typing::handle::MetadataPoolId(0);
+        let Some(loaded) = self.typing_registry.get_pool(pool_id).cloned() else {
+            return Ok(());
+        };
+        for declaration in &loaded.bundle.declarations {
+            let class_id = if let Some(cid) = self.typing_registry.resolve_nominal(&declaration.declaration) {
+                Some(cid)
+            } else if declaration.declaration.path.len() == 1 {
+                let name_sym = self.interner.intern(&declaration.declaration.path[0]);
+                telos_semantic::metadata::stable_identity::from_stable_module(&declaration.declaration.module)
+                    .ok()
+                    .and_then(|module_id| self.module_registry.get(&module_id))
+                    .and_then(|record| {
+                        self.classes
+                            .get(&crate::vm::ClassKey {
+                                module: record.object,
+                                name: name_sym,
+                            })
+                            .copied()
+                    })
+            } else {
+                None
+            };
+            let Some(class_id) = class_id else {
+                continue;
+            };
+            if self.heap.as_class(class_id).is_none() {
+                continue;
             }
+            self.bind_declaration_method_semantics(class_id, pool_id, &loaded.bundle, declaration);
         }
         Ok(())
     }

@@ -321,6 +321,7 @@ impl VM {
                 trace_semantic_bootstrap!("source primitives complete");
                 vm.bind_native_error_constructors();
                 vm.bind_canonical_variant_aliases()?;
+                vm.bind_universe_metadata_callables().map_err(crate::error::VmBootstrapError::Runtime)?;
                 vm.sync_universe_class_aliases()?;
                 trace_semantic_bootstrap!("aliases complete");
 

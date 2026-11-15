@@ -199,5 +199,10 @@ pub fn class_new_(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Va
         }
         .into());
     }
-    Ok(Value::obj(vm.allocate_class_instance(class_id)))
+    let value = Value::obj(vm.allocate_class_instance(class_id));
+    let environment = vm.frames.last().map(|frame| frame.type_environment).unwrap_or(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
+    if environment != crate::typing::RuntimeTypeEnvironmentId::EMPTY {
+        vm.retain_class_runtime_type(value, class_id, environment)?;
+    }
+    Ok(value)
 }

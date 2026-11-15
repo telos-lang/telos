@@ -2,12 +2,24 @@
 // spec: docs/spec/callables/family.md §3; docs/spec/callables/reflection.md §2
 // status: PASS
 
+from universe.pack import PositionalPackView
+
 class Adder {
   sum(_ a: Int, _ b: Int) -> Int = -1
-  sum(*numbers: PositionalPack<Int>) -> Int {
-    let mut total = 0
-    numbers.each(|n| { total = total + n })
-    return total
+  sumView(_ view: PositionalPackView<Any>) -> Int {
+    match view {
+      PositionalPackView::Empty => {
+        return 0
+      }
+      PositionalPackView::Entry(value, rest) => {
+        let head = if value is Int { value } else { 0 }
+        return head + self.sumView(rest.positionalView)
+      }
+    }
+  }
+
+  sum(*numbers: Int) -> Int {
+    return self.sumView(numbers.positionalView)
   }
 }
 

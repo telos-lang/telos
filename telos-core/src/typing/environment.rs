@@ -372,6 +372,12 @@ fn instantiate_type_ref(
                 | telos_type_meta::type_node::TypeNode::Any
                 | telos_type_meta::type_node::TypeNode::ConstInt(_)
                 | telos_type_meta::type_node::TypeNode::TypeForm(_) => Some(ty),
+                telos_type_meta::type_node::TypeNode::Exact(value_id) => {
+                    if mode == RecipeInstantiationMode::Ground {
+                        require_ground_static_value(pool, *value_id, context, registry, depth + 1)?;
+                    }
+                    Some(ty)
+                }
                 telos_type_meta::type_node::TypeNode::Applied { origin, arguments } => {
                     if arguments
                         .iter()
@@ -436,8 +442,16 @@ fn instantiate_type_ref(
                     )
                 }
                 telos_type_meta::type_node::TypeNode::Tuple(elements) => {
-                    if mode == RecipeInstantiationMode::Ground && elements.iter().any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required) {
-                        return None;
+                    if elements
+                        .iter()
+                        .any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required)
+                    {
+                        if check_base_children_unchanged(pool, elements.iter().map(|el| el.ty), env, context, registry, mode, depth)? {
+                            return Some(ty);
+                        }
+                        if mode == RecipeInstantiationMode::Ground {
+                            return None;
+                        }
                     }
                     let mut new_elements = Vec::with_capacity(elements.len());
                     for el in elements.iter() {
@@ -453,12 +467,42 @@ fn instantiate_type_ref(
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(new_elements.into_boxed_slice())),
                     )
                 }
+                telos_type_meta::type_node::TypeNode::OpenTuple(open) => {
+                    let mut children: Vec<_> = open.elements.iter().map(|el| el.ty).collect();
+                    if let telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(r) = open.positional_remainder {
+                        children.push(r);
+                    }
+                    if let telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(r) = open.labeled_remainder {
+                        children.push(r);
+                    }
+                    if check_base_children_unchanged(pool, children, env, context, registry, mode, depth)? {
+                        Some(ty)
+                    } else if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
                 telos_type_meta::type_node::TypeNode::Pack(pack) => {
                     if pack.positional_remainder != telos_type_meta::type_node::AnonymousTupleRemainderRef::None
                         || pack.labeled_remainder != telos_type_meta::type_node::AnonymousTupleRemainderRef::None
-                        || pack.elements.iter().any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required)
+                        || pack
+                            .elements
+                            .iter()
+                            .any(|element| element.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required)
                     {
-                        return None;
+                        let mut children: Vec<_> = pack.elements.iter().map(|el| el.ty).collect();
+                        if let telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(r) = pack.positional_remainder {
+                            children.push(r);
+                        }
+                        if let telos_type_meta::type_node::AnonymousTupleRemainderRef::Typed(r) = pack.labeled_remainder {
+                            children.push(r);
+                        }
+                        return if check_base_children_unchanged(pool, children, env, context, registry, mode, depth)? {
+                            Some(ty)
+                        } else {
+                            None
+                        };
                     }
                     let mut elements = Vec::with_capacity(pack.elements.len());
                     for element in pack.elements.iter() {
@@ -470,8 +514,16 @@ fn instantiate_type_ref(
                     Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice())))
                 }
                 telos_type_meta::type_node::TypeNode::Record(fields) => {
-                    if mode == RecipeInstantiationMode::Ground && fields.iter().any(|field| field.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required) {
-                        return None;
+                    if fields
+                        .iter()
+                        .any(|field| field.presence != telos_type_meta::type_node::StructuralMemberPresenceRef::Required)
+                    {
+                        if check_base_children_unchanged(pool, fields.iter().map(|f| f.ty), env, context, registry, mode, depth)? {
+                            return Some(ty);
+                        }
+                        if mode == RecipeInstantiationMode::Ground {
+                            return None;
+                        }
                     }
                     let mut new_fields = Vec::with_capacity(fields.len());
                     for f in fields.iter() {
@@ -486,6 +538,87 @@ fn instantiate_type_ref(
                             .overlay
                             .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Record(new_fields.into_boxed_slice())),
                     )
+                }
+                telos_type_meta::type_node::TypeNode::OpenRecord(_) => {
+                    if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::AnonymousRecord(anon) => {
+                    let mut children: Vec<_> = anon.fields.iter().map(|f| f.ty).collect();
+                    if let telos_type_meta::type_node::AnonymousRecordRemainderRef::Typed(val) = anon.remainder {
+                        children.push(val);
+                    }
+                    if check_base_children_unchanged(pool, children, env, context, registry, mode, depth)? {
+                        Some(ty)
+                    } else if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::GeneralRecord(general) => {
+                    let mut children: Vec<_> = general.fields.iter().map(|f| f.ty).collect();
+                    match general.tail {
+                        telos_type_meta::type_node::GeneralRecordTailRef::Closed => {
+                            let all_required = general
+                                .fields
+                                .iter()
+                                .all(|f| f.presence == telos_type_meta::type_node::StructuralMemberPresenceRef::Required);
+                            if all_required {
+                                let mut new_fields = Vec::with_capacity(general.fields.len());
+                                for f in general.fields.iter() {
+                                    let new_ty = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: f.ty }, env, context, registry, mode, depth + 1)?;
+                                    new_fields.push(crate::typing::overlay::RuntimeRecordField {
+                                        key: telos_semantic::metadata::stable_identity::from_field_key_ref(&f.key),
+                                        ty: new_ty,
+                                    });
+                                }
+                                return Some(
+                                    context
+                                        .overlay
+                                        .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Record(new_fields.into_boxed_slice())),
+                                );
+                            }
+                            if check_base_children_unchanged(pool, children, env, context, registry, mode, depth)? {
+                                Some(ty)
+                            } else if mode == RecipeInstantiationMode::Ground {
+                                None
+                            } else {
+                                Some(ty)
+                            }
+                        }
+                        telos_type_meta::type_node::GeneralRecordTailRef::Parameter(_) => {
+                            if mode == RecipeInstantiationMode::Ground {
+                                None
+                            } else {
+                                Some(ty)
+                            }
+                        }
+                        telos_type_meta::type_node::GeneralRecordTailRef::AnonymousUnconstrained { key_type } => {
+                            children.push(key_type);
+                            if check_base_children_unchanged(pool, children, env, context, registry, mode, depth)? {
+                                Some(ty)
+                            } else if mode == RecipeInstantiationMode::Ground {
+                                None
+                            } else {
+                                Some(ty)
+                            }
+                        }
+                        telos_type_meta::type_node::GeneralRecordTailRef::AnonymousTyped { key_type, value_type } => {
+                            children.push(key_type);
+                            children.push(value_type);
+                            if check_base_children_unchanged(pool, children, env, context, registry, mode, depth)? {
+                                Some(ty)
+                            } else if mode == RecipeInstantiationMode::Ground {
+                                None
+                            } else {
+                                Some(ty)
+                            }
+                        }
+                    }
                 }
                 telos_type_meta::type_node::TypeNode::Callable(callable) => {
                     let mut new_params = Vec::with_capacity(callable.parameters.len());
@@ -513,10 +646,372 @@ fn instantiate_type_ref(
                         return_type: new_return,
                     }))
                 }
+                telos_type_meta::type_node::TypeNode::TypePack(elements)
+                | telos_type_meta::type_node::TypeNode::TypePackConcat(elements)
+                | telos_type_meta::type_node::TypeNode::LabeledTypePackConcat(elements) => {
+                    if check_base_children_unchanged(pool, elements.iter().copied(), env, context, registry, mode, depth)? {
+                        Some(ty)
+                    } else if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::LabeledTypePack(elements) => {
+                    if check_base_children_unchanged(pool, elements.iter().map(|el| el.element), env, context, registry, mode, depth)? {
+                        Some(ty)
+                    } else if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::CompleteTypePack { positionals, labeled } => {
+                    if check_base_children_unchanged(pool, [*positionals, *labeled], env, context, registry, mode, depth)? {
+                        Some(ty)
+                    } else if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::TupleFromPacks { positionals, labeled } => {
+                    let pos_ref = RuntimeTypeRef::Base { pool, node: *positionals };
+                    let lab_ref = RuntimeTypeRef::Base { pool, node: *labeled };
+                    if let (Some(pos), Some(lab)) = (
+                        instantiate_positional_pack(pos_ref, env, context, registry, mode, depth + 1),
+                        instantiate_labeled_pack(lab_ref, env, context, registry, mode, depth + 1),
+                    ) {
+                        if pos.is_empty() && lab.is_empty() {
+                            return Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Unit".into())));
+                        }
+                        let mut elements = Vec::with_capacity(pos.len() + lab.len());
+                        for elem in pos {
+                            elements.push(crate::typing::overlay::RuntimeTupleElement { label: None, ty: elem });
+                        }
+                        for (label, elem) in lab {
+                            elements.push(crate::typing::overlay::RuntimeTupleElement { label: Some(label), ty: elem });
+                        }
+                        return Some(
+                            context
+                                .overlay
+                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements.into_boxed_slice())),
+                        );
+                    }
+                    if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::PackFromPacks { positionals, labeled } => {
+                    let pos_ref = RuntimeTypeRef::Base { pool, node: *positionals };
+                    let lab_ref = RuntimeTypeRef::Base { pool, node: *labeled };
+                    if let (Some(pos), Some(lab)) = (
+                        instantiate_positional_pack(pos_ref, env, context, registry, mode, depth + 1),
+                        instantiate_labeled_pack(lab_ref, env, context, registry, mode, depth + 1),
+                    ) {
+                        let mut elements = Vec::with_capacity(pos.len() + lab.len());
+                        for elem in pos {
+                            elements.push(crate::typing::overlay::RuntimeTupleElement { label: None, ty: elem });
+                        }
+                        for (label, elem) in lab {
+                            elements.push(crate::typing::overlay::RuntimeTupleElement { label: Some(label), ty: elem });
+                        }
+                        return Some(
+                            context
+                                .overlay
+                                .type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements.into_boxed_slice())),
+                        );
+                    }
+                    if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
+                telos_type_meta::type_node::TypeNode::CallableFromPacks {
+                    positionals,
+                    labeled,
+                    return_type,
+                } => {
+                    let pos_ref = RuntimeTypeRef::Base { pool, node: *positionals };
+                    let lab_ref = RuntimeTypeRef::Base { pool, node: *labeled };
+                    let ret = instantiate_type_ref(
+                        RuntimeTypeRef::Base { pool, node: *return_type },
+                        env,
+                        context,
+                        registry,
+                        mode,
+                        depth + 1,
+                    )?;
+                    if let (Some(pos), Some(lab)) = (
+                        instantiate_positional_pack(pos_ref, env, context, registry, mode, depth + 1),
+                        instantiate_labeled_pack(lab_ref, env, context, registry, mode, depth + 1),
+                    ) {
+                        let mut parameters = Vec::with_capacity(pos.len() + lab.len());
+                        for elem in pos {
+                            parameters.push(crate::typing::overlay::RuntimeCallableParameter {
+                                label: None,
+                                ty: elem,
+                                rest: false,
+                            });
+                        }
+                        for (label, elem) in lab {
+                            parameters.push(crate::typing::overlay::RuntimeCallableParameter {
+                                label: Some(label),
+                                ty: elem,
+                                rest: false,
+                            });
+                        }
+                        return Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Callable {
+                            parameters: parameters.into_boxed_slice(),
+                            return_type: ret,
+                        }));
+                    }
+                    if mode == RecipeInstantiationMode::Ground {
+                        None
+                    } else {
+                        Some(ty)
+                    }
+                }
                 _ if mode == RecipeInstantiationMode::Ground => None,
                 _ => Some(ty),
             }
         }
+    }
+}
+
+fn check_base_children_unchanged(
+    pool: crate::typing::handle::MetadataPoolId,
+    children: impl IntoIterator<Item = telos_type_meta::type_node::TypeNodeId>,
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
+    depth: usize,
+) -> Option<bool> {
+    let mut all_unchanged = true;
+    for node in children {
+        let orig = RuntimeTypeRef::Base { pool, node };
+        let instantiated = instantiate_type_ref(orig, env, context, registry, mode, depth + 1)?;
+        if instantiated != orig {
+            all_unchanged = false;
+        }
+    }
+    Some(all_unchanged)
+}
+
+fn instantiate_positional_pack(
+    ty: RuntimeTypeRef,
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
+    depth: usize,
+) -> Option<Vec<RuntimeTypeRef>> {
+    use telos_type_meta::type_node::{AnonymousTupleRemainderRef, StructuralMemberPresenceRef, TypeMemberSelectorRef, TypeNode};
+
+    if depth > 64 {
+        return None;
+    }
+    match ty {
+        RuntimeTypeRef::Base { pool, node } => {
+            let loaded = registry.get_pool(pool)?;
+            let form = loaded.bundle.types.get(node.0 as usize)?.form.clone();
+            match form {
+                TypeNode::Parameter(param) => {
+                    let bound = env.get(&param)?;
+                    instantiate_positional_pack(bound, env, context, registry, mode, depth + 1)
+                }
+                TypeNode::AssociatedProjection { subject, requirement, .. } => {
+                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: subject }, env, context, registry, mode, depth + 1)?;
+                    match call_key_projection(context, subject, &requirement) {
+                        CallKeyProjection::Reduced(reduced) => instantiate_positional_pack(reduced, env, context, registry, mode, depth + 1),
+                        CallKeyProjection::Unrepresentable | CallKeyProjection::NotCallKey => None,
+                    }
+                }
+                TypeNode::TypeMemberProjection(proj)
+                    if proj.arguments.is_empty() && matches!(proj.selector, TypeMemberSelectorRef::Named(ref s) if &**s == "Positionals") =>
+                {
+                    instantiate_positional_pack(RuntimeTypeRef::Base { pool, node: proj.subject }, env, context, registry, mode, depth + 1)
+                }
+                TypeNode::TypePack(elements) => {
+                    let mut out = Vec::with_capacity(elements.len());
+                    for el in elements.iter() {
+                        out.push(instantiate_type_ref(RuntimeTypeRef::Base { pool, node: *el }, env, context, registry, mode, depth + 1)?);
+                    }
+                    Some(out)
+                }
+                TypeNode::TypePackConcat(segments) => {
+                    let mut out = Vec::new();
+                    for seg in segments.iter() {
+                        out.extend(instantiate_positional_pack(RuntimeTypeRef::Base { pool, node: *seg }, env, context, registry, mode, depth + 1)?);
+                    }
+                    Some(out)
+                }
+                TypeNode::CompleteTypePack { positionals, .. }
+                | TypeNode::TupleFromPacks { positionals, .. }
+                | TypeNode::PackFromPacks { positionals, .. } => {
+                    instantiate_positional_pack(RuntimeTypeRef::Base { pool, node: positionals }, env, context, registry, mode, depth + 1)
+                }
+                TypeNode::Unit => Some(Vec::new()),
+                TypeNode::Tuple(elements) => {
+                    if elements.iter().any(|el| el.presence != StructuralMemberPresenceRef::Required) {
+                        return None;
+                    }
+                    let mut out = Vec::new();
+                    for el in elements.iter().filter(|el| el.label.is_none()) {
+                        out.push(instantiate_type_ref(RuntimeTypeRef::Base { pool, node: el.ty }, env, context, registry, mode, depth + 1)?);
+                    }
+                    Some(out)
+                }
+                TypeNode::Pack(pack) => {
+                    if pack.positional_remainder != AnonymousTupleRemainderRef::None
+                        || pack.labeled_remainder != AnonymousTupleRemainderRef::None
+                        || pack.elements.iter().any(|el| el.presence != StructuralMemberPresenceRef::Required)
+                    {
+                        return None;
+                    }
+                    let mut out = Vec::new();
+                    for el in pack.elements.iter().filter(|el| el.label.is_none()) {
+                        out.push(instantiate_type_ref(RuntimeTypeRef::Base { pool, node: el.ty }, env, context, registry, mode, depth + 1)?);
+                    }
+                    Some(out)
+                }
+                _ => None,
+            }
+        }
+        RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)?.clone() {
+            crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(Vec::new()),
+            crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements)
+            | crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
+                let mut out = Vec::new();
+                for el in elements.iter().filter(|el| el.label.is_none()) {
+                    out.push(instantiate_type_ref(el.ty, env, context, registry, mode, depth + 1)?);
+                }
+                Some(out)
+            }
+            _ => None,
+        },
+    }
+}
+
+fn instantiate_labeled_pack(
+    ty: RuntimeTypeRef,
+    env: &RuntimeTypeEnvironment,
+    context: &mut crate::typing::context::TypingContextData,
+    registry: &crate::typing::registry::RuntimeTypingRegistry,
+    mode: RecipeInstantiationMode,
+    depth: usize,
+) -> Option<Vec<(Box<str>, RuntimeTypeRef)>> {
+    use telos_type_meta::type_node::{AnonymousTupleRemainderRef, StructuralMemberPresenceRef, TypeMemberSelectorRef, TypeNode};
+
+    if depth > 64 {
+        return None;
+    }
+    match ty {
+        RuntimeTypeRef::Base { pool, node } => {
+            let loaded = registry.get_pool(pool)?;
+            let form = loaded.bundle.types.get(node.0 as usize)?.form.clone();
+            match form {
+                TypeNode::Parameter(param) => {
+                    let bound = env.get(&param)?;
+                    instantiate_labeled_pack(bound, env, context, registry, mode, depth + 1)
+                }
+                TypeNode::AssociatedProjection { subject, requirement, .. } => {
+                    let subject = instantiate_type_ref(RuntimeTypeRef::Base { pool, node: subject }, env, context, registry, mode, depth + 1)?;
+                    match call_key_projection(context, subject, &requirement) {
+                        CallKeyProjection::Reduced(reduced) => instantiate_labeled_pack(reduced, env, context, registry, mode, depth + 1),
+                        CallKeyProjection::Unrepresentable | CallKeyProjection::NotCallKey => None,
+                    }
+                }
+                TypeNode::TypeMemberProjection(proj)
+                    if proj.arguments.is_empty() && matches!(proj.selector, TypeMemberSelectorRef::Named(ref s) if &**s == "Labeled") =>
+                {
+                    instantiate_labeled_pack(RuntimeTypeRef::Base { pool, node: proj.subject }, env, context, registry, mode, depth + 1)
+                }
+                TypeNode::LabeledTypePack(elements) => {
+                    let mut out = Vec::with_capacity(elements.len());
+                    for el in elements.iter() {
+                        let new_ty = instantiate_type_ref(
+                            RuntimeTypeRef::Base {
+                                pool,
+                                node: el.element,
+                            },
+                            env,
+                            context,
+                            registry,
+                            mode,
+                            depth + 1,
+                        )?;
+                        out.push((el.label.clone(), new_ty));
+                    }
+                    Some(out)
+                }
+                TypeNode::LabeledTypePackConcat(segments) => {
+                    let mut out = Vec::new();
+                    for seg in segments.iter() {
+                        out.extend(instantiate_labeled_pack(RuntimeTypeRef::Base { pool, node: *seg }, env, context, registry, mode, depth + 1)?);
+                    }
+                    Some(out)
+                }
+                TypeNode::CompleteTypePack { labeled, .. }
+                | TypeNode::TupleFromPacks { labeled, .. }
+                | TypeNode::PackFromPacks { labeled, .. } => {
+                    instantiate_labeled_pack(RuntimeTypeRef::Base { pool, node: labeled }, env, context, registry, mode, depth + 1)
+                }
+                TypeNode::Unit => Some(Vec::new()),
+                TypeNode::Tuple(elements) => {
+                    if elements.iter().any(|el| el.presence != StructuralMemberPresenceRef::Required) {
+                        return None;
+                    }
+                    let mut out = Vec::new();
+                    for el in elements.iter() {
+                        if let Some(label) = &el.label {
+                            out.push((
+                                label.clone(),
+                                instantiate_type_ref(RuntimeTypeRef::Base { pool, node: el.ty }, env, context, registry, mode, depth + 1)?,
+                            ));
+                        }
+                    }
+                    Some(out)
+                }
+                TypeNode::Pack(pack) => {
+                    if pack.positional_remainder != AnonymousTupleRemainderRef::None
+                        || pack.labeled_remainder != AnonymousTupleRemainderRef::None
+                        || pack.elements.iter().any(|el| el.presence != StructuralMemberPresenceRef::Required)
+                    {
+                        return None;
+                    }
+                    let mut out = Vec::new();
+                    for el in pack.elements.iter() {
+                        if let Some(label) = &el.label {
+                            out.push((
+                                label.clone(),
+                                instantiate_type_ref(RuntimeTypeRef::Base { pool, node: el.ty }, env, context, registry, mode, depth + 1)?,
+                            ));
+                        }
+                    }
+                    Some(out)
+                }
+                _ => None,
+            }
+        }
+        RuntimeTypeRef::Overlay(id) => match context.overlay.type_node(id)?.clone() {
+            crate::typing::overlay::RuntimeOverlayTypeNode::Special(name) if &*name == "Unit" => Some(Vec::new()),
+            crate::typing::overlay::RuntimeOverlayTypeNode::Tuple(elements)
+            | crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements) => {
+                let mut out = Vec::new();
+                for el in elements.iter() {
+                    if let Some(label) = &el.label {
+                        out.push((label.clone(), instantiate_type_ref(el.ty, env, context, registry, mode, depth + 1)?));
+                    }
+                }
+                Some(out)
+            }
+            _ => None,
+        },
     }
 }
 
@@ -1125,5 +1620,275 @@ mod tests {
         let (site, _) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(caller_pack));
         let env = RuntimeTypeEnvironment::new(Vec::new());
         assert_eq!(instantiate_type_recipe(RuntimeTypeRecipe::Template(site), &env, &mut context, &registry), Some(site));
+    }
+
+    #[test]
+    fn ground_instantiation_preserves_phase3_base_forms_and_expands_pack_projections() {
+        use telos_type_meta::static_value::{StaticValueNode, StaticValueNodeEntry, StaticValueNodeId};
+        use telos_type_meta::type_node::{
+            AnonymousRecordRemainderRef, AnonymousRecordTypeRef, AnonymousTupleRemainderRef, OpenRecordTypeRef, OpenTupleTypeRef, PackTypeRef,
+            TupleElementRef, TypeMemberProjectionRef, TypeMemberSelectorRef,
+        };
+
+        let (mut bundle, parameter, open_tail) = row_test_bundle();
+        let int_node = TypeNodeId(0);
+        let string_node = TypeNodeId(1);
+        let param_node = TypeNodeId(2);
+        let type_entry = |form| TypeNodeEntry {
+            kind: KindNodeId(0),
+            form,
+            structural_fingerprint: Fingerprint128::ZERO,
+        };
+
+        let mut types = bundle.types.to_vec();
+        let exact_int_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::Exact(StaticValueNodeId(0))));
+        let exact_non_ground_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::Exact(StaticValueNodeId(1))));
+        let opt_tuple_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::Tuple(Box::new([
+            TupleElementRef {
+                label: None,
+                ty: int_node,
+                presence: StructuralMemberPresenceRef::Required,
+            },
+            TupleElementRef {
+                label: Some("opt".into()),
+                ty: string_node,
+                presence: StructuralMemberPresenceRef::Optional,
+            },
+        ]))));
+        let opt_pack_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::Pack(PackTypeRef {
+            elements: Box::new([TupleElementRef {
+                label: None,
+                ty: int_node,
+                presence: StructuralMemberPresenceRef::Optional,
+            }]),
+            positional_remainder: AnonymousTupleRemainderRef::Unconstrained,
+            labeled_remainder: AnonymousTupleRemainderRef::None,
+        })));
+        let opt_record_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::Record(Box::new([RecordFieldRef {
+            key: telos_type_meta::field_key::FieldKeyRef::Symbol("x".into()),
+            ty: int_node,
+            presence: StructuralMemberPresenceRef::Optional,
+        }]))));
+        let anon_record_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::AnonymousRecord(AnonymousRecordTypeRef {
+            fields: Box::new([RecordFieldRef {
+                key: telos_type_meta::field_key::FieldKeyRef::Symbol("x".into()),
+                ty: int_node,
+                presence: StructuralMemberPresenceRef::Required,
+            }]),
+            remainder: AnonymousRecordRemainderRef::Typed(string_node),
+        })));
+        let open_tuple_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::OpenTuple(OpenTupleTypeRef {
+            elements: Box::new([TupleElementRef {
+                label: None,
+                ty: int_node,
+                presence: StructuralMemberPresenceRef::Required,
+            }]),
+            positional_remainder: AnonymousTupleRemainderRef::Typed(string_node),
+            labeled_remainder: AnonymousTupleRemainderRef::None,
+        })));
+        let open_record_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::OpenRecord(OpenRecordTypeRef {
+            fields: Box::new([]),
+            tail: open_tail,
+        })));
+        let empty_pos_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::TypePack(Box::new([]))));
+        let empty_lab_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::LabeledTypePack(Box::new([]))));
+        let empty_tuple_from_packs_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::TupleFromPacks {
+            positionals: TypeNodeId(empty_pos_idx),
+            labeled: TypeNodeId(empty_lab_idx),
+        }));
+        let empty_pack_from_packs_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::PackFromPacks {
+            positionals: TypeNodeId(empty_pos_idx),
+            labeled: TypeNodeId(empty_lab_idx),
+        }));
+        let pos_proj_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+            subject: param_node,
+            selector: TypeMemberSelectorRef::Named("Positionals".into()),
+            arguments: Box::new([]),
+            source_declaration: None,
+        })));
+        let lab_proj_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::TypeMemberProjection(TypeMemberProjectionRef {
+            subject: param_node,
+            selector: TypeMemberSelectorRef::Named("Labeled".into()),
+            arguments: Box::new([]),
+            source_declaration: None,
+        })));
+        let bound_tuple_from_packs_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::TupleFromPacks {
+            positionals: TypeNodeId(pos_proj_idx),
+            labeled: TypeNodeId(lab_proj_idx),
+        }));
+        let bound_callable_from_packs_idx = types.len() as u32;
+        types.push(type_entry(TypeNode::CallableFromPacks {
+            positionals: TypeNodeId(pos_proj_idx),
+            labeled: TypeNodeId(lab_proj_idx),
+            return_type: int_node,
+        }));
+
+        bundle.types = types.into_boxed_slice();
+        bundle.static_values = vec![
+            StaticValueNodeEntry {
+                node: StaticValueNode::Int(telos_type_meta::scalar::StaticInt::from(42i64)),
+                structural_fingerprint: Fingerprint128::ZERO,
+            },
+            StaticValueNodeEntry {
+                node: StaticValueNode::Type(param_node),
+                structural_fingerprint: Fingerprint128::ZERO,
+            },
+        ]
+        .into_boxed_slice();
+
+        let registry = row_test_registry(bundle);
+        let mut context = TypingContextData::new(Box::new([]));
+        let int_ref = RuntimeTypeRef::Base {
+            pool: MetadataPoolId(0),
+            node: int_node,
+        };
+        let string_ref = RuntimeTypeRef::Base {
+            pool: MetadataPoolId(0),
+            node: string_node,
+        };
+        let pack_binding = context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([
+            RuntimeTupleElement { label: None, ty: int_ref },
+            RuntimeTupleElement {
+                label: Some("msg".into()),
+                ty: string_ref,
+            },
+        ])));
+        let env = RuntimeTypeEnvironment::new(vec![(parameter, pack_binding)]);
+
+        for idx in [
+            exact_int_idx,
+            opt_tuple_idx,
+            opt_pack_idx,
+            opt_record_idx,
+            anon_record_idx,
+            open_tuple_idx,
+        ] {
+            let expected = RuntimeTypeRef::Base {
+                pool: MetadataPoolId(0),
+                node: TypeNodeId(idx),
+            };
+            assert_eq!(
+                instantiate_ground_type_recipe(RuntimeTypeRecipe::Closed(expected), &env, &mut context, &registry),
+                Some(expected),
+                "ground base form {idx} must survive ground instantiation",
+            );
+        }
+
+        assert_eq!(
+            instantiate_ground_type_recipe(
+                RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(0),
+                    node: TypeNodeId(exact_non_ground_idx),
+                }),
+                &env,
+                &mut context,
+                &registry,
+            ),
+            None,
+        );
+        assert_eq!(
+            instantiate_ground_type_recipe(
+                RuntimeTypeRecipe::Closed(RuntimeTypeRef::Base {
+                    pool: MetadataPoolId(0),
+                    node: TypeNodeId(open_record_idx),
+                }),
+                &env,
+                &mut context,
+                &registry,
+            ),
+            None,
+        );
+
+        let unit_from_empty = instantiate_ground_type_recipe(
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: MetadataPoolId(0),
+                node: TypeNodeId(empty_tuple_from_packs_idx),
+            }),
+            &env,
+            &mut context,
+            &registry,
+        )
+        .expect("empty TupleFromPacks instantiates to Unit");
+        assert!(matches!(
+            context.overlay.type_node(match unit_from_empty {
+                RuntimeTypeRef::Overlay(id) => id,
+                _ => panic!("expected Unit overlay"),
+            }),
+            Some(RuntimeOverlayTypeNode::Special(name)) if &**name == "Unit"
+        ));
+
+        let pack_from_empty = instantiate_ground_type_recipe(
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: MetadataPoolId(0),
+                node: TypeNodeId(empty_pack_from_packs_idx),
+            }),
+            &env,
+            &mut context,
+            &registry,
+        )
+        .expect("empty PackFromPacks stays empty Pack");
+        assert!(matches!(
+            context.overlay.type_node(match pack_from_empty {
+                RuntimeTypeRef::Overlay(id) => id,
+                _ => panic!("expected Pack overlay"),
+            }),
+            Some(RuntimeOverlayTypeNode::Pack(els)) if els.is_empty()
+        ));
+
+        let expanded_tuple = instantiate_ground_type_recipe(
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: MetadataPoolId(0),
+                node: TypeNodeId(bound_tuple_from_packs_idx),
+            }),
+            &env,
+            &mut context,
+            &registry,
+        )
+        .expect("bound TupleFromPacks materializes Tuple");
+        assert!(matches!(
+            context.overlay.type_node(match expanded_tuple {
+                RuntimeTypeRef::Overlay(id) => id,
+                _ => panic!("expected Tuple overlay"),
+            }),
+            Some(RuntimeOverlayTypeNode::Tuple(els))
+                if els.as_ref() == [
+                    RuntimeTupleElement { label: None, ty: int_ref },
+                    RuntimeTupleElement { label: Some("msg".into()), ty: string_ref },
+                ]
+        ));
+
+        let expanded_callable = instantiate_ground_type_recipe(
+            RuntimeTypeRecipe::Template(RuntimeTypeRef::Base {
+                pool: MetadataPoolId(0),
+                node: TypeNodeId(bound_callable_from_packs_idx),
+            }),
+            &env,
+            &mut context,
+            &registry,
+        )
+        .expect("bound CallableFromPacks materializes Callable");
+        assert!(matches!(
+            context.overlay.type_node(match expanded_callable {
+                RuntimeTypeRef::Overlay(id) => id,
+                _ => panic!("expected Callable overlay"),
+            }),
+            Some(RuntimeOverlayTypeNode::Callable { parameters, return_type })
+                if parameters.len() == 2 && *return_type == int_ref
+        ));
     }
 }

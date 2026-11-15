@@ -1528,6 +1528,11 @@ impl SemanticWorkspaceSession {
         &mut self.module_session
     }
 
+    /// Returns external precompiled module authority when this session is backed by a canonical image or seed.
+    pub fn external_modules(&self) -> Option<&Arc<dyn telos_modules::ExternalModuleAuthority>> {
+        self.external_modules.as_ref()
+    }
+
     /// Loads requested project roots into the compiler-owned module session
     /// before source discovery begins.
     pub fn prepare_workspace_roots(&mut self, roots: &[std::path::PathBuf]) -> Result<SemanticWorkspacePublication, SemanticWorkspaceUpdateError> {

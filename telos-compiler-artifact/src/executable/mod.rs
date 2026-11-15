@@ -30,6 +30,7 @@ pub const EXECUTABLE_SCHEMA_V6: u32 = 6;
 pub const EXECUTABLE_SCHEMA_V7: u32 = 7;
 /// Executable image schema 8 with reified membership targets and lexical viewers.
 pub const EXECUTABLE_SCHEMA_V8: u32 = 8;
+pub const EXECUTABLE_SCHEMA_V9: u32 = 9;
 /// Previous portable instruction set, retained for explicit compatibility checks.
 pub const PORTABLE_BYTECODE_ABI_V1: u32 = 1;
 /// Portable instruction set including owner-local static-constant reads.
@@ -44,6 +45,8 @@ pub const PORTABLE_BYTECODE_ABI_V4: u32 = 4;
 pub const PORTABLE_BYTECODE_ABI_V5: u32 = 5;
 /// Portable instruction set adding `TypeTestReified`. Paired with schema 8.
 pub const PORTABLE_BYTECODE_ABI_V6: u32 = 6;
+/// Portable instruction set adding `RetainRuntimeType`. Paired with schema 9.
+pub const PORTABLE_BYTECODE_ABI_V7: u32 = 7;
 pub const EMITTER_ABI_V1: u32 = 1;
 pub const VM_OPERAND_FRAME_ABI_V1: u32 = 1;
 pub const NATIVE_RUNTIME_ABI_V1: u32 = 1;

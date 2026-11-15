@@ -36,6 +36,10 @@ impl AnalysisStatus {
         matches!(self, Self::Ready)
     }
 
+    pub fn allows_sequence_publication(&self) -> bool {
+        matches!(self, Self::Ready | Self::DynamicBoundary(_))
+    }
+
     pub fn is_invalid(&self) -> bool {
         matches!(self, Self::Invalid(_))
     }

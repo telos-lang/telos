@@ -4,11 +4,23 @@
 // Black-box stack-depth invariant: rest capture must leave the VM value stack
 // at its pre-call depth across many calls in one program.
 
+from universe.pack import PositionalPackView
+
 class Summer {
-  sum(*numbers: PositionalPack<Int>) -> Int {
-    let mut total = 0
-    numbers.each(|n| { total = total + n })
-    return total
+  sumView(_ view: PositionalPackView<Any>) -> Int {
+    match view {
+      PositionalPackView::Empty => {
+        return 0
+      }
+      PositionalPackView::Entry(value, rest) => {
+        let head = if value is Int { value } else { 0 }
+        return head + self.sumView(rest.positionalView)
+      }
+    }
+  }
+
+  sum(*numbers: Int) -> Int {
+    return self.sumView(numbers.positionalView)
   }
 }
 let s = Summer()

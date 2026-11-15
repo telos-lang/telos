@@ -206,6 +206,9 @@ impl<'a> SemanticPoolRelocator<'a> {
                 viewer: from_stable_module(&row.viewer).map_err(internal)?,
             }));
         }
+        for recipe in &self.source.exact_value_types {
+            output.exact_value_types.push(self.runtime_type_recipe(recipe)?);
+        }
 
         output.type_parameter_class_receivers = self
             .source

@@ -75,6 +75,23 @@ impl RuntimeTypeParity {
     }
 }
 
+fn sequence_literal_lowering_equivalent(
+    source: &crate::modules::semantic_lowering::SequenceLiteralLoweringSpec,
+    artifact: &crate::modules::semantic_lowering::SequenceLiteralLoweringSpec,
+    types: Option<&RuntimeTypeParity>,
+) -> bool {
+    source.family == artifact.family
+        && source.construction == artifact.construction
+        && source.extent == artifact.extent
+        && source.exact_expansions == artifact.exact_expansions
+        && source.expected_extent == artifact.expected_extent
+        && source.exact_expansion_counts == artifact.exact_expansion_counts
+        && match (source.exact_type, artifact.exact_type, types) {
+            (Some(s), Some(a), Some(types)) => types.recipe(s, a),
+            (s, a, _) => s == a,
+        }
+}
+
 fn data_construction_equivalent(source: &DataConstructionLoweringSpec, artifact: &DataConstructionLoweringSpec, types: Option<&RuntimeTypeParity>) -> bool {
     source.constructor == artifact.constructor
         && source.exact_type == artifact.exact_type
@@ -751,8 +768,26 @@ pub fn compare_compiled_programs(src: &CompiledProgram, art: &CompiledProgram) -
         if src_mod.lowering.inherent_impls != art_mod.lowering.inherent_impls {
             report.differences.push(format!("Lowering inherent impls mismatch for {:?}", id));
         }
-        if src_mod.lowering.sequence_literals != art_mod.lowering.sequence_literals {
+        let seq_mismatch = src_mod.lowering.sequence_literals.len() != art_mod.lowering.sequence_literals.len()
+            || src_mod.lowering.sequence_literals.iter().any(|(range, src_spec)| {
+                art_mod
+                    .lowering
+                    .sequence_literals
+                    .get(range)
+                    .is_none_or(|art_spec| !sequence_literal_lowering_equivalent(src_spec, art_spec, runtime_type_parity.as_ref()))
+            });
+        if seq_mismatch {
             report.differences.push(format!("Lowering sequence literals mismatch for {:?}", id));
+        }
+        let block_mismatch = src_mod.lowering.block_types.len() != art_mod.lowering.block_types.len()
+            || src_mod.lowering.block_types.iter().any(|(range, &src_recipe)| {
+                art_mod.lowering.block_types.get(range).is_none_or(|&art_recipe| match runtime_type_parity.as_ref() {
+                    Some(types) => !types.recipe(src_recipe, art_recipe),
+                    None => src_recipe != art_recipe,
+                })
+            });
+        if block_mismatch {
+            report.differences.push(format!("Lowering block types mismatch for {:?}", id));
         }
         if src_mod.lowering.pack_constructions != art_mod.lowering.pack_constructions {
             report.differences.push(format!("Lowering pack constructions mismatch for {:?}", id));

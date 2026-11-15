@@ -5,12 +5,12 @@
 // as receiver-bound Family patterns. These counts also prove zero-width gaps.
 
 class Shape {
-  pick(_ a: Dynamic) -> Int = 1
-  pick(_ a: Dynamic, _ b: Dynamic) -> Int = 2
-  pick(foo: Dynamic) -> Int = 3
-  pick(_ a: Dynamic, foo: Dynamic) -> Int = 4
-  pick(_ a: Dynamic, mid: Dynamic, foo: Dynamic) -> Int = 5
-  pick(bar: Dynamic) -> Int = 6
+  pick(_ a: Any) -> Int = 1
+  pick(_ a: Any, _ b: Any) -> Int = 2
+  pick(foo: Any) -> Int = 3
+  pick(_ a: Any, foo: Any) -> Int = 4
+  pick(_ a: Any, mid: Any, foo: Any) -> Int = 5
+  pick(bar: Any) -> Int = 6
 }
 
 System.print((Shape >> #pick(_, ...)).size)

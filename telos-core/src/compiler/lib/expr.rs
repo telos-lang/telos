@@ -119,6 +119,18 @@ impl<'vm> Compiler<'vm> {
         debug_assert_eq!(function.locals.len(), function.num_locals);
     }
 
+    fn emit_retain_runtime_type(&mut self, recipe: crate::typing::RuntimeTypeRecipe, range: SourceRange) -> Result<(), CompilerError> {
+        let index = self
+            .functions
+            .last_mut()
+            .expect("active compiler function")
+            .chunk
+            .executable_semantics
+            .add_exact_value_type(recipe, range)?;
+        self.emit(Bytecode::RetainRuntimeType(index), range);
+        Ok(())
+    }
+
     fn emit_positional_target_before_value(&mut self, target: PositionalExpansionTarget, range: SourceRange) {
         match target {
             PositionalExpansionTarget::ListLiteral { list_slot } => {
@@ -1991,6 +2003,8 @@ impl<'vm> Compiler<'vm> {
                 };
 
                 let list_expr = *list_expr;
+                let range = list_expr.range;
+                let exact_type = checked_spec.as_ref().and_then(|spec| spec.exact_type.clone());
                 match family {
                     telos_semantic::checker::SequenceLiteralFamily::List => {
                         let dynamic = list_expr
@@ -2008,33 +2022,32 @@ impl<'vm> Compiler<'vm> {
                                 };
                                 self.compile_expr(expr)?;
                             }
-                            self.emit(Bytecode::BuildList(count as u16), list_expr.range);
-                            return Ok(());
-                        }
-
-                        let list_slot = self.reserve_pack_scratch("$list_literal_builder", list_expr.range)?;
-                        self.emit(Bytecode::BeginListLiteral, list_expr.range);
-                        self.emit(Bytecode::SetLocal(list_slot), list_expr.range);
-                        self.emit(Bytecode::Pop, list_expr.range);
-                        let target = PositionalExpansionTarget::ListLiteral { list_slot };
-                        for element in list_expr.elements {
-                            let range = match &element {
-                                BracketLiteralElement::Element { range, .. } | BracketLiteralElement::Expansion { range, .. } => *range,
-                            };
-                            match element {
-                                BracketLiteralElement::Element { expr, .. } => {
-                                    self.emit_positional_target_before_value(target, range);
-                                    self.compile_expr(expr)?;
-                                    self.emit_positional_target_append(target, range);
-                                }
-                                BracketLiteralElement::Expansion { expr, range } => {
-                                    self.compile_positional_expansion(target, expr, range)?;
+                            self.emit(Bytecode::BuildList(count as u16), range);
+                        } else {
+                            let list_slot = self.reserve_pack_scratch("$list_literal_builder", range)?;
+                            self.emit(Bytecode::BeginListLiteral, range);
+                            self.emit(Bytecode::SetLocal(list_slot), range);
+                            self.emit(Bytecode::Pop, range);
+                            let target = PositionalExpansionTarget::ListLiteral { list_slot };
+                            for element in list_expr.elements {
+                                let elem_range = match &element {
+                                    BracketLiteralElement::Element { range, .. } | BracketLiteralElement::Expansion { range, .. } => *range,
+                                };
+                                match element {
+                                    BracketLiteralElement::Element { expr, .. } => {
+                                        self.emit_positional_target_before_value(target, elem_range);
+                                        self.compile_expr(expr)?;
+                                        self.emit_positional_target_append(target, elem_range);
+                                    }
+                                    BracketLiteralElement::Expansion { expr, range } => {
+                                        self.compile_positional_expansion(target, expr, range)?;
+                                    }
                                 }
                             }
+                            self.emit(Bytecode::GetLocal(list_slot), range);
+                            self.emit(Bytecode::FinishListLiteral, range);
+                            self.release_pack_scratch_from(list_slot, 1, range);
                         }
-                        self.emit(Bytecode::GetLocal(list_slot), list_expr.range);
-                        self.emit(Bytecode::FinishListLiteral, list_expr.range);
-                        self.release_pack_scratch_from(list_slot, 1, list_expr.range);
                     }
                     telos_semantic::checker::SequenceLiteralFamily::Array => {
                         let dynamic = list_expr
@@ -2052,36 +2065,35 @@ impl<'vm> Compiler<'vm> {
                                 };
                                 self.compile_expr(expr)?;
                             }
-                            self.emit(Bytecode::BuildArray(count as u16), list_expr.range);
-                            return Ok(());
-                        }
-
-                        let array_slot = self.reserve_pack_scratch("$array_literal_builder", list_expr.range)?;
-                        self.emit(Bytecode::BeginArrayLiteral, list_expr.range);
-                        self.emit(Bytecode::SetLocal(array_slot), list_expr.range);
-                        self.emit(Bytecode::Pop, list_expr.range);
-                        let target = PositionalExpansionTarget::ArrayLiteral { array_slot };
-                        for element in list_expr.elements {
-                            let range = match &element {
-                                BracketLiteralElement::Element { range, .. } | BracketLiteralElement::Expansion { range, .. } => *range,
-                            };
-                            match element {
-                                BracketLiteralElement::Element { expr, .. } => {
-                                    self.emit_positional_target_before_value(target, range);
-                                    self.compile_expr(expr)?;
-                                    self.emit_positional_target_append(target, range);
-                                }
-                                BracketLiteralElement::Expansion { expr, range } => {
-                                    self.compile_positional_expansion(target, expr, range)?;
+                            self.emit(Bytecode::BuildArray(count as u16), range);
+                        } else {
+                            let array_slot = self.reserve_pack_scratch("$array_literal_builder", range)?;
+                            self.emit(Bytecode::BeginArrayLiteral, range);
+                            self.emit(Bytecode::SetLocal(array_slot), range);
+                            self.emit(Bytecode::Pop, range);
+                            let target = PositionalExpansionTarget::ArrayLiteral { array_slot };
+                            for element in list_expr.elements {
+                                let elem_range = match &element {
+                                    BracketLiteralElement::Element { range, .. } | BracketLiteralElement::Expansion { range, .. } => *range,
+                                };
+                                match element {
+                                    BracketLiteralElement::Element { expr, .. } => {
+                                        self.emit_positional_target_before_value(target, elem_range);
+                                        self.compile_expr(expr)?;
+                                        self.emit_positional_target_append(target, elem_range);
+                                    }
+                                    BracketLiteralElement::Expansion { expr, range } => {
+                                        self.compile_positional_expansion(target, expr, range)?;
+                                    }
                                 }
                             }
+                            self.emit(Bytecode::GetLocal(array_slot), range);
+                            self.emit(Bytecode::FinishArrayLiteral, range);
+                            self.release_pack_scratch_from(array_slot, 1, range);
                         }
-                        self.emit(Bytecode::GetLocal(array_slot), list_expr.range);
-                        self.emit(Bytecode::FinishArrayLiteral, list_expr.range);
-                        self.release_pack_scratch_from(array_slot, 1, list_expr.range);
                     }
                     telos_semantic::checker::SequenceLiteralFamily::Vector => {
-                        let spec = checked_spec.ok_or(CompilerError::MissingSequenceLiteralLowering(list_expr.range))?;
+                        let spec = checked_spec.ok_or(CompilerError::MissingSequenceLiteralLowering(range))?;
                         if let telos_semantic::checker::SequenceConstructionPlan::VectorIdentitySpread { source_range, extent } = spec.construction {
                             if spec.extent != Some(extent)
                                 || !matches!(spec.exact_expansions.get(&source_range),
@@ -2089,67 +2101,73 @@ impl<'vm> Compiler<'vm> {
                             {
                                 return Err(CompilerError::Message("inconsistent checked Vector identity spread proof".into()));
                             }
-                            let [BracketLiteralElement::Expansion { expr, range }] = list_expr.elements.as_slice() else {
+                            let [BracketLiteralElement::Expansion { expr, range: spread_range }] = list_expr.elements.as_slice() else {
                                 return Err(CompilerError::Message("Vector identity proof requires a lone spread".into()));
                             };
-                            if *range != source_range {
+                            if *spread_range != source_range {
                                 return Err(CompilerError::Message("Vector identity spread proof has incorrect source site".into()));
                             }
                             self.compile_expr(expr.clone())?;
-                            self.emit(Bytecode::CopyVector, list_expr.range);
-                            return Ok(());
-                        }
-                        let expected_extent = spec
-                            .expected_extent
-                            .ok_or_else(|| CompilerError::Message("Vector construction requires a concrete host-addressable checked extent".into()))?;
-                        if let telos_semantic::checker::SequenceConstructionPlan::Fixed { element_count } = spec.construction {
-                            if usize::try_from(expected_extent).ok() != Some(element_count) || element_count != list_expr.elements.len() {
-                                return Err(CompilerError::Message("checked Vector extent and operand count disagree".into()));
+                            self.emit(Bytecode::CopyVector, range);
+                        } else {
+                            let expected_extent = spec
+                                .expected_extent
+                                .ok_or_else(|| CompilerError::Message("Vector construction requires a concrete host-addressable checked extent".into()))?;
+                            let mut emitted_fixed = false;
+                            if let telos_semantic::checker::SequenceConstructionPlan::Fixed { element_count } = spec.construction {
+                                if usize::try_from(expected_extent).ok() != Some(element_count) || element_count != list_expr.elements.len() {
+                                    return Err(CompilerError::Message("checked Vector extent and operand count disagree".into()));
+                                }
+                                if let Ok(count) = u16::try_from(element_count) {
+                                    for element in &list_expr.elements {
+                                        let BracketLiteralElement::Element { expr, .. } = element else {
+                                            return Err(CompilerError::Message("fixed Vector construction contains expansion".into()));
+                                        };
+                                        self.compile_expr(expr.clone())?;
+                                    }
+                                    self.emit(Bytecode::BuildVector(count), range);
+                                    emitted_fixed = true;
+                                }
                             }
-                            if let Ok(count) = u16::try_from(element_count) {
+                            if !emitted_fixed {
+                                let builder_slot = self.reserve_pack_scratch("$vector_literal_builder", range)?;
+                                self.emit(Bytecode::BeginVectorLiteral, range);
+                                self.emit(Bytecode::SetLocal(builder_slot), range);
+                                self.emit(Bytecode::Pop, range);
                                 for element in list_expr.elements {
-                                    let BracketLiteralElement::Element { expr, .. } = element else {
-                                        return Err(CompilerError::Message("fixed Vector construction contains expansion".into()));
-                                    };
-                                    self.compile_expr(expr)?;
+                                    self.emit(Bytecode::GetLocal(builder_slot), range);
+                                    match element {
+                                        BracketLiteralElement::Element { expr, range } => {
+                                            self.compile_expr(expr)?;
+                                            self.emit(Bytecode::ArrayLiteralAppend, range);
+                                        }
+                                        BracketLiteralElement::Expansion { expr, range } => {
+                                            let expansion = spec.exact_expansions.get(&range).ok_or(CompilerError::MissingSequenceLiteralLowering(range))?;
+                                            let expected = *spec
+                                                .exact_expansion_counts
+                                                .get(&range)
+                                                .ok_or_else(|| CompilerError::Message("exact Vector spread requires a concrete host-addressable cardinality".into()))?;
+                                            self.compile_expr(expr)?;
+                                            self.emit(
+                                                Bytecode::VectorExpandExactPositionals {
+                                                    vector: matches!(expansion, telos_semantic::checker::SequenceExpansionResolution::VectorStorage { .. }),
+                                                    expected,
+                                                },
+                                                range,
+                                            );
+                                        }
+                                    }
+                                    self.emit(Bytecode::Pop, range);
                                 }
-                                self.emit(Bytecode::BuildVector(count), list_expr.range);
-                                return Ok(());
+                                self.emit(Bytecode::GetLocal(builder_slot), range);
+                                self.emit(Bytecode::FinishVectorLiteral(expected_extent), range);
+                                self.release_pack_scratch_from(builder_slot, 1, range);
                             }
                         }
-                        let builder_slot = self.reserve_pack_scratch("$vector_literal_builder", list_expr.range)?;
-                        self.emit(Bytecode::BeginVectorLiteral, list_expr.range);
-                        self.emit(Bytecode::SetLocal(builder_slot), list_expr.range);
-                        self.emit(Bytecode::Pop, list_expr.range);
-                        for element in list_expr.elements {
-                            self.emit(Bytecode::GetLocal(builder_slot), list_expr.range);
-                            match element {
-                                BracketLiteralElement::Element { expr, range } => {
-                                    self.compile_expr(expr)?;
-                                    self.emit(Bytecode::ArrayLiteralAppend, range);
-                                }
-                                BracketLiteralElement::Expansion { expr, range } => {
-                                    let expansion = spec.exact_expansions.get(&range).ok_or(CompilerError::MissingSequenceLiteralLowering(range))?;
-                                    let expected = *spec
-                                        .exact_expansion_counts
-                                        .get(&range)
-                                        .ok_or_else(|| CompilerError::Message("exact Vector spread requires a concrete host-addressable cardinality".into()))?;
-                                    self.compile_expr(expr)?;
-                                    self.emit(
-                                        Bytecode::VectorExpandExactPositionals {
-                                            vector: matches!(expansion, telos_semantic::checker::SequenceExpansionResolution::VectorStorage { .. }),
-                                            expected,
-                                        },
-                                        range,
-                                    );
-                                }
-                            }
-                            self.emit(Bytecode::Pop, list_expr.range);
-                        }
-                        self.emit(Bytecode::GetLocal(builder_slot), list_expr.range);
-                        self.emit(Bytecode::FinishVectorLiteral(expected_extent), list_expr.range);
-                        self.release_pack_scratch_from(builder_slot, 1, list_expr.range);
                     }
+                }
+                if let Some(recipe) = exact_type {
+                    self.emit_retain_runtime_type(recipe, range)?;
                 }
             }
             Expr::Var { value, range } => {
@@ -2616,11 +2634,15 @@ impl<'vm> Compiler<'vm> {
                 return Err(CompilerError::BareSuper);
             }
             Expr::Block(block_expr) => {
+                let range = block_expr.range;
                 let name_sym = self.vm.interner.intern("<closure>");
                 let constructor_name = self.functions.last().unwrap().constructor_name.clone();
                 let closure = self.compile_block(block_expr.body, name_sym, block_expr.params, false, false, constructor_name)?;
-                let idx = self.add_constant(Value::obj(closure), block_expr.range)?;
-                self.emit(Bytecode::Closure(idx), block_expr.range);
+                let idx = self.add_constant(Value::obj(closure), range)?;
+                self.emit(Bytecode::Closure(idx), range);
+                if let Some(recipe) = self.lowering().and_then(|lowering| lowering.block_types.get(&range).cloned()) {
+                    self.emit_retain_runtime_type(recipe, range)?;
+                }
             } // Expr::Call(call_expr) => {
             //     // TODO: Implement function call compilation
             //     self.compile_expr(call_expr.callee)?;

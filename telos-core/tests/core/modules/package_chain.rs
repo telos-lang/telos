@@ -65,6 +65,67 @@ fn generic_reified_type_tests_survive_source_free_package_loading() {
 }
 
 #[test]
+fn literal_reified_type_tests_match_source_after_package_loading_without_source() {
+    use telos_compiler_artifact::container::TeloscContainerView;
+    use telos_compiler_artifact::executable::image::{ExecutableImageLimitsV1, ExecutableImageV1};
+    use telos_compiler_artifact::executable::instruction::PortableInstructionV1;
+    use telos_compiler_artifact::executable::{EXECUTABLE_SCHEMA_V9, PORTABLE_BYTECODE_ABI_V7};
+    use telos_compiler_artifact::section::SectionKind;
+    use telos_type_meta::allocation::AllocationBudget;
+
+    let source = r#"
+class Probe {
+  Self.accept<T>(_ value: Any) -> Bool { value is T }
+}
+let ints: List<Int> = [1, 2]
+let predicate = |x: Int| { x > 0 }
+System.print(Probe.accept<List<Int>>(ints))
+System.print(Probe.accept<List<String>>(ints))
+System.print(Probe.accept<(Int, String)>((1, "ok")))
+System.print(Probe.accept<(Int, String)>((1, 2)))
+System.print(Probe.accept<{ x: Int }>({ x: 1 }))
+System.print(Probe.accept<{ x: Int }>({ x: "no" }))
+System.print(Probe.accept<((Int) -> Bool)>(predicate))
+System.print(Probe.accept<((String) -> Bool)>(predicate))
+"#;
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("scratch directory");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(&scratch.path().join("packages"), "literaltypes", &[], &[(".telos", "expose .main\n"), ("main.telos", source)]);
+
+    let source_program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project.clone())).expect("compile source");
+    let mut source_vm = universe.new_vm().expect("source VM");
+    let source_output = BufferedOutput::new();
+    let source_captured = source_output.handle();
+    source_vm.set_output(Box::new(source_output));
+    source_vm.run_compiled(&source_program).expect("execute source");
+    assert_eq!(source_captured.bytes(), b"true\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n");
+
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build package");
+    let container = TeloscContainerView::parse(&artifact.bytes, &limits).expect("package container");
+    let mut budget = AllocationBudget::new(128 * 1024 * 1024);
+    let image = ExecutableImageV1::decode(
+        container.require_section(SectionKind::Executable).expect("executable section"),
+        &limits,
+        &ExecutableImageLimitsV1::default(),
+        &mut budget,
+    ).expect("decode executable");
+    assert_eq!(image.compatibility.executable_schema, EXECUTABLE_SCHEMA_V9);
+    assert_eq!(image.compatibility.portable_bytecode_abi, PORTABLE_BYTECODE_ABI_V7);
+    assert!(image.prototypes.iter().flat_map(|prototype| &prototype.code).any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. })));
+    assert!(image.semantic_pools.iter().any(|pool| !pool.exact_value_types.is_empty()));
+
+    std::fs::remove_dir_all(project.join("src")).expect("remove package source");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load package without source");
+    let mut vm = universe.new_vm().expect("source-free VM");
+    let output = BufferedOutput::new();
+    let captured = output.handle();
+    vm.set_output(Box::new(output));
+    loaded.install_into(&mut vm).expect("execute package without source");
+    assert_eq!(captured.bytes(), source_captured.bytes());
+}
+
+#[test]
 fn nested_static_data_survives_source_free_package_loading() {
     let limits = ValidationLimits::default();
     let scratch = tempfile::tempdir().expect("scratch directory");

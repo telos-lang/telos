@@ -228,7 +228,7 @@ impl PortablePrototypeV1 {
     }
 
     pub fn encode(&self) -> Result<Vec<u8>, ArtifactError> {
-        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V8)
+        self.encode_for_schema(super::EXECUTABLE_SCHEMA_V9)
     }
 
     pub(crate) fn encode_for_schema(&self, schema: u32) -> Result<Vec<u8>, ArtifactError> {
@@ -240,6 +240,9 @@ impl PortablePrototypeV1 {
         }
         if schema < super::EXECUTABLE_SCHEMA_V8 && self.code.iter().any(|instruction| matches!(instruction, PortableInstructionV1::TypeTestReified { .. })) {
             return Err(invalid("reified type-test instructions require executable schema 8"));
+        }
+        if schema < super::EXECUTABLE_SCHEMA_V9 && self.code.iter().any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. })) {
+            return Err(invalid("exact value type retention instructions require executable schema 9"));
         }
         let caps = ExecutablePrototypeLimitsV1::default();
         validate_shape(self, &caps)?;
@@ -323,7 +326,7 @@ impl PortablePrototypeV1 {
     /// Decodes one standalone row transactionally. A containing image must
     /// still validate prototype/constant/source-map domains and capture edges.
     pub fn decode(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget) -> Result<Self, ArtifactError> {
-        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V8)
+        Self::decode_for_schema(bytes, common, caps, budget, super::EXECUTABLE_SCHEMA_V9)
     }
 
     pub(crate) fn decode_for_schema(bytes: &[u8], common: &ValidationLimits, caps: &ExecutablePrototypeLimitsV1, budget: &mut AllocationBudget, schema: u32) -> Result<Self, ArtifactError> {

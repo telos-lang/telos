@@ -7,10 +7,11 @@ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterat
 from universe.diagnostic.argument import IndexError, KeyError
 from universe.diagnostic.error import MessageNotUnderstood
 from universe.diagnostic.iteration import ZipLengthMismatchError
-from universe.diagnostic.type_error import TypeCheckSite, TypeError
+from .diagnostic.type_error import TypeCheckSite, TypeError
 from universe.message import Message
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import SelectorBase, SelectorKind
 
 export intrinsic type data TypePack
 
@@ -293,25 +294,37 @@ impl<***Es> Tuple<***Es> {
   /// @raises MessageNotUnderstood — When the message has arguments or its label is absent.
   /// @raises TypeError — When the element does not satisfy `R`.
   doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
-    if message.selector.kind == #getter {
-      let mut idx = self.findLabel(message.selector.base)
-      return idx.match(
-        some: |i| {
-          let value: Any = self.rawAtChecked(i)
-          if value is R {
-            value
-          } else {
-            throw TypeError(
-              expected: message.expects,
-              actual: TypeDescriptor.of(value),
-              site: TypeCheckSite.Result(message.selector)
-            )
+    match message.selector.kind {
+      SelectorKind::Getter => {
+        match message.selector.base {
+          SelectorBase::Named(label) => {
+            match self.findLabel(label) {
+              Option::Some(i) => {
+                let value: Any = self.rawAtChecked(i)
+                if value is R {
+                  return value
+                } else {
+                  throw TypeError(
+                    expected: message.expects,
+                    actual: TypeDescriptor.of(value),
+                    site: TypeCheckSite.Result(message.selector)
+                  )
+                }
+              }
+              Option::None => {
+                throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
+              }
+            }
           }
-        },
-        none: || { throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString) }
-      )
+          SelectorBase::Subscript => {
+            throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
+          }
+        }
+      }
+      _ => {
+        throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
+      }
     }
-    throw MessageNotUnderstood("Tuple does not understand " + message.selector.toString)
   }
 
   /// Returns an iterator over the elements in positional order.

@@ -104,6 +104,7 @@ pub(crate) fn bootstrap_vm_with_output(
     vm.bind_native_error_constructors();
     vm.bind_canonical_variant_aliases()?;
     vm.sync_universe_class_aliases()?;
+    vm.bind_universe_metadata_callables().map_err(VmBootstrapError::Runtime)?;
     vm.bind_semantic_roots_from_universe_exports()?;
     vm.universe.mark_leaf_tostring_pristine();
     vm.verify_canonical_none_global()?;
@@ -820,30 +821,96 @@ impl<'a> ExecutableMaterializer<'a> {
     }
 
     fn materialize_method(&mut self, recipe: MethodRecipeV1) -> PhResult<crate::heap::ObjRef> {
-        if let MethodBodyV1::Native { anchor } = recipe.body {
-            let anchor = self
-                .image
-                .native_anchors
-                .get(anchor.0 as usize)
-                .ok_or_else(|| internal("artifact native anchor is absent"))?;
-            let owner = self.resolve_class(&anchor.owner)?;
-            let selector = self.vm.interner.intern(&anchor.signature.selector);
-            return self
-                .vm
-                .heap
-                .class(owner)
-                .get_method(selector)
-                .ok_or_else(|| internal(format!("installed native method {} is absent", anchor.binding_key)));
+        let MethodRecipeV1 {
+            signature: recipe_signature,
+            body,
+            visibility,
+            holder,
+            access_owner,
+            origin,
+            contracts,
+            attributes,
+            attributes_frozen,
+        } = recipe;
+        match body {
+            MethodBodyV1::Native { anchor } => {
+                let anchor = self
+                    .image
+                    .native_anchors
+                    .get(anchor.0 as usize)
+                    .ok_or_else(|| internal("artifact native anchor is absent"))?
+                    .clone();
+                let selector = self.vm.interner.intern(&anchor.signature.selector);
+                if matches!(anchor.owner.declaration.path.as_ref(), [segment] if segment.as_ref() == "<module-behavior>")
+                    && anchor.owner.side == StableDispatchSide::Instance
+                {
+                    let module_id = telos_semantic::metadata::stable_identity::from_stable_module(&anchor.owner.declaration.module).map_err(internal)?;
+                    let module_ref = self.resolve_module(&anchor.owner.declaration.module)?;
+                    let holder = self.vm.ensure_module_behavior_class(module_ref);
+                    let descriptor = crate::native::registry::module_function_primitive(&module_id, &anchor.signature.selector)
+                        .ok_or_else(|| internal(format!("registered native module function {} is absent", anchor.binding_key)))?;
+                    if let Some(existing) = self.vm.heap.class(holder).get_method(selector)
+                        && crate::native::install::module_function_method_matches(self.vm, existing, descriptor.key, holder, selector)
+                    {
+                        return Ok(existing);
+                    }
+                    let sig = signature(self.vm, recipe_signature);
+                    let mut method = match descriptor.entry {
+                        crate::native::PrimitiveEntry::Value(function) => MethodObject::new_primitive(sig, function, holder),
+                        crate::native::PrimitiveEntry::Shape(function) => MethodObject::new_shape_primitive(selector, sig, function, holder),
+                    };
+                    self.apply_method_recipe_metadata(&mut method, visibility, access_owner, origin, contracts, attributes, attributes_frozen)?;
+                    let method_obj = self.vm.heap.alloc(Object::Method(Box::new(method)));
+                    let abi = match descriptor.entry {
+                        crate::native::PrimitiveEntry::Value(_) => telos_native_meta::PrimitiveAbi::Value,
+                        crate::native::PrimitiveEntry::Shape(_) => telos_native_meta::PrimitiveAbi::Shape,
+                    };
+                    self.vm.typing_registry.method_implementations.insert(
+                        method_obj,
+                        crate::typing::side_table::RuntimeImplementationRef {
+                            kind: telos_native_meta::ImplementationProvenance::NativePrimitive,
+                            key: None,
+                            module_function: Some(descriptor.key),
+                            intrinsic: None,
+                            abi: Some(abi),
+                            source: Some(descriptor.source),
+                        },
+                    );
+                    Ok(method_obj)
+                } else {
+                    let owner = self.resolve_class(&anchor.owner)?;
+                    self.vm
+                        .heap
+                        .class(owner)
+                        .get_method(selector)
+                        .ok_or_else(|| internal(format!("installed native method {} is absent", anchor.binding_key)))
+                }
+            }
+            MethodBodyV1::Closure { template } => {
+                let closure = self
+                    .materialize_constant(template)?
+                    .as_obj()
+                    .ok_or_else(|| internal("artifact method template is not an object"))?;
+                let holder = holder.as_ref().map(|class| self.resolve_class(class)).transpose()?;
+                let mut method = MethodObject::new(signature(self.vm, recipe_signature), MethodKind::Closure(closure), holder);
+                self.apply_method_recipe_metadata(&mut method, visibility, access_owner, origin, contracts, attributes, attributes_frozen)?;
+                Ok(self.vm.heap.alloc(Object::Method(Box::new(method))))
+            }
         }
-        let MethodBodyV1::Closure { template } = recipe.body else { unreachable!() };
-        let closure = self
-            .materialize_constant(template)?
-            .as_obj()
-            .ok_or_else(|| internal("artifact method template is not an object"))?;
-        let holder = recipe.holder.as_ref().map(|class| self.resolve_class(class)).transpose()?;
-        let access_owner = recipe.access_owner.as_ref().map(|class| self.resolve_class(class)).transpose()?;
-        let mut method = MethodObject::new(signature(self.vm, recipe.signature), MethodKind::Closure(closure), holder);
-        method.visibility = match recipe.visibility {
+    }
+
+    fn apply_method_recipe_metadata(
+        &mut self,
+        method: &mut MethodObject,
+        visibility: VisibilityV1,
+        access_owner: Option<StableClassRefV1>,
+        origin: telos_compiler_artifact::executable::constant::MethodOriginV1,
+        contracts: Option<Vec<telos_compiler_artifact::executable::constant::ContractRecipeV1>>,
+        attributes: Vec<ConstantId>,
+        attributes_frozen: bool,
+    ) -> PhResult<()> {
+        let access_owner = access_owner.as_ref().map(|class| self.resolve_class(class)).transpose()?;
+        method.visibility = match visibility {
             VisibilityV1::Public => MemberVisibility::Public,
             VisibilityV1::Private => MemberVisibility::Private,
             VisibilityV1::Protected => MemberVisibility::Protected,
@@ -853,18 +920,16 @@ impl<'a> ExecutableMaterializer<'a> {
         };
         method.access_owner = access_owner;
         method.origin = RuntimeAccessOrigin {
-            module: recipe.origin.module.as_ref().map(|module| self.resolve_module(module)).transpose()?,
-            package: recipe.origin.package.as_ref().map(|module| self.resolve_module(module)).transpose()?,
-            project: recipe
-                .origin
+            module: origin.module.as_ref().map(|module| self.resolve_module(module)).transpose()?,
+            package: origin.package.as_ref().map(|module| self.resolve_module(module)).transpose()?,
+            project: origin
                 .project
                 .as_ref()
                 .map(telos_semantic::metadata::stable_identity::from_stable_project)
                 .transpose()
                 .map_err(internal)?,
         };
-        method.contracts = recipe
-            .contracts
+        method.contracts = contracts
             .map(|contracts| {
                 contracts
                     .into_iter()
@@ -872,13 +937,12 @@ impl<'a> ExecutableMaterializer<'a> {
                     .collect::<PhResult<Vec<_>>>()
             })
             .transpose()?;
-        method.attributes = recipe
-            .attributes
+        method.attributes = attributes
             .into_iter()
             .map(|attribute| self.materialize_constant(attribute))
             .collect::<PhResult<Vec<_>>>()?;
-        method.attributes_frozen = recipe.attributes_frozen;
-        Ok(self.vm.heap.alloc(Object::Method(Box::new(method))))
+        method.attributes_frozen = attributes_frozen;
+        Ok(())
     }
 
     fn resolve_module(&self, module: &telos_type_meta::identity::StableModuleRef) -> PhResult<crate::heap::ObjRef> {

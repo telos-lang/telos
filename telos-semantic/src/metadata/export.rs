@@ -3281,6 +3281,285 @@ impl<'a> MetadataExporter<'a> {
             extensions: Box::new([]),
         })
     }
+
+    /// Reports whether `ty` can be exported by `export_type_form` into a
+    /// portable `MetadataBundle` without hitting a query-only or internal form.
+    pub fn is_type_form_exportable(store: &TypeStore, ty: TypeId) -> bool {
+        struct ExportabilityCheck<'a> {
+            store: &'a TypeStore,
+            seen_types: HashSet<TypeId>,
+            seen_kinds: HashSet<KindId>,
+            seen_lambdas: HashSet<crate::types::id::TypeLambdaId>,
+            seen_scoped: HashSet<ScopedTypeId>,
+            seen_values: HashSet<crate::static_value::StaticValueId>,
+        }
+
+        impl<'a> ExportabilityCheck<'a> {
+            fn check_type(&mut self, ty: TypeId) -> bool {
+                if ty.index() >= self.store.type_count() {
+                    return false;
+                }
+                if !self.seen_types.insert(ty) {
+                    return true;
+                }
+                if !self.check_kind(self.store.kind_of(ty)) {
+                    return false;
+                }
+                match self.store.get(ty) {
+                    TypeData::Never
+                    | TypeData::Unit
+                    | TypeData::Any
+                    | TypeData::BoundType(_)
+                    | TypeData::Nominal { .. }
+                    | TypeData::SelfType(_)
+                    | TypeData::ConstInt(_) => true,
+                    TypeData::ClassObject { .. }
+                    | TypeData::Family(_)
+                    | TypeData::StaticDomainForm { .. }
+                    | TypeData::Existential { .. }
+                    | TypeData::Surface(_)
+                    | TypeData::SurfaceRow(_)
+                    | TypeData::RecursiveSurface(_)
+                    | TypeData::SurfaceSelf(_) => false,
+                    TypeData::TypeForm(kind) => self.check_kind(*kind),
+                    TypeData::Parameter(param) => self.check_kind(self.store.type_parameter(*param).kind),
+                    TypeData::Applied { origin, arguments } => {
+                        let origin = *origin;
+                        let arguments = arguments.clone();
+                        self.check_type(origin) && arguments.iter().all(|arg| self.check_static_arg(arg))
+                    }
+                    TypeData::StaticApplication {
+                        arguments,
+                        result_kind,
+                        ..
+                    } => {
+                        let result_kind = *result_kind;
+                        let arguments = arguments.clone();
+                        self.check_kind(result_kind) && arguments.iter().all(|arg| self.check_type(*arg))
+                    }
+                    TypeData::ExactCase { enum_type, .. } => self.check_type(*enum_type),
+                    TypeData::Union(members)
+                    | TypeData::TypePack(members)
+                    | TypeData::TypePackConcat(members)
+                    | TypeData::LabeledTypePackConcat(members) => {
+                        let members = members.clone();
+                        members.iter().all(|member| self.check_type(*member))
+                    }
+                    TypeData::LabeledTypePack(elements) => {
+                        let elements = elements.clone();
+                        elements.iter().all(|element| self.check_type(element.element))
+                    }
+                    TypeData::CompleteTypePack { positionals, labeled }
+                    | TypeData::TupleFromPacks { positionals, labeled }
+                    | TypeData::PackFromPacks { positionals, labeled } => {
+                        self.check_type(*positionals) && self.check_type(*labeled)
+                    }
+                    TypeData::CallableFromPacks {
+                        positionals,
+                        labeled,
+                        return_type,
+                    } => self.check_type(*positionals) && self.check_type(*labeled) && self.check_type(*return_type),
+                    TypeData::Tuple(tuple) => {
+                        let tuple = tuple.clone();
+                        tuple.elements.iter().all(|el| self.check_type(el.ty))
+                            && self.check_tuple_remainder(tuple.positional_remainder)
+                            && self.check_tuple_remainder(tuple.labeled_remainder)
+                    }
+                    TypeData::Pack(pack) => {
+                        let pack = pack.clone();
+                        pack.elements.iter().all(|el| self.check_type(el.ty))
+                            && self.check_tuple_remainder(pack.positional_remainder)
+                            && self.check_tuple_remainder(pack.labeled_remainder)
+                    }
+                    TypeData::Callable(callable) => {
+                        let callable = callable.clone();
+                        callable.parameters.iter().all(|param| self.check_type(param.ty)) && self.check_type(callable.return_type)
+                    }
+                    TypeData::Record(row_id) => self.check_record_row(*row_id),
+                    TypeData::Lambda(lambda_id) => self.check_lambda(*lambda_id),
+                    TypeData::AssociatedProjection(proj) => {
+                        let subject = proj.subject;
+                        let args = proj.trait_ref.arguments.clone();
+                        self.check_type(subject) && args.iter().all(|arg| self.check_type(*arg))
+                    }
+                    TypeData::TypeMemberProjection(proj) => {
+                        let proj = proj.clone();
+                        let subject_ok = match proj.subject {
+                            crate::types::type_member::ProjectionSubject::Type(subject) => self.check_type(subject),
+                            crate::types::type_member::ProjectionSubject::RecordRow(_) => false,
+                        };
+                        subject_ok
+                            && proj.arguments.iter().all(|arg| match arg {
+                                crate::types::type_member::TypeMemberArgument::Type(arg_ty) => self.check_type(*arg_ty),
+                                crate::types::type_member::TypeMemberArgument::Const(_) => true,
+                                crate::types::type_member::TypeMemberArgument::RecordRow(_) => false,
+                            })
+                    }
+                    TypeData::StaticData(term) => {
+                        let args = term.arguments.clone();
+                        args.iter().all(|arg| self.check_static_arg(arg))
+                    }
+                    TypeData::Exact(value_id) => self.check_static_value(*value_id),
+                }
+            }
+
+            fn check_tuple_remainder(&mut self, rem: AnonymousTupleRemainder) -> bool {
+                match rem {
+                    AnonymousTupleRemainder::None | AnonymousTupleRemainder::Unconstrained => true,
+                    AnonymousTupleRemainder::Typed(ty) => self.check_type(ty),
+                }
+            }
+
+            fn check_record_row(&mut self, row_id: RecordRowId) -> bool {
+                let row = self.store.record_row(row_id).clone();
+                let tail_ok = match row.tail {
+                    crate::types::row::RecordRowTail::Closed => true,
+                    crate::types::row::RecordRowTail::Parameter(param) => self.check_kind(self.store.type_parameter(param).kind),
+                    crate::types::row::RecordRowTail::Anonymous(rem) => match rem {
+                        crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => true,
+                        crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => self.check_type(value_type),
+                    },
+                    crate::types::row::RecordRowTail::Projection(_) => false,
+                };
+                tail_ok && row.fields.iter().all(|field| self.check_type(field.ty))
+            }
+
+            fn check_static_arg(&mut self, arg: &StaticArgument) -> bool {
+                match arg {
+                    StaticArgument::Term(ty) => self.check_type(*ty),
+                    StaticArgument::RecordRow(row_id) => self.check_record_row(*row_id),
+                    StaticArgument::DynamicType => true,
+                    StaticArgument::Value(val) => self.check_static_value(*val),
+                }
+            }
+
+            fn check_static_value(&mut self, value_id: crate::static_value::StaticValueId) -> bool {
+                if !self.seen_values.insert(value_id) {
+                    return true;
+                }
+                let Ok(edges) = self.store.values().value_edges(value_id) else {
+                    return false;
+                };
+                edges.into_iter().all(|edge| match edge {
+                    crate::static_value::store::StaticValueEdgeRef::Value(child) => self.check_static_value(child),
+                    crate::static_value::store::StaticValueEdgeRef::Type(ty) => self.check_type(ty),
+                })
+            }
+
+            fn check_kind(&mut self, kind: KindId) -> bool {
+                if !self.seen_kinds.insert(kind) {
+                    return true;
+                }
+                match self.store.get_kind(kind).clone() {
+                    KindData::Type | KindData::Bound { .. } | KindData::StaticDomain(_) => true,
+                    KindData::Parameter(_) | KindData::SelectorRow => false,
+                    KindData::Row { field } => self.check_type(field),
+                    KindData::Arrow { parameters, result } => {
+                        parameters.iter().all(|p| self.check_type(p.element)) && self.check_type(result)
+                    }
+                    KindData::PackRepr { element, .. } => self.check_type(element),
+                }
+            }
+
+            fn check_lambda(&mut self, lambda_id: crate::types::id::TypeLambdaId) -> bool {
+                if !self.seen_lambdas.insert(lambda_id) {
+                    return true;
+                }
+                let (p_kinds, r_kind, body) = {
+                    let lam = self.store.arena().get_lambda(lambda_id);
+                    (lam.parameter_kinds.clone(), lam.result_kind, lam.body)
+                };
+                p_kinds.iter().all(|&pk| self.check_kind(pk)) && self.check_kind(r_kind) && self.check_scoped(body)
+            }
+
+            fn check_scoped(&mut self, scoped_id: ScopedTypeId) -> bool {
+                if !self.seen_scoped.insert(scoped_id) {
+                    return true;
+                }
+                match self.store.arena().get_scoped(scoped_id).clone() {
+                    ScopedTypeData::Bound { .. } => true,
+                    ScopedTypeData::Free(ty) => self.check_type(ty),
+                    ScopedTypeData::Applied { origin, arguments } => {
+                        self.check_scoped(origin) && arguments.iter().all(|&arg| self.check_scoped(arg))
+                    }
+                    ScopedTypeData::StaticApplication { arguments, .. } => arguments.iter().all(|&arg| self.check_scoped(arg)),
+                    ScopedTypeData::Union(members)
+                    | ScopedTypeData::TypePack(members)
+                    | ScopedTypeData::TypePackConcat(members)
+                    | ScopedTypeData::LabeledTypePackConcat(members) => members.iter().all(|&m| self.check_scoped(m)),
+                    ScopedTypeData::Tuple(elements) => elements.iter().all(|e| self.check_scoped(e.ty)),
+                    ScopedTypeData::Record(fields) => fields.iter().all(|f| self.check_scoped(f.ty)),
+                    ScopedTypeData::OpenRecord(record) => {
+                        let tail_ok = match record.tail {
+                            crate::types::type_lambda::ScopedRecordTail::Bound { .. } => true,
+                            crate::types::type_lambda::ScopedRecordTail::FreeParameter(p) => self.check_kind(self.store.type_parameter(p).kind),
+                            crate::types::type_lambda::ScopedRecordTail::Anonymous(rem) => match rem {
+                                crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => true,
+                                crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => self.check_scoped(value_type),
+                            },
+                        };
+                        tail_ok && record.fields.iter().all(|f| self.check_scoped(f.ty))
+                    }
+                    ScopedTypeData::RecordRow(row) => {
+                        let tail_ok = match row.tail {
+                            crate::types::type_lambda::ScopedRecordRowTail::Closed
+                            | crate::types::type_lambda::ScopedRecordRowTail::Bound { .. } => true,
+                            crate::types::type_lambda::ScopedRecordRowTail::FreeParameter(p) => {
+                                self.check_kind(self.store.type_parameter(p).kind)
+                            }
+                            crate::types::type_lambda::ScopedRecordRowTail::Projection(p) => self.check_type(p),
+                            crate::types::type_lambda::ScopedRecordRowTail::Anonymous(rem) => match rem {
+                                crate::types::row::AnonymousRecordRemainder::Unconstrained { .. } => true,
+                                crate::types::row::AnonymousRecordRemainder::Typed { value_type, .. } => self.check_scoped(value_type),
+                            },
+                        };
+                        tail_ok && row.fields.iter().all(|f| self.check_scoped(f.ty))
+                    }
+                    ScopedTypeData::Callable(call) => {
+                        call.parameters.iter().all(|p| self.check_scoped(p.ty)) && self.check_scoped(call.return_type)
+                    }
+                    ScopedTypeData::Pack(pack) => {
+                        let rem_ok = |check: &mut Self, rem: crate::types::type_lambda::ScopedPackRemainder| match rem {
+                            crate::types::type_lambda::ScopedPackRemainder::None
+                            | crate::types::type_lambda::ScopedPackRemainder::Unconstrained => true,
+                            crate::types::type_lambda::ScopedPackRemainder::Typed(s) => check.check_scoped(s),
+                        };
+                        pack.elements.iter().all(|e| self.check_scoped(e.ty))
+                            && rem_ok(self, pack.positional_remainder)
+                            && rem_ok(self, pack.labeled_remainder)
+                    }
+                    ScopedTypeData::LabeledTypePack(els) => els.iter().all(|e| self.check_scoped(e.element)),
+                    ScopedTypeData::CompleteTypePack { positionals, labeled }
+                    | ScopedTypeData::TupleFromPacks { positionals, labeled }
+                    | ScopedTypeData::PackFromPacks { positionals, labeled } => {
+                        self.check_scoped(positionals) && self.check_scoped(labeled)
+                    }
+                    ScopedTypeData::CallableFromPacks {
+                        positionals,
+                        labeled,
+                        return_type,
+                    } => self.check_scoped(positionals) && self.check_scoped(labeled) && self.check_scoped(return_type),
+                    ScopedTypeData::PackProjection { subject, .. } => self.check_scoped(subject),
+                    ScopedTypeData::Lambda(lam) => self.check_lambda(lam),
+                    ScopedTypeData::TypeMemberProjection(_)
+                    | ScopedTypeData::Surface(_)
+                    | ScopedTypeData::SurfaceRow(_)
+                    | ScopedTypeData::RecursiveSurface(_)
+                    | ScopedTypeData::SurfaceSelf(_) => false,
+                }
+            }
+        }
+
+        ExportabilityCheck {
+            store,
+            seen_types: HashSet::new(),
+            seen_kinds: HashSet::new(),
+            seen_lambdas: HashSet::new(),
+            seen_scoped: HashSet::new(),
+            seen_values: HashSet::new(),
+        }
+        .check_type(ty)
+    }
 }
 
 #[cfg(test)]

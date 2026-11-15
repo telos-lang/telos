@@ -58,6 +58,10 @@ pub fn install_module_function_primitive(
         PrimitiveEntry::Value(function) => MethodObject::new_primitive(signature, function, holder),
         PrimitiveEntry::Shape(function) => MethodObject::new_shape_primitive(selector_symbol, signature, function, holder),
     };
+    // Module functions are hosted on a synthetic `Module<m>` behavior class
+    // rather than a class declaration; leave `access_owner` unset to match
+    // closure-backed module functions.
+    method.access_owner = None;
     method.origin = crate::method::RuntimeAccessOrigin::universe();
     let method = vm.heap.alloc(Object::Method(Box::new(method)));
     vm.heap.class_mut(holder).add_method(selector_symbol, method);

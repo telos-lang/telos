@@ -266,6 +266,7 @@ pub(crate) fn portable_from_chunk_instruction(value: Bytecode, pool: &Executable
             Bytecode::LoadCallKeySelector(operand0) => PortableInstructionV1::LoadCallKeySelector { operand0 },
             Bytecode::TypeTestSurface { index, negated } => PortableInstructionV1::TypeTestSurface { index, negated },
             Bytecode::TypeTestReified { index, negated } => PortableInstructionV1::TypeTestReified { index, negated },
+            Bytecode::RetainRuntimeType(index) => PortableInstructionV1::RetainRuntimeType { index },
     })
 }
 
@@ -464,6 +465,7 @@ impl Bytecode {
             PortableInstructionV1::LoadCallKeySelector { operand0 } => Self::LoadCallKeySelector(operand0),
             PortableInstructionV1::TypeTestSurface { index, negated } => Self::TypeTestSurface { index, negated },
             PortableInstructionV1::TypeTestReified { index, negated } => Self::TypeTestReified { index, negated },
+            PortableInstructionV1::RetainRuntimeType { index } => Self::RetainRuntimeType(index),
         })
     }
 }
@@ -493,6 +495,15 @@ mod tests {
         let instruction = Bytecode::TypeTestReified { index: 7, negated: true };
         let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
         assert_eq!(portable, PortableInstructionV1::TypeTestReified { index: 7, negated: true });
+        assert_eq!(Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(), instruction);
+    }
+
+    #[test]
+    fn retain_runtime_type_instruction_round_trips() {
+        let mut pool = ExecutableSemanticPool::new();
+        let instruction = Bytecode::RetainRuntimeType(7);
+        let portable = portable_from_chunk_instruction(instruction, &pool).expect("self-contained opcode");
+        assert_eq!(portable, PortableInstructionV1::RetainRuntimeType { index: 7 });
         assert_eq!(Bytecode::from_portable_instruction(portable, &mut pool, SourceRange::default()).unwrap(), instruction);
     }
 

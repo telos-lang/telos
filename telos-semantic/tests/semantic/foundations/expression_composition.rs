@@ -673,3 +673,28 @@ class Probe {
     assert!(matches!(known.status, AnalysisStatus::Ready));
     assert!(!matches!(known.causal_invalidity, CausalInvalidity::Clean));
 }
+
+#[test]
+fn dynamic_element_sequence_literal_publishes_any_without_erasure() {
+    let fixture = Fixture::new(
+        r#"
+class Adder {
+  add(_ a: Int, _ b: Int, _ c: Int) -> Int = a + b + c
+}
+
+class Probe {
+  Self.run() -> Unit {
+    let args = [1, 2, 3]
+    let values = ["kept", Adder().add(*args)]
+  }
+}
+"#,
+    );
+    fixture.assert_expression_product_invariants();
+    let run = fixture.callable("Probe", "run", DispatchSide::Class);
+    assert_eq!(run.sequence_literals.len(), 2, "both array literals must stage lowering specs");
+    let values = fixture.bindings_named(run, "values");
+    assert_eq!(values.len(), 1);
+    let ty = values[0].current.ty().expect("values should type as Array<Any>");
+    assert_eq!(fixture.analysis.snapshot.store.format_type(ty), "Array<Any>");
+}

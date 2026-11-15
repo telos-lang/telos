@@ -8,18 +8,26 @@
 // ordinary inherited lookup, and is only invoked after every level of the
 // chain has failed to match.
 
-class A {
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.pack import Pack
+
+base class A {
   init Self() { }
-  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
-    System.print("DNU: " + msg.name)
-    return None
+  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
+    System.print("DNU: " + msg.selector.toString)
+    let fallback = ()
+    if fallback is R {
+      return fallback
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
   }
 }
-class B is A {
-  init Self() { }
+base class B is A {
+  init Self() { super() }
 }
 class C is B {
-  init Self() { }
+  init Self() { super() }
   greet -> String = "hi"
 }
 let c = C()

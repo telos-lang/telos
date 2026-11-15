@@ -3,9 +3,17 @@
 // status: PASS
 // A miss with no rest entry falls through to `doesNotUnderstand(_)`.
 
+from universe.diagnostic.error import MessageNotUnderstood
+from universe.message import Message
+from universe.pack import Pack
+
 class Proxy3 {
-  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
-    return "proxied"
+  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
+    let result = "proxied"
+    if result is R {
+      return result
+    }
+    throw MessageNotUnderstood(msg.selector.toString)
   }
 }
 let p = Proxy3()

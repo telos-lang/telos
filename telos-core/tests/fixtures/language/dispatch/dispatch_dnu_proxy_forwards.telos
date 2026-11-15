@@ -6,6 +6,9 @@
 // proxy/forwarding mechanism. Both a getter (`greet`) and a two-arg method
 // (`add`) round-trip through the miss path.
 
+from universe.message import Message
+from universe.pack import Pack
+
 class Target {
   greet -> String = "hello"
 
@@ -21,7 +24,7 @@ class Proxy {
     _target = t
   }
 
-  doesNotUnderstand(_ msg: Dynamic) -> Dynamic {
+  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
     return msg.sendTo(_target)
   }
 }

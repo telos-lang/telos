@@ -27,11 +27,11 @@ use crate::identity::{DeclarationId, ExpressionId};
 use crate::types::KindId;
 use crate::types::annotation::{TypeFormResolution, TypeFormationSite};
 use crate::types::evidence::{EvidenceOrigin, TypeKnowledge, UnknownReason};
-use crate::types::id::{SurfaceRowId, TypeId};
+use crate::types::id::{RecordRowId, SurfaceRowId, TypeId};
 use crate::types::outcome::RelationOutcome;
 use crate::types::relation::{self, TypeHierarchy};
-use crate::types::row::{RecordRowTail, SurfaceRowTail};
-use crate::types::store::{StaticArgument, TypeData, TypeStore};
+use crate::types::row::{AnonymousRecordRemainder, RecordRowTail, SurfaceRowTail};
+use crate::types::store::{AnonymousTupleRemainder, StaticArgument, TypeData, TypeStore};
 use std::collections::HashSet;
 use telos_ast::ast::{Expr, TypeTestExpr, UnaryOp};
 use telos_common::range::SourceRange;
@@ -346,12 +346,14 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
     };
     let mut classes = Vec::<DeclarationId>::new();
     let mut surfaces = Vec::<TypeId>::new();
+    let mut needs_reified = false;
     for member in members {
         if subject.is_some_and(|subject| prove_disjoint(ctx.store, &ctx.hierarchy, subject, member)) {
             continue;
         }
         let declaration = match ctx.store.get(member).clone() {
             TypeData::Never => continue,
+            TypeData::Any => crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any),
             TypeData::Nominal { declaration } => declaration,
             TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) => {
                 if !surface_row_is_ground(ctx.store, row_id, &mut HashSet::new()) {
@@ -362,12 +364,41 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
                 }
                 continue;
             }
-            TypeData::Applied { .. } => return Err(RuntimeUnavailable::ErasedSpecialization(member)),
+            TypeData::Applied { .. } => {
+                let Some(declaration) = ctx.store.nominal_origin_declaration(member) else {
+                    return Err(RuntimeUnavailable::Other(member));
+                };
+                if !is_runtime_class(&ctx.hierarchy, declaration) || ctx.declaration_is_type_only(declaration) {
+                    return Err(RuntimeUnavailable::Other(member));
+                }
+                if !type_is_ground(ctx.store, member, &mut HashSet::new()) {
+                    return Err(RuntimeUnavailable::ErasedSpecialization(member));
+                }
+                needs_reified = true;
+                continue;
+            }
+            TypeData::Tuple(_)
+            | TypeData::Record(_)
+            | TypeData::Callable(_)
+            | TypeData::Pack(_)
+            | TypeData::TupleFromPacks { .. }
+            | TypeData::PackFromPacks { .. }
+            | TypeData::CallableFromPacks { .. } => {
+                if !type_is_ground(ctx.store, member, &mut HashSet::new()) {
+                    return Err(RuntimeUnavailable::Structural(member));
+                }
+                needs_reified = true;
+                continue;
+            }
+            TypeData::Exact(_) | TypeData::ConstInt(_) | TypeData::ExactCase { .. } | TypeData::Unit => {
+                if !type_is_ground(ctx.store, member, &mut HashSet::new()) {
+                    return Err(RuntimeUnavailable::Other(member));
+                }
+                needs_reified = true;
+                continue;
+            }
             TypeData::Parameter(_) | TypeData::SelfType(_) | TypeData::AssociatedProjection(_) | TypeData::TypeMemberProjection(_) => {
                 return Err(RuntimeUnavailable::MissingWitness(member));
-            }
-            TypeData::Tuple(_) | TypeData::Record(_) | TypeData::Callable(_) | TypeData::CallableFromPacks { .. } | TypeData::TupleFromPacks { .. } => {
-                return Err(RuntimeUnavailable::Structural(member));
             }
             _ => return Err(RuntimeUnavailable::Other(member)),
         };
@@ -378,7 +409,12 @@ fn runtime_evidence(ctx: &mut CheckingContext<'_>, subject: Option<TypeId>, targ
             classes.push(declaration);
         }
     }
-    if surfaces.is_empty() {
+    if needs_reified {
+        Ok(TypeTestRuntimeEvidence::Reified {
+            target,
+            viewer: ctx.current_module.clone(),
+        })
+    } else if surfaces.is_empty() {
         Ok(TypeTestRuntimeEvidence::NominalAncestry {
             classes: classes.into_boxed_slice(),
         })
@@ -404,6 +440,36 @@ fn surface_row_is_ground(store: &TypeStore, row_id: SurfaceRowId, visited: &mut 
         .all(|entry| entry.arms.iter().all(|arm| type_is_ground(store, arm.signature, visited)))
 }
 
+fn record_row_is_ground(store: &TypeStore, row_id: RecordRowId, visited: &mut HashSet<TypeId>) -> bool {
+    let row = store.record_row(row_id);
+    let tail_ground = match row.tail {
+        RecordRowTail::Closed => true,
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Unconstrained { key_type }) => {
+            type_is_ground(store, key_type, visited)
+        }
+        RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type, value_type }) => {
+            type_is_ground(store, key_type, visited) && type_is_ground(store, value_type, visited)
+        }
+        RecordRowTail::Parameter(_) | RecordRowTail::Projection(_) => false,
+    };
+    tail_ground && row.fields.iter().all(|f| type_is_ground(store, f.ty, visited))
+}
+
+fn remainder_is_ground(store: &TypeStore, remainder: AnonymousTupleRemainder, visited: &mut HashSet<TypeId>) -> bool {
+    match remainder {
+        AnonymousTupleRemainder::None | AnonymousTupleRemainder::Unconstrained => true,
+        AnonymousTupleRemainder::Typed(ty) => type_is_ground(store, ty, visited),
+    }
+}
+
+fn static_argument_is_ground(store: &TypeStore, argument: StaticArgument, visited: &mut HashSet<TypeId>) -> bool {
+    match argument {
+        StaticArgument::Term(t) => type_is_ground(store, t, visited),
+        StaticArgument::RecordRow(row_id) => record_row_is_ground(store, row_id, visited),
+        StaticArgument::DynamicType | StaticArgument::Value(_) => true,
+    }
+}
+
 fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) -> bool {
     if !visited.insert(ty) {
         return true;
@@ -412,7 +478,9 @@ fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) 
         TypeData::Parameter(_)
         | TypeData::SelfType(_)
         | TypeData::AssociatedProjection(_)
-        | TypeData::TypeMemberProjection(_) => false,
+        | TypeData::TypeMemberProjection(_)
+        | TypeData::StaticApplication { .. }
+        | TypeData::Existential { .. } => false,
         TypeData::Surface(row_id) | TypeData::RecursiveSurface(row_id) | TypeData::SurfaceRow(row_id) => {
             surface_row_is_ground(store, *row_id, visited)
         }
@@ -420,43 +488,44 @@ fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) 
         TypeData::Union(members) => members.iter().all(|m| type_is_ground(store, *m, visited)),
         TypeData::Applied { origin, arguments } => {
             type_is_ground(store, *origin, visited)
-                && arguments.iter().all(|arg| match arg {
-                    StaticArgument::Term(t) => type_is_ground(store, *t, visited),
-                    StaticArgument::DynamicType | StaticArgument::Value(_) | StaticArgument::RecordRow(_) => true,
-                })
+                && arguments.iter().all(|arg| static_argument_is_ground(store, *arg, visited))
         }
+        TypeData::ExactCase { enum_type, .. } => type_is_ground(store, *enum_type, visited),
         TypeData::Tuple(tuple) => {
             tuple.elements.iter().all(|e| type_is_ground(store, e.ty, visited))
-                && match tuple.positional_remainder {
-                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
-                    _ => true,
-                }
-                && match tuple.labeled_remainder {
-                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
-                    _ => true,
-                }
+                && remainder_is_ground(store, tuple.positional_remainder, visited)
+                && remainder_is_ground(store, tuple.labeled_remainder, visited)
         }
-        TypeData::Record(row_id) => {
-            let row = store.record_row(*row_id);
-            matches!(row.tail, RecordRowTail::Closed | RecordRowTail::Anonymous(_))
-                && row.fields.iter().all(|f| type_is_ground(store, f.ty, visited))
-        }
+        TypeData::Record(row_id) => record_row_is_ground(store, *row_id, visited),
         TypeData::Pack(pack) => {
             pack.elements.iter().all(|e| type_is_ground(store, e.ty, visited))
-                && match pack.positional_remainder {
-                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
-                    _ => true,
-                }
-                && match pack.labeled_remainder {
-                    crate::types::store::AnonymousTupleRemainder::Typed(t) => type_is_ground(store, t, visited),
-                    _ => true,
-                }
+                && remainder_is_ground(store, pack.positional_remainder, visited)
+                && remainder_is_ground(store, pack.labeled_remainder, visited)
+        }
+        TypeData::TypePack(elements) | TypeData::TypePackConcat(elements) => {
+            elements.iter().all(|e| type_is_ground(store, *e, visited))
+        }
+        TypeData::LabeledTypePack(elements) => elements.iter().all(|e| type_is_ground(store, e.element, visited)),
+        TypeData::LabeledTypePackConcat(segments) => segments.iter().all(|s| type_is_ground(store, *s, visited)),
+        TypeData::CompleteTypePack { positionals, labeled }
+        | TypeData::TupleFromPacks { positionals, labeled }
+        | TypeData::PackFromPacks { positionals, labeled } => {
+            type_is_ground(store, *positionals, visited) && type_is_ground(store, *labeled, visited)
+        }
+        TypeData::CallableFromPacks {
+            positionals,
+            labeled,
+            return_type,
+        } => {
+            type_is_ground(store, *positionals, visited)
+                && type_is_ground(store, *labeled, visited)
+                && type_is_ground(store, *return_type, visited)
         }
         TypeData::Callable(callable) => {
             callable.parameters.iter().all(|p| type_is_ground(store, p.ty, visited)) && type_is_ground(store, callable.return_type, visited)
         }
+        TypeData::StaticData(term) => term.arguments.iter().all(|arg| static_argument_is_ground(store, *arg, visited)),
         TypeData::Nominal { .. }
-        | TypeData::ExactCase { .. }
         | TypeData::Any
         | TypeData::Never
         | TypeData::Unit
@@ -465,9 +534,8 @@ fn type_is_ground(store: &TypeStore, ty: TypeId, visited: &mut HashSet<TypeId>) 
         | TypeData::ClassObject { .. }
         | TypeData::StaticDomainForm { .. }
         | TypeData::ConstInt(_)
-        | TypeData::StaticData(_)
         | TypeData::Exact(_) => true,
-        _ => false,
+        TypeData::Family(_) | TypeData::Lambda(_) => false,
     };
     visited.remove(&ty);
     result
@@ -580,5 +648,244 @@ pub(crate) fn trusted_type_test_predicate(ctx: &mut CheckingContext<'_>, conditi
             })
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{record_row_is_ground, type_is_ground};
+    use crate::field_key::FieldKey;
+    use crate::identity::{DeclarationId, ModuleId, VariantId};
+    use crate::scalar::StaticInt;
+    use crate::traits::TraitRef;
+    use crate::types::id::KindId;
+    use crate::types::parameter::{GenericParameterMode, TypeParameterData, TypeParameterOwner};
+    use crate::types::row::{AnonymousRecordRemainder, RecordRowField, RecordRowTail};
+    use crate::types::store::{AnonymousTupleRemainder, CallableParameterType, CallableType, LabeledTypePackElement, PackTypeElement, StaticArgument, TupleTypeElement, TypeData, TypeStore};
+    use std::collections::HashSet;
+    use telos_common::selector::Selector;
+
+    #[test]
+    fn type_is_ground_covers_structural_pack_exact_and_non_ground_forms() {
+        let mut store = TypeStore::new();
+        let module = ModuleId::universe_root();
+        let owner = TypeParameterOwner::Declaration(DeclarationId::new(module.clone(), "Probe".into()));
+        let t_param = store.intern_type_parameter(TypeParameterData::new(owner.clone(), 0, "T", KindId::TYPE));
+        let t_ty = store.parameter_form(t_param);
+        let p_param = store.intern_type_parameter(
+            TypeParameterData::new(owner.clone(), 1, "P", KindId::TYPE_PACK).with_mode(GenericParameterMode::PositionalPack),
+        );
+        let p_ty = store.parameter_form(p_param);
+        let r_param = store.intern_type_parameter(TypeParameterData::new(owner, 2, "R", KindId::RECORD_ROW));
+
+        let int_decl = DeclarationId::new(module.clone(), "Int".into());
+        let box_decl = DeclarationId::new(module.clone(), "Box".into());
+        let opt_decl = DeclarationId::new(module.clone(), "Opt".into());
+        let tr_decl = DeclarationId::new(module, "Show".into());
+
+        let int_ty = store.nominal_type(int_decl);
+        let box_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let box_form = store.nominal_form(box_decl, box_kind);
+        let box_int = store.apply_type_form(box_form, &[int_ty]).expect("Box<Int>");
+        let box_t = store.apply_type_form(box_form, &[t_ty]).expect("Box<T>");
+
+        let exact_42 = store.exact_int(42);
+        let const_7 = store.const_int(StaticInt::Small(7));
+        let opt_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let opt_form = store.nominal_form(opt_decl.clone(), opt_kind);
+        let opt_int = store.apply_type_form(opt_form, &[int_ty]).expect("Opt<Int>");
+        let opt_t = store.apply_type_form(opt_form, &[t_ty]).expect("Opt<T>");
+        let some_var = VariantId::new(opt_decl, Selector::getter("Some").expect("Some"));
+        let exact_case_ground = store.exact_case_type(&some_var, opt_int).expect("Opt<Int>::Some");
+        let exact_case_param = store.exact_case_type(&some_var, opt_t).expect("Opt<T>::Some");
+
+        let pos_pack = store.intern_with_kind(TypeData::TypePack(Box::new([int_ty])), KindId::TYPE_PACK);
+        let pos_pack_open = store.intern_with_kind(TypeData::TypePack(Box::new([t_ty])), KindId::TYPE_PACK);
+        let lab_pack = store.intern_with_kind(
+            TypeData::LabeledTypePack(Box::new([LabeledTypePackElement { label: "x".into(), element: int_ty }])),
+            KindId::LABELED_TYPE_PACK,
+        );
+        let complete_ground = store.intern_with_kind(
+            TypeData::CompleteTypePack { positionals: pos_pack, labeled: lab_pack },
+            KindId::COMPLETE_TYPE_PACK,
+        );
+        let complete_param = store.intern_with_kind(
+            TypeData::CompleteTypePack { positionals: p_ty, labeled: lab_pack },
+            KindId::COMPLETE_TYPE_PACK,
+        );
+        let pack_concat = store.intern_with_kind(TypeData::TypePackConcat(Box::new([pos_pack])), KindId::TYPE_PACK);
+        let lab_concat = store.intern_with_kind(TypeData::LabeledTypePackConcat(Box::new([lab_pack])), KindId::LABELED_TYPE_PACK);
+        let tuple_from_packs = store.tuple_from_packs(pack_concat, lab_concat).expect("TupleFromPacks");
+        let pack_from_packs = store.pack_from_packs(pos_pack, lab_pack).expect("PackFromPacks");
+        let callable_from_packs = store.callable_from_packs(pos_pack, lab_pack, int_ty).expect("CallableFromPacks");
+        let open_tuple_from_packs = store.tuple_from_packs(pos_pack_open, lab_pack).expect("open TupleFromPacks");
+        let open_pack_from_packs = store.pack_from_packs(p_ty, lab_pack).expect("open PackFromPacks");
+        let open_callable_from_packs = store.callable_from_packs(pos_pack, lab_pack, t_ty).expect("open CallableFromPacks");
+
+        let closed_row = store.record_row_checked(vec![RecordRowField::symbol_required("a", int_ty)], RecordRowTail::Closed).expect("closed row");
+        let anon_typed_row = store
+            .record_row_checked(
+                Vec::new(),
+                RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type: int_ty, value_type: int_ty }),
+            )
+            .expect("anon typed row");
+        let anon_param_row = store
+            .record_row_checked(
+                Vec::new(),
+                RecordRowTail::Anonymous(AnonymousRecordRemainder::Typed { key_type: int_ty, value_type: t_ty }),
+            )
+            .expect("anon param row");
+        let param_tail_row = store.record_row_checked(Vec::new(), RecordRowTail::Parameter(r_param)).expect("param row");
+        let record_ground = store.record_type(anon_typed_row);
+        let record_non_ground = store.record_type(anon_param_row);
+        let row_kind = store.arrow_kind(Box::new([KindId::RECORD_ROW]), KindId::TYPE);
+        let row_box = store.nominal_form(DeclarationId::new(ModuleId::universe_root(), "RowBox".into()), row_kind);
+        let applied_closed_row = store.intern_with_kind(
+            TypeData::Applied {
+                origin: row_box,
+                arguments: Box::new([StaticArgument::RecordRow(closed_row)]),
+            },
+            KindId::TYPE,
+        );
+        let applied_param_row = store.intern_with_kind(
+            TypeData::Applied {
+                origin: row_box,
+                arguments: Box::new([StaticArgument::RecordRow(param_tail_row)]),
+            },
+            KindId::TYPE,
+        );
+
+        let existential = store.existential(TraitRef::new(tr_decl, Vec::new()), std::iter::empty());
+        let callable_ground = store.callable(CallableType {
+            parameters: Box::new([CallableParameterType::new(int_ty)]),
+            return_type: int_ty,
+        });
+        let tuple_open_tail = store.open_tuple(Box::new([TupleTypeElement::unlabeled(int_ty)]), AnonymousTupleRemainder::None, AnonymousTupleRemainder::Typed(t_ty));
+        let pack_ground = store.open_pack(Box::new([PackTypeElement::unlabeled(int_ty)]), AnonymousTupleRemainder::None, AnonymousTupleRemainder::None).expect("pack");
+
+        assert!(type_is_ground(&store, box_int, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, box_t, &mut HashSet::new()));
+        assert!(type_is_ground(&store, exact_42, &mut HashSet::new()));
+        assert!(type_is_ground(&store, const_7, &mut HashSet::new()));
+        assert!(type_is_ground(&store, exact_case_ground, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, exact_case_param, &mut HashSet::new()));
+        assert!(type_is_ground(&store, complete_ground, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, complete_param, &mut HashSet::new()));
+        assert!(type_is_ground(&store, tuple_from_packs, &mut HashSet::new()));
+        assert!(type_is_ground(&store, pack_from_packs, &mut HashSet::new()));
+        assert!(type_is_ground(&store, callable_from_packs, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, open_tuple_from_packs, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, open_pack_from_packs, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, open_callable_from_packs, &mut HashSet::new()));
+        assert!(record_row_is_ground(&store, closed_row, &mut HashSet::new()));
+        assert!(type_is_ground(&store, record_ground, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, record_non_ground, &mut HashSet::new()));
+        assert!(!record_row_is_ground(&store, param_tail_row, &mut HashSet::new()));
+        assert!(type_is_ground(&store, applied_closed_row, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, applied_param_row, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, existential, &mut HashSet::new()));
+        assert!(type_is_ground(&store, callable_ground, &mut HashSet::new()));
+        assert!(!type_is_ground(&store, tuple_open_tail, &mut HashSet::new()));
+        assert!(type_is_ground(&store, pack_ground, &mut HashSet::new()));
+        let _ = FieldKey::symbol("a");
+    }
+
+    #[test]
+    fn runtime_evidence_routes_ground_forms_to_reified_and_rejects_ungrounded() {
+        use super::{RuntimeUnavailable, TypeTestRuntimeEvidence, runtime_evidence};
+        use crate::checker::context::CheckingContext;
+        use crate::declarations::{DeclarationTypeBinding, DeclarationTypeInfo, DeclarationTypeTable};
+        use crate::types::annotation::SimpleTypeResolver;
+        use crate::types::evidence::EvidenceStatus;
+        use crate::types::parameter::{SelfRole, SelfTypeTerm};
+        use crate::types::relation::MapTypeHierarchy;
+
+        let mut store = TypeStore::new();
+        let mut hierarchy = MapTypeHierarchy::new();
+        let resolver = SimpleTypeResolver::new();
+        let mut declarations = DeclarationTypeTable::new();
+        let module = ModuleId::universe_root();
+        let any_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any);
+        let int_decl = DeclarationId::new(module.clone(), "Int".into());
+        let box_decl = DeclarationId::new(module.clone(), "Box".into());
+        let opt_decl = DeclarationId::new(module.clone(), "Opt".into());
+        let trait_decl = DeclarationId::new(module.clone(), "Show".into());
+
+        hierarchy.insert(int_decl.clone(), any_decl.clone());
+        hierarchy.insert(box_decl.clone(), any_decl.clone());
+        hierarchy.insert(opt_decl.clone(), any_decl.clone());
+
+        let box_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let opt_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let box_form = store.nominal_form(box_decl.clone(), box_kind);
+        let opt_form = store.nominal_form(opt_decl.clone(), opt_kind);
+        let int_ty = store.nominal_type(int_decl.clone());
+        let trait_kind = store.arrow_kind(Box::new([KindId::TYPE]), KindId::TYPE);
+        let trait_form = store.nominal_form(trait_decl.clone(), trait_kind);
+
+        for (decl, form, kind) in [
+            (int_decl, int_ty, KindId::TYPE),
+            (box_decl.clone(), box_form, box_kind),
+            (opt_decl.clone(), opt_form, opt_kind),
+            (trait_decl, trait_form, trait_kind),
+        ] {
+            declarations.insert(DeclarationTypeInfo {
+                declaration: decl,
+                form,
+                class_object_type: None,
+                kind,
+                binding: DeclarationTypeBinding::ordinary(),
+                generic_binder_header: None,
+                generic_signature: None,
+                supertype_template: None,
+            });
+        }
+
+        let pos_pack = store.intern_with_kind(TypeData::TypePack(Box::new([int_ty])), KindId::TYPE_PACK);
+        let lab_pack = store.intern_with_kind(
+            TypeData::LabeledTypePack(Box::new([LabeledTypePackElement { label: "x".into(), element: int_ty }])),
+            KindId::LABELED_TYPE_PACK,
+        );
+        let tuple_from_packs = store.tuple_from_packs(pos_pack, lab_pack).unwrap();
+        let pack_from_packs = store.pack_from_packs(pos_pack, lab_pack).unwrap();
+        let callable_from_packs = store.callable_from_packs(pos_pack, lab_pack, int_ty).unwrap();
+        let exact_42 = store.exact_int(42);
+        let const_7 = store.const_int(StaticInt::Small(7));
+        let opt_int = store.apply_type_form(opt_form, &[int_ty]).unwrap();
+        let some_var = VariantId::new(opt_decl, Selector::getter("Some").unwrap());
+        let exact_case = store.exact_case_type(&some_var, opt_int).unwrap();
+
+        let self_ty = store.intern_with_kind(
+            TypeData::SelfType(SelfTypeTerm {
+                owner: box_decl,
+                side: crate::identity::DispatchSide::Instance,
+                role: SelfRole::InstanceType,
+            }),
+            KindId::TYPE,
+        );
+        let box_self = store.apply_type_form(box_form, &[self_ty]).unwrap();
+        let self_tuple_pack = store.intern_with_kind(TypeData::TypePack(Box::new([self_ty])), KindId::TYPE_PACK);
+        let open_tuple_from_packs = store.tuple_from_packs(self_tuple_pack, lab_pack).unwrap();
+        let open_pack_from_packs = store.pack_from_packs(self_tuple_pack, lab_pack).unwrap();
+        let open_callable_from_packs = store.callable_from_packs(self_tuple_pack, lab_pack, int_ty).unwrap();
+        let opt_self = store.apply_type_form(opt_form, &[self_ty]).unwrap();
+        let open_exact_case = store.exact_case_type(&some_var, opt_self).unwrap();
+        let trait_applied = store.apply_type_form(trait_form, &[int_ty]).unwrap();
+
+        let mut ctx = CheckingContext::new(&mut store, &hierarchy, &resolver, &declarations, module);
+        for ty in [tuple_from_packs, pack_from_packs, callable_from_packs, exact_42, const_7, exact_case] {
+            assert!(
+                matches!(runtime_evidence(&mut ctx, None, ty), Ok(TypeTestRuntimeEvidence::Reified { target, .. }) if target == ty),
+                "expected Reified for {ty:?} ({})",
+                ctx.store.format_type(ty)
+            );
+        }
+        assert!(matches!(runtime_evidence(&mut ctx, None, box_self), Err(RuntimeUnavailable::ErasedSpecialization(_))));
+        for ty in [open_tuple_from_packs, open_pack_from_packs, open_callable_from_packs] {
+            assert!(matches!(runtime_evidence(&mut ctx, None, ty), Err(RuntimeUnavailable::Structural(_))));
+        }
+        assert!(matches!(runtime_evidence(&mut ctx, None, open_exact_case), Err(RuntimeUnavailable::Other(_))));
+        assert!(matches!(runtime_evidence(&mut ctx, None, trait_applied), Err(RuntimeUnavailable::Other(_))));
+        let _ = EvidenceStatus::Established;
     }
 }

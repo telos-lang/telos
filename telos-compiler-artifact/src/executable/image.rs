@@ -11,8 +11,9 @@ use super::prototype::{ExecutablePrototypeLimitsV1, PortablePrototypeV1, Prototy
 use super::semantic::*;
 use super::{
     EMITTER_ABI_V1, EXECUTABLE_SCHEMA_V1, EXECUTABLE_SCHEMA_V2, EXECUTABLE_SCHEMA_V3, EXECUTABLE_SCHEMA_V4, EXECUTABLE_SCHEMA_V5, EXECUTABLE_SCHEMA_V6,
-    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8,
+    EXECUTABLE_SCHEMA_V7, EXECUTABLE_SCHEMA_V8, EXECUTABLE_SCHEMA_V9,
     NATIVE_RUNTIME_ABI_V1, PORTABLE_BYTECODE_ABI_V2, PORTABLE_BYTECODE_ABI_V3, PORTABLE_BYTECODE_ABI_V4, PORTABLE_BYTECODE_ABI_V5, PORTABLE_BYTECODE_ABI_V6,
+    PORTABLE_BYTECODE_ABI_V7,
     VM_OPERAND_FRAME_ABI_V1,
 };
 use crate::module_world::{Decode, Wire};
@@ -95,6 +96,16 @@ pub struct ExecutableImageV1 {
 }
 
 impl ExecutableImageV1 {
+    /// Reports whether exact value-type retention targets or instructions require schema 9.
+    pub fn requires_executable_schema_v9(&self) -> bool {
+        self.semantic_pools.iter().any(|pool| !pool.exact_value_types.is_empty())
+            || self
+                .prototypes
+                .iter()
+                .flat_map(|prototype| &prototype.code)
+                .any(|instruction| matches!(instruction, PortableInstructionV1::RetainRuntimeType { .. }))
+    }
+
     /// Reports whether membership targets or instructions require schema 8.
     pub fn requires_executable_schema_v8(&self) -> bool {
         self.semantic_pools.iter().any(|pool| !pool.type_tests.is_empty())
@@ -192,6 +203,12 @@ impl ExecutableImageV1 {
         } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 {
             let legacy = semantic_pools.iter().map(PortableSemanticPoolPreReifiedV1::try_from).collect::<Result<Vec<_>, _>>()?;
             legacy.write(&mut out)?;
+        } else if compatibility.executable_schema < EXECUTABLE_SCHEMA_V9 {
+            let legacy = semantic_pools
+                .iter()
+                .map(PortableSemanticPoolPreExactValueTypesV1::try_from)
+                .collect::<Result<Vec<_>, _>>()?;
+            legacy.write(&mut out)?;
         } else {
             semantic_pools.write(&mut out)?;
         }
@@ -248,6 +265,7 @@ impl ExecutableImageV1 {
             EXECUTABLE_SCHEMA_V4 | EXECUTABLE_SCHEMA_V5 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V4,
             EXECUTABLE_SCHEMA_V6 | EXECUTABLE_SCHEMA_V7 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V5,
             EXECUTABLE_SCHEMA_V8 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V6,
+            EXECUTABLE_SCHEMA_V9 => self.compatibility.portable_bytecode_abi == PORTABLE_BYTECODE_ABI_V7,
             _ => false,
         };
         if !compatible_abi
@@ -284,6 +302,9 @@ impl ExecutableImageV1 {
         }
         if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V8 && self.requires_executable_schema_v8() {
             return Err(invalid("reified type-test forms require schema 8 and portable bytecode ABI 6"));
+        }
+        if self.compatibility.executable_schema < EXECUTABLE_SCHEMA_V9 && self.requires_executable_schema_v9() {
+            return Err(invalid("exact value type retention forms require schema 9 and portable bytecode ABI 7"));
         }
         if self.compatibility.executable_schema >= EXECUTABLE_SCHEMA_V5 && self.classes.iter().any(|class| class.sealed && !class.is_base) {
             return Err(invalid("sealed class recipes must also be eligible base classes"));
@@ -407,7 +428,14 @@ impl ExecutableImageV1 {
             }
         }
         for (index, anchor) in self.native_anchors.iter().enumerate() {
-            if !self.has_class(&anchor.owner) {
+            let is_module_behavior = matches!(anchor.owner.declaration.path.as_ref(), [segment] if segment.as_ref() == "<module-behavior>")
+                && anchor.owner.side == telos_type_meta::identity::StableDispatchSide::Instance;
+            let owner_exists = if is_module_behavior {
+                self.module(&anchor.owner.declaration.module).is_some()
+            } else {
+                self.has_class(&anchor.owner)
+            };
+            if !owner_exists {
                 return Err(invalid(format!("native anchor row {index} references an absent owner class")));
             }
         }
@@ -829,6 +857,7 @@ fn decode_inner(
             | EXECUTABLE_SCHEMA_V6
             | EXECUTABLE_SCHEMA_V7
             | EXECUTABLE_SCHEMA_V8
+            | EXECUTABLE_SCHEMA_V9
     ) {
         return Err(CodecError::CorruptedData(format!("unsupported executable image schema {schema}")).into());
     }
@@ -875,6 +904,9 @@ fn decode_inner(
         read_legacy_semantic_pools(&mut input, caps.max_semantic_pools)?
     } else if schema < EXECUTABLE_SCHEMA_V8 {
         read_vec_with_cap::<PortableSemanticPoolPreReifiedV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
+            .into_iter().map(Into::into).collect()
+    } else if schema < EXECUTABLE_SCHEMA_V9 {
+        read_vec_with_cap::<PortableSemanticPoolPreExactValueTypesV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
             .into_iter().map(Into::into).collect()
     } else {
         read_vec_with_cap::<PortableSemanticPoolV1>(&mut input, caps.max_semantic_pools, "executable semantic pools")?
@@ -1224,6 +1256,7 @@ impl PortableSemanticPoolV1 {
             self.existential_packs.len(),
             self.type_parameter_class_receivers.len(),
             self.type_tests.len(),
+            self.exact_value_types.len(),
         ]
         .into_iter()
         .try_fold(0usize, usize::checked_add)?;
@@ -1426,6 +1459,9 @@ impl PortableSemanticPoolV1 {
         }
         for test in &self.type_tests {
             check_runtime_type_recipe(&test.target, type_len)?;
+        }
+        for recipe in &self.exact_value_types {
+            check_runtime_type_recipe(recipe, type_len)?;
         }
         for target in &self.associated_targets {
             check_invocation_target(target, construction_len)?;

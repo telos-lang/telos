@@ -4363,6 +4363,14 @@ impl<'a> CheckingContext<'a> {
                 // The top type owns the universal `Any` surface (`class`,
                 // `toString`, `==`, `perform`, ...): every value answers it.
                 TypeData::Any => Some((crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Any), DispatchSide::Instance)),
+                TypeData::Unit
+                | TypeData::Tuple(_)
+                | TypeData::TupleFromPacks { .. }
+                | TypeData::Record(_)
+                | TypeData::Pack(_)
+                | TypeData::PackFromPacks { .. } => {
+                    crate::impls::structural_behavior_owner(self.store, receiver).map(|owner| (owner, DispatchSide::Instance))
+                }
                 _ => None,
             },
         }
