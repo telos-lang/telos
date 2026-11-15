@@ -2371,7 +2371,7 @@ impl VM {
             return Ok(crate::typing::RuntimeTypeEnvironmentId::EMPTY);
         };
         let (arg_pack_type, result_type) = match self.message_runtime_type_arguments(message)? {
-            Some((a, r)) => (a, r),
+            Some((_selector, a, r)) => (a, r),
             None => {
                 let any_type = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, self.universe.classes.any_class);
                 let (_, slots, _) = crate::method::decode_selector(self.resolve_symbol(selector));
