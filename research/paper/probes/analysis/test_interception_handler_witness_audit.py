@@ -41,6 +41,18 @@ fn materialize_trait_environment_in_world(
     let _ = capture.world();
 }
 
+pub(super) fn materialize_trait_environment_with_ground_bindings_in_world(
+    spec: &ExecutableTraitInvocationSpec,
+    ground_bindings: &[(StableTypeParameterRef, RuntimeTypeRef)],
+) {
+    let _environment = RuntimeTypeEnvironment::new(vec![]);
+    for (parameter, value) in ground_bindings {
+        if late_binding_conflicts(parameter, value) {
+            panic!("late trait ground binding disagrees with compiler environment");
+        }
+    }
+}
+
 fn trait_binding_for_selection_in_world() {}
 fn resolve_conformance_method_in_world() {}
 fn invoke_trait_selected() {}
@@ -98,7 +110,8 @@ class HandlerWitnessAuditTests(unittest.TestCase):
         self.assertTrue(result.evidence_environment_preserved)
         self.assertTrue(result.current_world_selected_identity)
         self.assertFalse(result.stable_late_binding_roles)
-        self.assertFalse(result.ground_binding_merge)
+        self.assertTrue(result.ground_binding_merge)
+        self.assertTrue(result.binding_conflict_rejected)
         self.assertFalse(result.proxy_carries_exact_witness)
         self.assertFalse(result.interception_consumes_exact_witness)
         self.assertTrue(result.ordinary_around_lookup_present)
@@ -180,14 +193,10 @@ pub struct InterceptionHandlerGroundBindings {
         )
 
     def test_ground_merge_without_conflict_rejection_is_not_ready(self):
-        dispatch = BASE_DISPATCH + r"""
-fn materialize_trait_environment_with_ground_bindings(
-    ground_bindings: &[(StableTypeParameterRef, RuntimeTypeRef)],
-) {
-    let _ = ground_bindings;
-    let _environment = RuntimeTypeEnvironment::new(vec![]);
-}
-"""
+        dispatch = BASE_DISPATCH.replace(
+            "late trait ground binding disagrees with compiler environment",
+            "late trait ground binding accepted",
+        )
         result = self.audit(dispatch=dispatch)
         self.assertTrue(result.ground_binding_merge)
         self.assertFalse(result.binding_conflict_rejected)

@@ -1780,6 +1780,35 @@ impl VM {
         super::dispatch_world::WorldMethodBinding,
         crate::typing::RuntimeTypeEnvironmentId,
     )> {
+        self.materialize_trait_environment_with_ground_bindings_in_world(
+            receiver,
+            spec,
+            &[],
+            capture,
+        )
+    }
+
+    /// Materializes one compiler-selected trait invocation while extending its
+    /// exact type environment with authoritative late ground bindings.
+    ///
+    /// This is the interception adaptation seam: the compiler must supply the
+    /// stable selected-callable parameter identities for Site/Arm. The runtime
+    /// never infers roles from arity or spelling. Recipe bindings and call-entry
+    /// evidence are materialized first; late bindings are then merged
+    /// conflict-safely, so a disagreement fails instead of overwriting compiler
+    /// evidence. Conformance slots and selected callable identity remain the
+    /// same as ordinary exact trait invocation.
+    pub(super) fn materialize_trait_environment_with_ground_bindings_in_world(
+        &mut self,
+        receiver: Value,
+        spec: &crate::chunk::ExecutableTraitInvocationSpec,
+        ground_bindings: &[(telos_type_meta::StableTypeParameterRef, crate::typing::RuntimeTypeRef)],
+        capture: &super::send::DispatchWorldCapture,
+    ) -> PhResult<(
+        crate::typing::RuntimeConformanceEnvironmentId,
+        super::dispatch_world::WorldMethodBinding,
+        crate::typing::RuntimeTypeEnvironmentId,
+    )> {
         let mut bindings = spec.type_bindings.iter().cloned().collect::<std::collections::BTreeMap<_, _>>();
         if let Some(recipe) = &spec.call_environment_recipe {
             for (parameter, ty) in recipe.bindings.iter().cloned() {
@@ -1788,7 +1817,30 @@ impl VM {
                 }
             }
         }
-        let type_environment = self.materialize_type_bindings(&bindings.into_iter().collect::<Vec<_>>())?;
+        let recipe_type_environment =
+            self.materialize_type_bindings(&bindings.into_iter().collect::<Vec<_>>())?;
+        let mut materialized_type_environment = self
+            .runtime_type_environments
+            .get(recipe_type_environment)
+            .cloned()
+            .ok_or_else(|| {
+                RuntimeError::Internal(format!(
+                    "materialized trait type environment {} is unavailable",
+                    recipe_type_environment.0
+                ))
+            })?;
+        for (parameter, value) in ground_bindings.iter() {
+            materialized_type_environment = materialized_type_environment
+                .with_binding_checked(parameter.clone(), *value)
+                .ok_or_else(|| {
+                    RuntimeError::Internal(format!(
+                        "late trait ground binding for {parameter:?} disagrees with compiler-projected type environment"
+                    ))
+                })?;
+        }
+        let type_environment = self
+            .runtime_type_environments
+            .intern(materialized_type_environment);
         let is_trait_default = spec.selection_is_trait_default;
         let max_req_slot = if is_trait_default {
             spec.requirement_slots.iter().map(|(_, slot)| *slot as usize + 1).max().unwrap_or(0)
