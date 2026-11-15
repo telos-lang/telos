@@ -314,57 +314,6 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Any,
                 side: NativeDispatch::Instance,
-                selector: "perform(_,***)",
-                arm: "",
-            },
-            visibility: NativeVisibility::Public,
-            stability: NativeStability::Unspecified,
-            anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
-            params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
-                rest: Some(::telos_native_meta::RestParameterSpec { ty: None }),
-            },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
-            callable: &::telos_native_meta::CallableTypeSpec {
-                type_params: &[],
-                params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
-                    rest: Some(::telos_native_meta::RestParameterSpec { ty: None }),
-                },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
-                constraints: &[],
-            },
-            raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
-            flow: ::telos_native_meta::ReturnFlowSpec::Value,
-            termination: TerminationSpec::Unknown,
-            since: None,
-            deprecated_since: None,
-            replacement: None,
-            lifecycle: NativeLifecycleSpec {
-                since: None,
-                deprecated_since: None,
-                replacement: None,
-            },
-            intrinsic: None,
-            trust: NativeTrust::Ordinary,
-            docs: Some(
-                " Shape-aware `Any#perform(_,***)` gateway. The first positional value is\n the complete selector; all remaining values retain their canonical\n positional/labeled lanes and enter ordinary dispatch directly.",
-            ),
-            conceptual: None,
-        },
-        kind: NativeMemberKind::Method,
-        abi: PrimitiveAbi::Shape,
-        return_shape: NativeReturnShape::Unknown,
-    },
-    NativeSurfaceRecord {
-        surface: PrimitiveSurfaceSpec {
-            key: PrimitiveKey {
-                owner: UniverseKey::Any,
-                side: NativeDispatch::Instance,
                 selector: "respondsTo(_)",
                 arm: "",
             },
@@ -408,6 +357,152 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         kind: NativeMemberKind::Method,
         abi: PrimitiveAbi::Value,
         return_shape: NativeReturnShape::Instance("Bool"),
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Any,
+                side: NativeDispatch::Instance,
+                selector: "send(_,***)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                labeled: &[],
+                rest: Some(::telos_native_meta::RestParameterSpec { ty: None }),
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
+                    labeled: &[],
+                    rest: Some(::telos_native_meta::RestParameterSpec { ty: None }),
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Shape-aware `Any#send(_,***)` gateway. The first positional value is\n the complete selector; all remaining values retain their canonical\n positional/labeled lanes and enter ordinary dispatch directly.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Shape,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Any,
+                side: NativeDispatch::Instance,
+                selector: "send(message)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "message",
+                    ty: &::telos_native_meta::TypeExprSpec::Applied {
+                        origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Message),
+                        arguments: &[
+                            ::telos_native_meta::TypeExprSpec::Parameter("TSel"),
+                            ::telos_native_meta::TypeExprSpec::Parameter("A"),
+                            ::telos_native_meta::TypeExprSpec::Parameter("R"),
+                        ],
+                    },
+                }],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Parameter("R"),
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "TSel",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "A",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "R",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                ],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "message",
+                        ty: &::telos_native_meta::TypeExprSpec::Applied {
+                            origin: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Message),
+                            arguments: &[
+                                ::telos_native_meta::TypeExprSpec::Parameter("TSel"),
+                                ::telos_native_meta::TypeExprSpec::Parameter("A"),
+                                ::telos_native_meta::TypeExprSpec::Parameter("R"),
+                            ],
+                        },
+                    }],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Parameter("R"),
+                constraints: &[
+                    ::telos_native_meta::GenericConstraintSpec::Subtype {
+                        lower: &::telos_native_meta::TypeExprSpec::Parameter("TSel"),
+                        upper: &::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Selector),
+                    },
+                    ::telos_native_meta::GenericConstraintSpec::Subtype {
+                        lower: &::telos_native_meta::TypeExprSpec::Parameter("A"),
+                        upper: &::telos_native_meta::TypeExprSpec::OpenCompletePack(&::telos_native_meta::TypeExprSpec::Universe(
+                            ::telos_native_meta::UniverseKey::Any,
+                        )),
+                    },
+                ],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Typed `Any#send(message)`: sends the complete `Message` to this receiver.\n\n Delegates to `Message#send(to:)` so both entry points share one send path,\n including its `DSP-RESULT-EXPECTS` note: the result is not yet checked\n against the reified `R`.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
@@ -1128,55 +1223,6 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         kind: NativeMemberKind::Getter,
         abi: PrimitiveAbi::Value,
         return_shape: NativeReturnShape::Instance("Option"),
-    },
-    NativeSurfaceRecord {
-        surface: PrimitiveSurfaceSpec {
-            key: PrimitiveKey {
-                owner: UniverseKey::Behavior,
-                side: NativeDispatch::Instance,
-                selector: "superclass=(_)",
-                arm: "",
-            },
-            visibility: NativeVisibility::Public,
-            stability: NativeStability::Unspecified,
-            anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
-            params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
-                labeled: &[],
-                rest: None,
-            },
-            returns: &::telos_native_meta::TypeExprSpec::Never,
-            callable: &::telos_native_meta::CallableTypeSpec {
-                type_params: &[],
-                params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Universe(::telos_native_meta::UniverseKey::Object)],
-                    labeled: &[],
-                    rest: None,
-                },
-                return_type: &::telos_native_meta::TypeExprSpec::Never,
-                constraints: &[],
-            },
-            raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
-            flow: ::telos_native_meta::ReturnFlowSpec::Never,
-            termination: TerminationSpec::Unknown,
-            since: None,
-            deprecated_since: None,
-            replacement: None,
-            lifecycle: NativeLifecycleSpec {
-                since: None,
-                deprecated_since: None,
-                replacement: None,
-            },
-            intrinsic: None,
-            trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Class::superclass=(_)` — always an error; the tower is fixed here."),
-            conceptual: None,
-        },
-        kind: NativeMemberKind::Setter,
-        abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Unknown,
     },
     NativeSurfaceRecord {
         surface: PrimitiveSurfaceSpec {
@@ -7775,7 +7821,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Function,
                 side: NativeDispatch::Instance,
-                selector: "callWith(_)",
+                selector: "call(with)",
                 arm: "",
             },
             visibility: NativeVisibility::Public,
@@ -7783,16 +7829,22 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "with",
+                    ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                }],
                 rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "with",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    }],
                     rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,
@@ -7813,7 +7865,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Shape-aware `Function#callWith(_)` gateway. A complete pack is copied into\n the existing argument window and forwarded through the same `call` gateway\n as ordinary invocation. Unit represents an empty pack; Tuple is the only\n heap-backed complete-pack representation.",
+                " Shape-aware `Function#call(with)` gateway. A complete pack is copied into\n the existing argument window and forwarded through the same `call` gateway\n as ordinary invocation. Unit represents an empty pack; Tuple is the only\n heap-backed complete-pack representation.",
             ),
             conceptual: None,
         },
@@ -20688,7 +20740,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Signature: `Fiber#call`/`call(_)` — resumes the receiver fiber, re-raising\n an uncaught failure into the consumer ([`FiberConsumerMode::Call`]).",
+                " Signature: `Fiber#call`/`call(with)` — resumes the receiver fiber, re-raising\n an uncaught failure into the consumer ([`FiberConsumerMode::Call`]).",
             ),
             conceptual: None,
         },
@@ -20701,7 +20753,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Fiber,
                 side: NativeDispatch::Instance,
-                selector: "call(_)",
+                selector: "call(with)",
                 arm: "",
             },
             visibility: NativeVisibility::Public,
@@ -20709,16 +20761,22 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "with",
+                    ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                }],
                 rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "with",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    }],
                     rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,
@@ -21194,7 +21252,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             intrinsic: None,
             trust: NativeTrust::Ordinary,
             docs: Some(
-                " Signature: `Fiber#try`/`try(_)` — resumes the receiver fiber, capturing an\n uncaught failure as the delivered `Error` value ([`FiberConsumerMode::Try`]).",
+                " Signature: `Fiber#try`/`try(with)` — resumes the receiver fiber, capturing an\n uncaught failure as the delivered `Error` value ([`FiberConsumerMode::Try`]).",
             ),
             conceptual: None,
         },
@@ -21207,7 +21265,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Fiber,
                 side: NativeDispatch::Instance,
-                selector: "try(_)",
+                selector: "try(with)",
                 arm: "",
             },
             visibility: NativeVisibility::Public,
@@ -21215,16 +21273,22 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "with",
+                    ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                }],
                 rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "with",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    }],
                     rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,
@@ -22242,7 +22306,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Message,
                 side: NativeDispatch::Instance,
-                selector: "sendTo(_)",
+                selector: "send(to)",
                 arm: "",
             },
             visibility: NativeVisibility::Public,
@@ -22250,16 +22314,22 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "to",
+                    ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                }],
                 rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "to",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    }],
                     rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,
@@ -22279,7 +22349,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message.sendTo(_)`"),
+            docs: Some(" Signature: `Message#send(to)`"),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
@@ -22291,7 +22361,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Message,
                 side: NativeDispatch::Class,
-                selector: "of(_,***)",
+                selector: "call(for,with)",
                 arm: "",
             },
             visibility: NativeVisibility::Public,
@@ -22299,17 +22369,35 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
-                rest: Some(::telos_native_meta::RestParameterSpec { ty: None }),
+                positional: &[],
+                labeled: &[
+                    ::telos_native_meta::LabeledParameterSpec {
+                        label: "for",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    },
+                    ::telos_native_meta::LabeledParameterSpec {
+                        label: "with",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    },
+                ],
+                rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
-                    rest: Some(::telos_native_meta::RestParameterSpec { ty: None }),
+                    positional: &[],
+                    labeled: &[
+                        ::telos_native_meta::LabeledParameterSpec {
+                            label: "for",
+                            ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                        },
+                        ::telos_native_meta::LabeledParameterSpec {
+                            label: "with",
+                            ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                        },
+                    ],
+                    rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,
                 constraints: &[],
@@ -22328,7 +22416,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message.class::of(_,***)`"),
+            docs: Some(" Signature: `Message::call(for,with)`"),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
@@ -24241,7 +24329,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::TypeDescriptor,
                 side: NativeDispatch::Class,
-                selector: "of(_)",
+                selector: "call(of)",
                 arm: "",
             },
             visibility: NativeVisibility::Public,
@@ -24249,16 +24337,22 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "of",
+                    ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                }],
                 rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "of",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    }],
                     rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,
@@ -24661,7 +24755,7 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Proceed,
                 side: NativeDispatch::Instance,
-                selector: "callWith(_)",
+                selector: "call(with)",
                 arm: "",
             },
             visibility: NativeVisibility::Public,
@@ -24669,16 +24763,22 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                labeled: &[],
+                positional: &[],
+                labeled: &[::telos_native_meta::LabeledParameterSpec {
+                    label: "with",
+                    ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                }],
                 rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[::telos_native_meta::TypeExprSpec::Unknown],
-                    labeled: &[],
+                    positional: &[],
+                    labeled: &[::telos_native_meta::LabeledParameterSpec {
+                        label: "with",
+                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
+                    }],
                     rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,

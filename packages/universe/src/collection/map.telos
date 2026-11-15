@@ -86,10 +86,8 @@ export native class Map<K |= Hash, V> is Value {
   /// Key matching uses canonical `Hash<K>` key equivalence. Mapped values use
   /// ordinary `==`, matching the public structural equality of map entries.
   contains(_ entry: (key: K, value: V)) -> Bool {
-    match get(entry.key) {
-      Option::Some(value) => return value == entry.value
-      Option::None => return false
-    }
+    let found = get(entry.key)
+    return found.isSome && found.unwrap == entry.value
   }
 
   /// Returns a fresh traversal of entries in encounter order.
@@ -158,15 +156,12 @@ export native class Map<K |= Hash, V> is Value {
     let mut it = other.iter
 
     while let Option::Some(entry) = it.next {
-      match result.get(entry.key) {
-        Option::Some(current) => {
-          let next = combine.call(current, entry.value)
-          result = result.setting(next, for: entry.key)
-        }
-
-        Option::None => {
-          result = result.setting(entry.value, for: entry.key)
-        }
+      let current = result.get(entry.key)
+      if current.isSome {
+        let next = combine.call(current.unwrap, entry.value)
+        result = result.setting(next, for: entry.key)
+      } else {
+        result = result.setting(entry.value, for: entry.key)
       }
     }
 
@@ -266,10 +261,11 @@ impl<K |= Hash, V> Index<K> for Map<K, V> {
 
   /// Returns the mapped value for `key`, raising when no equivalent key exists.
   [_ key: K] -> V {
-    match get(key) {
-      Option::Some(value) => return value
-      Option::None => throw KeyError("Map key not found")
+    let found = get(key)
+    if found.isSome {
+      return found.unwrap
     }
+    throw KeyError("Map key not found")
   }
 }
 
@@ -296,14 +292,12 @@ impl<K |= Hash, V |= Eq> Eq for Map<K, V> {
     let mut it = iter
 
     while let Option::Some(entry) = it.next {
-      match other.get(entry.key) {
-        Option::Some(value) => {
-          if not (entry.value == value) {
-            return false
-          }
-        }
-
-        Option::None => return false
+      let found = other.get(entry.key)
+      if not found.isSome {
+        return false
+      }
+      if not (entry.value == found.unwrap) {
+        return false
       }
     }
 

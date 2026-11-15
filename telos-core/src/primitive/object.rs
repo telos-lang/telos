@@ -287,7 +287,7 @@ pub fn object_neq(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error
 /// Delegates to `Message#send(to:)` so both entry points share one send path,
 /// including its `DSP-RESULT-EXPECTS` note: the result is not yet checked
 /// against the reified `R`.
-#[telos_native_macros::primitive(Any, "send(message)")]
+#[telos_native_macros::primitive(Any, "send(message)", types = "<TSel, A, R>(message: Message<TSel, A, R>) -> R where TSel <: Selector, A <: Pack<***: Any>")]
 pub fn object_send_message(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let message = *args.first().ok_or(RuntimeError::Arity {
         signature: "Any.send(message)",
