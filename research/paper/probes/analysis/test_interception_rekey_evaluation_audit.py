@@ -1,0 +1,215 @@
+"""Authored controls for the result-only Rekey evaluation-seam audit.
+
+Status: AUTHORED_NOT_RUN / UNCHECKED.
+"""
+
+import unittest
+
+from .interception_rekey_evaluation_audit import audit_sources
+
+
+GOOD_PROJECTION = r"""
+fn map_structural_payload(
+    store: &mut TypeStore,
+    transform_fn: TypeId,
+    payload: TypeId,
+    context: &mut ProjectionNormalizationContext<'_>,
+) -> Option<TypeId> {
+    let applied = store.apply_type_form(transform_fn, &[payload]).ok()?;
+    normalize_type(store, applied, context).type_id()
+}
+"""
+
+GOOD_STORE = r"""
+pub fn apply_static_form_with_arena(
+    &mut self,
+    arena: &mut TypeLambdaArena,
+    origin: TypeId,
+    arguments: &[StaticArgument],
+) -> Result<TypeId, TypeApplicationError> {
+    if let TypeData::Lambda(lambda_id) = self.get(origin).clone() {
+        let res = arena.beta_reduce(lambda_id, &type_arguments, self);
+        return beta_result(res);
+    }
+    ordinary_application()
+}
+"""
+
+GOOD_RUNTIME_ENV = r"""
+fn instantiate_type_ref(
+    ty: RuntimeTypeRef,
+    mode: RecipeInstantiationMode,
+) -> Option<RuntimeTypeRef> {
+    match ty {
+        RuntimeTypeRef::Base { pool, node } => {
+            match form {
+                TypeNode::AssociatedProjection {
+                    subject,
+                    requirement,
+                    ..
+                } => {
+                    let subject = instantiate_type_ref(subject, mode)?;
+                    match call_key_projection(
+                        context,
+                        subject,
+                        &requirement,
+                    ) {
+                        CallKeyProjection::Reduced(reduced) => Some(reduced),
+                        _ => None,
+                    }
+                }
+                _ if mode == RecipeInstantiationMode::Ground => None,
+                _ => Some(ty),
+            }
+        }
+        RuntimeTypeRef::Overlay(id) => match node {
+            RuntimeOverlayTypeNode::TypeLambda { .. }
+            | RuntimeOverlayTypeNode::SelfType(_) =>
+                (mode != RecipeInstantiationMode::Ground).then_some(ty),
+            _ => Some(ty),
+        },
+    }
+}
+"""
+
+GOOD_ROUTE = r"""
+fn arm_result_template(
+    vm: &VM,
+    method: ObjRef,
+) -> Option<RuntimeTypeRef> {
+    result_template()
+}
+
+pub(crate) fn instantiate_route_arm(
+    vm: &mut VM,
+    arm: ObjRef,
+) -> PhResult<InstantiatedArm> {
+    let result_type = match arm_result_template(vm, arm) {
+        Some(template) => Some(
+            crate::typing::instantiate_type_recipe(
+                crate::typing::RuntimeTypeRecipe::Template(template),
+                &environment,
+                &mut vm.runtime_typing_context,
+                &vm.typing_registry,
+            )?
+        ),
+        None => None,
+    };
+    result(result_type)
+}
+"""
+
+GOOD_TYPE_NODE = r"""
+pub enum TypeNode {
+    Never,
+    Unit,
+    Any,
+    Nominal,
+    Applied,
+    TypeLambda,
+    AssociatedProjection,
+    StaticApplication,
+    Tuple,
+    Callable,
+}
+"""
+
+
+class RekeyEvaluationAuditTests(unittest.TestCase):
+    def audit(
+        self,
+        *,
+        projection=GOOD_PROJECTION,
+        store=GOOD_STORE,
+        runtime_env=GOOD_RUNTIME_ENV,
+        route=GOOD_ROUTE,
+        type_node=GOOD_TYPE_NODE,
+    ):
+        return audit_sources(
+            projection_source=projection,
+            store_source=store,
+            runtime_environment_source=runtime_env,
+            route_reflection_source=route,
+            type_node_source=type_node,
+        )
+
+    def test_current_minimal_seam_is_accepted(self):
+        result = self.audit()
+        self.assertTrue(result.source_correspondence_ok, result.reasons)
+        self.assertTrue(result.semantic_transform_prelowered)
+        self.assertTrue(result.runtime_template_grounding_available)
+        self.assertFalse(result.runtime_general_lambda_grounding)
+        self.assertFalse(result.runtime_surface_rows_available)
+        self.assertIn(
+            "REKEY_PRELOWERED_RESULT_RECIPE_IS_MINIMAL_CURRENT_SEAM",
+            result.observations,
+        )
+
+    def test_semantic_transform_must_be_applied_before_runtime(self):
+        projection = GOOD_PROJECTION.replace(
+            "store.apply_type_form(transform_fn, &[payload])",
+            "payload",
+        )
+        result = self.audit(projection=projection)
+        self.assertIn(
+            "REKEY_SEMANTIC_TRANSFORM_NOT_PRELOWERED",
+            result.reasons,
+        )
+
+    def test_semantic_lambda_beta_reduction_is_required(self):
+        store = GOOD_STORE.replace("arena.beta_reduce", "arena.defer_reduce")
+        result = self.audit(store=store)
+        self.assertIn(
+            "REKEY_SEMANTIC_TYPE_LAMBDA_BETA_REDUCTION_MISSING",
+            result.reasons,
+        )
+
+    def test_arm_result_projection_grounding_is_required(self):
+        runtime_env = GOOD_RUNTIME_ENV.replace(
+            "call_key_projection(",
+            "unrelated_projection(",
+        )
+        result = self.audit(runtime_env=runtime_env)
+        self.assertIn(
+            "REKEY_RUNTIME_ARM_PROJECTION_GROUNDING_MISSING",
+            result.reasons,
+        )
+
+    def test_existing_result_template_grounding_is_required(self):
+        route = GOOD_ROUTE.replace(
+            "RuntimeTypeRecipe::Template(template)",
+            "RuntimeTypeRecipe::Closed(template)",
+        )
+        result = self.audit(route=route)
+        self.assertIn(
+            "REKEY_RUNTIME_RESULT_TEMPLATE_GROUNDING_MISSING",
+            result.reasons,
+        )
+
+    def test_raw_runtime_lambda_support_is_future_capability_not_requirement(self):
+        runtime_env = GOOD_RUNTIME_ENV.replace(
+            "RuntimeOverlayTypeNode::TypeLambda { .. }\n            | RuntimeOverlayTypeNode::SelfType(_) =>\n                (mode != RecipeInstantiationMode::Ground).then_some(ty),",
+            "RuntimeOverlayTypeNode::TypeLambda { .. } => Some(beta_reduce_runtime()),\n            RuntimeOverlayTypeNode::SelfType(_) => None,",
+        )
+        result = self.audit(runtime_env=runtime_env)
+        self.assertTrue(result.runtime_general_lambda_grounding)
+        self.assertIn(
+            "REKEY_RUNTIME_GENERAL_TYPE_EVALUATION_PRESENT",
+            result.observations,
+        )
+
+    def test_portable_surface_row_node_is_observation_not_required(self):
+        type_node = GOOD_TYPE_NODE.replace(
+            "Callable,",
+            "Callable,\n    SurfaceRow { entries: Box<[SurfaceEntry]> },",
+        )
+        result = self.audit(type_node=type_node)
+        self.assertTrue(result.runtime_surface_rows_available)
+        self.assertIn(
+            "REKEY_PORTABLE_RUNTIME_SURFACE_ROW_NODE_PRESENT",
+            result.observations,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
