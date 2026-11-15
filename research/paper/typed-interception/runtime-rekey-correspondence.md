@@ -76,7 +76,7 @@ surfaces should not necessarily carry executable declaration identities. It
 does mean that `Rekey` needs an explicit correspondence witness or a
 structurally unique derivation.
 
-## 3. Result-only correspondence is structurally recoverable under a strict gate
+## 3. Result-only correspondence must be compiler-certified, not reconstructed from runtime row shape
 
 For the first P3 theorem, `T` is a result-mapped surface and arguments are
 unchanged:
@@ -86,35 +86,34 @@ source Arm.Arguments = target Arm.Arguments
 target Arm.Result     = F(source Arm.Result)
 ```
 
-If the target surface is known to be the result-map of the source surface and
-the source route obeys unique parameter domains, a target arm can be identified
-structurally by:
+At semantic-checking time this correspondence is concrete. The compiler's
+`map_surface_arms` rewrites each routable/non-final source signature using
+`map_structural_payload`, and `map_structural_payload` applies the type form
+through `TypeStore::apply_type_form` and normalizes the result. For a type
+lambda `F`, `TypeStore::apply_static_form_with_arena` performs the
+beta-reduction there.
 
-```text
-same exact selector
-same ground G
-same argument pack/domain
-routable/interceptable correspondence
-```
-
-and then its target result can be read from the mapped callable signature.
-
-However, **the premise that T is the corresponding result-mapped surface must
-itself be evidence**. Merely finding an arm in an arbitrary surface with the
-same argument pack does not establish Rekey correspondence.
-
-The minimum result-only witness is therefore:
+The runtime should therefore **not rediscover** this correspondence from a
+canonical target row. The minimum result-only witness should carry the
+compiler-certified derivation plus a pre-lowered mapped-result template:
 
 ```text
 ResultMapWitness {
     source_surface
     target_surface
-    transform
-    proof/derivation target_surface = MapResults<source_surface, transform>
+    arm_parameter
+    mapped_result_recipe
+    derivation = MapResults
 }
 ```
 
-plus the selected source Arm key.
+where `mapped_result_recipe` is semantically equivalent to the already
+normalized mapped arm result but may still contain the handler's abstract
+`Arm::Result` projection. Once `Arm` is bound to a ground runtime call key,
+the existing runtime recipe instantiator can close that template.
+
+The witness, rather than target-row similarity, is the authority that the
+constructed key belongs to `T`.
 
 ## 4. Do not infer mapping provenance from the normalized target row alone
 
@@ -137,29 +136,36 @@ and thereby manufacture handler authority.
 
 There are two sound implementation strategies.
 
-### Strategy A — preserve a Rekey recipe
+### Strategy A — preserve a pre-lowered Rekey result recipe
 
-When compiling a Transformer conformance or handler signature, retain a recipe:
+When compiling a Transformer conformance or handler signature, retain a
+compiler-certified recipe such as:
 
 ```text
 RekeyRecipe::MapResults {
-    source_surface_recipe,
-    target_surface_recipe,
-    transform_recipe,
+    source_surface,
+    target_surface,
+    arm_parameter,
+    mapped_result_recipe,
 }
 ```
 
-At runtime, after `Arm` and all handler generic bindings are ground:
+The crucial change is that `mapped_result_recipe` is emitted **after** the
+semantic mapper has applied and normalized `F`. The runtime does not receive a
+raw transform lambda and is not asked to beta-reduce it.
 
-1. instantiate the source Arm runtime key;
-2. instantiate/normalize the target surface;
-3. instantiate the transform;
-4. compute the mapped source Arm result;
-5. verify the corresponding target-surface arm exists with unchanged
-   arguments and that exact mapped result;
-6. intern a target `RuntimeCallKey`.
+At runtime, after the source `Arm` is ground:
 
-This preserves semantic provenance explicitly.
+1. validate that the witness source surface matches `Arm.surface`;
+2. bind `arm_parameter -> source_arm_key` in a small runtime type environment;
+3. instantiate `mapped_result_recipe` with the existing
+   `instantiate_type_recipe` machinery;
+4. copy the source Arm selector, fixed `G`, and argument Pack;
+5. intern a target `RuntimeCallKey` using the witness target surface and
+   independently instantiated mapped result.
+
+Compiler-certified correspondence evidence authorizes membership in the target
+surface. The runtime need not reconstruct or scan the semantic target row.
 
 ### Strategy B — preserve compiler-derived correspondence evidence
 
@@ -179,7 +185,56 @@ derived-conformance architecture more naturally if `Rekey` is promoted to the
 same compiler-derived dispatch-capability registry as `Call` and
 `Intercepted`.
 
-## 5. Recommended ground runtime result
+## 5. Runtime type-evaluation boundary
+
+This implementation seam matters because the semantic and runtime type
+evaluators deliberately have different capabilities.
+
+At semantic time:
+
+```rust
+map_structural_payload(...)
+    -> store.apply_type_form(transform_fn, &[payload])
+    -> normalize_type(...)
+```
+
+and `TypeStore::apply_static_form_with_arena` beta-reduces
+`TypeData::Lambda`. Thus `F(R)` is already reduced while the mapped surface
+is built.
+
+At runtime, `instantiate_type_ref` is primarily a **grounding/substitution**
+engine. It can recursively instantiate ordinary `Applied`, tuple, callable,
+pack, and associated-projection forms. In particular,
+`AssociatedProjection` can reduce `Arm::Result` through
+`call_key_projection` when `Arm` is bound to a ground `RuntimeCallKey`.
+
+The same runtime engine intentionally fails closed on a raw type lambda in
+ground mode:
+
+```text
+RuntimeOverlayTypeNode::TypeLambda -> None in Ground mode
+```
+
+and base `TypeNode::TypeLambda` / `TypeNode::StaticApplication` likewise
+fall through the ground-mode unsupported case. There is no general runtime
+beta-reduction path equivalent to the semantic `TypeLambdaArena`.
+
+That is not a blocker for result-only Rekey if the compiler transports a
+pre-lowered mapped-result template. Existing route execution already proves
+the relevant mechanism: `instantiate_route_arm` obtains an
+`arm_result_template` and grounds it through
+`RuntimeTypeRecipe::Template` under the arm environment.
+
+There is a second reason not to reconstruct `T` in the VM:
+`telos-type-meta::TypeNode` does not carry `SurfaceRowData` as a portable
+runtime type node. Canonical semantic surface rows exist in the semantic store,
+but the audited runtime type graph is not a transported surface-row evaluator.
+
+Therefore the minimal P3 implementation should add **provenance and recipe
+transport**, not a general runtime type-level evaluator or runtime surface-row
+normalizer.
+
+## 6. Recommended ground runtime result
 
 After successful reduction, `Rekey<Arm,T>` should become an ordinary ground
 `RuntimeCallKey`:
@@ -212,45 +267,55 @@ from a `RuntimeCallKey`.
 
 The `Sel` and `Generics` value-level projection limitations remain separate.
 
-## 6. Result-only runtime algorithm
+## 7. Result-only runtime algorithm
 
 For an admitted result-mapping witness:
 
 ```text
-rekey_result_arm(source_arm_key, target_surface, map_witness):
+rekey_result_arm(source_arm_key, target_surface, witness):
     require source_arm_key.intercepted
 
-    require map_witness.source_surface == source_arm_key.surface
-    require map_witness.target_surface == target_surface
+    require witness.derivation == MapResults
+    require witness.source_surface == source_arm_key.surface
+    require witness.target_surface == target_surface
+
+    env = {
+        witness.arm_parameter -> source_arm_key
+    }
 
     mapped_result =
-        instantiate F(source_arm_key.result)
-
-    mapped_pack =
-        source_arm_key.pack
-
-    verify target_surface contains one routable arm at:
-        selector = source_arm_key.selector
-        arguments = mapped_pack
-        result = mapped_result
+        instantiate_ground(
+            witness.mapped_result_recipe,
+            env,
+        )
 
     return RuntimeCallKey(
         surface = target_surface,
         selector = source_arm_key.selector,
         generics = source_arm_key.generics,
-        pack = mapped_pack,
+        pack = source_arm_key.pack,
         result = mapped_result,
         intercepted = false,
     )
 ```
 
-The verification step prevents the transform function alone from inventing a
-key that is not actually a member of `T`.
+The independently emitted witness is the proof that this target key corresponds
+to the mapped surface. The VM must not use the handler's resolved return type as
+the witness itself: that would make handler authority circular.
+
+The resolved `around` result is instead checked **after** Rekey construction:
+
+```text
+handler_resolved_result == rekey.Result
+```
+
+or, if the implementation deliberately permits covariance at that boundary,
+against the exact documented subtype direction.
 
 For exact-selector rest dispatch, the concrete incoming selector remains the
 key selector; symbolic rest patterns are declaration metadata only.
 
-## 7. Why the source selected Method identity still matters
+## 8. Why the source selected Method identity still matters
 
 `InterceptionCall.arm` retains the actual selected Method object. This is
 valuable production evidence for:
@@ -268,7 +333,7 @@ described above.
 
 These are different jobs.
 
-## 8. Handler delivery integration
+## 9. Handler delivery integration
 
 Current handler delivery computes:
 
@@ -298,41 +363,37 @@ construction failure. It must **not** fall back to `Arm.Result`.
 
 This is the production meaning of research mutant TI-M31.
 
-## 9. Caller Result integration
+## 10. Caller Result integration
 
-A successful per-Arm Rekey reducer solves only handler authority.
+A successful per-Arm Rekey reducer solves handler authority. The concrete
+ground caller Result representation is now separately located in
+[production-caller-result-correspondence.md](production-caller-result-correspondence.md).
 
-It does not by itself choose the transformed caller's one concrete static
-Result representation.
-
-The compiler still needs:
-
-```text
-semantic caller alternatives
-    = { Rekey<reachable source Arm_i,T>.Result }
-```
-
-and a concrete caller Result type `Rcaller` satisfying:
+For result-only mapping the current checker constructs:
 
 ```text
-for every semantic bound B:
-    B <: Rcaller
+statically selected arm i:
+    F(R_i)
+
+residual least-covering result-arm set L:
+    Union { F(R_i) | i in L }
 ```
 
-That is TI-P2's safe-representation obligation.
-
-Therefore the implementation order should be:
+Therefore the implementation order is now:
 
 ```text
-1. ground per-Arm Rekey correctly
-2. establish mapped handler return against Rekey<Arm,T>.Result
-3. compute/represent transformed caller semantic alternatives
-4. prove concrete caller Result safely contains them
+1. preserve compiler-certified per-Arm mapped-result provenance/recipe
+2. ground Rekey<Arm,T> from the actual source Arm runtime key
+3. establish mapped handler return against Rekey<Arm,T>.Result
+4. certify the already-located concrete caller Result against the
+   SafeResultRepresentation / ExactResultRepresentation relations
 ```
 
-Doing step 4 first cannot repair incorrect handler authority.
+The caller Result cannot substitute for step 2: it may describe multiple
+reachable mapped arms, while handler authority is indexed by the one actually
+selected source Arm.
 
-## 10. Argument mapping is deliberately not solved by this recipe
+## 11. Argument mapping is deliberately not solved by this recipe
 
 For `MapArguments<S,F>`:
 
@@ -354,7 +415,7 @@ those obligations accidentally.
 The production reducer should initially reject or leave symbolic argument-map
 Rekey unless that stronger evidence is implemented.
 
-## 11. Compiler/runtime data that should be emitted for evidence
+## 12. Compiler/runtime data that should be emitted for evidence
 
 A mapped interception trace should expose independent values:
 
@@ -384,16 +445,25 @@ handler_result         <: target_rekey.Result
 It must not derive its expected target key by copying the runtime-emitted
 Rekey key.
 
-## 12. Minimal production implementation sequence
+## 13. Minimal production implementation sequence
 
 1. Add compiler-recognized Rekey identity/operation to the dispatch intrinsic
    registry.
-2. Emit/preserve result-map correspondence evidence or a runtime Rekey recipe.
-3. Teach runtime type instantiation to reduce a ground result-only
-   `Rekey<Arm,T>` to a target `RuntimeCallKey`.
-4. Reuse existing `Call<T>` associated projections on that key.
-5. Remove source-Arm fallback from mapped handler result validation.
-6. Add positive and negative runtime tests:
+2. During semantic `MapResults`/Transformer checking, emit compiler-certified
+   result-map correspondence evidence plus a **pre-lowered mapped-result
+   RuntimeTypeRecipe** parameterized by the handler/source `Arm`.
+3. At runtime bind that Arm parameter to the actual ground source
+   `RuntimeCallKey` and instantiate the recipe with the existing runtime type
+   environment machinery. Do **not** add a general runtime type-lambda evaluator
+   merely for result-only Rekey.
+4. Construct the target `RuntimeCallKey` by preserving selector, fixed `G`,
+   and Pack from the source Arm while using the certified target surface and
+   instantiated mapped result.
+5. Reuse existing `Call<T>` associated projections on that key.
+6. Remove source-Arm fallback from mapped handler result validation and require
+   the resolved handler result to agree with the independently constructed
+   Rekey result.
+7. Add positive and negative runtime tests:
    - one-arm result map;
    - overloaded source route selecting two different Arms;
    - mapped results differ by selected Arm;
@@ -403,10 +473,10 @@ Rekey key.
    - final route not transformed;
    - exact rest selector preserved;
    - fixed G preserved.
-7. Only after those pass, connect transformed caller Result representation and
-   production trace evidence.
+8. Only after those pass, certify the already-located transformed caller Result
+   representation and connect production trace evidence.
 
-## 13. Promotion gate
+## 14. Promotion gate
 
 TI-P2/TI-P4 production correspondence remains blocked until the implementation
 can produce a concrete ground witness satisfying:
