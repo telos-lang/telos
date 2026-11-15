@@ -233,6 +233,16 @@ pub struct DispatchUniverseIds {
     /// This is an intrinsic type identity, not a trait capability and therefore
     /// is intentionally excluded from is_dispatch_capability.
     pub rekey: DeclarationId,
+    /// Canonical ordinary typed-interception handler trait.
+    ///
+    /// This trait is user-implementable and therefore is not a sealed
+    /// compiler-derived dispatch capability.
+    pub interceptor: DeclarationId,
+    /// Canonical result-transforming typed-interception handler trait.
+    ///
+    /// This trait is user-implementable and therefore is not a sealed
+    /// compiler-derived dispatch capability.
+    pub transformer: DeclarationId,
 }
 
 impl Default for DispatchUniverseIds {
@@ -255,7 +265,9 @@ impl DispatchUniverseIds {
             call_key: DeclarationId::new(module.clone(), "CallKey".into()),
             call: DeclarationId::new(module.clone(), "Call".into()),
             intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
-            rekey: DeclarationId::new(module, "Rekey".into()),
+            rekey: DeclarationId::new(module.clone(), "Rekey".into()),
+            interceptor: DeclarationId::new(module.clone(), "Interceptor".into()),
+            transformer: DeclarationId::new(module, "Transformer".into()),
         }
     }
 
@@ -288,6 +300,18 @@ impl DispatchUniverseIds {
         static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
         IDS.get_or_init(DispatchUniverseIds::new).is_rekey(decl)
     }
+
+    /// Returns true for the canonical user-implementable interception handler
+    /// traits whose around requirement carries the Site/Arm generic roles.
+    pub fn is_interception_handler_trait(&self, decl: &DeclarationId) -> bool {
+        decl == &self.interceptor || decl == &self.transformer
+    }
+
+    pub fn is_canonical_interception_handler_trait(decl: &DeclarationId) -> bool {
+        static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
+        IDS.get_or_init(DispatchUniverseIds::new)
+            .is_interception_handler_trait(decl)
+    }
 }
 
 #[cfg(test)]
@@ -314,8 +338,13 @@ mod dispatch_identity_tests {
         }
         assert!(!ids.is_dispatch_capability(&ids.call_key));
         assert!(!ids.is_dispatch_capability(&ids.rekey));
+        assert!(!ids.is_dispatch_capability(&ids.interceptor));
+        assert!(!ids.is_dispatch_capability(&ids.transformer));
         assert!(ids.is_rekey(&ids.rekey));
         assert!(!ids.is_rekey(&ids.call_key));
+        assert!(ids.is_interception_handler_trait(&ids.interceptor));
+        assert!(ids.is_interception_handler_trait(&ids.transformer));
+        assert!(!ids.is_interception_handler_trait(&ids.call));
 
         let rekey_other_module =
             DeclarationId::new(universe_module(&["type", "other_dispatch"]), "Rekey".into());
