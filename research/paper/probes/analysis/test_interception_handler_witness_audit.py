@@ -83,6 +83,19 @@ pub struct TraitInvocationSpec {
     pub type_bindings:
         Box<[(StableTypeParameterRef, RuntimeTypeRecipe)]>,
 }
+
+pub struct InterceptionHandlerGroundBindings {
+    pub site_parameter: StableTypeParameterRef,
+    pub arm_parameter: StableTypeParameterRef,
+}
+
+fn project_interception_handler_ground_bindings() {
+    let _ = ids.is_interception_handler_trait(&selection.requirement.owner);
+    let _site = selected_generics.parameters[0];
+    let _arm = selected_generics.parameters[1];
+    let _ = exporter.export_type_parameter(_site);
+    let _ = exporter.export_type_parameter(_arm);
+}
 """
 
 
@@ -109,6 +122,7 @@ class HandlerWitnessAuditTests(unittest.TestCase):
         self.assertTrue(result.exact_trait_pipeline)
         self.assertTrue(result.evidence_environment_preserved)
         self.assertTrue(result.current_world_selected_identity)
+        self.assertTrue(result.role_projection_available)
         self.assertFalse(result.stable_late_binding_roles)
         self.assertTrue(result.ground_binding_merge)
         self.assertTrue(result.binding_conflict_rejected)
@@ -119,7 +133,7 @@ class HandlerWitnessAuditTests(unittest.TestCase):
 
     def test_ready_shape_requires_stable_roles_ground_merge_and_exact_consumption(self):
         chunk = BASE_CHUNK + r"""
-pub struct InterceptionHandlerGroundBindings {
+pub struct InterceptionHandlerGroundBindingTransport {
     pub site_parameter: StableTypeParameterRef,
     pub arm_parameter: StableTypeParameterRef,
 }
@@ -141,8 +155,6 @@ fn materialize_trait_environment_with_ground_bindings(
         lowering = BASE_LOWERING + r"""
 pub struct ProxyConstructionLoweringSpec {
     pub handler_invocation: TraitInvocationSpec,
-    pub site_parameter: StableTypeParameterRef,
-    pub arm_parameter: StableTypeParameterRef,
 }
 """
         interception = r"""
@@ -166,6 +178,18 @@ fn deliver_interception(&mut self, spec: &ExecutableTraitInvocationSpec) {
         self.assertTrue(result.exact_handler_delivery_ready, result.reasons)
         self.assertFalse(result.ordinary_around_lookup_present)
 
+    def test_missing_compiler_role_projection_is_not_ready(self):
+        lowering = BASE_LOWERING.replace(
+            "project_interception_handler_ground_bindings",
+            "unrelated_projection",
+        )
+        result = self.audit(lowering=lowering)
+        self.assertFalse(result.role_projection_available)
+        self.assertIn(
+            "HANDLER_STABLE_ROLE_PROJECTION_MISSING",
+            result.reasons,
+        )
+
     def test_missing_site_role_is_not_ready(self):
         chunk = BASE_CHUNK + r"""
 pub struct InterceptionHandlerGroundBindings {
@@ -175,7 +199,7 @@ pub struct InterceptionHandlerGroundBindings {
         result = self.audit(chunk=chunk)
         self.assertFalse(result.stable_late_binding_roles)
         self.assertIn(
-            "HANDLER_STABLE_LATE_BINDING_ROLES_MISSING",
+            "HANDLER_STABLE_LATE_BINDING_ROLE_TRANSPORT_MISSING",
             result.reasons,
         )
 
