@@ -449,6 +449,19 @@ pub enum ModuleProjection {
     ForwardMethod { target_method: ObjRef, receiver: ObjRef },
 }
 
+/// Immutable typed-interception metadata attached to one generated proxy stub.
+///
+/// The descriptor contains no target/interceptor values and no reflective
+/// capability. Those remain hidden proxy-instance slots. The exact handler
+/// witness is compiler-owned executable metadata.
+#[derive(Debug, Clone)]
+pub struct ProxyStubRuntimeSpec {
+    pub source_surface: crate::typing::RuntimeTypeRef,
+    pub handler: std::sync::Arc<crate::chunk::ExecutableInterceptionHandlerSpec>,
+    pub target_slot: u16,
+    pub interceptor_slot: u16,
+}
+
 /// The implementation strategy behind a [`MethodObject`].
 #[derive(Debug, Clone, Copy)]
 pub enum MethodKind {
@@ -613,6 +626,10 @@ pub struct MethodObject {
     pub attributes_frozen: bool,
     /// Typed route role of this method, when it is a route arm or head.
     pub route: Option<Box<MethodRoute>>,
+    /// Generated typed-interception stub metadata.
+    ///
+    /// Present iff kind is MethodKind::ProxyStub.
+    pub proxy_stub: Option<std::sync::Arc<ProxyStubRuntimeSpec>>,
 }
 
 impl MethodObject {
@@ -629,6 +646,7 @@ impl MethodObject {
             attributes: Vec::new(),
             attributes_frozen: false,
             route: None,
+            proxy_stub: None,
         }
     }
 
