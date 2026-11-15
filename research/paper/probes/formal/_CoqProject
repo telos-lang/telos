@@ -16,3 +16,4 @@ TypedInterceptionResultRepresentation.v
 TypedInterceptionFiniteStack.v
 TypedInterceptionTransformedStack.v
 TypedInterceptionLiveProceed.v
+TypedInterceptionAuthority.v
