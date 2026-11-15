@@ -243,10 +243,13 @@ Lemma machine_step_preserves_provenance :
     CapabilityProvenance initial st'.
 Proof.
   intros initial st st' Hprov Hstep.
-  inversion Hstep; subst.
+  destruct Hstep as
+    [user_st user_st' Huser
+    | mint_st id
+    | proceed_st invocation id HinInvocation HinvocationKind].
   - eapply user_step_preserves_provenance.
     + exact Hprov.
-    + exact H.
+    + exact Huser.
   - intros cap Hin.
     simpl in Hin.
     destruct Hin as [Hnew | Hold].
