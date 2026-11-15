@@ -722,6 +722,41 @@ pub(crate) fn project_interception_handler_ground_bindings(
     }))
 }
 
+/// Exact compiler-owned handler invocation plus the selected callable's late
+/// Site/Arm binding roles.
+///
+/// This is the transport payload future proxy/stub synthesis should retain.
+/// It contains no runtime target/interceptor object and performs no VM lookup.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InterceptionHandlerInvocationSpec {
+    pub handler_invocation: TraitInvocationSpec,
+    pub ground_bindings: InterceptionHandlerGroundBindings,
+}
+
+/// Projects the complete exact handler product required by typed interception.
+///
+/// The selected trait witness and all conformance slots come from the existing
+/// canonical trait-invocation projector; the only interception-specific
+/// addition is the stable Site/Arm late-binding role map. Returning `None`
+/// means the supplied selection is not a canonical Interceptor/Transformer
+/// around requirement.
+pub(crate) fn project_interception_handler_invocation_spec(
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> Result<Option<InterceptionHandlerInvocationSpec>, ProjectionError> {
+    let Some(ground_bindings) =
+        project_interception_handler_ground_bindings(selection, snapshot, projects)?
+    else {
+        return Ok(None);
+    };
+    let handler_invocation = project_trait_invocation_spec(selection, snapshot)?;
+    Ok(Some(InterceptionHandlerInvocationSpec {
+        handler_invocation,
+        ground_bindings,
+    }))
+}
+
 /// Compiler-facing projection of one checked contextual algebraic
 /// realization. The selected class-side capabilities remain ordinary
 /// semantic trait invocations; this record only supplies their canonical
