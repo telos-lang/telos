@@ -351,8 +351,7 @@ The missing link is the arm-specific mapped key:
 - `DispatchUniverseIds` identifies `CallKey`, `Call`, and `Intercepted`
   but does not identify `Rekey` as a compiler-derived dispatch capability;
 - `call_key_projection` reduces `Call<S>` requirements only;
-- no concrete semantic/runtime reduction from
-  `Rekey<Arm,T>` to a target-surface ground call key was identified.
+- canonical `Rekey` declaration identity is now registered in `DispatchUniverseIds`, but no concrete semantic/runtime reduction from `Rekey<Arm,T>` to a target-surface ground call key exists yet.
 
 Handler delivery makes this boundary operationally important. After executing
 `around`, `deliver_interception` currently checks:
