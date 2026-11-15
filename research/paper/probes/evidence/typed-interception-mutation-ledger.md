@@ -93,5 +93,6 @@
 | TI-M83 | let rooted Invocation/Proceed survive GC while exposing captured target/Arm/authority through new post-GC selectors or reflection state | TI-AUTH-08 | GC/identity observation becomes a capability-unwrapping channel |
 | TI-M84 | remove canonical `Rekey` identity from `DispatchUniverseIds` or conflate it with the sealed trait-capability predicate | TI-PRODUCTION-REKEY | runtime/compiler code cannot recognize Rekey precisely, or an intrinsic type is misclassified as an implementable trait capability |
 | TI-M85 | let result-only ground Rekey change selector/fixed G/argument pack, accept a non-intercepted source key or wrong source surface, or mark the target key intercepted | TI-PRODUCTION-REKEY | target key no longer represents the arm-corresponding mapped call and may gain forged interception authority |
+| TI-M86 | ground the mapped-result recipe with an inferred/positional/wrong Arm parameter, use erased instantiation, or accept a non-intercepted/wrong-surface source key | TI-PRODUCTION-REKEY | mapped result is no longer indexed by the actual selected source Arm and unresolved evidence may be erased instead of failing closed |
 
 A surviving mutant blocks the affected claim until either the probe is strengthened or the invariant is removed from the paper.
