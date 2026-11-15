@@ -445,46 +445,137 @@ handler_result         <: target_rekey.Result
 It must not derive its expected target key by copying the runtime-emitted
 Rekey key.
 
-## 13. Minimal production implementation sequence
+## 13. Metadata ownership and artifact transport
+
+The mapping witness is owned by the **proxy/transform construction
+relationship**, not by a declared route Arm.
+
+The detailed placement design is in
+[rekey-metadata-placement.md](rekey-metadata-placement.md). The production
+source audit is
+`probes/analysis/interception_rekey_metadata_audit.py`.
+
+The minimum durable path is:
+
+```text
+checker / semantic MapResults proof
+    -> proxy-construction lowering product
+         source/target stable synthesis identity
+         abstract source Arm parameter
+         pre-lowered mapped-result RuntimeTypeRecipe
+         exact Transformer trait-invocation witness
+         viewer/creator authority inputs
+
+    -> ExecutableSemanticPool proxy-construction entry
+
+    -> PortableSemanticPoolV1 proxy-construction entry
+         mapped_result uses PortableRuntimeTypeRecipeV1
+         no ObjRef/ClassId/RuntimeCallKey/overlay IDs
+
+    -> artifact materialization
+
+    -> generated proxy class/stub immutable descriptor
+
+    -> InterceptionRequest transform witness
+
+    -> runtime Rekey construction
+```
+
+This deliberately reuses:
+
+- `RuntimeTypeRecipe` / `PortableRuntimeTypeRecipeV1` for mapped-result
+  type transport;
+- existing executable/portable trait-invocation machinery for the exact
+  Transformer conformance witness;
+- existing semantic-pool schema-version migration patterns.
+
+It deliberately does **not** put Rekey metadata on
+`RouteArmLoweringSpec`. One declared source Arm can participate in many
+different proxy transformations, so declaration-arm metadata has the wrong
+ownership and multiplicity.
+
+Semantic `SurfaceRowData` is also not serialized as an ordinary type recipe:
+durable metadata explicitly treats scoped Surface/SurfaceRow forms as
+query-only. Stable source/target surface correspondence must therefore be part
+of proxy synthesis identity or a dedicated structural proxy-surface product.
+For result-only Rekey, the VM does not need to enumerate the full target row.
+
+A normalized target-surface comparison remains valuable as an independent
+compiler/test oracle:
+
+```text
+emitted result-map witness
+    agrees with semantic MapResults target row
+```
+
+but that comparison is certification of emitted authority, not the runtime
+operation that mints the target CallKey.
+
+## 14. Minimal production implementation sequence
 
 1. Add compiler-recognized Rekey identity/operation to the dispatch intrinsic
    registry.
 2. During semantic `MapResults`/Transformer checking, emit compiler-certified
    result-map correspondence evidence plus a **pre-lowered mapped-result
    RuntimeTypeRecipe** parameterized by the handler/source `Arm`.
-3. At runtime bind that Arm parameter to the actual ground source
-   `RuntimeCallKey` and instantiate the recipe with the existing runtime type
-   environment machinery. Do **not** add a general runtime type-lambda evaluator
-   merely for result-only Rekey.
-4. Construct the target `RuntimeCallKey` by preserving selector, fixed `G`,
-   and Pack from the source Arm while using the certified target surface and
-   instantiated mapped result.
-5. Reuse existing `Call<T>` associated projections on that key.
-6. Remove source-Arm fallback from mapped handler result validation and require
-   the resolved handler result to agree with the independently constructed
-   Rekey result.
-7. Add positive and negative runtime tests:
-   - one-arm result map;
-   - overloaded source route selecting two different Arms;
-   - mapped results differ by selected Arm;
-   - caller Site result differs from selected Arm result;
-   - wrong Site-derived mapping rejected;
-   - missing target corresponding arm rejected;
-   - final route not transformed;
-   - exact rest selector preserved;
-   - fixed G preserved.
-8. Only after those pass, certify the already-located transformed caller Result
-   representation and connect production trace evidence.
+3. Project that evidence into a dedicated proxy-construction semantic product.
+   Reuse the existing exact trait-invocation projection for the Transformer
+   witness; do not attach the mapping to `RouteArmLoweringSpec`.
+4. Add executable and portable semantic-pool entries for proxy construction.
+   Reuse `PortableRuntimeTypeRecipeV1` for the mapped result, update recipe-ID
+   remapping/validation, and perform an executable schema migration.
+5. Give every generated proxy stub constant-time access to its immutable
+   synthesis descriptor, while target/handler values remain per proxy instance.
+6. Extend the interception handoff with an explicit transform/Rekey witness and
+   keep the source Site contract separate from the external mapped caller
+   contract.
+7. At runtime bind the recipe Arm parameter to the actual ground source
+   `RuntimeCallKey` and instantiate it with existing runtime type-environment
+   machinery. Do **not** add a general runtime type-lambda evaluator merely for
+   result-only Rekey.
+8. Construct the target `RuntimeCallKey` by preserving selector, fixed `G`,
+   and Pack from the source Arm while using the certified target surface
+   synthesis identity/handle and instantiated mapped result.
+9. Invoke the exact compiler-proven Transformer witness; do not rediscover
+   `around` by ordinary selector lookup.
+10. Reuse existing `Call<T>` associated projections on the Rekey key.
+11. Remove source-Arm fallback from mapped handler result validation and require
+    the resolved handler result to agree with the independently constructed
+    Rekey result.
+12. Add positive and negative implementation tests:
+    - one-arm result map;
+    - overloaded source route selecting two different Arms;
+    - mapped results differ by selected Arm;
+    - caller Site result differs from selected Arm result;
+    - wrong Site-derived mapping rejected;
+    - artifact round-trip preserves the mapping recipe/witness;
+    - recipe-ID canonicalization remaps the embedded mapped-result recipe;
+    - no world-local runtime handle is serialized;
+    - compiler/oracle target-surface comparison catches a corrupted emitted
+      witness;
+    - final route not transformed;
+    - exact rest selector preserved;
+    - fixed G preserved.
+13. Only after those pass, certify the already-located transformed caller Result
+    representation and connect production trace evidence.
 
-## 14. Promotion gate
+## 15. Promotion gate
 
 TI-P2/TI-P4 production correspondence remains blocked until the implementation
 can produce a concrete ground witness satisfying:
 
 ```text
-Rekey<actual selected Arm,T> = actual ground target RuntimeCallKey
+Rekey<actual selected Arm,T>
+    = target RuntimeCallKey constructed from
+        compiler-certified proxy/MapResults provenance
+        + pre-lowered mapped-result recipe
+        + actual selected source Arm
 ```
 
-with independently checked mapped-surface membership.
+and the emitted proxy/Rekey witness has independent compiler/test evidence that
+it agrees with the normalized mapped target surface.
 
-A resolved handler return type alone is not that witness.
+The VM does not need to reconstruct or scan semantic `SurfaceRowData` to
+perform that reduction. A resolved handler return type alone is not the witness,
+and artifact-loaded code must retain exactly the same mapping authority as
+source execution.
