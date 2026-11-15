@@ -323,39 +323,73 @@ as a substitute for the selected handler's `Rekey<Arm,T>::Result` authority.
 
 ## 21. Concrete runtime Rekey construction target
 
-The missing mapped-production bridge is now specified separately in
+The missing mapped-production bridge is specified separately in
 [runtime-rekey-correspondence.md](runtime-rekey-correspondence.md).
 
-The critical implementation fact is that canonical `SurfaceRouteArm` has no
-declaration/Method identity; it contains only callable signature, finality and
-routability. A mapped surface therefore cannot justify Rekey by reusing source
-Method identity or canonical row position.
+The critical implementation facts are now sharper:
 
-For the result-only P3 scope, the required construction is:
+- canonical `SurfaceRouteArm` has no declaration/Method identity, so mapped
+  correspondence cannot be recovered from row position;
+- semantic `MapResults` already applies and normalizes `F(R)`, including
+  TypeLambda beta-reduction in the semantic `TypeStore`;
+- runtime `instantiate_type_ref` is a grounding/substitution engine rather
+  than a general type-lambda evaluator;
+- existing runtime associated-projection reduction can ground
+  `Arm::Result` once `Arm` is bound to a ground `RuntimeCallKey`;
+- `instantiate_route_arm` already grounds pre-lowered result templates through
+  `RuntimeTypeRecipe::Template`;
+- portable runtime `TypeNode` metadata does not carry semantic
+  `SurfaceRowData` as a row that the VM can reconstruct and scan.
+
+Therefore the minimal result-only construction is:
 
 ```text
-source intercepted RuntimeCallKey
-+ compiler-preserved proof/recipe T = MapResults<S,F>
-+ independently computed F(source Arm.Result)
-+ target-surface exact selector entry
--------------------------------------------------------
-unique routable non-final target arm
-with Arguments = source Arm.Arguments
-and Result = F(source Arm.Result)
--------------------------------------------------------
-ground RuntimeCallKey for Call<T>
+compiler semantic mapping
+    MapResults<S,F>
+        -> mapped arm result already normalized
+        -> emit compiler-certified mapped-result recipe parameterized by Arm
+
+runtime source Arm selection
+    -> ground source RuntimeCallKey Arm
+    -> bind recipe.arm_parameter = source Arm key
+    -> instantiate mapped-result recipe
+    -> construct target RuntimeCallKey:
+         surface    = certified target T
+         selector   = source Arm.selector
+         generics   = source Arm.generics
+         pack       = source Arm.pack
+         result     = instantiated mapped result
+         intercepted = false
 ```
+
+The compiler-preserved derivation is the authority that this key corresponds to
+`T`. The VM should not recover authority by scanning a same-shaped canonical
+target row, and it should not use the resolved Transformer handler return type
+as the witness for its own contract.
+
+The resolved handler result becomes a later check:
+
+```text
+resolved around result
+    == independently constructed Rekey<Arm,T>::Result
+```
+
+(or the explicitly specified covariance relation if the language chooses one).
 
 The resulting target key preserves exact selector and fixed G, preserves the
 argument pack, carries the mapped result and does **not** automatically acquire
 `Intercepted<T>` authority.
 
-This target is modeled by
-`probes/model/interception_runtime_rekey.py`. Production remains blocked until
-the compiler/runtime can supply the mapping provenance and instantiate the
-actual key. General `MapArguments` Rekey remains outside the first theorem
-because target argument domains change and can collide under non-injective
-mappings.
+This target remains modeled by
+`probes/model/interception_runtime_rekey.py`. The runtime evaluation seam is
+additionally guarded by
+`probes/analysis/interception_rekey_evaluation_audit.py`.
+
+Production remains blocked on compiler provenance/recipe transport, concrete
+runtime Rekey construction, and executable transformed proxy delivery—not on a
+missing general runtime TypeLambda evaluator. General `MapArguments` Rekey
+remains outside the first theorem because target argument domains change and
+can collide under non-injective mappings.
 
 
 ## 22. Production entry-target finality gap
