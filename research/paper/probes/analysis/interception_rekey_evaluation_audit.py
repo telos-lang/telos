@@ -26,6 +26,7 @@ import re
 @dataclass(frozen=True)
 class RekeyEvaluationAudit:
     source_correspondence_ok: bool
+    canonical_rekey_identity_available: bool
     semantic_transform_prelowered: bool
     runtime_template_grounding_available: bool
     runtime_general_lambda_grounding: bool
@@ -41,9 +42,21 @@ def audit_sources(
     runtime_environment_source: str,
     route_reflection_source: str,
     type_node_source: str,
+    dispatch_identity_source: str,
 ) -> RekeyEvaluationAudit:
     reasons: list[str] = []
     observations: list[str] = []
+
+    canonical_rekey_identity_available = (
+        "pub rekey: DeclarationId" in dispatch_identity_source
+        and 'DeclarationId::new(module, "Rekey".into())' in dispatch_identity_source
+        and "pub fn is_rekey" in dispatch_identity_source
+        and "pub fn is_canonical_rekey" in dispatch_identity_source
+    )
+    if not canonical_rekey_identity_available:
+        reasons.append("REKEY_CANONICAL_DISPATCH_IDENTITY_MISSING")
+    else:
+        observations.append("REKEY_CANONICAL_DISPATCH_IDENTITY_AVAILABLE")
 
     semantic_transform_prelowered = (
         "fn map_structural_payload" in projection_source
@@ -149,6 +162,7 @@ def audit_sources(
 
     return RekeyEvaluationAudit(
         source_correspondence_ok=not reasons,
+        canonical_rekey_identity_available=canonical_rekey_identity_available,
         semantic_transform_prelowered=semantic_transform_prelowered,
         runtime_template_grounding_available=runtime_template_grounding_available,
         runtime_general_lambda_grounding=runtime_general_lambda_grounding,
@@ -172,4 +186,7 @@ def audit_checkout(root: Path) -> RekeyEvaluationAudit:
             "telos-core/src/primitive/route_reflection.rs"
         ),
         type_node_source=read("telos-type-meta/src/type_node.rs"),
+        dispatch_identity_source=read(
+            "telos-semantic/src/core_surface/identity.rs"
+        ),
     )
