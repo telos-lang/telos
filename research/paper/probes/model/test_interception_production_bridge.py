@@ -192,12 +192,30 @@ class ProductionInterceptionBridgeTests(unittest.TestCase):
             HandlerDeliverySnapshot(
                 mode="mapped",
                 expected_result="BoxExprId",
+                resolved_result_type="BoxExprId",
             ),
         )
         self.assertTrue(analysis.source_arm_correspondence_ok)
         self.assertFalse(analysis.mapped_ok)
         self.assertIn(
             "PROD_REKEY_RUNTIME_REDUCTION_UNEVIDENCED",
+            analysis.reasons,
+        )
+
+    def test_mapped_unresolved_handler_result_fallback_is_not_rekey_evidence(self):
+        analysis = analyze_production_correspondence(
+            self.graph,
+            self.call(),
+            HandlerDeliverySnapshot(
+                mode="mapped",
+                expected_result="BoxExprId",
+                rekey_result_witness="BoxExprId",
+                resolved_result_type=None,
+            ),
+        )
+        self.assertFalse(analysis.mapped_ok)
+        self.assertIn(
+            "PROD_MAPPED_HANDLER_RESULT_WOULD_FALL_BACK_TO_SOURCE_ARM",
             analysis.reasons,
         )
 
@@ -209,6 +227,7 @@ class ProductionInterceptionBridgeTests(unittest.TestCase):
                 mode="mapped",
                 expected_result="BoxExprId",
                 rekey_result_witness="BoxExprId",
+                resolved_result_type="BoxExprId",
             ),
         )
         self.assertTrue(analysis.source_arm_correspondence_ok)
