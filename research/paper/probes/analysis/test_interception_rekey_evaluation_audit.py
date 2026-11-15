@@ -71,18 +71,37 @@ fn instantiate_type_ref(
     }
 }
 
+impl RuntimeTypeEnvironment {
+    pub(crate) fn with_binding_checked(
+        &self,
+        parameter: StableTypeParameterRef,
+        value: RuntimeTypeRef,
+    ) -> Option<Self> {
+        match bindings.binary_search_by(|(existing, _)| existing.cmp(&parameter)) {
+            Ok(index) => {
+                if bindings[index].1 != value {
+                    return None;
+                }
+            }
+            Err(index) => bindings.insert(index, (parameter, value)),
+        }
+        Some(environment)
+    }
+}
+
 pub(crate) fn ground_result_rekey_witness(
     mapped_result_recipe: RuntimeTypeRecipe,
     arm_parameter: StableTypeParameterRef,
     source_arm: RuntimeTypeRef,
     source_surface: RuntimeTypeRef,
     target_surface: RuntimeTypeRef,
+    base_environment: &RuntimeTypeEnvironment,
 ) -> Option<RuntimeResultRekeyWitness> {
     if !source_key.intercepted || source_key.surface != source_surface {
         return None;
     }
-    let environment =
-        RuntimeTypeEnvironment::new(vec![(arm_parameter, source_arm)]);
+    let environment = base_environment
+        .with_binding_checked(arm_parameter, source_arm)?;
     let mapped_result = instantiate_ground_type_recipe(
         mapped_result_recipe,
         &environment,
@@ -224,6 +243,7 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         self.assertTrue(result.canonical_rekey_identity_available)
         self.assertTrue(result.runtime_rekey_constructor_available)
         self.assertTrue(result.runtime_rekey_recipe_grounding_available)
+        self.assertTrue(result.runtime_late_binding_merge_available)
         self.assertTrue(result.semantic_transform_prelowered)
         self.assertTrue(result.runtime_template_grounding_available)
         self.assertFalse(result.runtime_general_lambda_grounding)
@@ -254,6 +274,18 @@ class RekeyEvaluationAuditTests(unittest.TestCase):
         self.assertFalse(result.runtime_rekey_constructor_available)
         self.assertIn(
             "REKEY_RUNTIME_GROUND_CONSTRUCTOR_MISSING",
+            result.reasons,
+        )
+
+    def test_conflict_safe_late_binding_merge_is_required(self):
+        runtime_env = GOOD_RUNTIME_ENV.replace(
+            "pub(crate) fn with_binding_checked",
+            "pub(crate) fn overwrite_binding",
+        )
+        result = self.audit(runtime_env=runtime_env)
+        self.assertFalse(result.runtime_late_binding_merge_available)
+        self.assertIn(
+            "REKEY_RUNTIME_LATE_BINDING_MERGE_MISSING",
             result.reasons,
         )
 
