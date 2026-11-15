@@ -30,6 +30,7 @@ class HandlerWitnessAudit:
     evidence_environment_preserved: bool
     current_world_selected_identity: bool
     role_projection_available: bool
+    exact_handler_projection_available: bool
     stable_late_binding_roles: bool
     ground_binding_merge: bool
     binding_conflict_rejected: bool
@@ -111,6 +112,23 @@ def audit_sources(
         observations.append("HANDLER_STABLE_ROLE_PROJECTION_PRESENT")
     else:
         reasons.append("HANDLER_STABLE_ROLE_PROJECTION_MISSING")
+
+    exact_handler_projection_available = (
+        "struct InterceptionHandlerInvocationSpec"
+        in semantic_lowering_source
+        and "handler_invocation: TraitInvocationSpec"
+        in semantic_lowering_source
+        and "ground_bindings: InterceptionHandlerGroundBindings"
+        in semantic_lowering_source
+        and "project_interception_handler_invocation_spec"
+        in semantic_lowering_source
+        and "project_trait_invocation_spec(selection, snapshot)"
+        in semantic_lowering_source
+    )
+    if exact_handler_projection_available:
+        observations.append("HANDLER_EXACT_INVOCATION_PROJECTION_PRESENT")
+    else:
+        reasons.append("HANDLER_EXACT_INVOCATION_PROJECTION_MISSING")
 
     # Projection and transport are separate. The semantic helper can derive
     # authoritative stable roles without any proxy/stub/runtime product yet
@@ -229,6 +247,7 @@ def audit_sources(
         and evidence_environment_preserved
         and current_world_selected_identity
         and role_projection_available
+        and exact_handler_projection_available
         and stable_late_binding_roles
         and ground_binding_merge
         and binding_conflict_rejected
@@ -244,6 +263,7 @@ def audit_sources(
         evidence_environment_preserved=evidence_environment_preserved,
         current_world_selected_identity=current_world_selected_identity,
         role_projection_available=role_projection_available,
+        exact_handler_projection_available=exact_handler_projection_available,
         stable_late_binding_roles=stable_late_binding_roles,
         ground_binding_merge=ground_binding_merge,
         binding_conflict_rejected=binding_conflict_rejected,
