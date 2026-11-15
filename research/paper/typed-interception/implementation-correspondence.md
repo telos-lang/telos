@@ -291,3 +291,34 @@ the compiler/runtime can supply the mapping provenance and instantiate the
 actual key. General `MapArguments` Rekey remains outside the first theorem
 because target argument domains change and can collide under non-injective
 mappings.
+
+
+## 21. Production entry-target finality gap
+
+The paper model already distinguishes the retained source Arm from the ordinary
+target selection used to classify finality. The production audit in
+[production-finality-correspondence.md](production-finality-correspondence.md)
+shows that this distinction is not yet executable end-to-end.
+
+The semantic layer retains `SurfaceRouteArm.is_final`, but current
+`RouteArmLoweringSpec` does not project finality, runtime selected
+`MethodObject`/route-arm metadata carries no finality bit, and
+`capture_intercepted_call` / `deliver_interception` contain no executable
+target-final bypass gate.
+
+The required production chain is:
+
+```text
+SurfaceRouteArm.is_final
+    -> RouteArmLoweringSpec.is_final
+    -> selected runtime target arm finality
+    -> interception entry decision
+```
+
+and the decision must be keyed by the **actual entry target Arm**, not by the
+retained source/proxy Arm. A final target must branch to direct target execution
+before handler entry; the direct result then follows the ordinary
+target -> source Arm -> Site result chain.
+
+Until that transport/gate exists, TI-P10's model/formal/oracle artifacts are
+specification targets, not correspondence evidence for current VM behavior.
