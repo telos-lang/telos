@@ -28,6 +28,7 @@
 | TI-M28 | construct Site call-key result from selected Arm result instead of closed caller Message R | TI-PRODUCTION-BRIDGE | caller Site loses its independent result contract |
 | TI-M29 | allow `InterceptionCall.result_type` and Arm call-key result to drift apart | TI-PRODUCTION-BRIDGE | handler/Proceed use a result bound different from selected Arm evidence |
 | TI-M30 | promote a mapped handler solely from its resolved `around` return type without a concrete runtime `Rekey<Arm,T>::Result` reduction witness | TI-PRODUCTION-REKEY | transformed handler authority is assumed rather than constructed |
+| TI-M31 | treat `deliver_interception` fallback from unresolved mapped handler result to source `Arm.Result` as valid Rekey evidence | TI-PRODUCTION-REKEY | transformer result authority collapses to the source Arm contract instead of the mapped Arm contract |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
