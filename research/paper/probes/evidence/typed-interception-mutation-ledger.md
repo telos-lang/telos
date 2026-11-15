@@ -58,4 +58,9 @@
 | TI-M14 | route typed interception through universal untyped message result | TI-REFL / runtime trace oracle | forbidden typed-path event appears |
 | TI-M15 | expose target/interceptor through generated proxy reflection | TI-AUTH | opacity attack obtains hidden capability |
 
+| TI-M48 | make `MapResults` mutate argument domains while claiming result-only correspondence | TI-CALLER-RESULT | mapped route selection may no longer match source route selection |
+| TI-M49 | form residual transformed caller Result from all candidate arms instead of the route application's least-covering `results` set | TI-CALLER-RESULT | caller Result widens beyond the checker-selected semantic result family |
+| TI-M50 | replace the residual canonical union of mapped result arms with an arbitrary broad result type | TI-CALLER-RESULT | exact production representation claim becomes false and broad caller authority may be confused with handler authority |
+| TI-M51 | apply `MapResults` to final/non-routable arms instead of preserving their signatures | TI-CALLER-RESULT / TI-FINAL | transformation changes operations that are excluded from interception/mapping |
+
 A surviving mutant blocks the affected claim until either the probe is strengthened or the invariant is removed from the paper.
