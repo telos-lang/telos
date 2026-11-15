@@ -27,8 +27,9 @@ use crate::scalar::StaticInt;
 use crate::traits::{AssociatedTypeRequirementId, TraitRef, TraitSurfaceTable};
 use num_bigint::BigInt;
 use telos_ast::ast::{
-    ClassifierSyntax, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterSyntax, ParameterAnnotationSyntax, ParameterDef,
-    ProtocolMember, ProtocolMemberKind, RestMode, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax, WhereClauseSyntax,
+    ClassifierSyntax, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterBoundSyntax, GenericParameterSyntax,
+    ParameterAnnotationSyntax, ParameterDef, ProtocolMember, ProtocolMemberKind, RestMode, TypeAnnotation, TypeAnnotationExpr, VarianceSyntax,
+    WhereClauseSyntax,
 };
 use telos_common::selector::{Selector, SelectorSlot};
 use std::collections::BTreeMap;
@@ -6277,9 +6278,93 @@ pub fn resolve_generic_signature(
         }
     }
 
-    // Phase 3: Lower direct conformance bounds and extract specializations
+    // Phase 3: Lower direct conformance bounds and extract specializations.
+    // Inline binder bounds are syntax sugar for the same canonical constraints
+    // represented by a `where` clause; no parallel constraint calculus exists.
     let mut constraints = Vec::new();
     let mut pending_specializations = Vec::new();
+
+    // Match the canonical `where` lowering order: establish conformance
+    // evidence first so later subtype bounds may name associated projections
+    // justified by those conformances.
+    for (parameter, &parameter_id) in params.iter().zip(binders.parameters.iter()) {
+        if parameter.bounds.is_empty() {
+            continue;
+        }
+        if store.type_parameter(parameter_id).kind != KindId::TYPE {
+            diagnostics.push(SemanticDiagnostic::error_in(
+                current_module.clone(),
+                DiagnosticCode::KindExpectedType,
+                "inline generic bounds require a proper Type parameter",
+                parameter.range,
+            ));
+            return TypeFormationOutcome::Invalid(TypeFormationInvalid::GenericConstraintOperandNotType);
+        }
+        let subject = store.parameter_form(parameter_id);
+        for bound in &parameter.bounds {
+            let GenericParameterBoundSyntax::Conforms { bounds, .. } = bound else {
+                continue;
+            };
+            for trait_bound in bounds {
+                let trait_res = resolve_trait_ref_for_conformance(
+                    store,
+                    declarations,
+                    &scoped_resolver,
+                    &where_site,
+                    &trait_bound.trait_type,
+                    diagnostics,
+                );
+                let trait_ref = scoped_ready_or_propagate!(trait_res);
+                constraints.push(GenericConstraint::Conforms {
+                    subject: TypeTerm::Canonical(subject),
+                    trait_ref: trait_ref.clone(),
+                });
+                for spec in &trait_bound.associated_specializations {
+                    pending_specializations.push((subject, trait_ref.clone(), spec));
+                }
+            }
+        }
+    }
+
+    if !constraints.is_empty() {
+        let empty_surfaces = crate::traits::TraitSurfaceTable::new();
+        let trait_surfaces = where_site.trait_surfaces.as_deref().unwrap_or(&empty_surfaces);
+        if let Ok(local_evidence) = crate::generic_evidence::GenericEvidenceEnvironment::try_from_constraints(
+            &constraints,
+            owner.clone(),
+            trait_surfaces,
+        ) {
+            let combined = match site.generic_evidence.as_ref() {
+                Some(parent) => parent.try_compose(&local_evidence, trait_surfaces).unwrap_or(local_evidence),
+                None => local_evidence,
+            };
+            where_site.generic_evidence = Some(combined);
+        }
+    }
+
+    for (parameter, &parameter_id) in params.iter().zip(binders.parameters.iter()) {
+        let subject = store.parameter_form(parameter_id);
+        for bound in &parameter.bounds {
+            let GenericParameterBoundSyntax::Subtype { upper, .. } = bound else {
+                continue;
+            };
+            let upper_res = resolve_type_form(store, declarations, &scoped_resolver, &where_site, upper, diagnostics);
+            let upper_ty = scoped_ready_or_propagate!(upper_res);
+            if store.kind_of(upper_ty) != KindId::TYPE {
+                diagnostics.push(SemanticDiagnostic::error_in(
+                    current_module.clone(),
+                    DiagnosticCode::KindExpectedType,
+                    "inline subtype bound must name a proper type",
+                    upper.range,
+                ));
+                return TypeFormationOutcome::Invalid(TypeFormationInvalid::GenericConstraintOperandNotType);
+            }
+            constraints.push(GenericConstraint::Subtype {
+                lower: TypeTerm::Canonical(subject),
+                upper: TypeTerm::Canonical(upper_ty),
+            });
+        }
+    }
 
     if let Some(clause) = where_clause {
         for c in &clause.constraints {

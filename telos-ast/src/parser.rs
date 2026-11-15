@@ -3670,6 +3670,7 @@ impl<'source> Parser<'source> {
             let name = self.expect_identifier(&["type parameter name"])?;
             let name_range = (name_start..self.prev_end).into();
 
+            let mut bounds = Vec::new();
             let kind = if self.eat(&Token::ColonColon) {
                 self.errors.push(SyntaxError {
                     kind: SyntaxErrorKind::Message("legacy kind ascription '::' is deprecated; use ':' for kind annotations".to_string()),
@@ -3679,25 +3680,20 @@ impl<'source> Parser<'source> {
             } else if self.eat(&Token::Colon) {
                 Some(self.parse_classifier_expression()?)
             } else if self.eat(&Token::Subtype) {
-                let inline_bound_start = self.cur_start();
-                let _upper = self.parse_type_form()?;
-                self.errors.push(SyntaxError {
-                    kind: SyntaxErrorKind::Message(format!(
-                        "inline generic constraint '<{} <: ...>' is rejected; move constraint to a 'where' clause",
-                        name
-                    )),
-                    range: inline_bound_start..self.prev_end,
-                });
+                let upper = self.parse_type_form()?;
+                let range = (name_start..self.prev_end).into();
+                bounds.push(GenericParameterBoundSyntax::Subtype { upper, range });
                 None
             } else if self.eat(&Token::Conforms) {
-                let inline_bound_start = self.cur_start();
-                let _bound = self.parse_type_form()?;
-                self.errors.push(SyntaxError {
-                    kind: SyntaxErrorKind::Message(format!(
-                        "inline generic constraint '<{} |= ...>' is rejected; move constraint to a 'where' clause",
-                        name
-                    )),
-                    range: inline_bound_start..self.prev_end,
+                let mut requirements = vec![self.parse_trait_requirement()?];
+                while self.eat(&Token::Plus) {
+                    self.skip_newlines();
+                    requirements.push(self.parse_trait_requirement()?);
+                }
+                let range = (name_start..self.prev_end).into();
+                bounds.push(GenericParameterBoundSyntax::Conforms {
+                    bounds: requirements,
+                    range,
                 });
                 None
             } else {
@@ -3712,6 +3708,7 @@ impl<'source> Parser<'source> {
                 name,
                 name_range,
                 kind,
+                bounds,
                 range,
             });
 
@@ -3785,6 +3782,7 @@ impl<'source> Parser<'source> {
             let name = self.expect_identifier(&["static parameter name"])?;
             let name_range = (name_start..self.prev_end).into();
 
+            let mut bounds = Vec::new();
             let domain = if self.eat(&Token::ColonColon) {
                 self.errors.push(SyntaxError {
                     kind: SyntaxErrorKind::Message("legacy domain ascription '::' is deprecated; use ':' for domain annotations".to_string()),
@@ -3794,25 +3792,20 @@ impl<'source> Parser<'source> {
             } else if self.eat(&Token::Colon) {
                 Some(self.parse_static_domain()?)
             } else if self.eat(&Token::Subtype) {
-                let inline_bound_start = self.cur_start();
-                let _upper = self.parse_type_form()?;
-                self.errors.push(SyntaxError {
-                    kind: SyntaxErrorKind::Message(format!(
-                        "inline generic constraint '<{} <: ...>' is rejected; move constraint to a 'where' clause",
-                        name
-                    )),
-                    range: inline_bound_start..self.prev_end,
-                });
+                let upper = self.parse_type_form()?;
+                let range = (name_start..self.prev_end).into();
+                bounds.push(GenericParameterBoundSyntax::Subtype { upper, range });
                 None
             } else if self.eat(&Token::Conforms) {
-                let inline_bound_start = self.cur_start();
-                let _bound = self.parse_type_form()?;
-                self.errors.push(SyntaxError {
-                    kind: SyntaxErrorKind::Message(format!(
-                        "inline generic constraint '<{} |= ...>' is rejected; move constraint to a 'where' clause",
-                        name
-                    )),
-                    range: inline_bound_start..self.prev_end,
+                let mut requirements = vec![self.parse_trait_requirement()?];
+                while self.eat(&Token::Plus) {
+                    self.skip_newlines();
+                    requirements.push(self.parse_trait_requirement()?);
+                }
+                let range = (name_start..self.prev_end).into();
+                bounds.push(GenericParameterBoundSyntax::Conforms {
+                    bounds: requirements,
+                    range,
                 });
                 None
             } else {
@@ -3827,6 +3820,7 @@ impl<'source> Parser<'source> {
                 name,
                 name_range,
                 domain,
+                bounds,
                 range,
             });
 

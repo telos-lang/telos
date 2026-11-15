@@ -10,6 +10,7 @@ from .reflect.module_dependency import ModuleDependency
 from .reflect.module_metadata import ModuleMetadata
 from .reflect.export_table import ExportTable
 from .message import Message
+from .selector import Selector
 from .pack import Pack
 from .package import Package
 
@@ -22,7 +23,9 @@ export base native primitive class Module is Object {
   /// Fallback handler for unhandled message sends on this module.
   ///
   /// @param message — The unhandled invocation message.
-  native doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any>
+  native doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(
+    _ message: Message<TSel, A, R>
+  ) -> R
 
   /// The unqualified logical name of this module.
   native name -> Symbol

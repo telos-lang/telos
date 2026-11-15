@@ -19,7 +19,7 @@
 
 use telos_ast::{
     ast::{
-        AssociatedMemberSyntax, ClassMember, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, ImplementationKind, ClassifierSyntax, MemberBody,
+        AssociatedMemberSyntax, ClassMember, ExpansionMode, Expr, GenericArgumentSyntax, GenericConstraintSyntax, GenericParameterBoundSyntax, ImplementationKind, ClassifierSyntax, MemberBody,
         MetadataLiteral, Pattern, RecordLiteralEntry, ReturnStatement, SetLiteralEntry, Statement, StaticDefinitionBody, SymbolLiteralKind, TypeAnnotationExpr,
         TypeCallableItem, TypeMemberArgumentSyntax, TypeMemberParameterDomainSyntax, TypeMemberResultSyntax, TypeMemberSelectorSyntax, TypeTupleItem,
         VarianceSyntax,
@@ -1847,12 +1847,19 @@ fn parse_type_syntax_diagnostics_and_recovery() {
         _ => false,
     }));
 
-    // 2. Inline bounds are rejected and directed to where clause
-    let res2 = parse_with_recovery("class Foo<T <: Int> {}\n", 0);
-    assert!(res2.errors.iter().any(|e| match &e.kind {
-        SyntaxErrorKind::Message(msg) => msg.contains("inline generic constraint"),
-        _ => false,
-    }));
+    // 2. Inline subtype and conformance bounds are accepted as binder sugar.
+    let parsed = parse_source("class Foo<T <: Int, U |= Eq + Hash> {}\n", 0).expect("inline bounds should parse");
+    let Statement::Class(class) = &parsed.statements[0] else {
+        panic!("expected class");
+    };
+    assert!(matches!(
+        class.generic_parameters[0].bounds.as_slice(),
+        [GenericParameterBoundSyntax::Subtype { .. }]
+    ));
+    assert!(matches!(
+        class.generic_parameters[1].bounds.as_slice(),
+        [GenericParameterBoundSyntax::Conforms { bounds, .. }] if bounds.len() == 2
+    ));
 
     // 3. Finite set constraint is rejected
     let res3 = parse_with_recovery("class Foo<T> where T in (A, B) {}\n", 0);

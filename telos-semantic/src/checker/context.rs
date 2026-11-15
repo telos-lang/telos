@@ -3533,7 +3533,7 @@ impl<'a> CheckingContext<'a> {
         }
     }
 
-    /// Forms the caller contract `Message<A, R>` for an unbound send, ready
+    /// Forms the erased-selector caller contract `Message<Selector, A, R>` for an unbound send, ready
     /// for [`Self::publish_expression_analysis`].
     ///
     /// `expected_result` is the site's contextual expectation; an absent or
@@ -3571,6 +3571,10 @@ impl<'a> CheckingContext<'a> {
             }
         }
         let result = expected_result.filter(|ty| self.store.is_proper_type(*ty)).unwrap_or(any);
+        let selector_decl = crate::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+        let Some(selector_type) = self.core_type(&selector_decl) else {
+            return;
+        };
         let Ok(positionals) = self.store.type_pack(positionals.into_boxed_slice()) else {
             return;
         };
@@ -3583,6 +3587,10 @@ impl<'a> CheckingContext<'a> {
         let Ok(message_type) = self.store.apply_static_form(
             origin,
             &[
+                // The erased transport contract deliberately uses the broad
+                // Selector type. Exact selector identity still lives in the
+                // send-site/call-key path and may later refine this index.
+                crate::types::store::StaticArgument::Term(selector_type),
                 crate::types::store::StaticArgument::Term(arguments),
                 crate::types::store::StaticArgument::Term(result),
             ],

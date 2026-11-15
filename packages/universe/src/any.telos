@@ -1,5 +1,6 @@
 from universe.behavior import Behavior
 from universe.message import Message
+from universe.selector import Selector
 from universe.pack import Pack
 from universe.type.type import TestOf
 
@@ -59,7 +60,9 @@ export abstract base native primitive class Any {
   ///
   /// @param message — The reified invocation message that failed to dispatch.
   /// @returns The fallback outcome or raises an error.
-  native doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any>
+  native doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(
+    _ message: Message<TSel, A, R>
+  ) -> R
 
   /// Returns the reflected method object implementing `selector` on this object's class.
   ///

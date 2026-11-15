@@ -1454,6 +1454,7 @@ fn record_fields_generic_binder_defaults_without_creating_type_parameter_form() 
         name: "R".into(),
         name_range: RANGE,
         kind: None,
+        bounds: Vec::new(),
         range: RANGE,
     }];
     let mut diags = Vec::new();
@@ -1497,6 +1498,7 @@ fn lowers_generic_signature_with_where_constraints() {
         name: "T".into(),
         name_range: RANGE,
         kind: None,
+        bounds: Vec::new(),
         range: RANGE,
     }];
     let where_clause = telos_ast::ast::WhereClauseSyntax {
@@ -1529,6 +1531,47 @@ fn lowers_generic_signature_with_where_constraints() {
 }
 
 #[test]
+fn lowers_inline_subtype_bound_into_canonical_generic_constraint() {
+    let mut env = setup();
+    let owner = telos_semantic::types::parameter::TypeParameterOwner::Declaration(
+        DeclarationId::new(env.module.clone(), "InlineBound".into()),
+    );
+    let params = vec![telos_ast::ast::GenericParameterSyntax {
+        mode: None,
+        mode_range: None,
+        variance: telos_ast::ast::VarianceSyntax::Invariant,
+        name: "T".into(),
+        name_range: RANGE,
+        kind: None,
+        bounds: vec![telos_ast::ast::GenericParameterBoundSyntax::Subtype {
+            upper: reference("Object"),
+            range: RANGE,
+        }],
+        range: RANGE,
+    }];
+
+    let mut diagnostics = Vec::new();
+    let sig = telos_semantic::types::annotation::resolve_generic_signature(
+        &mut env.store,
+        &env.declarations,
+        &env.resolver,
+        &env.site,
+        owner,
+        telos_semantic::types::annotation::GenericBinderSite::NominalDeclaration,
+        &params,
+        None,
+        &mut diagnostics,
+    );
+
+    let telos_semantic::types::annotation::TypeFormationOutcome::Ready(sig) = sig else {
+        panic!("expected inline bound to lower: {diagnostics:?}");
+    };
+    assert!(diagnostics.is_empty());
+    assert_eq!(sig.parameter_count(), 1);
+    assert_eq!(sig.constraint_count(), 1);
+}
+
+#[test]
 fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
     let mut env = setup();
     let owner = TypeParameterOwner::Declaration(DeclarationId::new(env.module.clone(), "Variadic".into()));
@@ -1540,6 +1583,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
             name: "Ts".into(),
             name_range: RANGE,
             kind: None,
+            bounds: Vec::new(),
             range: RANGE,
         },
         telos_ast::ast::GenericParameterSyntax {
@@ -1549,6 +1593,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
             name: "Ls".into(),
             name_range: RANGE,
             kind: None,
+            bounds: Vec::new(),
             range: RANGE,
         },
         telos_ast::ast::GenericParameterSyntax {
@@ -1558,6 +1603,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
             name: "Es".into(),
             name_range: RANGE,
             kind: None,
+            bounds: Vec::new(),
             range: RANGE,
         },
     ];
@@ -1636,6 +1682,7 @@ fn variadic_generic_binders_derive_modes_kinds_and_reject_ambiguous_order() {
             name: "T".into(),
             name_range: RANGE,
             kind: None,
+            bounds: Vec::new(),
             range: RANGE,
         },
     ];
@@ -1674,6 +1721,7 @@ fn explicit_pack_kinds_must_match_the_expansion_prefix() {
             name: format!("P{index}"),
             name_range: RANGE,
             kind: Some(kind),
+            bounds: Vec::new(),
             range: RANGE,
         };
         let mut diagnostics = Vec::new();
@@ -2423,6 +2471,7 @@ fn generic_constraint_substitution_preserves_parameter_identity() {
         name: "T".into(),
         name_range: RANGE,
         kind: None,
+        bounds: Vec::new(),
         range: RANGE,
     }];
     let where_clause = telos_ast::ast::WhereClauseSyntax {
@@ -2502,6 +2551,7 @@ fn invalid_generic_kind_does_not_publish_signature() {
             message: "recovered kind".into(),
             range: RANGE,
         }),
+        bounds: Vec::new(),
         range: RANGE,
     }];
     let mut diagnostics = Vec::new();
@@ -2533,6 +2583,7 @@ fn malformed_generic_constraint_does_not_publish_partial_signature() {
         name: "T".into(),
         name_range: RANGE,
         kind: None,
+        bounds: Vec::new(),
         range: RANGE,
     }];
     let where_clause = telos_ast::ast::WhereClauseSyntax {
@@ -2576,6 +2627,7 @@ fn callable_generic_variance_is_rejected() {
         name: "T".into(),
         name_range: RANGE,
         kind: None,
+        bounds: Vec::new(),
         range: RANGE,
     }];
     let mut diagnostics = Vec::new();

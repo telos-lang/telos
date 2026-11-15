@@ -1,6 +1,6 @@
-//! Reification of a send as the data-based `Message<A, R>`.
+//! Reification of a send as the data-based `Message<TSel, A, R>`.
 //!
-//! `docs/buildwork/ratified/typed-dispatch.md` makes `Message<A, R>` the only
+//! `docs/buildwork/ratified/typed-dispatch.md` makes `Message<TSel, A, R>` the only
 //! message representation. A message is built only when one is needed (a
 //! terminal miss today) and is indexed by its *caller's* types
 //! (MSG-CALLER-TYPED): `A` and `R` come from the caller contract the checker
@@ -19,11 +19,11 @@ use crate::product::{ProductComponentSpec, ProductLayoutSpec, ProductSlotRepr};
 use crate::value::Value;
 use crate::vm::VM;
 
-/// Source name of the `selector` component of `Message<A, R>`.
+/// Source name of the `selector` component of `Message<TSel, A, R>`.
 pub(crate) const MESSAGE_SELECTOR_COMPONENT: &str = "selector";
-/// Source name of the `typeArguments` component of `Message<A, R>`.
+/// Source name of the `typeArguments` component of `Message<TSel, A, R>`.
 pub(crate) const MESSAGE_TYPE_ARGUMENTS_COMPONENT: &str = "typeArguments";
-/// Source name of the `arguments` component of `Message<A, R>`.
+/// Source name of the `arguments` component of `Message<TSel, A, R>`.
 pub(crate) const MESSAGE_ARGUMENTS_COMPONENT: &str = "arguments";
 
 impl VM {
@@ -36,7 +36,7 @@ impl VM {
             .is_some()
     }
 
-    /// Reifies the send of `selector` with `args` as a `Message<A, R>`.
+    /// Reifies the send of `selector` with `args` as a `Message<TSel, A, R>`.
     ///
     /// `contract` is the send site's caller contract; it fixes the exact
     /// reified `A` and `R`. The message selector is always the exact operation
@@ -79,7 +79,7 @@ impl VM {
 
     /// Constructs a message whose exact type is the bare `Message` nominal.
     ///
-    /// `Message<A, R>` is generic, so its declaration registers no fixed
+    /// `Message<TSel, A, R>` is generic, so its declaration registers no fixed
     /// descriptor. A send without a caller contract has no `A` or `R` to
     /// reify; its descriptor is interned against the unapplied nominal, which
     /// the message natives read back as `A = Any` slots and `R = Any`.
@@ -158,17 +158,17 @@ impl VM {
         crate::product::finish_pack(self, positionals, labeled).map_err(|error| crate::product::runtime_error(self, "Message arguments", error))
     }
 
-    /// Returns the exact `(A, R)` runtime type arguments of a typed
-    /// `Message<A, R>`.
+    /// Returns the exact `(TSel, A, R)` runtime type arguments of a typed
+    /// `Message<TSel, A, R>`.
     ///
     /// `Ok(None)` denotes the deliberately unparameterized message used when
     /// no caller contract was published; by contract its generic arguments
-    /// read back as `Any`. Any other malformed specialization is an internal
+    /// read back as erased selector/argument/result types. Any other malformed specialization is an internal
     /// error rather than an invitation to infer types from runtime values.
     pub(crate) fn message_runtime_type_arguments(
         &mut self,
         message: Value,
-    ) -> Result<Option<(crate::typing::RuntimeTypeRef, crate::typing::RuntimeTypeRef)>, RuntimeError> {
+    ) -> Result<Option<(crate::typing::RuntimeTypeRef, crate::typing::RuntimeTypeRef, crate::typing::RuntimeTypeRef)>, RuntimeError> {
         use crate::typing::RuntimeTypeRef;
         use crate::typing::overlay::{RuntimeOverlayTypeNode, RuntimeStaticArgument};
         use telos_type_meta::type_node::{StaticArgumentRef, TypeNode};
@@ -219,10 +219,18 @@ impl VM {
                                 found: message.type_name(),
                             });
                         }
-                        let [StaticArgumentRef::Term(arguments), StaticArgumentRef::Term(result)] = arguments.as_ref() else {
-                            return Err(RuntimeError::Internal("Message specialization does not retain exact A/R type terms".into()));
+                        let [
+                            StaticArgumentRef::Term(selector),
+                            StaticArgumentRef::Term(arguments),
+                            StaticArgumentRef::Term(result),
+                        ] = arguments.as_ref()
+                        else {
+                            return Err(RuntimeError::Internal(
+                                "Message specialization does not retain exact TSel/A/R type terms".into(),
+                            ));
                         };
                         Ok(Some((
+                            RuntimeTypeRef::Base { pool, node: *selector },
                             RuntimeTypeRef::Base { pool, node: *arguments },
                             RuntimeTypeRef::Base { pool, node: *result },
                         )))
@@ -263,10 +271,17 @@ impl VM {
                                 found: message.type_name(),
                             });
                         }
-                        let [RuntimeStaticArgument::Term(arguments), RuntimeStaticArgument::Term(result)] = arguments.as_ref() else {
-                            return Err(RuntimeError::Internal("Message overlay specialization does not retain exact A/R type terms".into()));
+                        let [
+                            RuntimeStaticArgument::Term(selector),
+                            RuntimeStaticArgument::Term(arguments),
+                            RuntimeStaticArgument::Term(result),
+                        ] = arguments.as_ref()
+                        else {
+                            return Err(RuntimeError::Internal(
+                                "Message overlay specialization does not retain exact TSel/A/R type terms".into(),
+                            ));
                         };
-                        Ok(Some((*arguments, *result)))
+                        Ok(Some((*selector, *arguments, *result)))
                     }
                     _ => Err(RuntimeError::Type {
                         expected: "Message",
@@ -278,7 +293,7 @@ impl VM {
     }
 
     /// Reconstructs the VM's physical invocation window from a reified
-    /// `Message<A, R>`.
+    /// `Message<TSel, A, R>`.
     ///
     /// The message Pack stores structural positionals in its positional lane
     /// and labeled arguments by label. A Setter/SubscriptSet assigned value is
@@ -350,7 +365,7 @@ impl VM {
         Ok((selector, physical))
     }
 
-    /// Reads the named component of a reified `Message<A, R>`.
+    /// Reads the named component of a reified `Message<TSel, A, R>`.
     ///
     /// Returns `None` when `message` is not an instance of the registered
     /// `Message` data declaration.
@@ -373,7 +388,7 @@ impl VM {
         self.get_data_component(message, ordinal as u32).ok()
     }
 
-    /// The exact selector symbol carried by a reified `Message<A, R>`.
+    /// The exact selector symbol carried by a reified `Message<TSel, A, R>`.
     pub(crate) fn message_selector_symbol(&mut self, message: Value) -> Option<Symbol> {
         let selector = self.message_component(message, MESSAGE_SELECTOR_COMPONENT)?;
         self.selector_value_symbol(selector)

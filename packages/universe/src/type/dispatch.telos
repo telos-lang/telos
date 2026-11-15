@@ -101,30 +101,27 @@ export intrinsic type Rekey<C, T>
 /// Non-transforming typed interception handler for surface `S`.
 export trait Interceptor<S> {
   /// Handles every invocation whose site and selected arm satisfy the bounds.
-  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>) -> Arm::Result
-    where
-      Site |= Call<S>,
-      Arm |= Intercepted<S>
+  around<Site |= Call<S>, Arm |= Intercepted<S>>(
+    _ invocation: Invocation<S, Site, Arm>
+  ) -> Arm::Result
 }
 
 /// Typed interception handler that maps source surface `S` to surface `T`.
 export trait Transformer<S, T> {
   /// Handles one selected source arm and returns its corresponding result on `T`.
-  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>)
-    -> Rekey<Arm, T>::Result
-    where
-      Site |= Call<S>,
-      Arm |= Intercepted<S>,
-      Rekey<Arm, T> |= Call<T>
+  around<Site |= Call<S>, Arm |= Intercepted<S>>(
+    _ invocation: Invocation<S, Site, Arm>
+  ) -> Rekey<Arm, T>::Result
+    where Rekey<Arm, T> |= Call<T>
 }
 
 /// VM-constructed typed interception context. Source code cannot construct
 /// this value or choose its type indices.
-export native primitive class Invocation<S, Site, Arm> is Object
-  where
-    Site |= Call<S>,
-    Arm |= Intercepted<S>
-{
+export native primitive class Invocation<
+  S,
+  Site |= Call<S>,
+  Arm |= Intercepted<S>
+> is Object {
   /// Checked view of the already-evaluated arguments at the selected arm's pack.
   native arguments -> Arm::Arguments
 
@@ -135,7 +132,7 @@ export native primitive class Invocation<S, Site, Arm> is Object
   native typeArguments -> PositionalPack<TypeDescriptor>
 
   /// Caller-site message projection, materialized only when requested.
-  native message -> Message<Site::Arguments, Site::Result>
+  native message -> Message<Selector, Site::Arguments, Site::Result>
 
   /// Starts a fresh live target send with the captured selected-arm arguments.
   native proceed() -> Arm::Result

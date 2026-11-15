@@ -25,7 +25,7 @@ const AROUND_SELECTOR: &str = "around(_)";
 ///
 /// The stub supplies only facts it owns: the caller's exact selector, the
 /// evaluated arguments, the caller's already-fixed `G` (if any) and the
-/// caller's `Message<A, R>` contract. The VM selects `Arm` itself.
+/// caller's `Message<TSel, A, R>` contract. The VM selects `Arm` itself.
 #[derive(Clone, Debug)]
 pub struct InterceptionRequest {
     /// Wrapped target.
@@ -40,7 +40,7 @@ pub struct InterceptionRequest {
     /// Exposed surface `S`: the target must satisfy it, it indexes both call
     /// keys, and every `forward(to:)` target is checked against it.
     pub surface: RuntimeTypeRef,
-    /// Initiating caller's `Message<A, R>` construction contract.
+    /// Initiating caller's `Message<TSel, A, R>` construction contract.
     pub site_contract: Arc<DataConstructionLoweringSpec>,
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
@@ -228,15 +228,17 @@ impl VM {
             )?;
             let result_type = resolved.instantiated.result_type
                 .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?;
-            // Close the caller's Message<A, R> under the initiating environment
-            // before the capability can outlive that activation.
+            // Close the caller's Message<TSel, A, R> under the initiating
+            // environment before the capability can outlive that activation.
             let exact_type = self.data_spec_exact_type(&request.site_contract, request.caller_environment)?;
             let site_arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
                 .ok_or_else(|| RuntimeError::Internal("interception caller contract is not an applied Message".into()))?;
-            let [site_pack, site_result] = site_arguments.as_slice() else {
-                return Err(RuntimeError::Internal("interception caller contract has no A/R indices".into()).into());
+            let [site_selector, site_pack, site_result] = site_arguments.as_slice() else {
+                return Err(RuntimeError::Internal("interception caller contract has no TSel/A/R indices".into()).into());
             };
-            let (site_pack, site_result) = (*site_pack, *site_result);
+            // The transport contract currently carries the broad Selector type;
+            // exact selector identity remains in request.selector and the call keys.
+            let (_site_selector, site_pack, site_result) = (*site_selector, *site_pack, *site_result);
             if !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result) {
                 return Err(RuntimeError::Message("selected interception result does not refine the caller result".into()).into());
             }

@@ -1715,7 +1715,32 @@ pub struct GenericParameterSyntax {
     pub name: String,
     pub name_range: SourceRange,
     pub kind: Option<ClassifierSyntax>,
+    /// Inline bounds written in the generic binder. These are syntax sugar
+    /// for the canonical generic constraints otherwise written in a `where` clause.
+    pub bounds: Vec<GenericParameterBoundSyntax>,
     pub range: SourceRange,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum GenericParameterBoundSyntax {
+    /// `T <: Upper`.
+    Subtype {
+        upper: TypeAnnotation,
+        range: SourceRange,
+    },
+    /// `T |= Trait + OtherTrait`.
+    Conforms {
+        bounds: Vec<TraitRequirementSyntax>,
+        range: SourceRange,
+    },
+}
+
+impl GenericParameterBoundSyntax {
+    pub fn range(&self) -> SourceRange {
+        match self {
+            Self::Subtype { range, .. } | Self::Conforms { range, .. } => *range,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1936,6 +1961,9 @@ pub struct StaticParameterSyntax {
     pub name: String,
     pub name_range: SourceRange,
     pub domain: Option<ClassifierSyntax>,
+    /// Inline type bounds. For type-valued parameters these lower to the same
+    /// canonical constraints as an equivalent `where` clause.
+    pub bounds: Vec<GenericParameterBoundSyntax>,
     pub range: SourceRange,
 }
 
@@ -1953,6 +1981,7 @@ impl StaticParameterSyntax {
             name: self.name.clone(),
             name_range: self.name_range,
             kind,
+            bounds: self.bounds.clone(),
             range: self.range,
         }
     }

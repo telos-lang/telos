@@ -157,9 +157,16 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
     let message = telos_semantic::caller_contract::message_declaration();
     let message_class = vm.data_registry.behavior_class_for_declaration(&message).expect("Message declaration");
     let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: message_class });
+    let selector_decl = telos_semantic::core_surface::universe_declaration(telos_native_meta::UniverseKey::Selector);
+    let selector_class = vm.data_registry.behavior_class_for_declaration(&selector_decl).expect("Selector declaration");
+    let selector_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: selector_class });
     let message_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Applied {
         origin: message_type,
-        arguments: Box::new([RuntimeStaticArgument::Term(pack), RuntimeStaticArgument::Term(int_type)]),
+        arguments: Box::new([
+            RuntimeStaticArgument::Term(selector_type),
+            RuntimeStaticArgument::Term(pack),
+            RuntimeStaticArgument::Term(int_type),
+        ]),
     });
     let contract = Arc::new(DataConstructionLoweringSpec {
         constructor: telos_semantic::identity::DataConstructorId::new(message),

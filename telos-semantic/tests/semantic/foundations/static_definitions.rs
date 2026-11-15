@@ -61,6 +61,7 @@ fn static_param(name: &str, domain: &str) -> StaticParameterSyntax {
         name: name.into(),
         name_range: RANGE,
         domain: Some(domain_syntax(domain)),
+        bounds: Vec::new(),
         range: RANGE,
     }
 }
@@ -177,6 +178,7 @@ fn static_definition_variadic_value_parameter_has_pack_mode_and_no_fake_type_par
             name: "Nums".into(),
             name_range: RANGE,
             domain: Some(domain_syntax("Int")),
+            bounds: Vec::new(),
             range: RANGE,
         }],
         where_clause: None,

@@ -271,10 +271,10 @@ native primitive class DynamicMethod is Object {
   native attributes<T>() -> PositionalPack<T>
 
   /// Checked erased invocation of this exact method implementation.
-  native invoke<A, R>(
-    _ message: Message<A, R>,
+  native invoke<TSel <: Selector, A <: Pack<***: Any>, R>(
+    _ message: Message<TSel, A, R>,
     on receiver: Any,
-  ) -> R where A <: Pack<***: Any>
+  ) -> R
 }
 
 impl DynamicMethod {

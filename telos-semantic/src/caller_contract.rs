@@ -4,7 +4,7 @@
 //! send that can reach the Dynamic boundary to record what its *caller* knows:
 //! the argument pack type `A`, the expected result type `R`, and any route type
 //! arguments `G` already fixed by static typing. A terminal miss reifies that
-//! contract as a `Message<A, R>` (MSG-CALLER-TYPED), so the contract is the
+//! contract as a `Message<Selector, A, R>` (MSG-CALLER-TYPED), so the contract is the
 //! exact instantiated message type rather than a parallel encoding of it.
 //!
 //! The checker is the only authority for these facts. Lowering projects the
@@ -19,7 +19,7 @@ const MESSAGE_DECLARATION_NAME: &str = "Message";
 
 /// Returns the canonical `universe.message::Message` declaration identity.
 ///
-/// `Message<A, R>` is a source-owned `data` declaration, not a Universe class
+/// `Message<Selector, A, R>` is a source-owned `data` declaration, not a Universe class
 /// slot, so it has no `UniverseKey`.
 pub fn message_declaration() -> DeclarationId {
     DeclarationId::new(crate::core_surface::identity::universe_module(&["message"]), MESSAGE_DECLARATION_NAME.into())
@@ -63,12 +63,13 @@ impl CallerArgumentSlots {
 
 /// The caller contract of one send site, published by the checker.
 ///
-/// All three types are canonical in the snapshot's type store and may mention
+/// The message specialization, argument pack, and result type are canonical in the snapshot's type store and may mention
 /// the enclosing callable's type parameters; lowering instantiates them against
 /// the reified frame (REIFY-FRAME).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct CallerSendContract {
-    /// `Message<A, R>` for this site.
+    /// `Message<Selector, A, R>` for this site. The selector index is the erased transport type;
+    /// exact selector identity remains in the send-site/call-key metadata.
     pub message_type: TypeId,
     /// Caller argument pack type `A`, a complete type pack in slot order.
     pub arguments: TypeId,

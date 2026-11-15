@@ -976,7 +976,47 @@ impl StructuralHash for ClassifierSyntax {
     }
 }
 
-structure!(GenericParameterSyntax { mode, variance, name, kind ; mode_range, name_range, range });
+impl StructuralHash for GenericParameterSyntax {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        let Self {
+            mode,
+            mode_range: _,
+            variance,
+            name,
+            name_range: _,
+            kind,
+            bounds,
+            range: _,
+        } = self;
+        "GenericParameterSyntax".hash_structure(state);
+        mode.hash_structure(state);
+        variance.hash_structure(state);
+        name.hash_structure(state);
+        kind.hash_structure(state);
+        // Preserve pre-shorthand fingerprints for the overwhelmingly common
+        // unbounded binder while making inline bounds semantically visible.
+        if !bounds.is_empty() {
+            "inline-bounds".hash_structure(state);
+            bounds.hash_structure(state);
+        }
+    }
+}
+#[allow(deprecated)]
+impl StructuralHash for GenericParameterBoundSyntax {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        "GenericParameterBoundSyntax".hash_structure(state);
+        match self {
+            Self::Subtype { upper, range: _ } => {
+                0u16.hash_structure(state);
+                upper.hash_structure(state);
+            }
+            Self::Conforms { bounds, range: _ } => {
+                1u16.hash_structure(state);
+                bounds.hash_structure(state);
+            }
+        }
+    }
+}
 structure!(TraitRequirementSyntax { trait_type, associated_specializations ; range });
 structure!(AssociatedSpecializationSyntax { name, value ; name_range, range });
 #[allow(deprecated)]
@@ -1119,7 +1159,29 @@ impl StructuralHash for RemainderLaneMode {
 }
 
 structure!(TypeLambdaParameter { name, kind ; name_range, range });
-structure!(StaticParameterSyntax { mode, variance, name, domain ; mode_range, name_range, range });
+impl StructuralHash for StaticParameterSyntax {
+    fn hash_structure(&self, state: &mut impl Hasher) {
+        let Self {
+            mode,
+            mode_range: _,
+            variance,
+            name,
+            name_range: _,
+            domain,
+            bounds,
+            range: _,
+        } = self;
+        "StaticParameterSyntax".hash_structure(state);
+        mode.hash_structure(state);
+        variance.hash_structure(state);
+        name.hash_structure(state);
+        domain.hash_structure(state);
+        if !bounds.is_empty() {
+            "inline-bounds".hash_structure(state);
+            bounds.hash_structure(state);
+        }
+    }
+}
 #[allow(deprecated)]
 impl StructuralHash for StaticDefinitionBody {
     fn hash_structure(&self, state: &mut impl Hasher) {
