@@ -33,6 +33,10 @@
 | TI-M33 | expose sensitive `InterceptionCall` fields through a public host/reflection API | TI-AUTH | crate-private capture authority becomes externally reachable |
 | TI-M34 | add generic `Object::Interception` raw-state reflection or make `Object.rawAttributes` public | TI-AUTH | ordinary reflection unwraps capability storage |
 | TI-M35 | materialize runtime CallKey metadata into a public descriptor with an inverse capability constructor | TI-AUTH | descriptive reflection becomes authority amplification |
+| TI-M36 | let an escaped Proceed remain live without registering its retained Arm contract as a publication dependency | TI-LIVE-PROCEED | a later accepted world can break the capability's typed result contract |
+| TI-M37 | invoke escaped Proceed against its capture world instead of the latest accepted world | TI-LIVE-PROCEED | compatible later specialization is hidden and latest-world send semantics is violated |
+| TI-M38 | drop the escaped Proceed dependency before the capability is unreachable/dead | TI-LIVE-PROCEED | publication can invalidate a still-callable continuation |
+| TI-M39 | rebuild or infer a new generic descriptor when invoking escaped Proceed after publication | TI-LIVE-PROCEED | retained source Arm and later target send no longer share the initiating fixed `G` |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
