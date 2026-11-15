@@ -86,7 +86,9 @@ ProceedCallCert = {
 }
 ```
 
-and registers that certificate as a live dependency:
+The formal bridge additionally requires the certificate's explicit exact-call domain to equal the complete finite domain generated from `S`, `Arm.Arguments`, the exact selector and fixed `G`. An empty or partial certificate is therefore not a valid escaped-Proceed dependency.
+
+It then registers that certificate as a live dependency:
 
 ```text
 CodeImage(
@@ -380,6 +382,7 @@ M36: capability remains live but its Arm contract is never registered
 M37: later invocation reuses capture world instead of latest accepted world
 M38: dependency is dropped while a callable capability remains
 M39: later invocation reconstructs/infer a different G
+M40: registered exact-call domain omits callable Arm tuples
 ```
 
 Each violates a different part of the composition.
