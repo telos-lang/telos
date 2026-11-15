@@ -67,6 +67,8 @@ pub(crate) fn project_semantic_pool(
         existential_packs: _,
         type_tests: _,
         exact_value_types: _,
+        // Runtime-only exact interception handler witnesses; not serialized by this projection.
+        interception_handlers: _,
     } = source;
     if source.trait_invocations.len() != source.runtime_trait_invocations.len() {
         return fail(
