@@ -254,3 +254,40 @@ describe(CallKey) != possess(CallKey capability)
 
 No API may accept a reflected descriptor and thereby synthesize Invocation,
 Proceed, captured authority, or an equivalent privileged target-send token.
+
+
+## 20. Concrete runtime Rekey construction target
+
+The missing mapped-production bridge is now specified separately in
+[runtime-rekey-correspondence.md](runtime-rekey-correspondence.md).
+
+The critical implementation fact is that canonical `SurfaceRouteArm` has no
+declaration/Method identity; it contains only callable signature, finality and
+routability. A mapped surface therefore cannot justify Rekey by reusing source
+Method identity or canonical row position.
+
+For the result-only P3 scope, the required construction is:
+
+```text
+source intercepted RuntimeCallKey
++ compiler-preserved proof/recipe T = MapResults<S,F>
++ independently computed F(source Arm.Result)
++ target-surface exact selector entry
+-------------------------------------------------------
+unique routable non-final target arm
+with Arguments = source Arm.Arguments
+and Result = F(source Arm.Result)
+-------------------------------------------------------
+ground RuntimeCallKey for Call<T>
+```
+
+The resulting target key preserves exact selector and fixed G, preserves the
+argument pack, carries the mapped result and does **not** automatically acquire
+`Intercepted<T>` authority.
+
+This target is modeled by
+`probes/model/interception_runtime_rekey.py`. Production remains blocked until
+the compiler/runtime can supply the mapping provenance and instantiate the
+actual key. General `MapArguments` Rekey remains outside the first theorem
+because target argument domains change and can collide under non-injective
+mappings.
