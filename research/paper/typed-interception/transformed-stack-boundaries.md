@@ -1,8 +1,8 @@
 # Transformed-stack boundary correspondence
 
-**Status:** finite static model authored; tests **AUTHORED_NOT_RUN / UNCHECKED**.
+**Status:** finite static + operational models and arbitrary-depth staged formal source authored; tests/proofs **AUTHORED_NOT_RUN / UNCHECKED**.
 **Scope:** result-only P3 stack composition across a fixed type/generic universe.
-**Implementation:** `probes/model/interception_transformed_stack.py`.
+**Implementation:** `probes/model/interception_transformed_stack.py`, `probes/model/interception_transformed_stack_machine.py`, and `probes/formal/TypedInterceptionTransformedStack.v`.
 
 ## Why source and mapped result contracts must remain distinct
 
@@ -50,26 +50,23 @@ This failure occurs even though the outer handler's mapped result is also
 `BoxExprId`. Accepting it solely because the mapped handler bounds match
 would conflate **target-return authority** with **handler-return authority**.
 
+## Arbitrary-depth staged return relation
+
+The transformed stack driver now enacts nested suspension/resumption. The formal source mirrors the same staging with `FiniteTransformedStackReturns`, recording one caller-visible result per frame rather than pretending one value propagates unchanged through every transform.
+
+For every frame, the authored source proves its own result is accepted by its mapped caller contract. For every adjacent child/parent pair, it proves the child's result refines the parent's retained source Arm and can therefore resume that parent's `Proceed`. This is the correct arbitrary-depth theorem shape because the parent may transform the child result before returning its own, distinct value.
+
+No theorem states `outer_result = F(child_result)` or a blanket `F(G(R))` law.
+
 ## Not yet established
 
-The checker does not enact nested control steps, prove exact argument or
-receiver equality at a specific dynamically executed Proceed, establish
-a result-map composition law such as `F(G(R))`, check error/effect unwind,
-or assert no allocation. It does not establish concrete Telos caller Result
-representation safety or compiler/VM frame construction. These require
-separate evidence, and the existing ordinary stack machine remains deliberately
-unchanged. In particular, no claim of fully operational transformed-stack
-support or formal proof certification follows from these authored controls.
+The operational/formal sources remain unexecuted. Effects/exceptions, abnormal-exit exactly-once restoration, concrete Telos caller Result safe representation, production VM continuation identity, and compiler/runtime mapped-key construction remain separate evidence obligations. No formal proof certification or production transformed-stack support is claimed from authored source alone.
 
 ## Certification gates
 
 1. Execute the Python controls and resolve any failures without weakening the
    source-Arm versus transformed-handler distinction.
-2. Define the transformed stack's small-step suspension/resumption relation,
-   recording the exact Proceed-selected target Arm at every link.
-3. Formalize the per-link semantic-output containment premise and inductive
-   arbitrary-depth boundary preservation in Rocq/Coq.
-4. Compare production VM child-return-to-parent traces with the per-link
-   source-Arm obligations.
-5. Independently verify safe containment of every transformed semantic caller
-   result in the compiler's concrete Result representation.
+2. Certify the transformed small-step controls and `TypedInterceptionTransformedStack.v` without weakening the staged source-Arm/handler-bound distinction.
+3. Compare production VM child-return-to-parent traces with the per-link source-Arm obligations and retained continuation identity.
+4. Implement/verify concrete runtime Rekey construction before promoting mapped handler correspondence.
+5. Independently verify safe containment of every transformed semantic caller result in the compiler's concrete Result representation.
