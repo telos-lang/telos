@@ -281,7 +281,47 @@ No API may accept a reflected descriptor and thereby synthesize Invocation,
 Proceed, captured authority, or an equivalent privileged target-send token.
 
 
-## 20. Concrete runtime Rekey construction target
+## 20. Concrete transformed caller Result construction
+
+The source audit in
+[production-caller-result-correspondence.md](production-caller-result-correspondence.md)
+now identifies the actual ground static result construction for result-mapped
+surfaces.
+
+`ProtocolMapResults` rewrites each routable/non-final arm return
+`R_i` to `F(R_i)` while preserving its argument domain. The ordinary typed
+route checker then produces:
+
+```text
+static arm i:
+    caller Result = F(R_i)
+
+residual route result set L:
+    caller Result = Union { F(R_i) | i in L }
+```
+
+The residual union is built by `TypeStore::union`; it is not computed as
+`F(Union R_i)`. This is the concrete production representation required by
+the paper's armwise caller-envelope argument.
+
+This source result is materially implemented even though executable transformed
+proxy semantics are not. The current Universe `Proxy.transforming` method
+still has a placeholder body returning `target`, and no dedicated proxy
+synthesis primitive/compiler hook was identified in the audit. Consequently:
+
+```text
+static transformed caller Result:
+    located
+
+runtime mapped Arm/Rekey + transformed proxy delivery:
+    still open
+```
+
+The caller-result construction should now be certified against
+`SafeResultRepresentation`/`ExactResultRepresentation`; it must not be used
+as a substitute for the selected handler's `Rekey<Arm,T>::Result` authority.
+
+## 21. Concrete runtime Rekey construction target
 
 The missing mapped-production bridge is now specified separately in
 [runtime-rekey-correspondence.md](runtime-rekey-correspondence.md).
@@ -318,7 +358,7 @@ because target argument domains change and can collide under non-injective
 mappings.
 
 
-## 21. Production entry-target finality gap
+## 22. Production entry-target finality gap
 
 The paper model already distinguishes the retained source Arm from the ordinary
 target selection used to classify finality. The production audit in
