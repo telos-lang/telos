@@ -1288,7 +1288,7 @@ pub fn dynamic_method_invoke(
         return Err(RuntimeError::Message("DynamicMethod receiver does not satisfy the captured holder bound".into()).into());
     }
 
-    let expected_result = vm.message_runtime_type_arguments(message)?.map(|(_, result)| result);
+    let expected_result = vm.message_runtime_type_arguments(message)?.map(|(_, _, result)| result);
     let (selector_symbol, physical_arguments) = vm.message_physical_invocation(message)?;
     let selector = Selector::decode(vm.resolve_symbol(selector_symbol));
     let route_accepts = exact_route_selector(vm, declaration_route)
