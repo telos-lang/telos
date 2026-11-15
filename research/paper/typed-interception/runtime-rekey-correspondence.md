@@ -532,9 +532,7 @@ operation that mints the target CallKey.
    `RuntimeCallKey` and instantiate it with existing runtime type-environment
    machinery. Do **not** add a general runtime type-lambda evaluator merely for
    result-only Rekey.
-8. Construct the target `RuntimeCallKey` by preserving selector, fixed `G`,
-   and Pack from the source Arm while using the certified target surface
-   synthesis identity/handle and instantiated mapped result.
+8. **LOW-LEVEL CONSTRUCTOR LANDED:** `RuntimeTypingOverlay::rekey_result_call_key` now constructs the target `RuntimeCallKey` from an actual intercepted source Arm plus a crate-private ground `RuntimeResultRekeyWitness`. It preserves selector, fixed `G`, and Pack, installs the witness target surface/result, rejects source-surface mismatch/non-intercepted keys, and clears `intercepted` on the target. This does **not** close provenance transport: steps 2–7 must still produce the trusted ground witness from compiler-certified proxy/MapResults metadata.
 9. Invoke the exact compiler-proven Transformer witness; do not rediscover
    `around` by ordinary selector lookup.
 10. Reuse existing `Call<T>` associated projections on the Rekey key.
@@ -560,7 +558,7 @@ operation that mints the target CallKey.
 
 ## 15. Promotion gate
 
-Canonical `Rekey` identity is now available in production, but TI-P2/TI-P4 production correspondence remains blocked until the implementation can produce a concrete ground witness satisfying:
+Canonical `Rekey` identity and the low-level ground key constructor are now available in production, but TI-P2/TI-P4 production correspondence remains blocked until the implementation can transport and ground compiler-certified metadata into a concrete witness satisfying:
 
 ```text
 Rekey<actual selected Arm,T>
