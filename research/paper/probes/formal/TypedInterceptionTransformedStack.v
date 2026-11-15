@@ -289,19 +289,22 @@ Theorem finite_transformed_stack_head_result_accepted :
       mapped_frame_caller_accepts frame result.
 Proof.
   intros world frames results Hworld Hreturns.
-  induction Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
   - intros head tail actual actual_tail Hframes Hresults.
     inversion Hframes; subst.
     inversion Hresults; subst.
     eapply mapped_frame_handler_return_is_caller_accepted.
     + exact Hworld.
-    + exact H.
+    + exact Hbound.
   - intros head tail actual actual_tail Hframes Hresults.
     inversion Hframes; subst.
     inversion Hresults; subst.
     eapply mapped_frame_handler_return_is_caller_accepted.
     + exact Hworld.
-    + exact H0.
+    + exact HouterBound.
 Qed.
 
 Theorem finite_transformed_stack_results_align :
@@ -310,11 +313,14 @@ Theorem finite_transformed_stack_results_align :
     length frames = length results.
 Proof.
   intros world frames results Hreturns.
-  induction Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
   - reflexivity.
-  - simpl.
+  - simpl in IH |- *.
     f_equal.
-    exact IHHreturns.
+    exact IH.
 Qed.
 
 Theorem finite_transformed_stack_every_result_accepted :
@@ -328,17 +334,20 @@ Theorem finite_transformed_stack_every_result_accepted :
       results.
 Proof.
   intros world frames results Hworld Hreturns.
-  induction Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
   - constructor.
     + eapply mapped_frame_handler_return_is_caller_accepted.
       * exact Hworld.
-      * exact H.
+      * exact Hbound.
     + constructor.
   - constructor.
     + eapply mapped_frame_handler_return_is_caller_accepted.
       * exact Hworld.
-      * exact H0.
-    + exact IHHreturns.
+      * exact HouterBound.
+    + exact IH.
 Qed.
 
 Fixpoint TransformedResumeBoundaries
@@ -369,7 +378,10 @@ Theorem finite_transformed_stack_every_child_resumes_parent :
     TransformedResumeBoundaries world frames results.
 Proof.
   intros world frames results Hworld Hreturns.
-  induction Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
   - simpl.
     exact I.
   - simpl.
@@ -379,14 +391,14 @@ Proof.
       {
         eapply finite_transformed_stack_head_result_accepted.
         - exact Hworld.
-        - exact Hreturns.
+        - exact Htail.
         - reflexivity.
         - reflexivity.
       }
       eapply transformed_child_caller_result_resumes_outer_proceed.
-      * exact H.
+      * exact Hlink.
       * exact HinnerAccepted.
-    + exact IHHreturns.
+    + exact IH.
 Qed.
 
 Theorem finite_transformed_stack_outer_result_reaches_caller :
