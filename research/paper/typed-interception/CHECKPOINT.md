@@ -30,7 +30,8 @@ Authored but unchecked:
 - `TypedInterceptionFiniteMachineBridge.v`;
 - `TypedInterceptionFiniteExtensions.v`;
 - `TypedInterceptionResultRepresentation.v`;
-- `TypedInterceptionFiniteStack.v`;\n- `TypedInterceptionTransformedStack.v`;
+- `TypedInterceptionFiniteStack.v`;
+- `TypedInterceptionTransformedStack.v`;
 - Site/Arm refinement derived from the shared finite selector for the concrete instantiation;
 - functional armwise result mapping and structural Rekey shape;
 - Proceed target-result refinement through Arm to Site;
@@ -48,7 +49,14 @@ Authored but unchecked:
 - finite exact-selector rest and fixed-G extension lemmas;
 - entry-target finality keyed by selected target identity;
 - safe versus exact concrete transformed caller Result representation contracts;
-- arbitrary-depth ordinary same-surface unwind proofs showing the returned result remains below every enclosing Arm and Site;\n- staged transformed-stack boundary proofs separating child caller result -> parent source Arm from parent handler result -> parent mapped caller.
+- arbitrary-depth ordinary same-surface unwind proofs showing the returned result remains below every enclosing Arm and Site;
+- staged transformed-stack boundary proofs separating child caller result -> parent source Arm from parent handler result -> parent mapped caller.
+
+### Production source correspondence
+
+A source audit of `next@149746fcfcd04278359c9e54da0237af12823e4e` now maps the paper's Site/Arm/Proceed concepts to concrete runtime structures. `RuntimeCallKey` is a runtime-only overlay node carrying surface, exact selector, fixed generics, pack, result, and intercepted status. `InterceptionCall` retains the selected method identity, instantiated argument/result types, Site/Arm keys, closed caller Message contract, target and authority state. `capture_intercepted_call` derives Site from the closed caller Message contract, derives Arm from the actual selected route arm, and checks selected result <: caller result before capability construction. `resume_interception` performs a fresh target selection under captured fixed G and checks the returned value against the retained source Arm result.
+
+The audit also records three important limits: (1) current Arm construction stores the selected-arm Pack in `RuntimeCallKeyPack::Caller` even though the overlay enum documents `Lanes` for Arm keys; (2) no concrete runtime Rekey reduction path was identified, so transformed handler production correspondence is still open; (3) `capture_intercepted_call` unconditionally heap-allocates Invocation, so TI-E1 is an implementation gap today. See `production-correspondence-149746fc.md` and `probes/model/interception_production_bridge.py`.
 
 ### Runtime correspondence source
 
@@ -63,7 +71,11 @@ Authored but unrun:
 - exact argument admission;
 - Arm result refinement;
 - Proceed target refinement plus paired target-return evidence;
-- stack-parent Site = outer Arm;\n- nested `parent_proceed_id` identity and uniqueness;\n- child lifecycle nesting between parent `proceed_select` and matching parent resume `target_return`;\n- child completion dynamic result equality with the result used to resume the parent;\n- transformed child caller-result bounds refining the parent retained source Arm;
+- stack-parent Site = outer Arm;
+- nested `parent_proceed_id` identity and uniqueness;
+- child lifecycle nesting between parent `proceed_select` and matching parent resume `target_return`;
+- child completion dynamic result equality with the result used to resume the parent;
+- transformed child caller-result bounds refining the parent retained source Arm;
 - entry-target Arm correspondence for finality classification;
 - final bypass with no handler/Proceed lifecycle and one direct target return;
 - handler-result-to-caller-contract checking;
@@ -71,15 +83,15 @@ Authored but unrun:
 
 ## Deliberately unresolved
 
-`MapArguments` remains outside the first theorem because transformed caller Site and source target Arm inhabit different surfaces. The concrete finite bridge to `FiniteDispatchCore` is authored, including P1/P3 evidence derivation, finite-alternative TI-P2 caller semantics, safe/exact concrete Result representation contracts, arbitrary-depth ordinary same-surface unwind, and staged result-only transformed-stack composition. Still open are proof-assistant certification, production evidence that Telos's actual transformed static Result satisfies at least the safe representation contract, an arbitrary-depth formal operational theorem for transformed stacks, **actual production instrumentation/VM correspondence** for the now-authored nested-unwind trace contract, compiler/VM CallKey construction, reflection/authority closure, P1-backed live-world Proceed, and performance evidence.
+`MapArguments` remains outside the first theorem because transformed caller Site and source target Arm inhabit different surfaces. The concrete finite bridge to `FiniteDispatchCore` is authored, including P1/P3 evidence derivation, finite-alternative TI-P2 caller semantics, safe/exact concrete Result representation contracts, arbitrary-depth ordinary same-surface unwind, and staged result-only transformed-stack composition. Still open are proof-assistant certification, a concrete runtime `Rekey<Arm,T>` reduction/construction witness, production evidence that Telos's actual transformed static Result satisfies at least the safe representation contract, an arbitrary-depth formal operational theorem for transformed stacks, **actual production instrumentation/VM correspondence** for the now-authored nested-unwind trace contract, reflection/authority closure, P1-backed live-world Proceed, and allocation optimization/performance evidence. Ordinary Site/Arm/Proceed source construction is now mapped to concrete VM structures but remains unexecuted as research evidence.
 
 ## Next sequence after this checkpoint
 
 1. Statically review/certify the complete P3 formal dependency slice when execution is permitted; do not weaken statements to obtain a green proof gate.
-2. Locate and specify the actual Telos compiler representation of transformed static caller Result, then prove/trace the **safe containment** contract; claim exactness only if the concrete representation has no extra known inhabitants.
+2. Implement or identify the concrete runtime `Rekey<Arm,T>` reduction path first; then locate the transformed static caller Result representation and prove/trace the **safe containment** contract. Claim exactness only if the concrete representation has no extra known inhabitants.
 3. Certify the staged transformed-stack source and extend the two-frame formal boundary result to arbitrary-depth operational correspondence. Preserve the source-Arm/HandlerBound distinction; do not replace it with a blanket `F(G(R))` law.
-4. Specify exact compiler IR and VM trace points that produce Site, source Arm, entry target Arm, Rekey Arm, semantic caller bounds, concrete caller Result, Proceed target evidence, child invocation identity, and the child-return-to-parent-resume link required by `parent_proceed_id`.
+4. Add production instrumentation at the now-identified VM ownership points: `capture_intercepted_call`, handler `around` resolution, `resume_interception`, final-bypass selection, and nested child return/resume. Emit Site/Arm runtime key identities before pretty-printing, and do not fabricate Rekey evidence until the runtime can reduce it concretely.
 5. Author production Telos probe programs once those implementation points stabilize.
-6. Add reflection/authority attack probes and allocation/materialization instrumentation requirements.
+6. Add reflection/authority attack probes. Separately, treat zero-allocation interception as an optimization task: the audited VM currently allocates Invocation unconditionally, while Message remains lazy.
 7. Compose escaped/live Proceed with the certified P1 behavior-world theorem only after that dependency is available.
 8. When execution is allowed, run model controls first, then the complete proof dependency slice, mutation controls, and production trace adapters.
