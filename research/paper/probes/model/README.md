@@ -29,7 +29,7 @@ The model distinguishes:
 
 Do not create an `InvocationEvidence` directly in a paper example and then treat its invariants as tested. Production correspondence must show that the compiler/runtime derives it from the actual selected arm.
 
-`test_interception_result_representation.py` contains authored controls showing that a broad nominal caller Result can be preservation-safe while imprecise, and that a narrowed one-branch caller can have an exact nominal representation. `test_interception_transformed_stack.py` and `test_interception_transformed_stack_machine.py` cover static and operational transformed-stack boundaries, including rejection of a child mapped result that widens the enclosing Proceed source-Arm result.
+`test_interception_result_representation.py` contains authored controls showing that a broad nominal caller Result can be preservation-safe while imprecise, and that a narrowed one-branch caller can have an exact nominal representation. `test_interception_transformed_stack.py` and `test_interception_transformed_stack_machine.py` cover static and operational transformed-stack boundaries, including rejection of a child mapped result that widens the enclosing Proceed source-Arm result. `interception_production_bridge.py` mirrors the audited production `RuntimeCallKey`/`InterceptionCall` structure and refuses to promote mapped handler correspondence without an explicit runtime Rekey-result witness; its controls also record the current Arm-pack representation drift.
 
 ## Execution status
 
