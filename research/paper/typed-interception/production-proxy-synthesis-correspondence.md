@@ -295,8 +295,9 @@ Ordinary and transformed stack correspondence remains governed by TI-P6/TI-P6T.
 [no] native Proxy.transforming synthesis entry
 [no] generated ProxyStub installation path located
 [no] selected ProxyStub -> InterceptionRequest diversion located
+[partial] `InterceptionRequest.handler` can now carry `ExecutableInterceptionHandlerSpec`, and exact ordinary handler delivery consumes it; no generated stub supplies it yet
 [no] transformer source-Site/external-caller state split
-[no] runtime Rekey implementation
+[partial] runtime Rekey: canonical identity + strict Arm recipe grounding + ground target-key constructor; proxy metadata transport/integration still missing
 [no] production target-final bypass
 ```
 
