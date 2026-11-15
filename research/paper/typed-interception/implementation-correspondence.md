@@ -389,7 +389,7 @@ Until that transport/gate exists, TI-P10's model/formal/oracle artifacts are
 specification targets, not correspondence evidence for current VM behavior.
 
 
-## 22. Concrete nested continuation identity target
+## 23. Concrete nested continuation identity target
 
 The runtime stack correspondence now has a production instrumentation design in
 [production-continuation-correspondence.md](production-continuation-correspondence.md).
