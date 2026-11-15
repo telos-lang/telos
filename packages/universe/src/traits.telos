@@ -42,35 +42,37 @@ export trait PartialOrd {
   ///
   /// @param other Value to compare against.
   /// @returns `true` when this value precedes `other`.
-  <(_ other: Self) -> Bool = (self <=> other) === Ordering::Less
+  <(_ other: Self) -> Bool
+    = (self <=> other) === Ordering::Less
 
   /// Tests whether this value is less than or equal to `other`.
   ///
   /// @param other Value to compare against.
   /// @returns `true` when this value precedes or equals `other`.
-  <=(_ other: Self) -> Bool {
-    let mut order = (self <=> other)
-    (order === Ordering::Less) or (order === Ordering::Equal)
-  }
+  <=(_ other: Self) -> Bool
+    = let order = (self <=> other) then
+      (order === Ordering::Less) or (order === Ordering::Equal)
 
   /// Tests whether this value is greater than `other`.
   ///
   /// @param other Value to compare against.
   /// @returns `true` when this value follows `other`.
-  >(_ other: Self) -> Bool = (self <=> other) === Ordering::Greater
+  >(_ other: Self) -> Bool
+    = (self <=> other) === Ordering::Greater
 
   /// Tests whether this value is greater than or equal to `other`.
   ///
   /// @param other Value to compare against.
   /// @returns `true` when this value follows or equals `other`.
-  >=(_ other: Self) -> Bool {
-    let mut order = (self <=> other)
-    (order === Ordering::Greater) or (order === Ordering::Equal)
-  }
+  >=(_ other: Self) -> Bool
+    = let order = (self <=> other) then
+      (order === Ordering::Greater) or (order === Ordering::Equal)
 }
 
 /// Total ordering consistent with Eq.
-export trait Ord where Self |= PartialOrd, Self |= Eq {
+export trait Ord
+  where Self |= Eq + PartialOrd
+{
   /// Returns the lesser of this value and `other`.
   ///
   /// @param other Value to compare against.
@@ -108,7 +110,9 @@ export trait Bounded {
 ///
 /// Valid ordinals form one contiguous interval of Int. Boundary operations are
 /// total: they answer None instead of raising or wrapping.
-export trait Enum where Self <: Value {
+export trait Enum
+  where Self <: Value
+{
   /// Returns this value's zero-based or one-based ordinal in its domain.
   ///
   /// @returns This value's ordinal.
@@ -141,9 +145,18 @@ export trait Collect {
   /// @typeparam I Source type implementing `Iterate` for this collection's item type.
   /// @param source Values to collect.
   /// @returns A collection containing the source items.
-  Self.collect<I>(_ source: I) -> Self where I |= Iterate<Item = Self::Item>
+  Self.collect<I>(_ source: I) -> Self
+    where I |= Iterate<Item = Self::Item>
 }
 
-impl<T> Collect for List<T> { type Item = T }
-impl<T> Collect for Set<T> where T |= Hash { type Item = T }
-impl<K, V> Collect for Map<K, V> where K |= Hash { type Item = (key: K, value: V) }
+impl<T> Collect for List<T> {
+  type Item = T
+}
+
+impl<T |= Hash> Collect for Set<T> {
+  type Item = T
+}
+
+impl<K |= Hash, V> Collect for Map<K, V> {
+  type Item = (key: K, value: V)
+}

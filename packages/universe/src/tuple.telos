@@ -37,7 +37,6 @@ export intrinsic data Tuple<***Es>(***Es)
 
 /// Immutable fixed-arity product collection.
 impl<***Es> Tuple<***Es> {
-
   intrinsic type Positionals: TypePack
 
   intrinsic type Labeled: LabeledTypePack
@@ -180,35 +179,38 @@ impl<***Es> Tuple<***Es> {
   ///
   /// @param index Valid zero-based element position.
   /// @returns The element at that position.
-  private rawAtChecked(_ index: Int) -> Tuple<***Es>::Element {
-    self.rawAt(index)
-  }
+  private rawAtChecked(_ index: Int) -> Tuple<***Es>::Element
+    = rawAt(index)
 
   /// Looks up a positional or labeled element without raising on a miss.
   ///
   /// @param key Integer index or symbol label.
   /// @returns The element when found, otherwise `None`.
-  private access(_ key: Dynamic) -> Option<Tuple<***Es>::Element> {
+  private access(_ key: Int | Symbol) -> Option<Tuple<***Es>::Element> {
     if Symbol.hasInstance(key) {
       return self.findLabel(key).match(
         some: |idx| { Some(self.rawAt(idx)) },
         none: || { None }
       )
     }
-    let mut len = self.size
+
+    let mut len = size
     let mut i = key
     if i < 0 { i = len + i }
+
     if i >= 0 and i < len {
       return Some(self.rawAt(i))
     }
-    return None
+
+    None
   }
 
   /// Looks up a positional or labeled element without raising on a miss.
   ///
   /// @param key Integer index or symbol label.
   /// @returns The matching element wrapped in `Option`, or `None`.
-  get(_ key: Dynamic) -> Dynamic = self.access(key)
+  get(_ key: Dynamic) -> Dynamic
+    = self.access(key)
 
   /// Retrieves an element by index, label, or range.
   ///
