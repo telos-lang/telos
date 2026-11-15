@@ -117,6 +117,11 @@ RuntimeOverlayTypeNode::CallKey
 and internal Rust typing utilities can inspect their children. That is internal
 implementation metadata.
 
+The older runtime typing-object machinery may classify an internal overlay
+handle with the host-side class name `CallKey`, and internal `typing::inspect`
+can enumerate that handle's children. That is not the canonical reflection
+surface and does not itself create an Invocation/Proceed capability.
+
 Canonical public TypeDescriptor materialization currently rejects runtime call
 keys explicitly:
 
