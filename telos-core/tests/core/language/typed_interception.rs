@@ -100,6 +100,31 @@ let handler = Handler()
         access_class: None,
         access_origin: Default::default(),
     };
+
+    // TI-AUTH-06: a real VM-created Invocation does not expose its retained
+    // target, selected-arm key, raw call state, or captured authority through
+    // guessed ordinary selectors.
+    let invocation = vm
+        .capture_intercepted_call(request.clone())
+        .expect("VM-created Invocation");
+    for name in [
+        "target",
+        "interceptor",
+        "call",
+        "siteKey",
+        "armKey",
+        "accessClass",
+        "accessOrigin",
+        "rawCall",
+        "rawTarget",
+    ] {
+        let guessed = vm.get_or_intern(name);
+        assert!(
+            vm.send_dynamic(invocation, guessed, &[]).is_err(),
+            "Invocation unexpectedly exposed #{name}"
+        );
+    }
+
     assert_eq!(vm.deliver_interception(handler, request).expect("Invocation handler executes").as_int(), Some(8));
     for name in ["argumentsMatch", "argumentsReject", "resultMatch", "resultReject"] {
         let selector = vm.get_or_intern(name);
