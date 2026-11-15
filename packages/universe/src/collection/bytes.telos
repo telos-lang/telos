@@ -451,7 +451,7 @@ class Path {
 
 /// Resource and in-memory byte-stream types.
 
-base native class Resource is Object {
+native base class Resource is Object {
   internal native attach(_ kind: String) -> Unit
   internal native rawClose() -> Dynamic
   internal native rawIsClosed -> Bool

@@ -3,7 +3,7 @@
 from universe.value import Value
 
 /// Product data type
-export abstract base native primitive class Data is Value {}
+export primitive abstract base class Data is Value {}
 
 /// Sum data type
-export abstract base native primitive class SumData is Data {}
+export primitive abstract base class SumData is Data {}

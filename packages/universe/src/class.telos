@@ -7,7 +7,7 @@
 from .behavior import Behavior
 
 /// First-class instantiable class in Telos.
-export base native primitive class Class is Behavior {
+export primitive base class Class is Behavior {
   /// Allocates a new instance of this class.
   ///
   /// @return — A new instance of the class.

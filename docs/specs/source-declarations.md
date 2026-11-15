@@ -16,25 +16,29 @@ There is no `public` keyword. A declaration without a visibility modifier is
 `Public`.
 
 At most one visibility modifier, one `final` modifier, one `const` evaluation
-modifier, one runtime implementation modifier, and one `primitive`
-classification modifier may precede a declaration. `native` and `foreign` are
-mutually exclusive runtime implementation modifiers. `intrinsic` records
-compiler ownership independently and may accompany `native` only where the
-owning member specification permits both. The canonical order is visibility,
-`final`, `const`, `intrinsic`, runtime implementation, then `primitive`; for
-example, `internal final const intrinsic native primitive`. Other orders,
-including `native internal primitive`, `native const`, and `primitive native`,
+modifier, and one implementation modifier may precede a declaration. The
+implementation modifiers are `native`, `foreign`, and `primitive`, and they are
+mutually exclusive. `primitive` implies `native`, so `primitive class Number`
+needs no `native`; it also marks the declaration as a Universe-only primitive.
+`native primitive` is accepted as a redundant spelling, but `native` may only
+precede `primitive`. `intrinsic` records compiler ownership independently and
+may accompany `native` or `primitive` only where the owning member specification
+permits both. The canonical order is visibility, `final`, `const`, `intrinsic`,
+then the implementation modifier; for example,
+`internal final const intrinsic primitive`. Other orders, including
+`native internal`, `native const`, `primitive native`, and `primitive intrinsic`,
 are rejected.
 
 `abstract`, `base`, and `sealed` are class-only modifiers, each permitted at
-most once. `base` is contextual: it is a modifier only in a class declaration
-prefix and remains available as a name elsewhere. A class is non-inheritable
-unless it is declared `base`; `sealed` is valid only with `base` and limits
-direct subclasses to the declaring module. `abstract` independently prevents
-instances of the class. These modifiers combine with other applicable class
-modifiers, as in `export abstract base native primitive class Number`. Their
-semantics are specified in the [class model](objects/class-model.md). Their
-order among the other applicable class modifiers does not change their meaning.
+most once. They follow visibility, `final`, `const`, `intrinsic`, and the
+implementation modifier, and precede `class`; for example,
+`export primitive abstract base class Function is Object {}`. Their order among
+themselves does not change their meaning. `base` is contextual: it is a
+modifier only in a class declaration prefix and remains available as a name
+elsewhere. A class is non-inheritable unless it is declared `base`; `sealed` is
+valid only with `base` and limits direct subclasses to the declaring module.
+`abstract` independently prevents instances of the class. Their semantics are
+specified in the [class model](objects/class-model.md).
 
 `final` is a member modifier. It is admitted on methods, getters, setters, and
 index accessors in class, trait, and implementation member contexts. A trait
@@ -214,10 +218,10 @@ native class Buffer {
 
 intrinsic data Pack<***Es>(***Es)
 
-abstract native primitive class Number is Value {}
+primitive abstract class Number is Value {}
 
-native primitive class Int is Number {
-  internal native primitive rawBits -> Int
+primitive class Int is Number {
+  internal primitive rawBits -> Int
 }
 
 impl<T: Type> PositionalPack<T> {

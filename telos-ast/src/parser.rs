@@ -5348,12 +5348,14 @@ impl<'source> Parser<'source> {
                     self.advance();
                     let range = (start..self.prev_end).into();
                     if modifiers.primitive_range.is_some() {
+                        // `primitive` already implies `native`; an explicit `native` may only precede it.
                         self.errors.push(SyntaxError {
                             kind: SyntaxErrorKind::Message(
-                                "modifier.order: 'primitive' must follow the implementation modifier (e.g. 'native primitive')".to_string(),
+                                "modifier.order: 'native' must precede 'primitive', which already implies it".to_string(),
                             ),
                             range: start..self.prev_end,
                         });
+                        continue;
                     }
                     if modifiers.implementation == ImplementationKind::Intrinsic {
                         // FIN-INTRINSIC-NATIVE: `intrinsic native` combination is legal.
@@ -5373,14 +5375,6 @@ impl<'source> Parser<'source> {
                     let start = self.cur_start();
                     self.advance();
                     let range = (start..self.prev_end).into();
-                    if modifiers.primitive_range.is_some() {
-                        self.errors.push(SyntaxError {
-                            kind: SyntaxErrorKind::Message(
-                                "modifier.order: 'primitive' must follow the implementation modifier (e.g. 'native primitive')".to_string(),
-                            ),
-                            range: start..self.prev_end,
-                        });
-                    }
                     if modifiers.implementation_range.is_some() || modifiers.is_intrinsic {
                         return Err(SyntaxError {
                             kind: SyntaxErrorKind::Message("modifier.duplicate_implementation: multiple implementation modifiers are not allowed".to_string()),
@@ -5394,14 +5388,6 @@ impl<'source> Parser<'source> {
                     let start = self.cur_start();
                     self.advance();
                     let range = (start..self.prev_end).into();
-                    if modifiers.primitive_range.is_some() {
-                        self.errors.push(SyntaxError {
-                            kind: SyntaxErrorKind::Message(
-                                "modifier.order: 'primitive' must follow the implementation modifier (e.g. 'native primitive')".to_string(),
-                            ),
-                            range: start..self.prev_end,
-                        });
-                    }
                     if modifiers.implementation == ImplementationKind::Native {
                         self.errors.push(SyntaxError {
                             kind: SyntaxErrorKind::Message(
@@ -5434,16 +5420,56 @@ impl<'source> Parser<'source> {
                     }
                     modifiers.is_primitive = true;
                     modifiers.primitive_range = Some(range);
+                    // `primitive` implies `native`, so it fills the implementation slot.
+                    match modifiers.implementation {
+                        ImplementationKind::Telos | ImplementationKind::Intrinsic => {
+                            modifiers.implementation = ImplementationKind::Native;
+                            modifiers.implementation_range = Some(range);
+                        }
+                        // An explicit `native primitive` is redundant but accepted.
+                        ImplementationKind::Native => {}
+                        ImplementationKind::Foreign => {
+                            return Err(SyntaxError {
+                                kind: SyntaxErrorKind::Message(
+                                    "modifier.duplicate_implementation: 'primitive' implies 'native' and cannot combine with 'foreign'".to_string(),
+                                ),
+                                range: start..self.prev_end,
+                            });
+                        }
+                    }
                 }
                 _ => break,
             }
         }
-        if modifiers.is_primitive && modifiers.implementation != ImplementationKind::Native {
-            let range = modifiers.primitive_range.expect("primitive modifier has a source range");
-            return Err(SyntaxError {
-                kind: SyntaxErrorKind::Message("primitive.requires_native: 'primitive' declarations must also be marked 'native'".to_string()),
-                range: range.start..range.end,
-            });
+        // Canonical order: visibility, final, const, intrinsic, implementation,
+        // then class-only modifiers (abstract, base, sealed), then `class`.
+        for (class_only, name) in [
+            (modifiers.abstract_range, "abstract"),
+            (modifiers.base_range, "base"),
+            (modifiers.sealed_range, "sealed"),
+        ] {
+            let Some(class_only) = class_only else {
+                continue;
+            };
+            let misplaced = [
+                modifiers.visibility_range,
+                modifiers.final_range,
+                modifiers.const_range,
+                modifiers.intrinsic_range,
+                modifiers.implementation_range,
+                modifiers.primitive_range,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|earlier| earlier.start > class_only.start);
+            if misplaced {
+                self.errors.push(SyntaxError {
+                    kind: SyntaxErrorKind::Message(format!(
+                        "modifier.order: '{name}' must follow visibility, final, const, intrinsic, and implementation modifiers"
+                    )),
+                    range: class_only.start..class_only.end,
+                });
+            }
         }
         if let (Some(visibility), Some(is_final)) = (modifiers.visibility_range, modifiers.final_range)
             && is_final.start < visibility.start

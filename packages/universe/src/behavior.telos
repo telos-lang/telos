@@ -9,7 +9,7 @@ from universe.reflect.dynamic_route import MethodTable
 ///
 /// Implemented by [`Class`] and [`Metaclass`]. Supplies reflection for methods,
 /// superclass navigation, and decorator attribute inspection.
-export abstract base native primitive class Behavior is Object {
+export primitive abstract base class Behavior is Object {
   /// Returns the superclass of this behavior.
   native superclass -> Dynamic
 

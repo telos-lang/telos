@@ -157,7 +157,7 @@ fn class_inherits_with_is_compiles() {
 
 #[test]
 fn class_declaration_modifiers_parse_as_class_metadata() {
-    let source = "export abstract sealed native primitive class Number {}\n";
+    let source = "export primitive abstract base sealed class Number {}\n";
     let program = parse_source(source, 0).expect("class modifiers parse");
     let Statement::Class(class) = &program.statements[0] else {
         panic!("expected class declaration");
@@ -3343,4 +3343,105 @@ fn then_and_in_are_selectors_after_dot() {
 #[test]
 fn empty_braces_stay_record_literal_in_expression_position() {
     parse_source("Map.from({})", 0).expect("empty braces should stay a literal argument");
+}
+
+// --- `primitive` implies `native` ---
+
+#[test]
+fn primitive_class_implies_native_without_explicit_native() {
+    let program = parse_source("primitive class Number {}\n", 0).expect("bare primitive class should parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class statement")
+    };
+    assert!(class.is_primitive);
+    assert_eq!(class.implementation, telos_common::modifier::ImplementationKind::Native);
+}
+
+#[test]
+fn native_primitive_class_is_still_accepted() {
+    let program = parse_source("native primitive class Number {}\n", 0).expect("redundant native primitive should parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class statement")
+    };
+    assert!(class.is_primitive);
+    assert_eq!(class.implementation, telos_common::modifier::ImplementationKind::Native);
+}
+
+#[test]
+fn primitive_member_implies_native() {
+    let program = parse_source("class C {\n  primitive raw() -> Int\n}\n", 0).expect("primitive member should parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class statement")
+    };
+    let ClassMember::Method(method) = &class.members[0] else {
+        panic!("expected method member")
+    };
+    assert!(method.is_primitive);
+    assert_eq!(method.implementation, telos_common::modifier::ImplementationKind::Native);
+}
+
+#[test]
+fn primitive_rejects_foreign_in_either_order() {
+    for src in ["primitive foreign class Number {}\n", "foreign primitive class Number {}\n"] {
+        assert!(parse_source(src, 0).is_err(), "expected `{src}` to be rejected");
+    }
+}
+
+#[test]
+fn primitive_native_order_is_rejected() {
+    let result = parse_with_recovery("primitive native class Number {}\n", 0);
+    assert!(
+        result.errors.iter().any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
+        "{:?}",
+        result.errors
+    );
+}
+
+#[test]
+fn intrinsic_primitive_is_accepted_and_primitive_intrinsic_is_rejected() {
+    let program = parse_source("intrinsic primitive class Number {}\n", 0).expect("intrinsic primitive should parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class statement")
+    };
+    assert!(class.is_primitive);
+    assert_eq!(class.implementation, telos_common::modifier::ImplementationKind::Native);
+    let result = parse_with_recovery("primitive intrinsic class Number {}\n", 0);
+    assert!(
+        result.errors.iter().any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
+        "{:?}",
+        result.errors
+    );
+}
+
+// --- Class-only modifiers follow the implementation modifier ---
+
+#[test]
+fn class_only_modifiers_follow_implementation_and_precede_class() {
+    let source = "export primitive abstract base class Function is Object {}\n";
+    let program = parse_source(source, 0).expect("canonical class modifier order should parse");
+    let Statement::Class(class) = &program.statements[0] else {
+        panic!("expected class declaration")
+    };
+    assert!(class.is_primitive);
+    assert_eq!(class.implementation, telos_common::modifier::ImplementationKind::Native);
+    assert!(class.is_abstract);
+    assert!(class.is_base);
+    assert_eq!(class.abstract_range.map(|range| source_slice(source, range)), Some("abstract"));
+    assert_eq!(class.base_range.map(|range| source_slice(source, range)), Some("base"));
+}
+
+#[test]
+fn class_only_modifiers_before_implementation_are_rejected() {
+    for source in [
+        "abstract primitive class Number {}\n",
+        "base native class Resource {}\n",
+        "sealed base primitive class Number {}\n",
+    ] {
+        let result = parse_with_recovery(source, 0);
+        assert!(
+            result.errors.iter().any(|e| matches!(&e.kind, SyntaxErrorKind::Message(msg) if msg.contains("modifier.order"))),
+            "expected modifier.order for {source:?}, got {:?}",
+            result.errors
+        );
+    }
 }

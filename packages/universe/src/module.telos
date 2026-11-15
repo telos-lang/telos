@@ -15,7 +15,7 @@ from .pack import Pack
 from .package import Package
 
 /// Reflected runtime module object.
-export base native primitive class Module is Object {
+export primitive base class Module is Object {
 
   /// Allocates a new empty module instance.
   native Self() -> Module
