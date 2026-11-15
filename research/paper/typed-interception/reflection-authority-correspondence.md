@@ -291,9 +291,7 @@ VM-only capability construction
 + no generic raw Interception reflection branch found
 ```
 
-Production test source now directly exercises the explicit-impl seal and two
-runtime reflection/unwrap attacks. Those tests remain unexecuted here, so the
-claim strength does not change to PASS.
+Production test source now directly exercises explicit-impl sealing, generic class-side construction rejection, raw-selector unwrapping, fail-closed CallKey type reflection, and post-GC capability opacity for real VM-created Invocation/Proceed values. These tests remain unexecuted here, so the claim strength does not change to PASS. Under the current implementation TI-AUTH-07 has no interception-specific sensitive cache payload to attack because runtime CallKey cannot become a public canonical TypeDescriptor and generic reflection has no raw Interception branch; adding such a descriptor/cache is an explicit future re-certification trigger.
 
 It does **not** yet justify the universal statement:
 
