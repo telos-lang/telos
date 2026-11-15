@@ -70,6 +70,34 @@ pub struct RuntimeCallKey {
     pub intercepted: bool,
 }
 
+
+/// Ground result-only Rekey witness produced by trusted compiler/runtime
+/// correspondence machinery.
+///
+/// This is intentionally crate-private. It does not prove mapping provenance by
+/// itself; the future proxy/Transformer synthesis path must construct it only
+/// after grounding compiler-certified result-map metadata.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct RuntimeResultRekeyWitness {
+    source_surface: RuntimeTypeRef,
+    target_surface: RuntimeTypeRef,
+    mapped_result: RuntimeTypeRef,
+}
+
+impl RuntimeResultRekeyWitness {
+    pub(crate) fn new(
+        source_surface: RuntimeTypeRef,
+        target_surface: RuntimeTypeRef,
+        mapped_result: RuntimeTypeRef,
+    ) -> Self {
+        Self {
+            source_surface,
+            target_surface,
+            mapped_result,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RuntimeRecordField {
     pub key: FieldKey,
@@ -154,6 +182,44 @@ impl RuntimeTypingOverlay {
         self.types.get(id.0 as usize)
     }
 
+
+    /// Constructs the target ground call key for result-only
+    /// `Rekey<source_arm, T>`.
+    ///
+    /// The caller must already possess compiler-certified result-map
+    /// correspondence and a ground mapped result. This operation performs no
+    /// surface-row guessing and never upgrades the target key to
+    /// `Intercepted<T>`.
+    pub(crate) fn rekey_result_call_key(
+        &mut self,
+        source_arm: RuntimeTypeRef,
+        witness: &RuntimeResultRekeyWitness,
+    ) -> Option<RuntimeTypeRef> {
+        let RuntimeTypeRef::Overlay(id) = source_arm else {
+            return None;
+        };
+        let RuntimeOverlayTypeNode::CallKey(source) =
+            self.type_node(id)?.clone()
+        else {
+            return None;
+        };
+
+        if !source.intercepted || source.surface != witness.source_surface {
+            return None;
+        }
+
+        Some(self.type_ref(RuntimeOverlayTypeNode::CallKey(Box::new(
+            RuntimeCallKey {
+                surface: witness.target_surface,
+                selector: source.selector,
+                generics: source.generics.clone(),
+                pack: source.pack.clone(),
+                result: witness.mapped_result,
+                intercepted: false,
+            },
+        ))))
+    }
+
     pub fn intern_kind(&mut self, node: RuntimeOverlayKindNode) -> RuntimeOverlayKindId {
         if let Some(&id) = self.kind_interner.get(&node) {
             return id;
@@ -170,5 +236,128 @@ impl RuntimeTypingOverlay {
 
     pub fn kind_node(&self, id: RuntimeOverlayKindId) -> Option<&RuntimeOverlayKindNode> {
         self.kinds.get(id.0 as usize)
+    }
+}
+
+
+#[cfg(test)]
+mod rekey_tests {
+    use super::{
+        RuntimeCallKey, RuntimeCallKeyPack, RuntimeOverlayTypeNode,
+        RuntimeResultRekeyWitness, RuntimeTypingOverlay,
+    };
+    use crate::interner::Symbol;
+
+    #[test]
+    fn result_rekey_preserves_source_call_identity_and_clears_intercepted() {
+        let mut overlay = RuntimeTypingOverlay::new();
+        let source_surface = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("SourceSurface".into()),
+        );
+        let target_surface = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("TargetSurface".into()),
+        );
+        let pack = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("ArmPack".into()),
+        );
+        let generic = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("G".into()),
+        );
+        let source_result = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("SourceResult".into()),
+        );
+        let mapped_result = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("MappedResult".into()),
+        );
+        let selector = Symbol(7);
+
+        let source_arm = overlay.type_ref(
+            RuntimeOverlayTypeNode::CallKey(Box::new(RuntimeCallKey {
+                surface: source_surface,
+                selector,
+                generics: Box::new([generic]),
+                pack: RuntimeCallKeyPack::Caller(pack),
+                result: source_result,
+                intercepted: true,
+            })),
+        );
+        let witness = RuntimeResultRekeyWitness::new(
+            source_surface,
+            target_surface,
+            mapped_result,
+        );
+
+        let target = overlay
+            .rekey_result_call_key(source_arm, &witness)
+            .expect("intercepted source Arm should rekey");
+        let crate::typing::RuntimeTypeRef::Overlay(target_id) = target else {
+            panic!("rekeyed call key must be an overlay type");
+        };
+        let RuntimeOverlayTypeNode::CallKey(target_key) =
+            overlay.type_node(target_id).expect("target key")
+        else {
+            panic!("rekey result must be a call key");
+        };
+
+        assert_eq!(target_key.surface, target_surface);
+        assert_eq!(target_key.selector, selector);
+        assert_eq!(target_key.generics.as_ref(), &[generic]);
+        assert_eq!(target_key.pack, RuntimeCallKeyPack::Caller(pack));
+        assert_eq!(target_key.result, mapped_result);
+        assert!(!target_key.intercepted);
+    }
+
+    #[test]
+    fn result_rekey_rejects_non_intercepted_or_wrong_source_surface() {
+        let mut overlay = RuntimeTypingOverlay::new();
+        let source_surface = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("SourceSurface".into()),
+        );
+        let other_surface = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("OtherSurface".into()),
+        );
+        let target_surface = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("TargetSurface".into()),
+        );
+        let pack = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("ArmPack".into()),
+        );
+        let result = overlay.type_ref(
+            RuntimeOverlayTypeNode::Special("Result".into()),
+        );
+
+        let ordinary = overlay.type_ref(
+            RuntimeOverlayTypeNode::CallKey(Box::new(RuntimeCallKey {
+                surface: source_surface,
+                selector: Symbol(9),
+                generics: Box::new([]),
+                pack: RuntimeCallKeyPack::Caller(pack),
+                result,
+                intercepted: false,
+            })),
+        );
+        let witness = RuntimeResultRekeyWitness::new(
+            source_surface,
+            target_surface,
+            result,
+        );
+        assert!(overlay.rekey_result_call_key(ordinary, &witness).is_none());
+
+        let intercepted = overlay.type_ref(
+            RuntimeOverlayTypeNode::CallKey(Box::new(RuntimeCallKey {
+                surface: source_surface,
+                selector: Symbol(9),
+                generics: Box::new([]),
+                pack: RuntimeCallKeyPack::Caller(pack),
+                result,
+                intercepted: true,
+            })),
+        );
+        let wrong = RuntimeResultRekeyWitness::new(
+            other_surface,
+            target_surface,
+            result,
+        );
+        assert!(overlay.rekey_result_call_key(intercepted, &wrong).is_none());
     }
 }

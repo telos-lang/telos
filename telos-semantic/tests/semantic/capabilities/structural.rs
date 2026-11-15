@@ -376,6 +376,44 @@ impl CallShape for Foo {}
     );
 }
 
+/// LAW: explicit implementation of canonical Call evidence is rejected.
+#[test]
+fn explicit_impl_of_canonical_call_is_rejected() {
+    let (f, module) = analyze_universe_client(
+        r#"
+from universe.type.dispatch import Call
+
+class Surface {}
+class Fake {}
+impl Call<Surface> for Fake {}
+"#,
+    );
+    let diags = f.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert_eq!(
+        diags.iter().map(|d| d.code).collect::<Vec<_>>(),
+        vec![DiagnosticCode::ConformanceCompilerDerivedTrait]
+    );
+}
+
+/// LAW: explicit implementation of canonical Intercepted evidence is rejected.
+#[test]
+fn explicit_impl_of_canonical_intercepted_is_rejected() {
+    let (f, module) = analyze_universe_client(
+        r#"
+from universe.type.dispatch import Intercepted
+
+class Surface {}
+class Fake {}
+impl Intercepted<Surface> for Fake {}
+"#,
+    );
+    let diags = f.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert_eq!(
+        diags.iter().map(|d| d.code).collect::<Vec<_>>(),
+        vec![DiagnosticCode::ConformanceCompilerDerivedTrait]
+    );
+}
+
 /// LAW: user trait named Product is not rejected by canonical structural capability sealing.
 #[test]
 fn user_trait_named_product_is_allowed() {

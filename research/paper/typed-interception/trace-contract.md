@@ -37,7 +37,8 @@ Each invocation record contains:
 | `arm` | independently expected selected source Arm |
 | `entry_target_arm` | independently expected ordinary target selection used to classify finality at stub entry |
 | `exact_call` | receiver, exact selector, fixed `G`, exact argument types |
-| `parent_invocation_id` | outer invocation for stack correspondence; null for a root |\n| `parent_proceed_id` | exact parent `Proceed` whose dynamic target is this child invocation; required for nested calls |
+| `parent_invocation_id` | outer invocation for stack correspondence; null for a root |
+| `parent_proceed_id` | exact parent `Proceed` whose dynamic target is this child invocation; required for nested calls |
 | `target_final` | whether interception must be bypassed |
 | `expected_proceed_count` | expected number of Proceed target selections |
 | `handler_mode` | `ordinary` or `mapped` |
@@ -102,20 +103,24 @@ The target must equal the independent manifest's `rekey_arm`.
 
 Records:
 
-- unique `proceed_id`;
+- unique logical `proceed_id`;
+- runtime `continuation_token` with `fiber_seq`, handler `frame_index`, handler-frame `generation`, and per-activation Proceed `ordinal`;
 - actual target-selected Arm.
 
 The target Arm must preserve selector/G and refine the retained source Arm's argument/result contract.
+
+The logical `proceed_id` is the manifest-facing expected edge identity. The runtime continuation token is independently emitted execution identity. One handler activation may execute several Proceeds, so `FrameToken` alone is not sufficient; the ordinal (or an equivalent globally unique Proceed sequence) disambiguates them.
 
 ### target_return
 
 For a Proceed return to the handler, records:
 
 - matching `proceed_id`;
+- the same runtime `continuation_token` emitted at `proceed_select`;
 - `return_to = "handler"`;
 - dynamic result type.
 
-Every Proceed must have exactly one corresponding target return in the promoted schema.
+Every Proceed must have exactly one corresponding target return in the promoted schema. A mismatched continuation token is a correspondence failure even when the logical `proceed_id` matches.
 
 ### handler_return
 
@@ -134,15 +139,61 @@ The final path must contain exactly one `target_return` with `return_to = "calle
 
 ## 5. Stack correspondence
 
-For a same-surface stack:
+For every nested result-only stack link:
 
 ```text
 Site_inner = Arm_outer
+inner.caller_result_bounds[*] <: Arm_outer.Result
 ```
 
-The oracle checks this using the independent invocation records, not by copying one trace field into another expected field.
+The first equality preserves source call-key identity. The second is the transformed-stack boundary: the child is the dynamic target of the parent's `Proceed`, so its caller-visible semantic result contract must fit the parent's retained **source Arm**, not merely the parent's mapped HandlerBound.
 
-Transformed stacks will need an extended parent relation once their exact caller-surface composition rule is mechanized.
+Each nested invocation declares the independent logical relation:
+
+```text
+parent_invocation_id
+parent_proceed_id
+```
+
+At runtime, the parent's named `proceed_select` also emits a generation-stamped continuation token:
+
+```text
+(fiber_seq, frame_index, generation, ordinal)
+```
+
+The child entry (`interception_enter` or `final_bypass`) must carry that token as `parent_continuation_token`, and the matching parent `target_return(return_to = "handler")` must repeat it.
+
+The oracle therefore requires:
+
+```text
+parent Proceed continuation token
+    = child parent continuation token
+    = parent resume continuation token
+```
+
+in addition to the lifecycle ordering:
+
+```text
+parent proceed_select
+    <
+child lifecycle
+    <= child caller-visible completion
+    <
+parent target_return(return_to = "handler")
+```
+
+and the dynamic-result equality:
+
+```text
+child caller-visible completion result type
+    = parent resume result type
+```
+
+For an intercepted child, caller-visible completion is its `handler_return`. For a final-bypass child it is the direct `target_return(return_to = "caller")`.
+
+This is intentionally staged. A mapped parent's later `handler_return` is independently checked against its own `Rekey<Arm>.Result`; the child completion is not automatically a mapped parent result.
+
+The runtime continuation token is not supplied by the independent manifest because frame generations are execution-specific. The manifest says **which logical Proceed should parent the child**; the runtime token shows **which actual VM suspension edge did parent it**.
 
 ## 6. Explicit forbidden typed-path events
 
@@ -183,4 +234,15 @@ The generic P3 run-record template captures these fields.
 
 ## 9. Nested unwind evidence status
 
-The current v2 parent relation proves structural stack entry correspondence (`Site_inner = Arm_outer`) but does not yet establish a true nested child-return-to-parent timeline. Model/formal unwind semantics are authored; production promotion of TI-P6 still requires an explicit runtime event or VM correspondence showing the child's returned result is what resumes the suspended parent handler and remains inside the parent's retained Arm bound.
+The v2 oracle source now checks:
+
+- structural Site/Arm parentage;
+- logical `parent_proceed_id` identity and uniqueness;
+- runtime continuation-token equality across parent Proceed, child entry, and parent resume;
+- child lifecycle nesting within the Proceed target-drive window;
+- child-completion/parent-resume dynamic result equality;
+- transformed child caller-result containment within the parent retained source Arm.
+
+The production VM already has generation-stamped `FrameToken` and synchronous target-drive windows, but it does not yet mint a unique per-Proceed token or propagate such a token into nested interception capture. Synthetic controls are authored but unrun.
+
+Production promotion of TI-P6/TI-P6T therefore still requires instrumentation built from the real VM activation/Proceed path, with structured cleanup on normal and abnormal exits. An oracle over fabricated trace fields is not VM correspondence by itself.

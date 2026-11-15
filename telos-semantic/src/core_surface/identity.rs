@@ -228,6 +228,11 @@ pub struct DispatchUniverseIds {
     pub call_key: DeclarationId,
     pub call: DeclarationId,
     pub intercepted: DeclarationId,
+    /// Intrinsic arm-correspondence type constructor used by typed interception.
+    ///
+    /// This is an intrinsic type identity, not a trait capability and therefore
+    /// is intentionally excluded from is_dispatch_capability.
+    pub rekey: DeclarationId,
 }
 
 impl Default for DispatchUniverseIds {
@@ -249,7 +254,8 @@ impl DispatchUniverseIds {
             applies: DeclarationId::new(module.clone(), "Applies".into()),
             call_key: DeclarationId::new(module.clone(), "CallKey".into()),
             call: DeclarationId::new(module.clone(), "Call".into()),
-            intercepted: DeclarationId::new(module, "Intercepted".into()),
+            intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
+            rekey: DeclarationId::new(module, "Rekey".into()),
         }
     }
 
@@ -268,6 +274,19 @@ impl DispatchUniverseIds {
     pub fn is_canonical_dispatch_capability(decl: &DeclarationId) -> bool {
         static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
         IDS.get_or_init(DispatchUniverseIds::new).is_dispatch_capability(decl)
+    }
+
+    /// Returns true only for the canonical Universe Rekey intrinsic type.
+    ///
+    /// Rekey is compiler-owned dispatch identity but is not a trait, so it must
+    /// not participate in the explicit-impl sealing predicate above.
+    pub fn is_rekey(&self, decl: &DeclarationId) -> bool {
+        decl == &self.rekey
+    }
+
+    pub fn is_canonical_rekey(decl: &DeclarationId) -> bool {
+        static IDS: std::sync::OnceLock<DispatchUniverseIds> = std::sync::OnceLock::new();
+        IDS.get_or_init(DispatchUniverseIds::new).is_rekey(decl)
     }
 }
 
@@ -294,5 +313,12 @@ mod dispatch_identity_tests {
             assert!(!ids.is_dispatch_capability(&other_project), "{name} in another project");
         }
         assert!(!ids.is_dispatch_capability(&ids.call_key));
+        assert!(!ids.is_dispatch_capability(&ids.rekey));
+        assert!(ids.is_rekey(&ids.rekey));
+        assert!(!ids.is_rekey(&ids.call_key));
+
+        let rekey_other_module =
+            DeclarationId::new(universe_module(&["type", "other_dispatch"]), "Rekey".into());
+        assert!(!ids.is_rekey(&rekey_other_module));
     }
 }

@@ -237,6 +237,302 @@ Proof.
     + exact Houter.
 Qed.
 
+
+(**
+  Arbitrary-depth staged transformed returns.
+
+  One result is recorded per frame. The result at frame i is that frame's own
+  caller-visible handler result. It need not equal the result produced by its
+  child frame i+1. The child result crosses only the immediate Proceed boundary
+  through the parent's retained source Arm; the parent may then transform it
+  before producing its own result.
+*)
+Inductive FiniteTransformedStackReturns
+    (world : SemanticWorld)
+    : list (FiniteMappedStackFrame world) ->
+      list TypeId ->
+      Prop :=
+| FTSR_Leaf :
+    forall frame result,
+      finite_machine_subtype
+        (semantic_types world)
+        result
+        (mapped_frame_handler_bound frame) ->
+      FiniteTransformedStackReturns
+        world
+        [frame]
+        [result]
+| FTSR_Push :
+    forall outer inner rest
+           outer_result inner_result rest_results,
+      FiniteTransformedFrameLink outer inner ->
+      finite_machine_subtype
+        (semantic_types world)
+        outer_result
+        (mapped_frame_handler_bound outer) ->
+      FiniteTransformedStackReturns
+        world
+        (inner :: rest)
+        (inner_result :: rest_results) ->
+      FiniteTransformedStackReturns
+        world
+        (outer :: inner :: rest)
+        (outer_result :: inner_result :: rest_results).
+
+Theorem finite_transformed_stack_head_result_accepted :
+  forall world frames results,
+    SemanticWorldValid world ->
+    FiniteTransformedStackReturns world frames results ->
+    forall frame rest result result_rest,
+      frames = frame :: rest ->
+      results = result :: result_rest ->
+      mapped_frame_caller_accepts frame result.
+Proof.
+  intros world frames results Hworld Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
+  - intros head tail actual actual_tail Hframes Hresults.
+    inversion Hframes; subst.
+    inversion Hresults; subst.
+    eapply mapped_frame_handler_return_is_caller_accepted.
+    + exact Hworld.
+    + exact Hbound.
+  - intros head tail actual actual_tail Hframes Hresults.
+    inversion Hframes; subst.
+    inversion Hresults; subst.
+    eapply mapped_frame_handler_return_is_caller_accepted.
+    + exact Hworld.
+    + exact HouterBound.
+Qed.
+
+Theorem finite_transformed_stack_results_align :
+  forall world frames results,
+    FiniteTransformedStackReturns world frames results ->
+    length frames = length results.
+Proof.
+  intros world frames results Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
+  - reflexivity.
+  - simpl in IH |- *.
+    f_equal.
+    exact IH.
+Qed.
+
+Theorem finite_transformed_stack_every_result_accepted :
+  forall world frames results,
+    SemanticWorldValid world ->
+    FiniteTransformedStackReturns world frames results ->
+    Forall2
+      (fun frame result =>
+        mapped_frame_caller_accepts frame result)
+      frames
+      results.
+Proof.
+  intros world frames results Hworld Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
+  - constructor.
+    + eapply mapped_frame_handler_return_is_caller_accepted.
+      * exact Hworld.
+      * exact Hbound.
+    + constructor.
+  - constructor.
+    + eapply mapped_frame_handler_return_is_caller_accepted.
+      * exact Hworld.
+      * exact HouterBound.
+    + exact IH.
+Qed.
+
+Fixpoint TransformedResumeBoundaries
+    (world : SemanticWorld)
+    (frames : list (FiniteMappedStackFrame world))
+    (results : list TypeId) : Prop :=
+  match frames, results with
+  | [], [] => True
+  | [_], [_] => True
+  | outer :: inner :: frame_rest,
+    _ :: inner_result :: result_rest =>
+      finite_machine_subtype
+        (semantic_types world)
+        inner_result
+        (arm_result (mapped_frame_arm outer))
+      /\
+      TransformedResumeBoundaries
+        world
+        (inner :: frame_rest)
+        (inner_result :: result_rest)
+  | _, _ => False
+  end.
+
+Theorem finite_transformed_stack_every_child_resumes_parent :
+  forall world frames results,
+    SemanticWorldValid world ->
+    FiniteTransformedStackReturns world frames results ->
+    TransformedResumeBoundaries world frames results.
+Proof.
+  intros world frames results Hworld Hreturns.
+  induction Hreturns as
+    [frame result Hbound
+    | outer inner rest outer_result inner_result rest_results
+      Hlink HouterBound Htail IH].
+  - simpl.
+    exact I.
+  - simpl.
+    split.
+    + assert (HinnerAccepted :
+        mapped_frame_caller_accepts inner inner_result).
+      {
+        eapply finite_transformed_stack_head_result_accepted.
+        - exact Hworld.
+        - exact Htail.
+        - reflexivity.
+        - reflexivity.
+      }
+      eapply transformed_child_caller_result_resumes_outer_proceed.
+      * exact Hlink.
+      * exact HinnerAccepted.
+    + exact IH.
+Qed.
+
+Theorem finite_transformed_stack_outer_result_reaches_caller :
+  forall world outer rest
+         outer_result result_rest,
+    SemanticWorldValid world ->
+    FiniteTransformedStackReturns
+      world
+      (outer :: rest)
+      (outer_result :: result_rest) ->
+    mapped_frame_caller_accepts outer outer_result.
+Proof.
+  intros
+    world outer rest
+    outer_result result_rest
+    Hworld Hreturns.
+  eapply finite_transformed_stack_head_result_accepted.
+  - exact Hworld.
+  - exact Hreturns.
+  - reflexivity.
+  - reflexivity.
+Qed.
+
+Inductive FiniteTransformedFrameChain
+    {world : SemanticWorld}
+    : list (FiniteMappedStackFrame world) -> Prop :=
+| TransformedFrameChainSingle :
+    forall frame,
+      FiniteTransformedFrameChain [frame]
+| TransformedFrameChainCons :
+    forall outer inner tail,
+      FiniteTransformedFrameLink outer inner ->
+      FiniteTransformedFrameChain (inner :: tail) ->
+      FiniteTransformedFrameChain
+        (outer :: inner :: tail).
+
+Definition FiniteTransformedCallerResults
+    {world : SemanticWorld}
+    (frames : list (FiniteMappedStackFrame world))
+    (results : list TypeId) : Prop :=
+  Forall2
+    (fun frame result =>
+      mapped_frame_caller_accepts frame result)
+    frames
+    results.
+
+Inductive FiniteTransformedResumeBounds
+    {world : SemanticWorld}
+    : list (FiniteMappedStackFrame world) ->
+      list TypeId ->
+      Prop :=
+| TransformedResumeBoundsSingle :
+    forall frame result,
+      mapped_frame_caller_accepts frame result ->
+      FiniteTransformedResumeBounds
+        [frame]
+        [result]
+| TransformedResumeBoundsCons :
+    forall outer inner tail
+           outer_result child_result deeper_results,
+      finite_machine_subtype
+        (semantic_types world)
+        child_result
+        (arm_result (mapped_frame_arm outer)) ->
+      FiniteTransformedResumeBounds
+        (inner :: tail)
+        (child_result :: deeper_results) ->
+      FiniteTransformedResumeBounds
+        (outer :: inner :: tail)
+        (outer_result :: child_result :: deeper_results).
+
+Theorem transformed_stack_all_resume_boundaries :
+  forall world frames results,
+    FiniteTransformedFrameChain
+      (world := world)
+      frames ->
+    FiniteTransformedCallerResults
+      frames
+      results ->
+    FiniteTransformedResumeBounds
+      frames
+      results.
+Proof.
+  intros world frames results Hchain.
+  induction Hchain as
+    [frame
+    | outer inner tail Hlink HtailChain IH].
+  - intros Hresults.
+    unfold FiniteTransformedCallerResults in Hresults.
+    inversion Hresults as
+      [| frame' result frames' results'
+          Haccepted HtailResults];
+      subst.
+    inversion HtailResults; subst.
+    apply TransformedResumeBoundsSingle.
+    exact Haccepted.
+  - intros Hresults.
+    unfold FiniteTransformedCallerResults in Hresults.
+    inversion Hresults as
+      [| outer' outer_result frames' results'
+          HouterAccepted HrestAccepted];
+      subst.
+    pose proof HrestAccepted as HrestForIH.
+    inversion HrestAccepted as
+      [| inner' child_result tail' deeper_results
+          HchildAccepted HdeeperAccepted];
+      subst.
+    apply TransformedResumeBoundsCons.
+    + eapply
+        transformed_child_caller_result_resumes_outer_proceed.
+      * exact Hlink.
+      * exact HchildAccepted.
+    + apply IH.
+      exact HrestForIH.
+Qed.
+
+Corollary transformed_stack_needs_only_adjacent_resume_bounds :
+  forall world frames results,
+    FiniteTransformedFrameChain
+      (world := world)
+      frames ->
+    FiniteTransformedCallerResults
+      frames
+      results ->
+    FiniteTransformedResumeBounds
+      frames
+      results.
+Proof.
+  intros world frames results Hchain Hresults.
+  eapply transformed_stack_all_resume_boundaries.
+  - exact Hchain.
+  - exact Hresults.
+Qed.
+
 (**
   Interpretation.
 
@@ -260,10 +556,24 @@ Qed.
           <: Rekey<outer Arm, F>.Result
           accepted by outer mapped caller.
 
+  The arbitrary-depth FiniteTransformedStackReturns relation records one
+  caller-visible result per frame. finite_transformed_stack_every_child_resumes_parent
+  proves every child result crosses its immediate parent boundary through that
+  parent's retained source Arm, while finite_transformed_stack_every_result_accepted
+  proves every frame's own result is accepted by its mapped caller contract.
+  No equality between adjacent frame results is assumed.
+
+  The arbitrary-depth layer above deliberately records one caller-visible
+  result per frame. Each inner result is checked only against its immediate
+  parent's retained source Arm before that parent resumes. The parent's own
+  caller-visible result is a separate value checked against the parent mapped
+  caller contract. This is exactly why the theorem needs no F(G(R)) law and
+  why one innermost result is not propagated unchanged through all frames.
+
   This is the formal counterpart of the transformed Python stack driver. A
-  production correspondence theorem must additionally show that the VM child
-  return really resumes the retained Proceed frame and that the subsequent
-  handler return is checked against the mapped Arm bound.
+  production correspondence theorem must additionally show that each VM child
+  return really resumes the named retained Proceed frame and that every
+  subsequent handler return is checked against that frame's mapped Arm bound.
 *)
 
 End TypedInterceptionTransformedStack.

@@ -77,10 +77,13 @@ def _public_member_names(block: str) -> tuple[str, ...]:
 def audit_sources(
     *,
     dispatch_source: str,
+    function_source: str,
     heap_interception_source: str,
     descriptor_materialize_source: str,
     reflection_sources: tuple[str, ...],
     object_source: str,
+    impls_source: str,
+    dispatch_identity_source: str,
 ) -> AuthorityAuditResult:
     reasons: list[str] = []
     observations: list[str] = []
@@ -116,13 +119,41 @@ def audit_sources(
                 reasons.append(
                     "AUTH_INVOCATION_EXPECTED_MEMBER_MISSING:" + required
                 )
+        if re.search(r"\binit\s+Self\b", invocation):
+            reasons.append("AUTH_INVOCATION_SOURCE_CONSTRUCTOR_DECLARED")
+        else:
+            observations.append("AUTH_INVOCATION_HAS_NO_SOURCE_INIT")
 
-    if "pub(crate) struct InterceptionCall" not in heap_interception_source:
-        reasons.append("AUTH_INTERCEPTION_CALL_NOT_CRATE_PRIVATE")
-    call_block = _balanced_block(
-        heap_interception_source,
-        "pub(crate) struct InterceptionCall",
+    proceed = _balanced_block(
+        function_source,
+        "class Proceed<",
     )
+    if proceed is None:
+        reasons.append("AUTH_PROCEED_SURFACE_NOT_FOUND")
+    elif re.search(r"\binit\s+Self\b", proceed):
+        reasons.append("AUTH_PROCEED_SOURCE_CONSTRUCTOR_DECLARED")
+    else:
+        observations.append("AUTH_PROCEED_HAS_NO_SOURCE_INIT")
+
+    marker = (
+        "pub struct InterceptionCall"
+        if "pub struct InterceptionCall" in heap_interception_source
+        else "pub(crate) struct InterceptionCall"
+        if "pub(crate) struct InterceptionCall" in heap_interception_source
+        else None
+    )
+    if marker is None:
+        reasons.append("AUTH_INTERCEPTION_CALL_TYPE_NOT_FOUND")
+        call_block = None
+    else:
+        call_block = _balanced_block(
+            heap_interception_source,
+            marker,
+        )
+        observations.append(
+            "AUTH_INTERCEPTION_CALL_TYPE_VISIBILITY="
+            + ("public" if marker.startswith("pub struct") else "crate")
+        )
     if call_block is None:
         reasons.append("AUTH_INTERCEPTION_CALL_BODY_NOT_FOUND")
     else:
@@ -157,6 +188,34 @@ def audit_sources(
             "AUTH_NO_GENERIC_REFLECTION_INTERCEPTION_BRANCH_FOUND"
         )
 
+    canonical_sealing = (
+        "DispatchUniverseIds::is_canonical_dispatch_capability"
+        in impls_source
+        and "DiagnosticCode::ConformanceCompilerDerivedTrait"
+        in impls_source
+    )
+    if not canonical_sealing:
+        reasons.append("AUTH_DISPATCH_EXPLICIT_IMPL_SEAL_MISSING")
+    else:
+        observations.append("AUTH_DISPATCH_EXPLICIT_IMPLS_SEALED")
+
+    identity_has_call = re.search(
+        r"decl\s*==\s*&self\.call\b",
+        dispatch_identity_source,
+    )
+    identity_has_intercepted = re.search(
+        r"decl\s*==\s*&self\.intercepted\b",
+        dispatch_identity_source,
+    )
+    if not identity_has_call:
+        reasons.append("AUTH_CALL_NOT_IN_DISPATCH_SEAL_SET")
+    if not identity_has_intercepted:
+        reasons.append("AUTH_INTERCEPTED_NOT_IN_DISPATCH_SEAL_SET")
+    if identity_has_call and identity_has_intercepted:
+        observations.append(
+            "AUTH_CALL_AND_INTERCEPTED_IN_CANONICAL_DISPATCH_SEAL_SET"
+        )
+
     raw_attr_lines = [
         line.strip()
         for line in object_source.splitlines()
@@ -187,6 +246,7 @@ def audit_checkout(root: Path) -> AuthorityAuditResult:
 
     return audit_sources(
         dispatch_source=read("packages/universe/src/type/dispatch.telos"),
+        function_source=read("packages/universe/src/callable/function.telos"),
         heap_interception_source=read(
             "telos-core/src/heap/interception.rs"
         ),
@@ -200,6 +260,10 @@ def audit_checkout(root: Path) -> AuthorityAuditResult:
             read("telos-core/src/heap/route_reflection.rs"),
         ),
         object_source=read("packages/universe/src/object.telos"),
+        impls_source=read("telos-semantic/src/impls.rs"),
+        dispatch_identity_source=read(
+            "telos-semantic/src/core_surface/identity.rs"
+        ),
     )
 
 

@@ -180,9 +180,9 @@ The v2 manifest/oracle now has `caller_result_type` and `caller_representation_c
 
 The reference stack machine models nested same-surface return/unwind. Each outer Proceed suspends the outer machine contract, remaining handler program, and prior last-result state. When an inner layer completes with `R`, the stack driver requires `R <: outer Arm.Result` before restoring the outer handler.
 
-The ordinary finite formal relation proves that bound through arbitrary depth. The transformed formal layer currently proves the staged two-frame boundary and the Python transformed driver models arbitrary operational depth; a corresponding arbitrary-depth transformed theorem is still open.
+The ordinary finite formal relation proves that bound through arbitrary depth. The transformed formal source now also has an arbitrary-depth staged relation: it carries one caller-visible result per frame, proves every child result refines the immediate parent's retained source `Arm.Result`, and keeps each frame's own mapped caller acceptance separate. It deliberately does **not** equate adjacent results or propagate one innermost result unchanged through all frames. This source remains unchecked until the proof-assistant gate runs.
 
-The runtime trace schema is no longer structural-parentage-only: it now specifies the exact parent Proceed identity, nested lifecycle ordering, child-completion/parent-resume result equality, and transformed child caller-result containment in the parent source Arm. What remains missing is **production emission** of those identities from the real suspended continuation/return path. An oracle over synthetic fields is not VM correspondence by itself.
+The runtime trace schema is no longer structural-parentage-only: it specifies the exact logical parent Proceed identity, nested lifecycle ordering, child-completion/parent-resume result equality, transformed child caller-result containment in the parent source Arm, and now an execution-specific continuation token that must agree across parent `proceed_select`, nested child entry, and parent resume. Production already has generation-stamped `FrameToken` and synchronous target-drive windows, but one handler activation may issue multiple Proceeds, so FrameToken alone is insufficient. The missing bridge is a per-Proceed ordinal/sequence plus active target-drive token propagation into nested capture. An oracle over synthetic fields is not VM correspondence by itself.
 
 ## 18. Concrete production bridge at `next@149746fc`
 
@@ -229,8 +229,15 @@ At `next@149746fc`, the relevant implementation facts are:
 
 - `Invocation` is a native primitive class with no source constructor and no
   public target/interceptor/raw-call projection;
-- `Proceed` is constructed by the VM from an existing VM-created Invocation;
-- captured state is held in crate-private `InterceptionCall`;
+- `Proceed` likewise has no source initializer and is constructed by the VM
+  from an existing VM-created Invocation;
+- explicit conformance validation routes canonical typed-dispatch capabilities
+  through `DispatchUniverseIds::is_canonical_dispatch_capability` and rejects
+  them with `ConformanceCompilerDerivedTrait`; `Call` and `Intercepted`
+  are both in that seal set;
+- captured state is held in a host-public `InterceptionCall` Rust type whose
+  sensitive fields are `pub(crate)`; external host code can name the type but
+  cannot read/construct its raw capture fields;
 - the root `Object.rawAttributes` escape hatch remains internal;
 - generic reflection code audited in this slice has no
   `Object::Interception` raw-state branch;
@@ -239,9 +246,29 @@ At `next@149746fc`, the relevant implementation facts are:
 - internal Rust typing inspection can traverse a runtime CallKey, but that
   internal operation is not a source reflection API.
 
-These facts support a source-audit boundary but do not by themselves prove
-unforgeability across every source/reflection path. TI-P11 therefore remains
-unpromoted until the explicit attack suite executes.
+The research source audit now checks those conditions mechanically. Production
+test source also exists for three concrete attacks:
+
+1. explicit source `impl Call<Surface> for Fake` and
+   `impl Intercepted<Surface> for Fake` must be rejected;
+2. a real VM-created Invocation must reject guessed raw selectors such as
+   `target`, `rawCall`, `siteKey`, and `armKey`;
+3. exact runtime type reflection of Invocation must fail closed while nested
+   runtime CallKey has no canonical public descriptor case.
+
+The formal workspace additionally contains
+`TypedInterceptionAuthority.v`. Its scoped theorem grammar lets reflection
+produce descriptive facts and lets source use already-possessed capabilities,
+but only VM steps may mint Invocation/Proceed identities. The authored
+provenance theorem states that every final capability was either initially
+possessed or VM-minted; reflection-only reachability preserves capability
+possession exactly.
+
+These artifacts still do not prove unforgeability across every
+source/reflection path. The production attacks and formal theorem are unexecuted
+in this research session, direct source construction attacks remain constrained
+by incomplete source-ground CallKey formation, and viewer/cache plus GC/identity
+attacks remain open. TI-P11 therefore remains unpromoted.
 
 A future public `CallKeyDescriptor` is compatible with the theorem only if it
 is descriptive metadata. The required invariant is:
@@ -252,3 +279,348 @@ describe(CallKey) != possess(CallKey capability)
 
 No API may accept a reflected descriptor and thereby synthesize Invocation,
 Proceed, captured authority, or an equivalent privileged target-send token.
+
+
+## 20. Concrete transformed caller Result construction
+
+The source audit in
+[production-caller-result-correspondence.md](production-caller-result-correspondence.md)
+now identifies the actual ground static result construction for result-mapped
+surfaces.
+
+`ProtocolMapResults` rewrites each routable/non-final arm return
+`R_i` to `F(R_i)` while preserving its argument domain. The ordinary typed
+route checker then produces:
+
+```text
+static arm i:
+    caller Result = F(R_i)
+
+residual route result set L:
+    caller Result = Union { F(R_i) | i in L }
+```
+
+The residual union is built by `TypeStore::union`; it is not computed as
+`F(Union R_i)`. This is the concrete production representation required by
+the paper's armwise caller-envelope argument.
+
+This source result is materially implemented even though executable transformed
+proxy semantics are not. The current Universe `Proxy.transforming` method
+still has a placeholder body returning `target`, and no dedicated proxy
+synthesis primitive/compiler hook was identified in the audit. Consequently:
+
+```text
+static transformed caller Result:
+    located
+
+runtime mapped Arm/Rekey + transformed proxy delivery:
+    still open
+```
+
+The caller-result construction should now be certified against
+`SafeResultRepresentation`/`ExactResultRepresentation`; it must not be used
+as a substitute for the selected handler's `Rekey<Arm,T>::Result` authority.
+
+## 21. Concrete runtime Rekey construction target
+
+The missing mapped-production bridge is specified separately in
+[runtime-rekey-correspondence.md](runtime-rekey-correspondence.md).
+
+The critical implementation facts are now sharper:
+
+- canonical `SurfaceRouteArm` has no declaration/Method identity, so mapped
+  correspondence cannot be recovered from row position;
+- semantic `MapResults` already applies and normalizes `F(R)`, including
+  TypeLambda beta-reduction in the semantic `TypeStore`;
+- runtime `instantiate_type_ref` is a grounding/substitution engine rather
+  than a general type-lambda evaluator;
+- existing runtime associated-projection reduction can ground
+  `Arm::Result` once `Arm` is bound to a ground `RuntimeCallKey`;
+- `instantiate_route_arm` already grounds pre-lowered result templates through
+  `RuntimeTypeRecipe::Template`;
+- portable runtime `TypeNode` metadata does not carry semantic
+  `SurfaceRowData` as a row that the VM can reconstruct and scan.
+
+Therefore the minimal result-only construction is:
+
+```text
+compiler semantic mapping
+    MapResults<S,F>
+        -> mapped arm result already normalized
+        -> emit compiler-certified mapped-result recipe parameterized by Arm
+
+runtime source Arm selection
+    -> ground source RuntimeCallKey Arm
+    -> bind recipe.arm_parameter = source Arm key
+    -> instantiate mapped-result recipe
+    -> construct target RuntimeCallKey:
+         surface    = certified target T
+         selector   = source Arm.selector
+         generics   = source Arm.generics
+         pack       = source Arm.pack
+         result     = instantiated mapped result
+         intercepted = false
+```
+
+The compiler-preserved derivation is the authority that this key corresponds to
+`T`. The VM should not recover authority by scanning a same-shaped canonical
+target row, and it should not use the resolved Transformer handler return type
+as the witness for its own contract.
+
+The resolved handler result becomes a later check:
+
+```text
+resolved around result
+    == independently constructed Rekey<Arm,T>::Result
+```
+
+(or the explicitly specified covariance relation if the language chooses one).
+
+The resulting target key preserves exact selector and fixed G, preserves the
+argument pack, carries the mapped result and does **not** automatically acquire
+`Intercepted<T>` authority.
+
+This target remains modeled by
+`probes/model/interception_runtime_rekey.py`. The runtime evaluation seam is
+additionally guarded by
+`probes/analysis/interception_rekey_evaluation_audit.py`.
+
+Production remains blocked on compiler provenance/recipe transport, concrete
+runtime Rekey construction, and executable transformed proxy delivery—not on a
+missing general runtime TypeLambda evaluator.
+
+The durable ownership/transport seam is specified in
+[rekey-metadata-placement.md](rekey-metadata-placement.md) and guarded by
+`probes/analysis/interception_rekey_metadata_audit.py`. The current executable
+and portable semantic pools already provide reusable `RuntimeTypeRecipe` and
+exact trait-invocation pipelines, but contain no proxy/Rekey construction
+product. `MethodKind::ProxyStub` is payloadless, `MethodObject` has no
+proxy descriptor link, and `InterceptionRequest` has no transform witness.
+
+Accordingly the first implementation should add one immutable
+proxy-construction semantic product, project it through the executable and
+portable semantic pools, and make generated stubs refer to that product. The
+product owns the stable source/target synthesis relationship, abstract source
+Arm parameter, pre-lowered mapped-result recipe, exact Transformer invocation
+witness, and viewer/creator authority inputs. It must not live on ordinary
+`RouteArmLoweringSpec`, and artifact capture must not serialize world-local
+`ObjRef`, `ClassId`, runtime CallKey, or overlay IDs. General `MapArguments` Rekey
+remains outside the first theorem because target argument domains change and
+can collide under non-injective mappings.
+
+
+## 22. Production entry-target finality gap
+
+The paper model already distinguishes the retained source Arm from the ordinary
+target selection used to classify finality. The production audit in
+[production-finality-correspondence.md](production-finality-correspondence.md)
+shows that this distinction is not yet executable end-to-end.
+
+The semantic layer retains `SurfaceRouteArm.is_final`, but current
+`RouteArmLoweringSpec` does not project finality, runtime selected
+`MethodObject`/route-arm metadata carries no finality bit, and
+`capture_intercepted_call` / `deliver_interception` contain no executable
+target-final bypass gate.
+
+The required production chain is:
+
+```text
+SurfaceRouteArm.is_final
+    -> RouteArmLoweringSpec.is_final
+    -> selected runtime target arm finality
+    -> interception entry decision
+```
+
+and the decision must be keyed by the **actual entry target Arm**, not by the
+retained source/proxy Arm. A final target must branch to direct target execution
+before handler entry; the direct result then follows the ordinary
+target -> source Arm -> Site result chain.
+
+Until that transport/gate exists, TI-P10's model/formal/oracle artifacts are
+specification targets, not correspondence evidence for current VM behavior.
+
+
+## 23. Concrete nested continuation identity target
+
+The runtime stack correspondence now has a production instrumentation design in
+[production-continuation-correspondence.md](production-continuation-correspondence.md).
+
+The existing VM provides the activation half:
+
+```text
+FrameToken {
+    frame_index,
+    generation
+}
+```
+
+with monotonically assigned frame generations and `current_frame_token()`.
+
+The interception driver also has a synchronous target window delimited by the
+saved frame depth used by `run_until`. Neither mechanism alone identifies one
+specific Proceed edge. The required runtime identity is:
+
+```text
+(fiber identity, handler FrameToken, per-activation Proceed ordinal)
+```
+
+or an equivalent globally unique token tied to that activation.
+
+Production instrumentation must push that token while the Proceed target is
+being driven, copy it into any nested interception entry, and emit it again on
+the parent resume return. The v2 oracle requires equality of all three tokens
+in addition to logical `parent_proceed_id`, lifecycle ordering, and dynamic
+result equality.
+
+The active correlation token must be cleared on abnormal exits as well as
+normal returns; otherwise a later unrelated interception could inherit stale
+parentage. This is an instrumentation/correspondence requirement even though
+effects/exceptions remain outside the first transformed-stack theorem.
+
+
+## 24. Production proxy-stub synthesis boundary
+
+The downstream VM can represent `MethodKind::ProxyStub` and can construct typed
+Invocation/Proceed state after receiving `InterceptionRequest`. The production
+audit in
+[production-proxy-synthesis-correspondence.md](production-proxy-synthesis-correspondence.md)
+shows that the upstream construction path is still absent:
+
+```text
+Proxy.of / Proxy.transforming
+    -> generated proxy type
+    -> generated route-family ProxyStub
+    -> selected stub diversion
+    -> InterceptionRequest
+```
+
+Universe currently implements both proxy constructors as target-return
+placeholders. No audited compiler/module source constructs and installs
+`MethodKind::ProxyStub`, and no selected-stub send path was located that forms
+`InterceptionRequest` and calls `deliver_interception`.
+
+The ordinary implementation should come first: generated type payload/cache,
+one exact-route-family stub per routable entry, one rest stub per routable rest
+declaration, exact incoming selector, fixed G, creator authority, and the
+entry-target finality gate.
+
+### 24.1 Transformer dual contracts
+
+A transforming proxy cannot reuse one runtime "caller contract" for every role.
+
+The handler remains source-indexed:
+
+```text
+Site |= Call<S>
+Arm  |= Intercepted<S>
+```
+
+while the external caller uses mapped surface `T/U` and the checker-produced
+mapped caller Result.
+
+Therefore production must retain separately:
+
+```text
+source handler Site contract
+external mapped caller contract/result
+```
+
+The current `InterceptionRequest { surface, site_contract }` shape does not
+make this distinction explicit. Supplying the mapped caller Result as
+`Site.Result` can invalidate `Site |= Call<S>`; supplying only the source
+Site Result loses the external transformed caller contract.
+
+The current
+`Invocation.message -> Message<Site::Arguments, Site::Result>` declaration
+exposes the same seam. For the first P3 implementation, the lower-risk rule is
+to keep `Invocation.message` source-Site indexed and carry the transformed
+external caller contract separately. Adding another caller-contract type index
+is possible but expands the language/theorem surface.
+
+This distinction is independent of the concrete mapped caller Result algorithm:
+the checker can already construct that Result, but it remains an external return
+representation, not source Site or handler authority.
+
+## 25. Exact interception handler witness boundary
+
+The production VM already contains an exact compiler-proof execution path for
+ordinary trait invocations, but typed interception does not yet use it.
+
+`ExecutableTraitInvocationSpec` retains:
+
+- the compiler-selected executable trait target;
+- requirement identity and slots;
+- antecedent selections;
+- type-binding recipes;
+- the call-environment recipe.
+
+`materialize_trait_environment_in_world` reconstructs the runtime type and
+conformance environments, then realizes that already-selected stable callable
+in the current dispatch world. This is the right semantic identity boundary
+for `Interceptor<S>` and `Transformer<S,T>`.
+
+Current `deliver_interception` instead performs ordinary lookup of
+`around(_)` with `GenericSupply::Handler`. It therefore has ground Site/Arm
+arguments but not exact compiler-selected conformance identity.
+
+The missing adaptation is small but semantic:
+
+```text
+proxy construction
+    -> exact ExecutableTraitInvocationSpec
+    -> compiler-projected stable late-binding roles:
+         Site parameter
+         Arm parameter
+         optional Surface parameter if ABI requires it
+
+interception capture
+    -> ground Site RuntimeCallKey
+    -> ground Arm RuntimeCallKey
+
+trait materialization
+    -> instantiate ordinary compiler recipes
+    -> merge direct ground RuntimeTypeRef bindings by stable parameter identity
+    -> reject duplicate disagreement
+    -> preserve requirement/antecedent conformance slots
+    -> realize selected stable callable in current compatible world
+    -> activate selected handler
+```
+
+Runtime must not infer these roles from names or handler binder arity. Callable
+generic parameters already have stable `StableTypeParameterRef` identity, so
+the compiler can transport the role map directly.
+
+The current-world realization of the selected callable is intentional and is
+not dynamic trait rediscovery. What is forbidden is using receiver selector
+lookup to choose which `around` implementation constitutes the conformance.
+
+For an ordinary `Interceptor<S>`, the expected result remains the retained
+source `Arm.Result`.
+
+For a `Transformer<S,T>`, exact witness identity answers *which handler
+executes*, while independently constructed `Rekey<Arm,T>` answers *what
+result that selected source Arm is allowed to produce*. The handler's declared
+result may be checked against Rekey but cannot define Rekey.
+
+The detailed design is
+[transformer-witness-correspondence.md](transformer-witness-correspondence.md).
+The production source boundary is guarded by
+`probes/analysis/interception_handler_witness_audit.py`.
+
+Current production status:
+
+```text
+exact trait invocation pipeline                 present
+full conformance-environment materialization   present
+selected callable realized in current world    present
+stable late Site/Arm role record               missing
+ground RuntimeTypeRef merge helper             missing
+proxy construction carries exact witness       missing
+interception consumes exact witness             missing
+ordinary around(_) lookup                       still present
+```
+
+Therefore TI-P4/TI-P5 remain blocked even independently of the mapped Rekey
+result, although the reusable proof-execution infrastructure is already in
+place.
+

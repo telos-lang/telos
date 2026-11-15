@@ -4,6 +4,7 @@ use super::vm_support;
 use std::sync::Arc;
 use telos_core::modules::compile::{EntrySelection, ProgramCompiler};
 use telos_core::modules::semantic_lowering::DataConstructionLoweringSpec;
+use telos_core::typing::descriptor_materialize::{reify_runtime_type, MaterializeError};
 use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
 use telos_core::value::Value;
 use telos_core::vm::interception::InterceptionRequest;
@@ -180,6 +181,89 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         access_class: None,
         access_origin: Default::default(),
     };
+
+    // TI-AUTH-06: a real VM-created Invocation does not expose its retained
+    // target, selected-arm key, raw call state, or captured authority through
+    // guessed ordinary selectors.
+    let invocation = vm
+        .capture_intercepted_call(request.clone())
+        .expect("VM-created Invocation");
+    for name in [
+        "target",
+        "interceptor",
+        "call",
+        "siteKey",
+        "armKey",
+        "accessClass",
+        "accessOrigin",
+        "rawCall",
+        "rawTarget",
+    ] {
+        let guessed = vm.get_or_intern(name);
+        assert!(
+            vm.send_dynamic(invocation, guessed, &[]).is_err(),
+            "Invocation unexpectedly exposed #{name}"
+        );
+    }
+
+    // TI-AUTH-05: reflecting the exact runtime type of an Invocation must
+    // fail closed while runtime CallKey has no canonical public descriptor.
+    // Descriptive reflection may later gain a CallKeyDescriptor, but this test
+    // must then be replaced by a no-capability-strengthening inverse check.
+    let invocation_type =
+        telos_core::typing::reify::runtime_type_of_value(&mut vm, invocation);
+    match reify_runtime_type(&mut vm, invocation_type) {
+        Err(MaterializeError::UnsupportedRuntimeType(message)) => assert!(
+            message.contains("runtime call keys have no canonical TypeDescriptor case"),
+            "unexpected CallKey reflection rejection: {message}"
+        ),
+        other => panic!(
+            "Invocation type reflection unexpectedly materialized CallKey authority: {other:?}"
+        ),
+    }
+
+    // TI-AUTH-08: identity/GC observation may keep a capability alive, but it
+    // must not expose the retained target, selected Arm, or authority state.
+    let proceed = vm
+        .capture_proceed(invocation)
+        .expect("VM-created Proceed");
+
+    // TI-AUTH-01/02: ordinary class-side construction cannot mint either
+    // native-representation capability. Primary construction is ordinary
+    // class-object call() dispatch; the generic allocator must reject these
+    // classes because only the VM may create their payloads/type indices.
+    let call0 = vm.get_or_intern("call()");
+    for capability in [invocation, proceed] {
+        let class = capability.class(&vm);
+        assert!(
+            vm.heap.class(class).native_repr,
+            "interception capability class must reject generic allocation"
+        );
+        assert!(
+            vm.send_dynamic(Value::obj(class), call0, &[]).is_err(),
+            "generic class construction unexpectedly minted interception capability"
+        );
+    }
+
+    let invocation_id = invocation.as_obj().expect("Invocation object identity");
+    let proceed_id = proceed.as_obj().expect("Proceed object identity");
+    vm.push_root_for_test(invocation);
+    vm.push_root_for_test(proceed);
+    vm.force_gc();
+    assert!(vm.heap.try_get(invocation_id).is_some());
+    assert!(vm.heap.try_get(proceed_id).is_some());
+    for capability in [invocation, proceed] {
+        for name in ["target", "rawCall", "siteKey", "armKey", "accessOrigin"] {
+            let guessed = vm.get_or_intern(name);
+            assert!(
+                vm.send_dynamic(capability, guessed, &[]).is_err(),
+                "capability unexpectedly exposed #{name} after GC"
+            );
+        }
+    }
+    vm.pop_root_for_test();
+    vm.pop_root_for_test();
+
     assert_eq!(vm.deliver_interception(handler, request).expect("Invocation handler executes").as_int(), Some(8));
     for name in ["argumentsMatch", "argumentsReject", "resultMatch", "resultReject"] {
         let selector = vm.get_or_intern(name);

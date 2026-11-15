@@ -133,6 +133,12 @@ def fixture():
                 "kind": "proceed_select",
                 "invocation_id": "outer",
                 "proceed_id": "outer-p1",
+                "continuation_token": {
+                    "fiber_seq": 1,
+                    "frame_index": 7,
+                    "generation": 42,
+                    "ordinal": 1,
+                },
                 "target_arm": {
                     "arm_id": "target-expr",
                     "selector": "add",
@@ -145,6 +151,12 @@ def fixture():
                 "seq": 4,
                 "kind": "interception_enter",
                 "invocation_id": "inner",
+                "parent_continuation_token": {
+                    "fiber_seq": 1,
+                    "frame_index": 7,
+                    "generation": 42,
+                    "ordinal": 1,
+                },
                 "site": manifest["calls"]["inner"]["site"],
                 "arm": manifest["calls"]["inner"]["arm"],
                 "entry_target_arm": manifest["calls"]["inner"]["entry_target_arm"],
@@ -161,6 +173,12 @@ def fixture():
                 "kind": "target_return",
                 "invocation_id": "outer",
                 "proceed_id": "outer-p1",
+                "continuation_token": {
+                    "fiber_seq": 1,
+                    "frame_index": 7,
+                    "generation": 42,
+                    "ordinal": 1,
+                },
                 "return_to": "handler",
                 "result_type": "ExprId",
             },
@@ -211,6 +229,36 @@ class InterceptionTraceOracleTests(unittest.TestCase):
         with self.assertRaisesRegex(
             TraceError,
             "child caller result exceeds parent source Arm",
+        ):
+            validate(manifest, trace)
+
+    def test_child_parent_continuation_token_must_match_parent_proceed(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        trace["events"][3]["parent_continuation_token"]["ordinal"] = 2
+        with self.assertRaisesRegex(
+            TraceError,
+            "child parent continuation token does not match parent Proceed",
+        ):
+            validate(manifest, trace)
+
+    def test_parent_resume_continuation_token_must_match_proceed(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        trace["events"][5]["continuation_token"]["generation"] = 99
+        with self.assertRaisesRegex(
+            TraceError,
+            "target return continuation token differs from Proceed",
+        ):
+            validate(manifest, trace)
+
+    def test_proceed_requires_runtime_continuation_token(self):
+        manifest, trace = fixture()
+        trace = copy.deepcopy(trace)
+        del trace["events"][2]["continuation_token"]
+        with self.assertRaisesRegex(
+            TraceError,
+            "expected object",
         ):
             validate(manifest, trace)
 
