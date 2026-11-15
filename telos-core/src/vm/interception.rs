@@ -356,7 +356,6 @@ impl VM {
             .interner
             .intern(&spec.handler_invocation.requirement.selector.encode());
         let layout = self.invocation_layout_for_selector(selector, 1)?;
-        let receiver_index = self.stack.len();
         self.stack.push(interceptor);
         self.stack.push(invocation);
         let base_frames = self.frames.len();
@@ -377,9 +376,6 @@ impl VM {
         let result = self.run_until(base_frames);
         self.leave_native_reentry();
 
-        // Keep the receiver index live in the source as an explicit assertion
-        // that this helper stages one receiver plus one Invocation argument.
-        debug_assert!(self.stack.len() >= receiver_index || result.is_ok());
         result
     }
 
