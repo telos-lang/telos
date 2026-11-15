@@ -142,6 +142,30 @@ let handler = Handler()
         ),
     }
 
+    // TI-AUTH-08: identity/GC observation may keep a capability alive, but it
+    // must not expose the retained target, selected Arm, or authority state.
+    let proceed = vm
+        .capture_proceed(invocation)
+        .expect("VM-created Proceed");
+    let invocation_id = invocation.as_obj().expect("Invocation object identity");
+    let proceed_id = proceed.as_obj().expect("Proceed object identity");
+    vm.push_root_for_test(invocation);
+    vm.push_root_for_test(proceed);
+    vm.force_gc();
+    assert!(vm.heap.try_get(invocation_id).is_some());
+    assert!(vm.heap.try_get(proceed_id).is_some());
+    for capability in [invocation, proceed] {
+        for name in ["target", "rawCall", "siteKey", "armKey", "accessOrigin"] {
+            let guessed = vm.get_or_intern(name);
+            assert!(
+                vm.send_dynamic(capability, guessed, &[]).is_err(),
+                "capability unexpectedly exposed #{name} after GC"
+            );
+        }
+    }
+    vm.pop_root_for_test();
+    vm.pop_root_for_test();
+
     assert_eq!(vm.deliver_interception(handler, request).expect("Invocation handler executes").as_int(), Some(8));
     for name in ["argumentsMatch", "argumentsReject", "resultMatch", "resultReject"] {
         let selector = vm.get_or_intern(name);
