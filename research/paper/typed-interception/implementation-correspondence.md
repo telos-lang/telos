@@ -540,3 +540,87 @@ is possible but expands the language/theorem surface.
 This distinction is independent of the concrete mapped caller Result algorithm:
 the checker can already construct that Result, but it remains an external return
 representation, not source Site or handler authority.
+
+## 25. Exact interception handler witness boundary
+
+The production VM already contains an exact compiler-proof execution path for
+ordinary trait invocations, but typed interception does not yet use it.
+
+`ExecutableTraitInvocationSpec` retains:
+
+- the compiler-selected executable trait target;
+- requirement identity and slots;
+- antecedent selections;
+- type-binding recipes;
+- the call-environment recipe.
+
+`materialize_trait_environment_in_world` reconstructs the runtime type and
+conformance environments, then realizes that already-selected stable callable
+in the current dispatch world. This is the right semantic identity boundary
+for `Interceptor<S>` and `Transformer<S,T>`.
+
+Current `deliver_interception` instead performs ordinary lookup of
+`around(_)` with `GenericSupply::Handler`. It therefore has ground Site/Arm
+arguments but not exact compiler-selected conformance identity.
+
+The missing adaptation is small but semantic:
+
+```text
+proxy construction
+    -> exact ExecutableTraitInvocationSpec
+    -> compiler-projected stable late-binding roles:
+         Site parameter
+         Arm parameter
+         optional Surface parameter if ABI requires it
+
+interception capture
+    -> ground Site RuntimeCallKey
+    -> ground Arm RuntimeCallKey
+
+trait materialization
+    -> instantiate ordinary compiler recipes
+    -> merge direct ground RuntimeTypeRef bindings by stable parameter identity
+    -> reject duplicate disagreement
+    -> preserve requirement/antecedent conformance slots
+    -> realize selected stable callable in current compatible world
+    -> activate selected handler
+```
+
+Runtime must not infer these roles from names or handler binder arity. Callable
+generic parameters already have stable `StableTypeParameterRef` identity, so
+the compiler can transport the role map directly.
+
+The current-world realization of the selected callable is intentional and is
+not dynamic trait rediscovery. What is forbidden is using receiver selector
+lookup to choose which `around` implementation constitutes the conformance.
+
+For an ordinary `Interceptor<S>`, the expected result remains the retained
+source `Arm.Result`.
+
+For a `Transformer<S,T>`, exact witness identity answers *which handler
+executes*, while independently constructed `Rekey<Arm,T>` answers *what
+result that selected source Arm is allowed to produce*. The handler's declared
+result may be checked against Rekey but cannot define Rekey.
+
+The detailed design is
+[transformer-witness-correspondence.md](transformer-witness-correspondence.md).
+The production source boundary is guarded by
+`probes/analysis/interception_handler_witness_audit.py`.
+
+Current production status:
+
+```text
+exact trait invocation pipeline                 present
+full conformance-environment materialization   present
+selected callable realized in current world    present
+stable late Site/Arm role record               missing
+ground RuntimeTypeRef merge helper             missing
+proxy construction carries exact witness       missing
+interception consumes exact witness             missing
+ordinary around(_) lookup                       still present
+```
+
+Therefore TI-P4/TI-P5 remain blocked even independently of the mapped Rekey
+result, although the reusable proof-execution infrastructure is already in
+place.
+
