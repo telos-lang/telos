@@ -147,6 +147,24 @@ let handler = Handler()
     let proceed = vm
         .capture_proceed(invocation)
         .expect("VM-created Proceed");
+
+    // TI-AUTH-01/02: ordinary class-side construction cannot mint either
+    // native-representation capability. Primary construction is ordinary
+    // class-object call() dispatch; the generic allocator must reject these
+    // classes because only the VM may create their payloads/type indices.
+    let call0 = vm.get_or_intern("call()");
+    for capability in [invocation, proceed] {
+        let class = capability.class(&vm);
+        assert!(
+            vm.heap.class(class).native_repr,
+            "interception capability class must reject generic allocation"
+        );
+        assert!(
+            vm.send_dynamic(Value::obj(class), call0, &[]).is_err(),
+            "generic class construction unexpectedly minted interception capability"
+        );
+    }
+
     let invocation_id = invocation.as_obj().expect("Invocation object identity");
     let proceed_id = proceed.as_obj().expect("Proceed object identity");
     vm.push_root_for_test(invocation);
