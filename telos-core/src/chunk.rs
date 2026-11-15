@@ -5,7 +5,7 @@ use crate::interner::Symbol;
 use crate::modules::semantic_lowering::{
     AnonymousProductConstructionLoweringSpec, DataConstructionLoweringSpec, DataDeclarationLoweringSpec, EnumLoweringSpec, ExecutableFamilyCandidateSet,
     ExecutableFamilyDescriptor, ExecutableInvocationTarget, ExistentialPackSpec, ExistentialRequirementInvocationSpec,
-    InterceptionHandlerInvocationSpec, TraitInvocationSpec, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
+    InterceptionHandlerInvocationSpec, InterceptionHandlerKind, TraitInvocationSpec, TraitRequirementInvocationSpec, VariantConstructionLoweringSpec,
 };
 use crate::typing::{RuntimeCallEnvironmentRecipe, RuntimeTypeRecipe};
 use crate::value::Value;
@@ -149,6 +149,7 @@ impl ExecutableTraitInvocationSpec {
 /// proxy synthesis explicitly installs the returned semantic-pool index.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct ExecutableInterceptionHandlerSpec {
+    pub kind: InterceptionHandlerKind,
     pub handler_invocation: ExecutableTraitInvocationSpec,
     pub site_parameter: StableTypeParameterRef,
     pub arm_parameter: StableTypeParameterRef,
@@ -157,6 +158,7 @@ pub struct ExecutableInterceptionHandlerSpec {
 impl ExecutableInterceptionHandlerSpec {
     pub(crate) fn from_semantic(spec: &InterceptionHandlerInvocationSpec) -> Self {
         Self {
+            kind: spec.kind,
             handler_invocation: ExecutableTraitInvocationSpec::from_semantic(
                 &spec.handler_invocation,
             ),
