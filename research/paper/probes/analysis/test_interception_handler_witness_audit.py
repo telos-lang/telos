@@ -71,22 +71,39 @@ fn invoke_trait_selected() {}
 """
 
 BASE_INTERCEPTION = r"""
+use crate::chunk::ExecutableInterceptionHandlerSpec;
 const AROUND_SELECTOR: &str = "around(_)";
-fn deliver_interception(&mut self) {
-    let selector = self.interner.intern(AROUND_SELECTOR);
-    let resolved = self.resolve_interception_target(
-        interceptor,
-        selector,
-        &[invocation],
-        GenericSupply::Handler {
-            surface: call.surface,
-            site: call.site_key,
-            arm: call.arm_key,
-        },
-        None,
-        Default::default(),
-        "interception handler delivery",
+
+fn drive_exact_interception_handler(
+    &mut self,
+    spec: &ExecutableInterceptionHandlerSpec,
+) {
+    let handler_invocation = &spec.handler_invocation;
+    self.materialize_trait_environment_with_ground_bindings(
+        handler_invocation,
+        &ground_bindings,
     );
+}
+
+fn deliver_interception(&mut self) {
+    if let Some(spec) = exact_handler {
+        self.drive_exact_interception_handler(spec);
+    } else {
+        let selector = self.interner.intern(AROUND_SELECTOR);
+        let resolved = self.resolve_interception_target(
+            interceptor,
+            selector,
+            &[invocation],
+            GenericSupply::Handler {
+                surface: call.surface,
+                site: call.site_key,
+                arm: call.arm_key,
+            },
+            None,
+            Default::default(),
+            "interception handler delivery",
+        );
+    }
 }
 """
 
@@ -150,7 +167,7 @@ class HandlerWitnessAuditTests(unittest.TestCase):
         self.assertTrue(result.ground_binding_merge)
         self.assertTrue(result.binding_conflict_rejected)
         self.assertFalse(result.proxy_carries_exact_witness)
-        self.assertFalse(result.interception_consumes_exact_witness)
+        self.assertTrue(result.interception_consumes_exact_witness)
         self.assertTrue(result.ordinary_around_lookup_present)
         self.assertFalse(result.exact_handler_delivery_ready)
 
