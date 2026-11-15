@@ -68,6 +68,7 @@ class ProductionCorrespondence:
     ordinary_ok: bool
     mapped_ok: bool
     reasons: tuple[str, ...]
+    observations: tuple[str, ...] = ()
 
     @property
     def source_arm_correspondence_ok(self) -> bool:
@@ -86,6 +87,7 @@ def analyze_production_correspondence(
     """Validate the finite decoding of one production interception capture."""
 
     reasons: list[str] = []
+    observations: list[str] = []
     site = call.site_key
     arm = call.arm_key
 
@@ -113,8 +115,18 @@ def analyze_production_correspondence(
 
     if site.pack_kind != "caller":
         reasons.append("PROD_SITE_PACK_NOT_CALLER")
-    if arm.pack_kind != "lanes":
-        reasons.append("PROD_ARM_PACK_NOT_LANES")
+    # Audited production behavior at 149746fc: capture_intercepted_call builds
+    # both Site and Arm with RuntimeCallKeyPack::Caller. The Arm still contains
+    # the selected-arm Pack node, but it does not use the overlay enum's
+    # documented Lanes variant. This is representation drift, not a soundness
+    # failure by itself; using Caller is what currently lets Arm::Arguments
+    # reduce through call_key_projection.
+    if arm.pack_kind != "caller":
+        reasons.append("PROD_ARM_PACK_NOT_CURRENT_GROUND_REPRESENTATION")
+    else:
+        observations.append(
+            "PROD_ARM_PACK_USES_CALLER_VARIANT_FOR_SELECTED_ARM"
+        )
     if site.intercepted:
         reasons.append("PROD_SITE_SPURIOUSLY_INTERCEPTED")
     if not arm.intercepted:
@@ -157,4 +169,5 @@ def analyze_production_correspondence(
         ordinary_ok=source_ok,
         mapped_ok=mapped_ok,
         reasons=tuple(sorted(set(reasons))),
+        observations=tuple(sorted(set(observations))),
     )
