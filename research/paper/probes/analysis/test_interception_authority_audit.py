@@ -21,7 +21,7 @@ export native primitive class Invocation<S, Site, Arm> is Object {
 """
 
 GOOD_HEAP = """
-pub(crate) struct InterceptionCall {
+pub struct InterceptionCall {
     target: Value,
     arm: ObjRef,
     site_key: RuntimeTypeRef,
