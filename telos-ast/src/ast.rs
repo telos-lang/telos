@@ -1021,6 +1021,7 @@ impl ProtocolDef {
                 name: param.name.clone(),
                 name_range: param.name_range,
                 domain: param.kind.clone(),
+                bounds: param.bounds.clone(),
                 range: param.range,
             })
             .collect();
