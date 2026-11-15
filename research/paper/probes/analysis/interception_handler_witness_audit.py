@@ -224,14 +224,17 @@ def audit_sources(
     exact_consume_markers = (
         "handler_invocation",
         "materialize_trait_environment_with_ground_bindings",
+        "drive_exact_interception_handler",
         "deliver_selected_trait",
         "invoke_interception_trait",
         "drive_selected_trait",
     )
     interception_consumes_exact_witness = (
         _any(interception_source, exact_consume_markers)
-        and "ExecutableTraitInvocationSpec" in (
-            interception_source + "\n" + joined_proxy_sources
+        and (
+            "ExecutableInterceptionHandlerSpec" in interception_source
+            or "ExecutableTraitInvocationSpec"
+            in (interception_source + "\n" + joined_proxy_sources)
         )
     )
     if interception_consumes_exact_witness:
