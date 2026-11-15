@@ -83,6 +83,32 @@ late call binder.
 The compiler decides these roles. The VM must not infer them from spelling,
 count, selector, expected result, or Invocation's runtime class.
 
+The existing witness-compatibility proof already supplies the required
+candidate/requirement generic correspondence. witness_generic_contract verifies
+equal generic arity and kind contracts, and callable_generic_alpha_substitution
+pairs each candidate generic parameter with the corresponding requirement
+parameter in canonical generic-signature order.
+
+For the canonical Interceptor/Transformer around requirement, the compiler can
+therefore project roles in two stages:
+
+1. recognize the canonical trait requirement by declaration identity and
+   requirement identity;
+2. use the validated requirement-to-selected-candidate generic correspondence
+   to translate the canonical requirement roles Site and Arm to the selected
+   callable's own stable parameter identities.
+
+The use of generic ordinal correspondence here is compiler proof projection,
+not runtime positional guessing. The generic-signature compatibility check is
+what makes the mapping authoritative. If the candidate generic signature does
+not match the requirement, witness selection already fails.
+
+The projected runtime record should contain the selected callable-owned stable
+parameter references, not the requirement-side TypeParameterId values, because
+the runtime handler environment is keyed by the selected callable's stable
+binder identities.
+
+
 ## 5. Ground-binding materialization helper
 
 The clean runtime extension is conceptually:
