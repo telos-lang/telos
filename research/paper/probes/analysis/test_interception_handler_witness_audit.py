@@ -15,6 +15,18 @@ pub struct ExecutableTraitInvocationSpec {
     pub antecedent_slots: Box<[(u16, ExecutableTraitSelectionTarget, Selector)]>,
     pub type_bindings: Box<[(StableTypeParameterRef, RuntimeTypeRecipe)]>,
 }
+
+pub struct ExecutableInterceptionHandlerSpec {
+    pub handler_invocation: ExecutableTraitInvocationSpec,
+    pub site_parameter: StableTypeParameterRef,
+    pub arm_parameter: StableTypeParameterRef,
+}
+
+pub struct ExecutableSemanticPool {
+    pub interception_handlers: Vec<ExecutableInterceptionHandlerSpec>,
+}
+
+fn add_interception_handler() {}
 """
 
 BASE_DISPATCH = r"""
@@ -133,7 +145,8 @@ class HandlerWitnessAuditTests(unittest.TestCase):
         self.assertTrue(result.current_world_selected_identity)
         self.assertTrue(result.role_projection_available)
         self.assertTrue(result.exact_handler_projection_available)
-        self.assertFalse(result.stable_late_binding_roles)
+        self.assertTrue(result.executable_handler_transport_available)
+        self.assertTrue(result.stable_late_binding_roles)
         self.assertTrue(result.ground_binding_merge)
         self.assertTrue(result.binding_conflict_rejected)
         self.assertFalse(result.proxy_carries_exact_witness)
@@ -142,12 +155,7 @@ class HandlerWitnessAuditTests(unittest.TestCase):
         self.assertFalse(result.exact_handler_delivery_ready)
 
     def test_ready_shape_requires_stable_roles_ground_merge_and_exact_consumption(self):
-        chunk = BASE_CHUNK + r"""
-pub struct InterceptionHandlerGroundBindingTransport {
-    pub site_parameter: StableTypeParameterRef,
-    pub arm_parameter: StableTypeParameterRef,
-}
-"""
+        chunk = BASE_CHUNK
         dispatch = BASE_DISPATCH + r"""
 fn materialize_trait_environment_with_ground_bindings(
     spec: &ExecutableTraitInvocationSpec,
@@ -184,9 +192,25 @@ fn deliver_interception(&mut self, spec: &ExecutableTraitInvocationSpec) {
             dispatch=dispatch,
             interception=interception,
             lowering=lowering,
+            proxy_sources=(
+                "struct ProxyConstructionLoweringSpec { "
+                "interception_handler_index: u16 }",
+            ),
         )
         self.assertTrue(result.exact_handler_delivery_ready, result.reasons)
         self.assertFalse(result.ordinary_around_lookup_present)
+
+    def test_missing_executable_handler_transport_is_not_ready(self):
+        chunk = BASE_CHUNK.replace(
+            "ExecutableInterceptionHandlerSpec",
+            "UnrelatedHandlerSpec",
+        )
+        result = self.audit(chunk=chunk)
+        self.assertFalse(result.executable_handler_transport_available)
+        self.assertIn(
+            "HANDLER_EXECUTABLE_TRANSPORT_MISSING",
+            result.reasons,
+        )
 
     def test_missing_exact_handler_projection_is_not_ready(self):
         lowering = BASE_LOWERING.replace(
@@ -213,11 +237,10 @@ fn deliver_interception(&mut self, spec: &ExecutableTraitInvocationSpec) {
         )
 
     def test_missing_site_role_is_not_ready(self):
-        chunk = BASE_CHUNK + r"""
-pub struct InterceptionHandlerGroundBindings {
-    pub arm_parameter: StableTypeParameterRef,
-}
-"""
+        chunk = BASE_CHUNK.replace(
+            "    pub site_parameter: StableTypeParameterRef,\n",
+            "",
+        )
         result = self.audit(chunk=chunk)
         self.assertFalse(result.stable_late_binding_roles)
         self.assertIn(
@@ -226,15 +249,14 @@ pub struct InterceptionHandlerGroundBindings {
         )
 
     def test_missing_arm_role_is_not_ready(self):
-        chunk = BASE_CHUNK + r"""
-pub struct InterceptionHandlerGroundBindings {
-    pub site_parameter: StableTypeParameterRef,
-}
-"""
+        chunk = BASE_CHUNK.replace(
+            "    pub arm_parameter: StableTypeParameterRef,\n",
+            "",
+        )
         result = self.audit(chunk=chunk)
         self.assertFalse(result.stable_late_binding_roles)
         self.assertIn(
-            "HANDLER_STABLE_LATE_BINDING_ROLES_MISSING",
+            "HANDLER_STABLE_LATE_BINDING_ROLE_TRANSPORT_MISSING",
             result.reasons,
         )
 
