@@ -29,6 +29,10 @@
 | TI-M29 | allow `InterceptionCall.result_type` and Arm call-key result to drift apart | TI-PRODUCTION-BRIDGE | handler/Proceed use a result bound different from selected Arm evidence |
 | TI-M30 | promote a mapped handler solely from its resolved `around` return type without a concrete runtime `Rekey<Arm,T>::Result` reduction witness | TI-PRODUCTION-REKEY | transformed handler authority is assumed rather than constructed |
 | TI-M31 | treat `deliver_interception` fallback from unresolved mapped handler result to source `Arm.Result` as valid Rekey evidence | TI-PRODUCTION-REKEY | transformer result authority collapses to the source Arm contract instead of the mapped Arm contract |
+| TI-M32 | add a public `Invocation.target`/raw-call projection | TI-AUTH | source obtains captured target or capability state directly |
+| TI-M33 | expose sensitive `InterceptionCall` fields through a public host/reflection API | TI-AUTH | crate-private capture authority becomes externally reachable |
+| TI-M34 | add generic `Object::Interception` raw-state reflection or make `Object.rawAttributes` public | TI-AUTH | ordinary reflection unwraps capability storage |
+| TI-M35 | materialize runtime CallKey metadata into a public descriptor with an inverse capability constructor | TI-AUTH | descriptive reflection becomes authority amplification |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
