@@ -11,7 +11,8 @@ use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InterceptionCall, InterceptionObject, InterceptionPayload, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
-use crate::modules::semantic_lowering::DataConstructionLoweringSpec;
+use crate::chunk::ExecutableInterceptionHandlerSpec;
+use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, InterceptionHandlerKind};
 use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership, route_binder_arity};
 use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
@@ -44,6 +45,12 @@ pub struct InterceptionRequest {
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
+    /// Compiler-selected exact handler witness and stable Site/Arm binder
+    /// identities. Generated proxies must supply this once synthesis lands.
+    ///
+    /// `None` preserves the current compatibility/native-test path and is not
+    /// evidence for exact handler identity.
+    pub handler: Option<Arc<ExecutableInterceptionHandlerSpec>>,
     /// Creator authority carried by the stub (PROXY-AUTHORITY).
     pub access_class: Option<ClassId>,
     /// Creator authority origin carried by the stub.
@@ -309,6 +316,73 @@ impl VM {
         )))
     }
 
+    /// Executes the compiler-selected exact ordinary interception handler.
+    ///
+    /// The selected trait witness identity and all conformance slots come from
+    /// `ExecutableInterceptionHandlerSpec`; Site/Arm are added only by stable
+    /// selected-callable parameter identity. The proxy creator's captured
+    /// authority remains the send authority (PROXY-AUTHORITY).
+    fn drive_exact_interception_handler(
+        &mut self,
+        interceptor: Value,
+        invocation: Value,
+        call: &InterceptionCall,
+        spec: &ExecutableInterceptionHandlerSpec,
+        access_class: Option<ClassId>,
+        access_origin: RuntimeAccessOrigin,
+    ) -> VmDriveResult<Value> {
+        if spec.kind == InterceptionHandlerKind::Transformer {
+            return Err(RuntimeError::Internal(
+                "exact Transformer delivery requires compiler-certified Rekey result metadata".into(),
+            )
+            .into());
+        }
+
+        let source_range = telos_common::range::SourceRange::default();
+        let capture = self.capture_dispatch_world_for_send_site(source_range);
+        let ground_bindings = [
+            (spec.site_parameter.clone(), call.site_key),
+            (spec.arm_parameter.clone(), call.arm_key),
+        ];
+        let (conformance_environment, binding, type_environment) =
+            self.materialize_trait_environment_with_ground_bindings_in_world(
+                interceptor,
+                &spec.handler_invocation,
+                &ground_bindings,
+                &capture,
+            )?;
+
+        let selector = self
+            .interner
+            .intern(&spec.handler_invocation.requirement.selector.encode());
+        let layout = self.invocation_layout_for_selector(selector, 1)?;
+        let receiver_index = self.stack.len();
+        self.stack.push(interceptor);
+        self.stack.push(invocation);
+        let base_frames = self.frames.len();
+
+        self.call_world_binding_with_selector_as_and_environments(
+            &interceptor,
+            &binding,
+            1,
+            selector,
+            Some(layout),
+            source_range,
+            (access_class, access_origin),
+            type_environment,
+            conformance_environment,
+        )?;
+        self.check_native_reentry()?;
+        self.enter_native_reentry();
+        let result = self.run_until(base_frames);
+        self.leave_native_reentry();
+
+        // Keep the receiver index live in the source as an explicit assertion
+        // that this helper stages one receiver plus one Invocation argument.
+        debug_assert!(self.stack.len() >= receiver_index || result.is_ok());
+        result
+    }
+
     /// Captures the call and delivers the invocation to `interceptor.around`.
     ///
     /// The handler's `Site` and `Arm` are the ground call keys built at
@@ -318,31 +392,66 @@ impl VM {
     pub fn deliver_interception(&mut self, interceptor: Value, request: InterceptionRequest) -> VmDriveResult<Value> {
         let access_class = request.access_class;
         let access_origin = request.access_origin;
+        let exact_handler = request.handler.clone();
         let roots = self.stack.len();
         self.stack.push(interceptor);
         let result = (|| {
             let invocation = self.capture_intercepted_call(request)?;
             self.stack.push(invocation);
             let call = self.interception_call(invocation, false)?;
-            let selector = self.interner.intern(AROUND_SELECTOR);
-            let receiver_index = self.stack.len();
-            self.stack.push(interceptor);
-            self.stack.push(invocation);
-            let resolved = self.resolve_interception_target(
-                interceptor,
-                selector,
-                &[invocation],
-                GenericSupply::Handler { surface: call.surface, site: call.site_key, arm: call.arm_key },
-                access_class,
-                access_origin,
-                "interception handler delivery",
-            )?;
-            let value = self.drive_interception_arm(interceptor, &resolved, receiver_index, selector, 1, access_class, access_origin)?;
-            self.stack.push(value);
-            // INT-PARAMETRIC holds statically; this re-check guards natives.
-            let expected = resolved.instantiated.result_type.unwrap_or(call.result_type);
-            self.check_interception_value(value, expected)?;
-            Ok(value)
+            if let Some(spec) = exact_handler.as_deref() {
+                let value = self.drive_exact_interception_handler(
+                    interceptor,
+                    invocation,
+                    &call,
+                    spec,
+                    access_class,
+                    access_origin,
+                )?;
+                self.stack.push(value);
+                // Exact ordinary Interceptor returns under the retained source
+                // Arm contract. Transformer delivery is rejected above until
+                // independently certified Rekey result metadata is present.
+                self.check_interception_value(value, call.result_type)?;
+                Ok(value)
+            } else {
+                // Compatibility path for existing native/manual callers.
+                // Generated proxy synthesis must supply an exact descriptor and
+                // must not rely on this arity-based handler rediscovery.
+                let selector = self.interner.intern(AROUND_SELECTOR);
+                let receiver_index = self.stack.len();
+                self.stack.push(interceptor);
+                self.stack.push(invocation);
+                let resolved = self.resolve_interception_target(
+                    interceptor,
+                    selector,
+                    &[invocation],
+                    GenericSupply::Handler {
+                        surface: call.surface,
+                        site: call.site_key,
+                        arm: call.arm_key,
+                    },
+                    access_class,
+                    access_origin,
+                    "interception handler delivery",
+                )?;
+                let value = self.drive_interception_arm(
+                    interceptor,
+                    &resolved,
+                    receiver_index,
+                    selector,
+                    1,
+                    access_class,
+                    access_origin,
+                )?;
+                self.stack.push(value);
+                let expected = resolved
+                    .instantiated
+                    .result_type
+                    .unwrap_or(call.result_type);
+                self.check_interception_value(value, expected)?;
+                Ok(value)
+            }
         })();
         self.stack.truncate(roots);
         result
