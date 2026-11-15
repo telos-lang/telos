@@ -229,7 +229,12 @@ At `next@149746fc`, the relevant implementation facts are:
 
 - `Invocation` is a native primitive class with no source constructor and no
   public target/interceptor/raw-call projection;
-- `Proceed` is constructed by the VM from an existing VM-created Invocation;
+- `Proceed` likewise has no source initializer and is constructed by the VM
+  from an existing VM-created Invocation;
+- explicit conformance validation routes canonical typed-dispatch capabilities
+  through `DispatchUniverseIds::is_canonical_dispatch_capability` and rejects
+  them with `ConformanceCompilerDerivedTrait`; `Call` and `Intercepted`
+  are both in that seal set;
 - captured state is held in a host-public `InterceptionCall` Rust type whose
   sensitive fields are `pub(crate)`; external host code can name the type but
   cannot read/construct its raw capture fields;
@@ -241,9 +246,29 @@ At `next@149746fc`, the relevant implementation facts are:
 - internal Rust typing inspection can traverse a runtime CallKey, but that
   internal operation is not a source reflection API.
 
-These facts support a source-audit boundary but do not by themselves prove
-unforgeability across every source/reflection path. TI-P11 therefore remains
-unpromoted until the explicit attack suite executes.
+The research source audit now checks those conditions mechanically. Production
+test source also exists for three concrete attacks:
+
+1. explicit source `impl Call<Surface> for Fake` and
+   `impl Intercepted<Surface> for Fake` must be rejected;
+2. a real VM-created Invocation must reject guessed raw selectors such as
+   `target`, `rawCall`, `siteKey`, and `armKey`;
+3. exact runtime type reflection of Invocation must fail closed while nested
+   runtime CallKey has no canonical public descriptor case.
+
+The formal workspace additionally contains
+`TypedInterceptionAuthority.v`. Its scoped theorem grammar lets reflection
+produce descriptive facts and lets source use already-possessed capabilities,
+but only VM steps may mint Invocation/Proceed identities. The authored
+provenance theorem states that every final capability was either initially
+possessed or VM-minted; reflection-only reachability preserves capability
+possession exactly.
+
+These artifacts still do not prove unforgeability across every
+source/reflection path. The production attacks and formal theorem are unexecuted
+in this research session, direct source construction attacks remain constrained
+by incomplete source-ground CallKey formation, and viewer/cache plus GC/identity
+attacks remain open. TI-P11 therefore remains unpromoted.
 
 A future public `CallKeyDescriptor` is compatible with the theorem only if it
 is descriptive metadata. The required invariant is:
