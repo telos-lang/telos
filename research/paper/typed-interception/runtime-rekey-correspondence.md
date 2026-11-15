@@ -513,8 +513,7 @@ operation that mints the target CallKey.
 
 ## 14. Minimal production implementation sequence
 
-1. Add compiler-recognized Rekey identity/operation to the dispatch intrinsic
-   registry.
+1. **LANDED:** register canonical `Rekey` identity in `DispatchUniverseIds` as a compiler-owned intrinsic type identity distinct from trait capabilities. The remaining operation/reducer semantics are owned by steps 2–8.
 2. During semantic `MapResults`/Transformer checking, emit compiler-certified
    result-map correspondence evidence plus a **pre-lowered mapped-result
    RuntimeTypeRecipe** parameterized by the handler/source `Arm`.
@@ -561,8 +560,7 @@ operation that mints the target CallKey.
 
 ## 15. Promotion gate
 
-TI-P2/TI-P4 production correspondence remains blocked until the implementation
-can produce a concrete ground witness satisfying:
+Canonical `Rekey` identity is now available in production, but TI-P2/TI-P4 production correspondence remains blocked until the implementation can produce a concrete ground witness satisfying:
 
 ```text
 Rekey<actual selected Arm,T>
