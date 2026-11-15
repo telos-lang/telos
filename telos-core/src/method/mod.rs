@@ -8,7 +8,7 @@
 mod object;
 
 pub use object::{
-    ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodKind, MethodObject, MethodRoute, ModuleProjection, PrimitiveFn, RouteArmRuntime, RuntimeAccessOrigin, RuntimeRoutePredicate,
+    ArgumentView, CallOutcome, FrozenMethodBinding, InvocationLayout, LegacyPrimitiveFn, MethodKind, MethodObject, MethodRoute, ModuleProjection, PrimitiveFn, ProxyStubRuntimeSpec, RouteArmRuntime, RuntimeAccessOrigin, RuntimeRoutePredicate,
 };
 
 use crate::interner::Symbol;
