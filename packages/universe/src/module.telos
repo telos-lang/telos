@@ -23,9 +23,10 @@ export primitive base class Module is Object {
   /// Fallback handler for unhandled message sends on this module.
   ///
   /// @param message — The unhandled invocation message.
-  native doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(
+  native doesNotUnderstand<TSel, A, R>(
     _ message: Message<TSel, A, R>
   ) -> R
+    where TSel <: Selector, A <: Pack<***: Any>
 
   /// The unqualified logical name of this module.
   native name -> Symbol

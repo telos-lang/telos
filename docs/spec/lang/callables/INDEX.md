@@ -139,7 +139,7 @@ InvocationLayout
 ArgumentView
 stack windows
 bytecode opcodes
-native primitive ABI
+primitive ABI
 CallOutcome
 frame rewriting
 dispatch-cache representation

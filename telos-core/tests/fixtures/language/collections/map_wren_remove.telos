@@ -1,16 +1,12 @@
-// area: collections
-// spec: map-and-set.md §2; ADR-0039
-// status: PASS
 // Adapted from wren/test/core/map/remove.wren. Wren's `remove(_)` returns the
-// removed value (or `null` if absent); Telos's `remove(_)` returns `self`
-// (chainable, mirrors `List#removeAt`) so the removed value is read via
-// `[]` immediately beforehand instead — `remove(_)` itself stays
-// idempotent (removing an absent key is a no-op).
+// removed value (or `null` if absent); Telos's `remove(_)` on a MutMap does
+// the same, returning `Some(value)` for a present key and `None` for an
+// absent one. Removing an absent key is a no-op.
 
-let m = Map()
-m.at("one", put: 1)
-m.at("two", put: 2)
-m.at("three", put: 3)
+let m = MutMap()
+m.insert(1, for: "one")
+m.insert(2, for: "two")
+m.insert(3, for: "three")
 
 System.print(m.size)
 System.print(m["two"])
@@ -20,7 +16,7 @@ System.print(m["three"])
 m.remove("three")
 System.print(m.size)
 
-// Remove an already-removed entry: no-op, still returns self.
+// Remove an already-removed entry: no-op, returns None.
 System.print(m.get("two"))
 m.remove("two")
 System.print(m.size)

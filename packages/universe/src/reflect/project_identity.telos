@@ -7,7 +7,7 @@
 native data StableProjectIdentity internal(key: String)
 
 /// Session authority token for project identities that are local to one VM.
-native primitive class ProjectSessionToken is Value {}
+primitive class ProjectSessionToken is Value {}
 
 /// Opaque project identity. Session-local identities are not portable.
 native data ProjectIdentity {

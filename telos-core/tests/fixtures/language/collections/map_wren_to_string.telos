@@ -1,35 +1,32 @@
-// area: collections
-// spec: map-and-set.md §2; ADR-0039
-// status: PASS
 // Adapted from wren/test/core/map/to_string.wren — empty map, non-quoted
-// string values, and nested maps via the native `Object::toString`
-// primitive (value.rs's `Value::to_string`, U-COLLTYPES). Two cases are
-// dropped from the Wren original: (1) a custom-class element's own
-// `toString` override is NOT honored when the element is nested inside a
+// string values, and nested maps via the native `toString` rendering.
+// Two cases are dropped from the Wren original: (1) a custom-class element's
+// own `toString` override is NOT honored when the element is nested inside a
 // collection being stringified — a pre-existing, already-tracked gap
 // (DEFERRED.md #19, the "toString-message trap" `List#map` also dodges);
 // (2) the "iteration order is unspecified, check one of six orderings"
-// case — Telos's `Map` is insertion-ordered (not hash-bucket-ordered), so
+// case — Telos's maps are insertion-ordered (not hash-bucket-ordered), so
 // the rendering is deterministic and pinned directly instead of branched.
+// Persistent `Map` renders `Map{…}`; mutable `MutMap` renders `MutMap{…}`.
 
 // Handle empty map.
 System.print(Map())
 
 // Does not quote strings.
-let m1 = Map()
-m1.at("1", put: "2")
+let m1 = MutMap()
+m1.insert("2", for: "1")
 System.print(m1)
 
 // Nested maps.
-let inner = Map()
-let outer = Map()
-outer.at(1, put: inner)
-inner.at(2, put: Map())
+let inner = MutMap()
+let outer = MutMap()
+outer.insert(inner, for: 1)
+inner.insert(Map(), for: 2)
 System.print(outer)
 
 // Insertion order is deterministic (unlike Wren's unspecified hash order).
-let m2 = Map()
-m2.at(1, put: 2)
-m2.at(3, put: 4)
-m2.at(5, put: 6)
+let m2 = MutMap()
+m2.insert(2, for: 1)
+m2.insert(4, for: 3)
+m2.insert(6, for: 5)
 System.print(m2)

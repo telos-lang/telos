@@ -107,11 +107,11 @@ export (
 export (
   Backoff,
   CompletionSource,
-  System,
   Fiber,
   Future,
   FutureSubscription
 ) from .concurrency
+export System from .system
 export SHA1 from .crypto
 export (
   Data,

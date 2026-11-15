@@ -1,15 +1,12 @@
-// area: collections
-// spec: map-and-set.md §2; ADR-0039
-// status: PASS
 // Ported from wren/test/core/map/reuse_tombstone.wren (Wren issue #373
 // regression) — insert, remove, reinsert at a since-vacated key, remove
 // again: the vacated slot must not resurrect a stale entry.
 
-let m = Map()
-m.at(2, put: "two")
-m.at(0, put: "zero")
+let m = MutMap()
+m.insert("two", for: 2)
+m.insert("zero", for: 0)
 m.remove(2)
-m.at(0, put: "zero again")
+m.insert("zero again", for: 0)
 m.remove(0)
 
-System.print(m.hasKey(0))
+System.print(m.containsKey(0))

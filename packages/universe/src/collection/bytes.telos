@@ -4,7 +4,7 @@
 //! operations on contiguous byte buffers.
 
 from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
-from universe.concurrency.fiber import Future
+from universe.concurrency import Future
 from universe.diagnostic.argument import ArgumentError, IndexError
 from universe.diagnostic.error import UseAfterCloseError
 

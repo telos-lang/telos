@@ -74,8 +74,8 @@ class Probe {
 }
 let f10 = Future()
 let helper = Fiber(|| {
-  let mut s = Set()
-  s.add(Probe())
+  let mut s = MutSet()
+  s.insert(Probe())
 })
 helper.try()
 System.print("caught yield across native frame: " + helper.error.unwrapOr(None).message)

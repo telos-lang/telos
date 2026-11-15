@@ -7,7 +7,7 @@ from .number import Number
 from universe.text.errors import IntParseError
 
 /// Signed integer scalar type.
-export native primitive class Int is Number {
+export primitive class Int is Number {
   /// Bitwise AND operator.
   ///
   /// @param other — Operand to AND with.

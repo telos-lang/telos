@@ -13,11 +13,6 @@ export primitive abstract base class Behavior is Object {
   /// Returns the superclass of this behavior.
   native superclass -> Dynamic
 
-  /// Sets the superclass of this behavior.
-  ///
-  /// @param value — The new superclass behavior.
-  native superclass=(_ value: Dynamic) -> Dynamic
-
   /// Returns the name of this behavior.
   native name -> String
 
@@ -58,5 +53,6 @@ export primitive abstract base class Behavior is Object {
   ///
   /// @param cls — Target attribute class.
   /// @returns List of matching attached attributes.
-  attributesOfType(_ cls: Behavior) -> Dynamic = rawAttributes.filter(|a| cls.hasInstance(a))
+  attributesOfType(_ cls: Behavior) -> Dynamic
+    = rawAttributes.filter(|a| cls.hasInstance(a))
 }

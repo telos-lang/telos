@@ -153,10 +153,3 @@ impl<T> Collect for List<T> {
   type Item = T
 }
 
-impl<T |= Hash> Collect for Set<T> {
-  type Item = T
-}
-
-impl<K |= Hash, V> Collect for Map<K, V> {
-  type Item = (key: K, value: V)
-}

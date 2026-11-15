@@ -15,7 +15,7 @@ from .routes import (
 
 /// Frozen executable route for one exact selector in one method-table snapshot.
 /// Its wrapper identity is not semantic route-contract identity.
-native primitive class DynamicRoute is Object {
+primitive class DynamicRoute is Object {
   /// Exact selector represented by this frozen route.
   native selector -> Selector
 

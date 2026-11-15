@@ -6,27 +6,27 @@
 from universe.diagnostic.argument import ArgumentError
 
 /// Failure to acquire cryptographically suitable entropy from the host operating system.
-class EntropyError is Error {}
+export class EntropyError is Error {}
 
 /// Host-backed cryptographically secure random number generator.
 ///
 /// Uses operating system facilities (such as `getrandom` or `/dev/urandom`) to
 /// generate cryptographically secure bytes suitable for secrets, nonces, and keys.
 /// Does not implement [`Generator`] and never falls back to pseudo-random generators.
-class SecureRandom {
+export class SecureRandom {
+  /// Shared singleton instance of [`SecureRandom`].
   mut Self._instance
 
-
-  private init Self.create() { self }
+  /// Returns the shared singleton instance of [`SecureRandom`].
+  private Self.create() -> Self { self }
 
   /// Returns the shared system [`SecureRandom`] capability.
-
   Self.system -> SecureRandom {
     if _instance == Option<Dynamic>::None { _instance = SecureRandom.create() }
     _instance
   }
 
-  internal native primitive rawFill(_ bytes: Bytes) -> Option<String>
+  internal primitive rawFill(_ bytes: Bytes) -> Option<String>
 
   /// Fills `bytes` with cryptographically secure random octets from the operating system.
   ///
@@ -53,5 +53,3 @@ class SecureRandom {
     out
   }
 }
-
-export SecureRandom, EntropyError

@@ -24,7 +24,7 @@ method/declaration metadata and never replaces `Site::Sel` or `Arm::Sel`.
 ```telos
 /// VM-constructed typed interception capability.
 /// Site is the initiating caller key; Arm is the exact selected route arm.
-native primitive class Invocation<S, Site, Arm> is Object
+primitive class Invocation<S, Site, Arm> is Object
   where Site |= Call<S>, Arm |= Call<S>
 {
   /// Checked view of the already-evaluated arguments at the selected arm's pack.
@@ -45,7 +45,7 @@ native primitive class Invocation<S, Site, Arm> is Object
 }
 
 /// Delivers the selected arm to the wrapped target. Captures are opaque.
-native primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
+primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
   native callWith(_ arguments: Arm::Arguments) -> Arm::Result
 }
 ```
@@ -84,13 +84,13 @@ native primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
 ## Interceptors and transformers
 
 ```telos
-trait Interceptor<S> {
-  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>) -> Arm::Result
+trait InterceptSend<S> {
+  interceptSend<Site, Arm>(around invocation: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>, Arm |= Intercepted<S>
 }
 
-trait Transformer<S, T> {
-  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>)
+trait TransformSend<S, T> {
+  transformSend<Site, Arm>(around invocation: Invocation<S, Site, Arm>)
     -> Rekey<Arm, T>::Result
     where Site |= Call<S>, Arm |= Intercepted<S>, Rekey<Arm, T> |= Call<T>
 }
@@ -111,27 +111,28 @@ trait Transformer<S, T> {
     identical mapping, checked at construction and preserved across publication
     (FIN-TRANSFORM-PRESERVES).
   - A mapped entry must remain well-formed (ROUTE-MAP).
-- `Interceptor<S>` is the special case where the exposed surface remains `S`.
+- `Intercept<S>` is the special case where the exposed surface remains `S`.
 - With `T = MapResults<S, F>`, SURF-MAP-REKEY reduces the selected transformed
   result to `F<Arm::Result>`:
 
   ```telos
   type Attempted<T> = Result<T, AnyError>
-
+  
   data Catching()
-  impl<S> Transformer<S, MapResults<S, Attempted>> for Catching {
-    around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Attempted<Arm::Result>
+  impl<S> TransformSend<S, MapResults<S, Attempted>> for Catching {
+    transformSend<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Attempted<Arm::Result>
       where Site |= Call<S>, Arm |= Intercepted<S>
     {
-      { inv.proceed() }.attempt()
+      || { inv.proceed() }.attempt()
     }
   }
   ```
 
 ```telos
 data Timing()
-impl<S> Interceptor<S> for Timing {
-  around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+
+impl<S> Intercept<S> for Timing {
+  intercept<Site, Arm>(around invocation: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>, Arm |= Intercepted<S>
   {
     let start = Clock.monotonic.now
@@ -142,8 +143,9 @@ impl<S> Interceptor<S> for Timing {
 }
 
 data RedactDebug()
-impl Interceptor<Renderer> for RedactDebug {
-  around<Site, Arm>(_ inv: Invocation<Renderer, Site, Arm>) -> Arm::Result
+
+impl Intercept<Renderer> for RedactDebug {
+  intercept<Site, Arm>(around invocation: Invocation<Renderer, Site, Arm>) -> Arm::Result
     where Site |= Call<Renderer>, Arm |= Intercepted<Renderer>
   {
     match Arm::Sel {
@@ -162,11 +164,11 @@ the world current at invocation, without expanding that shape
 
 ```telos
 native class Proxy {
-  native Self.of<T, I>(_ target: T, via interceptor: I) -> T::Surface
-    where I |= Interceptor<T::Surface>
+  native Self<T, I>(for target: T, via interceptor: I) -> T::Surface
+    where I |= Intercept<T::Surface>
 
   native Self.transforming<T, U, X>(_ target: T, via transformer: X) -> U
-    where U |= Protocol, X |= Transformer<T::Surface, U>
+    where U |= Protocol, X |= Transform<T::Surface, U>
 }
 ```
 

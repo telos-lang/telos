@@ -14,8 +14,6 @@ from universe.message import Message
 from universe.reflect.type_descriptor import TypeDescriptor
 from universe.type.type import Type
 
-export Proceed from universe.callable.function
-
 /// Compiler-derived for every behavior-bearing type. No user conformances.
 export trait Behavioral {
   /// Selector-keyed row of this type's members, as seen from the evaluating module.
@@ -99,25 +97,25 @@ export trait Intercepted<S> |= Call<S> {}
 export intrinsic type Rekey<C, T>
 
 /// Non-transforming typed interception handler for surface `S`.
-export trait Interceptor<S> {
+export trait Intercept<S> {
   /// Handles every invocation whose site and selected arm satisfy the bounds.
-  around<Site |= Call<S>, Arm |= Intercepted<S>>(
-    _ invocation: Invocation<S, Site, Arm>
+  intercept<Site |= Call<S>, Arm |= Intercepted<S>>(
+    around invocation: Invocation<S, Site, Arm>
   ) -> Arm::Result
 }
 
 /// Typed interception handler that maps source surface `S` to surface `T`.
-export trait Transformer<S, T> {
+export trait TransformSend<S, T> {
   /// Handles one selected source arm and returns its corresponding result on `T`.
-  around<Site |= Call<S>, Arm |= Intercepted<S>>(
-    _ invocation: Invocation<S, Site, Arm>
+  transformSend<Site |= Call<S>, Arm |= Intercepted<S>>(
+    around invocation: Invocation<S, Site, Arm>
   ) -> Rekey<Arm, T>::Result
     where Rekey<Arm, T> |= Call<T>
 }
 
 /// VM-constructed typed interception context. Source code cannot construct
 /// this value or choose its type indices.
-export native primitive class Invocation<
+export primitive class Invocation<
   S,
   Site |= Call<S>,
   Arm |= Intercepted<S>

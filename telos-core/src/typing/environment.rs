@@ -249,7 +249,7 @@ pub(crate) fn is_dispatch_declaration(declaration: &telos_type_meta::StableDecla
     declaration.module.project == telos_semantic::metadata::stable_identity::to_stable_project(&telos_modules::ProjectIdentity::Universe)
         && declaration.path.len() == 1
         && &*declaration.path[0] == name
-        && declaration.module.path.iter().map(|component| &**component).eq(["type", "dispatch"])
+        && declaration.module.path.iter().map(|component| &**component).eq(["callable", "dispatch"])
 }
 
 /// Reduces `subject::requirement` when `subject` is a runtime call key and the
@@ -1441,10 +1441,10 @@ mod tests {
                 form: TypeNode::AssociatedProjection {
                     subject: TypeNodeId(2),
                     trait_application: telos_type_meta::generic::StableTraitApplicationRef {
-                        declaration: call_requirement("Call", &["type", "dispatch"], requirement).owner,
+                        declaration: call_requirement("Call", &["callable", "dispatch"], requirement).owner,
                         arguments: Box::new([]),
                     },
-                    requirement: call_requirement("Call", &["type", "dispatch"], requirement),
+                    requirement: call_requirement("Call", &["callable", "dispatch"], requirement),
                 },
                 structural_fingerprint: Fingerprint128::ZERO,
             });
@@ -1779,7 +1779,7 @@ mod tests {
         let mut context = TypingContextData::new(Box::new([]));
         let caller_pack = context.overlay.type_ref(RuntimeOverlayTypeNode::Special("CallerPack".into()));
         let (site, result) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(caller_pack));
-        let dispatch = ["type", "dispatch"];
+        let dispatch = ["callable", "dispatch"];
         assert!(matches!(
             call_key_projection(&context, site, &call_requirement("Call", &dispatch, CALL_REQUIREMENT_RESULT)),
             CallKeyProjection::Reduced(reduced) if reduced == result
@@ -1810,7 +1810,7 @@ mod tests {
             CallKeyProjection::NotCallKey
         ));
         assert!(matches!(
-            call_key_projection(&context, caller_pack, &call_requirement("Call", &["type", "dispatch"], CALL_REQUIREMENT_RESULT)),
+            call_key_projection(&context, caller_pack, &call_requirement("Call", &["callable", "dispatch"], CALL_REQUIREMENT_RESULT)),
             CallKeyProjection::NotCallKey
         ));
     }

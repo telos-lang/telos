@@ -1,17 +1,30 @@
-// area: collections
-// spec: map-and-set.md §2; U-COLLTYPES plan.md Phase 1; ADR-0039
-// status: PASS
-// Boundary: re-putting the same key overwrites the value in place — size
+// Boundary: re-inserting the same key overwrites the value in place — size
 // does not grow, and the key's iteration slot is not duplicated.
 
-let m = Map()
-m.at(1, put: "a")
+let m = MutMap()
+m.insert("a", for: 1)
 System.print(m.size)
-m.at(1, put: "b")
-System.print(m.size)
-System.print(m[1])
-m.at(1, put: "c")
+m.insert("b", for: 1)
 System.print(m.size)
 System.print(m[1])
-System.print(m.keys.toList)
-System.print(m.values.toList)
+m.insert("c", for: 1)
+System.print(m.size)
+System.print(m[1])
+
+let mut ks = []
+let mut kit = m.keys
+let mut kstep = kit.next
+while kstep.isSome {
+  ks.append(kstep.unwrap)
+  kstep = kit.next
+}
+System.print(ks)
+
+let mut vs = []
+let mut vit = m.values
+let mut vstep = vit.next
+while vstep.isSome {
+  vs.append(vstep.unwrap)
+  vstep = vit.next
+}
+System.print(vs)

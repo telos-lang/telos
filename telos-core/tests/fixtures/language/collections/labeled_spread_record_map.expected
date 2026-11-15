@@ -1,15 +1,15 @@
-{#head: 0, #left: 2, #right: 3, #tail: 8}
-{#recordLeft: 4, #recordRight: 5}
+Map{#head: 0, #left: 2, #right: 3, #tail: 8}
+Map{#recordLeft: 4, #recordRight: 5}
 true
-{#held: [1, 2], #after: ()}
-{#trailing: 1}
-{#recordLeft: 4, #recordRight: 5}
-{#multiline: 2}
-{#recordLeft: 4, #recordRight: 5}
-{#before: 0, #left: 2, #right: 3, #after: 9}
-{#recordLeft: 4, #recordRight: 5}
-{#mapLeft: 6, #mapRight: 7}
-{}
+Map{#held: [1, 2], #after: ()}
+Map{#trailing: 1}
+Map{#recordLeft: 4, #recordRight: 5}
+Map{#multiline: 2}
+Map{#recordLeft: 4, #recordRight: 5}
+Map{#before: 0, #left: 2, #right: 3, #after: 9}
+Map{#recordLeft: 4, #recordRight: 5}
+Map{#mapLeft: 6, #mapRight: 7}
+Map{}
 duplicate Map literal key
 []
 duplicate Record field `same`

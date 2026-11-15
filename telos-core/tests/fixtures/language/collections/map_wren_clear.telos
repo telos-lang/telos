@@ -1,12 +1,12 @@
 // area: collections
 // spec: map-and-set.md §2; ADR-0039
 // status: PASS
-// `clear()` empties a Map in place.
+// `clear()` empties a MutMap in place.
 
-let a = Map()
-a.at(1, put: 1)
-a.at(2, put: 2)
-a.at(3, put: 3)
+let a = MutMap()
+a.insert(1, for: 1)
+a.insert(2, for: 2)
+a.insert(3, for: 3)
 a.clear
 System.print(a)
 System.print(a.size)

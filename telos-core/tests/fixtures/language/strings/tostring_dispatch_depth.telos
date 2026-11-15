@@ -16,13 +16,13 @@ let outer: List<List<Secret>> = [inner]
 System.print(outer)
 
 // A `Map` nested inside a `List`.
-let m = Map()
-m.at("k", put: s)
+let m = MutMap()
+m.insert(s, for: "k")
 let maps: List<Dynamic> = [m]
 System.print(maps)
 
 // A `List` nested inside a `Map`.
-let m2 = Map()
+let m2 = MutMap()
 let nested: List<Secret> = [s]
-m2.at("k", put: nested)
+m2.insert(nested, for: "k")
 System.print(m2)

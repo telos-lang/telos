@@ -10,7 +10,7 @@ intrinsic data Message<
 ```
 
 ```telos
-export native primitive class Invocation<
+export primitive class Invocation<
   S, 
   Site |= Call<S>, 
   Arm |= Intercepted<S>
@@ -44,7 +44,7 @@ export native primitive class Invocation<
 
 ```telos
 // Any#perform
-native primitive perform<C |= Call<Self>>(
+primitive perform<C |= Call<Self>>(
   _ selector: C::Sel,
   with arguments: C::Arguments,
 ) -> C::Result
@@ -67,8 +67,8 @@ from universe.selector import Selector
 from universe.type.dispatch import Call
 from universe.type.type import TestOf
 
-export abstract base native primitive class Any {
-  native primitive class -> Behavior
+export abstract base primitive class Any {
+  primitive class -> Behavior
 
   native toString -> String
 
@@ -95,7 +95,7 @@ export abstract base native primitive class Any {
   native understands(_ selector: Selector) -> Bool
 
   /// Typed reflective send.
-  native primitive perform<C>(
+  primitive perform<C>(
     _ selector: C::Sel,
     with arguments: C::Arguments,
   ) -> C::Result
@@ -131,7 +131,7 @@ native doesNotUnderstand<TSel, A, R>(
 ```
 
 ```telos
-export abstract base native primitive class Behavior is Object {
+export primitive abstract base class Behavior is Object {
   native name -> String
 
   /// Absent for generated behavior.
@@ -172,19 +172,19 @@ export abstract base native primitive class Behavior is Object {
 
 ```telos
 /// Covariant in the exposed protocol fragment.
-native primitive class Family<+P |= Protocol> is Function { 
+primitive class Family<+P |= Protocol> is Function { 
   native spec -> FamilySpec
 }
 
 /// Contravariant receiver domain; covariant exposed fragment.
-native primitive class UnboundFamily<-S, +P |= Protocol> is Object {
+primitive class UnboundFamily<-S, +P |= Protocol> is Object {
   native spec -> FamilySpec
 
   native bind(to receiver: S) -> Family<P>
 }
 
 /// Dynamic receiver is the explicit checked boundary.
-native primitive class DynamicFamily is Function {
+primitive class DynamicFamily is Function {
   native spec -> FamilySpec
 
   native typed<P |= Protocol>()
@@ -193,7 +193,7 @@ native primitive class DynamicFamily is Function {
 ```
 
 ```telos
-native primitive class MethodFamily<-S, +P |= Protocol> {
+primitive class MethodFamily<-S, +P |= Protocol> {
   native spec -> FamilySpec
 
   native owner -> TypeDescriptor
@@ -210,13 +210,13 @@ native primitive class MethodFamily<-S, +P |= Protocol> {
   native bind(to receiver: S) -> BoundMethodFamily<P>
 }
 
-native primitive class BoundMethodFamily<+P |= Protocol> is Function {
+primitive class BoundMethodFamily<+P |= Protocol> is Function {
   native spec -> FamilySpec
 }
 ```
 
 ```telos
-native primitive class Method<-H, Sel: Selector, +F> is Object
+primitive class Method<-H, Sel: Selector, +F> is Object
   where H |= Understands<Sel>
 {
   const selector -> Selector = Sel

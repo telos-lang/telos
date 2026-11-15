@@ -19,6 +19,6 @@ System.print(a.equalsConstantTime(b))
 System.print(a.equalsConstantTime(c))
 let longerValues: List<Int> = [1, 2, 3]
 System.print(a.equalsConstantTime(Bytes.fromList(longerValues)))
-let m: Map<Dynamic, Dynamic> = Map<Dynamic, Dynamic>()
-m.at(a.toTuple, put: "ok")
+let m: MutMap<Dynamic, Dynamic> = MutMap<Dynamic, Dynamic>()
+m.insert("ok", for: a.toTuple)
 System.print(m[b.toTuple])

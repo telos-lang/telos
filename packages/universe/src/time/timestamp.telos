@@ -32,7 +32,7 @@ class SystemWallClock is WallClock {
   }
 
 
-  internal native primitive Self.unixNanoseconds -> Int
+  internal primitive Self.unixNanoseconds -> Int
 
   /// Samples the current POSIX time as a [`Timestamp`].
   now -> Timestamp {

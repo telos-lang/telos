@@ -7,13 +7,12 @@ from universe.pack import PositionalPack
 from universe.reflect.routes import DispatchRoute, ImplementationKind
 from universe.reflect.type_descriptor import CallableSignature, TypeDescriptor
 from universe.selector import Selector
-from universe.type.dispatch import Understands
+from universe.callable.dispatch import Understands
 
 /// Reified method object belonging to a behavior's method table.
-native primitive class Method<H, Sel: Selector, F> is Object
+export primitive class Method<H, Sel: Selector, F> is Object
   where H |= Understands<Sel>
 {
-
   /// Returns the arity of this method.
   native arity -> Int
 
@@ -29,7 +28,7 @@ native primitive class Method<H, Sel: Selector, F> is Object
   native bind(_ receiver: H) -> BoundMethod<H, Sel, F>
 
   /// Returns the canonical selector for this method.
-  selector -> Selector { Sel }
+  selector -> Selector = Sel
 
   /// Returns the canonical holder type of this implementation.
   native holder -> TypeDescriptor
@@ -48,10 +47,7 @@ native primitive class Method<H, Sel: Selector, F> is Object
 
   /// Typed attribute query for this method declaration.
   native attributes<T>() -> PositionalPack<T>
-
 }
 
 /// Method bound to a specific receiver instance, behaving as a [`Function`].
-native primitive class BoundMethod<H, Sel: Selector, F> is Function {}
-
-export Method, BoundMethod
+export primitive class BoundMethod<H, Sel: Selector, F> is Function {}

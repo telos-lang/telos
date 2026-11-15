@@ -1,19 +1,18 @@
-// area: collections
-// spec: map-and-set.md §2; U-COLLTYPES plan.md Phase 1; ADR-0039
-// status: PASS
-// Nesting: a Map value may itself be a List (or Map) — mutation through the
-// retrieved reference is visible on the next lookup (Map stores a reference,
-// not a snapshot).
+// Nesting: a MutMap value may itself be a List (or Map) — mutation through the
+// retrieved reference is visible on the next lookup (the map stores a
+// reference, not a snapshot).
 
 let inner = [1, 2]
-let m = Map()
-m.at("nums", put: inner)
+let m = MutMap()
+m.insert(inner, for: "nums")
 System.print(m["nums"])
 m["nums"].append(3)
 System.print(m["nums"])
 System.print(m["nums"].size)
 
-let outer = Map()
-outer.at("inner", put: Map().at("x", put: 1))
+let innerMap = MutMap()
+innerMap.insert(1, for: "x")
+let outer = MutMap()
+outer.insert(innerMap, for: "inner")
 System.print(outer["inner"]["x"])
 System.print(outer["inner"])

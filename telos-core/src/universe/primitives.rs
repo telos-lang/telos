@@ -44,7 +44,6 @@ use crate::primitive::int::{
 use crate::primitive::list::{
     list_class_new, list_class_with_capacity, list_raw_at, list_raw_length, list_raw_push, list_raw_set, list_replace_slice, list_to_string,
 };
-use crate::primitive::map::{map_class_new, map_raw_get, map_raw_has, map_raw_key_at, map_raw_put, map_raw_remove, map_raw_size, map_raw_value_at};
 use crate::primitive::method::{method_bind, method_class_new, method_holder, method_invoke_on_shape, method_selector};
 use crate::primitive::method_family::{method_family_bind, method_family_method_for_shape, method_family_selectors, method_family_size};
 use crate::primitive::module::{module_class_new, module_does_not_understand_shape};
@@ -81,7 +80,6 @@ use crate::primitive::record::{record_raw_key_at, record_raw_label_at, record_ra
 use crate::primitive::reflection::*;
 use crate::primitive::selector::*;
 use crate::primitive::selector_pattern::*;
-use crate::primitive::set::{set_class_new, set_raw_add, set_raw_at, set_raw_has, set_raw_remove, set_raw_size};
 use crate::primitive::string::{
     string_add, string_class_new, string_class_raw_join, string_hash, string_lowercase, string_raw_byte_at, string_raw_byte_count, string_raw_equals,
     string_raw_find_slice, string_raw_rfind_slice, string_raw_slice, string_uppercase,
@@ -588,34 +586,6 @@ impl Universe {
         primitive_internal!(vm, bytes_cls, "rawUtf8Lossy", SignatureKind::Getter, bytes_raw_utf8_lossy);
         primitive_internal!(vm, bytes_cls, "rawEqualsConstantTime", SignatureKind::Method(1), bytes_raw_equals_constant_time);
 
-        // Kernel `Map`/`Set` (ADR-0039, U-COLLTYPES Phase 1): the native
-        // hash-collection floor. `Map` gets 8 bindings (`new` + 7 native
-        // instance ops); `Set` gets 6 (`new` + 5 native instance ops) — a keys-only
-        // sibling reusing `Map`'s backing struct (DEC-CT-B) but with its own
-        // distinct bindings. `rawKeyAt`/`rawValueAt`/`rawAt` back
-        // `keys`/`values`/`each(_)`; `put_`/`add_` re-enter the VM to send
-        // `hash`/`==` on keys (see `primitive::map`'s module doc) and reject a
-        // mutable-collection key (DEC-CT-C). `.telos`'s public protocol
-        // (`at(_)`/`at(_,put:)`/`size`/`includes(_)`/`remove(_)`/`keys`/
-        // `values`/`each(_)`/`add(_)`) wraps these in `core.telos`.
-        let map_cls = vm.universe.classes.map_class;
-        primitive_static!(vm, map_cls, "call", SignatureKind::Method(0), map_class_new);
-        primitive_internal!(vm, map_cls, "rawSize", SignatureKind::Getter, map_raw_size);
-        primitive_internal!(vm, map_cls, "rawGet", SignatureKind::Method(1), map_raw_get);
-        primitive_internal!(vm, map_cls, "rawPut", SignatureKind::Method(2), map_raw_put);
-        primitive_internal!(vm, map_cls, "rawHas", SignatureKind::Method(1), map_raw_has);
-        primitive_internal!(vm, map_cls, "rawRemove", SignatureKind::Method(1), map_raw_remove);
-        primitive_internal!(vm, map_cls, "rawKeyAt", SignatureKind::Method(1), map_raw_key_at);
-        primitive_internal!(vm, map_cls, "rawValueAt", SignatureKind::Method(1), map_raw_value_at);
-
-        let set_cls = vm.universe.classes.set_class;
-        primitive_static!(vm, set_cls, "call", SignatureKind::Method(0), set_class_new);
-        primitive_internal!(vm, set_cls, "rawSize", SignatureKind::Getter, set_raw_size);
-        primitive_internal!(vm, set_cls, "rawAdd", SignatureKind::Method(1), set_raw_add);
-        primitive_internal!(vm, set_cls, "rawHas", SignatureKind::Method(1), set_raw_has);
-        primitive_internal!(vm, set_cls, "rawRemove", SignatureKind::Method(1), set_raw_remove);
-        primitive_internal!(vm, set_cls, "rawAt", SignatureKind::Method(1), set_raw_at);
-
         let mutable_bag_cls = vm.universe.classes.mutable_bag_class;
         primitive_static!(vm, mutable_bag_cls, "call", SignatureKind::Method(0), mutable_bag_class_new);
         primitive_internal!(vm, mutable_bag_cls, "rawSize", SignatureKind::Getter, mutable_bag_raw_size);
@@ -842,8 +812,8 @@ fn validate_native_surface(vm: &VM) {
         classes.some_class,
         classes.none_class,
         classes.list_class,
-        classes.map_class,
-        classes.set_class,
+        classes.mut_map_class,
+        classes.mut_set_class,
         classes.mutable_bag_class,
         classes.indexed_dict_class,
         classes.ordered_set_class,

@@ -2,9 +2,9 @@
 // spec: map-and-set.md §2; collection-protocol.md law 4; DEC-CT-C
 // status: NEGATIVE
 // A mutable collection (`List`) is not a valid `Map` key — its identity
-// `hash` is inconsistent with structural `==`. `at(_, put:)` must raise a
+// `hash` is inconsistent with structural `==`. `insert(_, for:)` must raise a
 // catchable Error, never silently identity-key it.
 
-let m = Map()
+let m = MutMap()
 let key = []
-m.at(key, put: 1)
+m.insert(1, for: key)

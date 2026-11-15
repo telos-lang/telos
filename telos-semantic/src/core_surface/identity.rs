@@ -253,7 +253,7 @@ impl Default for DispatchUniverseIds {
 
 impl DispatchUniverseIds {
     pub fn new() -> Self {
-        let module = universe_module(&["type", "dispatch"]);
+        let module = universe_module(&["callable", "dispatch"]);
         Self {
             behavioral: DeclarationId::new(module.clone(), "Behavioral".into()),
             protocol: DeclarationId::new(module.clone(), "Protocol".into()),
@@ -266,7 +266,7 @@ impl DispatchUniverseIds {
             call: DeclarationId::new(module.clone(), "Call".into()),
             intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
             rekey: DeclarationId::new(module.clone(), "Rekey".into()),
-            interceptor: DeclarationId::new(module.clone(), "Interceptor".into()),
+            interceptor: DeclarationId::new(module.clone(), "Intercept".into()),
             transformer: DeclarationId::new(module, "Transformer".into()),
         }
     }
@@ -324,7 +324,7 @@ mod dispatch_identity_tests {
     fn compiler_owned_dispatch_capabilities_use_full_universe_identity() {
         let ids = DispatchUniverseIds::new();
         for name in ["Behavioral", "Protocol", "CallShape", "Responds", "Understands", "Accepts", "Applies", "Call", "Intercepted"] {
-            let canonical = DeclarationId::new(universe_module(&["type", "dispatch"]), name.into());
+            let canonical = DeclarationId::new(universe_module(&["callable", "dispatch"]), name.into());
             assert!(ids.is_dispatch_capability(&canonical), "{name}");
 
             let same_project_other_module = DeclarationId::new(universe_module(&["type", "other_dispatch"]), name.into());

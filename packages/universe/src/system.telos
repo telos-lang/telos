@@ -1,4 +1,4 @@
-from universe.concurrency.fiber import Fiber, Future
+from universe.concurrency import Fiber, Future
 from universe.time.duration import Duration
 
 export native class System is Object {
@@ -18,7 +18,7 @@ export native class System is Object {
   ///
   /// @param fiber Target fiber to schedule.
   /// @returns The scheduled fiber.
-  native primitive Self.schedule(_ fiber: Object) -> Fiber
+  primitive Self.schedule(_ fiber: Object) -> Fiber
 
   /// Suspends the current execution context asynchronously for the given duration.
   ///
@@ -28,17 +28,16 @@ export native class System is Object {
     sleepRaw(duration.nanoseconds)
   }
 
-
   /// Schedules a timer for a duration expressed in nanoseconds.
   ///
   /// @param nanoseconds Delay before the future completes.
   /// @returns A future completed after the delay.
-  internal native primitive Self.sleepRaw(_ nanoseconds: Int) -> Future<Unit>
+  internal primitive Self.sleepRaw(_ nanoseconds: Int) -> Future<Unit>
 
   /// Removes and returns the next fiber waiting in the scheduler queue.
   ///
   /// @returns The next scheduled fiber, or `None` when the queue is empty.
-  internal native primitive Self.nextScheduled -> Option<Fiber>
+  internal primitive Self.nextScheduled -> Option<Fiber>
 
   /// Returns the current cursor into recorded scheduler failures.
   ///
@@ -61,18 +60,18 @@ export native class System is Object {
   /// @param fiber Fiber to wake.
   /// @param generation Park generation that must still be current.
   /// @returns `true` when the fiber was woken.
-  internal native primitive Self.wake(_ fiber: Fiber, _ generation: Int) -> Bool
+  internal primitive Self.wake(_ fiber: Fiber, _ generation: Int) -> Bool
 
   /// Triggers a garbage collection cycle.
   ///
   /// @returns `Unit` after collection completes.
-  native primitive Self.gc -> Unit
+  primitive Self.gc -> Unit
 
   /// Writes a string directly to standard output without adding a newline.
   ///
   /// @param value Text to write.
   /// @returns `Unit` after writing the text.
-  internal native primitive Self.rawWrite(_ value: String) -> Unit
+  internal primitive Self.rawWrite(_ value: String) -> Unit
 
   /// Returns a snapshot of retained-resource descriptions.
   ///

@@ -64,6 +64,10 @@ pub enum UniverseKey {
     Buffer,
     Map,
     Set,
+    MutMap,
+    MutSet,
+    MapIter,
+    SetIter,
     MutableBag,
     IndexedDict,
     OrderedSet,
@@ -294,10 +298,26 @@ pub const UNIVERSE_CLASS_RELATIONS: &[UniverseClassRelationSpec] = &[
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Map,
-        superclass: Some(UniverseKey::Object),
+        superclass: Some(UniverseKey::Value),
     },
     UniverseClassRelationSpec {
         class: UniverseKey::Set,
+        superclass: Some(UniverseKey::Value),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::MapIter,
+        superclass: Some(UniverseKey::Object),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::SetIter,
+        superclass: Some(UniverseKey::Object),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::MutMap,
+        superclass: Some(UniverseKey::Object),
+    },
+    UniverseClassRelationSpec {
+        class: UniverseKey::MutSet,
         superclass: Some(UniverseKey::Object),
     },
     UniverseClassRelationSpec {
@@ -490,6 +510,10 @@ impl UniverseKey {
             Self::Buffer => &["collection", "buffer"],
             Self::Map => &["collection", "map"],
             Self::Set => &["collection", "set"],
+            Self::MutMap => &["collection", "mutable_map"],
+            Self::MutSet => &["collection", "mutable_set"],
+            Self::MapIter => &["collection", "map"],
+            Self::SetIter => &["collection", "set"],
             Self::MutableBag => &["collection", "mutable_bag"],
             Self::IndexedDict => &["collection", "indexed_dict"],
             Self::OrderedSet => &["collection", "ordered_set"],
@@ -540,7 +564,7 @@ impl UniverseKey {
             Self::RouteSetDescriptor => &["reflect", "routes"],
             Self::SurfaceDescriptor => &["reflect", "routes"],
             Self::TypeDescriptor => &["reflect", "type_descriptor"],
-            Self::Invocation => &["type", "dispatch"],
+            Self::Invocation => &["callable", "dispatch"],
             Self::Proceed => &["callable", "function"],
         }
     }
@@ -589,6 +613,10 @@ impl UniverseKey {
             Self::Buffer => "Buffer",
             Self::Map => "Map",
             Self::Set => "Set",
+            Self::MutMap => "MutMap",
+            Self::MutSet => "MutSet",
+            Self::MapIter => "MapIter",
+            Self::SetIter => "SetIter",
             Self::MutableBag => "MutableBag",
             Self::IndexedDict => "IndexedDict",
             Self::OrderedSet => "OrderedSet",
@@ -693,6 +721,10 @@ impl UniverseKey {
             "Buffer" => Some(Self::Buffer),
             "Map" => Some(Self::Map),
             "Set" => Some(Self::Set),
+            "MutMap" => Some(Self::MutMap),
+            "MutSet" => Some(Self::MutSet),
+            "MapIter" => Some(Self::MapIter),
+            "SetIter" => Some(Self::SetIter),
             "MutableBag" => Some(Self::MutableBag),
             "IndexedDict" => Some(Self::IndexedDict),
             "OrderedSet" => Some(Self::OrderedSet),
@@ -1043,6 +1075,34 @@ pub const UNIVERSE_BINDINGS: &[UniverseBindingSpec] = &[
         prelude: true,
     },
     UniverseBindingSpec {
+        key: UniverseKey::MutMap,
+        name: "MutMap",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: true,
+    },
+    UniverseBindingSpec {
+        key: UniverseKey::MutSet,
+        name: "MutSet",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: true,
+    },
+    UniverseBindingSpec {
+        key: UniverseKey::MapIter,
+        name: "MapIter",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: false,
+    },
+    UniverseBindingSpec {
+        key: UniverseKey::SetIter,
+        name: "SetIter",
+        kind: UniverseBindingKind::Class,
+        exported: true,
+        prelude: false,
+    },
+    UniverseBindingSpec {
         key: UniverseKey::MutableBag,
         name: "MutableBag",
         kind: UniverseBindingKind::Class,
@@ -1364,6 +1424,13 @@ pub const UNIVERSE_TYPE_FORMS: &[UniverseTypeFormSpec] = &[
         }],
     },
     UniverseTypeFormSpec {
+        owner: UniverseKey::MutSet,
+        parameters: &[TypeParameterDeclSpec {
+            name: "T",
+            kind: KindSpec::Type,
+        }],
+    },
+    UniverseTypeFormSpec {
         owner: UniverseKey::MutableBag,
         parameters: &[TypeParameterDeclSpec {
             name: "T",
@@ -1412,6 +1479,19 @@ pub const UNIVERSE_TYPE_FORMS: &[UniverseTypeFormSpec] = &[
     },
     UniverseTypeFormSpec {
         owner: UniverseKey::Map,
+        parameters: &[
+            TypeParameterDeclSpec {
+                name: "K",
+                kind: KindSpec::Type,
+            },
+            TypeParameterDeclSpec {
+                name: "V",
+                kind: KindSpec::Type,
+            },
+        ],
+    },
+    UniverseTypeFormSpec {
+        owner: UniverseKey::MutMap,
         parameters: &[
             TypeParameterDeclSpec {
                 name: "K",
@@ -1517,8 +1597,12 @@ mod collection_tests {
             (UniverseKey::Array, "Array", Some(UniverseKey::Object)),
             (UniverseKey::Slice, "Slice", Some(UniverseKey::Object)),
             (UniverseKey::Buffer, "Buffer", Some(UniverseKey::Object)),
-            (UniverseKey::Map, "Map", Some(UniverseKey::Object)),
-            (UniverseKey::Set, "Set", Some(UniverseKey::Object)),
+            (UniverseKey::Map, "Map", Some(UniverseKey::Value)),
+            (UniverseKey::Set, "Set", Some(UniverseKey::Value)),
+            (UniverseKey::MapIter, "MapIter", Some(UniverseKey::Object)),
+            (UniverseKey::SetIter, "SetIter", Some(UniverseKey::Object)),
+            (UniverseKey::MutMap, "MutMap", Some(UniverseKey::Object)),
+            (UniverseKey::MutSet, "MutSet", Some(UniverseKey::Object)),
             (UniverseKey::MutableBag, "MutableBag", Some(UniverseKey::Object)),
             (UniverseKey::IndexedDict, "IndexedDict", Some(UniverseKey::Object)),
             (UniverseKey::OrderedSet, "OrderedSet", Some(UniverseKey::Object)),

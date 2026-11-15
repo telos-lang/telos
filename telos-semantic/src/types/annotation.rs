@@ -6343,6 +6343,12 @@ pub fn resolve_generic_signature(
     }
 
     for (parameter, &parameter_id) in params.iter().zip(binders.parameters.iter()) {
+        // Only bounded binders need a type form. The conformance loop above
+        // already rejected every bounded non-Type binder, so this never
+        // reaches `parameter_form` with a row-kinded parameter.
+        if parameter.bounds.is_empty() {
+            continue;
+        }
         let subject = store.parameter_form(parameter_id);
         for bound in &parameter.bounds {
             let GenericParameterBoundSyntax::Subtype { upper, .. } = bound else {

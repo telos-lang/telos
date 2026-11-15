@@ -1,364 +1,369 @@
-//! Hash map association table preserving insertion order.
+//! Persistent immutable hash map.
 //!
-//! [`Map<K, V>`] maps unique keys to values with amortized constant-time lookup,
-//! insertion, and deletion while deterministically preserving key insertion order.
+//! `Map<K, V>` stores one key representative for each canonical
+//! key-equivalence class supplied by `K`'s `Hash` evidence, together with one
+//! mapped value.
+//!
+//! Key lookup and duplicate detection use canonical key equivalence, not
+//! ordinary `==`. Encounter order is first-key-insertion order. Setting a value
+//! for an equivalent key preserves the existing stored key representative and
+//! encounter position while replacing only the mapped value.
+//!
+//! `Map` is an opaque native `Value`. Persistent hash-trie and order-index roots
+//! are representation details and are not semantic components. `===` for Map is
+//! therefore provided by the opaque-Value kernel: exact applied type, size,
+//! encounter order, positional key representative `===`, and positional mapped
+//! value `===` determine EGAL.
+//!
+//! Native implementation invariants:
+//! - `K |= Hash` supplies the canonical key-hash/key-equivalence witness.
+//! - `setting` preserves the first stored key representative and ordinal.
+//! - `setting` returns the receiver itself when the key is present and the
+//!   replacement value is `===` to the currently mapped value.
+//! - `removing` returns the receiver itself for an absent key class.
+//! - `hash`, where available, is order-independent and key-representative
+//!   independent; it uses canonical key hashes and the `Hash<V>` witness.
+//! - `MapIter` traverses encounter order in O(n) total time without allocating
+//!   an Array snapshot or repeatedly indexing an order tree.
 
-from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
-from universe.diagnostic.argument import ArgumentError, KeyError
+from universe.iteration import Iter, Iterate
+from universe.diagnostic.argument import KeyError
 
-export Map
 
-/// Hash map association table preserving insertion order.
+/// Persistent immutable mapping from hashable keys to values.
 ///
-/// @typeparam K — Key type.
-/// @typeparam V — Value type.
-native class Map<K, V> is Object {
+/// `Map<K, V>` is invariant in `K`: its update domain and canonical key witness
+/// are specific to the exact key type.
+///
+/// @typeparam K — Key type with canonical key-equivalence/hash evidence.
+/// @typeparam V — Mapped value type.
+export native class Map<K |= Hash, V> is Value {
 
-  native Self.call() -> Map<K, V>
-  internal native rawSize -> Int
-  internal native rawGet(_ key: Dynamic) -> Option<V>
-  internal native rawPut(_ key: Dynamic, _ value: Dynamic) -> Dynamic
-  internal native rawHas(_ key: Dynamic) -> Bool
-  internal native rawRemove(_ key: Dynamic) -> Dynamic
-  internal native rawKeyAt(_ index: Int) -> Dynamic
-  internal native rawValueAt(_ index: Int) -> Dynamic
-  size -> Int = self.rawSize
+  /// Constructs the canonical empty Map for the exact applied type.
+  native Self() -> Map<K, V>
 
-  /// Renders entries in insertion order using each key and value's string form.
-  toString -> String {
-    let mut s = "{"
-    let mut i = 0
-    while i < self.rawSize {
-      if i > 0 {
-        s = s + ", "
-      }
-      s = s + self.rawKeyAt(i).toString + ": " + self.rawValueAt(i).toString
-      i = i + 1
+  /// Number of distinct key-equivalence classes stored in this map. O(1).
+  native size -> Int
+
+  /// Returns the mapped value for the key class containing `query`, or `None`.
+  ///
+  /// `query` is intentionally `Any`. The `Hash<K>` witness first determines
+  /// whether the query belongs to K's key domain. Values outside that domain
+  /// simply miss; they are not force-cast to K and are not compared with
+  /// ordinary `==`.
+  native get(_ query: Any) -> Option<V>
+
+  /// Returns this map with `value` associated with `key`.
+  ///
+  /// If an equivalent key already exists, preserves the existing stored key
+  /// representative and encounter ordinal and replaces only the mapped value.
+  /// If that value is already `===` to `value`, returns the receiver itself.
+  native setting(_ value: V, for key: K) -> Map<K, V>
+
+  /// Returns this map without the association whose key is equivalent to `key`.
+  ///
+  /// If no equivalent key exists, returns the receiver itself.
+  native removing(_ key: K) -> Map<K, V>
+
+  /// Cached, order-independent hash of the canonical map key value.
+  ///
+  /// This member exists only when `V |= Hash`. Map's Hash witness compares
+  /// mapped values through `Hash<V>` key equivalence; it does not require
+  /// public `V#==` to define the same equivalence relation.
+  native hash -> Int
+    where V |= Hash
+
+
+  // -------------------------------------------------------------------------
+  // Observation
+  // -------------------------------------------------------------------------
+
+  /// Reports whether `query` belongs to a stored key-equivalence class.
+  containsKey(_ query: Any) -> Bool = get(query).isSome
+
+  /// Reports whether this map contains the supplied entry.
+  ///
+  /// Key matching uses canonical `Hash<K>` key equivalence. Mapped values use
+  /// ordinary `==`, matching the public structural equality of map entries.
+  contains(_ entry: (key: K, value: V)) -> Bool {
+    match get(entry.key) {
+      Option::Some(value) => return value == entry.value
+      Option::None => return false
     }
-    return s + "}"
   }
 
-  /// Returns the value for `k`, or `None` when no association exists.
-  get(_ k: K) -> Option<V> = self.rawGet(k)
+  /// Returns a fresh traversal of entries in encounter order.
+  entries -> MapIter<K, V> = iter
 
-  /// Returns the value for `k`, raising when the key is absent.
-  [_ k: K] -> V {
-    return self.get(k).match(
-      some: |value| { value },
-      none: || { KeyError("Map key not found").raise() }
-    )
-  }
+  /// Returns a fresh traversal of keys in encounter order.
+  keys -> MapKeysIter<K, V> = MapKeysIter<K, V>(iter)
 
-  [_ key: K, default fallback: V] -> V {
-    return self.get(key).match(
-      some: |value| { value },
-      none: || { fallback }
-    )
-  }
+  /// Returns a fresh traversal of mapped values in encounter order.
+  values -> MapValuesIter<K, V> = MapValuesIter<K, V>(iter)
 
-  get(_ key: K, orElse block: (K) -> V) -> V {
-    return self.get(key).match(
-      some: |value| { value },
-      none: || { block.call(key) }
-    )
-  }
 
-  get(_ key: K, orPut block: (K) -> V) -> V {
-    return self.get(key).match(
-      some: |value| { value },
-      none: || {
-        let mut value = block.call(key)
-        self.insert(value, for: key)
-        value
-      }
-    )
-  }
+  // -------------------------------------------------------------------------
+  // Persistent updates
+  // -------------------------------------------------------------------------
 
-  /// Inserts `value` for `key` and returns the previous association.
-  insert(_ value: V, for key: K) -> Dynamic = self.rawPut(key, value)
+  /// Returns this map after applying every entry from `source`.
+  ///
+  /// New key classes are appended in first-occurrence order. For duplicate
+  /// key classes, the first key representative and ordinal are preserved while
+  /// the last encountered mapped value wins.
+  settingAll<I>(_ source: I) -> Map<K, V>
+    where I |= Iterate, <I as Iterate>::Item == (key: K, value: V)
+  {
+    let mut result = self
+    let mut it = source.iter
 
-  /// Stores a value for `k` and returns the map.
-  at(_ k: K, put: V) -> Self {
-    self.rawPut(k, put)
-    return self
-  }
-
-  /// Stores a value for `k` through the subscript protocol.
-  [_ k: K]=(_ val: V) -> Dynamic {
-    return self.rawPut(k, val)
-  }
-
-  /// Reports whether `k` has an association.
-  hasKey(_ k: K) -> Bool = self.rawHas(k)
-
-  /// Removes `k` and returns the map.
-  remove(_ k: K) -> Self {
-    self.rawRemove(k)
-    return self
-  }
-
-  /// Removes all associations from the map.
-  clear -> Unit {
-    while self.size > 0 {
-      self.rawRemove(self.rawKeyAt(0))
+    while let Option::Some(entry) = it.next {
+      result = result.setting(entry.value, for: entry.key)
     }
-    return ()
-  }
 
-  /// Returns a live view of the map's keys in encounter order.
-  keys -> MapKeysView<K, V> = MapKeysView(self)
-
-  /// Returns a live view of the map's values in encounter order.
-  values -> MapValuesView<K, V> = MapValuesView(self)
-
-  /// Returns a live view of the map's entries in encounter order.
-  entries -> MapEntriesView<K, V> = MapEntriesView(self)
-
-  /// Returns a fresh iterator over the map's entries.
-  iter -> MapIter<K, V> = MapIter<K, V>(self)
-
-  /// Builds a mutable map from a record's labels and values.
-
-  Self.from<**Fs>(_ record: Record<**Fs>) -> Map<Dynamic, Dynamic> {
-    if not Record.hasInstance(record) {
-      throw ArgumentError("Map.from: argument must be a Record")
-    }
-    let mut result = Map<Dynamic, Dynamic>()
-    if Record.hasInstance(record) {
-      let mut i = 0
-      while i < record.rawSize {
-        result.insert(record.rawValueAt(i), for: record.rawLabelAt(i))
-        i = i + 1
-      }
-    }
     return result
   }
 
-  /// Compares maps by key set and corresponding value equality.
-  ==(_ other: Dynamic) -> Bool {
-    if Map.hasInstance(other) {
-      let mut same = self.size == other.size
-      let mut i = 0
-      while same and i < self.size {
-        let mut key = self.rawKeyAt(i)
-        same = other.get(key).match(
-          some: |value| { self.rawValueAt(i) == value },
-          none: || { false }
-        )
-        i = i + 1
+  /// Returns this map with every key from `source` absent.
+  removingAll<I>(_ source: I) -> Map<K, V>
+    where I |= Iterate, <I as Iterate>::Item == K
+  {
+    let mut result = self
+    let mut it = source.iter
+
+    while let Option::Some(key) = it.next {
+      result = result.removing(key)
+    }
+
+    return result
+  }
+
+  /// Returns this map merged with `other`.
+  ///
+  /// Existing key representatives and ordinals come from this map. New key
+  /// classes are appended in `other`'s encounter order. `other`'s mapped value
+  /// wins for key classes present in both maps.
+  merging(_ other: Map<K, V>) -> Map<K, V> = settingAll(other)
+
+  /// Returns this map merged with `other`, resolving duplicate key classes with
+  /// `combine`.
+  ///
+  /// `combine` receives this map's current value and `other`'s value. The
+  /// stored key representative and ordinal remain those of this map.
+  merging(
+    _ other: Map<K, V>,
+    resolving combine: (V, V) -> V,
+  ) -> Map<K, V> {
+    let mut result = self
+    let mut it = other.iter
+
+    while let Option::Some(entry) = it.next {
+      match result.get(entry.key) {
+        Option::Some(current) => {
+          let next = combine.call(current, entry.value)
+          result = result.setting(next, for: entry.key)
+        }
+
+        Option::None => {
+          result = result.setting(entry.value, for: entry.key)
+        }
       }
-      return same
     }
-    return false
-  }
 
-  /// Returns the inverse of structural map equality.
-  !=(_ other: Dynamic) -> Bool {
-    return not (self == other)
+    return result
   }
 }
 
-class MapIter<K, V> {
-  mut _source: Map<K, V>
-  mut _index: Int
-  mut _done: Bool
 
+// -------------------------------------------------------------------------
+// Iteration
+// -------------------------------------------------------------------------
 
-  init Self(_ source: Map<K, V>) {
-    _source = source
-    _index = 0
-    _done = false
-  }
+/// O(n)-total-time traversal over immutable Map encounter order.
+///
+/// The native cursor owns only traversal state and a strong reference to the
+/// immutable Map. It must not materialize an Array snapshot.
+export native class MapIter<K |= Hash, V> is Object {
+  native Self(_ source: Map<K, V>) -> MapIter<K, V>
 
-  next -> Option<(key: K, value: V)> {
-    if _done { return None }
-    if _index >= _source.size {
-      _done = true
-      return None
-    }
-    let mut key = _source.rawKeyAt(_index)
-    let mut value = _source.rawValueAt(_index)
-    _index = _index + 1
-    Some((key: key, value: value))
-  }
+  /// Returns the next entry in encounter order.
+  ///
+  /// Once `None` is returned, every later call returns `None`.
+  native next -> Option<(key: K, value: V)>
 }
 
-impl<K, V> CanonicalIter for MapIter<K, V> {
+impl<K |= Hash, V> Iter for MapIter<K, V> {
   type Item = (key: K, value: V)
+
+  /// Returns a fresh traversal in encounter order.
+  iter -> MapIter<K, V> = MapIter<K, V>(self)
 }
 
-impl<K, V> CanonicalIterate for Map<K, V> {
+impl<K |= Hash, V> Iterate for Map<K, V> {
   type Item = (key: K, value: V)
   type Cursor = MapIter<K, V>
+
   iter -> MapIter<K, V> = MapIter<K, V>(self)
-
-  contains(_ entry: (key: K, value: V)) -> Bool {
-    let value = self.get(entry.key)
-    if value.isNone { return false }
-    return value.unwrap == entry.value
-  }
-
-  includes(_ entry: (key: K, value: V)) -> Bool {
-    let value = self.get(entry.key)
-    if value.isNone { return false }
-    return value.unwrap == entry.value
-  }
 }
 
-/// Live view of map keys in encounter order.
-class MapKeysView<K, V> is Object {
-  mut _map: Map<K, V>
 
+// -------------------------------------------------------------------------
+// Key iteration
+// -------------------------------------------------------------------------
 
-  init Self(_ map: Map<K, V>) { super(); _map = map }
+/// Stateful projection of a Map entry traversal onto keys.
+export class MapKeysIter<K |= Hash, V> {
+  mut _entries: MapIter<K, V>
 
-  size -> Int = _map.size
-
-  at(_ index: Int) -> K = _map.rawKeyAt(index)
-
-  iter -> MapKeysIter<K, V> = MapKeysIter<K, V>(self)
-}
-
-/// Live view of map values in encounter order.
-class MapValuesView<K, V> is Object {
-  mut _map: Map<K, V>
-
-
-  init Self(_ map: Map<K, V>) { super(); _map = map }
-
-  size -> Int = _map.size
-
-  at(_ index: Int) -> V = _map.rawValueAt(index)
-
-  iter -> MapValuesIter<K, V> = MapValuesIter<K, V>(self)
-}
-
-/// Immutable key-value association used by entry views.
-class Entry {
-  mut _key
-  mut _value
-
-  init Self(_ key, _ value) {
-    _key = key
-    _value = value
-  }
-
-  key via _key
-
-  value via _value
-}
-
-class MapEntriesView<K, V> is Object {
-  mut _map: Map<K, V>
-
-
-  init Self(_ map: Map<K, V>) { super(); _map = map }
-
-  size -> Int = _map.size
-
-  at(_ index: Int) -> (key: K, value: V) = (key: _map.rawKeyAt(index), value: _map.rawValueAt(index))
-
-  iter -> MapEntriesIter<K, V> = MapEntriesIter<K, V>(self)
-}
-
-class MapKeysIter<K, V> {
-  mut _source: MapKeysView<K, V>
-  mut _index: Int
-  mut _done: Bool
-
-
-  init Self(_ source: MapKeysView<K, V>) {
-    _source = source
-    _index = 0
-    _done = false
+  init Self(_ entries: MapIter<K, V>) {
+    _entries = entries
   }
 
   next -> Option<K> {
-    if _done { return None }
-    if _index >= _source.size {
-      _done = true
-      return None
+    match _entries.next {
+      Option::Some(entry) => return Some(entry.key)
+      Option::None => return None
     }
-    let mut value = _source.at(_index)
-    _index = _index + 1
-    Some(value)
   }
 }
 
-class MapValuesIter<K, V> {
-  mut _source: MapValuesView<K, V>
-  mut _index: Int
-  mut _done: Bool
+impl<K |= Hash, V> Iter for MapKeysIter<K, V> {
+  type Item = K
+}
 
 
-  init Self(_ source: MapValuesView<K, V>) {
-    _source = source
-    _index = 0
-    _done = false
+// -------------------------------------------------------------------------
+// Value iteration
+// -------------------------------------------------------------------------
+
+/// Stateful projection of a Map entry traversal onto mapped values.
+export class MapValuesIter<K |= Hash, V> {
+  mut _entries: MapIter<K, V>
+
+  init Self(_ entries: MapIter<K, V>) {
+    _entries = entries
   }
 
   next -> Option<V> {
-    if _done { return None }
-    if _index >= _source.size {
-      _done = true
-      return None
+    match _entries.next {
+      Option::Some(entry) => return Some(entry.value)
+      Option::None => return None
     }
-    let mut value = _source.at(_index)
-    _index = _index + 1
-    Some(value)
   }
 }
 
-class MapEntriesIter<K, V> {
-  mut _source: MapEntriesView<K, V>
-  mut _index: Int
-  mut _done: Bool
-
-
-  init Self(_ source: MapEntriesView<K, V>) {
-    _source = source
-    _index = 0
-    _done = false
-  }
-
-  next -> Option<(key: K, value: V)> {
-    if _done { return None }
-    if _index >= _source.size {
-      _done = true
-      return None
-    }
-    let mut value = _source.at(_index)
-    _index = _index + 1
-    Some(value)
-  }
-}
-
-impl<K, V> CanonicalIter for MapKeysIter<K, V> {
-  type Item = K
-}
-
-impl<K, V> CanonicalIterate for MapKeysView<K, V> {
-  type Item = K
-  type Cursor = MapKeysIter<K, V>
-  iter -> MapKeysIter<K, V> = MapKeysIter<K, V>(self)
-}
-
-impl<K, V> CanonicalIter for MapValuesIter<K, V> {
+impl<K |= Hash, V> Iter for MapValuesIter<K, V> {
   type Item = V
 }
 
-impl<K, V> CanonicalIterate for MapValuesView<K, V> {
-  type Item = V
-  type Cursor = MapValuesIter<K, V>
-  iter -> MapValuesIter<K, V> = MapValuesIter<K, V>(self)
+
+// -------------------------------------------------------------------------
+// Indexing
+// -------------------------------------------------------------------------
+
+impl<K |= Hash, V> Index<K> for Map<K, V> {
+  type Output = V
+
+  /// Returns the mapped value for `key`, raising when no equivalent key exists.
+  [_ key: K] -> V {
+    match get(key) {
+      Option::Some(value) => return value
+      Option::None => throw KeyError("Map key not found")
+    }
+  }
 }
 
-impl<K, V> CanonicalIter for MapEntriesIter<K, V> {
-  type Item = (key: K, value: V)
+
+// -------------------------------------------------------------------------
+// Equality
+// -------------------------------------------------------------------------
+
+impl<K |= Hash, V |= Eq> Eq for Map<K, V> {
+  /// Extensional map equality.
+  ///
+  /// Equality is defined only against the same exact applied `Map<K, V>` type.
+  /// Encounter order and exact key representatives do not participate.
+  /// Keys match through `Hash<K>` key equivalence; mapped values use `V#==`.
+  ==(_ other: Any) -> Bool {
+    if not (other is Self) {
+      return false
+    }
+
+    if size != other.size {
+      return false
+    }
+
+    let mut it = iter
+
+    while let Option::Some(entry) = it.next {
+      match other.get(entry.key) {
+        Option::Some(value) => {
+          if not (entry.value == value) {
+            return false
+          }
+        }
+
+        Option::None => return false
+      }
+    }
+
+    return true
+  }
 }
 
-impl<K, V> CanonicalIterate for MapEntriesView<K, V> {
+
+// -------------------------------------------------------------------------
+// Collection
+// -------------------------------------------------------------------------
+
+impl<K |= Hash, V> Collect for Map<K, V> {
   type Item = (key: K, value: V)
-  type Cursor = MapEntriesIter<K, V>
-  iter -> MapEntriesIter<K, V> = MapEntriesIter<K, V>(self)
+
+  /// Collects entries from `source`.
+  ///
+  /// The first encountered representative of each key-equivalence class is
+  /// retained and fixes encounter order. The last mapped value for that key
+  /// class wins.
+  Self.collect<I>(_ source: I) -> Map<K, V>
+    where I |= Iterate, <I as Iterate>::Item == (key: K, value: V)
+  {
+    let mut result = Map<K, V>()
+    let mut it = source.iter
+
+    while let Option::Some(entry) = it.next {
+      result = result.setting(entry.value, for: entry.key)
+    }
+
+    return result
+  }
+}
+
+
+// -------------------------------------------------------------------------
+// Rendering
+// -------------------------------------------------------------------------
+
+impl<K |= Hash, V> ToString for Map<K, V> {
+  /// Renders entries in deterministic encounter order.
+  toString -> String {
+    let out = StringBuilder()
+    out.append("Map{")
+
+    let mut first = true
+    let mut it = iter
+
+    while let Option::Some(entry) = it.next {
+      if not first {
+        out.append(", ")
+      }
+
+      first = false
+      out.append(entry.key.toString)
+      out.append(": ")
+      out.append(entry.value.toString)
+    }
+
+    out.append("}")
+    return out.toString
+  }
 }

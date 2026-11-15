@@ -1,25 +1,25 @@
-// Map capabilities
-let m = Map()
-m.at("a", put: 1)
-m.at("b", put: 2)
+// Map capabilities (a Map iterates its `(key:, value:)` entries)
+let m = MutMap()
+m.insert(1, for: "a")
+m.insert(2, for: "b")
 System.print(m.isEmpty) // false
-let m_map = m.map |k| { k + k }.toList
+let m_map = m.map |entry| { entry.key + entry.key }.toList
 System.print(m_map.size) // 2
 System.print(m_map.at(0)) // "aa"
 System.print(m_map.at(1)) // "bb"
 
-let m_filtered = m.filter |k| { k == "b" }
+let m_filtered = m.filter |entry| { entry.key == "b" }.map |entry| { entry.key }
 System.print(m_filtered.size) // 1
 System.print(m_filtered.at(0)) // "b"
 
-let m_reduced = m.fold(initial: "", using: |acc, k| { acc + k })
+let m_reduced = m.fold(initial: "", using: |acc, entry| { acc + entry.key })
 System.print(m_reduced) // "ab"
 
 // Set capabilities
 let s = #{10, 20}
 System.print(s.isEmpty) // false
-System.print(s.includes(10)) // true
-System.print(s.includes(15)) // false
+System.print(s.contains(10)) // true
+System.print(s.contains(15)) // false
 let s_map = s.map |x| { x * 10 }.toList
 System.print(s_map.at(0)) // 100
 System.print(s_map.at(1)) // 200

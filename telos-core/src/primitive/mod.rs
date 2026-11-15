@@ -18,6 +18,7 @@ pub mod interception;
 pub mod int;
 pub mod list;
 pub mod map;
+pub mod mut_map;
 pub mod math;
 pub mod method;
 pub mod method_family;
@@ -31,6 +32,8 @@ pub mod message;
 pub mod ordered_set;
 pub mod pack;
 pub mod persistent_hash;
+pub(crate) mod persistent_keyed;
+pub(crate) mod persistent_order;
 pub mod random;
 pub mod range;
 pub mod record;
@@ -39,6 +42,7 @@ pub mod reflection;
 pub mod resource;
 pub mod selector;
 pub mod selector_pattern;
+pub mod mut_set;
 pub mod set;
 pub mod slice;
 pub mod string;
@@ -379,6 +383,24 @@ pub(crate) fn expect_slice(vm: &VM, value: &Value) -> PhResult<ObjRef> {
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if `value` is not a `Map`.
+pub(crate) fn expect_mut_map(vm: &VM, value: &Value) -> PhResult<ObjRef> {
+    if let Some(id) = value.as_obj() {
+        if vm.heap.as_mut_map(id).is_some() {
+            return Ok(id);
+        }
+    }
+    Err(RuntimeError::Type {
+        expected: "MutMap",
+        found: value.type_name(),
+    }
+    .into())
+}
+
+/// Extracts a persistent map's [`ObjRef`] handle from a receiver value.
+///
+/// # Errors
+///
+/// Returns [`RuntimeError::Type`] if `value` is not a persistent `Map`.
 pub(crate) fn expect_map(vm: &VM, value: &Value) -> PhResult<ObjRef> {
     if let Some(id) = value.as_obj() {
         if vm.heap.as_map(id).is_some() {
@@ -392,11 +414,11 @@ pub(crate) fn expect_map(vm: &VM, value: &Value) -> PhResult<ObjRef> {
     .into())
 }
 
-/// Extracts a set's [`ObjRef`] handle from a receiver value.
+/// Extracts a persistent set's [`ObjRef`] handle from a receiver value.
 ///
 /// # Errors
 ///
-/// Returns [`RuntimeError::Type`] if `value` is not a `Set`.
+/// Returns [`RuntimeError::Type`] if `value` is not a persistent `Set`.
 pub(crate) fn expect_set(vm: &VM, value: &Value) -> PhResult<ObjRef> {
     if let Some(id) = value.as_obj() {
         if vm.heap.as_set(id).is_some() {
@@ -405,6 +427,24 @@ pub(crate) fn expect_set(vm: &VM, value: &Value) -> PhResult<ObjRef> {
     }
     Err(RuntimeError::Type {
         expected: "Set",
+        found: value.type_name(),
+    }
+    .into())
+}
+
+/// Extracts a set's [`ObjRef`] handle from a receiver value.
+///
+/// # Errors
+///
+/// Returns [`RuntimeError::Type`] if `value` is not a `Set`.
+pub(crate) fn expect_mut_set(vm: &VM, value: &Value) -> PhResult<ObjRef> {
+    if let Some(id) = value.as_obj() {
+        if vm.heap.as_mut_set(id).is_some() {
+            return Ok(id);
+        }
+    }
+    Err(RuntimeError::Type {
+        expected: "MutSet",
         found: value.type_name(),
     }
     .into())
@@ -585,8 +625,8 @@ pub(crate) fn is_mutable_collection_key(vm: &VM, value: &Value) -> bool {
                 | crate::heap::Object::Array(_)
                 | crate::heap::Object::Buffer(_)
                 | crate::heap::Object::Slice(_)
-                | crate::heap::Object::Map(_)
-                | crate::heap::Object::Set(_)
+                | crate::heap::Object::MutMap(_)
+                | crate::heap::Object::MutSet(_)
                 | crate::heap::Object::MutableBag(_)
                 | crate::heap::Object::IndexedDict(_)
                 | crate::heap::Object::OrderedSet(_)

@@ -1,3 +1,5 @@
-let m = Map {a: 1}
+// Indexed write goes through IndexMut, which only the mutable MutMap provides.
+let m = MutMap()
+m.insert(1, for: #a)
 m[#a] = 7
 System.print(m[#a])

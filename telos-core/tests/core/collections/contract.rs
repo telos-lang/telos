@@ -242,54 +242,36 @@ fn list_satisfies_sequence_contract() {
     assert_sequence_contract(&mut vm, &spec, build_list);
 }
 
-/// Builds a `Set` from element values through the surface protocol
-/// (`Set()` + `.add(_)`).
-fn build_set(vm: &mut VM, elems: &[Value]) -> Value {
-    let set_class = Value::obj(vm.universe.classes.set_class);
-    let set = send0(vm, set_class, "new()");
-    for elem in elems {
-        send1(vm, set, "add(_)", *elem);
-    }
-    set
-}
-
-/// `Set` satisfies the sequence-protocol contract (as-built.md §3.3(a)):
-/// `mutable: true` (Set has a real `add(_)` that grows by 1, insertion-order
-/// indexed by `at(_)`/`at_`); `hashable: false` (Q5: `Set` is mutable ⇒
-/// identity `hash`).
+/// `MutSet` is not a sequence: it exposes no public positional `at(_)`
+/// (encounter order is internal to the native cursor and `rawAt(_)`).
 #[test]
-fn set_satisfies_sequence_contract() {
+fn mut_set_exposes_no_positional_at() {
     let mut vm = VM::new();
-    let spec = ContractSpec {
-        class_name: "Set",
-        mutation_selector: Some("add(_)"),
-        mutation_returns_receiver: true,
-        hashable: false,
-        min_arity: 0,
-        indexed_read: IndexedReadContract::BareValue,
-    };
-    assert_sequence_contract(&mut vm, &spec, build_set);
+    let mut_set_class = Value::obj(vm.universe.classes.mut_set_class);
+    let set = send0(&mut vm, mut_set_class, "new()");
+    let sym_at = vm.get_or_intern("at(_)");
+    assert!(vm.send_dynamic(set, sym_at, &[Value::int(0)]).is_err(), "MutSet must not respond to at(_)");
 }
 
-/// `Map` extras (map-and-set.md §6): key overwrite leaves `size` unchanged
-/// and updates the stored value; `remove` is idempotent and returns the Map;
-/// a missing key's `at(_)` is the `None` singleton; `keys`/`values` agree
-/// with iteration order.
+/// `MutMap` extras (map-and-set.md §6): key overwrite leaves `size` unchanged
+/// and returns the previous value; `remove` returns the removed value or
+/// `None`; a missing key's `get(_)` is the `None` singleton.
 #[test]
 fn map_key_overwrite_and_remove_idempotence() {
     let mut vm = VM::new();
-    let map_class = Value::obj(vm.universe.classes.map_class);
-    let map = send0(&mut vm, map_class, "new()");
-    let sym_put = vm.get_or_intern("at(_,put)");
+    let mut_map_class = Value::obj(vm.universe.classes.mut_map_class);
+    let map = send0(&mut vm, mut_map_class, "new()");
+    let sym_insert = vm.get_or_intern("insert(_,for)");
 
-    vm.send_dynamic(map, sym_put, &[Value::int(1), Value::int(10)]).unwrap();
-    let size_after_first = as_number(send0(&mut vm, map, "size"));
-    assert_eq!(size_after_first, 1.0, "one entry after first put");
+    // New key class: insert returns None.
+    let first = vm.send_dynamic(map, sym_insert, &[Value::int(10), Value::int(1)]).unwrap();
+    assert!(first.is_none(), "insert of a new key returns None");
+    assert_eq!(as_number(send0(&mut vm, map, "size")), 1.0, "one entry after first insert");
 
-    // Overwrite: same key, new value — size unchanged, value updated.
-    vm.send_dynamic(map, sym_put, &[Value::int(1), Value::int(20)]).unwrap();
-    let size_after_overwrite = as_number(send0(&mut vm, map, "size"));
-    assert_eq!(size_after_overwrite, 1.0, "overwrite must not grow size");
+    // Overwrite: same key, new value — size unchanged, previous value returned.
+    let previous = vm.send_dynamic(map, sym_insert, &[Value::int(20), Value::int(1)]).unwrap();
+    assert_eq!(as_number(previous.unwrap_some().expect("overwrite returns the previous value")), 10.0);
+    assert_eq!(as_number(send0(&mut vm, map, "size")), 1.0, "overwrite must not grow size");
     let got = send1(&mut vm, map, "[_]", Value::int(1));
     assert_eq!(as_number(got), 20.0, "overwrite must update the stored value");
 
@@ -300,37 +282,37 @@ fn map_key_overwrite_and_remove_idempotence() {
     let missing = send1(&mut vm, map, "get(_)", Value::int(999));
     assert!(missing.is_none());
 
-    // The public remove(_) wrapper is a no-op returning the Map.
-    let returned = send1(&mut vm, map, "remove(_)", Value::int(999));
-    assert_eq!(returned, map, "remove(absent) returns the Map");
+    // remove(absent) is a no-op returning None.
+    let removed_absent = send1(&mut vm, map, "remove(_)", Value::int(999));
+    assert!(removed_absent.is_none(), "remove(absent) returns None");
     assert_eq!(as_number(send0(&mut vm, map, "size")), 1.0, "remove(absent) must not shrink size");
 
-    // remove(present) deletes the association and returns the Map.
+    // remove(present) deletes the association and returns the removed value.
     let removed_present = send1(&mut vm, map, "remove(_)", Value::int(1));
-    assert_eq!(removed_present, map, "remove(present) returns the Map");
+    assert_eq!(as_number(removed_present.unwrap_some().expect("remove(present) returns the value")), 20.0);
     assert_eq!(as_number(send0(&mut vm, map, "size")), 0.0, "remove(present) must shrink size");
 }
 
-/// `Set` extras (map-and-set.md §6): `add` is idempotent (a duplicate does
-/// not grow `size`); `remove` is idempotent.
+/// `MutSet` extras (map-and-set.md §6): `insert` reports whether membership
+/// changed (a duplicate is a no-op returning false); `remove` reports whether
+/// membership changed.
 #[test]
 fn set_add_and_remove_idempotence() {
     let mut vm = VM::new();
-    let set_class = Value::obj(vm.universe.classes.set_class);
-    let set = send0(&mut vm, set_class, "new()");
+    let mut_set_class = Value::obj(vm.universe.classes.mut_set_class);
+    let set = send0(&mut vm, mut_set_class, "new()");
 
-    send1(&mut vm, set, "add(_)", Value::int(7));
-    send1(&mut vm, set, "add(_)", Value::int(7));
-    assert_eq!(as_number(send0(&mut vm, set, "size")), 1.0, "duplicate add must not grow size");
-    assert!(as_bool(send1(&mut vm, set, "includes(_)", Value::int(7))));
+    assert!(as_bool(send1(&mut vm, set, "insert(_)", Value::int(7))), "first insert changes membership");
+    assert!(!as_bool(send1(&mut vm, set, "insert(_)", Value::int(7))), "duplicate insert is a no-op");
+    assert_eq!(as_number(send0(&mut vm, set, "size")), 1.0, "duplicate insert must not grow size");
+    assert!(as_bool(send1(&mut vm, set, "contains(_)", Value::int(7))));
 
-    let returned = send1(&mut vm, set, "remove(_)", Value::int(999));
-    assert_eq!(returned, set, "remove(absent) returns self");
+    assert!(!as_bool(send1(&mut vm, set, "remove(_)", Value::int(999))), "remove(absent) is a no-op");
     assert_eq!(as_number(send0(&mut vm, set, "size")), 1.0, "remove(absent) must not shrink size");
 
-    send1(&mut vm, set, "remove(_)", Value::int(7));
+    assert!(as_bool(send1(&mut vm, set, "remove(_)", Value::int(7))), "remove(present) changes membership");
     assert_eq!(as_number(send0(&mut vm, set, "size")), 0.0, "remove(present) must shrink size");
-    assert!(!as_bool(send1(&mut vm, set, "includes(_)", Value::int(7))));
+    assert!(!as_bool(send1(&mut vm, set, "contains(_)", Value::int(7))));
 }
 
 /// Map and Set must keep Telos equality as the collision disambiguator and
@@ -813,11 +795,11 @@ fn tuple_value_hash_and_immutability() {
 #[test]
 fn tuple_is_a_valid_map_key() {
     let mut vm = VM::new();
-    let map_class = Value::obj(vm.universe.classes.map_class);
-    let map = send0(&mut vm, map_class, "new()");
+    let mut_map_class = Value::obj(vm.universe.classes.mut_map_class);
+    let map = send0(&mut vm, mut_map_class, "new()");
     let key1 = build_tuple(&mut vm, &[Value::int(1), Value::int(2)]);
-    let sym_put = vm.get_or_intern("at(_,put)");
-    vm.send_dynamic(map, sym_put, &[key1, Value::int(9)]).unwrap();
+    let sym_insert = vm.get_or_intern("insert(_,for)");
+    vm.send_dynamic(map, sym_insert, &[Value::int(9), key1]).unwrap();
 
     let key2 = build_tuple(&mut vm, &[Value::int(1), Value::int(2)]);
     let got = send1(&mut vm, map, "[_]", key2);
@@ -886,26 +868,26 @@ fn canonical_range_result_lowering_keeps_variant_identity() {
 }
 
 /// DEC-CT-C (negative): a mutable-collection key (`List`) rejected by both
-/// `Map#at(_,put)` and `Set#add(_)` — a raised catchable `Error`, never a
-/// silent identity-keyed admission (collection-protocol.md law 4).
+/// `MutMap#insert(_,for)` and `MutSet#insert(_)` — a raised catchable `Error`,
+/// never a silent identity-keyed admission (collection-protocol.md law 4).
 #[test]
 fn mutable_collection_key_is_rejected() {
     let mut vm = VM::new();
 
-    let map_class = Value::obj(vm.universe.classes.map_class);
-    let map = send0(&mut vm, map_class, "new()");
+    let mut_map_class = Value::obj(vm.universe.classes.mut_map_class);
+    let map = send0(&mut vm, mut_map_class, "new()");
     let list_class = Value::obj(vm.universe.classes.list_class);
     let mutable_key = send0(&mut vm, list_class, "new()");
-    let sym_put = vm.get_or_intern("at(_,put)");
-    let result = vm.send_dynamic(map, sym_put, &[mutable_key, Value::int(1)]);
-    assert!(result.is_err(), "Map#at(_,put) with a mutable List key must raise, not silently admit it");
+    let sym_insert = vm.get_or_intern("insert(_,for)");
+    let result = vm.send_dynamic(map, sym_insert, &[Value::int(1), mutable_key]);
+    assert!(result.is_err(), "MutMap#insert(_,for) with a mutable List key must raise, not silently admit it");
 
-    let set_class = Value::obj(vm.universe.classes.set_class);
-    let set = send0(&mut vm, set_class, "new()");
+    let mut_set_class = Value::obj(vm.universe.classes.mut_set_class);
+    let set = send0(&mut vm, mut_set_class, "new()");
     let mutable_key2 = send0(&mut vm, list_class, "new()");
-    let sym_add = vm.get_or_intern("add(_)");
-    let result2 = vm.send_dynamic(set, sym_add, &[mutable_key2]);
-    assert!(result2.is_err(), "Set#add(_) with a mutable List key must raise, not silently admit it");
+    let sym_insert_set = vm.get_or_intern("insert(_)");
+    let result2 = vm.send_dynamic(set, sym_insert_set, &[mutable_key2]);
+    assert!(result2.is_err(), "MutSet#insert(_) with a mutable List key must raise, not silently admit it");
 }
 
 #[test]

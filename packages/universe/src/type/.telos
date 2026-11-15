@@ -4,7 +4,6 @@ expose .domain
 expose .boundary
 expose .shape
 expose .identity
-expose .dispatch
 expose .type;
 
 export (Kind, Parameter, BinderMode, BoundType) from .domain
@@ -19,18 +18,3 @@ export (
   CallableRestContract
 ) from .shape
 export DeclarationRef from .identity
-export (
-  CallShape,
-  Responds,
-  Understands,
-  Accepts,
-  Applies,
-  CallKey,
-  Call,
-  Intercepted,
-  Rekey,
-  Interceptor,
-  Transformer,
-  Proceed,
-  Invocation
-) from .dispatch

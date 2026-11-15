@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use telos_core::modules::RuntimeLinkedRead;
 use telos_core::modules::compile::{EntrySelection, ProgramAnalyzer, ProgramCompileError, ProgramCompiler};
 use telos_core::native::NativeSourceIndex;
-use telos_core::primitive::map::map_raw_put;
-use telos_core::primitive::set::set_raw_add;
+use telos_core::primitive::mut_map::mut_map_insert;
+use telos_core::primitive::mut_set::mut_set_insert;
 use telos_core::primitive::slice::slice_raw_at;
 use telos_core::value::Value;
 use telos_core::vm::VM;
@@ -276,10 +276,10 @@ fn slice_and_buffer_are_canonical_collection_classes() {
     let slice = Value::obj(slice_id);
     assert_eq!(slice.class(&vm), classes.slice_class, "Slice values map to the canonical class");
     assert_eq!(slice_raw_at(&mut vm, &slice, &[Value::int(-1)]).expect("negative Slice index"), Value::int(47));
-    let map = Value::obj(vm.heap.alloc_map());
-    assert!(map_raw_put(&mut vm, &map, &[slice, Value::int(1)]).is_err(), "Slice is rejected as a Map key");
-    let set = Value::obj(vm.heap.alloc_set());
-    assert!(set_raw_add(&mut vm, &set, &[slice]).is_err(), "Slice is rejected as a Set key");
+    let map = Value::obj(vm.heap.alloc_mut_map());
+    assert!(mut_map_insert(&mut vm, &map, &[Value::int(1), slice]).is_err(), "Slice is rejected as a Map key");
+    let set = Value::obj(vm.heap.alloc_mut_set());
+    assert!(mut_set_insert(&mut vm, &set, &[slice]).is_err(), "Slice is rejected as a Set key");
 
     let child = vm.alloc_string_value("retained by Slice owner".to_owned());
     let child_id = child.as_obj().expect("child object handle");

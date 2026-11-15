@@ -9,6 +9,7 @@ use crate::heap::ClassObject;
 use crate::heap::ClosureObject;
 use crate::heap::IndexedDictObject;
 use crate::heap::InstanceObject;
+use crate::heap::KeyedIterObject;
 use crate::heap::ListObject;
 use crate::heap::MapObject;
 use crate::heap::ModuleObject;
@@ -16,6 +17,7 @@ use crate::heap::MutableBagObject;
 use crate::heap::OrderedSetObject;
 use crate::heap::PackObject;
 use crate::heap::PersistentHashNode;
+use crate::heap::PersistentKeyedObject;
 use crate::heap::RangeObject;
 use crate::heap::RecordObject;
 use crate::heap::SliceObject;
@@ -108,16 +110,32 @@ pub enum Object {
     /// `Map`/`Set` key (Q5, collection-protocol law 4).
     ///
     /// **Boxed** (72 B) — see [`Object::Class`].
-    Map(Box<MapObject>),
-    /// A native hash set — a keys-only [`MapObject`] (DEC-CT-B): every
-    /// [`Object::Set`] value shares [`MapObject`]'s backing struct with
-    /// [`Object::Map`], the `.1` (value) slot of each entry always
-    /// [`crate::value::NIL`] and unread by `Set`'s `.telos` protocol. A distinct heap
-    /// variant (and distinct raw-primitive bindings) from `Map`, so
-    /// `aSet.class == Set`, never `Map`.
+    MutMap(Box<MapObject>),
+    /// A mutable keys-only hash set — a [`MapObject`] whose `.1` (value) slot
+    /// is always [`crate::value::NIL`] and unread by `MutSet`'s `.telos`
+    /// protocol. It shares [`MapObject`]'s backing struct with [`Object::MutMap`]
+    /// and is a distinct heap variant, so `aMutSet.class == MutSet`.
     ///
     /// **Boxed** (72 B) — see [`Object::Class`].
-    Set(Box<MapObject>),
+    MutSet(Box<MapObject>),
+    /// A persistent immutable hash set: a [`PersistentKeyedObject`] whose entries
+    /// carry no value. Every update returns a new set and leaves older roots intact.
+    ///
+    /// **Boxed** — see [`Object::Class`].
+    Set(Box<PersistentKeyedObject>),
+    /// A persistent immutable hash map: a [`PersistentKeyedObject`] whose entries
+    /// carry a mapped value. Every update returns a new map and leaves older roots intact.
+    ///
+    /// **Boxed** — see [`Object::Class`].
+    Map(Box<PersistentKeyedObject>),
+    /// Native encounter-order cursor over a persistent [`Object::Set`].
+    ///
+    /// **Boxed** — see [`Object::Class`].
+    SetIter(Box<KeyedIterObject>),
+    /// Native encounter-order cursor over a persistent [`Object::Map`].
+    ///
+    /// **Boxed** — see [`Object::Class`].
+    MapIter(Box<KeyedIterObject>),
     /// A mutable exact-multiplicity collection with ordered distinct members.
     /// Boxed to keep the shared arena slot size stable.
     MutableBag(Box<MutableBagObject>),
@@ -147,7 +165,7 @@ pub enum Object {
     /// [ADR-0039](../../../docs/adr/accepted/0039-amend-floor-admit-collection-container-primitives.md)).
     /// Immutable ⇒ value-hashable and a valid `Map`/`Set` key (Q5,
     /// collection-protocol law 4) — the opposite corner of the mutability
-    /// axis from [`Object::List`]/[`Object::Map`]/[`Object::Set`].
+    /// axis from [`Object::List`]/[`Object::MutMap`]/[`Object::MutSet`].
     Tuple(TupleObject),
     /// A native immutable labeled product. Boxed to preserve arena slot size.
     Record(Box<RecordObject>),

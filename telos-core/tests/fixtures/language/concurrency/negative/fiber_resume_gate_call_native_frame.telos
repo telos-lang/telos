@@ -16,5 +16,5 @@ class Probe {
   }
 }
 
-let mut s = Set()
-s.add(Probe())
+let mut s = MutSet()
+s.insert(Probe())

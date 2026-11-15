@@ -144,14 +144,14 @@ pub fn block_call_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmD
     vm.activate_function(receiver, args, telos_common::range::SourceRange::default())
 }
 
-/// Shape-aware `Function#callWith(_)` gateway. A complete pack is copied into
+/// Shape-aware `Function#call(with)` gateway. A complete pack is copied into
 /// the existing argument window and forwarded through the same `call` gateway
 /// as ordinary invocation. Unit represents an empty pack; Tuple is the only
 /// heap-backed complete-pack representation.
-#[telos_native_macros::primitive(Function, "callWith(_)", abi = shape)]
+#[telos_native_macros::primitive(Function, "call(with)", abi = shape)]
 pub fn block_call_with_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> VmDriveResult<CallOutcome> {
     let packed = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
-        signature: "callWith",
+        signature: "call(with)",
         expected: 1,
         found: args.positional_count(),
     })?;

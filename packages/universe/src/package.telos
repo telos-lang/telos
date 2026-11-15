@@ -7,7 +7,7 @@ from .module import Module
 from .reflect.package_info import PackageInfo
 
 /// Reflected package namespace object.
-export native primitive class Package is Module {
+export primitive class Package is Module {
   /// Self-reference as a package.
   native package -> Package
 

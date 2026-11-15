@@ -282,13 +282,28 @@ pub fn object_neq(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error
     Ok(Value::bool(!receiver.value_eq(&args[0], &vm.heap)))
 }
 
-/// Shape-aware `Any#perform(_,***)` gateway. The first positional value is
+/// Typed `Any#send(message)`: sends the complete `Message` to this receiver.
+///
+/// Delegates to `Message#send(to:)` so both entry points share one send path,
+/// including its `DSP-RESULT-EXPECTS` note: the result is not yet checked
+/// against the reified `R`.
+#[telos_native_macros::primitive(Any, "send(message)")]
+pub fn object_send_message(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
+    let message = *args.first().ok_or(RuntimeError::Arity {
+        signature: "Any.send(message)",
+        found: args.len(),
+        expected: 1,
+    })?;
+    crate::primitive::message::message_send_to(vm, &message, &[*receiver])
+}
+
+/// Shape-aware `Any#send(_,***)` gateway. The first positional value is
 /// the complete selector; all remaining values retain their canonical
 /// positional/labeled lanes and enter ordinary dispatch directly.
-#[telos_native_macros::primitive(Any, "perform(_,***)", abi = shape)]
+#[telos_native_macros::primitive(Any, "send(_,***)", abi = shape)]
 pub fn object_perform_shape(vm: &mut VM, receiver: Value, args: ArgumentView) -> crate::error::VmDriveResult<CallOutcome> {
     let selector_value = args.positional(vm, 0).ok_or_else(|| RuntimeError::Arity {
-        signature: "perform",
+        signature: "send",
         expected: 1,
         found: args.positional_count(),
     })?;

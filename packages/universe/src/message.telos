@@ -19,10 +19,6 @@ intrinsic data Message<
   /// Exact selector value at the precision carried by TSel.
   selector: TSel,
 
-  /// Route type arguments already fixed for this represented operation.
-  /// Empty means "none fixed"; a future send may infer G if the destination entry is generic.
-  typeArguments: PositionalPack<TypeDescriptor>,
-
   /// The arguments for this message.
   arguments: A,
 )
@@ -31,13 +27,17 @@ intrinsic data Message<
 /// selector/argument/result indices even when observed through this alias.
 export type AnyMessage = Message<Selector, Pack<***: Any>, Any>
 
-impl<TSel <: Selector, A <: Pack<***: Any>, R> Message<TSel, A, R> {
+impl<
+  TSel <: Selector,
+  A <: Pack<***: Any>,
+  R
+> Message<TSel, A, R> {
   /// Builds a message from Telos code. See MSG-OF-CHECKED.
   ///
   /// @param selector — The exact selector to send.
   /// @param arguments — The complete positional and labeled argument pack.
   /// @returns A checked message, or an [`ArgumentError`] when the selector and arguments do not agree.
-  native Self.of(_ selector: TSel, ***arguments: ***A) -> Result<Message<TSel, A, R>, ArgumentError>
+  native Self(for selector: TSel, with arguments: A) -> Result<Message<TSel, A, R>, ArgumentError>
 
   /// Caller-static argument types in value/slot order, read from reified A.
   /// Labels are not duplicated here: they remain in selector.slots.
@@ -68,7 +68,7 @@ impl<TSel <: Selector, A <: Pack<***: Any>, R> Message<TSel, A, R> {
   ///
   /// @param receiver — The receiver for the dynamic send.
   /// @returns The send result after checking it against the reified expected result type.
-  native sendTo(_ receiver: Any) -> R
+  native send(to receiver: Any) -> R
 }
 
 export Message

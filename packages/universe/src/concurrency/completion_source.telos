@@ -3,17 +3,17 @@
 //! [`CompletionSource<T>`] manages a pending [`Future<T>`], allowing explicit
 //! asynchronous resolution or rejection by a producer.
 
-from .fiber import Future
+from .future import Future
 from universe.result import Result
 
 /// Producer-side controller for resolving or rejecting an asynchronous [`Future`].
 ///
 /// @typeparam T — Value type produced upon resolution.
-class CompletionSource<T> {
+export class CompletionSource<T> {
+  ///
   mut _future
 
   /// Creates a new completion source and its underlying pending future.
-
   init Self() {
     let f: Future<T> = Future()
     _future = f
@@ -42,5 +42,3 @@ class CompletionSource<T> {
     _future.trySettle(res)
   }
 }
-
-export CompletionSource

@@ -388,26 +388,26 @@ pub fn fiber_abort(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<V
     .into())
 }
 
-/// Signature: `Fiber#call`/`call(_)` — resumes the receiver fiber, re-raising
+/// Signature: `Fiber#call`/`call(with)` — resumes the receiver fiber, re-raising
 /// an uncaught failure into the consumer ([`FiberConsumerMode::Call`]).
 #[telos_native_macros::primitive(Fiber, "call()")]
 pub fn fiber_call(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     fiber_resume(vm, receiver, args, FiberConsumerMode::Call)
 }
 
-#[telos_native_macros::primitive(Fiber, "call(_)")]
+#[telos_native_macros::primitive(Fiber, "call(with)")]
 pub fn fiber_call_with_value(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     fiber_call(vm, receiver, args)
 }
 
-/// Signature: `Fiber#try`/`try(_)` — resumes the receiver fiber, capturing an
+/// Signature: `Fiber#try`/`try(with)` — resumes the receiver fiber, capturing an
 /// uncaught failure as the delivered `Error` value ([`FiberConsumerMode::Try`]).
 #[telos_native_macros::primitive(Fiber, "try()")]
 pub fn fiber_try(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     fiber_resume(vm, receiver, args, FiberConsumerMode::Try)
 }
 
-#[telos_native_macros::primitive(Fiber, "try(_)")]
+#[telos_native_macros::primitive(Fiber, "try(with)")]
 pub fn fiber_try_with_value(vm: &mut VM, receiver: &Value, args: &[Value]) -> PhResult<Value> {
     fiber_try(vm, receiver, args)
 }

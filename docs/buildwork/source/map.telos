@@ -84,30 +84,35 @@ export native class Map<K |= Hash, V> is Value {
   // -------------------------------------------------------------------------
 
   /// Returns the mapped value for the key class containing `query`.
-  get(_ query: Any) -> Option<V> = self.rawGet(query)
+  get(_ query: Any) -> Option<V>
+    = rawGet(query)
 
   /// Reports whether `query` belongs to a stored key-equivalence class.
-  containsKey(_ query: Any) -> Bool = self.rawGet(query).isSome
+  containsKey(_ query: Any) -> Bool
+    = rawGet(query).isSome
 
   /// Reports whether this map contains the supplied entry.
   ///
   /// Key matching uses canonical `Hash<K>` key equivalence. Mapped values use
   /// ordinary `==`, matching the public structural equality of map entries.
   contains(_ entry: (key: K, value: V)) -> Bool {
-    match self.get(entry.key) {
+    = match self.get(entry.key) {
       Option::Some(value) => return value == entry.value
       Option::None => return false
     }
   }
 
   /// Returns a fresh traversal of entries in encounter order.
-  entries -> MapIter<K, V> = self.iter
+  entries -> MapIter<K, V>
+    = iter
 
   /// Returns a fresh traversal of keys in encounter order.
-  keys -> MapKeysIter<K, V> = MapKeysIter<K, V>(self.iter)
+  keys -> MapKeysIter<K, V>
+    = MapKeysIter<K, V>(self.iter)
 
   /// Returns a fresh traversal of mapped values in encounter order.
-  values -> MapValuesIter<K, V> = MapValuesIter<K, V>(self.iter)
+  values -> MapValuesIter<K, V>
+    = MapValuesIter<K, V>(iter)
 
 
   // -------------------------------------------------------------------------
@@ -119,10 +124,11 @@ export native class Map<K |= Hash, V> is Value {
   /// Existing equivalent keys retain their original representative and
   /// encounter position.
   setting(_ value: V, for key: K) -> Map<K, V>
-    = self.rawSetting(value, for: key)
+    = rawSetting(value, for: key)
 
   /// Returns this map without the association whose key is equivalent to `key`.
-  removing(_ key: K) -> Map<K, V> = self.rawRemoving(key)
+  removing(_ key: K) -> Map<K, V>
+    = rawRemoving(key)
 
   /// Returns this map after applying every entry from `source`.
   ///

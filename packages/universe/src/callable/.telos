@@ -6,12 +6,31 @@
 //! - [`Method`] and [`BoundMethod`] — Reified methods and bound instance methods.
 //! - [`Family`], [`MethodFamily`], and [`BoundMethodFamily`] — Multi-method families.
 
-expose .function
-expose .closure
-expose .method
-expose .family
+expose .dispatch
 
 export Function from .function
+export Proceed from .function
 export Closure from .closure
-export (Method, BoundMethod) from .method
-export (Family, MethodFamily, BoundMethodFamily) from .family
+export (
+  Method,
+  BoundMethod
+) from .method
+export (
+  Family,
+  MethodFamily,
+  BoundMethodFamily
+) from .family
+export (
+  CallShape,
+  Responds,
+  Understands,
+  Accepts,
+  Applies,
+  CallKey,
+  Call,
+  Intercepted,
+  Rekey,
+  Intercept,
+  TransformSend,
+  Invocation
+) from .dispatch

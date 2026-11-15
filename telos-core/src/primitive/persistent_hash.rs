@@ -144,6 +144,29 @@ pub fn lookup(vm: &mut VM, root: Option<ObjRef>, key: Value) -> crate::error::Vm
 ///
 /// Invokes user hash/equality callbacks as necessary. Protects all live handles with VM temp roots.
 pub fn prepare_insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Value) -> crate::error::VmDriveResult<InsertPlan> {
+    prepare_insert_impl(vm, root, key, payload, None, false)
+}
+
+/// Prepares insertion of a key whose canonical hash is already known and whose
+/// key-equivalence class is known to be absent from `root`.
+///
+/// Because no equality is consulted, this runs no user `==` callback. It is the
+/// callback-free path used when converting between a mutable collection and its
+/// persistent counterpart, whose cached key hashes and distinct keys make the
+/// rebuild lawful without re-running `hash`.
+///
+/// # Errors
+///
+/// Propagates a rooting failure from the VM temporary-root stack.
+pub fn prepare_insert_distinct(vm: &mut VM, root: Option<ObjRef>, key: Value, hash: i64, payload: Value) -> crate::error::VmDriveResult<InsertPlan> {
+    prepare_insert_impl(vm, root, key, payload, Some(hash), true)
+}
+
+/// Shared insertion preflight behind [`prepare_insert`] and [`prepare_insert_distinct`].
+///
+/// `known_hash` replaces the `hash` send when present. `distinct` asserts the key
+/// class is absent, so leaf and collision equality checks are skipped.
+fn prepare_insert_impl(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Value, known_hash: Option<i64>, distinct: bool) -> crate::error::VmDriveResult<InsertPlan> {
     let depth = vm.temp_root_depth();
     if let Some(r) = root {
         vm.push_temp_root(Value::obj(r));
@@ -152,7 +175,7 @@ pub fn prepare_insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Va
     vm.push_temp_root(payload);
 
     let res = (|| -> crate::error::VmDriveResult<InsertPlan> {
-        let hash = hash_key(vm, key)?;
+        let hash = match known_hash { Some(h) => h, None => hash_key(vm, key)? };
 
         let Some(root_ref) = root else {
             return Ok(InsertPlan {
@@ -206,7 +229,7 @@ pub fn prepare_insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Va
                     let leaf_key = *leaf_key;
                     let leaf_payload = *leaf_payload;
                     if leaf_hash == hash {
-                        if keys_equal(vm, leaf_key, key)? {
+                        if !distinct && keys_equal(vm, leaf_key, key)? {
                             return Ok(InsertPlan {
                                 root,
                                 key,
@@ -251,7 +274,7 @@ pub fn prepare_insert(vm: &mut VM, root: Option<ObjRef>, key: Value, payload: Va
                     if col_hash == hash {
                         let entries_vec = entries.to_vec();
                         for (i, &(cand_k, cand_v)) in entries_vec.iter().enumerate() {
-                            if keys_equal(vm, cand_k, key)? {
+                            if !distinct && keys_equal(vm, cand_k, key)? {
                                 return Ok(InsertPlan {
                                     root,
                                     key,

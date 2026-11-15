@@ -172,8 +172,12 @@ impl Universe {
         let slice_class = make_core_class(heap, "Slice", object_class, metaclass_class);
         let buffer_class = make_core_class(heap, "Buffer", object_class, metaclass_class);
 
-        let map_class = make_core_class(heap, "Map", object_class, metaclass_class);
-        let set_class = make_core_class(heap, "Set", object_class, metaclass_class);
+        let mut_map_class = make_core_class(heap, "MutMap", object_class, metaclass_class);
+        let mut_set_class = make_core_class(heap, "MutSet", object_class, metaclass_class);
+        let map_class = make_core_class(heap, "Map", value_class, metaclass_class);
+        let set_class = make_core_class(heap, "Set", value_class, metaclass_class);
+        let map_iter_class = make_core_class(heap, "MapIter", object_class, metaclass_class);
+        let set_iter_class = make_core_class(heap, "SetIter", object_class, metaclass_class);
         let mutable_bag_class = make_core_class(heap, "MutableBag", object_class, metaclass_class);
         let indexed_dict_class = make_core_class(heap, "IndexedDict", object_class, metaclass_class);
         let ordered_set_class = make_core_class(heap, "OrderedSet", object_class, metaclass_class);
@@ -288,8 +292,12 @@ impl Universe {
             vector_class,
             slice_class,
             buffer_class,
+            mut_map_class,
+            mut_set_class,
             map_class,
             set_class,
+            map_iter_class,
+            set_iter_class,
             mutable_bag_class,
             indexed_dict_class,
             ordered_set_class,
@@ -359,8 +367,12 @@ impl Universe {
             res.vector_class,
             res.slice_class,
             res.buffer_class,
+            res.mut_map_class,
+            res.mut_set_class,
             res.map_class,
             res.set_class,
+            res.map_iter_class,
+            res.set_iter_class,
             res.mutable_bag_class,
             res.indexed_dict_class,
             res.ordered_set_class,
@@ -554,14 +566,24 @@ pub struct CoreClasses {
     /// `Map`, the native insertion-ordered hash map
     /// ([ADR-0032](../../../docs/adr/accepted/0032-collections-representation-and-literals.md) §1,
     /// [ADR-0039](../../../docs/adr/accepted/0039-amend-floor-admit-collection-container-primitives.md)).
-    /// A dedicated [`crate::heap::Object::Map`] heap variant over
+    /// A dedicated [`crate::heap::Object::MutMap`] heap variant over
     /// [`crate::heap::MapObject`] — mutable, so it inherits identity
     /// `Object#hash` and is not a valid `Map`/`Set` key (Q5).
-    pub map_class: ClassId,
-    /// `Set`, the native hash set — a keys-only [`Self::map_class`] sibling
+    pub mut_map_class: ClassId,
+    /// `Set`, the native hash set — a keys-only [`Self::mut_map_class`] sibling
     /// sharing [`crate::heap::MapObject`]'s backing struct (DEC-CT-B), reached
-    /// through the distinct [`crate::heap::Object::Set`] heap variant.
+    /// through the distinct [`crate::heap::Object::MutSet`] heap variant.
+    pub mut_set_class: ClassId,
+    /// `Map`, the persistent immutable hash map over a persistent hash trie and
+    /// encounter-order index.
+    pub map_class: ClassId,
+    /// `Set`, the persistent immutable hash set over a persistent hash trie and
+    /// encounter-order index.
     pub set_class: ClassId,
+    /// `MapIter`, the native encounter-order cursor over a persistent `Map`.
+    pub map_iter_class: ClassId,
+    /// `SetIter`, the native encounter-order cursor over a persistent `Set`.
+    pub set_iter_class: ClassId,
     /// `MutableBag`, a mutable exact-multiplicity hash collection.
     pub mutable_bag_class: ClassId,
     /// `IndexedDict`, a mutable ordered mapping with explicit positional access.
@@ -715,8 +737,12 @@ impl CoreClasses {
             UniverseKey::Vector => self.vector_class,
             UniverseKey::Slice => self.slice_class,
             UniverseKey::Buffer => self.buffer_class,
+            UniverseKey::MutMap => self.mut_map_class,
+            UniverseKey::MutSet => self.mut_set_class,
             UniverseKey::Map => self.map_class,
             UniverseKey::Set => self.set_class,
+            UniverseKey::MapIter => self.map_iter_class,
+            UniverseKey::SetIter => self.set_iter_class,
             UniverseKey::MutableBag => self.mutable_bag_class,
             UniverseKey::IndexedDict => self.indexed_dict_class,
             UniverseKey::OrderedSet => self.ordered_set_class,
@@ -832,8 +858,12 @@ impl CoreClasses {
             vector_class,
             slice_class,
             buffer_class,
+            mut_map_class,
+            mut_set_class,
             map_class,
             set_class,
+            map_iter_class,
+            set_iter_class,
             mutable_bag_class,
             indexed_dict_class,
             ordered_set_class,
@@ -911,8 +941,12 @@ impl CoreClasses {
             vector_class,
             slice_class,
             buffer_class,
+            mut_map_class,
+            mut_set_class,
             map_class,
             set_class,
+            map_iter_class,
+            set_iter_class,
             mutable_bag_class,
             indexed_dict_class,
             ordered_set_class,

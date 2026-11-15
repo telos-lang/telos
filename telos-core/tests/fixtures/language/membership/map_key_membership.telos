@@ -1,6 +1,8 @@
-let mut m = Map()
+// A Map's `contains` takes an entry, so key membership is asked with
+// `containsKey(_)`.
+let mut m = MutMap()
 m["a"] = 1
 m["b"] = 2
-System.print("a" in m)
-System.print("c" in m)
-System.print("c" not in m)
+System.print(m.containsKey("a"))
+System.print(m.containsKey("c"))
+System.print(!m.containsKey("c"))

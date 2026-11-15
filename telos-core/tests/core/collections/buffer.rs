@@ -2,8 +2,8 @@ use super::vm_support;
 use telos_core::error::RuntimeError;
 use telos_core::heap::{BufferObject, ObjRef};
 use telos_core::primitive::buffer::{buffer_class_new, buffer_raw_at, buffer_raw_capacity, buffer_raw_length, buffer_raw_push, buffer_raw_set};
-use telos_core::primitive::map::map_raw_put;
-use telos_core::primitive::set::set_raw_add;
+use telos_core::primitive::mut_map::mut_map_insert;
+use telos_core::primitive::mut_set::mut_set_insert;
 use telos_core::value::Value;
 use telos_core::vm::VM;
 
@@ -75,10 +75,10 @@ let emptyPushFailed = emptyPush.isErr
         "set cannot create a sparse slot"
     );
 
-    let map = Value::obj(vm.heap.alloc_map());
-    assert!(map_raw_put(&mut vm, &map, &[buffer, Value::int(1)]).is_err(), "Buffer cannot be a Map key");
-    let set = Value::obj(vm.heap.alloc_set());
-    assert!(set_raw_add(&mut vm, &set, &[buffer]).is_err(), "Buffer cannot be a Set key");
+    let map = Value::obj(vm.heap.alloc_mut_map());
+    assert!(mut_map_insert(&mut vm, &map, &[Value::int(1), buffer]).is_err(), "Buffer cannot be a Map key");
+    let set = Value::obj(vm.heap.alloc_mut_set());
+    assert!(mut_set_insert(&mut vm, &set, &[buffer]).is_err(), "Buffer cannot be a Set key");
 
     let child = vm.alloc_string_value("reachable only through Buffer".to_string());
     let child_id = child.as_obj().expect("child object");

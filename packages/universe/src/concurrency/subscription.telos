@@ -1,5 +1,7 @@
+from universe.system import System
+
 /// Registration handle representing a listener subscribed to future readiness.
-class FutureSubscription {
+export class FutureSubscription {
   mut _id
   mut _kind
   mut _fiber
@@ -78,5 +80,3 @@ class FutureSubscription {
     ()
   }
 }
-
-export FutureSubscription

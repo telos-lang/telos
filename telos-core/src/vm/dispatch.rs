@@ -294,10 +294,17 @@ impl VM {
                         })
                         .collect()
                 }
-                Object::Map(_) => self
+                Object::MutMap(_) => self
                     .heap
-                    .map(id)
+                    .mut_map(id)
                     .entries()
+                    .map(|(key, value)| match key.symbol_value() {
+                        Some(label) => Ok((label, value)),
+                        None => Err(RuntimeError::NonSymbolMapKeyInExpansion { found: key.type_name() }),
+                    })
+                    .collect(),
+                Object::Map(_) => crate::primitive::persistent_keyed::entry_pairs(&self.heap, self.heap.map(id))
+                    .into_iter()
                     .map(|(key, value)| match key.symbol_value() {
                         Some(label) => Ok((label, value)),
                         None => Err(RuntimeError::NonSymbolMapKeyInExpansion { found: key.type_name() }),
@@ -343,10 +350,17 @@ impl VM {
                 .record_view(id)
                 .map(|record| record.entries())
                 .ok_or_else(|| RuntimeError::Internal("Record descriptor is unavailable".into())),
-            Object::Map(_) => self
+            Object::MutMap(_) => self
                 .heap
-                .map(id)
+                .mut_map(id)
                 .entries()
+                .map(|(key, value)| match key.symbol_value() {
+                    Some(label) => Ok((FieldKey::symbol(self.resolve_symbol(label)), value)),
+                    None => Err(RuntimeError::NonSymbolMapKeyInExpansion { found: key.type_name() }),
+                })
+                .collect(),
+            Object::Map(_) => crate::primitive::persistent_keyed::entry_pairs(&self.heap, self.heap.map(id))
+                .into_iter()
                 .map(|(key, value)| match key.symbol_value() {
                     Some(label) => Ok((FieldKey::symbol(self.resolve_symbol(label)), value)),
                     None => Err(RuntimeError::NonSymbolMapKeyInExpansion { found: key.type_name() }),
@@ -5058,28 +5072,26 @@ impl VM {
                 Bytecode::MapLiteralInsertUnique => {
                     let value = self.pop()?;
                     let key = self.pop()?;
-                    let map = *self
+                    let builder_slot = self
                         .stack
-                        .last()
+                        .len()
+                        .checked_sub(1)
                         .ok_or(RuntimeError::Internal("Stack underflow for MapLiteralInsertUnique".to_string()))?;
-                    let Some(id) = map.as_obj() else {
-                        return Err(RuntimeError::Internal("Map literal builder is not an object".to_string()).into());
-                    };
-                    if !matches!(self.heap.get(id), crate::heap::Object::Map(_)) {
+                    let map = self.stack[builder_slot];
+                    if !map.as_obj().is_some_and(|id| matches!(self.heap.get(id), crate::heap::Object::Map(_))) {
                         return Err(RuntimeError::Internal("Map literal builder is not a Map".to_string()).into());
                     }
-                    crate::primitive::map::map_literal_insert_unique(self, id, key, value)?;
+                    self.stack[builder_slot] = crate::primitive::map::map_literal_insert_unique(self, map, key, value)?;
                 }
                 Bytecode::MapLiteralExpandLabels => {
                     let source = self.pop()?;
-                    let map = *self
+                    let builder_slot = self
                         .stack
-                        .last()
+                        .len()
+                        .checked_sub(1)
                         .ok_or(RuntimeError::Internal("Stack underflow for MapLiteralExpandLabels".into()))?;
-                    let Some(id) = map.as_obj() else {
-                        return Err(RuntimeError::Internal("Map literal builder is not an object".into()).into());
-                    };
-                    if !matches!(self.heap.get(id), Object::Map(_)) {
+                    let map = self.stack[builder_slot];
+                    if !map.as_obj().is_some_and(|id| matches!(self.heap.get(id), Object::Map(_))) {
                         return Err(RuntimeError::Internal("Map literal builder is not a Map".into()).into());
                     }
                     let entries = self.snapshot_labeled_lane(source)?;
@@ -5091,7 +5103,8 @@ impl VM {
                     for _ in 0..count {
                         let value = self.pop()?;
                         let key = self.pop()?;
-                        crate::primitive::map::map_literal_insert_unique(self, id, key, value)?;
+                        let current = self.stack[builder_slot];
+                        self.stack[builder_slot] = crate::primitive::map::map_literal_insert_unique(self, current, key, value)?;
                     }
                 }
                 Bytecode::FinishMapLiteral => {}
@@ -5191,17 +5204,16 @@ impl VM {
                 Bytecode::BeginSetLiteral => self.stack.push(Value::obj(self.heap.alloc_set())),
                 Bytecode::SetLiteralAdd => {
                     let value = self.pop()?;
-                    let set = *self
+                    let builder_slot = self
                         .stack
-                        .last()
+                        .len()
+                        .checked_sub(1)
                         .ok_or(RuntimeError::Internal("Stack underflow for SetLiteralAdd".to_string()))?;
-                    let Some(id) = set.as_obj() else {
-                        return Err(RuntimeError::Internal("Set literal builder is not an object".to_string()).into());
-                    };
-                    if !matches!(self.heap.get(id), crate::heap::Object::Set(_)) {
+                    let set = self.stack[builder_slot];
+                    if !set.as_obj().is_some_and(|id| matches!(self.heap.get(id), crate::heap::Object::Set(_))) {
                         return Err(RuntimeError::Internal("Set literal builder is not a Set".to_string()).into());
                     }
-                    crate::primitive::set::set_literal_add(self, id, value)?;
+                    self.stack[builder_slot] = crate::primitive::set::set_literal_add(self, set, value)?;
                 }
                 Bytecode::FinishSetLiteral => {}
                 Bytecode::BuildRange {

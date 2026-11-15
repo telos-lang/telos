@@ -286,7 +286,7 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
         }
         // `Set` shares `MapObject`; its `.1` slots are always `Value::Nil`, which
         // `gc_obj_ref` filters out — so one arm body is correct for both.
-        Object::Map(map) | Object::Set(map) => {
+        Object::MutMap(map) | Object::MutSet(map) => {
             for (key, value) in map.entries() {
                 trace_value(key, push);
                 trace_value(value, push);
@@ -330,6 +330,15 @@ pub fn trace_object(obj: &Object, layouts: &crate::product::ProductLayoutRegistr
                 push(root);
             }
         }
+        Object::Set(keyed) | Object::Map(keyed) => {
+            if let Some(root) = keyed.root() {
+                push(root);
+            }
+            if let Some(order) = keyed.order() {
+                push(order);
+            }
+        }
+        Object::SetIter(cursor) | Object::MapIter(cursor) => push(cursor.source()),
         Object::Bijection(b) => {
             if let Some(root) = b.forward_root() {
                 push(root);

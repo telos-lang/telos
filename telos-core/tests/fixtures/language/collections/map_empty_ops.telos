@@ -1,18 +1,34 @@
 // area: collections
 // spec: map-and-set.md §2; U-COLLTYPES plan.md Phase 1; ADR-0039
 // status: PASS
-// Boundary: a freshly-constructed empty Map — size 0, `get` on an absent key
-// is total (None, never a panic/error), `includes` false, `remove` on an
-// absent key is a no-op that still returns the receiver. `keys` and `values`
-// are live views, so their iterable contents are observed through `toList`.
+// Boundary: a freshly-constructed empty MutMap — size 0, `get` on an absent key
+// is total (None, never a panic/error), `containsKey` false, `remove` on an
+// absent key is a no-op that returns None. `keys` and `values` are live
+// views, so their iterable contents are observed by draining them with `next`.
 
-let m = Map()
+let m = MutMap()
 System.print(m.size)
 System.print(m.get(1))
 System.print(m.get(1) == None)
-System.print(m.hasKey(1))
+System.print(m.containsKey(1))
 let removedValue = m.remove(1)
 System.print(removedValue)
 System.print(m.size)
-System.print(m.keys.toList)
-System.print(m.values.toList)
+
+let mut ks = []
+let mut kit = m.keys
+let mut kstep = kit.next
+while kstep.isSome {
+  ks.append(kstep.unwrap)
+  kstep = kit.next
+}
+System.print(ks)
+
+let mut vs = []
+let mut vit = m.values
+let mut vstep = vit.next
+while vstep.isSome {
+  vs.append(vstep.unwrap)
+  vstep = vit.next
+}
+System.print(vs)

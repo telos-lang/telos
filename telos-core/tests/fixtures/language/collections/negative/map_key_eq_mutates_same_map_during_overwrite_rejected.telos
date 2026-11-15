@@ -2,14 +2,14 @@
 // spec: docs/deferred/error-handling-followups.md §1 (G0 reentrancy lock, RULED 2026-07-20)
 // status: NEGATIVE
 // The corruption-mode shape from the followups doc's trigger sketch: two
-// same-bucket keys already present, then overwriting the first (`at(k1, put:
-// 99)`) locates it by scanning candidates and sends `==`, whose side effect
+// same-bucket keys already present, then overwriting the first (`insert(99,
+// for: k1)`) locates it by scanning candidates and sends `==`, whose side effect
 // removes a *different* live entry (`k2`) from the same map mid-scan. Before
 // the reentrancy lock this silently swap-removed a neighboring slot and left
 // the map's value in the wrong place with no error at all (exit 0). Now it
 // must raise a catchable Error at the mutation site instead.
 
-let mut m = Map()
+let mut m = MutMap()
 
 class K {
   mut _triggered
@@ -28,7 +28,7 @@ class K {
 
 let k1 = K()
 let k2 = K()
-m.at(k1, put: 1)
-m.at(k2, put: 2)
-m.at(k1, put: 99)
+m.insert(1, for: k1)
+m.insert(2, for: k2)
+m.insert(99, for: k1)
 System.print("unreachable")

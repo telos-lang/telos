@@ -1,12 +1,11 @@
-// area: collections
-// spec: map-and-set.md §2; object-model.md §8; ADR-0039
-// status: PASS
 // Adapted from wren/test/core/map/type.wren. Wren's `is` type-test operator
 // is not yet in Telos (U-IS is planned, not landed), so membership goes
-// through `isA(_)` (landed U-CORE-1) instead; Wren's `.type` (a class
-// getter) is Telos's `.class`.
+// through `hasInstance(_)` (landed U-CORE-1) instead; Wren's `.type` (a class
+// getter) is Telos's `.class`. The persistent `Map` is a `Value`; the mutable
+// `MutMap` is an `Object`.
 
 System.print(Map.hasInstance(Map()))
-System.print(Object.hasInstance(Map()))
+System.print(Value.hasInstance(Map()))
+System.print(Object.hasInstance(MutMap()))
 System.print(Bool.hasInstance(Map()))
 System.print(Map().class == Map)

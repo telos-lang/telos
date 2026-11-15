@@ -5,15 +5,15 @@
 // `size`): grows as new keys land, stays put when an existing key is
 // overwritten with a new value.
 
-let m = Map()
+let m = MutMap()
 System.print(m.size)
-m.at("one", put: "value")
+m.insert("value", for: "one")
 System.print(m.size)
-m.at("two", put: "value")
+m.insert("value", for: "two")
 System.print(m.size)
-m.at("three", put: "value")
+m.insert("value", for: "three")
 System.print(m.size)
 
 // Overwriting an existing key does not grow size.
-m.at("two", put: "new value")
+m.insert("new value", for: "two")
 System.print(m.size)

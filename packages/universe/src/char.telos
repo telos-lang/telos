@@ -7,9 +7,9 @@ from universe.value import Value
 from universe.text.substring import Substring
 
 /// A Unicode scalar value, distinct from Int and String.
-export native primitive class Char is Value {
+export primitive class Char is Value {
   /// The 21-bit integer Unicode code point value.
-  native primitive codePoint -> Int
+  primitive codePoint -> Int
 
   /// The UTF-8 encoded byte length of this character (1..4).
   native utf8Length -> Int
@@ -56,7 +56,7 @@ export native primitive class Char is Value {
   /// Constructs a [`Char`] from an integer code point, or returns `None` if invalid.
   ///
   /// @param value — Unicode code point value.
-  native primitive Self.fromCodePoint(_ value: Int) -> Option<Char>
+  primitive Self.fromCodePoint(_ value: Int) -> Option<Char>
 
   /// Canonical Telos source representation of this character scalar.
   repr -> String {

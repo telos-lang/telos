@@ -1,21 +1,18 @@
-// area: collections
-// spec: map-and-set.md §2; tuple-and-range.md §1; ADR-0039
-// status: PASS
 // Ported from wren/test/core/map/key_types.wren — a spread of hashable key
 // types (Bool, Number, String, Class, and the `None` absence
 // singleton in place of Wren's surface `nil`, which Telos does not have —
-// U6) all round-trip through `at(_, put:)`/`[]`, then get re-keyed with
+// U6) all round-trip through `insert(_, for:)`/`[]`, then get re-keyed with
 // independently-constructed-but-equal objects to prove key equality is
 // structural/value, not identity, for each type.
 
-let m = Map()
-m.at(None, put: "none value")
-m.at(true, put: "true value")
-m.at(false, put: "false value")
-m.at(0, put: "zero")
-m.at(1.2, put: "1 point 2")
-m.at(List, put: "list class")
-m.at("null", put: "string value")
+let m = MutMap()
+m.insert("none value", for: None)
+m.insert("true value", for: true)
+m.insert("false value", for: false)
+m.insert("zero", for: 0)
+m.insert("1 point 2", for: 1.2)
+m.insert("list class", for: List)
+m.insert("string value", for: "null")
 
 System.print(m[None])
 System.print(m[true])
@@ -28,13 +25,13 @@ System.print(m.size)
 
 // Use the same keys (but sometimes different objects) to prove key equality
 // is structural/value, not identity.
-m.at(None, put: "new none value")
-m.at(not false, put: "new true value")
-m.at(not true, put: "new false value")
-m.at(2 - 2, put: "new zero")
-m.at(1.2, put: "new 1 point 2")
-m.at([].class, put: "new list class")
-m.at("nu" + "ll", put: "new string value")
+m.insert("new none value", for: None)
+m.insert("new true value", for: not false)
+m.insert("new false value", for: not true)
+m.insert("new zero", for: 2 - 2)
+m.insert("new 1 point 2", for: 1.2)
+m.insert("new list class", for: [].class)
+m.insert("new string value", for: "nu" + "ll")
 
 System.print(m[None])
 System.print(m[true])

@@ -2,13 +2,13 @@
 //!
 //! [`Function`] is the root class for first-class callable values.
 
-from universe.type.dispatch import Call
+from universe.callable.dispatch import Call
 
 /// Root abstract class for callable values in Telos.
 ///
 /// Superclass of Closure, BoundMethod, Family, BoundMethodFamily, and Proceed.
 /// Provides dynamic invocation, arity inspection, and error-capturing helpers.
-abstract base native primitive class Function is Object {
+export primitive abstract base sealed class Function is Object {
   /// Returns the number of positional parameters expected by this callable.
   native arity -> Int
 
@@ -18,12 +18,12 @@ abstract base native primitive class Function is Object {
   /// Invokes this callable with a single argument `value`.
   ///
   /// @param value — Positional argument passed to the callable.
-  native callWith(_ value: Dynamic) -> Dynamic
+  native call(with value: Dynamic) -> Dynamic
 
   /// Invokes this callable with arbitrary positional arguments.
   ///
   /// @param args — Positional arguments passed to the callable.
-  native primitive call(***args: Dynamic) -> Dynamic
+  primitive call(***args: Dynamic) -> Dynamic
 
   /// Executes this zero-argument callable, capturing any raised `Error` into a `Result`.
   ///
@@ -32,16 +32,17 @@ abstract base native primitive class Function is Object {
   ///
   /// @returns Execution outcome as a `Result`.
   attempt() -> Result<Dynamic, Error> {
-    return || { Result::Ok(self.call()) }.on(Error) |e| { Result::Error(e) }
+    return || {
+      Result::Ok(self.call())
+    }.on(Error) |e| {
+      Result::Error(e)
+    }
   }
 }
 
 /// VM-constructed continuation for one selected call arm. Captures remain
 /// opaque; each invocation starts a fresh live target send.
-export native primitive class Proceed<S, Arm> is Function
-  where Arm |= Call<S>
-{
-  native callWith(_ arguments: Arm::Arguments) -> Arm::Result
+export primitive class Proceed<S, Arm |= Call<S>> is Function {
+  /// Invokes the selected call arm with the provided arguments.
+  native call(with arguments: Arm::Arguments) -> Arm::Result
 }
-
-export Function

@@ -106,7 +106,7 @@ impl PreludeTypeMap {
         entries.insert("Subtype".into(), DeclarationId::new(proof_module.clone(), "Subtype".into()));
         entries.insert("Conforms".into(), DeclarationId::new(proof_module, "Conforms".into()));
 
-        let dispatch_module = crate::core_surface::universe_module(&["type", "dispatch"]);
+        let dispatch_module = crate::core_surface::universe_module(&["callable", "dispatch"]);
         for name in ["Behavioral", "Protocol"] {
             if catalog.contains_declaration(&dispatch_module, name) {
                 entries.insert(name.into(), DeclarationId::new(dispatch_module.clone(), name.into()));
@@ -255,11 +255,11 @@ impl PreludeTypeMap {
             ),
             (
                 "Behavioral",
-                DeclarationId::new(crate::core_surface::universe_module(&["type", "dispatch"]), "Behavioral".into()),
+                DeclarationId::new(crate::core_surface::universe_module(&["callable", "dispatch"]), "Behavioral".into()),
             ),
             (
                 "Protocol",
-                DeclarationId::new(crate::core_surface::universe_module(&["type", "dispatch"]), "Protocol".into()),
+                DeclarationId::new(crate::core_surface::universe_module(&["callable", "dispatch"]), "Protocol".into()),
             ),
         ];
 

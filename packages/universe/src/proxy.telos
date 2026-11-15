@@ -2,18 +2,18 @@
 //!
 //! Ratified in docs/buildwork/ratified/typed-interception.md.
 
-from universe.type.dispatch import Interceptor, Transformer, Protocol
+from universe.callable.dispatch import Intercept, TransformSend, Protocol
 
 /// Synthesizes transparent behavioral proxies over existing targets.
 export class Proxy {
-  Self.of<T, I>(_ target: T, via interceptor: I) -> T::Surface
-    where I |= Interceptor<T::Surface>
+  Self<T, I>(of target: T, via interceptor: I) -> T::Surface
+    where I |= Intercept<T::Surface>
   {
     target
   }
 
-  Self.transforming<T, U, X>(_ target: T, via transformer: X) -> U
-    where U |= Protocol, X |= Transformer<T::Surface, U>
+  Self.transforming<T, U, X>(target: T, via transformer: X) -> U
+    where U |= Protocol, X |= TransformSend<T::Surface, U>
   {
     target
   }

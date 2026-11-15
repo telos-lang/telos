@@ -6,12 +6,11 @@
 from universe.value import Value
 
 /// First-class interned symbol scalar value.
-export native primitive class Symbol is Value {
-
+export primitive class Symbol is Value {
   /// Reifies or interns a symbol from `value`.
   ///
   /// @param value — String or symbol literal.
-  native primitive Self(_ value: Dynamic) -> Symbol
+  primitive Self(_ value: Dynamic) -> Symbol
 
   /// String representation of this symbol.
   native toString -> String

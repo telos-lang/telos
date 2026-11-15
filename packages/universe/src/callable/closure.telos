@@ -4,7 +4,7 @@
 //! enclosing lexical environment, supporting invocation, error handling, and loops.
 
 /// First-class closure value inheriting from [`Function`].
-native primitive class Closure is Function {
+export primitive class Closure is Function {
   /// Returns the arity of this closure.
   native arity -> Int
 
@@ -27,5 +27,3 @@ native primitive class Closure is Function {
   /// @param cleanup — Zero-argument callable executed after completion or unwind.
   native ensure(_ cleanup: Dynamic) -> Dynamic
 }
-
-export Closure

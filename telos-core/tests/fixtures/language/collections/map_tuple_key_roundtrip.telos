@@ -1,18 +1,15 @@
-// area: collections
-// spec: map-and-set.md §2; tuple-and-range.md §1; DEC-CT-C; ADR-0039
-// status: PASS
-// A `Tuple` is immutable ⇒ hashable ⇒ a valid Map key (DEC-CT-C) —
+// A `Tuple` is immutable ⇒ hashable ⇒ a valid MutMap key (DEC-CT-C) —
 // distinguishes the "immutable" bar from "not a List": round-trips a Tuple
-// key through put/at/includes/remove.
+// key through insert/get/contains/remove.
 
-let m = Map()
+let m = MutMap()
 let k1 = (1, 2)
-m.at(k1, put: "pair")
+m.insert("pair", for: k1)
 System.print(m.size)
-System.print(m.hasKey(k1))
+System.print(m.containsKey(k1))
 let k2 = (1, 2)
-System.print(m.hasKey(k2))
+System.print(m.containsKey(k2))
 System.print(m[k2])
 m.remove(k2)
 System.print(m.size)
-System.print(m.hasKey(k1))
+System.print(m.containsKey(k1))

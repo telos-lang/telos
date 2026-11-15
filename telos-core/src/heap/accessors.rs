@@ -399,11 +399,11 @@ impl Heap {
     ///
     /// # Panics
     ///
-    /// Panics if `id` is stale or does not refer to an [`Object::Map`].
-    pub fn map(&self, id: ObjRef) -> &MapObject {
+    /// Panics if `id` is stale or does not refer to an [`Object::MutMap`].
+    pub fn mut_map(&self, id: ObjRef) -> &MapObject {
         match self.get(id) {
-            Object::Map(map) => map,
-            _ => panic!("ObjRef {id:?} is not an Object::Map"),
+            Object::MutMap(map) => map,
+            _ => panic!("ObjRef {id:?} is not an Object::MutMap"),
         }
     }
 
@@ -411,55 +411,125 @@ impl Heap {
     ///
     /// # Panics
     ///
-    /// Panics if `id` is stale or does not refer to an [`Object::Map`].
-    pub fn map_mut(&mut self, id: ObjRef) -> &mut MapObject {
+    /// Panics if `id` is stale or does not refer to an [`Object::MutMap`].
+    pub fn mut_map_mut(&mut self, id: ObjRef) -> &mut MapObject {
         match self.get_mut(id) {
-            Object::Map(map) => map,
-            _ => panic!("ObjRef {id:?} is not an Object::Map"),
+            Object::MutMap(map) => map,
+            _ => panic!("ObjRef {id:?} is not an Object::MutMap"),
         }
     }
 
     /// Returns the [`MapObject`] behind `id`, or `None` if it is not an
-    /// [`Object::Map`].
-    pub fn as_map(&self, id: ObjRef) -> Option<&MapObject> {
+    /// [`Object::MutMap`].
+    pub fn as_mut_map(&self, id: ObjRef) -> Option<&MapObject> {
         match self.objects.get(id) {
-            Some(Object::Map(map)) => Some(map),
+            Some(Object::MutMap(map)) => Some(map),
             _ => None,
         }
     }
 
     /// Borrows the [`MapObject`] behind `id`, treating it as an
-    /// [`Object::Set`]'s keys-only backing store.
+    /// [`Object::MutSet`]'s keys-only backing store.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `id` is stale or does not refer to an [`Object::MutSet`].
+    pub fn mut_set(&self, id: ObjRef) -> &MapObject {
+        match self.get(id) {
+            Object::MutSet(set) => set,
+            _ => panic!("ObjRef {id:?} is not an Object::MutSet"),
+        }
+    }
+
+    /// Mutably borrows the [`MapObject`] behind `id`, treating it as an
+    /// [`Object::MutSet`]'s keys-only backing store.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `id` is stale or does not refer to an [`Object::MutSet`].
+    pub fn mut_set_mut(&mut self, id: ObjRef) -> &mut MapObject {
+        match self.get_mut(id) {
+            Object::MutSet(set) => set,
+            _ => panic!("ObjRef {id:?} is not an Object::MutSet"),
+        }
+    }
+
+    /// Returns the [`MapObject`] behind `id`, or `None` if it is not an
+    /// [`Object::MutSet`].
+    pub fn as_mut_set(&self, id: ObjRef) -> Option<&MapObject> {
+        match self.objects.get(id) {
+            Some(Object::MutSet(set)) => Some(set),
+            _ => None,
+        }
+    }
+
+    /// Borrows the persistent [`PersistentKeyedObject`] behind `id`, treating it
+    /// as an [`Object::Set`].
     ///
     /// # Panics
     ///
     /// Panics if `id` is stale or does not refer to an [`Object::Set`].
-    pub fn set(&self, id: ObjRef) -> &MapObject {
+    pub fn set(&self, id: ObjRef) -> &super::PersistentKeyedObject {
         match self.get(id) {
             Object::Set(set) => set,
             _ => panic!("ObjRef {id:?} is not an Object::Set"),
         }
     }
 
-    /// Mutably borrows the [`MapObject`] behind `id`, treating it as an
-    /// [`Object::Set`]'s keys-only backing store.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `id` is stale or does not refer to an [`Object::Set`].
-    pub fn set_mut(&mut self, id: ObjRef) -> &mut MapObject {
-        match self.get_mut(id) {
-            Object::Set(set) => set,
-            _ => panic!("ObjRef {id:?} is not an Object::Set"),
-        }
-    }
-
-    /// Returns the [`MapObject`] behind `id`, or `None` if it is not an
+    /// Returns the persistent keyed object behind `id`, or `None` if it is not an
     /// [`Object::Set`].
-    pub fn as_set(&self, id: ObjRef) -> Option<&MapObject> {
+    pub fn as_set(&self, id: ObjRef) -> Option<&super::PersistentKeyedObject> {
         match self.objects.get(id) {
             Some(Object::Set(set)) => Some(set),
             _ => None,
+        }
+    }
+
+    /// Borrows the persistent [`PersistentKeyedObject`] behind `id`, treating it
+    /// as an [`Object::Map`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `id` is stale or does not refer to an [`Object::Map`].
+    pub fn map(&self, id: ObjRef) -> &super::PersistentKeyedObject {
+        match self.get(id) {
+            Object::Map(map) => map,
+            _ => panic!("ObjRef {id:?} is not an Object::Map"),
+        }
+    }
+
+    /// Returns the persistent keyed object behind `id`, or `None` if it is not an
+    /// [`Object::Map`].
+    pub fn as_map(&self, id: ObjRef) -> Option<&super::PersistentKeyedObject> {
+        match self.objects.get(id) {
+            Some(Object::Map(map)) => Some(map),
+            _ => None,
+        }
+    }
+
+    /// Borrows the native traversal cursor behind `id`, treating it as an
+    /// [`Object::SetIter`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `id` is stale or does not refer to an [`Object::SetIter`].
+    pub fn set_iter_mut(&mut self, id: ObjRef) -> &mut super::KeyedIterObject {
+        match self.get_mut(id) {
+            Object::SetIter(iter) => iter,
+            _ => panic!("ObjRef {id:?} is not an Object::SetIter"),
+        }
+    }
+
+    /// Borrows the native traversal cursor behind `id`, treating it as an
+    /// [`Object::MapIter`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `id` is stale or does not refer to an [`Object::MapIter`].
+    pub fn map_iter_mut(&mut self, id: ObjRef) -> &mut super::KeyedIterObject {
+        match self.get_mut(id) {
+            Object::MapIter(iter) => iter,
+            _ => panic!("ObjRef {id:?} is not an Object::MapIter"),
         }
     }
 

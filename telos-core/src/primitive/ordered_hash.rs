@@ -15,8 +15,8 @@ use super::{send_eq, send_hash};
 /// The heap arm whose ordered hash backing is being searched.
 #[derive(Clone, Copy)]
 pub(super) enum KeyedCollectionKind {
-    Map,
-    Set,
+    MutMap,
+    MutSet,
     MutableBag,
     IndexedDict,
     OrderedSet,
@@ -25,8 +25,8 @@ pub(super) enum KeyedCollectionKind {
 impl KeyedCollectionKind {
     fn enter_reentrant_send(self, vm: &mut VM, id: ObjRef) {
         match self {
-            Self::Map => vm.heap.map_mut(id).enter_reentrant_send(),
-            Self::Set => vm.heap.set_mut(id).enter_reentrant_send(),
+            Self::MutMap => vm.heap.mut_map_mut(id).enter_reentrant_send(),
+            Self::MutSet => vm.heap.mut_set_mut(id).enter_reentrant_send(),
             Self::MutableBag => vm.heap.mutable_bag_mut(id).enter_reentrant_send(),
             Self::IndexedDict => vm.heap.indexed_dict_mut(id).enter_reentrant_send(),
             Self::OrderedSet => vm.heap.ordered_set_mut(id).enter_reentrant_send(),
@@ -35,8 +35,8 @@ impl KeyedCollectionKind {
 
     fn exit_reentrant_send(self, vm: &mut VM, id: ObjRef) {
         match self {
-            Self::Map => vm.heap.map_mut(id).exit_reentrant_send(),
-            Self::Set => vm.heap.set_mut(id).exit_reentrant_send(),
+            Self::MutMap => vm.heap.mut_map_mut(id).exit_reentrant_send(),
+            Self::MutSet => vm.heap.mut_set_mut(id).exit_reentrant_send(),
             Self::MutableBag => vm.heap.mutable_bag_mut(id).exit_reentrant_send(),
             Self::IndexedDict => vm.heap.indexed_dict_mut(id).exit_reentrant_send(),
             Self::OrderedSet => vm.heap.ordered_set_mut(id).exit_reentrant_send(),
@@ -45,8 +45,8 @@ impl KeyedCollectionKind {
 
     fn candidate_key(self, vm: &VM, id: ObjRef, slot: usize) -> Option<Value> {
         match self {
-            Self::Map => vm.heap.map(id).entry_at(slot).map(|(key, _)| key),
-            Self::Set => vm.heap.set(id).key_at(slot),
+            Self::MutMap => vm.heap.mut_map(id).entry_at(slot).map(|(key, _)| key),
+            Self::MutSet => vm.heap.mut_set(id).key_at(slot),
             Self::MutableBag => vm.heap.mutable_bag(id).key_at(slot),
             Self::IndexedDict => vm.heap.indexed_dict(id).key_at(slot),
             Self::OrderedSet => vm.heap.ordered_set(id).value_at(slot),
@@ -55,8 +55,8 @@ impl KeyedCollectionKind {
 
     fn candidate_slots(self, vm: &VM, id: ObjRef, bucket: i64) -> Vec<usize> {
         match self {
-            Self::Map => vm.heap.map(id).bucket(bucket).to_vec(),
-            Self::Set => vm.heap.set(id).bucket(bucket).to_vec(),
+            Self::MutMap => vm.heap.mut_map(id).bucket(bucket).to_vec(),
+            Self::MutSet => vm.heap.mut_set(id).bucket(bucket).to_vec(),
             Self::MutableBag => vm.heap.mutable_bag(id).bucket(bucket).to_vec(),
             Self::IndexedDict => vm.heap.indexed_dict(id).bucket(bucket).to_vec(),
             Self::OrderedSet => vm.heap.ordered_set(id).bucket(bucket).to_vec(),

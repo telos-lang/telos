@@ -38,7 +38,7 @@ the constant. See
 [`static-evaluation.md`](../../../specs/static-evaluation.md).
 
 The source contract does not prescribe a contiguous representation, allocation
-strategy, or native primitive.
+strategy, or primitive.
 
 ## Choosing an Array
 

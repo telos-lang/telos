@@ -11,17 +11,17 @@ export primitive base class Object is Any {
   native name -> Dynamic
 
   /// Returns an integer hash code for this object.
-  native primitive hash -> Int
+  primitive hash -> Int
 
   /// Enters a guarded invariant-checking section for this object.
   ///
   /// @returns A runtime token for the entered section.
-  internal native primitive invariantEnter() -> Dynamic
+  internal primitive invariantEnter() -> Dynamic
 
   /// Leaves the current guarded invariant-checking section.
   ///
   /// @returns A runtime token describing the exit result.
-  internal native primitive invariantExit() -> Dynamic
+  internal primitive invariantExit() -> Dynamic
 
   /// Returns the object's attached runtime attributes.
   ///

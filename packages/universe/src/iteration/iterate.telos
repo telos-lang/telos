@@ -286,7 +286,7 @@ trait Iterate
   /// @returns A map from keys to lists of matching items in source order.
   group(by block: (Self::Item) -> Dynamic) -> Map<Dynamic, Dynamic> {
     let mut it = self.iter
-    let mut result = Map<Dynamic, Dynamic>()
+    let mut result = MutMap<Dynamic, Dynamic>()
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
@@ -305,7 +305,7 @@ trait Iterate
       )
       step = it.next
     }
-    return result
+    return result.toMap
   }
 
   /// Splits items into matching and non-matching lists in source order.
@@ -332,37 +332,37 @@ trait Iterate
   ///
   /// @returns A set containing the distinct items.
   toSet -> Set<Dynamic> {
-    let mut result = Set<Dynamic>()
+    let mut result = MutSet<Dynamic>()
 
     let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut val = step.unwrap
-      result.add(val)
+      result.insert(val)
       step = it.next
     }
 
-    return result
+    return result.toSet
   }
 
   /// Collects key-value entries into a map, failing on duplicate keys.
   ///
   /// @returns The map, or `DuplicateKeyError` for the first repeated key.
   toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
-    let mut result = Map<Dynamic, Dynamic>()
+    let mut result = MutMap<Dynamic, Dynamic>()
 
     let mut it = self.iter
     let mut step = it.next
     while step.isSome {
       let mut entry = step.unwrap
       let mut key = entry.key
-      if result.includes(key) {
+      if result.containsKey(key) {
         return Result::Error(DuplicateKeyError(key))
       }
       result.insert(entry.value, for: key)
       step = it.next
     }
-    return Result::Ok(result)
+    return Result::Ok(result.toMap)
   }
 
   /// Collects entries into a map, merging values for repeated keys.
@@ -371,7 +371,7 @@ trait Iterate
   /// @returns A map containing the collected entries.
   toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> {
     let mut it = self.iter
-    let mut result = Map<Dynamic, Dynamic>()
+    let mut result = MutMap<Dynamic, Dynamic>()
     let mut step = it.next
     while step.isSome {
       let mut entry = step.unwrap
@@ -388,7 +388,7 @@ trait Iterate
       )
       step = it.next
     }
-    return result
+    return result.toMap
   }
 
   /// Collects the items into a list.

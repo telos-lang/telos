@@ -231,7 +231,7 @@ This is the same caller/callee split used by ordinary dispatch.
 
 ## Native and source Methods
 
-A Method may be implemented by source/bytecode behavior, a native primitive, generated behavior, or another implementation category defined by the language/runtime.
+A Method may be implemented by source/bytecode behavior, a primitive, generated behavior, or another implementation category defined by the language/runtime.
 
 Implementation kind must not alter the core Method laws:
 

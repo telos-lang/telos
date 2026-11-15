@@ -1,6 +1,6 @@
 //! Native members of the typed interception context `Invocation`.
 //!
-//! Covers `packages/universe/src/type/dispatch.telos`: `Invocation<S, Site, Arm>`.
+//! Covers `packages/universe/src/callable/dispatch.telos`: `Invocation<S, Site, Arm>`.
 
 use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
@@ -65,8 +65,8 @@ pub fn invocation_proceed_with(vm: &mut VM, receiver: &Value, args: &[Value]) ->
 /// Starts a fresh target send through an escaped `Proceed` capability.
 ///
 /// Heap-owned state keeps escaped capabilities repeatable and GC-traced.
-#[telos_native_macros::primitive(Proceed, "callWith(_)")]
+#[telos_native_macros::primitive(Proceed, "call(with)")]
 pub fn proceed_call_with(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
-    let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Proceed.callWith(_)", found: args.len(), expected: 1 })?;
+    let arguments = *args.first().ok_or(RuntimeError::Arity { signature: "Proceed.call(with)", found: args.len(), expected: 1 })?;
     vm.resume_interception(*receiver, None, Some(arguments), true)
 }

@@ -13,7 +13,9 @@ expose .vector
 expose .slice
 expose .buffer
 expose .map
+expose .mutable_map
 expose .set
+expose .mutable_set
 expose .mutable_bag
 expose .indexed_dict
 expose .ordered_set
@@ -32,11 +34,13 @@ export Bytes from .bytes
 export IndexedDict from .indexed_dict
 export (Bound, LowerBound, UpperBound, Interval, IntervalView, IntervalPieces, IntervalRelation, AllenRelation) from .interval
 export List from .list
-export Map from .map
+export (Map, MapIter, MapKeysIter, MapValuesIter) from .map
+export (MutMap, MutMapIter, MutMapKeysIter, MutMapValuesIter) from .mutable_map
+export (MutSet, MutSetIter) from .mutable_set
 export MutableBag from .mutable_bag
 export OrderedSet from .ordered_set
 export Range from .range
 export (RangeMap, RangeMapIter) from .range_map
-export Set from .set
+export (Set, SetIter) from .set
 export Slice from .slice
 export Vector from .vector

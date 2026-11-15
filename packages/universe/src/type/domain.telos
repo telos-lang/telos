@@ -3,7 +3,7 @@
 from universe.pack import PositionalPack
 
 /// A kind classifies type-level entities.
-intrinsic data Kind {
+export intrinsic data Kind {
   /// The kind of proper types.
   Type
 
@@ -18,7 +18,7 @@ intrinsic data Kind {
 }
 
 /// One arrow parameter: how arguments are collected and the classifier of each element.
-intrinsic data Parameter(
+export intrinsic data Parameter(
   /// Argument collection mode of this arrow parameter.
   _ mode: BinderMode,
 
@@ -27,7 +27,7 @@ intrinsic data Parameter(
 )
 
 /// How a type-level binder collects its arguments.
-intrinsic data BinderMode {
+export intrinsic data BinderMode {
   /// One argument, as in `T`.
   Single
 
@@ -47,6 +47,4 @@ intrinsic data BinderMode {
 /// An earlier arrow parameter classified by `Type`, referenced by level.
 ///
 /// @typeparam L Binder level of the earlier arrow parameter to reference.
-intrinsic type BoundType<L: Int>
-
-export Kind, Parameter, BinderMode, BoundType
+export intrinsic type BoundType<L: Int>

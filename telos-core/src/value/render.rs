@@ -63,6 +63,10 @@ impl Value {
         if let Some(id) = self.as_obj() {
             return match vm.heap.get(id) {
                 Object::LargeInt(bigint) => bigint.to_string(),
+                Object::Set(set) => format!("Set(size={})", set.len()),
+                Object::Map(map) => format!("Map(size={})", map.len()),
+                Object::SetIter(_) => "<set iterator>".to_string(),
+                Object::MapIter(_) => "<map iterator>".to_string(),
                 Object::Str(string) => string.value(),
                 Object::List(list) => {
                     let parts: Vec<String> = list.elements().iter().map(|v| v.to_string(vm)).collect();
@@ -89,11 +93,11 @@ impl Value {
                 // spelling; this is the same debug form for the raw-render
                 // path (echo of a receiver with no user override yet).
                 Object::Bytes(bytes) => format!("Bytes({})", bytes.len()),
-                Object::Map(map) => {
+                Object::MutMap(map) => {
                     let parts: Vec<String> = map.entries().map(|(k, v)| format!("{}: {}", k.to_string(vm), v.to_string(vm))).collect();
                     format!("{{{}}}", parts.join(", "))
                 }
-                Object::Set(set) => {
+                Object::MutSet(set) => {
                     let parts: Vec<String> = set.entries().map(|(k, _)| k.to_string(vm)).collect();
                     format!("Set({})", parts.join(", "))
                 }
@@ -244,6 +248,10 @@ impl Value {
         if let Some(id) = self.as_obj() {
             return match vm.heap.get(id) {
                 Object::LargeInt(bigint) => bigint.to_string(),
+                Object::Set(set) => format!("Set(size={})", set.len()),
+                Object::Map(map) => format!("Map(size={})", map.len()),
+                Object::SetIter(_) => "<set iterator>".to_string(),
+                Object::MapIter(_) => "<map iterator>".to_string(),
                 Object::Str(string) => string.value(),
                 Object::Instance(instance) => instance.to_debug(&vm.heap),
                 Object::Class(class) => class.to_debug(),
@@ -260,8 +268,8 @@ impl Value {
                 Object::ArrayLiteralBuilder(_) => "<array-builder>".to_string(),
                 Object::Bytes(_) => "<bytes>".to_string(),
                 Object::Fiber(_) => "<fiber>".to_string(),
-                Object::Map(_) => "<map>".to_string(),
-                Object::Set(_) => "<set>".to_string(),
+                Object::MutMap(_) => "<map>".to_string(),
+                Object::MutSet(_) => "<set>".to_string(),
                 Object::MutableBag(_) => "<mutable bag>".to_string(),
                 Object::IndexedDict(_) => "<indexed dict>".to_string(),
                 Object::OrderedSet(_) => "<ordered set>".to_string(),

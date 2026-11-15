@@ -55,7 +55,7 @@ impl DispatchRoute {
 }
 
 /// Immutable count and index view over executable methods in one route snapshot.
-native primitive class DynamicMethodView is Object {
+primitive class DynamicMethodView is Object {
   /// Number of executable arm methods in the captured route.
   native count -> Int
 
@@ -64,7 +64,7 @@ native primitive class DynamicMethodView is Object {
 }
 
 /// Immutable view over already-fixed generic type arguments.
-native primitive class TypeArgumentView is Object {
+primitive class TypeArgumentView is Object {
   /// Number of fixed type arguments.
   native count -> Int
 
@@ -73,7 +73,7 @@ native primitive class TypeArgumentView is Object {
 }
 
 /// Immutable view over runtime argument type descriptors.
-native primitive class TypeDescriptorView is Object {
+primitive class TypeDescriptorView is Object {
   /// Number of type descriptors in the view.
   native count -> Int
 
@@ -251,7 +251,7 @@ intrinsic data DynamicRouteResolution {
 
 /// One executable method implementation captured from a route snapshot.
 /// This handle is distinct from its reflected `RouteDescriptor` contract.
-native primitive class DynamicMethod is Object {
+primitive class DynamicMethod is Object {
   /// Classification of this concrete implementation.
   native kind -> ImplementationKind
 

@@ -203,10 +203,10 @@ Result: not run.
 ```telos
 class C { sum(*xs: Int) -> Int { xs.size } }
 data Pass()
-impl<S> Interceptor<S> for Pass {
-  around<K>(_ inv: Invocation<S, K>) -> K::Result where K |= Intercepted<S> { inv.proceed() }
+impl<S> Intercept<S> for Pass {
+  intercept<K>(around invocation: Invocation<S, K>) -> K::Result where K |= Intercepted<S> { inv.proceed() }
 }
-System.print(Proxy.of(C.new(), via: Pass()).sum(1, 2, 3))
+System.print(Proxy(of: C.new(), via: Pass()).sum(1, 2, 3))
 ```
 
 Result: not run.

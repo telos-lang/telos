@@ -1,13 +1,10 @@
-// area: collections
-// spec: docs/deferred/error-handling-followups.md §1 (G0 reentrancy lock, RULED 2026-07-20)
-// status: PASS
 // The G0 reentrancy lock raises an ordinary RuntimeError (ConcurrentMutation),
 // not a Raise — so, per the existing wrap-and-probe behavior
 // (primitive/block.rs), `.on(Error) { }` catches it like any other built-in
-// failure. The map is left exactly as it was before the aborted `at(_,put:)`
-// call: the offending key's removal never went through.
+// failure. The map is left exactly as it was before the aborted
+// `insert(_, for:)` call: the offending key's removal never went through.
 
-let mut m = Map()
+let mut m = MutMap()
 
 class BadKey {
   mut _triggered
@@ -26,8 +23,8 @@ class BadKey {
 
 let a = BadKey()
 let b = BadKey()
-m.at(a, put: 1)
-let caught = || { m.at(b, put: 2) }.on(Error) |e| { e.message }
+m.insert(1, for: a)
+let caught = || { m.insert(2, for: b) }.on(Error) |e| { e.message }
 System.print(caught)
 System.print(m.size)
-System.print(m.hasKey(a))
+System.print(m.containsKey(a))

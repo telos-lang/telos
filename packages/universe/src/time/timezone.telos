@@ -51,7 +51,7 @@ class TimeZone {
   internal native Self.namedNative(_ identifier: String) -> TimeZone
 
 
-  internal native primitive Self.systemNative -> TimeZone
+  internal primitive Self.systemNative -> TimeZone
 
   /// Returns the active UTC displacement in seconds at the specified `timestamp`.
   ///

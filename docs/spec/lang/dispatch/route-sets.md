@@ -317,9 +317,9 @@ A selecting send performs selection, not a check, and can't fail, because of ROU
   treats the declared arms as the route set.
 
   ```telos
-  const native primitive +(_ other: Int) -> Int
-  const native primitive +(_ other: Float) -> Float
-  const native primitive +(_ other: Number) -> Number
+  const primitive +(_ other: Int) -> Int
+  const primitive +(_ other: Float) -> Float
+  const primitive +(_ other: Number) -> Number
   ```
 
   A shared native implementation must return each arm's result type. As with any native, this is an
@@ -527,7 +527,7 @@ Families are sets of selectors, each with its route set. A `Method` is one arm.
   `F` (MTH-ROUTE, [methods.md](methods.md)):
 
   ```telos
-  native primitive class Method<H, Sel: Selector, F> where H |= Responds<Sel> { … }
+  primitive class Method<H, Sel: Selector, F> where H |= Responds<Sel> { … }
 
   impl<C> Meta<C> {
     const method<A: CompletePack<Type>, Sel: Selector>(_ selector: Sel)
@@ -701,17 +701,20 @@ data Complex<T>(re: T, im: T) {
 ### `Number`
 
 ```telos
-native primitive class Number is Value {
-  const native primitive +(_ other: Number) -> Number
+primitive class Number is Value {
+  const primitive +(_ other: Number) -> Number
 }
-native primitive class Int is Number {
-  const native primitive +(_ other: Int) -> Int
-  const native primitive +(_ other: Float) -> Float
-  const native primitive +(_ other: Number) -> Number
+
+primitive class Int is Number {
+  const primitive +(_ other: Int) -> Int
+  const primitive +(_ other: Float) -> Float
+  const primitive +(_ other: Number) -> Number
 }
-native primitive class Float is Number {
-  const native primitive +(_ other: Number) -> Float
+
+primitive class Float is Number {
+  const primitive +(_ other: Number) -> Float
 }
+
 impl Add for Int {}      // ROUTE-SUB: covered by the Int arm
 impl Add for Float {}    // contravariance: Float <: Number
 ```

@@ -105,30 +105,34 @@ export native class MutMap<K |= Hash, V> is Object {
   // -------------------------------------------------------------------------
 
   /// Returns the mapped value for the key class containing `query`.
-  get(_ query: Any) -> Option<V> = self.rawGet(query)
+  get(_ query: Any) -> Option<V>
+    = rawGet(query)
 
   /// Reports whether `query` belongs to a stored key-equivalence class.
-  containsKey(_ query: Any) -> Bool = self.rawGet(query).isSome
+  containsKey(_ query: Any) -> Bool
+    = rawGet(query) matches Some(_)
 
   /// Reports whether this map contains the supplied entry.
   ///
   /// Key matching uses canonical `Hash<K>` key equivalence. Mapped values use
   /// ordinary `==`.
-  contains(_ entry: (key: K, value: V)) -> Bool {
-    match self.get(entry.key) {
+  contains(_ entry: (key: K, value: V)) -> Bool
+    = match get(entry.key) {
       Option::Some(value) => return value == entry.value
       Option::None => return false
     }
-  }
 
   /// Returns a fresh fail-fast traversal of entries in encounter order.
-  entries -> MutMapIter<K, V> = self.iter
+  entries -> MutMapIter<K, V>
+    = iter
 
   /// Returns a fresh fail-fast traversal of keys in encounter order.
-  keys -> MutMapKeysIter<K, V> = MutMapKeysIter<K, V>(self.iter)
+  keys -> MutMapKeysIter<K, V>
+    = MutMapKeysIter<K, V>(self.iter)
 
   /// Returns a fresh fail-fast traversal of mapped values in encounter order.
-  values -> MutMapValuesIter<K, V> = MutMapValuesIter<K, V>(self.iter)
+  values -> MutMapValuesIter<K, V>
+    = MutMapValuesIter<K, V>(self.iter)
 
 
   // -------------------------------------------------------------------------
@@ -141,15 +145,17 @@ export native class MutMap<K |= Hash, V> is Object {
   /// inserted. Existing equivalent keys retain their representative and
   /// encounter position.
   insert(_ value: V, for key: K) -> Option<V>
-    = self.rawInsert(value, for: key)
+    = rawInsert(value, for: key)
 
   /// Removes the association whose key is equivalent to `key`.
   ///
   /// Returns the removed mapped value, or `None` if absent.
-  remove(_ key: K) -> Option<V> = self.rawRemove(key)
+  remove(_ key: K) -> Option<V>
+    = rawRemove(key)
 
   /// Removes every association.
-  clear -> Unit = self.rawClear
+  clear -> Unit =
+    rawClear
 
   /// Applies every entry from `source`.
   ///
@@ -162,7 +168,7 @@ export native class MutMap<K |= Hash, V> is Object {
     let mut it = source.iter
 
     while let Option::Some(entry) = it.next {
-      self.rawInsert(entry.value, for: entry.key)
+      rawInsert(entry.value, for: entry.key)
     }
 
     return self
@@ -182,9 +188,8 @@ export native class MutMap<K |= Hash, V> is Object {
   }
 
   /// Applies every entry from `other`, with `other`'s mapped values winning.
-  merge(_ other: Map<K, V>) -> Self {
-    return self.setAll(other)
-  }
+  merge(_ other: Map<K, V>) -> Self
+    = setAll(other)
 
   /// Applies every entry from `other`, resolving duplicate key classes with
   /// `combine`.
@@ -197,15 +202,12 @@ export native class MutMap<K |= Hash, V> is Object {
     let mut it = other.iter
 
     while let Option::Some(entry) = it.next {
-      match self.get(entry.key) {
+      match get(entry.key) {
         Option::Some(current) => {
           let next = combine.call(current, entry.value)
-          self.rawInsert(next, for: entry.key)
+          rawInsert(next, for: entry.key)
         }
-
-        Option::None => {
-          self.rawInsert(entry.value, for: entry.key)
-        }
+        Option::None => rawInsert(entry.value, for: entry.key)
       }
     }
 

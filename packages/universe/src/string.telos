@@ -21,7 +21,7 @@ from universe.text.substring import (
 /// Strings represent text sequences encoded as UTF-8. Slicing and indexing operations
 /// are specified at byte granularity, while codepoint accessors provide decoded
 /// Unicode scalar values.
-export native primitive class String is Value {
+export primitive class String is Value {
   /// Concatenates this string with `other`.
   ///
   /// @param other String to append.
@@ -75,13 +75,13 @@ export native primitive class String is Value {
   /// Returns the number of encoded UTF-8 bytes.
   ///
   /// @returns The byte count.
-  internal const native primitive rawByteCount -> Int
+  internal const primitive rawByteCount -> Int
 
   /// Reads one encoded byte at `index`.
   ///
   /// @param index Zero-based byte position.
   /// @returns The byte when in range, otherwise `None`.
-  internal const native primitive rawByteAt(_ index: Int) -> Option<Int>
+  internal const primitive rawByteAt(_ index: Int) -> Option<Int>
 
   /// Copies the half-open UTF-8 byte range `[start, end)`.
   ///

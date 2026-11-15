@@ -1,29 +1,45 @@
-// area: collections
-// spec: map-and-set.md §2/§3; U-COLLTYPES plan.md Phase 1; ADR-0039
-// status: PASS
-// Map/Set surface protocol: construction, keyed put/get/overwrite, includes,
-// remove idempotence, keys/values in iteration order, Set add idempotence.
+// Map/Set surface protocol: construction, keyed insert/get/overwrite,
+// contains, remove returning the removed value, keys/values in encounter
+// order, and MutSet insert idempotence.
 
-let m = Map()
+let m = MutMap()
 System.print(m.size)
-m.at(1, put: 10) // returns receiver
-m.at(2, put: 20) // returns receiver
+m.insert(10, for: 1)
+m.insert(20, for: 2)
 System.print(m.size)
 System.print(m[1])
-m.at(1, put: 99)
+m.insert(99, for: 1)
 System.print(m[1])
-System.print(m.hasKey(2))
-System.print(m.hasKey(5))
-let removedValue = m.remove(2) // 20
+System.print(m.containsKey(2))
+System.print(m.containsKey(5))
+let removedValue = m.remove(2) // Some(20)
 System.print(removedValue)
 System.print(m.size)
-System.print(m.keys.toList)
-System.print(m.values.toList)
 
-let s = Set()
-s.add(1).add(2).add(1)
+let mut ks = []
+let mut kit = m.keys
+let mut kstep = kit.next
+while kstep.isSome {
+  ks.append(kstep.unwrap)
+  kstep = kit.next
+}
+System.print(ks)
+
+let mut vs = []
+let mut vit = m.values
+let mut vstep = vit.next
+while vstep.isSome {
+  vs.append(vstep.unwrap)
+  vstep = vit.next
+}
+System.print(vs)
+
+let s = MutSet()
+s.insert(1)
+s.insert(2)
+s.insert(1)
 System.print(s.size)
-System.print(s.includes(2))
+System.print(s.contains(2))
 s.remove(1)
 System.print(s.size)
-System.print(s.includes(1))
+System.print(s.contains(1))

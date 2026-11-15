@@ -1,8 +1,8 @@
 use super::vm_support;
 use telos_core::heap::ObjRef;
 use telos_core::primitive::array::array_raw_set;
-use telos_core::primitive::map::map_raw_put;
-use telos_core::primitive::set::set_raw_add;
+use telos_core::primitive::mut_map::mut_map_insert;
+use telos_core::primitive::mut_set::mut_set_insert;
 use telos_core::value::Value;
 
 fn global(vm: &telos_core::vm::VM, module: ObjRef, name: &str) -> Value {
@@ -210,22 +210,22 @@ let fixedSlice = fixedArray.slice(..)
     let buffer_slice = global(&vm, module, "bufferSlice");
     let vector_slice = global(&vm, module, "vectorSlice");
     let buffer_value = global(&vm, module, "buffer");
-    let map = Value::obj(vm.heap.alloc_map());
+    let map = Value::obj(vm.heap.alloc_mut_map());
     for (key, label) in [
         (array_slice, "Array-backed Slice"),
         (buffer_slice, "Buffer-backed Slice"),
         (vector_slice, "Vector-backed Slice"),
         (buffer_value, "Buffer"),
     ] {
-        assert!(map_raw_put(&mut vm, &map, &[key, Value::int(1)]).is_err(), "{label} Map key rejection");
+        assert!(mut_map_insert(&mut vm, &map, &[Value::int(1), key]).is_err(), "{label} Map key rejection");
     }
-    let set = Value::obj(vm.heap.alloc_set());
+    let set = Value::obj(vm.heap.alloc_mut_set());
     for (key, label) in [
         (array_slice, "Array-backed Slice"),
         (buffer_slice, "Buffer-backed Slice"),
         (vector_slice, "Vector-backed Slice"),
     ] {
-        assert!(set_raw_add(&mut vm, &set, &[key]).is_err(), "{label} Set key rejection");
+        assert!(mut_set_insert(&mut vm, &set, &[key]).is_err(), "{label} Set key rejection");
     }
 
     let fixed_slice = global(&vm, module, "fixedSlice");

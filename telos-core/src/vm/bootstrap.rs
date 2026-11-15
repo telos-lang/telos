@@ -745,8 +745,8 @@ impl VM {
         add_class!(list_class);
         // `Map`/`Set` (ADR-0039, U-COLLTYPES Phase 1): ordinary class globals,
         // native heap arms mirroring `List`.
-        add_class!(map_class);
-        add_class!(set_class);
+        add_class!(mut_map_class);
+        add_class!(mut_set_class);
         add_class!(mutable_bag_class);
         add_class!(indexed_dict_class);
         add_class!(ordered_set_class);
@@ -1155,8 +1155,8 @@ impl VM {
             c.some_class,
             c.none_class,
             c.list_class,
-            c.map_class,
-            c.set_class,
+            c.mut_map_class,
+            c.mut_set_class,
             c.mutable_bag_class,
             c.indexed_dict_class,
             c.ordered_set_class,

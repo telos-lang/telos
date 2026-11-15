@@ -665,13 +665,13 @@ If the type checker requires a named intrinsic proposition to express this gener
 Use:
 
 ```telos
-trait Interceptor<S> {
-  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>) -> Arm::Result
+trait Intercept<S> {
+  intercept<Site, Arm>(around invocation: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>
 }
 
-trait Transformer<S, T> {
-  around<Site, Arm>(_ invocation: Invocation<S, Site, Arm>)
+trait TransformSend<S, T> {
+  transformSend<Site, Arm>(around invocation: Invocation<S, Site, Arm>)
     -> Rekey<Arm, T>::Result
     where Site |= Call<S>, Rekey<Arm, T> |= Call<T>
 }

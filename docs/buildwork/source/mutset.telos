@@ -100,10 +100,12 @@ export native class MutSet<T |= Hash> is Object {
   // -------------------------------------------------------------------------
 
   /// Returns the stored representative equivalent to `query`.
-  get(_ query: Any) -> Option<T> = self.rawGet(query)
+  get(_ query: Any) -> Option<T>
+    = rawGet(query)
 
   /// Reports whether `query` belongs to a stored key-equivalence class.
-  contains(_ query: Any) -> Bool = self.rawGet(query).isSome
+  contains(_ query: Any) -> Bool =
+    rawGet(query) matches Some(_)
 
 
   // -------------------------------------------------------------------------
@@ -111,14 +113,17 @@ export native class MutSet<T |= Hash> is Object {
   // -------------------------------------------------------------------------
 
   /// Inserts `value`, returning true iff membership changed.
-  insert(_ value: T) -> Bool = self.rawInsert(value)
+  insert(_ value: T) -> Bool
+    = rawInsert(value)
 
   /// Removes the member equivalent to `value`, returning true iff membership
   /// changed.
-  remove(_ value: T) -> Bool = self.rawRemove(value)
+  remove(_ value: T) -> Bool
+    = rawRemove(value)
 
   /// Removes every member.
-  clear -> Unit = self.rawClear
+  clear -> Unit
+    = rawClear
 
   /// Inserts every value from `source`.
   ///
@@ -130,7 +135,7 @@ export native class MutSet<T |= Hash> is Object {
     let mut it = source.iter
 
     while let Option::Some(value) = it.next {
-      self.rawInsert(value)
+      rawInsert(value)
     }
 
     return self
@@ -143,7 +148,7 @@ export native class MutSet<T |= Hash> is Object {
     let mut it = source.iter
 
     while let Option::Some(value) = it.next {
-      self.rawRemove(value)
+      rawRemove(value)
     }
 
     return self
@@ -156,19 +161,18 @@ export native class MutSet<T |= Hash> is Object {
 
   /// Returns an immutable persistent value with the same representatives and
   /// encounter order, without re-running key callbacks.
-  toSet -> Set<T> = self.rawToSet
+  toSet -> Set<T>
+    = rawToSet
 
 
   // -------------------------------------------------------------------------
   // Module-internal mutation-version support
   // -------------------------------------------------------------------------
 
-  internal assertVersion(_ expected: Int) -> Unit {
-    if self.mutationVersion != expected {
-      throw ConcurrentMutationError("MutSet")
-    }
-    return ()
-  }
+  internal assertVersion(_ expected: Int) -> Unit
+    = if mutationVersion != expected
+        then throw ConcurrentMutationError("MutSet")
+          else ()
 }
 
 
@@ -216,7 +220,8 @@ impl<T |= Hash> Iter for MutSetIter<T> {
   type Item = T
 
   /// Returns the next member in encounter order, or `None` if exhausted.
-  iter -> MutSetIter<T> = MutSetIter<T>(self)
+  iter -> MutSetIter<T>
+    = MutSetIter<T>(self)
 }
 
 impl<T |= Hash> Iterate for MutSet<T> {
@@ -232,7 +237,8 @@ impl<T |= Hash> Iterate for MutSet<T> {
 impl<T |= Hash> Size for MutSet<T> {
   /// Returns the number of elements in the set.
   /// This is an O(1) operation.
-  size -> Int = self.rawSize
+  size -> Int
+    = rawSize
 }
 
 
@@ -256,12 +262,12 @@ impl<T |= Hash> Eq for MutSet<T> {
       return false
     }
 
-    let leftVersion = self.mutationVersion
+    let leftVersion = mutationVersion
     let rightVersion = other.mutationVersion
-    let count = self.size
+    let count = size
 
     if count != other.size {
-      self.assertVersion(leftVersion)
+      assertVersion(leftVersion)
       other.assertVersion(rightVersion)
       return false
     }
@@ -269,18 +275,18 @@ impl<T |= Hash> Eq for MutSet<T> {
     let mut i = 0
 
     while i < count {
-      self.assertVersion(leftVersion)
+      assertVersion(leftVersion)
       other.assertVersion(rightVersion)
 
-      let value = self.rawAt(i)
+      let value = rawAt(i)
 
       if not other.contains(value) {
-        self.assertVersion(leftVersion)
+        assertVersion(leftVersion)
         other.assertVersion(rightVersion)
         return false
       }
 
-      self.assertVersion(leftVersion)
+      assertVersion(leftVersion)
       other.assertVersion(rightVersion)
       i = i + 1
     }
@@ -296,7 +302,8 @@ impl<T |= Hash> Eq for MutSet<T> {
 
 impl<T |= Hash> Clone for MutSet<T> {
   /// Returns an independent mutable copy without re-running key callbacks.
-  clone -> MutSet<T> = self.rawClone
+  clone -> MutSet<T>
+    = rawClone
 }
 
 
@@ -311,6 +318,9 @@ impl<T |= Hash> Collect for MutSet<T> {
   ///
   /// First occurrence determines the stored representative and encounter
   /// position of each key-equivalence class.
+  ///
+  /// If the source is a mutable collection, the elements are copied
+  /// into the new set without re-running key callbacks.
   Self.collect<I>(_ source: I) -> MutSet<T>
     where I |= Iterate, <I as Iterate>::Item == T
   {
@@ -337,28 +347,28 @@ impl<T |= Hash> ToString for MutSet<T> {
   /// render fails with ConcurrentMutationError instead of observing a moving
   /// ordinal sequence.
   toString -> String {
-    let version = self.mutationVersion
-    let count = self.size
+    let version = mutationVersion
+    let count = size
     let out = StringBuilder()
     out.append("MutSet{")
 
     let mut i = 0
 
     while i < count {
-      self.assertVersion(version)
+      assertVersion(version)
 
       if i > 0 {
         out.append(", ")
       }
 
-      let rendered = self.rawAt(i).toString
-      self.assertVersion(version)
+      let rendered = rawAt(i).toString
+      assertVersion(version)
       out.append(rendered)
 
       i = i + 1
     }
 
-    self.assertVersion(version)
+    assertVersion(version)
     out.append("}")
     return out.toString
   }

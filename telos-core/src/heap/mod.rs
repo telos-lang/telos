@@ -60,6 +60,8 @@ pub mod reflection;
 pub(crate) mod selector_pattern;
 pub mod slice;
 mod string;
+mod keyed_iter;
+mod persistent_keyed;
 mod trace;
 mod tuple;
 pub mod route_reflection;
@@ -91,7 +93,9 @@ pub use object::{BoundMethodFamilyObject, BoundMethodObject, ConditionalFamilyDi
 pub use ordered_set::OrderedSetObject;
 pub use pack::{PackObject, PackStorage};
 pub use pack_builder::{ArgumentPackBuilderObject, PackBuilderError};
+pub use keyed_iter::KeyedIterObject;
 pub use persistent_hash::PersistentHashNode;
+pub use persistent_keyed::PersistentKeyedObject;
 pub use range::RangeObject;
 pub use record::RecordObject;
 pub use record_literal_builder::RecordLiteralBuilderObject;
@@ -183,7 +187,7 @@ fn estimated_object_bytes(object: &Object) -> u64 {
         Object::Array(a) => a.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
         Object::Vector(v) => v.len().saturating_mul(std::mem::size_of::<crate::value::Value>()),
         Object::Buffer(b) => b.capacity().saturating_mul(std::mem::size_of::<crate::value::Value>()),
-        Object::Map(m) | Object::Set(m) => {
+        Object::MutMap(m) | Object::MutSet(m) => {
             m.len().saturating_mul(std::mem::size_of::<crate::value::Value>() * 2 + 16)
         }
         _ => 0,
@@ -407,9 +411,29 @@ impl Heap {
         self.insert(Object::ArrayLiteralBuilder(Box::default()))
     }
 
-    /// Allocates an empty [`Object::Map`] and returns its [`ObjRef`].
+    /// Allocates an empty [`Object::MutMap`] and returns its [`ObjRef`].
+    pub fn alloc_mut_map(&mut self) -> ObjRef {
+        self.insert(Object::MutMap(Box::new(MapObject::new())))
+    }
+
+    /// Allocates a mutable map from a prebuilt backing store.
+    pub fn alloc_mut_map_with(&mut self, backing: MapObject) -> ObjRef {
+        self.insert(Object::MutMap(Box::new(backing)))
+    }
+
+    /// Allocates the canonical empty persistent [`Object::Map`].
     pub fn alloc_map(&mut self) -> ObjRef {
-        self.insert(Object::Map(Box::new(MapObject::new())))
+        self.alloc_map_with(PersistentKeyedObject::new())
+    }
+
+    /// Allocates a persistent [`Object::Map`] from prebuilt roots and counts.
+    pub fn alloc_map_with(&mut self, keyed: PersistentKeyedObject) -> ObjRef {
+        self.insert(Object::Map(Box::new(keyed)))
+    }
+
+    /// Allocates a native cursor positioned before the first entry of `source`.
+    pub fn alloc_map_iter(&mut self, source: ObjRef) -> ObjRef {
+        self.insert(Object::MapIter(Box::new(KeyedIterObject::new(source))))
     }
 
     /// Allocates a compiler-owned dynamic Record literal builder.
@@ -417,9 +441,29 @@ impl Heap {
         self.insert(Object::RecordLiteralBuilder(Box::new(RecordLiteralBuilderObject::new())))
     }
 
-    /// Allocates an empty [`Object::Set`] and returns its [`ObjRef`].
+    /// Allocates an empty [`Object::MutSet`] and returns its [`ObjRef`].
+    pub fn alloc_mut_set(&mut self) -> ObjRef {
+        self.insert(Object::MutSet(Box::new(MapObject::new())))
+    }
+
+    /// Allocates a mutable set from a prebuilt backing store.
+    pub fn alloc_mut_set_with(&mut self, backing: MapObject) -> ObjRef {
+        self.insert(Object::MutSet(Box::new(backing)))
+    }
+
+    /// Allocates the canonical empty persistent [`Object::Set`].
     pub fn alloc_set(&mut self) -> ObjRef {
-        self.insert(Object::Set(Box::new(MapObject::new())))
+        self.alloc_set_with(PersistentKeyedObject::new())
+    }
+
+    /// Allocates a persistent [`Object::Set`] from prebuilt roots and counts.
+    pub fn alloc_set_with(&mut self, keyed: PersistentKeyedObject) -> ObjRef {
+        self.insert(Object::Set(Box::new(keyed)))
+    }
+
+    /// Allocates a native cursor positioned before the first member of `source`.
+    pub fn alloc_set_iter(&mut self, source: ObjRef) -> ObjRef {
+        self.insert(Object::SetIter(Box::new(KeyedIterObject::new(source))))
     }
 
     /// Allocates an empty [`Object::MutableBag`].
@@ -605,8 +649,12 @@ impl Heap {
             Some(Object::Slice(_)) => "Slice",
             Some(Object::ArrayLiteralBuilder(_)) => "ArrayLiteralBuilder",
             Some(Object::Fiber(_)) => "Fiber",
+            Some(Object::MutMap(_)) => "MutMap",
+            Some(Object::MutSet(_)) => "MutSet",
             Some(Object::Map(_)) => "Map",
             Some(Object::Set(_)) => "Set",
+            Some(Object::MapIter(_)) => "MapIter",
+            Some(Object::SetIter(_)) => "SetIter",
             Some(Object::MutableBag(_)) => "MutableBag",
             Some(Object::IndexedDict(_)) => "IndexedDict",
             Some(Object::OrderedSet(_)) => "OrderedSet",

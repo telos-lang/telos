@@ -3,7 +3,7 @@
 // status: NEGATIVE
 // The `Set` twin of `map_key_hash_mutates_same_map_rejected.telos`: a `Set`
 // binding reuses `Map`'s locate()/MapObject reentrancy lock. Pre-fix this was
-// the *silent* corruption mode, not the panic mode: `add(_)`'s "already
+// the *silent* corruption mode, not the panic mode: `insert(_)`'s "already
 // present" arm is a no-op, so the stale slot `==`'s side effect leaves behind
 // was never dereferenced — `a` silently vanished (the malicious `remove`
 // went through), `b` was reported "added" without ever landing, and the set
@@ -11,7 +11,7 @@
 // itself is rejected, raising a catchable Error before either corruption can
 // happen.
 
-let mut s = Set()
+let mut s = MutSet()
 
 class SK {
   mut _triggered
@@ -30,6 +30,6 @@ class SK {
 
 let a = SK()
 let b = SK()
-s.add(a)
-s.add(b)
+s.insert(a)
+s.insert(b)
 System.print("unreachable")

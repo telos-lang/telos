@@ -24,8 +24,8 @@ let mut p4 = Path.of("a/b.txt")
 System.print(p1 == p4)
 System.print(p1 != p2)
 
-let mut map: Map<Dynamic, Dynamic> = Map<Dynamic, Dynamic>()
-map.at(p1, put: "entry1")
+let mut map: MutMap<Dynamic, Dynamic> = MutMap<Dynamic, Dynamic>()
+map.insert("entry1", for: p1)
 System.print(map[p4])
 
 // Lexical operations

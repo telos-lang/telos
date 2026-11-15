@@ -4,12 +4,12 @@
 //! (native heap-arm representation) and
 //! [ADR-0039](../../../docs/adr/accepted/0039-amend-floor-admit-collection-container-primitives.md)
 //! (the raw-primitive floor amendment): `Map` is a dedicated
-//! [`crate::heap::Object::Map`] heap variant, mirroring
+//! [`crate::heap::Object::MutMap`] heap variant, mirroring
 //! [`crate::heap::ListObject`] — **not** an [`crate::heap::InstanceObject`].
 //! There is no `Rc`/`RefCell`: mutation goes through `&mut Heap` like every
 //! other heap object ([ADR-0009](../../../docs/adr/accepted/0009-handle-arena-heap.md)).
 //!
-//! [`Object::Set`](crate::heap::Object::Set) reuses this same backing struct
+//! [`Object::MutSet`](crate::heap::Object::MutSet) reuses this same backing struct
 //! (DEC-CT-B, `docs/forge/units/U-COLLTYPES/plan.md` §8) — a set is a
 //! keys-only ordered hash map, so [`MapObject`] stores a `Value` "value" slot
 //! per entry that a `Set` binding simply never reads (always [`Value::Nil`]
@@ -46,7 +46,7 @@ type Entry = (Value, Value, i64);
 ///
 /// `entries` is the source of truth for iteration order (map-and-set.md §2:
 /// "stable within a run") and for the value at a given slot; `index` maps a
-/// key's Telos `hash` (truncated to `i64` — see `primitive::map::locate`) to
+/// key's Telos `hash` (truncated to `i64` — see `primitive::mut_map::locate`) to
 /// the `entries` slots whose key hashes there, so a lookup is O(1) expected
 /// plus a short `==`-disambiguation scan of same-bucket candidates (hash
 /// collisions are correctness, not a bug — the census docs this).
@@ -67,6 +67,11 @@ pub struct MapObject {
     /// `m.at(_)` on the same map) nests correctly without the inner call's
     /// exit clearing the outer call's lock. See [`Self::enter_reentrant_send`].
     reentrant_depth: u32,
+    /// Monotonic structural-mutation version. Advances only when the observable
+    /// entry sequence changes (new key class, removal, non-empty clear, or a
+    /// replacement value that is not identical to the previous one). Iterators
+    /// compare it to fail fast on concurrent structural mutation.
+    version: u64,
 }
 
 impl MapObject {
@@ -118,7 +123,11 @@ impl MapObject {
     /// is a live entry, so `None` should be unreachable in practice.
     pub fn set_value_at(&mut self, slot: usize, value: Value) -> Option<()> {
         let entry = self.entries.get_mut(slot)?;
+        let changed = entry.1 != value;
         entry.1 = value;
+        if changed {
+            self.bump_version();
+        }
         Some(())
     }
 
@@ -142,7 +151,34 @@ impl MapObject {
         let slot = self.entries.len();
         self.entries.push((key, value, bucket));
         self.index.entry(bucket).or_default().push(slot);
+        self.bump_version();
         Ok(())
+    }
+
+    /// Returns the structural-mutation version. See the `version` field.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Advances the structural-mutation version by one.
+    fn bump_version(&mut self) {
+        self.version = self.version.wrapping_add(1);
+    }
+
+    /// Removes every entry. Clearing an already-empty collection is a no-op and
+    /// does not advance the version.
+    pub fn clear(&mut self) {
+        if self.entries.is_empty() {
+            return;
+        }
+        self.entries.clear();
+        self.index.clear();
+        self.bump_version();
+    }
+
+    /// Borrows every entry as `(key, value, cached bucket)`, in encounter order.
+    pub fn hashed_entries(&self) -> impl Iterator<Item = (Value, Value, i64)> + '_ {
+        self.entries.iter().copied()
     }
 
     /// Removes the entry at `slot` while preserving surviving encounter order.
@@ -173,6 +209,7 @@ impl MapObject {
         }
 
         self.entries.remove(slot);
+        self.bump_version();
 
         // `Vec::remove` shifts every later entry left one slot. Each bucket
         // already records the old slot, so retarget it using the cached bucket.

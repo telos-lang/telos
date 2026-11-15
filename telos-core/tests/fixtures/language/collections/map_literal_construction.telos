@@ -1,26 +1,42 @@
-// area: collections
-// spec: lexical-structure.md §6; ADR-0032 §1, §3.1; DEC-COLL-B; U-COLLTYPES plan.md
-// status: PASS
-// The explicit `Map { IDENT : … }` literal now desugars to a native `Map`
-// construction chain (`Map().at(Symbol("a"), put: 1)…`) — bare keys
-// are symbols (ADR-0032 §3.1). Supersedes the retired
-// `negative/map_literal_pending.telos` (the map literal no longer raises the
-// "pending" diagnostic it used to pin).
+// The explicit `Map { IDENT : … }` literal desugars to a native persistent
+// `Map` construction — bare keys are symbols (ADR-0032 §3.1). Supersedes the
+// retired `negative/map_literal_pending.telos` (the map literal no longer
+// raises the "pending" diagnostic it used to pin).
 //
 // NOTE: keyed retrieval by an independently-reconstructed symbol
-// (`m.at(Symbol("a"))`) is not exercised here — it depends on
-// `Symbol#==` comparing equal for two separately-interned-but-identical
-// symbols, a pre-existing gap outside U-COLLTYPES's scope (see
-// DEFERRED.md). `keys`/`values`/`each(_)` read the map's own stored keys
-// back directly (no re-comparison needed) and are exercised instead. Pair
-// traversal uses `entries.each`; `Map#each` is the ordinary one-value protocol.
+// (`m[Symbol("a")]`) is not exercised here — it depends on `Symbol#==`
+// comparing equal for two separately-interned-but-identical symbols, a
+// pre-existing gap outside U-COLLTYPES's scope (see DEFERRED.md). `keys` and
+// `values` read the map's own stored keys back directly (no re-comparison
+// needed) and are exercised instead; the cursors are `Iter`-only, so they are
+// drained with `next`. Pair traversal reads `entries` the same way.
 
 let m = Map {a: 1, b: 2}
 System.print(m)
 System.print(m.size)
-System.print(m.keys.toList)
-System.print(m.values.toList)
-m.entries.each |entry| {
-  System.print(entry.key)
-  System.print(entry.value)
+
+let mut ks = []
+let mut kit = m.keys
+let mut kstep = kit.next
+while kstep.isSome {
+  ks.append(kstep.unwrap)
+  kstep = kit.next
+}
+System.print(ks)
+
+let mut vs = []
+let mut vit = m.values
+let mut vstep = vit.next
+while vstep.isSome {
+  vs.append(vstep.unwrap)
+  vstep = vit.next
+}
+System.print(vs)
+
+let mut eit = m.entries
+let mut estep = eit.next
+while estep.isSome {
+  System.print(estep.unwrap.key)
+  System.print(estep.unwrap.value)
+  estep = eit.next
 }

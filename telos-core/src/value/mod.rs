@@ -150,6 +150,10 @@ impl Value {
                 Object::Instance(instance) => instance.class,
                 Object::Class(class) => class.class,
                 Object::Method(_) => vm.universe.classes.method_class,
+                Object::Set(_) => vm.universe.classes.set_class,
+                Object::Map(_) => vm.universe.classes.map_class,
+                Object::SetIter(_) => vm.universe.classes.set_iter_class,
+                Object::MapIter(_) => vm.universe.classes.map_iter_class,
                 Object::Module(module) => module.behavior_class(),
                 Object::Str(_) => vm.universe.classes.string_class,
                 Object::Closure(_) => vm.universe.classes.closure_class,
@@ -165,8 +169,8 @@ impl Value {
                 Object::ArrayLiteralBuilder(_) => vm.universe.classes.nil_class,
                 Object::Bytes(_) => vm.universe.classes.bytes_class,
                 Object::Fiber(_) => vm.universe.classes.fiber_class,
-                Object::Map(_) => vm.universe.classes.map_class,
-                Object::Set(_) => vm.universe.classes.set_class,
+                Object::MutMap(_) => vm.universe.classes.mut_map_class,
+                Object::MutSet(_) => vm.universe.classes.mut_set_class,
                 Object::MutableBag(_) => vm.universe.classes.mutable_bag_class,
                 Object::IndexedDict(_) => vm.universe.classes.indexed_dict_class,
                 Object::OrderedSet(_) => vm.universe.classes.ordered_set_class,
@@ -256,8 +260,12 @@ impl Value {
                 | Object::ArrayLiteralBuilder(_)
                 | Object::Bytes(_)
                 | Object::Fiber(_)
-                | Object::Map(_)
+                | Object::MutMap(_)
+                | Object::MutSet(_)
                 | Object::Set(_)
+                | Object::Map(_)
+                | Object::SetIter(_)
+                | Object::MapIter(_)
                 | Object::MutableBag(_)
                 | Object::IndexedDict(_)
                 | Object::OrderedSet(_)

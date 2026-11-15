@@ -80,6 +80,10 @@ fn core_class_rows(vm: &VM) -> Vec<(&'static str, ClassId)> {
         // U-COLLTYPES Phase 1 (ADR-0039): Map/Set join the audited census.
         ("Map", c.map_class),
         ("Set", c.set_class),
+        ("MapIter", c.map_iter_class),
+        ("SetIter", c.set_iter_class),
+        ("MutMap", c.mut_map_class),
+        ("MutSet", c.mut_set_class),
         // COLL006.C1.P6 (TDR-0092): include every new mutable hash family.
         ("MutableBag", c.mutable_bag_class),
         ("IndexedDict", c.indexed_dict_class),
@@ -1077,21 +1081,48 @@ fn floor_census_matches_installed_bindings() {
         // §2.15 Error (U-CORE-6, ADR-0037) — NEW_ERROR
         (c.error_class, false, "message"),
         (c.error_class, false, "raise()"),
-        // Map/Set (U-COLLTYPES Phase 1, ADR-0039) — NEW_MAP_SET
+        // Persistent Map/Set and their native cursors (COLL006 persistent family).
         (c.map_class, true, "call()"),
-        (c.map_class, false, "rawSize"),
-        (c.map_class, false, "rawGet(_)"),
-        (c.map_class, false, "rawPut(_,_)"),
-        (c.map_class, false, "rawHas(_)"),
-        (c.map_class, false, "rawRemove(_)"),
-        (c.map_class, false, "rawKeyAt(_)"),
-        (c.map_class, false, "rawValueAt(_)"),
+        (c.map_class, false, "size"),
+        (c.map_class, false, "get(_)"),
+        (c.map_class, false, "setting(_,for)"),
+        (c.map_class, false, "removing(_)"),
+        (c.map_class, false, "hash"),
+        (c.map_iter_class, true, "call(_)"),
+        (c.map_iter_class, false, "next"),
         (c.set_class, true, "call()"),
-        (c.set_class, false, "rawSize"),
-        (c.set_class, false, "rawAdd(_)"),
-        (c.set_class, false, "rawHas(_)"),
-        (c.set_class, false, "rawRemove(_)"),
-        (c.set_class, false, "rawAt(_)"),
+        (c.set_class, false, "size"),
+        (c.set_class, false, "get(_)"),
+        (c.set_class, false, "adding(_)"),
+        (c.set_class, false, "removing(_)"),
+        (c.set_class, false, "hash"),
+        (c.set_iter_class, true, "call(_)"),
+        (c.set_iter_class, false, "next"),
+        // Mutable counterparts MutMap/MutSet (ADR-0039 mutable floor).
+        (c.mut_map_class, true, "call()"),
+        (c.mut_map_class, false, "size"),
+        (c.mut_map_class, false, "get(_)"),
+        (c.mut_map_class, false, "insert(_,for)"),
+        (c.mut_map_class, false, "remove(_)"),
+        (c.mut_map_class, false, "clear"),
+        (c.mut_map_class, false, "clone"),
+        (c.mut_map_class, false, "toMap"),
+        (c.mut_map_class, false, "rawEntryAt(_)"),
+        (c.mut_map_class, false, "mutationVersion"),
+        (c.mut_map_class, false, "rawAssertVersion(_)"),
+        (c.mut_map_class, true, "rawFromMap(_)"),
+        (c.mut_set_class, true, "call()"),
+        (c.mut_set_class, false, "size"),
+        (c.mut_set_class, false, "get(_)"),
+        (c.mut_set_class, false, "insert(_)"),
+        (c.mut_set_class, false, "remove(_)"),
+        (c.mut_set_class, false, "clear"),
+        (c.mut_set_class, false, "clone"),
+        (c.mut_set_class, false, "toSet"),
+        (c.mut_set_class, false, "rawAt(_)"),
+        (c.mut_set_class, false, "mutationVersion"),
+        (c.mut_set_class, false, "rawAssertVersion(_)"),
+        (c.mut_set_class, true, "rawFromSet(_)"),
         // COLL006.C1.P6, TDR-0092 — exactly the approved native inventory.
         (c.mutable_bag_class, true, "call()"),
         (c.mutable_bag_class, false, "rawSize"),
@@ -1246,10 +1277,10 @@ fn floor_census_matches_installed_bindings() {
 
     assert_eq!(
         expected.len(),
-        284,
-        "the explicit partial audit must enumerate 284 bindings after the P6 additions, the unratified amendment and the String byte surface"
+        310,
+        "the explicit partial audit must enumerate 310 bindings after the P6 additions, the unratified amendment and the String byte surface"
     );
-    assert_eq!(live.len(), 284, "the audited live bindings must total 284");
+    assert_eq!(live.len(), 310, "the audited live bindings must total 310");
 }
 
 #[test]
@@ -2267,16 +2298,20 @@ fn b2_variant_metaclass_parallel_rule() {
     // 4. Collections under Object
     assert_eq!(vm.heap.class(c.list_class).superclass, Some(c.object_class));
     assert_eq!(vm.heap.class(c.array_class).superclass, Some(c.object_class));
-    assert_eq!(vm.heap.class(c.map_class).superclass, Some(c.object_class));
-    assert_eq!(vm.heap.class(c.set_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.mut_map_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.mut_set_class).superclass, Some(c.object_class));
+    assert_eq!(vm.heap.class(c.map_class).superclass, Some(c.value_class));
+    assert_eq!(vm.heap.class(c.set_class).superclass, Some(c.value_class));
     assert_eq!(vm.heap.class(c.mutable_bag_class).superclass, Some(c.object_class));
     assert_eq!(vm.heap.class(c.indexed_dict_class).superclass, Some(c.object_class));
     assert_eq!(vm.heap.class(c.ordered_set_class).superclass, Some(c.object_class));
     assert_eq!(vm.heap.class(c.bytes_class).superclass, Some(c.object_class));
     assert_eq!(vm.heap.class(c.list_class).stratum, telos_core::heap::InstanceStratum::Object);
     assert_eq!(vm.heap.class(c.array_class).stratum, telos_core::heap::InstanceStratum::Object);
-    assert_eq!(vm.heap.class(c.map_class).stratum, telos_core::heap::InstanceStratum::Object);
-    assert_eq!(vm.heap.class(c.set_class).stratum, telos_core::heap::InstanceStratum::Object);
+    assert_eq!(vm.heap.class(c.mut_map_class).stratum, telos_core::heap::InstanceStratum::Object);
+    assert_eq!(vm.heap.class(c.mut_set_class).stratum, telos_core::heap::InstanceStratum::Object);
+    assert_eq!(vm.heap.class(c.map_class).stratum, telos_core::heap::InstanceStratum::Value);
+    assert_eq!(vm.heap.class(c.set_class).stratum, telos_core::heap::InstanceStratum::Value);
 
     // 5. Collection eliminated
     assert!(telos_native_meta::UNIVERSE_BINDINGS.iter().all(|spec| spec.name != "Collection"));

@@ -26,15 +26,8 @@ pub fn class_superclass(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     }
 }
 
-/// Signature: `Class::superclass=(_)` — always an error; the tower is fixed here.
-#[telos_native_macros::primitive(
-    Behavior,
-    "superclass=(_)",
-    params = [Object],
-    returns = Never,
-    types = "(Object) -> Never",
-    flow = never
-)]
+/// Former `Class::superclass=(_)` setter. The source Universe no longer declares
+/// it, so it has no registered descriptor; the tower stays fixed.
 pub fn class_set_superclass(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     Err(RuntimeError::InvalidSetSuper.into())
 }

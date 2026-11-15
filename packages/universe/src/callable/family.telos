@@ -5,7 +5,7 @@
 from .method import Method
 
 /// First-class method family callable produced by dynamic selector binding.
-native primitive class Family is Function {
+export primitive class Family is Function {
   /// Target receiver instance bound to this family.
   native receiver -> Dynamic
 
@@ -51,7 +51,7 @@ native primitive class Family is Function {
 }
 
 /// Method family dictionary holding methods sharing a base name across selectors.
-native primitive class MethodFamily is Object {
+export primitive class MethodFamily is Object {
   /// Binds this method family to `receiver`, returning a [`BoundMethodFamily`].
   ///
   /// @param receiver — Target instance to bind.
@@ -71,6 +71,4 @@ native primitive class MethodFamily is Object {
 }
 
 /// Method family bound to a concrete receiver instance.
-native primitive class BoundMethodFamily is Function {}
-
-export Family, MethodFamily, BoundMethodFamily
+export primitive class BoundMethodFamily is Function {}

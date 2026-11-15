@@ -987,7 +987,7 @@ pub fn type_descriptor_surface(_vm: &mut VM, _receiver: &Value, _args: &[Value])
 /// Values with stable nominal identity or an exact retained specialization use
 /// the shared source-owned descriptor reifier. Runtime-only/generated forms
 /// fail explicitly rather than being reconstructed from display names.
-#[telos_native_macros::primitive(TypeDescriptor, "of(_)", side = class)]
+#[telos_native_macros::primitive(TypeDescriptor, "call(of)", side = class)]
 pub fn type_descriptor_of(
     vm: &mut VM,
     _receiver: &Value,

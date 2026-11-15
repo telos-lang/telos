@@ -15,8 +15,8 @@ class Probe {
 }
 
 let f = Fiber(|| {
-  let mut s = Set()
-  s.add(Probe())
+  let mut s = MutSet()
+  s.insert(Probe())
 })
 let result = f.try()
 System.print(result.class.name)

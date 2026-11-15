@@ -77,14 +77,16 @@ export native class Set<T |= Hash> is Value {
   /// Returns the canonical stored representative equivalent to `query`.
   ///
   /// This is useful when key equivalence is broader than `===`.
-  get(_ query: Any) -> Option<T> = self.rawGet(query)
+  get(_ query: Any) -> Option<T>
+    = rawGet(query)
 
   /// Reports whether `query` belongs to a stored key-equivalence class.
   ///
   /// Unlike a generic linear `Iterate.contains`, Set membership uses the
   /// canonical Hash witness and therefore preserves SameValueZero/custom
   /// key-equivalence semantics.
-  contains(_ query: Any) -> Bool = self.rawGet(query).isSome
+  contains(_ query: Any) -> Bool
+    = rawGet(query).isSome
 
 
   // -------------------------------------------------------------------------
@@ -95,10 +97,12 @@ export native class Set<T |= Hash> is Value {
   ///
   /// Existing equivalent members are semantic no-ops and retain the original
   /// representative and encounter position.
-  adding(_ value: T) -> Set<T> = self.rawAdding(value)
+  adding(_ value: T) -> Set<T>
+    = rawAdding(value)
 
   /// Returns this set without the member equivalent to `value`.
-  removing(_ value: T) -> Set<T> = self.rawRemoving(value)
+  removing(_ value: T) -> Set<T>
+    = rawRemoving(value)
 
   /// Returns this set with every value from `source` present.
   ///
@@ -110,9 +114,8 @@ export native class Set<T |= Hash> is Value {
     let mut result = self
     let mut it = source.iter
 
-    while let Option::Some(value) = it.next {
-      result = result.adding(value)
-    }
+    while let Option::Some(value) = it.next
+      then result = result.adding(value)
 
     return result
   }
@@ -140,16 +143,15 @@ export native class Set<T |= Hash> is Value {
   ///
   /// Encounter order is this set's order followed by previously absent
   /// members of `other` in `other`'s encounter order.
-  union(_ other: Set<T>) -> Set<T> {
-    return self.addingAll(other)
-  }
+  union(_ other: Set<T>) -> Set<T>
+    = addingAll(other)
 
   /// Returns members present in both sets.
   ///
   /// Retained members use this set's representatives and encounter order.
   intersection(_ other: Set<T>) -> Set<T> {
     let mut result = Set<T>()
-    let mut it = self.iter
+    let mut it = iter
 
     while let Option::Some(value) = it.next {
       if other.contains(value) {
@@ -163,9 +165,8 @@ export native class Set<T |= Hash> is Value {
   /// Returns members present in this set but absent from `other`.
   ///
   /// Surviving members retain this set's representatives and relative order.
-  difference(_ other: Set<T>) -> Set<T> {
-    return self.removingAll(other)
-  }
+  difference(_ other: Set<T>) -> Set<T>
+    = removingAll(other)
 
   /// Returns members belonging to exactly one operand.
   ///
@@ -175,7 +176,7 @@ export native class Set<T |= Hash> is Value {
   symmetricDifference(_ other: Set<T>) -> Set<T> {
     let mut result = Set<T>()
 
-    let mut left = self.iter
+    let mut left = iter
     while let Option::Some(value) = left.next {
       if not other.contains(value) {
         result = result.adding(value)
@@ -184,7 +185,7 @@ export native class Set<T |= Hash> is Value {
 
     let mut right = other.iter
     while let Option::Some(value) = right.next {
-      if not self.contains(value) {
+      if not contains(value) {
         result = result.adding(value)
       }
     }
@@ -198,11 +199,11 @@ export native class Set<T |= Hash> is Value {
   // -------------------------------------------------------------------------
 
   isSubset(of other: Set<T>) -> Bool {
-    if self.size > other.size {
+    if size > other.size {
       return false
     }
 
-    let mut it = self.iter
+    let mut it = iter
     while let Option::Some(value) = it.next {
       if not other.contains(value) {
         return false
@@ -213,31 +214,28 @@ export native class Set<T |= Hash> is Value {
   }
 
   isProperSubset(of other: Set<T>) -> Bool
-    = self.size < other.size and self.isSubset(of: other)
+    = size < other.size and isSubset(of: other)
 
   isSuperset(of other: Set<T>) -> Bool
     = other.isSubset(of: self)
 
   isProperSuperset(of other: Set<T>) -> Bool
-    = self.size > other.size and self.isSuperset(of: other)
+    = size > other.size and isSuperset(of: other)
 
   isDisjoint(with other: Set<T>) -> Bool {
-    if self.size <= other.size {
-      let mut it = self.iter
-      while let Option::Some(value) = it.next {
-        if other.contains(value) {
-          return false
-        }
-      }
+    if size <= other.size {
+      let mut it = iter
+      while let Option::Some(value) = it.next
+        then if other.contains(value)
+          then return false
+
       return true
     }
 
     let mut it = other.iter
-    while let Option::Some(value) = it.next {
-      if self.contains(value) {
-        return false
-      }
-    }
+    while let Option::Some(value) = it.next
+      then if contains(value)
+        then return false
 
     return true
   }
@@ -299,26 +297,22 @@ impl<T |= Hash> Eq + Hash for Set<T> {
   /// Encounter order and the exact representative chosen for a key-equivalence
   /// class do not participate in `==`.
   ==(_ other: Any) -> Bool {
-    if not (other is Self) {
-      return false
-    }
+    if other is not Self
+      then return false
 
-    if self.size != other.size {
-      return false
-    }
+    if size != other.size
+      then return false
 
-    let mut it = self.iter
-    while let Option::Some(value) = it.next {
-      if not other.contains(value) {
-        return false
-      }
-    }
+    let mut it = iter
+    while let Option::Some(value) = it.next
+      then if not other.contains(value)
+        then return false
 
     return true
   }
 
   /// Order-independent extensional hash.
-  hash -> Int = self.rawHash
+  hash -> Int = rawHash
 }
 
 
@@ -359,12 +353,11 @@ impl<T |= Hash> ToString for Set<T> {
     out.append("Set{")
 
     let mut first = true
-    let mut it = self.iter
+    let mut it = iter
 
     while let Option::Some(value) = it.next {
-      if not first {
-        out.append(", ")
-      }
+      if not first
+        then out.append(", ")
 
       first = false
       out.append(value.toString)

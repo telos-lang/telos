@@ -11,5 +11,5 @@ export primitive base class Class is Behavior {
   /// Allocates a new instance of this class.
   ///
   /// @return — A new instance of the class.
-  internal native primitive allocate() -> Dynamic
+  internal primitive allocate() -> Dynamic
 }

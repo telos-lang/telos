@@ -165,7 +165,7 @@ class SystemClock is Clock {
   }
 
 
-  internal native primitive Self.monotonicNanoseconds -> Int
+  internal primitive Self.monotonicNanoseconds -> Int
 
   /// Samples current monotonic time in nanoseconds from the host environment.
   now -> Instant {

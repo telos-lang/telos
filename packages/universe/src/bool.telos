@@ -16,13 +16,13 @@ impl Bool {
   /// Constructs the default boolean value.
   ///
   /// @returns `false`.
-  native Self.call() -> Bool
+  native Self() -> Bool
 
   /// Converts a value to a boolean using Telos truthiness.
   ///
   /// @param value Value to convert.
   /// @returns Its boolean interpretation.
-  native Self.call(_ value: Dynamic) -> Bool
+  native Self(_ value: Dynamic) -> Bool
 
   /// Parses the exact strings `true` and `false` as boolean values.
   ///

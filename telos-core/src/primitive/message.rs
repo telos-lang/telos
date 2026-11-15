@@ -83,11 +83,11 @@ pub fn message_assigned(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhRes
     Ok(Value::none())
 }
 
-/// Signature: `Message.sendTo(_)`
-#[telos_native_macros::primitive(Message, "sendTo(_)")]
+/// Signature: `Message#send(to)`
+#[telos_native_macros::primitive(Message, "send(to)")]
 pub fn message_send_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::error::VmDriveResult<Value> {
     let target = *args.first().ok_or(RuntimeError::Arity {
-        signature: "Message.sendTo(_)",
+        signature: "Message.send(to)",
         found: args.len(),
         expected: 1,
     })?;
@@ -125,8 +125,8 @@ pub fn message_decode(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhRes
     Err(unimplemented_member("Message.decode").into())
 }
 
-/// Signature: `Message.class::of(_,***)`
-#[telos_native_macros::primitive(Message, "of(_,***)", side = class)]
+/// Signature: `Message::call(for,with)`
+#[telos_native_macros::primitive(Message, "call(for,with)", side = class)]
 pub fn message_of(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unimplemented_member("Message.of").into())
+    Err(unimplemented_member("Message.call(for,with)").into())
 }

@@ -144,20 +144,24 @@ let mut red_none = [None].reduce(using: |a, b| { a })
 System.print(red_none.unwrapOr(None))
 
 // 22.6 Map migration
-let mut m = Map()
-m.at("k1", put: "v1")
-m.at("k2", put: "v2")
+let mut m = MutMap()
+m.insert("v1", for: "k1")
+m.insert("v2", for: "k2")
 
+// Iterating a map yields its `(key:, value:)` entries; collect the keys.
 let mut map_each_res: List<String> = []
-m.each |x| {
-  map_each_res.append(x)
+m.each |entry| {
+  map_each_res.append(entry.key)
 }
 System.print(map_each_res.at(0))
 System.print(map_each_res.at(1))
 
 let mut entries_each_res: List<String> = []
-m.entries.each |entry| {
-  entries_each_res.append(entry.key + "=" + entry.value)
+let mut entries_it = m.entries
+let mut entries_step = entries_it.next
+while entries_step.isSome {
+  entries_each_res.append(entries_step.unwrap.key + "=" + entries_step.unwrap.value)
+  entries_step = entries_it.next
 }
 System.print(entries_each_res.at(0))
 System.print(entries_each_res.at(1))

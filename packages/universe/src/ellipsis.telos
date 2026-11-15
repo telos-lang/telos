@@ -6,15 +6,9 @@
 /// Singleton sentinel representing an ellipsis (`...`).
 export data Ellipsis()
 
-/// The canonical singleton instance of [`Ellipsis`].
-export let ellipsis = Ellipsis()
-
 impl Ellipsis {
-  /// Returns the canonical singleton instance of [`Ellipsis`].
-  Self.instance -> Ellipsis = ellipsis
-
   /// Callable invocation returning the canonical singleton instance.
-  Self.call() -> Ellipsis = Ellipsis.instance
+  Self() -> Ellipsis = Ellipsis()
 
   /// Exact identity comparison with `other`.
   ///
@@ -30,3 +24,6 @@ impl Ellipsis {
   /// Returns `"..."`.
   toRepr -> String = "..."
 }
+
+/// The singleton value of [`Ellipsis`].
+export const ellipsis = Ellipsis()

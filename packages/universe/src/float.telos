@@ -7,7 +7,7 @@ from .number import Number
 from universe.text.errors import FloatParseError
 
 /// IEEE 754 double-precision (binary64) floating-point scalar type.
-export native primitive class Float is Number {
+export primitive class Float is Number {
   /// Machine epsilon for 64-bit floating-point numbers.
   native Self.epsilon -> Float
 
@@ -29,7 +29,7 @@ export native primitive class Float is Number {
   ///
   /// @param value — Value converted to Float.
   /// @returns The corresponding Float value.
-  native Self.call(_ value: Dynamic) -> Float
+  native Self(_ value: Dynamic) -> Float
 
   /// Raises a Float to an exact integer exponent.
   ///
