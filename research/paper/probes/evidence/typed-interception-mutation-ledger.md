@@ -67,5 +67,14 @@
 | TI-M59 | use the resolved Transformer `around` return type itself as the only mapped-result witness | TI-PRODUCTION-REKEY | handler declaration becomes circular authority for its own Rekey contract |
 | TI-M60 | instantiate the mapped-result recipe with caller `Site` bound where the recipe expects the selected source `Arm` | TI-PRODUCTION-REKEY | mapped result is indexed by the caller envelope rather than the actual selected arm |
 | TI-M61 | require runtime reconstruction/scanning of canonical semantic `SurfaceRowData` to authorize result-only Rekey without transporting compiler provenance | TI-PRODUCTION-REKEY | Rekey depends on semantic row metadata not present in the audited portable runtime type graph and can drift from compiler correspondence |
+| TI-M62 | leave `Proxy.of` as a target-return placeholder while treating `MethodKind::ProxyStub` as evidence that proxies execute | TI-PROXY-SYNTHESIS | production never constructs a generated proxy/stub path |
+| TI-M63 | synthesize one proxy stub per overload Arm instead of one route-family stub | TI-PROXY-SYNTHESIS | proxy synthesis preselects Arm and diverges from ordinary least-arm dispatch |
+| TI-M64 | feed a symbolic rest selector into `InterceptionRequest` instead of the exact incoming selector | TI-PROXY-SYNTHESIS / TI-REST | Site/Arm/target keys lose exact selector identity for rest calls |
+| TI-M65 | let a transforming proxy use the mapped external caller contract as the source `Site |= Call<S>` contract | TI-PROXY-TRANSFORM | mapped caller Result contaminates source Site construction and handler indexing |
+| TI-M66 | let a transforming proxy use the source Site contract as its only caller contract and omit the mapped external caller Result | TI-PROXY-TRANSFORM | generated proxy promises the wrong static result to its external caller |
+| TI-M67 | implement transforming synthesis by changing only the generated stub return type while retaining ordinary handler result authority | TI-PROXY-TRANSFORM | handler return is not bounded by `Rekey<Arm,T>::Result` |
+| TI-M68 | include wrapped target identity in generated proxy-type cache key or omit viewer/world structural inputs | TI-PROXY-SYNTHESIS | generated type identity becomes value-specific or stale across authority/world changes |
+| TI-M69 | substitute interceptor/target/current-caller authority for proxy-creator authority when generated stubs form target sends | TI-PROXY-SYNTHESIS / TI-AUTH | proxy execution gains or loses authority relative to creation semantics |
+| TI-M70 | let generated proxy code supply a selected Arm instead of requiring VM selection from the exact call | TI-PROXY-SYNTHESIS / TI-P1 | machine-created Arm evidence becomes forgeable by synthesis metadata |
 
 A surviving mutant blocks the affected claim until either the probe is strengthened or the invariant is removed from the paper.
