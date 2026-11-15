@@ -327,15 +327,28 @@ retain a raw stack-frame pointer.
 returned value against the retained `InterceptionCall.result_type`, which is
 the source Arm result.
 
-However, the current VM does **not** implement P1's proposed immutable dispatch
-world + active dependency registry + publication-time validation architecture.
-The behavior-world verification plan explicitly treats that as future work.
+The production VM now implements an important part of P1's machinery:
+`DispatchWorld` is immutable/persistent, each publication advances a generation,
+old worlds remain alive while captured through `Arc<DispatchWorld>`, and ordinary
+sends execute against an explicit `DispatchWorldCapture`.
 
-Consequently current production behavior can support:
+For escaped Proceed specifically, `resolve_interception_target` calls
+`capture_dispatch_world()` for every fresh target send. A Proceed invoked after
+publication therefore selects in a newly captured **current** world rather than
+silently reusing the Invocation's original world.
+
+What production does **not** yet implement is the live-dependency half of the P1
+publication authority. `publish_dispatch_class` currently creates/publishes the
+new immutable world without validating a registry of active call contracts, and
+an escaped `Proceed` does not register its retained Arm contract as a
+publication dependency.
+
+Consequently current production behavior supports:
 
 ```text
 escaped capability owns durable typed state
-fresh target selection occurs on invocation
++ immutable generation-stamped dispatch worlds
++ fresh current-world target selection on invocation
 ```
 
 but cannot yet establish:
@@ -345,8 +358,9 @@ every later behavior publication was admitted only after validating
 the escaped capability's retained Arm contract
 ```
 
-That missing production mechanism is the principal TI-P8 implementation
-dependency.
+The missing TI-P8 production mechanism is therefore specifically
+**live-dependency registration, publication-time compatibility validation, and
+lifetime-correct dependency release**—not immutable-world capture itself.
 
 ## 9. Lifetime rule
 
