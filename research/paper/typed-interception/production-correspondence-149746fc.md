@@ -338,23 +338,50 @@ Transformer<S,T>
 Rekey<C,T>
 ```
 
-and the buildwork specification gives the intended result-mapping equations.
+and the compiler already implements the surface-level mapping operators.
+`Protocol.MapResults<F>` and `Protocol.MapArguments<F>` are normalized over
+ground protocol rows in `telos-semantic/src/types/projection.rs`.
+`map_surface_arms` rewrites interceptable arm signatures armwise and skips
+final/non-routable arms. Therefore the missing capability is **not** surface
+mapping in general.
 
-However, in the audited runtime typing slice:
+The missing link is the arm-specific mapped key:
 
 - `RuntimeCallKey` has no mapped-surface/rekey field;
+- `DispatchUniverseIds` identifies `CallKey`, `Call`, and `Intercepted`
+  but does not identify `Rekey` as a compiler-derived dispatch capability;
 - `call_key_projection` reduces `Call<S>` requirements only;
-- no concrete runtime `Rekey<C,T>` reduction path was identified;
-- `deliver_interception` checks the handler result against the resolved
-  handler arm's instantiated result type, but this alone does not establish
-  that the value came from a correct runtime reduction of
-  `Rekey<Arm,T>::Result`.
+- no concrete semantic/runtime reduction from
+  `Rekey<Arm,T>` to a target-surface ground call key was identified.
 
-Therefore production ordinary Site/Arm correspondence is materially ahead of
-production mapped/Rekey correspondence.
+Handler delivery makes this boundary operationally important. After executing
+`around`, `deliver_interception` currently checks:
 
-The research bridge must require an explicit runtime Rekey witness before
-promoting TI-P2/TI-P4 for transformed handlers.
+```rust
+let expected =
+    resolved.instantiated.result_type.unwrap_or(call.result_type);
+```
+
+For an ordinary `Interceptor<S>`, falling back to the retained source
+`Arm.Result` agrees with the ordinary handler contract. For a
+`Transformer<S,T>`, however, an unavailable transformed return type must **not**
+be interpreted as evidence for `Rekey<Arm,T>::Result`. Falling back to the
+source Arm result collapses the mapped boundary precisely where the P3 theorem
+requires arm-specific mapped authority.
+
+This audit does not claim that the fallback is reachable for every well-formed
+transformer program; that requires execution/compiler evidence. It establishes
+that the fallback itself is not a valid Rekey construction and therefore cannot
+be used to promote mapped correspondence.
+
+Production ordinary Site/Arm correspondence is consequently materially ahead
+of production mapped/Rekey correspondence. The research bridge requires both:
+
+1. a grounded `resolved.instantiated.result_type` for mapped handler delivery;
+2. an independent concrete witness that this type is exactly the runtime
+   reduction of `Rekey<Arm,T>::Result`.
+
+Without both, TI-P2/TI-P4 mapped production correspondence remains blocked.
 
 ## 11. Caller Result representation
 
