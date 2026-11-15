@@ -52,7 +52,7 @@ Authored but unchecked:
 - safe versus exact concrete transformed caller Result representation contracts;
 - arbitrary-depth ordinary same-surface unwind proofs showing the returned result remains below every enclosing Arm and Site;
 - staged transformed-stack boundary proofs separating child caller result -> parent source Arm from parent handler result -> parent mapped caller;
-- escaped-Proceed composition source mapping the retained P3 Arm contract into a live P1 `CallCert`, preserving it through accepted publication, and bounding later-world target results by the retained source Arm.
+- escaped-Proceed composition source mapping the retained P3 Arm contract into a live P1 `CallCert`, requiring the certificate's exact-call domain to equal the complete Arm-derived finite Proceed domain, preserving it through accepted publication, and bounding later-world target results by the retained source Arm.
 
 ### Production source correspondence
 
