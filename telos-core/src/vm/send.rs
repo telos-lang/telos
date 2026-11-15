@@ -658,11 +658,39 @@ impl VM {
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
     ) -> VmDriveResult<()> {
+        self.call_world_binding_with_selector_as_and_environments_at_site(
+            callee,
+            binding,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_world_binding_with_selector_as_and_environments_at_site(
+        &mut self,
+        callee: &Value,
+        binding: &super::dispatch_world::WorldMethodBinding,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
+    ) -> VmDriveResult<()> {
         let method = match self.resolve_world_binding_method(binding, arity, caller_authority)? {
             WorldBindingResolution::Selected(method) => method,
             WorldBindingResolution::Consumed => return Ok(()),
         };
-        self.call_method_with_selector_as_and_environments(
+        self.call_method_with_selector_as_and_environments_at_site(
             callee,
             method,
             arity,
@@ -672,6 +700,7 @@ impl VM {
             caller_authority,
             type_environment,
             conformance_environment,
+            site_contract,
         )
     }
 
@@ -738,6 +767,34 @@ impl VM {
         caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
         type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
         conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+    ) -> VmDriveResult<()> {
+        self.call_method_with_selector_as_and_environments_at_site(
+            callee,
+            method,
+            arity,
+            selector,
+            layout,
+            source_range,
+            caller_authority,
+            type_environment,
+            conformance_environment,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_method_with_selector_as_and_environments_at_site(
+        &mut self,
+        callee: &Value,
+        method: ObjRef,
+        arity: usize,
+        selector: Symbol,
+        layout: Option<InvocationLayout>,
+        source_range: SourceRange,
+        caller_authority: (Option<ClassId>, RuntimeAccessOrigin),
+        type_environment: crate::typing::environment::RuntimeTypeEnvironmentId,
+        conformance_environment: crate::typing::RuntimeConformanceEnvironmentId,
+        site_contract: Option<std::sync::Arc<crate::modules::semantic_lowering::DataConstructionLoweringSpec>>,
     ) -> VmDriveResult<()> {
         let method = if matches!(self.heap.method(method).kind, MethodKind::RouteHead) {
             self.authorize_method_access_as(method, caller_authority.0, caller_authority.1)?;
@@ -862,7 +919,24 @@ impl VM {
             }
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
             MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
-            MethodKind::ProxyStub => unreachable!("proxy stub handled via interception"),
+            MethodKind::ProxyStub => {
+                if site_contract.is_none() {
+                    return Err(RuntimeError::Internal(
+                        "ProxyStub activation requires the initiating caller Message contract".into(),
+                    )
+                    .into());
+                }
+                if self.heap.method(method).proxy_stub.is_none() {
+                    return Err(RuntimeError::Internal(
+                        "ProxyStub method has no typed interception runtime metadata".into(),
+                    )
+                    .into());
+                }
+                Err(RuntimeError::Internal(
+                    "ProxyStub runtime metadata reached activation before proxy instance synthesis was linked".into(),
+                )
+                .into())
+            }
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {
@@ -934,7 +1008,7 @@ impl VM {
                     let target_authority = (None, self.heap.method(target_method).origin);
                     let target_val = Value::obj(target_receiver);
                     self.stack[receiver_idx] = target_val;
-                    self.call_method_with_selector_as_and_environments(
+                    self.call_method_with_selector_as_and_environments_at_site(
                         &target_val,
                         target_method,
                         arity,
@@ -944,6 +1018,7 @@ impl VM {
                         target_authority,
                         type_environment,
                         conformance_environment,
+                        site_contract,
                     )
                 }
             },
@@ -1116,7 +1191,7 @@ impl VM {
         let receiver_class = receiver.class(self);
         let before = self.frames.len();
         if let Some(binding) = capture.world().lookup_method(&self.heap, receiver_class, selector) {
-            self.call_world_binding_with_selector_as(
+            self.call_world_binding_with_selector_as_and_environments_at_site(
                 &receiver,
                 &binding,
                 layout.physical_arity(),
@@ -1124,6 +1199,9 @@ impl VM {
                 Some(layout.clone()),
                 source_range,
                 caller_authority,
+                crate::typing::environment::RuntimeTypeEnvironmentId::EMPTY,
+                crate::typing::RuntimeConformanceEnvironmentId::EMPTY,
+                site_contract.clone(),
             )?;
         } else {
             let (name, _, kind) = decode_selector(self.resolve_symbol(selector));
