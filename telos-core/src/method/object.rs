@@ -460,6 +460,10 @@ pub struct ProxyStubRuntimeSpec {
     pub handler: std::sync::Arc<crate::chunk::ExecutableInterceptionHandlerSpec>,
     pub target_slot: u16,
     pub interceptor_slot: u16,
+    /// Number of fixed generic arguments required by this stub route.
+    /// The first executable cut accepts only zero; nonzero fails closed until
+    /// fixed-G call-site transport is wired into ProxyStub activation.
+    pub generic_arity: u16,
 }
 
 /// The implementation strategy behind a [`MethodObject`].
