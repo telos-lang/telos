@@ -20,6 +20,12 @@ export native primitive class Invocation<S, Site, Arm> is Object {
 }
 """
 
+GOOD_FUNCTION = """
+export native primitive class Proceed<S, Arm> is Function {
+  native callWith(_ arguments: Arm::Arguments) -> Arm::Result
+}
+"""
+
 GOOD_HEAP = """
 pub struct InterceptionCall {
     target: Value,
@@ -45,22 +51,44 @@ export base native primitive class Object is Any {
 }
 """
 
+GOOD_IMPLS = """
+if StructuralUniverseIds::is_canonical_structural_capability(&trait_declaration)
+    || DispatchUniverseIds::is_canonical_dispatch_capability(&trait_declaration)
+{
+    diagnostics.push(SemanticDiagnostic::error(
+        DiagnosticCode::ConformanceCompilerDerivedTrait
+    ));
+}
+"""
+
+GOOD_IDENTITY = """
+pub fn is_dispatch_capability(&self, decl: &DeclarationId) -> bool {
+    decl == &self.call || decl == &self.intercepted
+}
+"""
+
 
 class InterceptionAuthorityAuditTests(unittest.TestCase):
     def audit(
         self,
         dispatch=GOOD_DISPATCH,
+        function_source=GOOD_FUNCTION,
         heap=GOOD_HEAP,
         descriptor=GOOD_DESCRIPTOR,
         reflection=("", ""),
         object_source=GOOD_OBJECT,
+        impls_source=GOOD_IMPLS,
+        identity_source=GOOD_IDENTITY,
     ):
         return audit_sources(
             dispatch_source=dispatch,
+            function_source=function_source,
             heap_interception_source=heap,
             descriptor_materialize_source=descriptor,
             reflection_sources=tuple(reflection),
             object_source=object_source,
+            impls_source=impls_source,
+            dispatch_identity_source=identity_source,
         )
 
     def test_expected_current_shape_passes_source_audit(self):
@@ -69,6 +97,48 @@ class InterceptionAuthorityAuditTests(unittest.TestCase):
         self.assertIn(
             "AUTH_CALL_KEY_CANONICAL_DESCRIPTOR_MATERIALIZATION_REJECTED",
             result.observations,
+        )
+
+    def test_invocation_source_constructor_is_rejected(self):
+        dispatch = GOOD_DISPATCH.replace(
+            "native arguments -> Arm::Arguments",
+            "init Self() {}\n  native arguments -> Arm::Arguments",
+        )
+        result = self.audit(dispatch=dispatch)
+        self.assertIn(
+            "AUTH_INVOCATION_SOURCE_CONSTRUCTOR_DECLARED",
+            result.reasons,
+        )
+
+    def test_proceed_source_constructor_is_rejected(self):
+        function_source = GOOD_FUNCTION.replace(
+            "native callWith",
+            "init Self() {}\n  native callWith",
+        )
+        result = self.audit(function_source=function_source)
+        self.assertIn(
+            "AUTH_PROCEED_SOURCE_CONSTRUCTOR_DECLARED",
+            result.reasons,
+        )
+
+    def test_dispatch_explicit_impl_seal_is_required(self):
+        result = self.audit(impls_source="")
+        self.assertIn(
+            "AUTH_DISPATCH_EXPLICIT_IMPL_SEAL_MISSING",
+            result.reasons,
+        )
+
+    def test_call_and_intercepted_must_both_be_in_dispatch_seal_set(self):
+        result = self.audit(
+            identity_source="""
+pub fn is_dispatch_capability(&self, decl: &DeclarationId) -> bool {
+    decl == &self.call
+}
+"""
+        )
+        self.assertIn(
+            "AUTH_INTERCEPTED_NOT_IN_DISPATCH_SEAL_SET",
+            result.reasons,
         )
 
     def test_public_target_projection_is_rejected(self):
