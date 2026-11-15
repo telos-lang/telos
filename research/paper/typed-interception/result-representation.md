@@ -220,3 +220,53 @@ For each representative transformed surface record:
 A broad-but-safe caller Result is a precision cost, not a soundness failure.
 
 Using that broad Result as handler authority is a soundness failure.
+
+
+## 10. Current production representation located
+
+The production source audit in
+[production-caller-result-correspondence.md](production-caller-result-correspondence.md)
+now identifies the concrete ground representation used by the current checker.
+
+For a result-mapped protocol row, `ProtocolMapResults` rewrites each
+interceptable arm signature from:
+
+```text
+A_i -> R_i
+```
+
+to:
+
+```text
+A_i -> F(R_i)
+```
+
+without changing its argument domain. Ordinary typed-route application then
+computes:
+
+```text
+Static { arm = i }
+    -> caller Result = F(R_i)
+
+Residual { results = L }
+    -> caller Result = Union { F(R_i) | i in L }
+```
+
+where `L` is the route checker's least-covering result-arm set.
+
+The union is represented by `TypeStore::union`, which flattens/deduplicates
+members, removes redundant `Never`, lets `Any` absorb other members, and
+otherwise interns `TypeData::Union`.
+
+Thus the earlier broad nominal examples in this document are useful design
+controls, not descriptions of the currently audited ground implementation. The
+current checker is materially more precise: it constructs the mapped branch
+result directly or a canonical union of mapped least-covering branch results.
+
+This closes the source-level **where is the transformed caller Result?**
+question for ground result mapping. It does not close executable transformed
+interception. The current Universe `Proxy.transforming` body still returns
+`target`, no dedicated proxy synthesis primitive/compiler hook was identified,
+and runtime `Rekey<Arm,T>` construction remains absent. Static caller-result
+representation and executable mapped-handler authority therefore remain
+separate evidence lanes.
