@@ -23,7 +23,6 @@ from .core import (
     CallCert,
     CodeImage,
     MachineState,
-    Transition,
     TypeId,
     register_code,
 )
