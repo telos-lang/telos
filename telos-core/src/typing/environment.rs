@@ -1417,7 +1417,11 @@ mod tests {
             panic!("ground Arm must be an overlay key");
         };
         let RuntimeOverlayTypeNode::CallKey(source_key) =
-            context.overlay.type_node(arm_id).expect("source Arm key")
+            context
+                .overlay
+                .type_node(arm_id)
+                .cloned()
+                .expect("source Arm key")
         else {
             panic!("ground Arm must remain a call key");
         };
