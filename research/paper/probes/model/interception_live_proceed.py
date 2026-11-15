@@ -149,9 +149,6 @@ def invoke_live_proceed(
             reasons=("LIVE_PROCEED_DEPENDENCY_NOT_RETAINED",),
         )
 
-    if state.current.graph != capability.invocation_graph_placeholder:
-        pass
-
     selected = proceed_reselect(
         state.current,
         capability.invocation,
