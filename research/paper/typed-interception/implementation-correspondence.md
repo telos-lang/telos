@@ -216,3 +216,39 @@ For ordinary interception the concrete Site Result is the `R` extracted from the
 ### 18.4 Schema skew
 
 The new buildwork proposal specifies selector-indexed `Message<TSel,A,R>` and `Invocation.message -> Message<Site::Sel,Site::Arguments,Site::Result>`. The current Universe declaration and ratified typed-interception spec at the audited revision still expose the older two-index `Message<Arguments,Result>` shape. Production evidence must name the schema/revision it actually exercised; proposal text is not runtime evidence.
+
+
+## 19. Reflection and no-forgery production boundary
+
+The production source audit now has a dedicated correspondence record in
+[reflection-authority-correspondence.md](reflection-authority-correspondence.md)
+and a reproducible static source checker in
+`probes/analysis/interception_authority_audit.py`.
+
+At `next@149746fc`, the relevant implementation facts are:
+
+- `Invocation` is a native primitive class with no source constructor and no
+  public target/interceptor/raw-call projection;
+- `Proceed` is constructed by the VM from an existing VM-created Invocation;
+- captured state is held in crate-private `InterceptionCall`;
+- the root `Object.rawAttributes` escape hatch remains internal;
+- generic reflection code audited in this slice has no
+  `Object::Interception` raw-state branch;
+- canonical `TypeDescriptor` materialization explicitly rejects
+  `RuntimeOverlayTypeNode::CallKey`;
+- internal Rust typing inspection can traverse a runtime CallKey, but that
+  internal operation is not a source reflection API.
+
+These facts support a source-audit boundary but do not by themselves prove
+unforgeability across every source/reflection path. TI-P11 therefore remains
+unpromoted until the explicit attack suite executes.
+
+A future public `CallKeyDescriptor` is compatible with the theorem only if it
+is descriptive metadata. The required invariant is:
+
+```text
+describe(CallKey) != possess(CallKey capability)
+```
+
+No API may accept a reflected descriptor and thereby synthesize Invocation,
+Proceed, captured authority, or an equivalent privileged target-send token.
