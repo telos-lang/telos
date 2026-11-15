@@ -6,16 +6,15 @@ intrinsic data Message<
 > internal(
   for selector: TSel,
   with arguments: A,
-  of types: PositionalPack<TypeDescriptor>,
 )
 ```
 
 ```telos
-export native primitive class Invocation<S, Site, Arm> is Object
-  where
-    Site |= Call<S>,
-    Arm |= Intercepted<S>
-{
+export native primitive class Invocation<
+  S, 
+  Site |= Call<S>, 
+  Arm |= Intercepted<S>
+> is Object {
   native arguments -> Arm::Arguments
 
   const selector -> Site::Sel

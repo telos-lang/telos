@@ -138,7 +138,7 @@ intrinsic data TypeDescriptor {
 
 impl TypeDescriptor {
   /// Exact reified type of a value.
-  native Self.of(_ value: Any) -> TypeDescriptor
+  native Self(of value: Any) -> TypeDescriptor
 
   /// Descriptor of a type in scope, including active generic parameters.
   native Self.reflect<T>() -> TypeDescriptor

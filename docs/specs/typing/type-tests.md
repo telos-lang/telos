@@ -19,14 +19,13 @@ Implemented:
 - Runtime plans exist for non-generic nominal classes and unions of them (§9, §13). Compiled code executes `TypeTestClasses`, which walks class ancestry through `typing::membership` and never dispatches a selector (§29.2).
 - `Dynamic` subjects are accepted and refined inside the guarded region (§17.1, §25.4). `Dynamic` targets (§17.2), unresolved or unannotated subjects (§4.1), and improper-kind targets (§4.2) are errors.
 - Flow refinement comes only from checker-certified type tests (§29). A method named `is` is ordinary dispatch.
-- Type-test results travel through the semantic artifact and the incremental fingerprint, so a module loaded from `.telosc` lowers like one compiled from source.
+- Reified runtime plans cover some applied, structural, and symbolic targets. Focused source and source-free package tests exercise `List<Int>`, tuple, record, and callable membership through a generic type parameter. The package test checks both matching and non-matching values.
+- Type-test results travel through the semantic artifact and the incremental fingerprint. The focused package test also checks that its source-free executable retains the type recipes needed for those cases.
 
-Not yet implemented; each currently fails closed with a dedicated diagnostic rather than producing an unsound runtime plan:
+Implementation coverage remains incomplete:
 
-- applied generics with runtime-dependent results (§10.2): `type-test.erased-specialization`;
-- symbolic parameters and projections (§11, §12): `type-test.missing-type-witness`;
-- tuple, record, and callable targets (§20–§22): `type-test.structural-test-unavailable`;
-- exact-case runtime tests and generic data cases (§18.2, §18.4): `type-test.runtime-test-unavailable`.
+- Nonground applied and structural targets can still be rejected when the checker cannot establish a runtime plan.
+- The focused package test does not establish full coverage of symbolic projections, exact cases, generic data cases, or all structural forms. Runtime witness availability and source-free parity for those cases remain conformance work.
 
 Type-relation evidence refinement from `Conforms`, `Equivalent`, and `Subtype`
 proof conditions is tracked separately under

@@ -11,7 +11,11 @@ from universe.selector import Selector
 
 /// A send, typed by what the caller knows: A is its argument pack, R the result it
 /// expects. Covariant in A and R. The data constructor stays internal.
-intrinsic data Message<+A, +R> internal(
+intrinsic data Message<
+  TSel <: Selector,
+  +A,
+  +R
+> internal(
   ///
   selector: Selector,
 

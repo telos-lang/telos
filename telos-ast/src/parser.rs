@@ -780,10 +780,8 @@ impl<'source> Parser<'source> {
         if !name.chars().next().is_some_and(|c| c.is_lowercase() || c == '_') {
             return false;
         }
-        if !self.is_type_arguments_ahead() {
-            return false;
-        }
         let mut depth: i32 = 0;
+        let mut record_depth: i32 = 0;
         let mut i = self.pos;
         while let Some(lexeme) = self.tokens.get(i) {
             match &lexeme.token {
@@ -791,10 +789,13 @@ impl<'source> Parser<'source> {
                 Token::ShiftLeft => depth += 2,
                 Token::Greater => depth -= 1,
                 Token::ShiftRight => depth -= 2,
+                Token::LBrace => record_depth += 1,
+                Token::RBrace if record_depth > 0 => record_depth -= 1,
+                Token::RBrace | Token::Semicolon | Token::Eof => return false,
                 _ => {}
             }
             if depth <= 0 {
-                return matches!(self.tokens.get(i + 1).map(|lexeme| &lexeme.token), Some(Token::LParen));
+                return record_depth == 0 && matches!(self.tokens.get(i + 1).map(|lexeme| &lexeme.token), Some(Token::LParen));
             }
             i += 1;
         }
@@ -13396,6 +13397,23 @@ mod tests {
         };
         let Expr::MethodCall(call) = expr else { panic!("expected a method call") };
         assert_eq!(call.type_arguments.len(), 2);
+    }
+
+    #[test]
+    fn method_type_arguments_accept_record_forms_without_confusing_comparisons() {
+        for source in [
+            "Probe.accept<{ x: Int }>({ x: 1 })",
+            "Probe.accept<List<{ x: { y: Int } }>>(value)",
+        ] {
+            let Statement::Expr { expr: Expr::MethodCall(call), .. } = only_statement(source) else {
+                panic!("expected a method call: {source}");
+            };
+            assert_eq!(call.type_arguments.len(), 1, "{source}");
+        }
+
+        let Statement::Expr { expr: Expr::ComparisonChain(_), .. } = only_statement("value.method < { x: Int } > (other)") else {
+            panic!("spaced comparisons must remain comparisons");
+        };
     }
 
     #[test]

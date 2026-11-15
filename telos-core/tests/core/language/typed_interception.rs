@@ -8,9 +8,7 @@ use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeT
 use telos_core::value::Value;
 use telos_core::vm::interception::InterceptionRequest;
 
-#[test]
-fn invocation_frame_grounds_arm_arguments_and_result_for_membership() {
-    let source = r#"
+const INVOCATION_SOURCE: &str = r#"
 from universe.type.dispatch import Call, Intercepted, Invocation
 
 class Target {
@@ -47,6 +45,9 @@ class Handler {
 let target = Target()
 let handler = Handler()
 "#;
+
+#[test]
+fn invocation_frame_grounds_arm_arguments_and_result_for_membership() {
     let temp = tempfile::tempdir().expect("temporary project");
     let root = temp.path();
     std::fs::write(
@@ -57,16 +58,95 @@ let handler = Handler()
     let source_root = root.join("src");
     std::fs::create_dir_all(&source_root).expect("source directory");
     std::fs::write(source_root.join(".telos"), "expose .main\n").expect("package manifest");
-    std::fs::write(source_root.join("main.telos"), source).expect("entry source");
+    std::fs::write(source_root.join("main.telos"), INVOCATION_SOURCE).expect("entry source");
     let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(root.to_path_buf())).expect("Invocation handler compiles");
     let mut vm = vm_support::universe_vm();
     vm.run_compiled(&program).expect("Invocation fixture initializes");
     let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    assert_invocation_membership(&mut vm, module);
+}
+
+#[test]
+fn invocation_membership_survives_source_free_package_loading() {
+    use crate::modules_package_chain_support::{full_universe, package};
+    use telos_compiler_artifact::limits::ValidationLimits;
+    use telos_core::modules::{build_full_package_telosc, load_package_telosc_from_bytes};
+
+    let limits = ValidationLimits::default();
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let universe = full_universe(&limits, scratch.path());
+    let project = package(
+        &scratch.path().join("packages"),
+        "typedinterception",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", INVOCATION_SOURCE)],
+    );
+    let artifact = build_full_package_telosc(&project, &universe, &[], &limits).expect("build interception package");
+    std::fs::remove_dir_all(project.join("src")).expect("remove package source");
+    let loaded = load_package_telosc_from_bytes(&artifact.bytes, &universe, &[], &limits).expect("load interception package without source");
+    let mut vm = universe.new_vm().expect("source-free Universe VM");
+    loaded.install_into(&mut vm).expect("initialize interception package without source");
+    let module = vm
+        .module_registry
+        .iter()
+        .find(|(id, _)| id.project == telos_modules::ProjectIdentity::Resolved(loaded.project) && id.path.to_string() == "main")
+        .map(|(_, record)| record.object)
+        .expect("loaded entry module");
+    assert_invocation_membership(&mut vm, module);
+}
+
+#[test]
+fn proxy_of_delivers_calls_to_the_interceptor() {
+    let source = r#"
+from universe.proxy import Proxy
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+
+class Target {
+  init Self() {}
+  compute(_ value: Int) -> Int { value + 1 }
+}
+class Gate {
+  mut _calls: Int
+  init Self() { _calls = 0 }
+  note() -> Unit { _calls = _calls + 1 }
+  calls -> Int { _calls }
+}
+impl<S> Interceptor<S> for Gate {
+  around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+    where Site |= Call<S>, Arm |= Intercepted<S>
+  {
+    self.note()
+    inv.proceed()
+  }
+}
+let gate = Gate()
+let proxy = Proxy.of(Target(), via: gate)
+let result = proxy.compute(7)
+let calls = gate.calls
+"#;
+    let scratch = tempfile::tempdir().expect("temporary project");
+    let project = crate::modules_package_chain_support::package(
+        scratch.path(),
+        "proxyinterception",
+        &[],
+        &[(".telos", "expose .main\n"), ("main.telos", source)],
+    );
+    let program = ProgramCompiler::compile_entry_selection(EntrySelection::Project(project)).expect("proxy project compiles");
+    let mut vm = vm_support::universe_vm();
+    vm.run_compiled(&program).expect("proxy project executes");
+    let module = vm.module_registry.get(&program.entry).expect("entry module").object;
+    let result = vm.get_or_intern("result");
+    let calls = vm.get_or_intern("calls");
+    assert_eq!(vm.heap.module(module).get(result).and_then(|value| value.as_int()), Some(8));
+    assert_eq!(vm.heap.module(module).get(calls).and_then(|value| value.as_int()), Some(1));
+}
+
+fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core::heap::ObjRef) {
     let target_symbol = vm.get_or_intern("target");
     let handler_symbol = vm.get_or_intern("handler");
     let target = vm.heap.module(module).get(target_symbol).expect("target");
     let handler = vm.heap.module(module).get(handler_symbol).expect("handler");
-    let surface = telos_core::typing::reify::runtime_type_of_value(&mut vm, target);
+    let surface = telos_core::typing::reify::runtime_type_of_value(vm, target);
     let int_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.int_class });
     let bool_type = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Nominal { class: vm.universe.classes.bool_class });
     let pack = vm.runtime_typing_context.overlay.type_ref(RuntimeOverlayTypeNode::Pack(Box::new([

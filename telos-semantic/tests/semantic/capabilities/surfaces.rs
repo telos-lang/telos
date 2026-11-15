@@ -31,6 +31,37 @@ fn fixture_with_preamble(preamble: &str, body: &str) -> Fixture {
 }
 
 #[test]
+fn interceptor_conformance_satisfies_proxy_surface_bound() {
+    let (analysis, module) = analyze_universe_client(
+        r#"
+from universe.proxy import Proxy
+from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+
+class Target {
+    init Self() {}
+    value -> Int { 1 }
+}
+data Gate()
+impl<S> Interceptor<S> for Gate {
+    around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+        where Site |= Call<S>, Arm |= Intercepted<S>
+    { inv.proceed() }
+}
+class Probe {
+    Self.accept<I>(_ handler: I) -> Bool where I |= Interceptor<Target::Surface> { true }
+    Self.make(_ target: Target) -> Target::Surface { Proxy.of(target, via: Gate()) }
+    Self.run -> Bool { Probe.accept(Gate()) }
+}
+"#,
+    );
+    let diagnostics = analysis.snapshot.diagnostics_for(&module).unwrap_or(&[]);
+    assert!(
+        diagnostics.iter().all(|diagnostic| diagnostic.severity != telos_semantic::diagnostic::DiagnosticSeverity::Error),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
 fn nominal_value_is_subtype_of_its_surface_and_satisfied_protocols() {
     let f = fixture(
         r#"
