@@ -1,6 +1,6 @@
 # Runtime construction contract for `Rekey<Arm,T>`
 
-**Status:** implementation correspondence design; no production Rekey reducer exists in the audited runtime slice.  
+**Status:** partial production implementation: canonical identity, strict mapped-result recipe grounding, and low-level ground key construction are landed; compiler-certified proxy/Transformer metadata transport and executable handler integration remain open.  
 **Audited base:** `next@149746fcfcd04278359c9e54da0237af12823e4e`.  
 **P3 scope:** result mapping first; argument mapping remains outside the first theorem.
 
@@ -528,10 +528,7 @@ operation that mints the target CallKey.
 6. Extend the interception handoff with an explicit transform/Rekey witness and
    keep the source Site contract separate from the external mapped caller
    contract.
-7. At runtime bind the recipe Arm parameter to the actual ground source
-   `RuntimeCallKey` and instantiate it with existing runtime type-environment
-   machinery. Do **not** add a general runtime type-lambda evaluator merely for
-   result-only Rekey.
+7. **GROUNDING HELPER LANDED:** `ground_result_rekey_witness` validates an actual intercepted source Arm/surface, binds the compiler-projected stable Arm parameter in `RuntimeTypeEnvironment`, and calls strict `instantiate_ground_type_recipe` to produce the crate-private ground witness. A missing/wrong stable Arm parameter or non-ground recipe fails closed. The helper deliberately does not establish mapping provenance; compiler-certified proxy/Transformer metadata must still supply its recipe/parameter/surface inputs. No general runtime type-lambda evaluator was added.
 8. **LOW-LEVEL CONSTRUCTOR LANDED:** `RuntimeTypingOverlay::rekey_result_call_key` now constructs the target `RuntimeCallKey` from an actual intercepted source Arm plus a crate-private ground `RuntimeResultRekeyWitness`. It preserves selector, fixed `G`, and Pack, installs the witness target surface/result, rejects source-surface mismatch/non-intercepted keys, and clears `intercepted` on the target. This does **not** close provenance transport: steps 2–7 must still produce the trusted ground witness from compiler-certified proxy/MapResults metadata.
 9. Invoke the exact compiler-proven Transformer witness; do not rediscover
    `around` by ordinary selector lookup.
@@ -558,7 +555,7 @@ operation that mints the target CallKey.
 
 ## 15. Promotion gate
 
-Canonical `Rekey` identity and the low-level ground key constructor are now available in production, but TI-P2/TI-P4 production correspondence remains blocked until the implementation can transport and ground compiler-certified metadata into a concrete witness satisfying:
+Canonical `Rekey` identity, strict source-Arm recipe grounding, and the low-level ground key constructor are now available in production. TI-P2/TI-P4 production correspondence remains blocked until compiler-certified proxy/Transformer metadata is transported into that grounding path and the resulting Rekey key is used by exact handler delivery:
 
 ```text
 Rekey<actual selected Arm,T>
