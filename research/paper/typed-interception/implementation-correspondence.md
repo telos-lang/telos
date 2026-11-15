@@ -387,7 +387,24 @@ additionally guarded by
 
 Production remains blocked on compiler provenance/recipe transport, concrete
 runtime Rekey construction, and executable transformed proxy delivery—not on a
-missing general runtime TypeLambda evaluator. General `MapArguments` Rekey
+missing general runtime TypeLambda evaluator.
+
+The durable ownership/transport seam is specified in
+[rekey-metadata-placement.md](rekey-metadata-placement.md) and guarded by
+`probes/analysis/interception_rekey_metadata_audit.py`. The current executable
+and portable semantic pools already provide reusable `RuntimeTypeRecipe` and
+exact trait-invocation pipelines, but contain no proxy/Rekey construction
+product. `MethodKind::ProxyStub` is payloadless, `MethodObject` has no
+proxy descriptor link, and `InterceptionRequest` has no transform witness.
+
+Accordingly the first implementation should add one immutable
+proxy-construction semantic product, project it through the executable and
+portable semantic pools, and make generated stubs refer to that product. The
+product owns the stable source/target synthesis relationship, abstract source
+Arm parameter, pre-lowered mapped-result recipe, exact Transformer invocation
+witness, and viewer/creator authority inputs. It must not live on ordinary
+`RouteArmLoweringSpec`, and artifact capture must not serialize world-local
+`ObjRef`, `ClassId`, runtime CallKey, or overlay IDs. General `MapArguments` Rekey
 remains outside the first theorem because target argument domains change and
 can collide under non-injective mappings.
 
@@ -461,7 +478,7 @@ parentage. This is an instrumentation/correspondence requirement even though
 effects/exceptions remain outside the first transformed-stack theorem.
 
 
-## 23. Production proxy-stub synthesis boundary
+## 24. Production proxy-stub synthesis boundary
 
 The downstream VM can represent `MethodKind::ProxyStub` and can construct typed
 Invocation/Proceed state after receiving `InterceptionRequest`. The production
@@ -487,7 +504,7 @@ one exact-route-family stub per routable entry, one rest stub per routable rest
 declaration, exact incoming selector, fixed G, creator authority, and the
 entry-target finality gate.
 
-### 23.1 Transformer dual contracts
+### 24.1 Transformer dual contracts
 
 A transforming proxy cannot reuse one runtime "caller contract" for every role.
 
