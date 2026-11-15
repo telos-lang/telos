@@ -618,6 +618,14 @@ pub struct InterceptionHandlerGroundBindings {
     pub arm_parameter: telos_type_meta::StableTypeParameterRef,
 }
 
+
+/// Canonical typed-interception handler mode selected by the compiler.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InterceptionHandlerKind {
+    Interceptor,
+    Transformer,
+}
+
 /// Projects the canonical `around<Site, Arm>` late-binding roles through the
 /// already-proven trait witness generic correspondence.
 ///
@@ -729,6 +737,7 @@ pub(crate) fn project_interception_handler_ground_bindings(
 /// It contains no runtime target/interceptor object and performs no VM lookup.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct InterceptionHandlerInvocationSpec {
+    pub kind: InterceptionHandlerKind,
     pub handler_invocation: TraitInvocationSpec,
     pub ground_bindings: InterceptionHandlerGroundBindings,
 }
@@ -750,8 +759,19 @@ pub(crate) fn project_interception_handler_invocation_spec(
     else {
         return Ok(None);
     };
+    let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
+    let kind = if selection.requirement.owner == ids.interceptor {
+        InterceptionHandlerKind::Interceptor
+    } else if selection.requirement.owner == ids.transformer {
+        InterceptionHandlerKind::Transformer
+    } else {
+        return Err(ProjectionError::InvalidInterceptionHandlerGroundBindings(
+            "interception handler role projection admitted a noncanonical handler owner".into(),
+        ));
+    };
     let handler_invocation = project_trait_invocation_spec(selection, snapshot)?;
     Ok(Some(InterceptionHandlerInvocationSpec {
+        kind,
         handler_invocation,
         ground_bindings,
     }))
