@@ -47,6 +47,10 @@
 | TI-M47 | allow exact Invocation type reflection to materialize runtime CallKey as public descriptor authority before a no-inverse design exists | TI-AUTH-05 | internal ground call-key identity crosses into a public capability-strengthening channel |
 | TI-M48 | drop `SurfaceRouteArm.is_final` before executable route-arm metadata is installed | TI-FINAL-PRODUCTION | actual target selection cannot carry authoritative finality into interception entry |
 | TI-M49 | classify target finality only after Invocation allocation/handler entry | TI-FINAL-PRODUCTION | nominally final call still enters interception lifecycle instead of bypassing before handler authority exists |
+| TI-M50 | correlate nested child/resume using frame depth only | TI-STACK-CONTINUATION | reused stack depth can attach a child to the wrong parent Proceed |
+| TI-M51 | use handler `FrameToken` alone as Proceed identity when one activation executes multiple Proceeds | TI-STACK-CONTINUATION | distinct suspension edges collapse to one trace identity |
+| TI-M52 | emit different continuation tokens at parent `proceed_select`, child entry, and parent resume | TI-STACK-CONTINUATION | logical parentage passes while actual VM edge correspondence is false |
+| TI-M53 | fail to clear active Proceed correlation state on abnormal target exit | TI-STACK-CONTINUATION | later unrelated interception inherits a stale parent continuation token |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
