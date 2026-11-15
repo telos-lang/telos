@@ -29,6 +29,7 @@ class RekeyEvaluationAudit:
     canonical_rekey_identity_available: bool
     runtime_rekey_constructor_available: bool
     runtime_rekey_recipe_grounding_available: bool
+    runtime_late_binding_merge_available: bool
     semantic_transform_prelowered: bool
     runtime_template_grounding_available: bool
     runtime_general_lambda_grounding: bool
@@ -80,10 +81,23 @@ def audit_sources(
     else:
         observations.append("REKEY_RUNTIME_GROUND_CONSTRUCTOR_AVAILABLE")
 
+    runtime_late_binding_merge_available = (
+        "pub(crate) fn with_binding_checked"
+        in runtime_environment_source
+        and "bindings[index].1 != value"
+        in runtime_environment_source
+        and "return None;"
+        in runtime_environment_source
+    )
+    if not runtime_late_binding_merge_available:
+        reasons.append("REKEY_RUNTIME_LATE_BINDING_MERGE_MISSING")
+    else:
+        observations.append("REKEY_RUNTIME_LATE_BINDING_MERGE_AVAILABLE")
+
     runtime_rekey_recipe_grounding_available = (
         "pub(crate) fn ground_result_rekey_witness"
         in runtime_environment_source
-        and "RuntimeTypeEnvironment::new(vec![(arm_parameter, source_arm)])"
+        and ".with_binding_checked(arm_parameter, source_arm)?"
         in runtime_environment_source
         and "instantiate_ground_type_recipe("
         in runtime_environment_source
@@ -206,6 +220,7 @@ def audit_sources(
         canonical_rekey_identity_available=canonical_rekey_identity_available,
         runtime_rekey_constructor_available=runtime_rekey_constructor_available,
         runtime_rekey_recipe_grounding_available=runtime_rekey_recipe_grounding_available,
+        runtime_late_binding_merge_available=runtime_late_binding_merge_available,
         semantic_transform_prelowered=semantic_transform_prelowered,
         runtime_template_grounding_available=runtime_template_grounding_available,
         runtime_general_lambda_grounding=runtime_general_lambda_grounding,
