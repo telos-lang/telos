@@ -77,4 +77,11 @@
 | TI-M69 | substitute interceptor/target/current-caller authority for proxy-creator authority when generated stubs form target sends | TI-PROXY-SYNTHESIS / TI-AUTH | proxy execution gains or loses authority relative to creation semantics |
 | TI-M70 | let generated proxy code supply a selected Arm instead of requiring VM selection from the exact call | TI-PROXY-SYNTHESIS / TI-P1 | machine-created Arm evidence becomes forgeable by synthesis metadata |
 
+| TI-M71 | store result-map/Rekey authority on ordinary `RouteArmLoweringSpec` instead of the proxy/transform construction relationship | TI-REKEY-METADATA | one declaration Arm becomes incorrectly coupled to one arbitrary transform/target surface and reusable source-route identity is contaminated |
+| TI-M72 | add runtime proxy/Rekey metadata without a portable semantic-pool field and executable schema migration | TI-REKEY-METADATA / ARTIFACT | source execution may work while `.telosc` round-trip silently drops transform authority |
+| TI-M73 | serialize world-local `ObjRef`, `ClassId`, runtime CallKey, or overlay type ID as durable proxy/Rekey identity | TI-REKEY-METADATA / ARTIFACT | loaded artifacts retain invalid process/world coordinates or acquire accidental authority from stale handles |
+| TI-M74 | add a portable mapped-result recipe but omit it from type-recipe ID remapping/canonicalization | TI-REKEY-METADATA / ARTIFACT | artifact canonicalization rewrites the pool while Rekey points at the wrong type recipe |
+| TI-M75 | leave `ProxyStub` with no immutable synthesis-descriptor link and rediscover mapping/handler authority per invocation | TI-REKEY-METADATA / TI-PROXY-SYNTHESIS | runtime behavior can drift from the compiler-certified proxy construction relationship |
+| TI-M76 | dynamically rediscover `Transformer.around` by selector at interception time instead of consuming the exact compiler-proven trait invocation witness | TI-REKEY-METADATA / TI-P4 | handler implementation identity can diverge from the conformance checked at proxy construction |
+
 A surviving mutant blocks the affected claim until either the probe is strengthened or the invariant is removed from the paper.
