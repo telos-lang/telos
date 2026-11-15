@@ -29,6 +29,7 @@ class HandlerWitnessAudit:
     exact_trait_pipeline: bool
     evidence_environment_preserved: bool
     current_world_selected_identity: bool
+    role_projection_available: bool
     stable_late_binding_roles: bool
     ground_binding_merge: bool
     binding_conflict_rejected: bool
@@ -92,22 +93,39 @@ def audit_sources(
 
     joined_proxy_sources = "\n".join(proxy_semantic_sources)
 
-    role_source = (
-        chunk_source
-        + "\n"
-        + semantic_lowering_source
-        + "\n"
-        + joined_proxy_sources
+    role_projection_available = (
+        "struct InterceptionHandlerGroundBindings"
+        in semantic_lowering_source
+        and "project_interception_handler_ground_bindings"
+        in semantic_lowering_source
+        and "is_interception_handler_trait"
+        in semantic_lowering_source
+        and "selected_generics.parameters[0]"
+        in semantic_lowering_source
+        and "selected_generics.parameters[1]"
+        in semantic_lowering_source
+        and "export_type_parameter"
+        in semantic_lowering_source
     )
+    if role_projection_available:
+        observations.append("HANDLER_STABLE_ROLE_PROJECTION_PRESENT")
+    else:
+        reasons.append("HANDLER_STABLE_ROLE_PROJECTION_MISSING")
+
+    # Projection and transport are separate. The semantic helper can derive
+    # authoritative stable roles without any proxy/stub/runtime product yet
+    # carrying them. Transport is established only by executable/proxy-facing
+    # source, never by the projector itself.
+    transport_source = chunk_source + "\n" + joined_proxy_sources
     has_site_role = _any(
-        role_source,
+        transport_source,
         (
             "site_parameter",
             "site_binding_parameter",
         ),
     )
     has_arm_role = _any(
-        role_source,
+        transport_source,
         (
             "arm_parameter",
             "arm_binding_parameter",
@@ -115,9 +133,9 @@ def audit_sources(
     )
     stable_late_binding_roles = has_site_role and has_arm_role
     if stable_late_binding_roles:
-        observations.append("HANDLER_STABLE_LATE_BINDING_ROLES_PRESENT")
+        observations.append("HANDLER_STABLE_LATE_BINDING_ROLES_TRANSPORTED")
     else:
-        reasons.append("HANDLER_STABLE_LATE_BINDING_ROLES_MISSING")
+        reasons.append("HANDLER_STABLE_LATE_BINDING_ROLE_TRANSPORT_MISSING")
 
     ground_binding_merge = bool(
         re.search(
@@ -210,6 +228,7 @@ def audit_sources(
         exact_trait_pipeline
         and evidence_environment_preserved
         and current_world_selected_identity
+        and role_projection_available
         and stable_late_binding_roles
         and ground_binding_merge
         and binding_conflict_rejected
@@ -224,6 +243,7 @@ def audit_sources(
         exact_trait_pipeline=exact_trait_pipeline,
         evidence_environment_preserved=evidence_environment_preserved,
         current_world_selected_identity=current_world_selected_identity,
+        role_projection_available=role_projection_available,
         stable_late_binding_roles=stable_late_binding_roles,
         ground_binding_merge=ground_binding_merge,
         binding_conflict_rejected=binding_conflict_rejected,
