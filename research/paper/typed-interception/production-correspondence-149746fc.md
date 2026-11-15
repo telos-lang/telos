@@ -374,6 +374,8 @@ transformer program; that requires execution/compiler evidence. It establishes
 that the fallback itself is not a valid Rekey construction and therefore cannot
 be used to promote mapped correspondence.
 
+An additional representation constraint is now explicit: canonical `SurfaceRouteArm` carries only `signature`, `is_final`, and `routable`; it does not carry selected Method/Arm identity. `MapResults` rewrites signatures and reconstructs the structural row. A runtime Rekey reducer therefore cannot recover target correspondence by looking for the same declaration identity in `T`. For result-only mapping it can use a compiler-preserved result-map derivation plus unchanged argument-domain correspondence; general argument mapping needs stronger evidence. See `runtime-rekey-correspondence.md`.
+
 Production ordinary Site/Arm correspondence is consequently materially ahead
 of production mapped/Rekey correspondence. The research bridge requires both:
 
