@@ -1459,7 +1459,7 @@ mod tests {
             RuntimeTupleElement { label: Some("debug".into()), ty: string_type },
         ])));
         let (arm, result) = call_key(&mut context, crate::typing::overlay::RuntimeCallKeyPack::Caller(pack));
-        let env = RuntimeTypeEnvironment::new(vec![(parameter, arm)]);
+        let env = RuntimeTypeEnvironment::new(vec![(parameter.clone(), arm)]);
         let arguments_projection = RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(7) });
         let result_projection = RuntimeTypeRecipe::Template(RuntimeTypeRef::Base { pool: MetadataPoolId(0), node: TypeNodeId(8) });
         assert_eq!(instantiate_ground_type_recipe(arguments_projection, &env, &mut context, &registry), Some(pack));
