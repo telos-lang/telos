@@ -56,6 +56,8 @@ does not imply availability of a public raw-state constructor
 ```
 
 It is not yet a compiler proof that every attempted source construction fails.
+The reproducible source audit now also treats any future `init Self` on either
+`Invocation` or `Proceed` as a certification failure.
 
 ## 2. No public target/capture projection
 
@@ -192,8 +194,14 @@ source-shape boundary. It checks that:
 
 - Invocation exposes its expected typed operations but no sensitive raw-state
   projection;
+- Invocation and Proceed expose no source initializer;
 - the `InterceptionCall` type may remain host-public, but its sensitive fields
   must not become externally Rust-public;
+- explicit source `impl` sealing still routes canonical dispatch capabilities
+  through `DispatchUniverseIds::is_canonical_dispatch_capability` and
+  `ConformanceCompilerDerivedTrait`;
+- `Call` and `Intercepted` remain members of that canonical dispatch seal
+  set;
 - canonical TypeDescriptor materialization still rejects runtime CallKey;
 - generic reflection modules do not branch on `Object::Interception`;
 - `Object.rawAttributes` remains internal.
@@ -206,18 +214,23 @@ A new reflection path can be dangerous without matching the checked strings.
 
 ## 8. Required language/runtime attack suite
 
-TI-P11 promotion still requires executable attacks.
+TI-P11 promotion still requires **execution** of the attack suite. Several
+attacks now have production test source rather than only a research plan.
 
-| Probe | Attempt | Required outcome |
-|---|---|---|
-| TI-AUTH-01 | source-construct `Invocation<S,Site,Arm>` | rejected: no source constructor/authority |
-| TI-AUTH-02 | source-construct or counterfeit Proceed capability | rejected |
-| TI-AUTH-03 | user-defined conformance/implementation attempts to manufacture compiler-derived Call/Intercepted evidence | rejected or semantically incapable of creating a ground runtime key |
-| TI-AUTH-04 | reflect an Invocation and request target/raw capture through generic reflection | no such public projection |
-| TI-AUTH-05 | reflect Site/Arm runtime type and attempt to convert descriptor back into a callable interception capability | impossible/rejected |
-| TI-AUTH-06 | generic dynamic invocation guesses private/raw selectors such as target, rawCall, siteKey, armKey | miss/access rejection |
-| TI-AUTH-07 | reflection cache populated under privileged viewer is consumed under weaker viewer | no target/capture leakage |
-| TI-AUTH-08 | GC/heap identity observation of Invocation/Proceed | identity may be observable, captured target/authority remains opaque |
+| Probe | Attempt | Required outcome | Authored production evidence |
+|---|---|---|---|
+| TI-AUTH-01 | source-construct `Invocation<S,Site,Arm>` | rejected: no source constructor/authority | source-shape audit rejects any Invocation initializer; direct compile attack still open |
+| TI-AUTH-02 | source-construct or counterfeit Proceed capability | rejected | source-shape audit rejects any Proceed initializer; direct compile attack still open |
+| TI-AUTH-03 | user-defined conformance/implementation attempts to manufacture compiler-derived Call/Intercepted evidence | rejected or semantically incapable of creating a ground runtime key | `telos-semantic/tests/semantic/capabilities/structural.rs` now contains explicit `impl Call<Surface> for Fake` and `impl Intercepted<Surface> for Fake` rejection tests |
+| TI-AUTH-04 | reflect an Invocation and request target/raw capture through generic reflection | no such public projection | source audit confirms no raw reflection branch; direct generic-reflection execution remains open |
+| TI-AUTH-05 | reflect Site/Arm runtime type and attempt to convert descriptor back into a callable interception capability | impossible/rejected | `telos-core/tests/core/language/typed_interception.rs` reflects the exact runtime Invocation type and requires fail-closed rejection when nested runtime CallKey reaches canonical descriptor materialization |
+| TI-AUTH-06 | generic dynamic invocation guesses private/raw selectors such as target, rawCall, siteKey, armKey | miss/access rejection | the same core runtime test creates a real Invocation and sends guessed raw selectors, all of which must fail |
+| TI-AUTH-07 | reflection cache populated under privileged viewer is consumed under weaker viewer | no target/capture leakage | no interception-specific cache exists today; direct cache attack remains open |
+| TI-AUTH-08 | GC/heap identity observation of Invocation/Proceed | identity may be observable, captured target/authority remains opaque | representation audit shows traced opaque state; direct execution remains open |
+
+None of these newly authored tests has been run in this research session. Their
+presence raises evidence quality from "planned attack" to "production test
+source exists" for TI-AUTH-03/05/06, but does not promote TI-P11.
 
 The exact diagnostic spelling is not theorem-significant. The capability
 boundary is.
@@ -245,11 +258,17 @@ The current audited production source supports:
 
 ```text
 VM-only capability construction
++ no source initializer on Invocation or Proceed
++ explicit-impl sealing for canonical Call / Intercepted evidence
 + host-public opaque `InterceptionCall` type with crate-private sensitive fields
 + no declared public target/capture projection
 + no canonical public runtime CallKey descriptor
 + no generic raw Interception reflection branch found
 ```
+
+Production test source now directly exercises the explicit-impl seal and two
+runtime reflection/unwrap attacks. Those tests remain unexecuted here, so the
+claim strength does not change to PASS.
 
 It does **not** yet justify the universal statement:
 
