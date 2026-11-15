@@ -605,6 +605,123 @@ pub struct TraitInvocationSpec {
     pub call_environment_recipe: Option<Arc<RuntimeCallEnvironmentRecipe>>,
 }
 
+
+/// Compiler-projected late generic roles for canonical typed-interception
+/// handler requirements.
+///
+/// These are the selected witness callable's own stable binders. The runtime
+/// must bind them to the actual ground Site/Arm call keys; it must not infer
+/// the roles from parameter names, arity, or current source spelling.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InterceptionHandlerGroundBindings {
+    pub site_parameter: telos_type_meta::StableTypeParameterRef,
+    pub arm_parameter: telos_type_meta::StableTypeParameterRef,
+}
+
+/// Projects the canonical `around<Site, Arm>` late-binding roles through the
+/// already-proven trait witness generic correspondence.
+///
+/// This function performs no witness search. It accepts only an existing exact
+/// `TraitDispatchSelection` for canonical `Interceptor`/`Transformer`
+/// `around(_)`. Witness compatibility has already established one-to-one
+/// callable-generic arity/kind correspondence, so canonical requirement
+/// generic ordinal 0/1 (Site/Arm) maps to the selected callable's ordinal 0/1.
+/// The exported identities belong to the selected callable itself and are
+/// therefore suitable as `RuntimeTypeEnvironment` keys.
+pub(crate) fn project_interception_handler_ground_bindings(
+    selection: &telos_semantic::trait_dispatch::TraitDispatchSelection,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> Result<Option<InterceptionHandlerGroundBindings>, ProjectionError> {
+    let ids = telos_semantic::core_surface::identity::DispatchUniverseIds::new();
+    if !ids.is_interception_handler_trait(&selection.requirement.owner) {
+        return Ok(None);
+    }
+    if selection.requirement.side != telos_semantic::identity::DispatchSide::Instance
+        || selection.requirement.selector.encode() != "around(_)"
+    {
+        return Ok(None);
+    }
+    if selection.exact_trait_ref.declaration != selection.requirement.owner {
+        return Err(ProjectionError::InvalidInterceptionHandlerGroundBindings(
+            "canonical interception requirement is not owned by the selected exact trait application".into(),
+        ));
+    }
+
+    let selected_callable = selection.callable.as_ref().ok_or_else(|| {
+        ProjectionError::InvalidInterceptionHandlerGroundBindings(
+            "canonical interception handler requirement selected no callable witness".into(),
+        )
+    })?;
+    let selected_signature = snapshot.callable_signatures.get(selected_callable).ok_or_else(|| {
+        ProjectionError::InvalidInterceptionHandlerGroundBindings(
+            format!("selected interception handler callable {selected_callable:?} has no canonical signature"),
+        )
+    })?;
+    let required_generics = selection.signature.generics.as_ref().ok_or_else(|| {
+        ProjectionError::InvalidInterceptionHandlerGroundBindings(
+            "canonical interception around requirement lost its Site/Arm generic signature".into(),
+        )
+    })?;
+    let selected_generics = selected_signature.generics.as_ref().ok_or_else(|| {
+        ProjectionError::InvalidInterceptionHandlerGroundBindings(
+            "selected interception handler callable lost its Site/Arm generic signature".into(),
+        )
+    })?;
+    if required_generics.parameters.len() != 2 || selected_generics.parameters.len() != 2 {
+        return Err(ProjectionError::InvalidInterceptionHandlerGroundBindings(
+            format!(
+                "canonical interception around generic correspondence must be exactly Site/Arm (required {}, selected {})",
+                required_generics.parameters.len(),
+                selected_generics.parameters.len(),
+            ),
+        ));
+    }
+
+    for (&required, &selected) in required_generics
+        .parameters
+        .iter()
+        .zip(selected_generics.parameters.iter())
+    {
+        let required_data = snapshot.store.type_parameter(required);
+        let selected_data = snapshot.store.type_parameter(selected);
+        if required_data.kind != selected_data.kind {
+            return Err(ProjectionError::InvalidInterceptionHandlerGroundBindings(
+                "selected interception handler generic kind no longer matches the proven requirement correspondence".into(),
+            ));
+        }
+        if !matches!(
+            &selected_data.owner,
+            telos_semantic::types::parameter::TypeParameterOwner::Callable(owner)
+                if owner == selected_callable
+        ) {
+            return Err(ProjectionError::InvalidInterceptionHandlerGroundBindings(
+                "selected interception handler role is not owned by the selected callable".into(),
+            ));
+        }
+    }
+
+    let mut exporter = telos_semantic::metadata::MetadataExporter::new(
+        &snapshot.store,
+        None,
+        None,
+        None,
+        telos_type_meta::header::MetadataProfile::RuntimePublic,
+    )
+    .with_project_universe(projects);
+    let site_parameter = exporter
+        .export_type_parameter(selected_generics.parameters[0])
+        .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+    let arm_parameter = exporter
+        .export_type_parameter(selected_generics.parameters[1])
+        .map_err(|error| ProjectionError::DataTypeMetadata(error.to_string()))?;
+
+    Ok(Some(InterceptionHandlerGroundBindings {
+        site_parameter,
+        arm_parameter,
+    }))
+}
+
 /// Compiler-facing projection of one checked contextual algebraic
 /// realization. The selected class-side capabilities remain ordinary
 /// semantic trait invocations; this record only supplies their canonical
@@ -1117,6 +1234,8 @@ pub enum ProjectionError {
     MissingConformanceMetadata(ImplId),
     #[error("static associated result cannot be lowered as a runtime value")]
     StaticAssociatedResultInRuntimeContext,
+    #[error("invalid canonical interception handler ground-binding projection: {0}")]
+    InvalidInterceptionHandlerGroundBindings(String),
 }
 
 fn contains_exact_case(store: &telos_semantic::types::TypeStore, ty: TypeId) -> bool {
