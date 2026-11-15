@@ -6,7 +6,7 @@ algorithm choices. Capabilities are in file 14; backend prerequisites are in 13.
 ## 17.1 Representation and construction
 
 Use transparent immutable data descriptors for scalar-parameter distributions,
-with private primary constructors and public validated associated factories.
+with private primary constructors and public validated class-call factories.
 For example the recommended Normal shape is:
 
 ```telos
@@ -41,7 +41,7 @@ their equality/hash must remain stable while the categorical model is used.
 ## 17.2 V1 family matrix
 
 Nine families form the smallest useful set covering the requested workflows and
-two conjugate models. `new` names below are proposed associated factories.
+two conjugate models. The call shapes below are proposed associated factories.
 
 | Family / canonical construction | Valid parameters | Sample / mass or density observation | Ordered operations / moments |
 |---|---|---|---|

@@ -363,9 +363,28 @@ Point(
 )
 ```
 
-`Point(...)` selects the declaration-owned primary data constructor. It is not
+`Point(...)` first uses ordinary class-side dispatch for the exact `call(...)`
+selector formed by its argument shape. If that selector has no class-side
+method, it selects the declaration-owned primary data constructor using the
+declared component shape. This lets a validated factory use a distinct shape
+while keeping raw construction private:
+
+```telos
+data Binomial private(_ trials: Int, _ probability: Float)
+
+impl Binomial {
+  Self(trials: Int, probability: Float) -> Binomial {
+    if trials < 0 { ArgumentError("trials must be nonnegative").raise() }
+    Binomial(trials, probability)
+  }
+}
+
+Binomial(trials: 10, probability: 0.25)
+```
+
+The resolved class-side method is an ordinary class-object send; it is not
 rewritten to a method named `new`. A separately declared behavior named `new`
-is ordinary behavior and is distinct from the primary data constructor.
+remains ordinary behavior and is distinct from either construction path.
 
 ## Constructor shape follows the declaration
 

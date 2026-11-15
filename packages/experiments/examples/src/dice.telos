@@ -1,5 +1,5 @@
 from universe.functional import Chain
-from universe.numbers import Rational
+from universe.scalar.numbers import Rational
 from experiments.probability import FiniteDistribution
 
 class Dice {

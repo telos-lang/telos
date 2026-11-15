@@ -1066,6 +1066,7 @@ import numerics.statistics as stats
 import numerics.probability as probability
 import numerics.probability.bayes as bayes
 import numerics.probability.monte_carlo as monte
+from numerics.probability import Bernoulli
 from universe.random import Xoshiro256PlusPlus
 
 let gammaLog = special.Gamma.log(5.0)

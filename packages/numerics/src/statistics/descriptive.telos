@@ -1,5 +1,5 @@
 import universe.math as math
-from universe.numbers import Rational
+from universe.scalar.numbers import Rational
 from universe.math import NumericalRangeError
 from universe.iteration import Iterate
 from .moments import MomentKernel, MomentSummary

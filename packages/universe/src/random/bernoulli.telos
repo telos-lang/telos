@@ -16,9 +16,9 @@ impl Bernoulli {
   /// @returns A [`Bernoulli`] distribution.
   /// @raises ArgumentError — When `probability` is NaN or outside `[0.0, 1.0]`.
 
-  Self.call(_ probability: Float) -> Bernoulli {
+  Self(probability: Float) -> Bernoulli {
     if probability.isNaN or probability < 0.0 or probability > 1.0 {
-      ArgumentError("Bernoulli(...): probability must be in 0.0..=1.0").raise()
+      ArgumentError("Bernoulli(probability: ...): probability must be in 0.0..=1.0").raise()
     }
     Bernoulli(probability)
   }

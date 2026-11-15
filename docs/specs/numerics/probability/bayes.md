@@ -11,10 +11,10 @@ language or hidden random state.
 
 ## Sufficient-statistic values
 
-- `BernoulliCounts(successes, failures)` stores nonnegative counts. `from`
-  accepts a Bool iterable and counts `true` as success.
-- `BinomialObservation(trials, successes)` stores a valid nonnegative trial
-  count and a success count in `0..=trials`.
+- `BernoulliCounts` stores nonnegative counts. `fromBools` accepts a Bool
+  iterable and counts `true` as success; `one` summarizes a single Bool.
+- `BinomialObservation(trials:, successes:)` constructs a valid nonnegative
+  trial count and a success count in `0..=trials`.
 - `PoissonCounts(observations, totalCount)` stores a nonnegative number of
   observations and a nonnegative total count. Construction from counts consumes
   the input once.

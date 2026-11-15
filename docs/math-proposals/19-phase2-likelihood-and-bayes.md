@@ -53,7 +53,7 @@ Canonical prior: Beta(alpha=a,beta=b), a,b>0. For successes s and failures f:
 
 ```text
 posterior = Beta(alpha=a+s, beta=b+f)
-posterior predictive next Bool = Bernoulli(p=(a+s)/(a+b+s+f))
+posterior predictive next Bool = Bernoulli(probability: (a+s)/(a+b+s+f))
 ```
 
 V1 public methods in probability.bayes:
