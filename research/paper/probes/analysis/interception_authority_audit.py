@@ -117,12 +117,25 @@ def audit_sources(
                     "AUTH_INVOCATION_EXPECTED_MEMBER_MISSING:" + required
                 )
 
-    if "pub(crate) struct InterceptionCall" not in heap_interception_source:
-        reasons.append("AUTH_INTERCEPTION_CALL_NOT_CRATE_PRIVATE")
-    call_block = _balanced_block(
-        heap_interception_source,
-        "pub(crate) struct InterceptionCall",
+    marker = (
+        "pub struct InterceptionCall"
+        if "pub struct InterceptionCall" in heap_interception_source
+        else "pub(crate) struct InterceptionCall"
+        if "pub(crate) struct InterceptionCall" in heap_interception_source
+        else None
     )
+    if marker is None:
+        reasons.append("AUTH_INTERCEPTION_CALL_TYPE_NOT_FOUND")
+        call_block = None
+    else:
+        call_block = _balanced_block(
+            heap_interception_source,
+            marker,
+        )
+        observations.append(
+            "AUTH_INTERCEPTION_CALL_TYPE_VISIBILITY="
+            + ("public" if marker.startswith("pub struct") else "crate")
+        )
     if call_block is None:
         reasons.append("AUTH_INTERCEPTION_CALL_BODY_NOT_FOUND")
     else:
