@@ -1,0 +1,175 @@
+"""Source audit for the result-only Rekey type-evaluation seam.
+
+Status: AUTHORED_NOT_RUN / UNCHECKED.
+
+This checker records the implementation shape behind the minimal result-only
+Rekey design:
+
+* semantic MapResults applies and normalizes the transform before runtime;
+* semantic type application beta-reduces TypeLambda through the lambda arena;
+* runtime ground instantiation is substitution/grounding, not a general
+  TypeLambda evaluator;
+* runtime associated projections can reduce Arm::Result from a ground CallKey;
+* route-arm result templates already use RuntimeTypeRecipe::Template grounding;
+* portable TypeNode has no Surface/SurfaceRow node in the audited schema.
+
+The checker is structural, not semantic certification.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+import re
+
+
+@dataclass(frozen=True)
+class RekeyEvaluationAudit:
+    source_correspondence_ok: bool
+    semantic_transform_prelowered: bool
+    runtime_template_grounding_available: bool
+    runtime_general_lambda_grounding: bool
+    runtime_surface_rows_available: bool
+    reasons: tuple[str, ...]
+    observations: tuple[str, ...]
+
+
+def audit_sources(
+    *,
+    projection_source: str,
+    store_source: str,
+    runtime_environment_source: str,
+    route_reflection_source: str,
+    type_node_source: str,
+) -> RekeyEvaluationAudit:
+    reasons: list[str] = []
+    observations: list[str] = []
+
+    semantic_transform_prelowered = (
+        "fn map_structural_payload" in projection_source
+        and "apply_type_form(transform_fn, &[payload])" in projection_source
+        and "normalize_type(store, applied, context)" in projection_source
+    )
+    if not semantic_transform_prelowered:
+        reasons.append("REKEY_SEMANTIC_TRANSFORM_NOT_PRELOWERED")
+
+    semantic_lambda_reduction = (
+        "TypeData::Lambda(lambda_id)" in store_source
+        and "arena.beta_reduce" in store_source
+    )
+    if not semantic_lambda_reduction:
+        reasons.append("REKEY_SEMANTIC_TYPE_LAMBDA_BETA_REDUCTION_MISSING")
+
+    associated_projection_grounding = (
+        "TypeNode::AssociatedProjection" in runtime_environment_source
+        and "call_key_projection(context, subject, &requirement)"
+        in runtime_environment_source
+    )
+    if not associated_projection_grounding:
+        reasons.append("REKEY_RUNTIME_ARM_PROJECTION_GROUNDING_MISSING")
+
+    runtime_template_grounding_available = (
+        "fn arm_result_template" in route_reflection_source
+        and "RuntimeTypeRecipe::Template(template)" in route_reflection_source
+        and "instantiate_type_recipe" in route_reflection_source
+    )
+    if not runtime_template_grounding_available:
+        reasons.append("REKEY_RUNTIME_RESULT_TEMPLATE_GROUNDING_MISSING")
+
+    overlay_lambda_present = (
+        "RuntimeOverlayTypeNode::TypeLambda" in runtime_environment_source
+    )
+    overlay_lambda_ground_rejected = bool(
+        re.search(
+            r"RuntimeOverlayTypeNode::TypeLambda[^\n]*"
+            r"(?:\n[^\n]*){0,3}"
+            r"mode\s*!=\s*RecipeInstantiationMode::Ground",
+            runtime_environment_source,
+        )
+    )
+
+    base_ground_fallback = (
+        "_ if mode == RecipeInstantiationMode::Ground => None"
+        in runtime_environment_source
+    )
+    explicit_base_lambda_grounding = bool(
+        re.search(
+            r"TypeNode::TypeLambda\s*\([^)]*\)\s*=>",
+            runtime_environment_source,
+        )
+    )
+    explicit_static_application_grounding = bool(
+        re.search(
+            r"TypeNode::StaticApplication\s*\([^)]*\)\s*=>",
+            runtime_environment_source,
+        )
+    )
+
+    runtime_general_lambda_grounding = (
+        explicit_base_lambda_grounding
+        or explicit_static_application_grounding
+        or (overlay_lambda_present and not overlay_lambda_ground_rejected)
+    )
+
+    if runtime_general_lambda_grounding:
+        observations.append("REKEY_RUNTIME_GENERAL_TYPE_EVALUATION_PRESENT")
+    else:
+        if not overlay_lambda_present:
+            observations.append("REKEY_RUNTIME_OVERLAY_TYPE_LAMBDA_NOT_OBSERVED")
+        if not base_ground_fallback:
+            reasons.append("REKEY_RUNTIME_GROUND_FAIL_CLOSED_FALLBACK_MISSING")
+        else:
+            observations.append("REKEY_RUNTIME_RAW_TYPE_EVALUATION_FAILS_CLOSED")
+
+    type_node_enum = type_node_source
+    runtime_surface_rows_available = bool(
+        re.search(
+            r"\b(?:Surface|SurfaceRow)\s*\(",
+            type_node_enum,
+        )
+        or re.search(
+            r"\b(?:Surface|SurfaceRow)\s*\{",
+            type_node_enum,
+        )
+    )
+    if runtime_surface_rows_available:
+        observations.append("REKEY_PORTABLE_RUNTIME_SURFACE_ROW_NODE_PRESENT")
+    else:
+        observations.append("REKEY_NO_PORTABLE_RUNTIME_SURFACE_ROW_NODE")
+
+    if (
+        semantic_transform_prelowered
+        and runtime_template_grounding_available
+        and associated_projection_grounding
+        and not runtime_general_lambda_grounding
+    ):
+        observations.append(
+            "REKEY_PRELOWERED_RESULT_RECIPE_IS_MINIMAL_CURRENT_SEAM"
+        )
+
+    return RekeyEvaluationAudit(
+        source_correspondence_ok=not reasons,
+        semantic_transform_prelowered=semantic_transform_prelowered,
+        runtime_template_grounding_available=runtime_template_grounding_available,
+        runtime_general_lambda_grounding=runtime_general_lambda_grounding,
+        runtime_surface_rows_available=runtime_surface_rows_available,
+        reasons=tuple(sorted(set(reasons))),
+        observations=tuple(sorted(set(observations))),
+    )
+
+
+def audit_checkout(root: Path) -> RekeyEvaluationAudit:
+    def read(relative: str) -> str:
+        return (root / relative).read_text(encoding="utf-8")
+
+    return audit_sources(
+        projection_source=read("telos-semantic/src/types/projection.rs"),
+        store_source=read("telos-semantic/src/types/store.rs"),
+        runtime_environment_source=read(
+            "telos-core/src/typing/environment.rs"
+        ),
+        route_reflection_source=read(
+            "telos-core/src/primitive/route_reflection.rs"
+        ),
+        type_node_source=read("telos-type-meta/src/type_node.rs"),
+    )
