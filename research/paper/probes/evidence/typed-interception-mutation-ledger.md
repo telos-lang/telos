@@ -45,6 +45,8 @@
 | TI-M45 | add a source initializer to `Invocation` or `Proceed` | TI-AUTH-01/02 | ordinary source construction can bypass VM-owned capability creation |
 | TI-M46 | make a VM-created Invocation answer guessed raw-state selectors such as `target`, `rawCall`, `siteKey`, or `armKey` | TI-AUTH-06 | dynamic dispatch unwraps retained capability state |
 | TI-M47 | allow exact Invocation type reflection to materialize runtime CallKey as public descriptor authority before a no-inverse design exists | TI-AUTH-05 | internal ground call-key identity crosses into a public capability-strengthening channel |
+| TI-M48 | drop `SurfaceRouteArm.is_final` before executable route-arm metadata is installed | TI-FINAL-PRODUCTION | actual target selection cannot carry authoritative finality into interception entry |
+| TI-M49 | classify target finality only after Invocation allocation/handler entry | TI-FINAL-PRODUCTION | nominally final call still enters interception lifecycle instead of bypassing before handler authority exists |
 | TI-M10 | allow result transform to change final arm semantics | TI-FINAL / TI-REKEY | mapped final result differs |
 | TI-M11 | use symbolic rest pseudo-selector as call key | TI-REST | Site/Arm selector differs from incoming selector |
 | TI-M12 | reuse generic cache/key across distinct ground `G` | TI-GENERIC | Site/Arm/target generic mismatch |
