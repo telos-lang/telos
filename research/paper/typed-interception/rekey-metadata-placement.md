@@ -590,17 +590,31 @@ That is useful as an implementation scaffold but weaker than the ratified
 exact-witness model.
 
 The compiler/runtime already has `ExecutableTraitInvocationSpec`, which
-contains an exact selected executable target plus requirement/type-binding
-state. The transforming proxy should reuse that machinery to avoid:
+contains an exact selected executable target plus requirement/type-binding and
+conformance-slot state. The transforming proxy should reuse that machinery.
+
+The remaining adaptation is described in
+[transformer-witness-correspondence.md](transformer-witness-correspondence.md):
+the proxy construction product must also carry compiler-projected stable
+parameter identities for the handler's late `Site` and `Arm` bindings
+(and `Surface` only if the executable ABI requires it). At interception time
+the VM materializes the ordinary trait recipes, merges these direct ground
+`RuntimeTypeRef` bindings with conflict rejection, preserves the existing
+antecedent/requirement conformance environment, and activates the
+compiler-selected trait binding in the current dispatch world.
+
+This avoids:
 
 - dynamic selector rediscovery of `around`;
+- generic inference of `Site` or `Arm`;
+- positional/arity guessing of handler generic roles;
 - choosing a different implementation at execution time;
-- making handler identity depend on current unrelated method-table state.
+- dropping conformance evidence required by the selected handler body.
 
 This does not mean a proxy spec must literally store a full
 `ExecutableTraitInvocationSpec` value. It may store an index into the
 semantic pool. The important invariant is that execution consumes the
-compiler-proven exact witness.
+compiler-proven exact witness plus explicit stable late-binding roles.
 
 ## 15. Why not put Rekey on InterceptionCall?
 
