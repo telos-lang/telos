@@ -366,16 +366,11 @@ native primitive class MethodFamily<-S, +P>
   native methods -> PositionalPack<MethodDescriptor>
 
   native methodFor<
-    H,
     A: CompletePack<Type>,
     Sel: Selector,
   >(_ selector: Sel)
-    -> Result<
-         Method<H, Sel, ArmRoute<P, Sel, A>>,
-         MethodAcquisitionError
-       >
-    where H <: S,
-          P |= Understands<Sel>
+    -> Result<DynamicMethod, MethodAcquisitionError>
+    where P |= Understands<Sel>
 
   native bind(_ receiver: S)
     -> BoundMethodFamily<P>
@@ -398,11 +393,12 @@ It is a snapshot, not a live virtual lookup.
   new implementations outside the captured set.
 - **FAM-OWNER-BOUND.** Typed acquisition proves the receiver type accepted by
   the MethodFamily is compatible with the snapshot owner/holders.
-- **FAM-METHODFOR-ARM.** Typed `methodFor` identifies one arm from the frozen
-  snapshot but returns its exact Method only after a separate
-  implementation-authority check. The requested exact holder `H` is chosen
-  independently with `H <: S`; contravariant snapshot receiver parameter `S`
-  never appears as an invariant exact-Method result parameter. Snapshot
+- **FAM-METHODFOR-ARM.** `methodFor<A,Sel>` uses `A` to identify one arm
+  from the frozen snapshot and, after the separate implementation-authority
+  check, returns an acquired `DynamicMethod`. A caller that needs a typed exact
+  handle uses `DynamicMethod.typed<H,Sel,F>()`; the compiler may refine this
+  sequence when H/F are statically known. This keeps contravariant `S` and
+  covariant `P` out of invariant exact-Method result positions. Snapshot
   activation itself may execute internally retained arms that are not
   individually acquirable.
 
