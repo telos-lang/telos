@@ -366,14 +366,16 @@ native primitive class MethodFamily<-S, +P>
   native methods -> PositionalPack<MethodDescriptor>
 
   native methodFor<
+    H,
     A: CompletePack<Type>,
     Sel: Selector,
   >(_ selector: Sel)
     -> Result<
-         Method<S, Sel, ArmRoute<P, Sel, A>>,
+         Method<H, Sel, ArmRoute<P, Sel, A>>,
          MethodAcquisitionError
        >
-    where P |= Understands<Sel>
+    where H <: S,
+          P |= Understands<Sel>
 
   native bind(_ receiver: S)
     -> BoundMethodFamily<P>
@@ -398,8 +400,11 @@ It is a snapshot, not a live virtual lookup.
   the MethodFamily is compatible with the snapshot owner/holders.
 - **FAM-METHODFOR-ARM.** Typed `methodFor` identifies one arm from the frozen
   snapshot but returns its exact Method only after a separate
-  implementation-authority check. Snapshot activation itself may execute
-  internally retained arms that are not individually acquirable.
+  implementation-authority check. The requested exact holder `H` is chosen
+  independently with `H <: S`; contravariant snapshot receiver parameter `S`
+  never appears as an invariant exact-Method result parameter. Snapshot
+  activation itself may execute internally retained arms that are not
+  individually acquirable.
 
 ## 10. BoundMethodFamily
 
