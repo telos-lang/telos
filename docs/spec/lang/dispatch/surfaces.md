@@ -96,7 +96,7 @@ The closed reserved selector set is:
 | `matches(_)` | `(Any) -> Bool` |
 | `send(_, with)` | the proven typed-send contract in [typed-dispatch.md](typed-dispatch.md) |
 | `doesNotUnderstand(_)` | the generic typed dNU contract in [typed-dispatch.md](typed-dispatch.md) |
-| `methodFor(_)` | the typed exact method-query contract in [typed-callables.md](typed-callables.md) |
+| `methodFor(_)` | the observational MethodDescriptor query in [callable-reflection.md](callable-reflection.md) |
 
 The set is normative. Adding or removing a reserved selector is a language-spec
 change.
@@ -397,10 +397,16 @@ protocol nominal.
 - **SURF-VIEWER-IS-PROOF-INPUT.** The viewer is part of the proof that a nominal
   target satisfies a protocol, but is not embedded as ambient permission in a
   plain protocol type.
-- **SURF-CAPABILITY-CAPTURE.** A first-class capability that intentionally
-  delegates non-public behavior must explicitly capture creator authority as
-  specified by [typed-callables.md](typed-callables.md) or
-  [typed-interception.md](typed-interception.md).
+- **SURF-CONTRACT-NOT-AUTHORITY.** A protocol value describes a callable
+  contract; it is not an authority token for non-public behavior.
+- **SURF-PRIVATE-PROOF-NO-ESCAPE.** A nominal-to-protocol proof that depends on
+  non-public declarations cannot silently escape into a weaker viewer as a bare
+  authority grant. The destination must either have an independently valid
+  accessible proof or receive an explicit authority-bearing capability.
+- **SURF-CAPABILITY-CAPTURE.** Intentional delegation of non-public behavior is
+  represented by an authority-bearing capability under
+  [authority.md](authority.md), not by hidden permission inside a plain
+  structural value.
 
 ## Derived selector membership
 
@@ -455,6 +461,10 @@ User implementations are forbidden.
   compiler-derived evidence.
 - **SURF-ASSUMED.** Generic code may assume such evidence in a `where` clause.
   An unresolved row variable may keep a proof stuck until instantiation.
+- **SURF-UNDERSTANDS-WORLD-GUARD.** Runtime `understands` flow evidence is
+  guarded by the DispatchWorld in which the predicate was evaluated, or by an
+  equivalent compatibility certificate, as specified by
+  [worlds.md](worlds.md).
 
 ## Access and viewer semantics
 
@@ -467,6 +477,7 @@ The viewer rules are:
 |---|---|
 | `T::Surface` / `T::Associated` in source | module whose text contains the projection |
 | ordinary member send | lexical module of the send site |
+| `x understands rhs` | lexical module of the predicate expression |
 | `Proxy`, transformation and attenuation creation | creating call-site module |
 | family/method acquisition | acquisition site's module |
 | public `TypeDescriptor` subtype query without explicit viewer | public view |
@@ -563,5 +574,8 @@ already type-checked caller.
 | SURF-WIDTH-SUB | protocol subtyping is structural width + route subtyping |
 | SURF-OPTIONAL-SOUND | optional absence is proof only on an exact/closed subtype |
 | SURF-CLOSED-SUB | a subtype of a closed surface carries no additional extension selectors |
+| SURF-CONTRACT-NOT-AUTHORITY | structural surface contracts do not grant non-public execution authority |
+| SURF-PRIVATE-PROOF-NO-ESCAPE | private structural proof cannot silently become cross-view authority |
 | SURF-DERIVED-ONLY | surface membership evidence is compiler-derived only |
+| SURF-UNDERSTANDS-WORLD-GUARD | runtime understands refinement is world-guarded |
 | SURF-REIFIED-AGREES | static and reflected surfaces agree for viewer + world |
