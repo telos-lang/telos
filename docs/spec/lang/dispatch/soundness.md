@@ -64,6 +64,9 @@ The checked boundary instead validates the value leaving the boundary against
 `Site::Result`, as specified by
 [checked-boundaries.md](checked-boundaries.md).
 
+The caller `R` a checked call preserves is the one fixed at compile time
+(MSG-CALLER-R-DEFAULT); the runtime never derives it.
+
 - **SOUND-CHECKED-SEND.** Checked calls preserve caller Sel/G/A/R and validate
   the final result when no static subtype proof exists.
 - **SOUND-CHECKED-NO-FORGED-PROOF.** Successful runtime selection does not
@@ -107,6 +110,9 @@ and `WORLD-PROOF-STABLE` requires the persistent source-route proof to remain
 valid in any newer world observable by the continuation.
 
 Thus the continuation may reselect without widening its retained result type.
+
+Premise: the hidden target was statically proven to satisfy `S` at creation,
+which PROXY-TARGET-NOT-DYNAMIC guarantees by rejecting `Dynamic` targets.
 
 - **SOUND-PROCEED-RESELECT.** Live continuation reselection remains within the
   retained source-arm result contract.
@@ -171,6 +177,16 @@ The transformer receives exactly `E::Arguments`. Proceed accepts exactly
   their admitted transformed route result.
 - **SOUND-XFORM-CHECKED.** Checked transformed callers retain the outer
   Site::Result boundary check.
+- **SOUND-XFORM-ADMITTED-PREMISE.** The theorem's premise that the exposed
+  route set is admitted is established by ground computation or by the
+  XFORM-ADMISSION-PREMISE/XFORM-ADMISSION-TRIVIAL rules of
+  [transformers.md](transformers.md); it is never assumed for a symbolic
+  transformed surface. TRIVIAL applies only under the variance computed by
+  TMAP-VARIANCE.
+- **SOUND-XFORM-IDENTITY-ARGUMENTS.** Under an identity argument map, handler
+  code may pass `arguments` to `proceed(with:)` because TMAP-IDENTITY
+  normalizes `MapPack<Source::Arguments, FA>` to `Source::Arguments` even when
+  the source pack is symbolic.
 
 ## 7. LowerArguments theorem
 
@@ -207,6 +223,9 @@ An omitted selector therefore has no path to the hidden target:
 - Dynamic/Message send reaches a miss on the capability object;
 - reflection cannot synthesize a missing executable stub;
 - final target methods do not bypass the absence.
+
+Premises: the target is statically typed (PROXY-TARGET-NOT-DYNAMIC) and no
+language operation recovers it or a wider view (CAP-NO-RECOVER).
 
 - **SOUND-ATTENUATION-CLOSED.** Capability shape enforces the closed authority
   boundary.
@@ -257,7 +276,7 @@ argument-pack evidence to identify one arm, then performs implementation
 authority acquisition and returns `DynamicMethod`.
 
 `DynamicMethod.typed<H,Sel,F>()` is the checked narrowing to invariant typed
-`Method`.
+`Method` (MTH-DYNAMIC-TYPED-EXACT, MTH-DYNAMIC-TYPED-RECEIVER).
 
 - **SOUND-METHODFOR-OBSERVATIONAL.** Root methodFor cannot smuggle executable
   authority through a selector query.
@@ -283,6 +302,10 @@ An implementation may reject publication, version-split, deopt/rebuild,
 recompile/restart, or retain an older compatible lineage. It may not simply
 publish and allow a previously proven typed activation to degrade into a new
 miss, route TypeError, incompatible result or AccessError.
+
+Premise: every persistent proof dependency is registered when established
+(WORLD-PROOF-REGISTERED), so publication validation sees all of them,
+including on behavior removal.
 
 - **SOUND-WORLD-PERSISTENT-PROOF.** WORLD-PROOF-STABLE preserves every
   persistent proof needed by live typed capability contracts.

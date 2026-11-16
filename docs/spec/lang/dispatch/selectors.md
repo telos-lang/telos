@@ -327,6 +327,11 @@ selector value.
   parameters and in const evaluation.
 - **SEL-SINGLETON.** `Responds<#render(_)>` binds a singleton selector value,
   not a textual name.
+- **SEL-STATIC-POSITION.** A static selector parameter or projection (`Sel`,
+  `Site::Sel`) denotes the singleton type of its value in a type position and
+  reifies that static value in a value position. `const selector -> Site::Sel
+  { Site::Sel }` therefore returns the exact selector at its singleton type,
+  which subsumes to `Selector`.
 - **SEL-MATCH-REFINES.** Matching a static selector parameter against an exact
   literal adds an equality equation for that match arm. Dependent route/call
   projections may reduce under that equation.
@@ -393,6 +398,7 @@ without conflating the two.
 | SEL-LITERAL-LIFT | exact selector literals lift to exact patterns when required |
 | SEL-STATIC | selectors and patterns are static structural data |
 | SEL-SINGLETON | selector literals can denote singleton static values |
+| SEL-STATIC-POSITION | static selector parameters are singleton types in type position, values in value position |
 | SEL-MATCH-REFINES | exact selector matching contributes type equations |
 | SEL-EXACT-FIRST | exact lookup precedes rest lookup |
 | SEL-MISS-BEFORE-ARGUMENTS | argument mismatch is not selector miss |

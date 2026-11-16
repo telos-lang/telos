@@ -37,6 +37,16 @@ is fixed they are only checked as requirements. This avoids a handler with
 several conformances silently deciding the capability shape.
 
 - **PROXY-TARGET-PROOF.** Creation proves `T <: S` under the creator's viewer.
+- **PROXY-TARGET-NOT-DYNAMIC.** A target whose static type is `Dynamic` cannot
+  supply that proof, with or without an explicit `S`; ordinary, transforming
+  and attenuating creation over it is a compile error. Creation is not a
+  checked boundary and is not added to the closed catalogue of
+  checked-boundaries.md (BOUNDARY-EXPLICIT): it captures creator authority and
+  promises proven `Call<S>` sends to the target, neither of which a runtime
+  check at creation can establish. Code that holds a `Dynamic` value first
+  narrows it by a construct that yields a static proof, then creates the
+  proxy; a forwarder over unproven values is ordinary code using checked
+  Dynamic sends.
 - **PROXY-S-INFERENCE-ORDER.** Ordinary proxy inference is
   explicit S > contextual result S > target viewer-relative surface.
 - **PROXY-S-NOT-FROM-HANDLER.** Interceptor conformances validate the chosen
@@ -47,6 +57,11 @@ several conformances silently deciding the capability shape.
   target `T`.
 - **PROXY-NOT-TARGET-NOMINAL.** The proxy is not an instance of `T` and gains
   none of `T`'s nominal trait conformances solely because the target has them.
+- **PROXY-NOT-CONST.** No generated proxy stub (ordinary, transforming or
+  attenuating) is const-eligible, whatever the target's or source arm's const
+  metadata (SURF-CONST-NOT-STRUCTURAL, SURF-MAP-CONST). A static-evaluation
+  site that needs const execution must prove it against a nominal receiver;
+  a proxy-typed or structural `S` receiver never supplies that proof.
 
 ## 2. Stub shape
 
@@ -67,6 +82,9 @@ A generated proxy contains:
   one exact selector.
 - **PROXY-REST-SYMBOLIC.** One symbolic rest stub represents one rest
   declaration; it is never expanded infinitely.
+  Exact stubs precede rest stubs (SEL-EXACT-FIRST, SURF-REST-ORDER): a
+  selector with an exact entry in `S` never reaches a rest stub, even when a
+  rest entry of `S` would also accept it.
 - **PROXY-OPTIONAL-ABSENT.** Optional entries may be absent from the exact
   generated proxy type.
 - **PROXY-OPEN-NO-EXTRA-AUTHORITY.** An open tail does not cause the generated
@@ -169,6 +187,12 @@ Each layer's proceed is a fresh live send to its own target.
 
 - **PROXY-STACK-ORDER.** Mediation order is outermost to innermost.
 - **PROXY-STACK-SURFACE.** Each layer is shaped from its own promised surface.
+- **PROXY-STACK-MAPPED.** A layer whose target is a transforming proxy sees
+  that target only through its exposed mapped surface: the outer `S` must be
+  satisfied by `TransformedSurface<S0,FA,FR>`, outer proceed is a live send to
+  the exposed stubs, and outer `Arm` values are arms of the outer `S`. No outer
+  layer observes the inner source surface or source-arm correspondence
+  (TMAP-NO-REKEY, SOUND-XFORM-SOURCE-PROVENANCE).
 - **PROXY-STACK-SITE.** An inner proxy sees the call contract of the live send
   that reached it; it does not inherit hidden caller evidence from an outer
   continuation.

@@ -169,6 +169,14 @@ code, using the same semantic kernels rather than source-code fallback.
 
 - **WORLD-PUBLISH-VALIDATES-PROOFS.** Candidate validation covers persistent
   proof dependencies known to the runtime/loader before publication.
+- **WORLD-PROOF-REGISTERED.** Every persistent proof dependency is registered
+  with the runtime/loader when it is established, exactly or as a conservative
+  over-approximation (for example, all behavior of a holder). An unregistered
+  dependency is an implementation defect, never a reason to skip validation.
+  Behavior removal (module unload, a conditional contribution turning off,
+  an arm withdrawn) is an ordinary candidate change: it is validated against
+  registered dependencies and handled by one of the strategies above before
+  exposure.
 - **WORLD-STATIC-COMPAT.** Direct/static bindings are one special case of
   WORLD-PROOF-STABLE rather than the entire publication rule.
 
@@ -259,6 +267,7 @@ canonical type recipes—remain independent of process-local world IDs.
 | WORLD-ONE-SEND | one send uses one world for all behavior-sensitive phases |
 | WORLD-PROOF-STABLE | newer observable worlds preserve persistent typed proofs |
 | WORLD-PROOF-NO-DEGRADE | typed capabilities do not degrade into new runtime contract failures |
+| WORLD-PROOF-REGISTERED | every persistent proof dependency is registered; removal is validated like any change |
 | WORLD-METHOD-FROZEN | exact implementation handles retain acquired identity |
 | WORLD-FAMILY-SNAPSHOT | snapshot families retain their captured arm inventory |
 | WORLD-FAMILY-LIVE | virtual family activation is live |

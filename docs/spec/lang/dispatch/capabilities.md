@@ -21,7 +21,8 @@ native class Capability {
 }
 ```
 
-Creation is typed. Attenuation surface inference is deterministic:
+Creation is typed; a target whose static type is `Dynamic` is rejected
+(PROXY-TARGET-NOT-DYNAMIC). Attenuation surface inference is deterministic:
 
 1. explicit `S` wins;
 2. otherwise an expected result of the directly recoverable form `S::Closed`
@@ -57,6 +58,14 @@ authority.
   reaches the capability's terminal miss; it never reaches the hidden target.
 - **CAP-REFLECTION-CONFINED.** Reflection observes only the generated capability
   type/stubs and cannot recover omitted target authority.
+- **CAP-NO-RECOVER.** No language operation recovers the hidden target or a
+  view wider than `S::Closed`. `cap is C`, a checked downcast `cap as C`, a
+  type pattern and a structural membership test all evaluate against the
+  generated capability type: they succeed for no target class and no target
+  conformance that `S::Closed` does not itself carry (PROXY-NOT-TARGET-NOMINAL),
+  and a `Dynamic` or `Message` send is confined by CAP-DYNAMIC-CONFINED.
+  Reflection cannot unwrap the target (PROXY-REFLECT-NO-UNWRAP,
+  CAP-REFLECTION-CONFINED).
 - **CAP-FINAL-NO-HOLE.** Final target members do not bypass attenuation because
   an omitted selector has no stub at all.
 

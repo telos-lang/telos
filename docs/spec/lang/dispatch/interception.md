@@ -64,7 +64,7 @@ primitive class Invocation<S, Site, Arm> is Object
 {
   native arguments -> Arm::Arguments
 
-  const selector -> Selector { Site::Sel }
+  const selector -> Site::Sel { Site::Sel }
 
   const typeArguments
     -> PositionalPack<TypeDescriptor>

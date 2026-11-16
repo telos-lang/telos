@@ -85,6 +85,23 @@ all currently observed inputs while still having distinct map identities.
 - **TMAP-RESULT-TYPE-EQUALITY.** Distinct map identities may still produce the
   same canonical result type for a particular application; ordinary type
   equality governs those results.
+- **TMAP-IDENTITY.** A recipe whose normalized type expression is exactly its
+  map parameter is an identity recipe. For an identity recipe `F`, `F<T>`
+  normalizes to `T`, `MapPack<P, F>` to `P`, and `S::MapArguments<F>` /
+  `S::MapResults<F>` to `S`, for every `T`, `P` and `S` including symbolic
+  ones. This is application normalization only: two distinct identity recipes
+  keep distinct recipe identities (TMAP-INTENSIONAL) while producing equal
+  types (TMAP-RESULT-TYPE-EQUALITY).
+- **TMAP-VARIANCE.** A recipe's variance in its map parameter is computed from
+  its normalized type expression and the declared variances of the types it
+  applies, the same way declaration variance is checked. A recipe in which the
+  parameter does not occur is constant, which counts as covariant. A symbolic
+  recipe (a `Type -> Type` type parameter) has no known variance; no rule may
+  assume covariance of it unless a ground recipe is substituted.
+- **TMAP-MAPPACK-SYMBOLIC.** For a non-identity recipe `F` and a symbolic pack
+  `P`, `MapPack<P, F>` is a normal form. It reduces slotwise only once the slot
+  structure of `P` is known. A symbolic rest pack keeps its lane and lane kind;
+  only the pack contents become `MapPack<P, F>` (XFORM-PACK-REST).
 
 ## 3. Canonicalization
 
@@ -175,3 +192,6 @@ Reflection exposes recipe/descriptive identity, not executable authority.
 | TMAP-DERIVATION-PROVENANCE | mapping retains source arm + map recipe provenance |
 | TMAP-PROTOCOL-EQUALITY-SEPARATE | transparent protocol equality ignores derivation provenance |
 | TMAP-GENERATED-KEY | transforming proxy identity may key on canonical FA/FR recipes |
+| TMAP-IDENTITY | identity recipes normalize away in application, including over symbolic types |
+| TMAP-MAPPACK-SYMBOLIC | non-identity MapPack over a symbolic pack is a normal form |
+| TMAP-VARIANCE | recipe variance is computed from the normalized expression; symbolic recipes have none |

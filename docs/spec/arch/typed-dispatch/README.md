@@ -89,7 +89,7 @@ execution kernel
         ↓
 reflection and capability projections
         ↓
-genurated mediation
+generated mediation
         ↓
 portable/runtime adapters
 ```

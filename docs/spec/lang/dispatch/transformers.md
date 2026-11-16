@@ -112,7 +112,7 @@ primitive class Transformation<
   native arguments
     -> ExposedArm::Arguments
 
-  const selector -> Selector { Site::Sel }
+  const selector -> Site::Sel { Site::Sel }
 
   const typeArguments
     -> PositionalPack<TypeDescriptor>
@@ -301,9 +301,14 @@ native class Proxy {
   ) -> TransformedSurface<S, FA, FR>
     where S |= Protocol,
           T <: S,
-          X |= TransformSend<S, FA, FR>
+          X |= TransformSend<S, FA, FR>,
+          TransformedSurface<S, FA, FR> |= Protocol
 }
 ```
+
+The last premise is the admission obligation of XFORM-ADMISSION-*. It is an
+ordinary `where` obligation: discharged by the step-5 computation when ground,
+by an in-scope premise when symbolic, or by XFORM-ADMISSION-TRIVIAL.
 
 The compiler elaborates construction in a fixed order:
 
@@ -348,6 +353,64 @@ participates in map inference.
 - **XFORM-SHAPE-EXPOSED.** Generated caller-facing stubs have the transformed
   callable contracts.
 - **XFORM-SOURCE-TARGET.** Proceed/forward target the source surface `S`.
+
+### Admission of symbolic transformed surfaces
+
+Step 5 of elaboration is a ground computation over concrete route sets. It
+cannot be performed when `S`, `FA` or `FR` is still a type parameter at the
+construction site, so a generic construction needs an explicit premise.
+
+`TransformedSurface<S, FA, FR> |= Protocol` holds exactly when every mapped
+route set of the transformed surface passes ordinary admission
+(XFORM-ADMITTED). It is never assumed from `S |= Protocol` alone.
+
+```telos
+fn wrap<S, X>(_ target: S, via transformer: X)
+  -> TransformedSurface<S, Same, Attempted>
+  where S |= Protocol,
+        X |= TransformSend<S, Same, Attempted>,
+        TransformedSurface<S, Same, Attempted> |= Protocol
+{
+  Proxy.transforming<S, S, Same, Attempted, X>(of: target, via: transformer)
+}
+```
+
+- **XFORM-ADMISSION-GROUND.** When every input of the transformed surface is
+  ground at the construction site, step 5 is computed there.
+- **XFORM-ADMISSION-PREMISE.** When any input is symbolic, construction is
+  accepted only if `TransformedSurface<S, FA, FR> |= Protocol` is in scope as a
+  `where` premise (or follows from XFORM-ADMISSION-TRIVIAL). Each ground
+  instantiation discharges the premise by the step-5 computation; failure is a
+  compile error at the instantiating site, or a load failure before world
+  publication for instantiations first formed at artifact admission. Runtime
+  synthesis never admits a mapped surface that elaboration did not prove.
+- **XFORM-ADMISSION-TRIVIAL.** If `FA` is an identity recipe (TMAP-IDENTITY) and
+  `FR` is a ground recipe that is covariant by TMAP-VARIANCE, the transformed
+  surface is admitted for every admitted `S`: argument domains, overlaps,
+  meets, rest lanes and testability are unchanged; covariance of `FR`
+  preserves ROUTE-MONOTONE and keeps every meet-arm result below the meet of
+  the mapped results (`FR<Rm> <: FR<R1> & FR<R2>` when `Rm <: R1 & R2`).
+  Result reification at checked sites needs `FR`'s captures reifiable, which
+  TMAP-GROUND-CAPTURES already requires at construction. No premise is
+  required in that case. A symbolic `FR` never qualifies.
+- **XFORM-COND-PRESERVED.** A conditional source arm (COND-ENTRY) maps to a
+  conditional exposed arm with the same guard and target; `FA` and `FR`
+  rewrite only its pack and result. The exposed arm is present exactly when
+  the source arm is (COND-DYNAMIC), and step 5 admits the mapped route set as
+  route-sets.md requires for conditional arms. Mapping never turns a
+  conditional arm into an unconditional one.
+- **XFORM-FORMATION.** A ground `TransformedSurface` whose mapped route sets fail
+  admission is an ill-formed type wherever it is written. A symbolic occurrence
+  is well-formed, but sends whose receiver surface is that symbolic transformed
+  surface require the admission premise.
+
+Argument maps are where admission most often fails. A covariant argument map
+such as `Lazy<T> = () -> T` turns two arms over disjoint classes into arms
+whose applied domains overlap at `() -> Never`; ROUTE-APPLIED-MEET then requires
+a meet arm that the source surface does not contain, so the mapped set is
+rejected. The `LazyAsync` conformance below is valid for every `S`, but a
+transforming proxy built from it is admitted only for surfaces whose
+same-selector arms stay coherent under `Lazy`.
 
 ### Examples
 

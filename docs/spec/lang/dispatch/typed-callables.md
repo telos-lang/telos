@@ -273,6 +273,10 @@ type Instantiated<
 It is well-formed only when `G` matches the captured arm binder arity/bounds;
 for a monomorphic arm `G == ()`. The result conforms to `CallShape`.
 
+- **MTH-INSTANTIATED.** `Instantiated<Sel,F,G>` is the one-entry `Accepts`
+  specialization of a captured arm: it adds no rule of its own, and it is
+  ill-formed when `G` does not match the arm's binder arity and bounds.
+
 ```telos
 native primitive class Method<
   H,
@@ -281,7 +285,7 @@ native primitive class Method<
 > is Object
   where H |= Understands<Sel>
 {
-  const selector -> Selector { Sel }
+  const selector -> Sel { Sel }
 
   native declarationRoute -> DispatchRoute
   native holder -> TypeDescriptor
@@ -443,12 +447,15 @@ This is distinct from BoundMethod, which contains one arm and never selects.
 `Behavior#>>` is the canonical snapshot-family acquisition operator for class
 objects.
 
+Excerpt only. The `Behavior` declaration is owned by
+[callable-reflection.md](callable-reflection.md); this document owns only the
+`>>` semantics below.
+
 ```telos
-native primitive class Behavior is Object {
-  final const intrinsic native >>(
-    _ pattern: SelectorPattern
-  ) -> AnyMethodFamily
-}
+// excerpt of Behavior (callable-reflection.md)
+final const intrinsic native >>(
+  _ pattern: SelectorPattern
+) -> AnyMethodFamily
 ```
 
 For a statically known behavior and static pattern, the compiler refines the

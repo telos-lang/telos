@@ -189,6 +189,19 @@ covers the arm. Merely discovering the MethodDescriptor is insufficient.
 The conversion does not reacquire broader authority; it returns a typed view of
 the same exact implementation capability.
 
+- **MTH-DYNAMIC-TYPED-EXACT.** `typed<H,Sel,F>()` requires `F` equivalent to the
+  captured arm signature, not merely a callable supertype of it. `F` is the
+  captured arm contract (MTH-ROUTE) and part of exact implementation identity
+  (CALLABLE-VARIANCE-EXACT-INVARIANT), so a
+  checked conversion cannot mint a wider `F` that static code could not reach.
+  A wider callable contract is obtained through ordinary callable variance on
+  a callable view, never through `Method`.
+- **MTH-DYNAMIC-TYPED-RECEIVER.** `typed<H,Sel,F>()` fails unless `H` is a
+  subtype of the arm's receiver domain; this is the checked form of
+  MTH-HOLDER-BOUND.
+- **MTH-DYNAMIC-TYPED-SAME-AUTHORITY.** The typed view carries exactly the
+  authority of the DynamicMethod it came from (MTH-DYNAMIC-INVOKE-AUTHORITY).
+
 ### Checked exact invocation
 
 `DynamicMethod.invoke(message,on:)` is the exact-method checked boundary

@@ -28,7 +28,8 @@ For `forward S to member`:
    than infinite expansion;
 4. optional entries are forwarded only when the member proves them required;
 5. reserved root selectors are never generated;
-6. direct class declarations win over forwarded entries;
+6. direct class declarations win over forwarded entries; an inherited entry
+   is a conflict (FORWARD-INHERITED-CONFLICT);
 7. conflicting forward sources for one selector are a compile error unless the
    class declares the selector itself.
 
@@ -38,6 +39,15 @@ For `forward S to member`:
 - **FORWARD-ROUTE.** Multi-arm forwarding uses ordinary route-set semantics.
 - **FORWARD-FINAL.** A forward may target a final implementation; finality does
   not prevent mediation/delegation.
+- **FORWARD-MEMBER-STATIC.** Step 1 needs a proven static subtype: a member
+  whose static type is `Dynamic` (or reaches `S` only through a checked
+  conversion) is a compile error, because every generated body must be a
+  proven send (FORWARD-PROVEN).
+- **FORWARD-INHERITED-CONFLICT.** A forwarded entry whose selector the class
+  inherits from a superclass is a compile error unless the class declares the
+  selector itself. A forward never silently overrides an inherited
+  implementation; a class that declares it is checked by ordinary override
+  rules.
 - **FORWARD-SURFACE.** The forwarding class surface includes its declared plus
   successfully forwarded entries.
 

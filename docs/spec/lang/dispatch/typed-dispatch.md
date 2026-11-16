@@ -393,6 +393,14 @@ future re-send even when selector and ordinary arguments are identical.
 - **MSG-SELECTOR-TYPED.** `TSel` records the exact selector type where known.
 - **MSG-CALLER-TYPED.** VM-built Messages use the initiating caller's
   `A`/`R`, not the runtime-selected arm pack/result.
+- **MSG-CALLER-R-DEFAULT.** Every send site fixes its `R` at compile time. A
+  proven site's `R` is its computed `ResultFor<S, Sel, G, A>` (§7 step 6). A
+  checked site's `R` is its contextual expected type, or `Dynamic` when it has
+  no static expectation (statement position, Dynamic context, reflective
+  send). A send
+  executed inside an erased `Function` activation is its own site with its own
+  `R`. The VM never derives `R` from a selected arm, a dNU override or a
+  runtime value.
 - **MSG-G-STATE.** `typeArguments` stores already-fixed route `G`; empty
   means no `G` is fixed for a future generic destination.
 - **MSG-IMMUTABLE.** Selector, fixed generic arguments and argument pack are
@@ -641,6 +649,7 @@ This distinction is consumed directly by
 | DSP-NO-UNTYPED-ANY-SEND | Any exposes no Dynamic send gateway |
 | MSG-SELECTOR-TYPED | Message retains selector precision in TSel |
 | MSG-CALLER-TYPED | Message A/R belong to the initiating caller contract |
+| MSG-CALLER-R-DEFAULT | every site fixes R statically; Dynamic when no expectation; VM never derives R |
 | MSG-G-STATE | Message stores fixed route generic state |
 | MSG-SEND-CHECKED | Message delivery is an explicit checked boundary |
 | DSP-DYNAMIC-ENTRY-CHECKED | Dynamic sends check entry values |
