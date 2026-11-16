@@ -227,7 +227,7 @@ transport canonical admission products/certificates
 and validate them against relocated identities
 ```
 
-or, where the artifact owner requires/requires no source,
+or, where the artifact owner permits receiver-side source-independent validation,
 
 ```text
 re-run the canonical source-independent relation/admission operation
