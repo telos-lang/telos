@@ -268,9 +268,23 @@ send, Message resend, DynamicFamily, DynamicMethod narrowing/invocation,
 Behavior descriptor acquisition, erased Function activation, native/foreign
 returns and native dNU. New core boundaries require an explicit amendment.
 
-`DynamicMethod.invoke` validates selector/declaration-route identity before
-holder/argument checks and invokes only its captured arm; it never route-selects
-a same-named replacement.
+`DynamicMethod.invoke` validates **acquired exact selector scope** as well as
+declaration-route compatibility before holder/argument checks and invokes only
+its captured arm; rest declaration acceptance does not widen that scope.
+It never route-selects a same-named replacement.
+
+A bilateral operator site preserves its independent caller result type:
+when a runtime-only candidate's result relationship is not proven, it checks
+the returned value before typed delivery, and a mismatch cannot cause fallback.
+Both orientations share the operator-frame world, but use independent route
+generic fixing. `MethodFamily.methodFor<A,Sel>` identifies one unique least
+arm covering the complete static pack A before authorizing exact extraction.
+
+A private viewer-relative structural proof cannot be exported as a bare public
+Protocol promise without independent destination-visible evidence; authorized
+proxy/callable capability objects may expose their own bounded public behavior.
+Pattern `understands` witnesses are existential over required effective
+operations, not arbitrary selector/pack call proofs.
 
 ### Type maps use canonical intensional recipes
 
