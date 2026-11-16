@@ -23,11 +23,13 @@ The suite deliberately separates five questions that previous drafts mixed:
 | [selectors.md](selectors.md) | exact selector identity, selector patterns and symbolic rest declaration routes |
 | [surfaces.md](surfaces.md) | structural protocol rows, viewer-relative behavioral surfaces, the reserved root base and row subtyping |
 | [route-sets.md](route-sets.md) | route-set formation, inheritance, coherence, generic instantiation, static coverage and runtime least-arm selection |
-| [typed-dispatch.md](typed-dispatch.md) | call-site evidence, proven sends, checked Dynamic boundaries, Message and fixed generic state |
+| [typed-dispatch.md](typed-dispatch.md) | call-site evidence, proven sends, Message and fixed generic state |
+| [checked-boundaries.md](checked-boundaries.md) | closed catalogue of Dynamic/erased/native transitions and their runtime checks |
 | [typed-callables.md](typed-callables.md) | executable callable capability typing: Method, Family, MethodFamily, DynamicMethod and static acquisition refinement |
 | [callable-reflection.md](callable-reflection.md) | MethodDescriptor, MethodTable, DynamicRoute/Behavior reflection and exact Method acquisition |
 | [authority.md](authority.md) | contract-vs-authority, operation/snapshot/implementation authority and capability provenance |
 | [worlds.md](worlds.md) | DispatchWorld publication, live/frozen capability lifetime and persistent-proof stability |
+| [type-map-recipes.md](type-map-recipes.md) | canonical intensional identity/reification for dispatch type maps |
 | [typed-interception.md](typed-interception.md) | Invocation, Transformation, Intercept, TransformSend, Proxy, Capability.attenuate and compile-time forward |
 
 ## Dependency order
@@ -43,11 +45,15 @@ Route set admission and selection
         ↓
 CallSite / Call / Message
         ↓
+checked boundaries
+        ↓
 Callable reflection ── authority
         ↓                 │
 Typed callable capabilities
         ↓                 │
 Interception / transformation / attenuation
+        ↑                 │
+type-map recipes ─────────┘
         └────────── worlds / proof lifetime
 ```
 
@@ -223,6 +229,58 @@ Runtime `understands` flow evidence is guarded by the world in which the
 predicate was evaluated (or an equivalent compatibility certificate) and is
 revalidated/deoptimized if that assumption changes.
 
+### Checked boundaries are closed and centralized
+
+All core erased-to-typed dispatch transitions are enumerated in
+[checked-boundaries.md](checked-boundaries.md). This includes Dynamic receiver
+send, Message resend, DynamicFamily, DynamicMethod narrowing/invocation,
+Behavior descriptor acquisition, erased Function activation, native/foreign
+returns and native dNU. New core boundaries require an explicit amendment.
+
+`DynamicMethod.invoke` validates selector/declaration-route identity before
+holder/argument checks and invokes only its captured arm; it never route-selects
+a same-named replacement.
+
+### Type maps use canonical intensional recipes
+
+Dispatch never identifies `FA`/`FR` by extensional equality. A reified map is
+a canonical closed recipe whose declaration/lambda identity, owner, bound
+parameter identity and captured ground type arguments survive source, artifact
+and runtime loading. Mapping provenance retains those recipes separately from
+transparent Protocol structural equality.
+
+### Transformer map inference is deliberately narrow
+
+For transforming proxy construction, source `S` is fixed before maps.
+Explicit `FA`/`FR` win; otherwise exactly one visible applicable
+`TransformSend<S,FA,FR>` conformance may infer the pair. Multiple pairs are an
+ambiguity. Expected transformed result types validate the completed type but
+never inverse-solve `S`, `FA` or `FR`.
+
+### Callable capability variance is explicit
+
+`Family<+P>`, `UnboundFamily<-S,+P>`,
+`MethodFamily<-S,+P>` and `BoundMethodFamily<+P>` are the family variance
+rules. Exact Method handles are invariant. To preserve that rule,
+`MethodFamily.methodFor<A,Sel>` acquires `DynamicMethod`; typed exact
+`Method<H,Sel,F>` is a separate checked narrowing.
+
+### Generated proxy identity is semantic
+
+Generated proxy types are keyed by semantic synthesis recipe—generation mode,
+normalized exposed/source surfaces, canonical transformation recipes and
+symbolic rest/stub shape—not target/interceptor allocation, authority token,
+creator viewer or process-local world identity.
+
+### Surface inference is deterministic
+
+Ordinary proxy inference is explicit `S` > contextual result protocol >
+target viewer-relative surface. Transforming proxies use explicit source `S`
+or the target viewer-relative surface, then infer maps only from a unique
+TransformSend conformance. Attenuation uses explicit `S` > directly
+recoverable contextual closed surface > target viewer-relative surface. Handler
+conformances validate a chosen surface; they never choose it.
+
 ## Foundational invariants
 
 The following invariants apply across the suite.
@@ -254,6 +312,14 @@ The following invariants apply across the suite.
   delegate non-public authority.
 - **DSP-WORLD-PROOF-STABLE.** Newer worlds observable by existing typed
   capabilities preserve their persistent semantic proofs.
+- **DSP-BOUNDARIES-CLOSED.** Core erased-to-typed transitions are explicitly
+  catalogued and cannot appear ad hoc.
+- **DSP-TYPE-MAP-INTENSIONAL.** Reified dispatch maps use canonical intensional
+  recipe identity, never extensional equality.
+- **DSP-INFERENCE-DETERMINISTIC.** Proxy surface/map inference follows the
+  explicit precedence rules in the mediation specification.
+- **DSP-GENERATED-TYPE-SEMANTIC.** Generated proxy type identity depends on
+  semantic synthesis inputs, not per-instance authority or allocation state.
 
 ## Withdrawn concepts
 
