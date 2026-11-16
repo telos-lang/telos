@@ -5,14 +5,19 @@ Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
 Telos exposes behavior as first-class capabilities without erasing the type
 facts that made the capability safe to acquire.
 
-This document owns the typing and world behavior of:
+This document owns the execution typing of:
 
 - `Method` and `BoundMethod`;
 - live `Family` and `UnboundFamily`;
 - checked `DynamicFamily`;
 - snapshot `MethodFamily` and `BoundMethodFamily`;
-- checked `DynamicMethod`;
-- `Behavior` and method-table reflection.
+- acquired exact `DynamicMethod`;
+- static callable-capability acquisition/refinement.
+
+Descriptor-only reflection and erased runtime Behavior acquisition are owned by
+[callable-reflection.md](callable-reflection.md). Capability authority is owned
+by [authority.md](authority.md), and publication/world lifetime by
+[worlds.md](worlds.md).
 
 The central distinction is **live virtual capability versus frozen exact
 capability**. A live family performs a send when activated. An exact Method
@@ -21,16 +26,16 @@ set but may still perform route selection among that frozen set.
 
 ## 1. Capability matrix
 
-| Capability | Receiver | Selector set | Implementation set | Activation world |
-|---|---|---|---|---|
-| `Family<P>` | bound | fragment `P` | virtual/live | latest world per activation |
-| `UnboundFamily<S,P>` | unbound | fragment `P` | virtual/live | latest world after bind/activation |
-| `DynamicFamily` | bound Dynamic | runtime spec | virtual/live checked | latest world |
-| `Method<H,Sel,F>` | unbound | one exact operation/arm | one frozen arm | acquired world |
-| `BoundMethod<H,Sel,F>` | bound | one exact operation/arm | one frozen arm | acquired world |
-| `MethodFamily<S,P>` | unbound | fragment `P` | frozen snapshot arms | snapshot world |
-| `BoundMethodFamily<P>` | bound | fragment `P` | frozen snapshot arms | snapshot world |
-| `DynamicMethod` | unbound | one reflected declaration/arm | one frozen arm | acquired world |
+| Capability | Receiver | Selector set | Implementation set | Authority category | Activation world |
+|---|---|---|---|---|---|
+| `Family<P>` | bound | fragment `P` | virtual/live | operation | latest world per activation |
+| `UnboundFamily<S,P>` | unbound | fragment `P` | virtual/live | operation | latest world after bind/activation |
+| `DynamicFamily` | bound Dynamic | runtime spec | virtual/live checked | operation after narrowing | latest world |
+| `Method<H,Sel,F>` | unbound | one exact operation/arm | one frozen arm | implementation | acquired implementation |
+| `BoundMethod<H,Sel,F>` | bound | one exact operation/arm | one frozen arm | implementation | acquired implementation |
+| `MethodFamily<S,P>` | unbound | fragment `P` | frozen snapshot arms | snapshot | snapshot world |
+| `BoundMethodFamily<P>` | bound | fragment `P` | frozen snapshot arms | snapshot | snapshot world |
+| `DynamicMethod` | unbound | one acquired declaration/arm | one frozen arm | implementation | acquired implementation |
 
 No capability exposes its hidden receiver solely because it is first-class.
 
@@ -322,7 +327,7 @@ native primitive class MethodFamily<S, P>
 {
   native spec -> FamilySpec
   native owner -> TypeDescriptor
-  native methods -> PositionalPack<DynamicMethod>
+  native methods -> PositionalPack<MethodDescriptor>
 
   native methodFor<
     A: CompletePack<Type>,
@@ -419,22 +424,15 @@ It is inspectable but does not create receiver authority from `Never`.
   precise MethodFamily type.
 - **BEH-SHIFT-NO-LIVE.** `>>` does not create a virtual Family.
 
-## 12. DynamicMethod
+## 12. DynamicMethod and callable reflection
 
-A DynamicMethod is one exact reflected implementation handle whose static route
-type is not yet proven to user code.
+`DynamicMethod` is an **acquired exact implementation capability**, not the
+unit stored in ordinary reflection tables. Its metadata view is a
+`MethodDescriptor`.
 
 ```telos
 native primitive class DynamicMethod is Object {
-  native route -> DispatchRoute
-  native selector -> Option<Selector>
-  native holder -> TypeDescriptor
-  native signature -> CallableSignature
-  native kind -> ImplementationKind
-  native isConditional -> Bool
-  native isFinal -> Bool
-  native isConst -> Bool
-  native attributes<T>() -> PositionalPack<T>
+  native descriptor -> MethodDescriptor
 
   native typed<H, Sel: Selector, F>()
     -> Result<Method<H, Sel, F>, TypeError>
@@ -451,243 +449,167 @@ native primitive class DynamicMethod is Object {
 }
 ```
 
-### Checked narrowing
+The full descriptor/table/acquisition model is normative in
+[callable-reflection.md](callable-reflection.md).
 
-`typed<H,Sel,F>()` succeeds only if:
+- **MTH-DYNAMIC-ONE-ARM.** DynamicMethod denotes one exact acquired
+  implementation arm.
+- **MTH-DYNAMIC-AUTHORITY.** Possession implies successful exact
+  implementation-authority acquisition; a MethodDescriptor alone does not.
+- **MTH-DYNAMIC-TYPED.** `typed` narrows the already-acquired capability to
+  `Method<H,Sel,F>` after holder/route/type checks; it does not acquire broader
+  authority.
+- **MTH-DYNAMIC-FROZEN.** Publication does not replace the captured
+  implementation identity.
 
-- `H <: holder` under the authorized viewer;
-- the declaration route accepts exact `Sel`;
-- the arm specialized at `Sel` is a callable subtype of `F`;
-- required generic constraints are representable/provable.
+## 13. Method tables and descriptors
 
-Success returns a frozen typed Method for the same implementation identity.
+`MethodTable` stores `MethodDescriptor` observation data, never
+`DynamicMethod` executable handles. Lookup/resolution use the ordinary route
+kernel and return descriptor/selection data only.
 
-### Checked exact invocation
+A `MethodFamily` internally retains the executable arm capabilities needed by
+its frozen snapshot, while its public `methods` enumeration returns
+`PositionalPack<MethodDescriptor>`.
 
-`invoke(message,on:)`:
+See [callable-reflection.md](callable-reflection.md) for
+`MethodDescriptor`, `MethodSelectionDescriptor`, `MethodResolution` and
+runtime acquisition.
 
-1. checks receiver membership/holder applicability;
-2. uses the Message fixed `G` when present, otherwise performs the exact
-   generic operation required by the Method declaration;
-3. checks Message arguments against this one arm;
-4. invokes this exact implementation;
-5. checks the result against Message `R`.
+- **MTH-TABLE-DESCRIPTIVE.** Reflection tables grant no implementation
+  authority.
+- **FAM-SNAPSHOT-DESCRIPTIVE.** Public snapshot enumeration is descriptive even
+  though the snapshot internally carries executable authority.
 
-It never route-selects another method.
+## 14. Behavior acquisition
 
-- **MTH-DYNAMIC-ONE-ARM.** DynamicMethod is one implementation arm.
-- **MTH-DYNAMIC-TYPED.** `typed` is the only checked conversion to a Method.
-- **MTH-DYNAMIC-INVOKE-EXACT.** Dynamic invoke checks and calls this handle; it
-  does not perform virtual selector dispatch.
-- **MTH-DYNAMIC-RESULT.** The result is checked against the Message caller
-  contract.
+An arbitrary runtime `Behavior` is erased with respect to the represented
+instance type. Its ordinary runtime surface therefore returns descriptors,
+`DynamicMethod` after explicit checked acquisition, and erased
+`AnyMethodFamily` snapshots. It does not expose generic
+`method<S,...>` / `methodFamily<S,...>` operations that let the caller invent
+`S`.
 
-## 13. Method tables and DynamicRoute
+When the compiler statically knows the represented behavior, it may refine the
+same acquisition. In particular:
 
-Behavior reflection exposes declared/effective Method tables without erasing
-route structure.
-
-```telos
-intrinsic data MethodTable internal(
-  entries: PositionalPack<DynamicMethod>,
-)
-
-impl MethodTable {
-  native lookup(
-    _ selector: Selector
-  ) -> PositionalPack<DynamicMethod>
-
-  native resolve(
-    _ selector: Selector,
-    typeArguments: PositionalPack<TypeDescriptor>,
-    for arguments: PositionalPack<TypeDescriptor>,
-  ) -> Option<DynamicMethod>
-
-  native resolveDynamic(
-    _ selector: Selector,
-    for arguments: PositionalPack<TypeDescriptor>,
-  ) -> Option<MethodResolution>
-}
+```text
+S.class >> pattern
+    : MethodFamily<S, PickOf<S,pattern>>
 ```
 
-`lookup` returns exact declared arms for the selector. Rest declarations are
-retained once in table enumeration and are considered by `resolve`.
+when acquisition is authorized. Exact static acquisitions may likewise refine
+to `Method<S,Sel,F>` after the same holder/route/authority proof, or can be
+obtained from an already-typed MethodFamily.
 
-`resolve` uses already-fixed `G`.
-`resolveDynamic` runs shared Dynamic-G inference and then fixed-G resolution.
+- **BEH-RUNTIME-ERASED.** Runtime Behavior cannot manufacture a caller-selected
+  typed Method/MethodFamily.
+- **BEH-STATIC-REFINE.** Statically known behavior identity may refine a valid
+  acquisition to the precise capability type.
+- **BEH-STATIC-SAME-CHECKS.** Static refinement never skips access/authority or
+  route proof.
 
-- **MTH-TABLE-SAME-KERNEL.** Table resolution uses the same route kernel as
-  ordinary dispatch.
-- **MTH-TABLE-SCOPE.** Resolution searches only the represented table/snapshot.
-- **MTH-TABLE-NO-AUTHORITY.** Possessing reflected table metadata does not grant
-  permission to invoke inaccessible behavior.
 
-## 14. Typed Behavior
+## 15. Compiler-owned `understands` and sealed `methodFor`
 
-The typed Behavior surface is:
-
-```telos
-native primitive abstract base class Behavior is Object {
-  native superclass -> Option<Class>
-  native name -> String
-
-  native methods -> MethodTable
-  native effectiveMethods -> MethodTable
-
-  native surface -> SurfaceDescriptor
-
-  final const intrinsic native >>(
-    _ pattern: SelectorPattern
-  ) -> AnyMethodFamily
-
-  native methodFamily<S, P: SelectorPattern>(
-    _ pattern: P
-  ) -> MethodFamily<S, PickOf<S, P>>
-
-  native method<
-    S,
-    A: CompletePack<Type>,
-    Sel: Selector,
-  >(_ selector: Sel)
-    -> Method<S, Sel, ArmRoute<S, Sel, A>>
-
-  native hasInstance(_ value: Any) -> Bool
-  native attributes -> PositionalPack<Any>
-  native attributesOfType<T>() -> PositionalPack<T>
-}
-```
-
-The exact generic spelling may be elaborated by the compiler from the behavior
-value's represented type; the semantic results above are normative.
-
-`hasInstance` is explicit nominal class-ancestry reflection. It is not the
-general semantic `is` operator and does not pretend to test arbitrary
-structural/applied type membership.
-
-- **BEH-TYPED-METHODS.** Typed static acquisition returns Method/MethodFamily
-  capabilities rather than `Object`.
-- **BEH-SURFACE.** Surface reflection reports the authorized viewer-relative
-  semantic surface.
-- **BEH-HASINSTANCE-NOMINAL.** `hasInstance` means class ancestry only.
-- **BEH-NO-DYNAMIC-API.** Behavior's core typed API uses `Any` or typed
-  capabilities; Dynamic appears only in the explicit Dynamic* boundary
-  classes.
-
-## 15. Root callable queries
-
-The reserved `Any` query members operate on the receiver object itself and
-provide reflection/narrowing without exposing a hidden receiver.
-
-Their callable layer contracts are:
+`understands` is not a root callable member. It is compiler-owned syntax:
 
 ```telos
-respondsTo(_ selector: Selector) -> Bool
-methodFor(_ selector: Selector) -> Option<DynamicMethod>
+x understands render(_)
+x understands render(...)
 ```
 
-`respondsTo` is the single operational selector query. It follows ordinary
-surface resolution order: exact entry first, then an admitted symbolic rest
-declaration, with conditional-member guards evaluated in the captured query
-world. Because the query receives only a Selector, `true` means that the
-operation resolves at selector level; it does not assert that every possible
-future argument pack will be admitted by a multi-arm route set.
+Exact RHS designators use exact-then-rest surface resolution and may produce
+`Understands<Sel>` flow evidence. Pattern RHS designators test for a required
+matching fragment and may produce `UnderstandsPattern<P>` evidence. RHS
+selector/pattern designators omit the ordinary `#` literal introducer in this
+grammar position.
 
-There is no separate `understands` root method. Exact-entry-only inspection is
-available through surface/reflection lookup APIs; duplicating it as a second
-Boolean object query would give two nearly synonymous operational predicates
-with an unintuitive exact-vs-rest distinction.
+Runtime code that merely wants the observational answer uses
+`SurfaceDescriptor.resolves` / `SurfaceDescriptor.matches`; those reflection
+queries do not manufacture compiler flow evidence.
 
-`methodFor` resolves an exact selector against the receiver's current
-effective behavior and, when present and unambiguous as one concrete arm,
-returns a frozen checked `DynamicMethod` handle for that implementation.
-For a multi-arm selector where the selector alone does not determine one arm,
-the query returns `None`; callers use the MethodTable/DynamicRoute resolution
-API with argument type descriptors.
+The sealed universal `methodFor(_)` remains an observational query:
 
-- **CALLABLE-ROOT-QUERY.** Root callable queries inspect the receiver's own
-  effective behavior in the captured query world.
-- **CALLABLE-ROOT-RESPONDS.** `respondsTo` performs exact-then-rest selector
-  resolution and is semantically sealed; arbitrary user code cannot forge its
-  Boolean result or its compiler refinement evidence.
-- **CALLABLE-ROOT-MULTIARM.** `methodFor` never guesses one arm from a
-  multi-arm set without argument information.
-- **CALLABLE-ROOT-PROXY.** On a proxy, these operations observe generated proxy
-  stubs, never the hidden target.
-- **CALLABLE-ROOT-NARROWING.** Static narrowing based on `respondsTo` is sound
-  only for selector contracts the static surface declares as optional/stuck in
-  a way the branch can refine. The narrowing is justified by the sealed root
-  query semantics, not by an arbitrary overridable Bool-returning method.
+```telos
+methodFor(_ selector: Selector) -> Option<MethodDescriptor>
+```
 
-## 16. Authority capture
+It returns one logical MethodDescriptor only when selector identity determines
+one arm. Multi-arm entries require argument-aware MethodTable/DynamicRoute
+resolution.
 
-First-class callable capabilities can delegate authority. That delegation must
-be explicit and monotone.
+- **CALLABLE-UNDERSTANDS-INTRINSIC.** Flow narrowing relies on compiler-owned
+  predicate semantics, never an overridable Bool-returning method.
+- **CALLABLE-METHODFOR-DESCRIPTOR.** Root methodFor returns metadata, not an
+  executable exact implementation capability.
+- **CALLABLE-ROOT-PROXY.** On a proxy, understands and methodFor observe the
+  generated proxy surface/logical arms, never the hidden target.
 
-At acquisition, the compiler/runtime records immutable provenance sufficient
-to authorize later activation of the acquired fragment.
 
-- **FAM-AUTHORITY-CAPTURED.** Family/Method acquisition captures the creator's
-  legitimate viewer authority needed by the acquired capability.
-- **FAM-AUTHORITY-NO-EXPAND.** Later callers cannot expand that authority by
-  possessing the capability.
-- **FAM-AUTHORITY-FRAGMENT.** Captured authority applies only to the selectors
-  and route contracts represented by the capability.
-- **FAM-AUTHORITY-REFLECTION.** Reflecting a capability does not reveal the
-  authority token/provenance as a reusable permission object.
-- **FAM-ESCAPE-LINT.** Tooling may warn when a capability containing non-public
-  authority escapes its intended lexical/package boundary; the capability is
-  still semantically valid if the program explicitly passes it.
+## 16. Authority categories
 
-The same authority model is reused by proxies in
-[typed-interception.md](typed-interception.md).
+Authority semantics are normative in [authority.md](authority.md).
+
+The important callable distinction is:
+
+```text
+Family / Proxy / Proceed       operation authority
+MethodFamily                   snapshot authority
+Method / DynamicMethod         exact implementation authority
+MethodDescriptor               no execution authority
+```
+
+Acquisition captures immutable provenance and later possession may exercise
+only that bounded authority. Virtual invocation authority never implies
+permission to freeze the implementation that happens to service the send.
+
+- **CALLABLE-AUTHORITY-CATEGORIES.** Operation, snapshot and implementation
+  authority are distinct.
+- **CALLABLE-DESCRIPTOR-NO-AUTHORITY.** MethodDescriptor observation is not
+  exact Method acquisition.
+- **FAM-AUTHORITY-NO-EXPAND.** Binding, wrapping or possession cannot enlarge
+  captured authority.
+
 
 ## 17. World and freezing rules
 
-A capability's category determines its relationship to dispatch worlds.
+World lifetime and publication compatibility are normative in
+[worlds.md](worlds.md).
 
-### Live capabilities
+- live Family/DynamicFamily activation starts a fresh send in the latest world;
+- Method/BoundMethod/DynamicMethod retain one acquired implementation identity;
+- MethodFamily/BoundMethodFamily retain a frozen snapshot inventory;
+- ordinary sends executed inside frozen implementations remain live;
+- every newer world observable by an existing typed capability must satisfy
+  `WORLD-PROOF-STABLE`.
 
-`Family`, `UnboundFamily` and `DynamicFamily` are live.
-
-Possession stores selector/fragment/authority facts, not an implementation
-body. Each activation starts a fresh send and captures the then-current world.
-
-### Exact handles
-
-`Method`, `BoundMethod` and `DynamicMethod` are exact frozen handles.
-Their implementation identity remains the one acquired.
-
-### Snapshot families
-
-`MethodFamily` and `BoundMethodFamily` freeze the effective arm inventory
-captured at acquisition. They may route-select among those arms but do not
-discover newly published arms.
-
-- **CALLABLE-LIVE.** Live family activation uses the current world.
+- **CALLABLE-LIVE.** Live family activation uses a fresh current world.
 - **CALLABLE-EXACT-FROZEN.** Exact handles retain implementation identity.
 - **CALLABLE-SNAPSHOT-FROZEN.** Snapshot families retain arm inventory.
-- **CALLABLE-BODY-SENDS-LIVE.** Ordinary sends executed inside a frozen Method
-  body are fresh live sends unless separately captured as exact handles.
+- **CALLABLE-WORLD-PROOF.** Live typed activation cannot lose a persistent proof
+  solely because a newer world was published.
+
 
 ## 18. Proxies and callable reflection
 
 A generated proxy is itself an ordinary behavior-bearing object.
 
-Therefore callable acquisition on a proxy observes the proxy:
+Therefore callable acquisition/reflection on a proxy observes the proxy:
 
 - `proxy.class` is the generated proxy behavior;
-- `proxy.respondsTo` performs exact-then-rest resolution against generated
-  proxy entries;
-- `proxy.methodFor` returns the one logical generated Method arm only when
-  the selector determines exactly one arm; multi-arm entries return `None`
-  until argument-aware resolution is used;
+- `proxy understands render(_)` resolves against generated exact/rest proxy
+  entries;
+- `proxy.methodFor(selector)` returns the one logical generated
+  MethodDescriptor only when the selector determines one arm;
 - `proxy.class.methods/effectiveMethods` enumerate safe logical generated
-  Method arms, not physical route trampolines;
+  MethodDescriptors, not physical route trampolines;
 - a live Family bound to the proxy activates through its generated entry
   trampolines;
-- a MethodFamily snapshot acquired from the proxy freezes the logical generated
-  arms;
-- reflection never substitutes the hidden target's Method or Family.
+- a MethodFamily snapshot acquired from the proxy freezes its authorized
+  logical generated arms;
+- reflection never substitutes the hidden target's descriptor or executable
+  Method capability.
 
 - **CALLABLE-PROXY-SELF.** Reflection/acquisition acts on the proxy capability,
   not its hidden target.
@@ -715,30 +637,20 @@ the caller result exactly as required by [typed-dispatch.md](typed-dispatch.md).
 
 ## 20. Reflection safety
 
-Callable reflection is total over public callable metadata but intentionally
-does not expose executable internals.
+Callable reflection safety and descriptor shapes are normative in
+[callable-reflection.md](callable-reflection.md); authority provenance is
+normative in [authority.md](authority.md).
 
-Reflection may expose:
+Observation may expose selectors, declaration routes, callable signatures,
+holder descriptors, implementation kind, const/final metadata, attributes and
+snapshot membership. It does not expose implementation authority, bound
+receivers, closure environments, proxy targets/interceptors or continuation
+captures.
 
-- exact selectors and declaration routes;
-- callable signatures and route descriptors;
-- holder/owner descriptors;
-- implementation kind;
-- const/final metadata;
-- attributes;
-- snapshot membership.
+- **CALLABLE-REFLECTION-DESCRIPTIVE.** Ordinary reflection is observational.
+- **CALLABLE-REFLECTION-NO-TOKEN.** Reflection never exposes an authority token
+  or turns metadata into an executable handle.
 
-Reflection does not expose:
-
-- source closure environment;
-- bytecode as ordinary language data;
-- bound receiver;
-- creator authority token;
-- proxy target/interceptor;
-- continuation captures.
-
-Tooling/debugger authority can be specified separately from ordinary language
-reflection.
 
 ## Invariants
 
@@ -758,9 +670,10 @@ reflection.
 | FAM-SNAPSHOT-FROZEN | snapshot arm inventory does not change |
 | FAM-SNAPSHOT-SELECTS | frozen families may least-arm select among captured arms |
 | MTH-DYNAMIC-TYPED | DynamicMethod narrows to Method only after checks |
-| MTH-TABLE-SAME-KERNEL | reflected resolution shares the route kernel |
-| BEH-TYPED-METHODS | Behavior returns typed callable capabilities |
-| FAM-AUTHORITY-CAPTURED | acquisition captures legitimate creator authority |
+| MTH-TABLE-DESCRIPTIVE | MethodTable stores descriptors rather than executable handles |
+| BEH-RUNTIME-ERASED | runtime Behavior cannot manufacture caller-selected typed capabilities |
+| BEH-STATIC-REFINE | statically known behavior identity may refine valid acquisitions |
+| CALLABLE-AUTHORITY-CATEGORIES | operation/snapshot/implementation authority are distinct |
 | FAM-AUTHORITY-NO-EXPAND | possession cannot widen captured authority |
 | CALLABLE-PROXY-SELF | proxy reflection observes proxy stubs, not hidden target methods |
 | FUNC-ERASED-CHECKED | erased Function activation is an explicit checked boundary |
