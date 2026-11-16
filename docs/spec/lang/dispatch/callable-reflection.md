@@ -370,6 +370,11 @@ it fails with `AmbiguousArm`. Unauthorized arm identity must be redacted as
 must independently authorize extraction of that exact implementation. No
 failed acquisition executes or falls back to another arm.
 
+A static arm/generic-coverage obligation that remains deferred or lacks
+admitted ground evidence cannot silently count as a unique covering arm at
+runtime; acquisition must first establish the required facts or return the
+applicable structured acquisition failure.
+
 A returned `DynamicMethod` captures `Sel` as its **exact selector scope**
 even when the selected declaration is backed by symbolic rest. Its
 `descriptor.route` continues to describe the original declaration, not
