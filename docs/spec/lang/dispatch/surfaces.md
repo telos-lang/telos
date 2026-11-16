@@ -53,6 +53,43 @@ membership is subtyping, not nominal trait conformance.
 - **PROT-EXACTNESS.** Closing a protocol closes only its extension tail. The
   universal `Any` base remains present.
 
+## Callable shape primitives
+
+A monomorphic callable contract has one complete argument pack and one result:
+
+```telos
+/// Compiler-derived for every monomorphic callable type, including an exact
+/// specialization of a rest-capable declaration.
+intrinsic trait CallShape {
+  type Arguments: CompletePack<Type>
+  type Result
+}
+```
+
+`CallShape` is the projection interface used after route generic arguments
+have been fixed and a single callable shape exists. A multi-arm route set does
+not itself conform to `CallShape`; `Applies` derives one call-specific
+`CallShape` from coverage.
+
+Typed exact Method machinery also uses the closed one-entry protocol primitive:
+
+```telos
+/// Closed protocol form whose only extension entry is required Sel with arm
+/// contract F, plus the implicit universal root base.
+intrinsic type OneEntry<Sel: Selector, F>: Protocol
+```
+
+`OneEntry` is the compiler representation of the fragment produced by
+SURF-PICK-EXACT-CLOSED when one exact arm contract is supplied directly. It is
+not a new selector or route-set identity.
+
+- **SURF-CALLSHAPE-MONOMORPHIC.** CallShape describes exactly one instantiated
+  callable argument/result shape.
+- **SURF-CALLSHAPE-NO-ROUTESET.** A multi-arm route set gains no fabricated
+  CallShape before coverage/selection produces one.
+- **SURF-ONEENTRY-CLOSED.** OneEntry is a closed one-entry extension protocol
+  plus the universal root base.
+
 ## Behavioral projection
 
 ```telos
@@ -434,7 +471,7 @@ intrinsic trait Accepts<
   Sel: Selector,
   G: PositionalPack<Type>
 > {
-  type Route
+  type Route |= CallShape
 }
 
 intrinsic trait Applies<
@@ -557,6 +594,8 @@ already type-checked caller.
 | ID | Statement |
 |---|---|
 | PROT-STRUCTURAL | protocols are structural surface types |
+| SURF-CALLSHAPE-MONOMORPHIC | CallShape denotes one instantiated callable shape |
+| SURF-ONEENTRY-CLOSED | OneEntry is a closed exact one-entry protocol form |
 | PROT-TAIL | surface extension tails may be open, closed or captured |
 | PROT-REGULAR | recursive protocols have finitely many distinct unfoldings |
 | PROT-COINDUCTIVE | recursive surface comparison is coinductive |
