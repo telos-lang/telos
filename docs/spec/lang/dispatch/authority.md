@@ -170,11 +170,13 @@ arms whose implementation declarations were not individually nameable by the
 acquisition viewer, because those arms are legitimate runtime candidates for
 the public operation contract.
 
-That does **not** make every retained arm individually acquirable. Extracting a
-typed exact Method from a MethodFamily is a separate implementation-authority
+That does **not** make every retained arm individually acquirable.
+`MethodFamily.methodFor<A,Sel>` is a separate implementation-authority
 acquisition and succeeds only when the extraction viewer is authorized to
-acquire that exact arm. Snapshot activation may therefore execute an internal
-arm that `methodFor` is not permitted to expose as an exact Method handle.
+acquire that exact arm. Success yields an acquired `DynamicMethod`; typed
+`Method<H,Sel,F>` is obtained by the separate checked narrowing operation.
+Snapshot activation may therefore execute an internal arm that `methodFor` is
+not permitted to expose as an exact executable handle.
 
 - **AUTH-METHOD-DESCRIPTOR-SEPARATE.** Observing MethodDescriptor metadata never
   implies exact implementation authority.
@@ -183,9 +185,9 @@ arm that `methodFor` is not permitted to expose as an exact Method handle.
 - **AUTH-METHOD-FAMILY-INTERNAL.** Snapshot authority may retain hidden linked
   arms needed for frozen route semantics without exporting their exact
   implementation authority.
-- **AUTH-METHOD-FAMILY-EXTRACT.** Extracting an exact Method from a MethodFamily
-  performs a bounded implementation-authority check for that arm; snapshot
-  authority alone is insufficient.
+- **AUTH-METHOD-FAMILY-EXTRACT.** Extracting an exact arm from a MethodFamily
+  performs a bounded implementation-authority check and yields DynamicMethod;
+  snapshot authority alone is insufficient.
 
 ## 6. Proxy and attenuation authority
 
