@@ -497,7 +497,7 @@ from universe.proxy import Proxy
 from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
 
 protocol Reader {
-  read() -> Int
+  read() -> Int; ...
 }
 class File {
   mut _data: Int
@@ -520,7 +520,7 @@ impl<S> Intercept<S> for Gate {
   }
 }
 let file = File()
-let reader: Reader = file.surface
+let reader: Reader = file
 let gate = Gate()
 let proxy = Proxy(of: reader, via: gate)
 let read = proxy.read()
