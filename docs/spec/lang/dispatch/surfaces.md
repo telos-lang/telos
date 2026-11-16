@@ -450,6 +450,22 @@ protocol nominal.
   [authority.md](authority.md), not by hidden permission inside a plain
   structural value.
 
+A structural nominal-to-protocol judgment is parameterized by its **proof
+viewer**. When a bare value is exposed under a weaker destination view, the
+checker validates that the promised protocol is still satisfied by the
+behavior visible under that destination's access rules. This check is
+required across public returns, properties, generic instantiation, exported
+storage and other boundaries that could otherwise export a privileged-only
+witness. For an unrestricted public interface the destination view is the
+public view; a local proof is not portable evidence simply because `Protocol`
+rows are structurally equal. The [authority export judgment](authority.md)
+controls deliberate bounded delegation by generated proxy/capability values.
+
+- **SURF-EXPORT-PROOF-VIEWER.** A proof involving non-public nominal behavior
+  is exportable as a bare Protocol only if its required members are
+  independently available under the destination's permitted view; generic
+  and container composition cannot bypass this check.
+
 ## Derived selector membership
 
 The compiler derives selector-membership evidence from surfaces:
@@ -495,6 +511,23 @@ Meanings:
 - `Accepts<Sel,G>`: the route can be instantiated with exactly `G`;
 - `Applies<Sel,G,A>`: the instantiated route set covers the static pack
   `A` and produces the route/result contract defined by route coverage.
+
+A pattern witness is existential over **required effective** operations:
+there must exist at least one exact selector matched by `P` whose
+exact-then-rest resolution in the given viewer and DispatchWorld yields a
+required visible entry. A symbolic rest declaration may witness existence
+only if its admitted exact-selector domain intersects `P` nontrivially
+after effective exact-entry precedence and relevant conditional guards.
+A candidate that is merely optional, inaccessible, available only through
+an unknown open row tail, or supported by an unproved conditional guard is
+not positive evidence. A matching fragment may be represented symbolically;
+the compiler must not enumerate infinitely many rest selectors.
+
+- **SURF-UNDERSTANDS-REQUIRED-WITNESS.** Pattern evidence requires a real
+  admitted required matching operation after visibility, condition and
+  exact-before-rest rules, not an optional/unknown textual match.
+- **SURF-UNDERSTANDS-EXISTENTIAL-ONLY.** Matching-fragment evidence cannot be
+  upgraded to `Accepts`/`Applies` for an arbitrarily chosen exact selector.
 
 User implementations are forbidden.
 
