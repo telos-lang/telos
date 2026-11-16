@@ -1,11 +1,11 @@
 // area: dispatch
 // spec: messages-and-selectors.md §5; ADR-0012
 // status: PASS
-// `perform(selector, ***args)` dispatches through the same lookup path as a
+// `send(selector, ***args)` dispatches through the same lookup path as a
 // static send (reflective parity). `#"+(_)"` symbol-literal syntax is U-LEX;
-// the selector is built with `Symbol("...")`. `3.perform(+, [4]) == 3 + 4`.
+// the selector is built with `Symbol("...")`. `3.send(+, [4]) == 3 + 4`.
 
 let a = (4,)
-System.print(3.perform(Symbol("+(_)"), ***a))
-System.print(3.perform(Symbol("-"), ***()))
-System.print(3.perform(Symbol("+(_)"), ***a) == 7)
+System.print(3.send(Symbol("+(_)"), ***a))
+System.print(3.send(Symbol("-"), ***()))
+System.print(3.send(Symbol("+(_)"), ***a) == 7)

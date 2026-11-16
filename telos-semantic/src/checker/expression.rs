@@ -4314,6 +4314,31 @@ fn associated_constructor_application_target(
     }
 }
 
+/// Returns the type whose data components a property read on `receiver` may
+/// use: `receiver` itself, or, for a type parameter, the unique nominal data
+/// type that bounds it in the current generic evidence.
+fn data_component_receiver(ctx: &CheckingContext<'_>, receiver: TypeId) -> TypeId {
+    use crate::types::parameter::{GenericConstraint, TypeTerm};
+    if !matches!(ctx.store.get(receiver), TypeData::Parameter(_)) {
+        return receiver;
+    }
+    let evidence = ctx.effective_generic_evidence();
+    let bounds = evidence.constraints().iter().filter_map(|constraint| match constraint {
+        GenericConstraint::Subtype {
+            lower: TypeTerm::Canonical(lower),
+            upper: TypeTerm::Canonical(upper),
+        } if *lower == receiver => Some(*upper),
+        _ => None,
+    });
+    let data_bounds = bounds
+        .filter(|&upper| ctx.store.nominal_origin_declaration(upper).is_some_and(|declaration| ctx.data_info(declaration).is_some()))
+        .collect::<Vec<_>>();
+    match data_bounds.as_slice() {
+        [bound] => *bound,
+        _ => receiver,
+    }
+}
+
 fn independent_callable_return_type(ctx: &CheckingContext<'_>, callable_type: TypeId) -> Option<TypeId> {
     let TypeData::Callable(callable) = ctx.store.get(callable_type) else {
         return None;
@@ -7051,14 +7076,16 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
         return analyze_unresolved_application(ctx, &premise, &[], reason).into();
     };
     let receiver_form = receiver_type_form(&recv_typed);
-
-    // 0. Check Data Component on nominal data instance
-    if let Some(decl_id) = ctx.store.nominal_origin_declaration(recv_ty).cloned() {
+    // 0. Check Data Component on nominal data instance. A type parameter
+    // whose generic evidence bounds it by a nominal data type reads that
+    // type's components: every value of the parameter is such a value.
+    let data_receiver = data_component_receiver(ctx, recv_ty);
+    if let Some(decl_id) = ctx.store.nominal_origin_declaration(data_receiver).cloned() {
         if let Some(data_info) = ctx.data_info(&decl_id).cloned() {
             if let Some(component) = data_info.find_component(&get.property) {
-                let comp_decl_ty = data_component_declared_type(ctx.store, component, recv_ty);
+                let comp_decl_ty = data_component_declared_type(ctx.store, component, data_receiver);
                 let specialized_ty = if let Some(sig) = data_info.generic_signature.as_ref() {
-                    let type_args = match ctx.store.get(recv_ty) {
+                    let type_args = match ctx.store.get(data_receiver) {
                         TypeData::Applied { arguments, .. } => arguments.as_ref(),
                         _ => &[],
                     };
@@ -7103,7 +7130,7 @@ fn synthesize_get_property(ctx: &mut CheckingContext<'_>, get: &GetPropertyExpr,
             // Expansion-only fields have no declaration-owned component ID.
             // Resolve them from the receiver's exact canonical specialization
             // and publish a direct logical-slot fact for lowering.
-            if let Ok(shape) = crate::data_semantics::materialize_data_product_shape(ctx.store, &data_info, recv_ty)
+            if let Ok(shape) = crate::data_semantics::materialize_data_product_shape(ctx.store, &data_info, data_receiver)
                 && shape.state == crate::data_semantics::DataProductShapeState::Concrete
                 && let Some((logical_index, component)) = shape.components.iter().enumerate().find(|(_, component)| {
                     component.component.is_none()

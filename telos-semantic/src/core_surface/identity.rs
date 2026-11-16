@@ -95,7 +95,7 @@ impl Default for CoreDeclarationIds {
             option: universe_declaration(UniverseKey::Option),
             result: universe_declaration(UniverseKey::Result),
             ordering: universe_declaration(UniverseKey::Ordering),
-            unsupported: DeclarationId::new(universe_module(&["unsupported"]), "Unsupported".into()),
+            unsupported: DeclarationId::new(universe_module(&["feature", "unsupported"]), "Unsupported".into()),
             unimplemented: DeclarationId::new(universe_module(&["diagnostic", "unimplemented"]), "Unimplemented".into()),
             type_error: DeclarationId::new(universe_module(&["diagnostic", "type_error"]), "TypeError".into()),
             type_check_site: DeclarationId::new(universe_module(&["diagnostic", "type_error"]), "TypeCheckSite".into()),
@@ -267,7 +267,7 @@ impl DispatchUniverseIds {
             intercepted: DeclarationId::new(module.clone(), "Intercepted".into()),
             rekey: DeclarationId::new(module.clone(), "Rekey".into()),
             interceptor: DeclarationId::new(module.clone(), "Intercept".into()),
-            transformer: DeclarationId::new(module, "Transformer".into()),
+            transformer: DeclarationId::new(module, "TransformSend".into()),
         }
     }
 

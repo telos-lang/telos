@@ -626,12 +626,12 @@ pub enum InterceptionHandlerKind {
     Transformer,
 }
 
-/// Projects the canonical `around<Site, Arm>` late-binding roles through the
+/// Projects the canonical handler `<Site, Arm>` late-binding roles through the
 /// already-proven trait witness generic correspondence.
 ///
 /// This function performs no witness search. It accepts only an existing exact
-/// `TraitDispatchSelection` for canonical `Interceptor`/`Transformer`
-/// `around(_)`. Witness compatibility has already established one-to-one
+/// `TraitDispatchSelection` for canonical `Intercept` `intercept(around:)` or
+/// `TransformSend` `transformSend(around:)`. Witness compatibility has already established one-to-one
 /// callable-generic arity/kind correspondence, so canonical requirement
 /// generic ordinal 0/1 (Site/Arm) maps to the selected callable's ordinal 0/1.
 /// The exported identities belong to the selected callable itself and are
@@ -645,8 +645,16 @@ pub(crate) fn project_interception_handler_ground_bindings(
     if !ids.is_interception_handler_trait(&selection.requirement.owner) {
         return Ok(None);
     }
+    // `Intercept<S>` declares `intercept(around:)`; `TransformSend<S, T>`
+    // declares `transformSend(around:)`. Any other requirement of these
+    // traits is not a handler entry.
+    let handler_selector = if selection.requirement.owner == ids.interceptor {
+        "intercept(around)"
+    } else {
+        "transformSend(around)"
+    };
     if selection.requirement.side != telos_semantic::identity::DispatchSide::Instance
-        || selection.requirement.selector.encode() != "around(_)"
+        || selection.requirement.selector.encode() != handler_selector
     {
         return Ok(None);
     }
@@ -2199,10 +2207,18 @@ pub(crate) fn project_module_lowering_with_source(
                     // selected callable generic prefix (owner and method bounds).
                     // Project trait-header antecedents only for unspecialized
                     // edges, so they cannot overwrite method-local proof slots.
-                    let antecedent_slots = if call_environment_recipe.is_some() {
-                        Box::new([])
+                    let (antecedent_slots, call_environment_recipe) = if call_environment_recipe.is_some() {
+                        (Box::new([]) as Box<[_]>, call_environment_recipe)
                     } else {
-                        require_concrete_antecedent_slots(project_antecedent_slots(&selection.evidence, snapshot)?)?
+                        let projected = project_antecedent_slots(&selection.evidence, snapshot)?;
+                        if projected.iter().any(|slot| matches!(slot, ProjectedAntecedentSlot::Assumed { .. })) {
+                            // Antecedents proven by the caller's own generic
+                            // bounds forward the caller's runtime witness slots.
+                            let recipe = forwarding_antecedent_recipe(&selection.selection, &projected, &generic_evidence, callable_id, snapshot, projects)?;
+                            (Box::new([]) as Box<[_]>, Some(recipe))
+                        } else {
+                            (require_concrete_antecedent_slots(projected)?, None)
+                        }
                     };
                     let site = LoweringSite::for_expression(source_id.clone(), expression, LoweringSiteKind::TraitInvoke);
                     trait_invocations.insert(
@@ -2588,8 +2604,8 @@ fn project_send_site_contract(
     send_site_contracts.insert(site, construction);
 }
 
-/// Component count of `Message<A, R>`: `selector`, `typeArguments`, `arguments`.
-pub(crate) const MESSAGE_COMPONENT_COUNT: u8 = 3;
+/// Component count of `Message<TSel, A, R>`: `selector`, `arguments`.
+pub(crate) const MESSAGE_COMPONENT_COUNT: u8 = 2;
 
 /// Projects every certified declared route arm owned by `module`.
 pub(crate) fn project_route_arms(
@@ -6147,6 +6163,74 @@ pub(crate) fn project_antecedent_slots(
     }
 }
 
+/// Builds the call-entry environment for an evidenced trait invocation whose
+/// conditional-conformance antecedents include evidence assumed from the
+/// caller's own generic bounds.
+///
+/// Concrete antecedents select their witness callable; assumed antecedents
+/// forward the caller frame's runtime slot for the same conformance and
+/// requirement. The recipe must cover every antecedent slot contiguously.
+fn forwarding_antecedent_recipe(
+    selection: &telos_semantic::impls::RequirementSelectionTemplate,
+    projected: &[ProjectedAntecedentSlot],
+    caller_evidence: &telos_semantic::generic_evidence::GenericEvidenceEnvironment,
+    caller_callable: &CallableId,
+    snapshot: &SemanticSnapshot,
+    projects: &telos_modules::ProjectUniverse,
+) -> Result<Arc<RuntimeCallEnvironmentRecipe>, ProjectionError> {
+    use crate::typing::RuntimeConformanceSlotRecipe;
+
+    let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or(ProjectionError::UnsupportedContextualRealizationEvidence(
+        "forwarded antecedent evidence requires a selected callable",
+    ))?;
+    let len = projected
+        .iter()
+        .map(|slot| match slot {
+            ProjectedAntecedentSlot::Selection { slot, .. } | ProjectedAntecedentSlot::Assumed { slot, .. } => *slot as usize + 1,
+        })
+        .max()
+        .unwrap_or(0);
+    let mut slots = vec![None; len];
+    for antecedent in projected {
+        match antecedent {
+            ProjectedAntecedentSlot::Selection { slot, selection, selector } => {
+                let callable = telos_semantic::trait_dispatch::selected_callable(selection).ok_or_else(|| {
+                    ProjectionError::GenericEvidenceLayout(format!("antecedent slot {slot} selects a non-callable runtime requirement"))
+                })?;
+                slots[*slot as usize] = Some(RuntimeConformanceSlotRecipe::Selection {
+                    callable,
+                    selector: selector.clone(),
+                    nested_slots: Box::new([]),
+                });
+            }
+            ProjectedAntecedentSlot::Assumed {
+                slot, conformance, requirement, ..
+            } => {
+                let key = telos_semantic::generic_evidence::GenericEvidenceSlotKey::new(conformance.clone(), requirement.clone());
+                let caller_slot = caller_evidence_slot_for(caller_evidence, caller_callable, &key, snapshot).ok_or_else(|| {
+                    ProjectionError::GenericEvidenceLayout(format!("assumed antecedent slot {slot} has no caller slot for {key:?}"))
+                })?;
+                slots[*slot as usize] = Some(RuntimeConformanceSlotRecipe::Forwarded(caller_slot));
+            }
+        }
+    }
+    let conformance_slots = slots
+        .into_iter()
+        .enumerate()
+        .map(|(slot, recipe)| recipe.ok_or_else(|| ProjectionError::GenericEvidenceLayout(format!("missing antecedent recipe for slot {slot}"))))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_boxed_slice();
+    Ok(Arc::new(RuntimeCallEnvironmentRecipe {
+        callable: telos_semantic::metadata::stable_identity::to_stable_callable_with_context(
+            &callable,
+            &telos_semantic::metadata::stable_identity::StableIdentityContext::new(projects),
+        ),
+        bindings: Box::new([]),
+        conformance_slots,
+    }))
+}
+
+#[track_caller]
 fn require_concrete_antecedent_slots(
     slots: Box<[ProjectedAntecedentSlot]>,
 ) -> Result<Box<[(u16, telos_semantic::impls::RequirementSelectionTemplate, telos_common::selector::Selector)]>, ProjectionError> {
@@ -6157,6 +6241,9 @@ fn require_concrete_antecedent_slots(
                 concrete.push((slot, selection, selector));
             }
             ProjectedAntecedentSlot::Assumed { .. } => {
+                if std::env::var_os("TELOS_DEBUG_MATCH").is_some() {
+                    eprintln!("DEBUGLOWER {:?} at {}", slot, std::panic::Location::caller());
+                }
                 return Err(ProjectionError::UnsupportedContextualRealizationEvidence(
                     "assumed antecedent evidence requires a caller generic context",
                 ));

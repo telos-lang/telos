@@ -62,7 +62,7 @@ impl<T> Bound<T> {
     }
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Bound.hasInstance(other) { return false }
     match self {
       Unbounded => {
@@ -529,7 +529,7 @@ impl<T> Interval<T> {
     return []
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Interval.hasInstance(other) { return false }
     self.lower == other.lower and self.upper == other.upper
   }

@@ -13,7 +13,7 @@ let fiber = Fiber(|v| {
   System.print("after")
 })
 
-let result = fiber.try("value")
+let result = fiber.try(with: "value")
 System.print(result.class.name)
 System.print(result.message)
 System.print("after try")

@@ -27,6 +27,9 @@
 //!   an Array snapshot or repeatedly indexing an order tree.
 
 from universe.iteration import Iter, Iterate
+from universe.traits import Collect, Eq, Hash
+from universe.operators import Index
+from universe.text.builder import StringBuilder
 from universe.diagnostic.argument import KeyError
 
 
@@ -86,8 +89,10 @@ export native class Map<K |= Hash, V> is Value {
   /// Key matching uses canonical `Hash<K>` key equivalence. Mapped values use
   /// ordinary `==`, matching the public structural equality of map entries.
   contains(_ entry: (key: K, value: V)) -> Bool {
-    let found = get(entry.key)
-    return found.isSome && found.unwrap == entry.value
+    match get(entry.key) {
+      Option::Some(value) => return value == entry.value
+      Option::None => return false
+    }
   }
 
   /// Returns a fresh traversal of entries in encounter order.
@@ -156,12 +161,15 @@ export native class Map<K |= Hash, V> is Value {
     let mut it = other.iter
 
     while let Option::Some(entry) = it.next {
-      let current = result.get(entry.key)
-      if current.isSome {
-        let next = combine.call(current.unwrap, entry.value)
-        result = result.setting(next, for: entry.key)
-      } else {
-        result = result.setting(entry.value, for: entry.key)
+      match result.get(entry.key) {
+        Option::Some(current) => {
+          let next = combine.call(current, entry.value)
+          result = result.setting(next, for: entry.key)
+        }
+
+        Option::None => {
+          result = result.setting(entry.value, for: entry.key)
+        }
       }
     }
 
@@ -189,9 +197,6 @@ export native class MapIter<K |= Hash, V> is Object {
 
 impl<K |= Hash, V> Iter for MapIter<K, V> {
   type Item = (key: K, value: V)
-
-  /// Returns a fresh traversal in encounter order.
-  iter -> MapIter<K, V> = MapIter<K, V>(self)
 }
 
 impl<K |= Hash, V> Iterate for Map<K, V> {
@@ -261,11 +266,10 @@ impl<K |= Hash, V> Index<K> for Map<K, V> {
 
   /// Returns the mapped value for `key`, raising when no equivalent key exists.
   [_ key: K] -> V {
-    let found = get(key)
-    if found.isSome {
-      return found.unwrap
+    match get(key) {
+      Option::Some(value) => return value
+      Option::None => throw KeyError("Map key not found")
     }
-    throw KeyError("Map key not found")
   }
 }
 
@@ -292,12 +296,14 @@ impl<K |= Hash, V |= Eq> Eq for Map<K, V> {
     let mut it = iter
 
     while let Option::Some(entry) = it.next {
-      let found = other.get(entry.key)
-      if not found.isSome {
-        return false
-      }
-      if not (entry.value == found.unwrap) {
-        return false
+      match other.get(entry.key) {
+        Option::Some(value) => {
+          if not (entry.value == value) {
+            return false
+          }
+        }
+
+        Option::None => return false
       }
     }
 
@@ -319,7 +325,7 @@ impl<K |= Hash, V> Collect for Map<K, V> {
   /// retained and fixes encounter order. The last mapped value for that key
   /// class wins.
   Self.collect<I>(_ source: I) -> Map<K, V>
-    where I |= Iterate, <I as Iterate>::Item == (key: K, value: V)
+    where I |= Iterate<Item = Self::Item>
   {
     let mut result = Map<K, V>()
     let mut it = source.iter
@@ -337,7 +343,7 @@ impl<K |= Hash, V> Collect for Map<K, V> {
 // Rendering
 // -------------------------------------------------------------------------
 
-impl<K |= Hash, V> ToString for Map<K, V> {
+impl<K |= Hash, V> Map<K, V> {
   /// Renders entries in deterministic encounter order.
   toString -> String {
     let out = StringBuilder()

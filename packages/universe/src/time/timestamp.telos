@@ -162,7 +162,7 @@ impl Timestamp {
   }
 
   /// Returns `true` if `other` is a [`Timestamp`] at the same physical instant.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Timestamp.hasInstance(other) {
       return false
     }

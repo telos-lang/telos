@@ -240,6 +240,44 @@ impl VM {
         result
     }
 
+    /// Constructs `TypeError(site: Result(selector))` for a dynamic result that
+    /// is not a member of the caller's expected `R` (DSP-RESULT-EXPECTS).
+    pub(crate) fn result_type_error(
+        &mut self,
+        selector: crate::interner::Symbol,
+        actual: Value,
+        expected: crate::typing::RuntimeTypeRef,
+    ) -> crate::error::PhResult<RuntimeError> {
+        let ids = CoreDeclarationIds::default();
+        let data = self.data_registry.descriptor_by_declaration(&ids.type_error)
+            .ok_or_else(|| RuntimeError::Internal("canonical TypeError is not registered".into()))?;
+        let variant_selector = telos_common::selector::Selector::method("Result", vec![telos_common::selector::SelectorSlot::Positional])
+            .map_err(|error| RuntimeError::Internal(format!("invalid TypeCheckSite selector: {error}")))?;
+        let variant = self.adt_registry.variant_by_semantic(&VariantId::new(ids.type_check_site, variant_selector))
+            .ok_or_else(|| RuntimeError::Internal("canonical TypeCheckSite::Result is not registered".into()))?;
+        let original_len = self.stack.len();
+        self.stack.push(actual);
+        let result = (|| -> crate::error::PhResult<RuntimeError> {
+            let expected_descriptor = self.reify_error_type_descriptor(expected)?;
+            self.stack.push(expected_descriptor);
+            let actual_type = crate::typing::reify::runtime_type_of_value(self, actual);
+            let actual_descriptor = self.reify_error_type_descriptor(actual_type)?;
+            self.stack.push(actual_descriptor);
+            let selector_value = self.selector_error_value(selector)?;
+            self.stack.push(selector_value);
+            let site = self.construct_variant_value(variant, vec![selector_value])?;
+            self.stack.push(site);
+            let error = self.construct_data_value(data, vec![expected_descriptor, actual_descriptor, site])?;
+            self.stack.push(error);
+            let expected_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, expected);
+            let actual_text = crate::typing::inspect::display(&self.runtime_typing_context, &self.typing_registry, &self.heap, actual_type);
+            let rendered = format!("expected {expected_text}, got {actual_text} as the result of {}", self.selector_display(selector));
+            Ok(Self::raise_structured(error, rendered))
+        })();
+        self.stack.truncate(original_len);
+        result
+    }
+
     /// Finds a registered Universe `Unsupported` variant by canonical identity.
     pub(crate) fn unsupported_variant(&self, member: bool) -> Result<RuntimeVariantId, RuntimeError> {
         let (name, labels): (&str, &[&str]) = if member {

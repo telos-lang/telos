@@ -39,7 +39,9 @@ pub struct InterceptionCall {
     /// Ground `Arm` key: selected-arm lanes and `Arm::Result`; `Intercepted<S>`.
     pub(crate) arm_key: RuntimeTypeRef,
     /// Caller `Message<A, R>` recipe, closed before the capability escapes.
-    pub(crate) site_contract: Arc<DataConstructionLoweringSpec>,
+    /// `None` when the initiating send carried no caller contract; the site
+    /// key then equals the selected arm's pack and result.
+    pub(crate) site_contract: Option<Arc<DataConstructionLoweringSpec>>,
     /// Captured lexical authority class for every fresh target send.
     pub(crate) access_class: Option<ClassId>,
     /// Captured lexical authority origin for every fresh target send.

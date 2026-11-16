@@ -456,14 +456,35 @@ pub enum ModuleProjection {
 /// witness is compiler-owned executable metadata.
 #[derive(Debug, Clone)]
 pub struct ProxyStubRuntimeSpec {
+    /// Exposed source surface `S` shared by every stub of the generated type.
     pub source_surface: crate::typing::RuntimeTypeRef,
-    pub handler: std::sync::Arc<crate::chunk::ExecutableInterceptionHandlerSpec>,
+    /// What the stub does with an incoming send.
+    pub delivery: ProxyStubDelivery,
+    /// Hidden instance slot holding the wrapped target.
     pub target_slot: u16,
-    pub interceptor_slot: u16,
-    /// Number of fixed generic arguments required by this stub route.
-    /// The first executable cut accepts only zero; nonzero fails closed until
-    /// fixed-G call-site transport is wired into ProxyStub activation.
-    pub generic_arity: u16,
+    /// Lexical class of the module code that created the proxy
+    /// (PROXY-AUTHORITY). Target sends run under this authority.
+    pub access_class: Option<ClassId>,
+    /// Access origin of the creating module (PROXY-AUTHORITY).
+    pub access_origin: RuntimeAccessOrigin,
+}
+
+/// Delivery mode of one generated proxy stub.
+#[derive(Debug, Clone)]
+pub enum ProxyStubDelivery {
+    /// Capture the call and deliver it to the interceptor held in
+    /// `interceptor_slot` (`Proxy(of:via:)`).
+    Intercept {
+        /// Hidden instance slot holding the interceptor.
+        interceptor_slot: u16,
+        /// Compiler-selected exact handler witness, when the creating site
+        /// supplied one. `None` resolves `intercept(around:)` on the
+        /// interceptor by ordinary lookup under the ground `<Site, Arm>` keys.
+        handler: Option<std::sync::Arc<crate::chunk::ExecutableInterceptionHandlerSpec>>,
+    },
+    /// Send straight to the target under the creator's authority, with no
+    /// handler (`Capability.attenuate`).
+    Forward,
 }
 
 /// The implementation strategy behind a [`MethodObject`].

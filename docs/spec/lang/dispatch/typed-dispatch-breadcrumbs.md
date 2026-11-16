@@ -43,8 +43,8 @@ export primitive class Invocation<
 ```
 
 ```telos
-// Any#perform
-primitive perform<C |= Call<Self>>(
+// Any#send
+primitive send<C |= Call<Self>>(
   _ selector: C::Sel,
   with arguments: C::Arguments,
 ) -> C::Result
@@ -95,7 +95,7 @@ export abstract base primitive class Any {
   native understands(_ selector: Selector) -> Bool
 
   /// Typed reflective send.
-  primitive perform<C>(
+  primitive send<C>(
     _ selector: C::Sel,
     with arguments: C::Arguments,
   ) -> C::Result

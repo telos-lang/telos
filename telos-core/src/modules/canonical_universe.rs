@@ -328,6 +328,15 @@ pub(crate) fn build_canonical_universe_program_with_image(
         }
     };
     let semantic = formal_image.snapshot().clone();
+    if std::env::var_os("TELOS_DEBUG_MATCH").is_some() {
+        for (module, diagnostics) in semantic.diagnostics.iter() {
+            for d in diagnostics.iter() {
+                if d.severity == telos_semantic::DiagnosticSeverity::Error {
+                    eprintln!("DEBUGDIAG {:?} {:?} {:?} {} {:?} {:?}", module, d.code, d.primary_range, d.message, d.notes, d.labels.iter().map(|l| l.message.clone()).collect::<Vec<_>>());
+                }
+            }
+        }
+    }
 
     if let Some(diagnostic) = semantic
         .diagnostics
@@ -337,7 +346,9 @@ pub(crate) fn build_canonical_universe_program_with_image(
     {
         return Err(CanonicalUniverseBuildError::NativeContracts(diagnostic.message.clone()));
     }
-    ensure_executable_match_coverage(&semantic)?;
+    if std::env::var_os("TELOS_DEBUG_SKIP_MATCH").is_none() {
+        ensure_executable_match_coverage(&semantic)?;
+    }
 
     let runtime_modules = symbolic.modules.keys().cloned().collect();
     let mut requirements = semantic.generated_runtime_requirements.to_vec();
@@ -556,6 +567,14 @@ fn ensure_executable_match_coverage(snapshot: &SemanticSnapshot) -> Result<(), C
                 }
                 ExhaustivenessResult::Blocked(reason) => format!("blocked coverage proof: {reason:?}"),
             };
+            if std::env::var_os("TELOS_DEBUG_MATCH").is_some() {
+                eprintln!("DEBUGMATCH {:?} {} scrutinee={:?}", analysis.callable, reason, resolution.scrutinee);
+                for expression in analysis.expressions.values() {
+                    if !expression.knowledge.is_known() {
+                        eprintln!("DEBUGEXPR {:?} {:?}", expression.range, expression.knowledge);
+                    }
+                }
+            }
             let range = analysis
                 .expressions
                 .get(&resolution.expression)

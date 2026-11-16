@@ -27,8 +27,9 @@ trait Narrow<B> {
   narrow(_ value: Any) -> Option<B>
 }
 
-/// Compiler-owned canonical membership capability for test type values.
-impl<B> Narrow<B> for TestOf<B> {}
+// Planned: a compiler-owned `impl<B> Narrow<B> for TestOf<B>` supplying
+// `narrow`. The checker has no synthesized witness for it yet, so the empty
+// impl was rejected as incomplete; it returns once that witness exists.
 
 /// The proper type of class objects whose instance types are subtypes of `C`.
 intrinsic type Meta<C: Type>

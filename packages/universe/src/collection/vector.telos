@@ -59,7 +59,7 @@ native class Vector<T, N: Int> is Value {
     )
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if Vector.hasInstance(other) {
       if self.size != other.size { return false }
       let mut i = 0
@@ -72,7 +72,7 @@ native class Vector<T, N: Int> is Value {
     false
   }
 
-  !=(_ other: Dynamic) -> Bool = not (self == other)
+  !=(_ other: Any) -> Bool = not (self == other)
 
   hash -> Int {
     let mut acc = 23 + self.size

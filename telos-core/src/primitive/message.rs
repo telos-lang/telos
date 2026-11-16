@@ -6,10 +6,13 @@
 //!
 //! `expects` reads the caller-retained `R` directly from the exact
 //! `Message<TSel, A, R>` runtime specialization and materializes it through the
-//! source-owned descriptor reifier. Remaining work is `argumentTypes`,
-//! `decode`, and `Self.of`; these require exact complete-pack projection.
-//! The result check of `sendTo` against reified `R` (DSP-RESULT-EXPECTS)
-//! remains coupled to that checked-message path.
+//! source-owned descriptor reifier. `send(to)` checks its result against that
+//! same reified `R` (DSP-RESULT-EXPECTS). Construction from Telos code is the
+//! source member `Self(for:with:)`, which checks the shape here
+//! (`rawShapeAgrees`, MSG-OF-CHECKED) and then uses the data constructor, so
+//! the caller's `TSel`, `A` and `R` come from its generic environment.
+//! Remaining work is `argumentTypes` and `decode`; these require exact
+//! complete-pack projection.
 
 use crate::error::{PhResult, RuntimeError};
 use crate::value::Value;
@@ -71,11 +74,17 @@ fn message_parts(vm: &mut VM, receiver: &Value) -> PhResult<MessageParts> {
     })
 }
 
+/// Whether a selector of `kind` carries an assigned value as the final
+/// positional argument, outside its slots (MSG-ASSIGNED-IN-PACK).
+fn assigns_value(kind: &SelectorKind) -> bool {
+    matches!(kind, SelectorKind::Setter | SelectorKind::SubscriptSet)
+}
+
 /// Signature: `Message.assigned`
 #[telos_native_macros::primitive(Message, "assigned")]
 pub fn message_assigned(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult<Value> {
     let parts = message_parts(vm, receiver)?;
-    if parts.kind == SelectorKind::Setter {
+    if assigns_value(&parts.kind) {
         if let Some(&assigned) = parts.ordered_arguments.last() {
             return Ok(assigned.wrap_some()?);
         }
@@ -91,9 +100,32 @@ pub fn message_send_to(vm: &mut VM, receiver: &Value, args: &[Value]) -> crate::
         found: args.len(),
         expected: 1,
     })?;
+    let message = *receiver;
     let parts = message_parts(vm, receiver)?;
-    // DSP-RESULT-EXPECTS: the result is not yet checked against the reified `R`.
-    vm.send_dynamic(target, parts.symbol, &parts.ordered_arguments)
+    let rooted = vm.stack.len();
+    vm.stack.push(message);
+    let result = send_checked(vm, message, target, &parts);
+    vm.stack.truncate(rooted);
+    result
+}
+
+/// Sends `parts` to `target`, then checks the result against the message's
+/// reified `R` (DSP-RESULT-EXPECTS). An unparameterized message expects `Any`.
+fn send_checked(vm: &mut VM, message: Value, target: Value, parts: &MessageParts) -> crate::error::VmDriveResult<Value> {
+    use crate::typing::membership::{ReflectedMembership, reflected_value_membership};
+    let result = vm.send_dynamic(target, parts.symbol, &parts.ordered_arguments)?;
+    let Some((_, _, expected)) = vm.message_runtime_type_arguments(message)? else {
+        return Ok(result);
+    };
+    vm.stack.push(result);
+    match reflected_value_membership(vm, result, expected) {
+        ReflectedMembership::Member => Ok(result),
+        ReflectedMembership::NotMember => Err(vm.result_type_error(parts.symbol, result, expected)?.into()),
+        ReflectedMembership::Unavailable => Err(RuntimeError::Message(
+            "Message.send(to): the expected result type has no complete runtime membership test".into(),
+        )
+        .into()),
+    }
 }
 
 fn unimplemented_member(signature: &'static str) -> RuntimeError {
@@ -125,8 +157,45 @@ pub fn message_decode(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhRes
     Err(unimplemented_member("Message.decode").into())
 }
 
-/// Signature: `Message::call(for,with)`
-#[telos_native_macros::primitive(Message, "call(for,with)", side = class)]
-pub fn message_of(_vm: &mut VM, _receiver: &Value, _args: &[Value]) -> PhResult<Value> {
-    Err(unimplemented_member("Message.call(for,with)").into())
+/// Signature: `Message::rawShapeAgrees(_,_)`
+///
+/// MSG-OF-CHECKED shape test used by the source constructor
+/// `Self(for:with:)`. The pack agrees with the selector when it has one
+/// positional per positional slot (plus the assigned value of a setter or
+/// subscript setter) and exactly the selector's labels.
+#[telos_native_macros::primitive(Message, "rawShapeAgrees(_,_)", side = class, visibility = internal)]
+pub fn message_raw_shape_agrees(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
+    let [selector, arguments] = args else {
+        return Err(RuntimeError::Arity {
+            signature: "Message.rawShapeAgrees(_,_)",
+            found: args.len(),
+            expected: 2,
+        }
+        .into());
+    };
+    let Some(selector) = vm.decode_selector_value(*selector) else {
+        return Ok(Value::bool(false));
+    };
+    let Some(pack) = vm.pack_view_value(*arguments) else {
+        return Ok(Value::bool(false));
+    };
+    let mut expected_positionals = selector.slots.iter().filter(|slot| matches!(slot, SelectorSlot::Positional)).count();
+    if assigns_value(&selector.kind) {
+        expected_positionals += 1;
+    }
+    if pack.positionals().len() != expected_positionals {
+        return Ok(Value::bool(false));
+    }
+    let mut expected_labels = selector
+        .slots
+        .iter()
+        .filter_map(|slot| match slot {
+            SelectorSlot::Label(label) => Some(label.as_str()),
+            SelectorSlot::Positional => None,
+        })
+        .collect::<Vec<_>>();
+    let mut supplied_labels = pack.labeled_entries().into_iter().map(|(symbol, _)| vm.interner.lookup(symbol).to_string()).collect::<Vec<_>>();
+    expected_labels.sort_unstable();
+    supplied_labels.sort_unstable();
+    Ok(Value::bool(expected_labels.iter().copied().eq(supplied_labels.iter().map(String::as_str))))
 }

@@ -22,7 +22,7 @@ new operation ([WORLD-ONE-SEND](route-sets.md#dispatch-worlds)).
 | Proven | static receiver `S`, `S \|= Accepts<Sel, G>` | args and result checked statically | none |
 | Unproven | static receiver `S`, selector not in `S::Surface` | compile error, even if dNU is overridden | — |
 | Selecting | proven send to a multi-arm set ([route-sets.md](route-sets.md)) | arguments and result proven; arm chosen at runtime | none when directly bound, otherwise one arm selection |
-| Dynamic | receiver `Dynamic`, or `Message#sendTo(_)` | exact entry check and result check | world-guarded entry cache plus argument-type decision/verdict cache when G or arm choice depends on arguments |
+| Dynamic | receiver `Dynamic`, or `Message#send(to:)` | exact entry check and result check | world-guarded entry cache plus argument-type decision/verdict cache when G or arm choice depends on arguments |
 
 Send typing follows the dispatch phases (SURF-TYPING-MATCHES-DISPATCH).
 
@@ -105,7 +105,7 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
   /// A carried nonempty typeArguments pack is fixed G; otherwise a generic
   /// destination infers G with DSP-DYNAMIC-GENERIC-INFER.
   /// The result is checked against reified R (DSP-RESULT-EXPECTS).
-  native sendTo(_ receiver: Any) -> R
+  native send(to receiver: Any) -> R
 }
 ```
 
@@ -144,20 +144,20 @@ impl<A: CompletePack<Type>, R> Message<A, R> {
 
 `AnyMessage` relies on pack subtyping (PACK-SUB in [surfaces.md](surfaces.md)).
 
-## `perform`
+## `send`
 
 ```telos
 impl Any {
   /// Typed reflective send, typed exactly as the static send of `C::Sel`.
   /// The call key `C` is inferred from the selector and the arguments, as for a direct call.
-  perform<C>(_ selector: C::Sel, ***arguments: C::Arguments) -> C::Result
+  send<C>(_ selector: C::Sel, ***arguments: C::Arguments) -> C::Result
     where C |= Call<Self>
 }
 ```
 
-`perform` has only this typed form. A second `perform(_ message: Message)` would
-shadow it: `x.perform(#area)` forms the selector `perform(_)`, and exact-first
-lookup would select the `Message` entry. Erased sends use `Message#sendTo(_)`.
+`send` has only this typed form. A second `send(_ message: Message)` would
+shadow it: `x.send(#area)` forms the selector `send(_)`, and exact-first
+lookup would select the `Message` entry. Erased sends use `Message#send(to:)`.
 
 ## dNU
 
@@ -174,7 +174,7 @@ impl Any {
   the body, it can only get one through:
   - a reified test (`x is R`);
   - a checked decode into `R`;
-  - `sendTo`, or a super call;
+  - `send(to:)`, or a super call;
   - raising, since `Never <: R`.
 
   Returning an unchecked value is a compile error. Native overrides, which the
@@ -186,8 +186,8 @@ impl Any {
   caller's. It reads arguments through `message.decode<B>()`. Pattern sugar for
   `decode` is deferred.
 - **DNU-LINT.** Overriding `doesNotUnderstand` in a module without `Dynamic`
-  interop triggers a lint that points to `forward`, `Proxy.of` or
-  `Interceptor`. dNU overrides remain legal, for `Dynamic` interop and module
+  interop triggers a lint that points to `forward`, `Proxy(of:)` or
+  `Intercept<S>`. dNU overrides remain legal, for `Dynamic` interop and module
   hooks.
 
 ```telos
@@ -241,7 +241,7 @@ These are always on: they are part of the semantics, not a debug aid.
 - **DSP-DYNAMIC-INFER-SHARED / DYN-G-SHARED-KERNEL.** Dynamic sends,
   `MethodTable.resolveDynamic`, Dynamic family activation, proxy generic
   stubs and reflective queries use the same inference kernel whenever no `G`
-  is already fixed. `Message#sendTo` also uses it when
+  is already fixed. `Message#send(to:)` also uses it when
   `message.typeArguments` is empty; a nonempty carried `G` instead takes
   fixed-G resolution and is never silently re-inferred. Reflection does not
   reproduce either algorithm independently.
@@ -255,7 +255,7 @@ These are always on: they are part of the semantics, not a debug aid.
   ROUTE-DIAG-*. This is not dNU; dNU handles an absent selector entry.
 - **DSP-RESULT-EXPECTS.** A result crossing from a dynamic route into typed
   code is checked exactly against the caller's `R`. A failure raises
-  `TypeError(site: Result(…))`. This covers `Message#sendTo`,
+  `TypeError(site: Result(…))`. This covers `Message#send(to:)`,
   `DynamicMethod#invoke` and native dNU overrides. Protocol-typed results are tested with the
   sending module as viewer.
 

@@ -78,7 +78,9 @@ fn dynamic_route_declaration(name: &str) -> DeclarationId {
 // ---------------------------------------------------------------------------
 
 /// Resolves a variant of a source-owned sum, trying the payload-arity method
-/// selector first and the getter form second (nullary variants).
+/// selector first and the getter form second (nullary variants). A variant
+/// with labeled payload fields, such as `Class(inheritable: Bool)`, has label
+/// slots, so it is found by name and payload arity among the sum's variants.
 fn variant_id(vm: &VM, owner: &DeclarationId, name: &str, arity: usize) -> Result<RuntimeVariantId, RuntimeError> {
     let method = Selector::method(name, vec![SelectorSlot::Positional; arity]);
     let getter = Selector::getter(name);
@@ -87,6 +89,17 @@ fn variant_id(vm: &VM, owner: &DeclarationId, name: &str, arity: usize) -> Resul
         if let Some(variant) = vm.adt_registry.variant_by_semantic(&identity) {
             return Ok(variant);
         }
+    }
+    if arity > 0
+        && let Some(sum) = vm.adt_registry.enum_by_declaration(owner).and_then(|id| vm.adt_registry.enum_descriptor(id))
+        && let Some(variant) = sum.variants.iter().copied().find(|&variant| {
+            vm.adt_registry.variant_descriptor(variant).is_some_and(|descriptor| {
+                let selector = &descriptor.semantic_id.selector;
+                selector.name() == Some(name) && selector.slots.len() == arity
+            })
+        })
+    {
+        return Ok(variant);
     }
     Err(RuntimeError::Internal(format!("canonical Universe variant {}::{name} is not registered", owner.name)))
 }
@@ -1110,16 +1123,11 @@ pub fn dynamic_method_attributes(vm: &mut VM, receiver: &Value, _args: &[Value])
 fn captured_generic_environment(
     vm: &mut VM,
     method: ObjRef,
-    message: Value,
+    _message: Value,
     arguments: &[Value],
 ) -> PhResult<crate::typing::RuntimeTypeEnvironmentId> {
     const CONTEXT: &str = "DynamicMethod#invoke(_:on:)";
-    let carried = match vm.message_component(message, crate::vm::message::MESSAGE_TYPE_ARGUMENTS_COMPONENT) {
-        Some(pack) => pack_positionals(vm, pack, "PositionalPack<TypeDescriptor>")?,
-        None => Vec::new(),
-    };
-    let supplied = if carried.is_empty() { None } else { Some(project_descriptors(vm, &carried, CONTEXT)?) };
-    method_generic_environment(vm, method, supplied, arguments, CONTEXT)
+    method_generic_environment(vm, method, None, arguments, CONTEXT)
 }
 
 /// Fixes one method's generic environment using the shared inference kernel.

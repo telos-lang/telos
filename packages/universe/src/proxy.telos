@@ -1,16 +1,31 @@
 //! Proxy synthesis and capability attenuation.
 //!
-//! Ratified in docs/buildwork/ratified/typed-interception.md.
+//! Specified in docs/spec/lang/dispatch/typed-interception.md.
 
 from universe.callable.dispatch import Intercept, TransformSend, Protocol
 
 /// Synthesizes transparent behavioral proxies over existing targets.
 export class Proxy {
+  /// Wraps `target` in a generated proxy whose every routable entry is
+  /// delivered to `interceptor`. The result has the target's surface, not its
+  /// nominal type (INT-RESULT-IS-SURFACE).
+  ///
+  /// @param target — The value to wrap.
+  /// @param interceptor — The handler that receives every intercepted call.
+  /// @returns A proxy exposing the target's surface.
   Self<T, I>(of target: T, via interceptor: I) -> T::Surface
     where I |= Intercept<T::Surface>
   {
-    target
+    Proxy.rawSynthesize(target, interceptor)
   }
+
+  /// Builds the generated proxy type and instance. The static evidence is
+  /// checked by `Self(of:via:)`; this member only performs synthesis.
+  ///
+  /// @param target — The value to wrap.
+  /// @param interceptor — The handler that receives every intercepted call.
+  /// @returns The generated proxy.
+  internal native Self.rawSynthesize<T, I>(_ target: T, _ interceptor: I) -> T::Surface
 
   Self.transforming<T, U, X>(target: T, via transformer: X) -> U
     where U |= Protocol, X |= TransformSend<T::Surface, U>

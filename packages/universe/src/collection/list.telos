@@ -289,7 +289,7 @@ native class List<T> is Object {
   }
 
   /// Compares lists by size and corresponding element equality.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if List.hasInstance(other) {
       let mut same = self.size == other.size
       let mut i = 0
@@ -303,17 +303,11 @@ native class List<T> is Object {
   }
 
   /// Returns the inverse of structural list equality.
-  !=(_ other: Dynamic) -> Bool {
+  !=(_ other: Any) -> Bool {
     return not (self == other)
   }
 
   toList -> List<T> = self
-
-  toSet -> Set<Dynamic> = self.iter.toSet
-
-  toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> = self.iter.toMap
-
-  toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> = self.iter.toMap(merging: block)
 }
 
 class ListIter<T> {

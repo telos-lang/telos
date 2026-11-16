@@ -151,7 +151,7 @@ let result = Receiver().f(3, to: Opaque.pass(B()))
 fn typed_route_miss_raises_catchable_structured_type_error() {
     let (vm, result) = eval_project_source(
         r#"
-from universe.diagnostic.error import TypeError
+from universe.diagnostic.type_error import TypeError
 class A {}
 class B {}
 class Wrong {}
@@ -249,7 +249,7 @@ fn assert_unsupported_member(vm: &telos_core::vm::VM, value: Value, expected_sel
 fn ordinary_helper_cannot_decline_its_callers_candidate() {
     let (vm, result) = eval_project_source(
         r#"
-from universe.unsupported import Unsupported
+from universe.feature.unsupported import Unsupported
 class Left {
   +(_ other: Right) -> Int { self.validate(); 1 }
   validate() -> Unit { unsupported() }
@@ -285,7 +285,7 @@ let result = Left() + Right()
 fn escaped_closure_does_not_decline_a_later_candidate() {
     let (vm, result) = eval_project_source(
         r#"
-from universe.unsupported import Unsupported
+from universe.feature.unsupported import Unsupported
 class Left { +(_ other: Right) -> Dynamic { || { unsupported() } } }
 class Right { +(from other: Left) -> Dynamic { 42 } }
 class Later {
@@ -306,7 +306,7 @@ let result = || { Later(saved) + LaterRight() }.on(Unsupported) |e| { e }
 fn cross_fiber_closure_cannot_decline_its_live_parent_candidate() {
     let (vm, result) = eval_project_source(
         r#"
-from universe.unsupported import Unsupported
+from universe.feature.unsupported import Unsupported
 class Left {
   +(_ other: Right) -> Dynamic {
     let child = Fiber(|| { || { unsupported() }.on(Unsupported) |e| { e } })

@@ -11,7 +11,7 @@ from .diagnostic.type_error import TypeCheckSite, TypeError
 from universe.message import Message
 from universe.pack import Pack
 from universe.reflect.type_descriptor import TypeDescriptor
-from universe.selector import SelectorBase, SelectorKind
+from universe.selector import Selector, SelectorBase, SelectorKind
 
 export intrinsic type data TypePack
 
@@ -187,7 +187,7 @@ impl<***Es> Tuple<***Es> {
   /// @param key Integer index or symbol label.
   /// @returns The element when found, otherwise `None`.
   private access(_ key: Int | Symbol) -> Option<Tuple<***Es>::Element> {
-    if Symbol.hasInstance(key) {
+    if key is Symbol {
       return self.findLabel(key).match(
         some: |idx| { Some(self.rawAt(idx)) },
         none: || { None }
@@ -232,7 +232,7 @@ impl<***Es> Tuple<***Es> {
         err: |error| { error.raise() }
       )
     }
-    if Symbol.hasInstance(key) {
+    if key is Symbol {
       return self.findLabel(key).match(
         some: |idx| { self.rawAtChecked(idx) },
         none: || { throw KeyError("Tuple label not found") }
@@ -253,7 +253,7 @@ impl<***Es> Tuple<***Es> {
   /// @param default Value to use when no element matches.
   /// @returns The matching element or the default value.
   [_ key: Dynamic, default: Dynamic] -> Dynamic {
-    if Symbol.hasInstance(key) {
+    if key is Symbol {
       return self.findLabel(key).match(
         some: |idx| { self.rawAtChecked(idx) },
         none: || { default }
@@ -274,7 +274,7 @@ impl<***Es> Tuple<***Es> {
   /// @param orElse Callback that receives the missing key.
   /// @returns The matching element or the callback result.
   get(_ key: Dynamic, orElse: (Dynamic) -> Dynamic) -> Dynamic {
-    if Symbol.hasInstance(key) {
+    if key is Symbol {
       return self.findLabel(key).match(
         some: |idx| { self.rawAtChecked(idx) },
         none: || { orElse.call(key) }
@@ -295,7 +295,9 @@ impl<***Es> Tuple<***Es> {
   /// @returns The element for the matching label.
   /// @raises MessageNotUnderstood — When the message has arguments or its label is absent.
   /// @raises TypeError — When the element does not satisfy `R`.
-  doesNotUnderstand<A, R>(_ message: Message<A, R>) -> R where A <: Pack<***: Any> {
+  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(
+    _ message: Message<TSel, A, R>
+  ) -> R {
     match message.selector.kind {
       SelectorKind::Getter => {
         match message.selector.base {
@@ -308,7 +310,7 @@ impl<***Es> Tuple<***Es> {
                 } else {
                   throw TypeError(
                     expected: message.expects,
-                    actual: TypeDescriptor.of(value),
+                    actual: TypeDescriptor(of: value),
                     site: TypeCheckSite.Result(message.selector)
                   )
                 }
@@ -345,7 +347,7 @@ impl<***Es> Tuple<***Es> {
   zipped -> TupleZipView = TupleZipView(self)
 
   /// Compares tuples by labels and corresponding element equality.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if Tuple.hasInstance(other) {
       let mut same = self.size == other.size and self.rawPositionalSize == other.rawPositionalSize
       let mut i = 0
@@ -364,7 +366,7 @@ impl<***Es> Tuple<***Es> {
   }
 
   /// Returns the inverse of structural tuple equality.
-  !=(_ other: Dynamic) -> Bool {
+  !=(_ other: Any) -> Bool {
     return not (self == other)
   }
 

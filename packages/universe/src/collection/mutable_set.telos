@@ -23,6 +23,8 @@
 //! the catchable `ConcurrentMutation` runtime error for the `MutSet` collection.
 
 from universe.iteration import Iter, Iterate
+from universe.traits import Collect, Eq, Hash
+from universe.text.builder import StringBuilder
 
 
 /// Mutable identity-bearing set of hashable values.
@@ -66,7 +68,7 @@ export native class MutSet<T |= Hash> is Object {
 
   /// Returns an immutable persistent value with the same representatives and
   /// encounter order, without re-running key callbacks.
-  native toSet -> Set<T>
+  native freeze -> Set<T>
 
   /// Internal O(1) encounter-order read.
   ///
@@ -175,9 +177,6 @@ export class MutSetIter<T |= Hash> {
 
 impl<T |= Hash> Iter for MutSetIter<T> {
   type Item = T
-
-  /// Returns the next member in encounter order, or `None` if exhausted.
-  iter -> MutSetIter<T> = MutSetIter<T>(self)
 }
 
 impl<T |= Hash> Iterate for MutSet<T> {
@@ -257,7 +256,7 @@ impl<T |= Hash> Collect for MutSet<T> {
   /// If the source is a mutable collection, the elements are copied
   /// into the new set without re-running key callbacks.
   Self.collect<I>(_ source: I) -> MutSet<T>
-    where I |= Iterate, <I as Iterate>::Item == T
+    where I |= Iterate<Item = Self::Item>
   {
     let result = MutSet<T>()
     let mut it = source.iter
@@ -275,7 +274,7 @@ impl<T |= Hash> Collect for MutSet<T> {
 // Rendering
 // -------------------------------------------------------------------------
 
-impl<T |= Hash> ToString for MutSet<T> {
+impl<T |= Hash> MutSet<T> {
   /// Renders members in deterministic encounter order.
   ///
   /// If an element's `toString` callback structurally mutates this set, the

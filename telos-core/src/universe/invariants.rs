@@ -9,7 +9,7 @@ impl Universe {
     /// plus the four sanity checks (§5): the closed metaclass loop, the
     /// parallel rule holding for an ordinary core class, and that every
     /// metaclass's superclass chain terminates. Called once from [`crate::vm::VM::new`]
-    /// right after [`Universe::install_primitives`]; the caller
+    /// right after [`crate::native::install::install_registered_primitives`]; the caller
     /// `.expect()`s the result, since a malformed kernel cannot run any
     /// program correctly.
     ///

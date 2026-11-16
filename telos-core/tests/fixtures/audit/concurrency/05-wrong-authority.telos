@@ -9,7 +9,7 @@ let f = Fiber(|| {
   System.print("continued again")
 })
 System.print(f.call())
-System.print(f.try("manual"))
+System.print(f.try(with: "manual"))
 System.print(pending.isReady)
 pending.settleValue("too late")
 System.runScheduled()

@@ -35,8 +35,10 @@ fn receiver_selector(vm: &VM, receiver: &Value) -> PhResult<Selector> {
     })
 }
 
+/// Resolves a one-payload `Result` variant (`Ok(_)` or `Error(_)`); payload
+/// variants are keyed by their method selector, not a getter.
 fn result_variant(vm: &VM, name: &str) -> Result<RuntimeVariantId, RuntimeError> {
-    crate::modules::reflection_cache::ReflectionCache::universe_variant_id(vm, telos_native_meta::UniverseKey::Result, name)
+    crate::modules::reflection_cache::ReflectionCache::universe_variant_id_with_arity(vm, telos_native_meta::UniverseKey::Result, name, 1)
 }
 
 /// Signature: `Selector.parse(_)`

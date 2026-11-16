@@ -3179,6 +3179,7 @@ impl VM {
                                 if self.field_layouts.get(&key).is_some_and(|layout| layout.is_abstract) {
                                     self.heap.class_mut(new_class).is_abstract = true;
                                 }
+                                self.mark_interception_capability_class(closure_module, &name, new_class);
                                 self.stack.push(Value::obj(new_class));
                             } else {
                                 return Err(RuntimeError::InvalidSuperClass(format!("{superclass}")).into());

@@ -18,7 +18,6 @@
 
 pub(crate) mod core_classes;
 mod invariants;
-mod primitives;
 
 use std::collections::HashMap;
 

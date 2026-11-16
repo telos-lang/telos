@@ -8,7 +8,7 @@ from universe.callable.dispatch import Call
 ///
 /// Superclass of Closure, BoundMethod, Family, BoundMethodFamily, and Proceed.
 /// Provides dynamic invocation, arity inspection, and error-capturing helpers.
-export primitive abstract base sealed class Function is Object {
+export primitive abstract base class Function is Object {
   /// Returns the number of positional parameters expected by this callable.
   native arity -> Int
 

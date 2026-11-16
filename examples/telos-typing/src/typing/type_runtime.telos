@@ -41,7 +41,7 @@ class TypeRuntime {
     // The native implementation pushes `application`, invokes the origin's
     // class-side selector with self = application.origin, and restores the
     // previous fiber-local context on every return or throw path.
-    return application.origin.perform(
+    return application.origin.send(
       selector,
       arguments: arguments
     )

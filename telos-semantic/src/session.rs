@@ -8718,7 +8718,9 @@ impl SemanticWorkspaceSession {
                                         declared_signature: Some((&signature.callable, signature)),
                                         owner_generic_signature: contribution_generic_signature.as_ref(),
                                         receiver_value_override: contribution_target_head,
-                                        instance_self_override: None,
+                                        // Type-level `Self` in a conformance body is the
+                                        // conformance target, as for inherent impls.
+                                        instance_self_override: contribution_target_head,
                                         trait_surface: None,
                                         store: Arc::make_mut(&mut self.store),
                                         hierarchy: &hierarchy,
@@ -15600,7 +15602,7 @@ fn revalidate_conformance_witness_body(
             declared_signature: Some((&signature.callable, &signature)),
             owner_generic_signature: generic_signature,
             receiver_value_override: Some(target_head),
-            instance_self_override: None,
+            instance_self_override: Some(target_head),
             trait_surface: None,
             store,
             hierarchy,

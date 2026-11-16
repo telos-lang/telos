@@ -679,7 +679,14 @@ fn analyze_static_body_inner(
     };
     context.expected_kinded_return = definition.signature.result_domain.as_kind();
     let return_exit_start = context.normal_return_exits.len();
+    // Tier-0 knot: the canonical `Type` alias is compiler-owned (see
+    // `static_definition`); its body `TypeForm<Kind::Type>` needs `Kind`'s
+    // static cases and is never evaluated.
+    let is_canonical_type_alias = crate::typing_builtins::TypingBuiltins::shared()
+        .and_then(|builtins| builtins.classify(&definition.id))
+        == Some(crate::typing_builtins::TypingBuiltin::TypeAlias);
     let typed_result = match &definition.body {
+        StaticDefinitionBodyRepr::TypeForm(_) if is_canonical_type_alias => None,
         StaticDefinitionBodyRepr::TypeForm(annotation) => {
             // The parser keeps a neutral type-form bridge for an ambiguous
             // bare identifier. In a value-result definition, resolve that
@@ -756,6 +763,7 @@ fn analyze_static_body_inner(
         context.sync_expression_outcome(typed);
     } else if let StaticValueDomain::Kind(expected_kind) = definition.signature.result_domain
         && context.normal_return_exits.len() == return_exit_start
+        && !is_canonical_type_alias
     {
         let diagnostic = SemanticDiagnostic::error_in(
             context.current_module.clone(),

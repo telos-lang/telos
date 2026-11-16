@@ -6,6 +6,7 @@
 //! reified type descriptors.
 
 from ..reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
 
 /// Describes the location of a failed runtime type check.
 export data TypeCheckSite {
@@ -40,7 +41,8 @@ export data TypeError(
   site: TypeCheckSite,
 )
 
-impl Error for TypeError {
+// No `Error` trait exists; `Error` is a class. Inherent until one is designed.
+impl TypeError {
   /// Describes the failed type check.
   message -> String { "expected \(expected), got \(actual) at \(site)" }
 }

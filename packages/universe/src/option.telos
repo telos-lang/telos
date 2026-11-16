@@ -331,7 +331,7 @@ impl<T> Option<T> {
   ///
   /// @param other The value to compare with this option.
   /// @returns `true` when `other` is an equivalent option; otherwise `false`.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Option.hasInstance(other) {
       return false
     }

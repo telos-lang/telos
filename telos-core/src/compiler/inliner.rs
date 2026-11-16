@@ -37,7 +37,7 @@
 //! `ifTrue(_:ifFalse:)` — one base name (`ifTrue`), a positional first
 //! argument, and an `ifFalse:`-labeled second argument — which
 //! `encode_selector` already expresses exactly (see
-//! `Universe::install_primitives`' `bool_if_true_if_false` registration).
+//! the `Bool` `ifTrue(_:ifFalse:)` primitive registration).
 //! `if (c) { A } else { B }` desugars to this selector directly
 //! (`telos-ast/src/parser.rs`'s `parse_if`), **not** to the spec's
 //! illustrative `ifTrue{}.ifNone{}` `Option` chain — that chain depends on

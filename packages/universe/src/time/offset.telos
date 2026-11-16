@@ -95,7 +95,7 @@ impl UtcOffset {
   }
 
   /// Returns `true` if `other` is a [`UtcOffset`] with identical seconds.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not UtcOffset.hasInstance(other) { return false }
     self.seconds == other.seconds
   }

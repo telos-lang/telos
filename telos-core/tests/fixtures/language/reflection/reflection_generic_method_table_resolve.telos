@@ -5,6 +5,9 @@
 // from the supplied descriptors; `MethodTable.resolve` validates a supplied G.
 // The resolved DynamicMethod is the arm that dispatch selects and it invokes.
 
+from universe.message import Message
+from universe.selector import Selector
+
 class C {
   f<T>(_ x: T) -> T { x }
 }
@@ -18,7 +21,7 @@ let resolution = dynamicResult.unwrap
 System.print(resolution.method.holder == C)
 System.print(resolution.typeArguments.count)
 
-let message = Message.of(Symbol("f(_)"), ***(5,)).unwrap
+let message = Message<Selector, Pack<***: Any>, Any>(for: Selector.parse("f(_)").unwrap, with: Pack(5)).unwrap
 System.print(resolution.method.invoke(message, on: c))
 
 let fixedResult = C.effectiveMethods.resolve(Symbol("f(_)"), typeArguments: ints, for: ints)

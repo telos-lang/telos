@@ -3174,6 +3174,10 @@ impl ProgramCompiler {
                 }
             }
 
+            // Requirement and antecedent projections may reach one slot with
+            // the same recipe; publish each slot once.
+            nested_slots.sort_by_key(|(slot, _)| *slot);
+            nested_slots.dedup_by(|(right, _), (left, _)| right == left);
             Ok(nested_slots.into_boxed_slice())
         };
 
@@ -3642,6 +3646,16 @@ impl ProgramCompiler {
                                     )));
                                         }
 
+                                        // Trait-default population already projects antecedents;
+                                        // keep one entry per slot and reject disagreement.
+                                        nested_slots.sort_by_key(|(slot, _)| *slot);
+                                        if let Some(pair) = nested_slots.windows(2).find(|pair| pair[0].0 == pair[1].0 && pair[0].1 != pair[1].1) {
+                                            return Err(ProgramCompileError::GenericEvidenceLayout(format!(
+                                                "conflicting nested conformance recipes for slot {} at call to {callable:?}",
+                                                pair[0].0
+                                            )));
+                                        }
+                                        nested_slots.dedup_by(|(right, _), (left, _)| right == left);
                                         if idx < slots.len() {
                                             slots[idx] = Some(crate::typing::RuntimeConformanceSlotRecipe::DerivedConditional {
                                                 callable,

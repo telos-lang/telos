@@ -569,7 +569,7 @@ class Substring {
   /// Compares UTF-8 contents with a String or Substring.
   ///
   /// Other value types are unequal.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if Substring.hasInstance(other) {
       if self.byteCount != other.byteCount { return false }
       let len = self.byteCount

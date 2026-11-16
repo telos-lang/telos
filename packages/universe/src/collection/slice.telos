@@ -52,7 +52,7 @@ native class Slice<T> is Object {
     )
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Slice.hasInstance(other) { return false }
     if self.size != other.size { return false }
     let mut i = 0
@@ -63,7 +63,7 @@ native class Slice<T> is Object {
     true
   }
 
-  !=(_ other: Dynamic) -> Bool = not (self == other)
+  !=(_ other: Any) -> Bool = not (self == other)
 
   toList -> List<T> {
     let result = List<T>()

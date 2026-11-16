@@ -138,6 +138,7 @@ impl VM {
                 numeric_policy: crate::value::NumericPolicy::standard(),
                 adt_registry: crate::adt::RuntimeAdtRegistry::new(),
                 data_registry: crate::data::RuntimeDataRegistry::new(),
+                proxy_types: HashMap::new(),
                 product_shapes: crate::product::ProductShapeRegistry::new(),
                 anonymous_product_descriptors: crate::product::RuntimeAnonymousProductDescriptorRegistry::new(),
                 execution_control: None,
@@ -312,7 +313,7 @@ impl VM {
                 // primitive is installed: this is what actually attaches each
                 // universe submodule's class-reopen (`List`, `Option`, `Some`, `System`,
                 // …) to its bootstrapped kernel row. Must run after
-                // `install_primitives` so a reopen can call the primitives it wraps
+                // `install_registered_primitives` so a reopen can call the primitives it wraps
                 // (e.g. `List.at(_:)` calling `at_(_:)`).
                 trace_semantic_bootstrap!("source module execution start");
                 vm.run_universe_modules(canonical, capture).map_err(crate::error::VmBootstrapError::Execution)?;
@@ -385,9 +386,25 @@ impl VM {
     /// same projection after executing validated initializers; no source
     /// provider or Rust replacement participates in these identities.
     pub(crate) fn bind_semantic_roots_from_universe_exports(&mut self) -> Result<(), crate::error::VmBootstrapError> {
-        let ellipsis = self
-            .universe_global(&["ellipsis"], "ellipsis")
-            .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical ellipsis".into()))?;
+        // `ellipsis` is a source `const`: a canonical static constant, not a
+        // module global slot, so it is materialized from its lowering spec.
+        let ellipsis_module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+            telos_modules::ModuleComponent::from_identifier("ellipsis")
+                .map_err(|_| crate::error::VmBootstrapError::Invariant("invalid ellipsis module component".into()))?,
+        ]));
+        let ellipsis = match self.static_constant_spec(&ellipsis_module, "ellipsis") {
+            Some(spec) => {
+                let reference = self.ensure_static_constant_materialized(&spec).map_err(|error| {
+                    crate::error::VmBootstrapError::Invariant(format!("canonical ellipsis constant failed to materialize: {error:?}"))
+                })?;
+                self.resolve_static_constant(reference).map_err(|error| {
+                    crate::error::VmBootstrapError::Invariant(format!("canonical ellipsis constant failed to resolve: {error:?}"))
+                })?
+            }
+            None => self
+                .universe_global(&["ellipsis"], "ellipsis")
+                .ok_or_else(|| crate::error::VmBootstrapError::Invariant("universe must export canonical ellipsis".into()))?,
+        };
         let ordering = self
             .universe_global(&["ordering"], "Ordering")
             .and_then(|value| value.as_obj())
@@ -598,7 +615,7 @@ impl VM {
     /// Compiles and runs the precomputed Universe modules in topological order.
     ///
     /// See the call site in [`Self::new`] for why this must run after
-    /// [`Universe::install_primitives`].
+    /// [`crate::native::install::install_registered_primitives`].
     ///
     /// # Errors
     ///
@@ -1115,7 +1132,7 @@ impl VM {
 
     /// Finalizes every primordial class row's (and its metaclass's) base-name
     /// index (selectors.md §3.1, U16-Open) right after
-    /// [`Universe::install_primitives`] wires up the native floor.
+    /// [`crate::native::install::install_registered_primitives`] wires up the native floor.
     ///
     /// The list is in dependency order (each row's superclass appears
     /// earlier), matching [`Self::finalize_class_base_names`]'s precondition.
@@ -1286,11 +1303,19 @@ mod tests {
 
     #[test]
     fn full_vm_publishes_semantic_roots_only_after_source_bootstrap() {
-        let vm = VM::new();
+        let mut vm = VM::new();
 
         assert!(vm.semantic_roots.is_some());
-        let roots = vm.require_semantic_roots().expect("full VM owns semantic roots");
-        assert!(roots.ellipsis.same_as(&vm.universe_global(&["ellipsis"], "ellipsis").unwrap()));
+        let ellipsis = vm.require_semantic_roots().expect("full VM owns semantic roots").ellipsis;
+        // `ellipsis` is a source `const`, so the root is the canonical static
+        // constant rather than a module global slot.
+        let module = telos_modules::ModuleId::universe(telos_modules::ModulePath::from_components(vec![
+            telos_modules::ModuleComponent::from_identifier("ellipsis").expect("ellipsis module component"),
+        ]));
+        let spec = vm.static_constant_spec(&module, "ellipsis").expect("ellipsis is a canonical static constant");
+        let reference = vm.ensure_static_constant_materialized(&spec).expect("ellipsis constant materializes");
+        let constant = vm.resolve_static_constant(reference).expect("ellipsis constant resolves");
+        assert!(ellipsis.same_as(&constant));
     }
 
     #[test]

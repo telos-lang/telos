@@ -35,7 +35,7 @@ impl StringIndex {
   ///
   /// @param other Value to compare with this index.
   /// @returns `true` when the offsets match.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not StringIndex.hasInstance(other) { return false }
     self.offset == other.offset
   }

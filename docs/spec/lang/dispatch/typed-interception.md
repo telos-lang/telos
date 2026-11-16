@@ -37,7 +37,7 @@ primitive class Invocation<S, Site, Arm> is Object
   native proceed(with arguments: Arm::Arguments) -> Arm::Result
 
   /// Performs the ordinary target send directly. This does not semantically
-  /// invoke the target's public `perform` member.
+  /// invoke the target's public `send` member.
   native forward(to target: S) -> Arm::Result
 
   /// Caller-site message. Runtime arm narrowing never rewrites its A or R.
@@ -46,7 +46,7 @@ primitive class Invocation<S, Site, Arm> is Object
 
 /// Delivers the selected arm to the wrapped target. Captures are opaque.
 primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
-  native callWith(_ arguments: Arm::Arguments) -> Arm::Result
+  native call(with arguments: Arm::Arguments) -> Arm::Result
 }
 ```
 
@@ -84,8 +84,8 @@ primitive class Proceed<S, Arm> is Function where Arm |= Call<S> {
 ## Interceptors and transformers
 
 ```telos
-trait InterceptSend<S> {
-  interceptSend<Site, Arm>(around invocation: Invocation<S, Site, Arm>) -> Arm::Result
+trait Intercept<S> {
+  intercept<Site, Arm>(around invocation: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>, Arm |= Intercepted<S>
 }
 
@@ -102,7 +102,7 @@ trait TransformSend<S, T> {
   any ordinary checked construction, decode or reified type test that proves
   the value has `Arm::Result`. The invariant is type safety, not an exhaustive
   list of source expressions.
-- **INT-TRANSFORM-KEYS.** For a `Transformer<S, T>`, `T` has exactly the
+- **INT-TRANSFORM-KEYS.** For a `TransformSend<S, T>`, `T` has exactly the
   selectors of `S`, with the same generic arity and one corresponding arm per
   source arm (ROUTE-TRANSFORM-KEYS). `Rekey<Arm, T>` is arm-specific; it
   never replaces caller `Site`.
@@ -132,7 +132,7 @@ trait TransformSend<S, T> {
 data Timing()
 
 impl<S> Intercept<S> for Timing {
-  intercept<Site, Arm>(around invocation: Invocation<S, Site, Arm>) -> Arm::Result
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>, Arm |= Intercepted<S>
   {
     let start = Clock.monotonic.now
@@ -145,7 +145,7 @@ impl<S> Intercept<S> for Timing {
 data RedactDebug()
 
 impl Intercept<Renderer> for RedactDebug {
-  intercept<Site, Arm>(around invocation: Invocation<Renderer, Site, Arm>) -> Arm::Result
+  intercept<Site, Arm>(around inv: Invocation<Renderer, Site, Arm>) -> Arm::Result
     where Site |= Call<Renderer>, Arm |= Intercepted<Renderer>
   {
     match Arm::Sel {
@@ -164,11 +164,11 @@ the world current at invocation, without expanding that shape
 
 ```telos
 native class Proxy {
-  native Self<T, I>(for target: T, via interceptor: I) -> T::Surface
+  native Self<T, I>(of target: T, via interceptor: I) -> T::Surface
     where I |= Intercept<T::Surface>
 
   native Self.transforming<T, U, X>(_ target: T, via transformer: X) -> U
-    where U |= Protocol, X |= Transform<T::Surface, U>
+    where U |= Protocol, X |= TransformSend<T::Surface, U>
 }
 ```
 
@@ -200,11 +200,11 @@ native class Proxy {
   They test the proxy itself: `p === p` holds, and `p is T` reaches nothing in the target.
 - **Misses.** An unknown selector reaches the proxy's ordinary dNU and raises
   `MessageNotUnderstood`.
-- **Stacking.** `Proxy.of(Proxy.of(x, via: a), via: b)` runs `b`, then `a`,
+- **Stacking.** `Proxy(of: Proxy(of: x, via: a), via: b)` runs `b`, then `a`,
   then `x`.
 - **PROXY-AUTHORITY.** A proxy's stubs carry the authority of the module that created it, as
   families do (FAM-AUTHORITY-CAPTURED). The compiler passes the call site's module to
-  `Proxy.of` and `Proxy.transforming` as the viewer (VIEW-SITES). Cached privileged reflection
+  `Proxy(of:)` and `Proxy.transforming` as the viewer (VIEW-SITES). Cached privileged reflection
   is not permission, and attenuation follows the shared rules in
   [reflection-authority.md](reflection-authority.md). Delegation diagnostics follow
   FAM-ESCAPE-LINT.
@@ -223,8 +223,8 @@ native class Capability {
   is for authority.
 - Universal `Any` operations remain operations on the proxy value itself
   (PROT-ANY-BASE); they do not restore omitted authority. Typed
-  `perform<C>` is well-formed only for a call key in the attenuated surface,
-  while an erased `Message#sendTo` for an omitted selector reaches the
+  `send<C>` is well-formed only for a call key in the attenuated surface,
+  while an erased `Message#send(to:)` for an omitted selector reaches the
   proxy's terminal miss.
 - Authority holds even under total reflection, because of REFL-NO-UNWRAP.
 

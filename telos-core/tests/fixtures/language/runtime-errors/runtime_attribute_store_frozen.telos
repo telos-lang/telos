@@ -15,4 +15,4 @@ class Author is Attribute {
 @Author("Ada")
 class Engine {}
 
-Engine.perform(#"attachAttribute(_)", ***(Author("Bob"),))
+Engine.send(#"attachAttribute(_)", ***(Author("Bob"),))

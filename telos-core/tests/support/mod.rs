@@ -465,7 +465,13 @@ fn check_cases(label: &str, pending: bool, negative: bool, expected_phase: Expec
         root
     };
 
-    let cases = collect_cases(&dir);
+    let mut cases = collect_cases(&dir);
+    // Opt-in focus: `TELOS_CORPUS_CASE=a,b` keeps only cases whose name
+    // contains one of the comma-separated substrings. Unset runs every case.
+    if let Ok(filter) = std::env::var("TELOS_CORPUS_CASE") {
+        let needles = filter.split(',').map(str::trim).filter(|needle| !needle.is_empty()).collect::<Vec<_>>();
+        cases.retain(|case| needles.iter().any(|needle| case_name(case).contains(needle)));
+    }
     if pending {
         assert!(!cases.is_empty(), "no pending cases in {}", dir.display());
     }

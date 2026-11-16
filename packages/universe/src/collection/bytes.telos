@@ -174,7 +174,7 @@ native class Bytes is Object {
   equalsConstantTime(_ other: Bytes) -> Bool = self.rawEqualsConstantTime(other)
 
   /// Compares byte buffers by length and corresponding octets.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if Bytes.hasInstance(other) {
       let mut same = self.size == other.size
       let mut i = 0
@@ -188,7 +188,7 @@ native class Bytes is Object {
   }
 
   /// Returns the inverse of structural byte-buffer equality.
-  !=(_ other: Dynamic) -> Bool {
+  !=(_ other: Any) -> Bool {
     return not (self == other)
   }
 
@@ -207,7 +207,15 @@ native class Bytes is Object {
   }
 
   /// Returns an immutable tuple snapshot of the bytes.
-  toTuple -> Dynamic = Tuple.rawFromList(self.toList)
+  toTuple -> Dynamic {
+    let items = List<Dynamic>()
+    let mut i = 0
+    while i < self.size {
+      items.append(self.at(i))
+      i = i + 1
+    }
+    return Tuple.rawFromList(items)
+  }
 
 
   Self.fromString(_ s: String) -> Bytes {
@@ -281,7 +289,7 @@ class OpenMode {
   Self.readWrite -> OpenMode = OpenMode.named("readWrite")
   name via _name
   /// Compares open modes by name.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not OpenMode.hasInstance(other) {
       return false
     }
@@ -289,7 +297,7 @@ class OpenMode {
   }
 
   /// Returns the inverse of open-mode equality.
-  !=(_ other: Dynamic) -> Bool { return not (self == other) }
+  !=(_ other: Any) -> Bool { return not (self == other) }
 
   /// Returns the qualified mode name.
   toString -> String = "OpenMode." + _name
@@ -331,7 +339,7 @@ class Path {
   hash -> Int = _hash
 
   /// Compares paths by cached hash and byte contents.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Path.hasInstance(other) {
       return false
     }
@@ -342,7 +350,7 @@ class Path {
   }
 
   /// Returns the inverse of path equality.
-  !=(_ other: Dynamic) -> Bool { return not (self == other) }
+  !=(_ other: Any) -> Bool { return not (self == other) }
 
   /// Reports whether the path starts at the root.
   isAbsolute -> Bool = _bytes.size > 0 and _bytes.at(0) == 47

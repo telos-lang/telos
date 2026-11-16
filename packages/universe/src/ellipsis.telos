@@ -7,13 +7,10 @@
 export data Ellipsis()
 
 impl Ellipsis {
-  /// Callable invocation returning the canonical singleton instance.
-  Self() -> Ellipsis = Ellipsis()
-
-  /// Exact identity comparison with `other`.
+  /// Every [`Ellipsis`] is equal to every other; the type has no fields.
   ///
   /// @param other — The value to compare against.
-  ==(_ other: Dynamic) -> Bool = self === other
+  ==(_ other: Any) -> Bool = other is Ellipsis
 
   /// Returns the constant hash code for [`Ellipsis`].
   hash -> Int = #ellipsis.hash

@@ -119,7 +119,7 @@ native class Bag<T> is Value {
     return result
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not (Bag.hasInstance(other)) { return false }
     if self.distinctCount != other.distinctCount or self.size != other.size {
       return false

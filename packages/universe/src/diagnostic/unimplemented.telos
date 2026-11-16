@@ -5,6 +5,7 @@
 //! intrinsic; this module owns only the error identity.
 
 from ..reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
 
 /// Error raised when a stubbed member is reached.
 ///
@@ -17,7 +18,8 @@ export data Unimplemented(
   selector: Selector,
 )
 
-impl Error for Unimplemented {
+// No `Error` trait exists; `Error` is a class. Inherent until one is designed.
+impl Unimplemented {
   /// Human-readable description of the unimplemented member.
   message -> String {
     "\(holder).\(selector) is not implemented"

@@ -2,12 +2,13 @@
 // spec: method-lookup.md §2; messages-and-selectors.md §5; ADR-0012
 // status: PASS
 // A Proxy overriding `doesNotUnderstand(_:)` reflectively forwards every
-// missed send to a wrapped target via `Message.sendTo(_:)` — the canonical
+// missed send to a wrapped target via `Message.send(to:)` — the canonical
 // proxy/forwarding mechanism. Both a getter (`greet`) and a two-arg method
 // (`add`) round-trip through the miss path.
 
 from universe.message import Message
 from universe.pack import Pack
+from universe.selector import Selector
 
 class Target {
   greet -> String = "hello"
@@ -24,8 +25,8 @@ class Proxy {
     _target = t
   }
 
-  doesNotUnderstand<A, R>(_ msg: Message<A, R>) -> R where A <: Pack<***: Any> {
-    return msg.sendTo(_target)
+  doesNotUnderstand<TSel <: Selector, A <: Pack<***: Any>, R>(_ msg: Message<TSel, A, R>) -> R {
+    return msg.send(to: _target)
   }
 }
 

@@ -18,8 +18,8 @@ use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, R
 use crate::value::Value;
 use super::VM;
 
-/// Selector of the handler entry on `Interceptor<S>` and `Transformer<S, T>`.
-const AROUND_SELECTOR: &str = "around(_)";
+/// Selector of the handler entry on `Intercept<S>`.
+const INTERCEPT_SELECTOR: &str = "intercept(around)";
 
 /// One intercepted call as presented by a proxy or rest stub.
 ///
@@ -41,7 +41,12 @@ pub struct InterceptionRequest {
     /// keys, and every `forward(to:)` target is checked against it.
     pub surface: RuntimeTypeRef,
     /// Initiating caller's `Message<TSel, A, R>` construction contract.
-    pub site_contract: Arc<DataConstructionLoweringSpec>,
+    ///
+    /// `None` when the initiating send site carries no caller contract (the
+    /// compiler keeps one only where it is unambiguous). The site key then
+    /// takes the selected arm's pack and result, which is the most the VM
+    /// knows about the caller and trivially satisfies INT-SITE-ARM.
+    pub site_contract: Option<Arc<DataConstructionLoweringSpec>>,
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
@@ -58,12 +63,12 @@ pub struct InterceptionRequest {
 }
 
 /// How a resolved send obtains its generic arguments.
-enum GenericSupply {
+pub(super) enum GenericSupply {
     /// Run the shared Dynamic-G kernel once (MSG-G-STATE).
     Infer,
     /// Already-fixed `G`.
     Fixed(Vec<RuntimeTypeRef>),
-    /// A handler `around<Site, Arm>`; an impl-level `S` precedes them when the
+    /// A handler `intercept<Site, Arm>`; an impl-level `S` precedes them when the
     /// published binder also carries it.
     Handler { surface: RuntimeTypeRef, site: RuntimeTypeRef, arm: RuntimeTypeRef },
 }
@@ -83,7 +88,7 @@ impl GenericSupply {
 }
 
 /// A fresh target send resolved under fixed `G`, before activation.
-struct ResolvedTarget {
+pub(super) struct ResolvedTarget {
     arm: ObjRef,
     generics: Box<[RuntimeTypeRef]>,
     instantiated: InstantiatedArm,
@@ -101,12 +106,37 @@ impl VM {
             .ok_or_else(|| RuntimeError::Internal(format!("interception class {} is not materialized", key.name())))
     }
 
+    /// Marks the source-declared `Invocation` and `Proceed` classes as
+    /// VM-constructed (INT-INVOCATION-INTERNAL-CONSTRUCTION).
+    ///
+    /// Both are `primitive class` declarations in Universe source with no
+    /// primordial class row, so the ordinary class-definition path creates
+    /// them. Their instances carry a native payload that only the VM can
+    /// build, so generic allocation through the class object must be
+    /// rejected. Any other class, and a same-named class outside the canonical
+    /// Universe module, is left untouched.
+    pub(crate) fn mark_interception_capability_class(&mut self, module: ObjRef, name: &str, class: ClassId) {
+        let Some(key) = telos_native_meta::UniverseKey::from_name(name) else {
+            return;
+        };
+        if !matches!(key, telos_native_meta::UniverseKey::Invocation | telos_native_meta::UniverseKey::Proceed) {
+            return;
+        }
+        let Ok(canonical) = Self::canonical_universe_module_id(key) else {
+            return;
+        };
+        if self.heap.module(module).id != canonical {
+            return;
+        }
+        self.heap.class_mut(class).native_repr = true;
+    }
+
     /// Resolves an ordinary send on `target`: lookup, authority, `G` fixed over
     /// the whole route, then least-arm selection under that `G`.
     ///
     /// Precondition: the receiver and `arguments` are the top stack window.
     #[allow(clippy::too_many_arguments)]
-    fn resolve_interception_target(
+    pub(super) fn resolve_interception_target(
         &mut self,
         target: Value,
         selector: Symbol,
@@ -173,7 +203,7 @@ impl VM {
     /// Activates a resolved target arm and drives it to completion. The caller
     /// owns the stack window and restores its saved length afterwards.
     #[allow(clippy::too_many_arguments)]
-    fn drive_interception_arm(
+    pub(super) fn drive_interception_arm(
         &mut self,
         target: Value,
         resolved: &ResolvedTarget,
@@ -209,7 +239,11 @@ impl VM {
     /// and proves `Arm::Result <: Site::Result` (INT-SITE-ARM). The source
     /// language has no constructor for this capability.
     pub fn capture_intercepted_call(&mut self, request: InterceptionRequest) -> PhResult<Value> {
-        if request.site_contract.constructor.owner != telos_semantic::caller_contract::message_declaration() {
+        if request
+            .site_contract
+            .as_ref()
+            .is_some_and(|contract| contract.constructor.owner != telos_semantic::caller_contract::message_declaration())
+        {
             return Err(RuntimeError::Internal("interception requires a caller Message contract".into()).into());
         }
         let roots = self.stack.len();
@@ -228,29 +262,11 @@ impl VM {
             )?;
             let result_type = resolved.instantiated.result_type
                 .ok_or_else(|| RuntimeError::Message("selected interception arm has no published result type".into()))?;
-            // Close the caller's Message<TSel, A, R> under the initiating
-            // environment before the capability can outlive that activation.
-            let exact_type = self.data_spec_exact_type(&request.site_contract, request.caller_environment)?;
-            let site_arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
-                .ok_or_else(|| RuntimeError::Internal("interception caller contract is not an applied Message".into()))?;
-            let [site_selector, site_pack, site_result] = site_arguments.as_slice() else {
-                return Err(RuntimeError::Internal("interception caller contract has no TSel/A/R indices".into()).into());
-            };
-            // The transport contract currently carries the broad Selector type;
-            // exact selector identity remains in request.selector and the call keys.
-            let (_site_selector, site_pack, site_result) = (*site_selector, *site_pack, *site_result);
-            if !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result) {
-                return Err(RuntimeError::Message("selected interception result does not refine the caller result".into()).into());
-            }
-            let mut contract = (*request.site_contract).clone();
-            contract.exact_type = None;
-            contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
             // Ground keys (INT-REIFIED). Unpublished arm lanes take the exact
             // runtime type of the evaluated argument, which the arm admitted.
             let lanes = resolved.instantiated.argument_types.iter().zip(request.arguments.iter())
                 .map(|(declared, argument)| declared.unwrap_or_else(|| crate::typing::reify::runtime_type_of_value(self, *argument)))
                 .collect::<Box<[_]>>();
-            let site_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack), site_result, false);
             let selector = telos_common::selector::Selector::decode(self.resolve_symbol(request.selector));
             let elements = selector.slots.iter().zip(lanes.iter()).map(|(slot, ty)| {
                 crate::typing::overlay::RuntimeTupleElement {
@@ -262,6 +278,32 @@ impl VM {
                 }
             }).collect::<Box<[_]>>();
             let arm_pack = self.runtime_typing_context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Pack(elements));
+            let (site_pack, site_result, contract) = match request.site_contract.as_ref() {
+                Some(site_contract) => {
+                    // Close the caller's Message<TSel, A, R> under the initiating
+                    // environment before the capability can outlive that activation.
+                    let exact_type = self.data_spec_exact_type(site_contract, request.caller_environment)?;
+                    let site_arguments = crate::typing::inspect::arguments(&self.runtime_typing_context, &self.typing_registry, exact_type)
+                        .ok_or_else(|| RuntimeError::Internal("interception caller contract is not an applied Message".into()))?;
+                    let [_site_selector, site_pack, site_result] = site_arguments.as_slice() else {
+                        return Err(RuntimeError::Internal("interception caller contract has no TSel/A/R indices".into()).into());
+                    };
+                    // The transport contract currently carries the broad Selector type;
+                    // exact selector identity remains in request.selector and the call keys.
+                    let (site_pack, site_result) = (*site_pack, *site_result);
+                    if !crate::typing::inspect::subtype(&self.runtime_typing_context, &self.typing_registry, &self.heap, result_type, site_result) {
+                        return Err(RuntimeError::Message("selected interception result does not refine the caller result".into()).into());
+                    }
+                    let mut contract = (**site_contract).clone();
+                    contract.exact_type = None;
+                    contract.type_recipe = RuntimeTypeRecipe::Closed(exact_type);
+                    (site_pack, site_result, Some(Arc::new(contract)))
+                }
+                // No caller contract: the site knows exactly what the selected
+                // arm knows, so Arm::Result <: Site::Result holds by identity.
+                None => (arm_pack, result_type, None),
+            };
+            let site_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(site_pack), site_result, false);
             let arm_key = self.call_key_type(request.surface, request.selector, &resolved.generics, crate::typing::overlay::RuntimeCallKeyPack::Caller(arm_pack), result_type, true);
             let call = InterceptionCall {
                 target: request.target,
@@ -274,7 +316,7 @@ impl VM {
                 surface: request.surface,
                 site_key,
                 arm_key,
-                site_contract: Arc::new(contract),
+                site_contract: contract,
                 access_class: request.access_class,
                 access_origin: request.access_origin,
             };
@@ -381,7 +423,8 @@ impl VM {
         result
     }
 
-    /// Captures the call and delivers the invocation to `interceptor.around`.
+    /// Captures the call and delivers the invocation to
+    /// `interceptor.intercept(around:)`.
     ///
     /// The handler's `Site` and `Arm` are the ground call keys built at
     /// capture (INT-REIFIED), so `around` runs under a fully fixed `G` and its
@@ -416,7 +459,7 @@ impl VM {
                 // Compatibility path for existing native/manual callers.
                 // Generated proxy synthesis must supply an exact descriptor and
                 // must not rely on this arity-based handler rediscovery.
-                let selector = self.interner.intern(AROUND_SELECTOR);
+                let selector = self.interner.intern(INTERCEPT_SELECTOR);
                 let receiver_index = self.stack.len();
                 self.stack.push(interceptor);
                 self.stack.push(invocation);
@@ -510,7 +553,7 @@ impl VM {
         let result = (|| {
             let generics = self.interception_type_argument_pack(&call)?;
             self.stack.push(generics);
-            let message = self.reify_message_parts(call.selector, &call.arguments, generics, Some(&call.site_contract))?;
+            let message = self.reify_message_parts(call.selector, &call.arguments, generics, call.site_contract.as_deref())?;
             if let Some(Object::Interception(object)) = receiver.as_obj().map(|id| self.heap.get_mut(id))
                 && let InterceptionPayload::Invocation { message: cached, .. } = &mut object.payload
             {

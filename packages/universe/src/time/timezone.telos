@@ -67,7 +67,7 @@ class TimeZone {
   internal native displayNative -> String
 
   /// Returns `true` if this time zone shares runtime identity with `other`.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not TimeZone.hasInstance(other) { return false }
     self.identityNative == other.identityNative
   }

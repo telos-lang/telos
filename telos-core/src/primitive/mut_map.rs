@@ -7,7 +7,7 @@
 //! the mutation version that the Telos-side `MutMapIter` compares.
 //!
 //! The public surface (`size`, `get`, `insert`, `remove`, `clear`, `clone`,
-//! `toMap`) is bound directly to these primitives. `rawEntryAt`,
+//! `freeze`) is bound directly to these primitives. `rawEntryAt`,
 //! `mutationVersion`, and `rawFromMap` remain internal bridges.
 
 use crate::error::{MapMutationError, PhResult, RuntimeError, VmDriveResult};
@@ -174,14 +174,14 @@ pub fn mut_map_clone(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
     Ok(Value::obj(vm.heap.alloc_mut_map_with(copy)))
 }
 
-/// Signature: `MutMap::toMap` — the persistent `Map` with the same representatives,
+/// Signature: `MutMap::freeze` — the persistent `Map` with the same representatives,
 /// values, and encounter order, built from cached key hashes without re-running
 /// any key callback.
 ///
 /// # Errors
 ///
 /// Propagates an internal invariant failure from the persistent trie.
-#[telos_native_macros::primitive(MutMap, "toMap")]
+#[telos_native_macros::primitive(MutMap, "freeze")]
 pub fn mut_map_to_map(vm: &mut VM, receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     let id = expect_mut_map(vm, receiver)?;
     let entries: Vec<(Value, i64, Value)> = vm.heap.mut_map(id).hashed_entries().map(|(key, value, hash)| (key, hash, value)).collect();

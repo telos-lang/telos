@@ -544,7 +544,7 @@ class RangeMap<K, V> is Value {
     RangeMapIter<K, V>(self._root)
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not (RangeMap.hasInstance(other)) { return false }
     let a = self.entries
     let b = other.entries

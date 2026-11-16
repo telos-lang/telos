@@ -21,8 +21,6 @@ use crate::vm::VM;
 
 /// Source name of the `selector` component of `Message<TSel, A, R>`.
 pub(crate) const MESSAGE_SELECTOR_COMPONENT: &str = "selector";
-/// Source name of the `typeArguments` component of `Message<TSel, A, R>`.
-pub(crate) const MESSAGE_TYPE_ARGUMENTS_COMPONENT: &str = "typeArguments";
 /// Source name of the `arguments` component of `Message<TSel, A, R>`.
 pub(crate) const MESSAGE_ARGUMENTS_COMPONENT: &str = "arguments";
 
@@ -40,9 +38,7 @@ impl VM {
     ///
     /// `contract` is the send site's caller contract; it fixes the exact
     /// reified `A` and `R`. The message selector is always the exact operation
-    /// sent (MSG-SELECTOR-EXACT) and `typeArguments` is empty, because a
-    /// terminal miss found no entry from which to fix route generics
-    /// (MSG-G-STATE).
+    /// sent (MSG-SELECTOR-EXACT).
     pub(crate) fn reify_message(&mut self, selector: Symbol, args: &[Value], contract: Option<&DataConstructionLoweringSpec>) -> Result<Value, RuntimeError> {
         let rooted = self.stack.len();
         let result = self.reify_message_rooted(selector, args, contract);
@@ -59,19 +55,17 @@ impl VM {
         &mut self,
         selector: Symbol,
         args: &[Value],
-        type_arguments: Value,
+        _type_arguments: Value,
         contract: Option<&DataConstructionLoweringSpec>,
     ) -> Result<Value, RuntimeError> {
-        self.stack.push(type_arguments);
         let selector_value = self.selector_value(selector)?;
         self.stack.push(selector_value);
         let arguments = self.message_argument_pack(selector, args)?;
         self.stack.push(arguments);
         match contract {
-            Some(contract) => self.construct_data_from_spec(contract, vec![selector_value, type_arguments, arguments]),
+            Some(contract) => self.construct_data_from_spec(contract, vec![selector_value, arguments]),
             None => self.construct_unparameterized_message([
                 (MESSAGE_SELECTOR_COMPONENT, selector_value),
-                (MESSAGE_TYPE_ARGUMENTS_COMPONENT, type_arguments),
                 (MESSAGE_ARGUMENTS_COMPONENT, arguments),
             ]),
         }
@@ -83,7 +77,23 @@ impl VM {
     /// descriptor. A send without a caller contract has no `A` or `R` to
     /// reify; its descriptor is interned against the unapplied nominal, which
     /// the message natives read back as `A = Any` slots and `R = Any`.
-    fn construct_unparameterized_message(&mut self, fields: [(&str, Value); 3]) -> Result<Value, RuntimeError> {
+    pub(crate) fn construct_unparameterized_message(&mut self, fields: [(&str, Value); 2]) -> Result<Value, RuntimeError> {
+        let owner = telos_semantic::caller_contract::message_declaration();
+        let declaration = self
+            .data_registry
+            .declaration(&owner)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("`Message` data declaration is not registered".into()))?;
+        let exact_type = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, declaration.behavior_class);
+        self.construct_message_with_exact_type(exact_type, fields)
+    }
+
+    /// Constructs a `Message<TSel, A, R>` with a caller-supplied or native-reified exact type.
+    pub(crate) fn construct_message_with_exact_type(
+        &mut self,
+        exact_type: crate::typing::RuntimeTypeRef,
+        fields: [(&str, Value); 2],
+    ) -> Result<Value, RuntimeError> {
         let owner = telos_semantic::caller_contract::message_declaration();
         let declaration = self
             .data_registry
@@ -91,7 +101,7 @@ impl VM {
             .cloned()
             .ok_or_else(|| RuntimeError::Internal("`Message` data declaration is not registered".into()))?;
         if declaration.components.len() != fields.len() {
-            return Err(RuntimeError::Internal("`Message` data declaration does not have three components".into()));
+            return Err(RuntimeError::Internal("`Message` data declaration does not have two components".into()));
         }
         let mut components = vec![Value::nil(); fields.len()];
         for (name, value) in fields {
@@ -104,7 +114,6 @@ impl VM {
                 .ok_or_else(|| RuntimeError::Internal(format!("`Message` data declaration has no `{name}` component")))?;
             components[ordinal] = value;
         }
-        let exact_type = crate::typing::inspect::nominal_overlay(&mut self.runtime_typing_context, declaration.behavior_class);
         let layout = ProductLayoutSpec::new(
             (0..components.len())
                 .map(|logical_index| ProductComponentSpec {

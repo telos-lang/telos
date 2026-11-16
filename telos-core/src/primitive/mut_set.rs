@@ -7,7 +7,7 @@
 //! Telos-side `MutSetIter` compares to fail fast.
 //!
 //! The public surface (`size`, `get`, `insert`, `remove`, `clear`, `clone`,
-//! `toSet`) is bound directly to these primitives. `rawAt`, `mutationVersion`,
+//! `freeze`) is bound directly to these primitives. `rawAt`, `mutationVersion`,
 //! and `rawFromSet` remain internal bridges for iteration and conversion.
 
 use crate::error::{MapMutationError, PhResult, RuntimeError, VmDriveResult};
@@ -172,14 +172,14 @@ pub fn mut_set_clone(vm: &mut VM, receiver: &Value, _args: &[Value]) -> PhResult
     Ok(Value::obj(vm.heap.alloc_mut_set_with(copy)))
 }
 
-/// Signature: `MutSet::toSet` — the persistent `Set` with the same representatives
+/// Signature: `MutSet::freeze` — the persistent `Set` with the same representatives
 /// and encounter order, built from the cached key hashes without re-running any
 /// key callback.
 ///
 /// # Errors
 ///
 /// Returns [`RuntimeError::Type`] if the receiver is not a `MutSet`.
-#[telos_native_macros::primitive(MutSet, "toSet")]
+#[telos_native_macros::primitive(MutSet, "freeze")]
 pub fn mut_set_to_set(vm: &mut VM, receiver: &Value, _args: &[Value]) -> VmDriveResult<Value> {
     let id = expect_mut_set(vm, receiver)?;
     let entries: Vec<(Value, i64, Value)> = vm.heap.mut_set(id).hashed_entries().map(|(key, _, hash)| (key, hash, Value::nil())).collect();

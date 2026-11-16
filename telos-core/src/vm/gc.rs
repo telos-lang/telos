@@ -141,6 +141,9 @@ impl VM {
             max_byte_buffer_len: _,
             adt_registry,
             data_registry,
+            // Generated proxy types are cached independently of any live
+            // proxy instance, so the cache itself keeps them alive.
+            proxy_types,
             // Product shape/descriptor registries contain Rust-side metadata
             // and no heap handles; their product values are traced through
             // the heap object's ProductStorage below.
@@ -206,6 +209,10 @@ impl VM {
         out.extend(checking.iter().copied());
         adt_registry.enumerate_class_roots(|id| out.push(id));
         out.extend(data_registry.all_behavior_classes());
+        for (key, class) in proxy_types {
+            out.push(*class);
+            out.extend(key.roots());
+        }
         reflection_cache.trace(&mut |id| out.push(id));
         if let Some(semantic_roots) = semantic_roots {
             if let Some(id) = semantic_roots.ellipsis.gc_obj_ref() {

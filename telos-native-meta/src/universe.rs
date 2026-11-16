@@ -147,6 +147,10 @@ pub enum UniverseKey {
     Invocation,
     /// Native typed interception continuation capability `Proceed`.
     Proceed,
+    /// Source-owned proxy synthesizer `Proxy` carrying native members.
+    Proxy,
+    /// Source-owned capability attenuator `Capability` carrying native members.
+    Capability,
 }
 
 /// Canonical relations for classes whose existence is owned by the runtime.
@@ -566,6 +570,8 @@ impl UniverseKey {
             Self::TypeDescriptor => &["reflect", "type_descriptor"],
             Self::Invocation => &["callable", "dispatch"],
             Self::Proceed => &["callable", "function"],
+            Self::Proxy => &["proxy"],
+            Self::Capability => &["proxy"],
         }
     }
 
@@ -674,6 +680,8 @@ impl UniverseKey {
             Self::TypeDescriptor => "TypeDescriptor",
             Self::Invocation => "Invocation",
             Self::Proceed => "Proceed",
+            Self::Proxy => "Proxy",
+            Self::Capability => "Capability",
         }
     }
 
@@ -782,6 +790,8 @@ impl UniverseKey {
             "TypeDescriptor" => Some(Self::TypeDescriptor),
             "Invocation" => Some(Self::Invocation),
             "Proceed" => Some(Self::Proceed),
+            "Proxy" => Some(Self::Proxy),
+            "Capability" => Some(Self::Capability),
             _ => None,
         }
     }

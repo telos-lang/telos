@@ -1,7 +1,7 @@
 #![doc = r" Generated canonical native surface records."]
 #[doc = r" Number of authored `#[primitive]` declarations scanned by the surface"]
 #[doc = r" generator."]
-pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 490usize;
+pub const GENERATED_PRIMITIVE_DECLARATION_COUNT: usize = 491usize;
 use crate::{NativeMemberKind, NativeReturnShape, NativeSurfaceRecord};
 use telos_native_meta::*;
 pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
@@ -11888,6 +11888,57 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::MutMap,
                 side: NativeDispatch::Instance,
+                selector: "freeze",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `MutMap::freeze` — the persistent `Map` with the same representatives,\n values, and encounter order, built from cached key hashes without re-running\n any key callback.\n\n # Errors\n\n Propagates an internal invariant failure from the persistent trie.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Getter,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::MutMap,
+                side: NativeDispatch::Instance,
                 selector: "get(_)",
                 arm: "",
             },
@@ -12250,57 +12301,6 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
         surface: PrimitiveSurfaceSpec {
             key: PrimitiveKey {
                 owner: UniverseKey::MutMap,
-                side: NativeDispatch::Instance,
-                selector: "toMap",
-                arm: "",
-            },
-            visibility: NativeVisibility::Public,
-            stability: NativeStability::Unspecified,
-            anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
-            params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[],
-                labeled: &[],
-                rest: None,
-            },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
-            callable: &::telos_native_meta::CallableTypeSpec {
-                type_params: &[],
-                params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[],
-                    labeled: &[],
-                    rest: None,
-                },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
-                constraints: &[],
-            },
-            raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
-            flow: ::telos_native_meta::ReturnFlowSpec::Value,
-            termination: TerminationSpec::Unknown,
-            since: None,
-            deprecated_since: None,
-            replacement: None,
-            lifecycle: NativeLifecycleSpec {
-                since: None,
-                deprecated_since: None,
-                replacement: None,
-            },
-            intrinsic: None,
-            trust: NativeTrust::Ordinary,
-            docs: Some(
-                " Signature: `MutMap::toMap` — the persistent `Map` with the same representatives,\n values, and encounter order, built from cached key hashes without re-running\n any key callback.\n\n # Errors\n\n Propagates an internal invariant failure from the persistent trie.",
-            ),
-            conceptual: None,
-        },
-        kind: NativeMemberKind::Getter,
-        abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Unknown,
-    },
-    NativeSurfaceRecord {
-        surface: PrimitiveSurfaceSpec {
-            key: PrimitiveKey {
-                owner: UniverseKey::MutMap,
                 side: NativeDispatch::Class,
                 selector: "call()",
                 arm: "",
@@ -12492,6 +12492,57 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             trust: NativeTrust::Ordinary,
             docs: Some(
                 " Signature: `MutSet::clone` — an independent mutable copy that preserves\n representatives, encounter order, and cached key hashes, without re-running\n key callbacks.\n\n # Errors\n\n Returns [`RuntimeError::Type`] if the receiver is not a `MutSet`.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Getter,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::MutSet,
+                side: NativeDispatch::Instance,
+                selector: "freeze",
+                arm: "",
+            },
+            visibility: NativeVisibility::Public,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `MutSet::freeze` — the persistent `Set` with the same representatives\n and encounter order, built from the cached key hashes without re-running any\n key callback.\n\n # Errors\n\n Returns [`RuntimeError::Type`] if the receiver is not a `MutSet`.",
             ),
             conceptual: None,
         },
@@ -12849,57 +12900,6 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             trust: NativeTrust::Ordinary,
             docs: Some(
                 " Signature: `MutSet::size` — the number of distinct key-equivalence classes.\n\n # Errors\n\n Returns [`RuntimeError::Type`] if the receiver is not a `MutSet`.",
-            ),
-            conceptual: None,
-        },
-        kind: NativeMemberKind::Getter,
-        abi: PrimitiveAbi::Value,
-        return_shape: NativeReturnShape::Unknown,
-    },
-    NativeSurfaceRecord {
-        surface: PrimitiveSurfaceSpec {
-            key: PrimitiveKey {
-                owner: UniverseKey::MutSet,
-                side: NativeDispatch::Instance,
-                selector: "toSet",
-                arm: "",
-            },
-            visibility: NativeVisibility::Public,
-            stability: NativeStability::Unspecified,
-            anchor: NativeAnchorPolicy::Required,
-            signature_mode: NativeSignatureMode::Exact,
-            params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[],
-                labeled: &[],
-                rest: None,
-            },
-            returns: &::telos_native_meta::TypeExprSpec::Unknown,
-            callable: &::telos_native_meta::CallableTypeSpec {
-                type_params: &[],
-                params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[],
-                    labeled: &[],
-                    rest: None,
-                },
-                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
-                constraints: &[],
-            },
-            raises: ::telos_native_meta::RaisesSpec::Unknown,
-            effects: ::telos_native_meta::EffectSpec::Unknown,
-            flow: ::telos_native_meta::ReturnFlowSpec::Value,
-            termination: TerminationSpec::Unknown,
-            since: None,
-            deprecated_since: None,
-            replacement: None,
-            lifecycle: NativeLifecycleSpec {
-                since: None,
-                deprecated_since: None,
-                replacement: None,
-            },
-            intrinsic: None,
-            trust: NativeTrust::Ordinary,
-            docs: Some(
-                " Signature: `MutSet::toSet` — the persistent `Set` with the same representatives\n and encounter order, built from the cached key hashes without re-running any\n key callback.\n\n # Errors\n\n Returns [`RuntimeError::Type`] if the receiver is not a `MutSet`.",
             ),
             conceptual: None,
         },
@@ -22361,42 +22361,24 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             key: PrimitiveKey {
                 owner: UniverseKey::Message,
                 side: NativeDispatch::Class,
-                selector: "call(for,with)",
+                selector: "rawShapeAgrees(_,_)",
                 arm: "",
             },
-            visibility: NativeVisibility::Public,
+            visibility: NativeVisibility::Internal,
             stability: NativeStability::Unspecified,
             anchor: NativeAnchorPolicy::Required,
             signature_mode: NativeSignatureMode::Exact,
             params: &::telos_native_meta::ParameterTupleSpec {
-                positional: &[],
-                labeled: &[
-                    ::telos_native_meta::LabeledParameterSpec {
-                        label: "for",
-                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
-                    },
-                    ::telos_native_meta::LabeledParameterSpec {
-                        label: "with",
-                        ty: &::telos_native_meta::TypeExprSpec::Unknown,
-                    },
-                ],
+                positional: &[::telos_native_meta::TypeExprSpec::Unknown, ::telos_native_meta::TypeExprSpec::Unknown],
+                labeled: &[],
                 rest: None,
             },
             returns: &::telos_native_meta::TypeExprSpec::Unknown,
             callable: &::telos_native_meta::CallableTypeSpec {
                 type_params: &[],
                 params: &::telos_native_meta::ParameterTupleSpec {
-                    positional: &[],
-                    labeled: &[
-                        ::telos_native_meta::LabeledParameterSpec {
-                            label: "for",
-                            ty: &::telos_native_meta::TypeExprSpec::Unknown,
-                        },
-                        ::telos_native_meta::LabeledParameterSpec {
-                            label: "with",
-                            ty: &::telos_native_meta::TypeExprSpec::Unknown,
-                        },
-                    ],
+                    positional: &[::telos_native_meta::TypeExprSpec::Unknown, ::telos_native_meta::TypeExprSpec::Unknown],
+                    labeled: &[],
                     rest: None,
                 },
                 return_type: &::telos_native_meta::TypeExprSpec::Unknown,
@@ -22416,7 +22398,9 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             },
             intrinsic: None,
             trust: NativeTrust::Ordinary,
-            docs: Some(" Signature: `Message::call(for,with)`"),
+            docs: Some(
+                " Signature: `Message::rawShapeAgrees(_,_)`\n\n MSG-OF-CHECKED shape test used by the source constructor\n `Self(for:with:)`. The pack agrees with the selector when it has one\n positional per positional slot (plus the assigned value of a setter or\n subscript setter) and exactly the selector's labels.",
+            ),
             conceptual: None,
         },
         kind: NativeMemberKind::Method,
@@ -24800,6 +24784,72 @@ pub static NATIVE_SURFACES: &[NativeSurfaceRecord] = &[
             trust: NativeTrust::Ordinary,
             docs: Some(
                 " Starts a fresh target send through an escaped `Proceed` capability.\n\n Heap-owned state keeps escaped capabilities repeatable and GC-traced.",
+            ),
+            conceptual: None,
+        },
+        kind: NativeMemberKind::Method,
+        abi: PrimitiveAbi::Value,
+        return_shape: NativeReturnShape::Unknown,
+    },
+    NativeSurfaceRecord {
+        surface: PrimitiveSurfaceSpec {
+            key: PrimitiveKey {
+                owner: UniverseKey::Proxy,
+                side: NativeDispatch::Class,
+                selector: "rawSynthesize(_,_)",
+                arm: "",
+            },
+            visibility: NativeVisibility::Internal,
+            stability: NativeStability::Unspecified,
+            anchor: NativeAnchorPolicy::Required,
+            signature_mode: NativeSignatureMode::Exact,
+            params: &::telos_native_meta::ParameterTupleSpec {
+                positional: &[
+                    ::telos_native_meta::TypeExprSpec::Parameter("T"),
+                    ::telos_native_meta::TypeExprSpec::Parameter("I"),
+                ],
+                labeled: &[],
+                rest: None,
+            },
+            returns: &::telos_native_meta::TypeExprSpec::Unknown,
+            callable: &::telos_native_meta::CallableTypeSpec {
+                type_params: &[
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "T",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                    ::telos_native_meta::TypeParameterSpec {
+                        name: "I",
+                        kind: ::telos_native_meta::KindSpec::Type,
+                    },
+                ],
+                params: &::telos_native_meta::ParameterTupleSpec {
+                    positional: &[
+                        ::telos_native_meta::TypeExprSpec::Parameter("T"),
+                        ::telos_native_meta::TypeExprSpec::Parameter("I"),
+                    ],
+                    labeled: &[],
+                    rest: None,
+                },
+                return_type: &::telos_native_meta::TypeExprSpec::Unknown,
+                constraints: &[],
+            },
+            raises: ::telos_native_meta::RaisesSpec::Unknown,
+            effects: ::telos_native_meta::EffectSpec::Unknown,
+            flow: ::telos_native_meta::ReturnFlowSpec::Value,
+            termination: TerminationSpec::Unknown,
+            since: None,
+            deprecated_since: None,
+            replacement: None,
+            lifecycle: NativeLifecycleSpec {
+                since: None,
+                deprecated_since: None,
+                replacement: None,
+            },
+            intrinsic: None,
+            trust: NativeTrust::Ordinary,
+            docs: Some(
+                " Signature: `Proxy::rawSynthesize(_,_)`\n\n Builds an intercepting proxy over the target. The exposed surface is the\n native's first generic argument when the call edge fixed one, and the\n target's exact runtime type otherwise. The proxy carries the authority of\n the module that called `Proxy(of:via:)` (PROXY-AUTHORITY).",
             ),
             conceptual: None,
         },

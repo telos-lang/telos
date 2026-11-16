@@ -228,7 +228,7 @@ fixes which viewer each use takes, so that one question has one answer.
   | Dynamic entry check, arm selection | the route's or arm's declaring module (ROUTE-VIEWER) |
   | Result check against `R` | the sending module |
   | `T::Surface` in generic code | the module whose text spells it, so instantiating elsewhere reveals nothing new |
-  | `Proxy.of`, `Proxy.transforming` | the call site's module, passed by the compiler |
+  | `Proxy(of:)`, `Proxy.transforming` | the call site's module, passed by the compiler |
   | `TypeDescriptor#<:(_ other)` | `Public` |
   | `isSubtype(of:, viewedFrom:)` | the named viewer, under REFL-VIEWER authority |
 - **SURF-OPS-CLOSED.** Every row operator returns a protocol form, so
@@ -379,7 +379,7 @@ intrinsic type Rekey<C, T>
   monomorphic, `C::Generics == ()`. Then `C::Arguments` and `C::Result` reduce to
   the route's types. A multi-arm selector refines further with `match C::Arguments`
   (ROUTE-KEY-MATCH).
-- Users rarely name keys. They're inferred at typed `perform` sites and
+- Users rarely name keys. They're inferred at typed `send` sites and
   supplied by proxy stubs.
 
 ## Alias library

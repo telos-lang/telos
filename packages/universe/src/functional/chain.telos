@@ -303,7 +303,7 @@ impl<T> Chain<T> {
   ///
   /// @param other Value to compare with this chain.
   /// @returns `true` when `other` is a chain with equal values.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Chain.hasInstance(other) { return false }
     let mut left: Chain<T> = self
     let mut right: Chain<Dynamic> = other
@@ -322,7 +322,7 @@ impl<T> Chain<T> {
   ///
   /// @param other Value to compare with this chain.
   /// @returns `true` when the chains are unequal.
-  !=(_ other: Dynamic) -> Bool = not (self == other)
+  !=(_ other: Any) -> Bool = not (self == other)
 
   /// Computes an order-sensitive hash from the chain values.
   ///
@@ -441,7 +441,7 @@ impl<T> NonEmpty<T> {
   ///
   /// @param other Value to compare with this sequence.
   /// @returns `true` when `other` is a non-empty sequence with equal values.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not NonEmpty.hasInstance(other) { return false }
     self.head == other.head and self.tail == other.tail
   }
@@ -449,7 +449,7 @@ impl<T> NonEmpty<T> {
   ///
   /// @param other Value to compare with this sequence.
   /// @returns `true` when the sequences are unequal.
-  !=(_ other: Dynamic) -> Bool = not (self == other)
+  !=(_ other: Any) -> Bool = not (self == other)
 
   /// Computes a hash from the corresponding chain values.
   ///

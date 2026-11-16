@@ -54,7 +54,7 @@ impl<***Es> Pack<***Es> {
     return LabeledPackView<Dynamic>::Entry(self.rawLabelAt(0), self.rawLabeledValueAt(0), self.rawLabeledRestSlice)
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Pack.hasInstance(other) {
       return false
     }
@@ -72,7 +72,7 @@ impl<***Es> Pack<***Es> {
     return same
   }
 
-  !=(_ other: Dynamic) -> Bool {
+  !=(_ other: Any) -> Bool {
     return not (self == other)
   }
 
@@ -80,13 +80,15 @@ impl<***Es> Pack<***Es> {
     let mut acc = 17 + self.rawPositionalSize
     let mut i = 0
     while i < self.rawPositionalSize {
-      acc = (acc * 31 + self.rawPositionalAt(i).hash) % 999999937
+      let elementHash = Int(self.rawPositionalAt(i).hash)
+      acc = (acc * 31 + elementHash) % 999999937
       i = i + 1
     }
     let mut j = 0
     while j < self.rawLabeledSize {
       acc = (acc * 31 + self.rawLabelAt(j).hash) % 999999937
-      acc = (acc * 31 + self.rawLabeledValueAt(j).hash) % 999999937
+      let valueHash = Int(self.rawLabeledValueAt(j).hash)
+      acc = (acc * 31 + valueHash) % 999999937
       j = j + 1
     }
     return acc

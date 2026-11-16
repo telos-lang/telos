@@ -15,6 +15,7 @@ mod bootstrap;
 pub mod control;
 pub mod data;
 pub mod interception;
+pub mod proxy;
 mod dispatch;
 pub(crate) mod dispatch_world;
 pub mod execution_control;
@@ -557,6 +558,9 @@ pub struct VM {
     pub adt_registry: crate::adt::RuntimeAdtRegistry,
     /// Runtime data registry for data descriptors.
     pub data_registry: crate::data::RuntimeDataRegistry,
+    /// Generated proxy types, keyed by every input that shapes their stubs
+    /// (INT-STUB-PER-ROUTE). Target identity is never part of the key.
+    pub(crate) proxy_types: HashMap<proxy::ProxyTypeKey, ClassId>,
     /// Product shape registry for Tuple and Record shapes (LANG005.C1.P3).
     pub product_shapes: crate::product::ProductShapeRegistry,
     /// Anonymous product descriptor registry (LANG005.C1.P3).

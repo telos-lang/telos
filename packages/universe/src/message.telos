@@ -37,7 +37,20 @@ impl<
   /// @param selector — The exact selector to send.
   /// @param arguments — The complete positional and labeled argument pack.
   /// @returns A checked message, or an [`ArgumentError`] when the selector and arguments do not agree.
-  native Self(for selector: TSel, with arguments: A) -> Result<Message<TSel, A, R>, ArgumentError>
+  Self(for selector: TSel, with arguments: A) -> Result<Message<TSel, A, R>, ArgumentError> {
+    if not Message.rawShapeAgrees(selector, arguments) {
+      return Result::Error(ArgumentError("message arguments do not match the slots of \(selector)"))
+    }
+    return Result::Ok(Message<TSel, A, R>(selector: selector, arguments: arguments))
+  }
+
+  /// MSG-OF-CHECKED shape test: one positional per positional slot (plus a
+  /// setter's assigned value) and exactly the selector's labels.
+  ///
+  /// @param selector — The selector whose slots the arguments must fill.
+  /// @param arguments — The candidate argument pack.
+  /// @returns Whether the pack's shape agrees with the selector.
+  internal native Self.rawShapeAgrees(_ selector: Selector, _ arguments: Pack<***: Any>) -> Bool
 
   /// Caller-static argument types in value/slot order, read from reified A.
   /// Labels are not duplicated here: they remain in selector.slots.

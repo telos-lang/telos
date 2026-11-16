@@ -10,7 +10,7 @@ use telos_core::value::Value;
 use telos_core::vm::interception::InterceptionRequest;
 
 const INVOCATION_SOURCE: &str = r#"
-from universe.type.dispatch import Call, Intercepted, Invocation
+from universe.callable.dispatch import Call, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -28,7 +28,7 @@ class Handler {
     resultMatch = false
     resultReject = false
   }
-  around<S, Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+  intercept<S, Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>, Arm |= Intercepted<S>
   {
     let arguments: Any = inv.arguments
@@ -100,7 +100,7 @@ fn invocation_membership_survives_source_free_package_loading() {
 fn proxy_of_delivers_calls_to_the_interceptor() {
     let source = r#"
 from universe.proxy import Proxy
-from universe.type.dispatch import Call, Intercepted, Interceptor, Invocation
+from universe.callable.dispatch import Call, Intercept, Intercepted, Invocation
 
 class Target {
   init Self() {}
@@ -112,8 +112,8 @@ class Gate {
   note() -> Unit { _calls = _calls + 1 }
   calls -> Int { _calls }
 }
-impl<S> Interceptor<S> for Gate {
-  around<Site, Arm>(_ inv: Invocation<S, Site, Arm>) -> Arm::Result
+impl<S> Intercept<S> for Gate {
+  intercept<Site, Arm>(around inv: Invocation<S, Site, Arm>) -> Arm::Result
     where Site |= Call<S>, Arm |= Intercepted<S>
   {
     self.note()
@@ -121,7 +121,7 @@ impl<S> Interceptor<S> for Gate {
   }
 }
 let gate = Gate()
-let proxy = Proxy.of(Target(), via: gate)
+let proxy = Proxy(of: Target(), via: gate)
 let result = proxy.compute(7)
 let calls = gate.calls
 "#;
@@ -183,7 +183,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         arguments: vec![Value::int(7), Value::bool(false)],
         type_arguments: Some(Vec::new()),
         surface,
-        site_contract: contract,
+        site_contract: Some(contract),
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
         handler: None,
         access_class: None,

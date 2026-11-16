@@ -27,6 +27,9 @@
 //! the catchable `ConcurrentMutation` runtime error for the `MutMap` collection.
 
 from universe.iteration import Iter, Iterate
+from universe.traits import Collect, Eq, Hash
+from universe.operators import Index
+from universe.text.builder import StringBuilder
 from universe.diagnostic.argument import KeyError
 
 
@@ -74,7 +77,7 @@ export native class MutMap<K |= Hash, V> is Object {
 
   /// Returns an immutable persistent value with the same key representatives,
   /// mapped values, and encounter order, without re-running key callbacks.
-  native toMap -> Map<K, V>
+  native freeze -> Map<K, V>
 
   /// Internal O(1) encounter-order entry read.
   ///
@@ -229,9 +232,6 @@ export class MutMapIter<K |= Hash, V> {
 
 impl<K |= Hash, V> Iter for MutMapIter<K, V> {
   type Item = (key: K, value: V)
-
-  /// Returns a fresh fail-fast traversal in encounter order.
-  iter -> MutMapIter<K, V> = MutMapIter<K, V>(self)
 }
 
 impl<K |= Hash, V> Iterate for MutMap<K, V> {
@@ -308,7 +308,10 @@ impl<K |= Hash, V> Index<K> for MutMap<K, V> {
   }
 }
 
-impl<K |= Hash, V> IndexMut<K> for MutMap<K, V> {
+// `IndexMut` is not adopted yet: a child conformance must witness the
+// inherited `Index` requirements, which the artifact layer does not carry.
+impl<K |= Hash, V> MutMap<K, V> {
+  /// Inserts or replaces the value mapped to `key`.
   [_ key: K] = (_ value: V) -> Unit {
     insert(value, for: key)
     return ()
@@ -395,7 +398,7 @@ impl<K |= Hash, V> Collect for MutMap<K, V> {
   /// retained and fixes encounter order. The last mapped value for that key
   /// class wins.
   Self.collect<I>(_ source: I) -> MutMap<K, V>
-    where I |= Iterate, <I as Iterate>::Item == (key: K, value: V)
+    where I |= Iterate<Item = Self::Item>
   {
     let result = MutMap<K, V>()
     let mut it = source.iter
@@ -413,7 +416,7 @@ impl<K |= Hash, V> Collect for MutMap<K, V> {
 // Rendering
 // -------------------------------------------------------------------------
 
-impl<K |= Hash, V> ToString for MutMap<K, V> {
+impl<K |= Hash, V> MutMap<K, V> {
   /// Renders entries in deterministic encounter order.
   ///
   /// If a key/value `toString` callback structurally mutates this map, the

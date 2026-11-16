@@ -606,7 +606,7 @@ impl CallableSemanticSignature {
         if self.selector != expected.selector {
             return Some("selector differs".into());
         }
-        if self.generics != expected.generics {
+        if self.generics != expected.generics && !source_only_narrows_unconstrained_native(self.generics.as_ref(), expected.generics.as_ref()) {
             return Some("generic parameter contract differs".into());
         }
         if self.parameters.len() != expected.parameters.len() {
@@ -675,6 +675,22 @@ impl CallableSemanticSignature {
         }
         None
     }
+}
+
+/// Whether a source `native` declaration differs from its native row only by
+/// member-level constraints over owner parameters.
+///
+/// A native row without generics accepts every receiver of its owner. A source
+/// declaration such as `native hash -> Int where V |= Hash` introduces no
+/// callable type parameters; its constraints only restrict which applied
+/// receivers may call the member. Narrowing the callers of a broader native
+/// implementation is sound, so the source contract is accepted.
+fn source_only_narrows_unconstrained_native(
+    source: Option<&crate::types::parameter::GenericSignature>,
+    native: Option<&crate::types::parameter::GenericSignature>,
+) -> bool {
+    let native_is_unconstrained = native.is_none_or(|native| native.parameters.is_empty() && native.constraints.is_empty());
+    native_is_unconstrained && source.is_some_and(|source| source.parameters.is_empty())
 }
 
 fn native_parameter_contract_matches(source: &ParameterContract, native: &ParameterContract, store: Option<&crate::types::store::TypeStore>) -> bool {

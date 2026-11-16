@@ -88,7 +88,7 @@ impl<**Fs> Record<**Fs> {
   get(_ key: FieldKey) -> Option<Record<**Fs>::Value> = self.rawLookup(key)
 
   /// Compares records by canonical key set and corresponding value equality.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Record.hasInstance(other) {
       return false
     }

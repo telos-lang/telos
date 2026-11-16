@@ -1342,3 +1342,64 @@ impl Status {
     let analysis = update.snapshot.callable_analyses.get(&is_status).expect("isStatus body analysis");
     assert!(analysis.diagnostics.is_empty());
 }
+
+#[test]
+fn test_conformance_body_self_is_target_type() {
+    let module = test_module();
+    let src = r#"
+trait Same {
+  same(_ other: Any) -> Bool
+}
+
+class Box<T> {
+  tag() -> Int {
+    1
+  }
+}
+
+impl<T> Same for Box<T> {
+  same(_ other: Any) -> Bool {
+    if not (other is Self) {
+      return false
+    }
+    other.tag() == 1
+  }
+}
+"#;
+    let mut session = SemanticWorkspaceSession::new();
+    let update = session
+        .update(single_module_input(module, src))
+        .expect("semantic test update should succeed");
+    assert!(!update.snapshot.has_errors(), "diagnostics: {:?}", update.snapshot.diagnostics);
+}
+
+#[test]
+fn test_bounded_type_parameter_reads_data_component() {
+    // The read is typed by the bound's `Int` component, not left as a silent
+    // dynamic send: it satisfies an `Int` result and is rejected for `String`.
+    for (result, accepted) in [("Int", true), ("String", false)] {
+        let module = test_module();
+        let src = format!(
+            r#"
+data Point(_ x: Int, _ y: Int)
+
+class Reader {{
+  readX<T <: Point>(_ p: T) -> {result} {{
+    p.x
+  }}
+}}
+"#
+        );
+        let mut session = SemanticWorkspaceSession::new();
+        let update = session
+            .update(single_module_input(module.clone(), &src))
+            .expect("semantic test update should succeed");
+        let read_x = CallableId::new(
+            DeclarationId::new(module, "Reader".into()),
+            Selector::method("readX", [telos_common::selector::SelectorSlot::Positional]).unwrap(),
+            DispatchSide::Instance,
+        );
+        let analysis = update.snapshot.callable_analyses.get(&read_x).expect("readX body analysis");
+        assert_eq!(analysis.diagnostics.is_empty(), accepted, "result {result}: {:?}", analysis.diagnostics);
+    }
+}

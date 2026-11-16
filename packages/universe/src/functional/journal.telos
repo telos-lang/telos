@@ -101,7 +101,7 @@ impl<T> Journal<T> {
 
   /// Entry-wise equality makes combination associative under == regardless
   /// of tree grouping. Exact data identity (===) still includes the tree shape.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Journal.hasInstance(other) { return false }
     let mut left = self.entries
     let mut right = other.entries
@@ -116,7 +116,7 @@ impl<T> Journal<T> {
   ///
   /// @param other Value to compare with this journal.
   /// @returns `true` when the journals are unequal.
-  !=(_ other: Dynamic) -> Bool = not (self == other)
+  !=(_ other: Any) -> Bool = not (self == other)
 
   /// Computes an order-sensitive hash from the journal entries.
   ///

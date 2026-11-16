@@ -54,7 +54,7 @@ export primitive class String is Value {
   ///
   /// @param source Byte sequence or list of byte values.
   /// @returns The decoded string, or a `Utf8Error` when the bytes are invalid.
-  Self.fromUtf8(_ source: Dynamic) -> Result<String, Utf8Error> {
+  Self.fromUtf8(_ source: Any) -> Result<String, Utf8Error> {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     let s = b.rawUtf8
     if s == Option<String>::None {
@@ -67,7 +67,7 @@ export primitive class String is Value {
   ///
   /// @param source Byte sequence or list of byte values.
   /// @returns The decoded string with replacement characters for invalid sequences.
-  Self.fromUtf8Lossy(_ source: Dynamic) -> String {
+  Self.fromUtf8Lossy(_ source: Any) -> String {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     b.rawUtf8Lossy
   }
@@ -220,7 +220,7 @@ export primitive class String is Value {
   }
 
   /// Subscript operator for String.
-  [_ index: Dynamic] -> Dynamic {
+  [_ index: Any] -> Dynamic {
     if StringIndex.hasInstance(index) {
       let offset = index.offset
       if offset < 0 or offset >= rawByteCount {
@@ -290,7 +290,7 @@ export primitive class String is Value {
   /// @param width Minimum character count for the result.
   /// @param fill Value converted to the padding string.
   /// @returns The padded string, or this string when it already meets the width.
-  padStart(_ width: Int, with fill: Dynamic) -> String {
+  padStart(_ width: Int, with fill: Any) -> String {
     let currentLen = charCount
     if currentLen >= width { return self }
     let fillChar = if Char.hasInstance(fill) { fill.toString } else { fill.toString }
@@ -314,7 +314,7 @@ export primitive class String is Value {
   /// @param width Minimum character count for the result.
   /// @param fill Value converted to the padding string.
   /// @returns The padded string, or this string when it already meets the width.
-  padEnd(_ width: Int, with fill: Dynamic) -> String {
+  padEnd(_ width: Int, with fill: Any) -> String {
     let currentLen = charCount
     if currentLen >= width { return self }
     let fillChar = if Char.hasInstance(fill) { fill.toString } else { fill.toString }
@@ -379,7 +379,7 @@ export primitive class String is Value {
   isEmpty -> Bool = rawByteCount == 0
 
   /// Extracts a non-allocating Substring view by half-open byte or index range `[start, end)`.
-  slice(_ start: Dynamic, _ end: Dynamic) -> Substring {
+  slice(_ start: Any, _ end: Any) -> Substring {
     let s = if StringIndex.hasInstance(start) { start.offset } else { start }
     let e = if StringIndex.hasInstance(end) { end.offset } else { end }
     Substring(self, s, e)
@@ -486,7 +486,7 @@ export primitive class String is Value {
   }
 
   /// Checks whether this string contains the given pattern.
-  contains(_ pattern: Dynamic) -> Bool {
+  contains(_ pattern: Any) -> Bool {
     if Char.hasInstance(pattern) or String.hasInstance(pattern) or Substring.hasInstance(pattern) {
       return pattern.findIn(asSubstring, 0).isSome
     }
@@ -498,10 +498,10 @@ export primitive class String is Value {
   }
 
   /// Alias for `contains`.
-  includes(_ needle: Dynamic) -> Bool = contains(needle)
+  includes(_ needle: Any) -> Bool = contains(needle)
 
   /// Determines whether the string begins with the given prefix pattern.
-  startsWith(_ prefix: Dynamic) -> Bool {
+  startsWith(_ prefix: Any) -> Bool {
     if Char.hasInstance(prefix) {
       if first.isSome {
         return first.unwrap == prefix
@@ -536,7 +536,7 @@ export primitive class String is Value {
   }
 
   /// Determines whether the string terminates with the given suffix pattern.
-  endsWith(_ suffix: Dynamic) -> Bool {
+  endsWith(_ suffix: Any) -> Bool {
     if Char.hasInstance(suffix) {
       if last.isSome {
         return last.unwrap == suffix
@@ -569,7 +569,7 @@ export primitive class String is Value {
   }
 
   /// Searches for the first occurrence of `pattern`, returning its start `StringIndex`.
-  find(_ pattern: Dynamic) -> Option<StringIndex> {
+  find(_ pattern: Any) -> Option<StringIndex> {
     let opt = pattern.findIn(asSubstring, 0)
     if opt.isSome {
       return Some(StringIndex.from(opt.unwrap.rawAt(0)))
@@ -599,7 +599,7 @@ export primitive class String is Value {
   }
 
   /// Searches for the first occurrence of `pattern`, returning the matching byte range.
-  findRange(_ pattern: Dynamic) -> Option<Range> {
+  findRange(_ pattern: Any) -> Option<Range> {
     let opt = pattern.findIn(asSubstring, 0)
     if opt.isSome {
       let pair = opt.unwrap
@@ -701,7 +701,7 @@ export primitive class String is Value {
   }
 
   /// If the string starts with `prefix`, returns the Substring after the prefix; otherwise None.
-  stripPrefix(_ prefix: Dynamic) -> Option<Substring> {
+  stripPrefix(_ prefix: Any) -> Option<Substring> {
     if not startsWith(prefix) {
       return None
     }
@@ -718,7 +718,7 @@ export primitive class String is Value {
   }
 
   /// If the string ends with `suffix`, returns the Substring before the suffix; otherwise None.
-  stripSuffix(_ suffix: Dynamic) -> Option<Substring> {
+  stripSuffix(_ suffix: Any) -> Option<Substring> {
     if not endsWith(suffix) {
       return None
     }
@@ -735,12 +735,12 @@ export primitive class String is Value {
   }
 
   /// Splits this string around matches of `pattern` into a lazy sequence of Substrings.
-  split(_ pattern: Dynamic) -> Split {
+  split(_ pattern: Any) -> Split {
     Split(asSubstring, pattern)
   }
 
   /// Splits this string around the first match of `separator` into a pair of Substrings.
-  splitOnce(_ separator: Dynamic) -> Option<(Substring, Substring)> {
+  splitOnce(_ separator: Any) -> Option<(Substring, Substring)> {
     let opt = separator.findIn(asSubstring, 0)
     if opt.isSome {
       let pair = opt.unwrap
@@ -769,7 +769,7 @@ export primitive class String is Value {
   }
 
   /// Replaces the first occurrence of `pattern` with `replacement`.
-  replaceFirst(_ pattern: Dynamic, with replacement: String) -> String {
+  replaceFirst(_ pattern: Any, with replacement: String) -> String {
     let opt = pattern.findIn(asSubstring, 0)
     if opt.isSome {
       let pair = opt.unwrap
@@ -781,7 +781,7 @@ export primitive class String is Value {
   }
 
   /// Replaces all occurrences of `pattern` with `replacement`.
-  replaceAll(_ pattern: Dynamic, with replacement: String) -> String {
+  replaceAll(_ pattern: Any, with replacement: String) -> String {
     let mut out = ""
     let mut cursor = 0
     let total = rawByteCount

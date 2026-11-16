@@ -175,7 +175,7 @@ native class Range is Value {
   }
 
   /// Compares ranges by bounds and upper-bound inclusivity.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Range.hasInstance(other) {
       return false
     }

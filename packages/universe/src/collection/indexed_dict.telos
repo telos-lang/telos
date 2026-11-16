@@ -136,7 +136,7 @@ native class IndexedDict<K, V> is Object {
     return result
   }
 
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not (IndexedDict.hasInstance(other)) { return false }
     let mut left = List<Dynamic>()
     let mut i = 0

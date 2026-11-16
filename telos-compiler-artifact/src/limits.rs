@@ -42,7 +42,7 @@ impl Default for ValidationLimits {
             max_kind_nodes: 1_000_000,
             max_parameters: 1_000_000,
             max_static_values: 1_000_000,
-            max_semantic_entries_per_family: 1_000_000,
+            max_semantic_entries_per_family: 4_000_000, // also the whole-payload decode item budget; the Universe semantic world needs ~1.1M
             max_query_roots: 100_000,
             max_query_dependencies_per_root: 10_000,
             max_metadata_bytes: 64 * 1024 * 1024,     // 64 MiB

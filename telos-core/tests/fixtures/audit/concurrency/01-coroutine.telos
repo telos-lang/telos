@@ -8,7 +8,7 @@ let f = Fiber(|first| {
 })
 System.print(f.isRoot)
 let a = Fiber(|| { System.print(f.call("first")); System.print(f.isDone) })
-let b = Fiber(|| { System.print(f.try("second") == err); System.print(f.isDone) })
+let b = Fiber(|| { System.print(f.try(with: "second") == err); System.print(f.isDone) })
 let c = Fiber(|| { System.print(f.call() == err); System.print(f.isDone); System.print(f.error.isNone) })
 a.call()
 b.call()

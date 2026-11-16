@@ -10,7 +10,7 @@ This is Telos's single decision registry. A Telos Decision Record (TDR) records 
 - Status, supersession, amendment, and related-decision edges remain in each record's metadata and body. The legacy source identifier is listed below for lookup.
 - `docs/design/` is outside this registry. Proposals and research there cannot override the specification or an accepted TDR.
 
-The registry contains 104 accepted TDRs, 11 proposed records, and 13 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
+The registry contains 104 accepted TDRs, 12 proposed records, and 13 retired records. Accepted numbering excludes every proposed and retired record, including legacy files that were stored in the wrong status directory.
 
 `accepted/` describes the current design. When a later decision supersedes an accepted record's central ruling, the record moves to `retired/` and keeps its former number as provenance (`Former number: TDR-NNNN`); accepted numbers are never reused, so the accepted sequence may have gaps. A record whose central ruling survives stays accepted; the amending record names it under `Amends`.
 
@@ -144,6 +144,7 @@ Proposed records do not reserve or consume TDR numbers. They become numbered onl
 | [TDR — The metaobject gate: `Method.fromBlock`, `Method#invokeOn`, `Behavior#defineMethod` (floor amendment; amends ADR-0019)](./proposed/metaobject-gate-floor-amendment.md) | 2026-07-20 | The metaobject gate: `Method.fromBlock`, `Method#invokeOn`, `Behavior#defineMethod` (floor amendment; amends ADR-0019) | PDR-0024 | Proposed |
 | [TDR — `Archon.toml` is the only manifest: names normalize to identifiers and development worlds are declared](./proposed/archon-manifest-names-and-declared-dev-worlds.md) | 2026-10-25 | `Archon.toml` is the only manifest: names normalize to identifiers and development worlds are declared | none | Proposed |
 | [TDR — Optional generic constraints use explicit caller evidence](./proposed/optional-generic-constraints-with-explicit-evidence.md) | 2026-11-02 | Optional generic constraints use explicit caller evidence | none | Proposed |
+| [TDR — Amend the native floor for typed dispatch: renamed, added and removed bindings](./proposed/typed-dispatch-native-binding-renames.md) | 2026-11-16 | Amend the native floor for typed dispatch: renamed, added and removed bindings | none | Proposed |
 
 ## Retired registry
 

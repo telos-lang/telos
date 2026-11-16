@@ -313,15 +313,13 @@ fn native_rest_primitives_share_the_method_dictionary_and_rest_index() {
 fn sealed_hierarchy_rejects_runtime_reparent_and_keeps_invariants() {
     // U13 / DEC-U13a=A ([ADR-0026](../../docs/adr/accepted/0026-class-hierarchy-mutability.md),
     // [ADR-0041](../../docs/adr/accepted/0041-hierarchy-stability-policy.md)): a class's
-    // `superclass` is sealed at creation — `class_set_superclass` (the
-    // `superclass=(_)` primitive, installed on `Behavior`) always errors and
-    // never mutates the class graph, so `ClassId`-keyed dispatch and the
-    // ADR-0011 fixed instance slot layout stay provably stable. This asserts
-    // the reject is a clean, typed [`RuntimeError::InvalidSetSuper`] (never a
-    // panic), that the attempted reparent leaves `Dog.superclass` untouched,
-    // and that `verify_invariants()` is still green *after* the rejected
-    // mutation — the tower cannot be silently corrupted by a reparent attempt.
-    use telos_core::primitive::class::class_set_superclass;
+    // `superclass` is sealed at creation. The Universe no longer declares a
+    // `superclass=(_)` member at all, so a reparent attempt is an ordinary
+    // failed send that never mutates the class graph; `ClassId`-keyed dispatch
+    // and the ADR-0011 fixed instance slot layout stay provably stable. This
+    // asserts the attempt fails cleanly (never a panic), that it leaves
+    // `Dog.superclass` untouched, and that `verify_invariants()` is still
+    // green *after* the rejected mutation.
 
     let mut vm = VM::new();
     let module = vm.create_module("main", "test");
@@ -331,12 +329,9 @@ fn sealed_hierarchy_rejects_runtime_reparent_and_keeps_invariants() {
     let cat = vm.create_class(module, "Cat", Some(object_class));
 
     let dog_value = Value::obj(dog);
-    let result = class_set_superclass(&mut vm, &dog_value, &[Value::obj(cat)]);
-
-    match result {
-        Err(PhError::Runtime(RuntimeError::InvalidSetSuper)) => {}
-        other => panic!("expected RuntimeError::InvalidSetSuper, got {other:?}"),
-    }
+    let set_superclass = vm.get_or_intern("superclass=(_)");
+    let result = vm.send_dynamic(dog_value, set_superclass, &[Value::obj(cat)]);
+    assert!(result.is_err(), "a runtime reparent attempt must fail, got {result:?}");
 
     assert_eq!(
         vm.heap.class(dog).superclass,
@@ -1106,7 +1101,7 @@ fn floor_census_matches_installed_bindings() {
         (c.mut_map_class, false, "remove(_)"),
         (c.mut_map_class, false, "clear"),
         (c.mut_map_class, false, "clone"),
-        (c.mut_map_class, false, "toMap"),
+        (c.mut_map_class, false, "freeze"),
         (c.mut_map_class, false, "rawEntryAt(_)"),
         (c.mut_map_class, false, "mutationVersion"),
         (c.mut_map_class, false, "rawAssertVersion(_)"),
@@ -1118,7 +1113,7 @@ fn floor_census_matches_installed_bindings() {
         (c.mut_set_class, false, "remove(_)"),
         (c.mut_set_class, false, "clear"),
         (c.mut_set_class, false, "clone"),
-        (c.mut_set_class, false, "toSet"),
+        (c.mut_set_class, false, "freeze"),
         (c.mut_set_class, false, "rawAt(_)"),
         (c.mut_set_class, false, "mutationVersion"),
         (c.mut_set_class, false, "rawAssertVersion(_)"),

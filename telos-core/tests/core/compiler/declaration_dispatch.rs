@@ -498,7 +498,7 @@ fn private_subscript_enforces_visibility() {
 
 #[test]
 fn reflection_cannot_bypass_private_visibility() {
-    let err = run_source("class Vault {\n  private secret -> Int = 42\n}\nVault().perform(#secret)\n").unwrap_err();
+    let err = run_source("class Vault {\n  private secret -> Int = 42\n}\nVault().send(#secret)\n").unwrap_err();
     assert!(err.contains("member.private_access"), "unexpected error: {err}");
 }
 

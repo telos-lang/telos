@@ -278,7 +278,7 @@ The send kinds in [typed-dispatch.md](typed-dispatch.md) gain one row:
 A selecting send performs selection, not a check, and can't fail, because of ROUTE-COVER.
 
 - **ROUTE-DYNAMIC.** A Dynamic send to a multi-arm set uses selection as its
-  entry check, then DSP-RESULT-EXPECTS. `Message#sendTo` follows the same
+  entry check, then DSP-RESULT-EXPECTS. `Message#send(to:)` follows the same
   boundary checks, but its generic phase is state-sensitive:
   - nonempty `message.typeArguments` is already-fixed `G` and uses fixed-G
     resolution;
@@ -490,7 +490,7 @@ type ResultFor<S, Sel: Selector, G: PositionalPack<Type>, A: CompletePack<Type>>
   `S |= Applies<Sel, G, A>`. `Call<S>` gains `type Pack`, with `Arguments == Pack`, and its `Result` is
   that of `RouteFor`. On a one-arm route, `A` is that route's pack, and `CALL-KEY-UNIQUE` holds per
   `(S, Sel, G, A)`.
-- **ROUTE-PERFORM.** Typed `perform` infers `A` from the static argument pack, so it's typed like the
+- **ROUTE-PERFORM.** Typed `send` infers `A` from the static argument pack, so it's typed like the
   static send, including splits.
 - **ROUTE-KEY-MATCH.** `match C::Sel` refines only `Sel`. `match C::Arguments { Pack<Expr> => … }` adds
   `C == CallKey<S, C::Sel, C::Generics, Pack<Expr>>`, which reduces `C::Result` to that route's result.
@@ -789,7 +789,7 @@ Applied to the owning documents on 2026-11-06.
 |---|---|
 | [core-traits.md](core-traits.md) | "Numeric routes and generic witnesses" is replaced by [`Number`](#number). WIT rules and FAM-ERASED-INSTANTIATE are withdrawn. OP-CLOSED's rationale, OP-MIXED-GENERIC and the erased-route note change as above. |
 | [surfaces.md](surfaces.md) | ROUTE-ENTRY, ROUTE-SUB and ROUTE-ACCEPTS. `Applies`, `RouteFor`, `ResultFor`. `CallKey` gains `A`; `Call` gains `Pack`. SURF-CONDITIONAL's coherence statement applies per arm. WIT-SURFACE leaves SURF-ROUTE-VARIANCE. |
-| [typed-dispatch.md](typed-dispatch.md) | The "Selecting" send kind. DSP-OVERRIDE-VARIANCE applies through ROUTE-OVERRIDE-SUB, and its erased exception is removed. `G` is no longer empty because of erasure. `perform` per ROUTE-PERFORM. DSP-NEVER-CLASS-SIDE records COND-NEVER-CLASS. |
+| [typed-dispatch.md](typed-dispatch.md) | The "Selecting" send kind. DSP-OVERRIDE-VARIANCE applies through ROUTE-OVERRIDE-SUB, and its erased exception is removed. `G` is no longer empty because of erasure. `send` per ROUTE-PERFORM. DSP-NEVER-CLASS-SIDE records COND-NEVER-CLASS. |
 | [families.md](families.md) | ROUTE-FAM-ACTIVATION, ROUTE-SNAPSHOT, ROUTE-UNBOUND-FUNCTION. FAM-ERASED-INSTANTIATE removed. |
 | [methods.md](methods.md) | ROUTE-METHOD-ARM, `lookup`, fixed-G `resolve`, Dynamic `resolveDynamic`, ROUTE-DYNAMIC-METHOD. Revised: MTH-ROUTE types a `Method` by its arm's route `F`, replacing the arm pack `A`. |
 | [reflection.md](reflection.md) | `RouteDescriptor`, `SurfaceEntry.routes`. |
@@ -922,7 +922,7 @@ rules above stand either way. Each result affects only the implementation.
 | ROUTE-ACCEPTS | `CallShape` projections exist only for one-arm sets |
 | ROUTE-P2 | `Applies` is justified as a new intrinsic |
 | ROUTE-CALL-KEY | keys are unique per `(S, Sel, G, A)` |
-| ROUTE-PERFORM | `perform` types like the static send |
+| ROUTE-PERFORM | `send` types like the static send |
 | ROUTE-KEY-MATCH | matching `C::Arguments` refines the key |
 | ROUTE-FAM-SEND | activation is the send, selection included |
 | ROUTE-FAM-ACTIVATION | activation is typed by `Applies` |

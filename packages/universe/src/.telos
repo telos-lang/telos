@@ -41,7 +41,6 @@ expose .diagnostic
 expose .feature
 expose .collection
 expose .iteration
-expose .unsupported
 expose .tuple
 expose .pack
 expose .record

@@ -919,24 +919,7 @@ impl VM {
             }
             MethodKind::Primitive(PrimitiveFn::Legacy(_)) => unreachable!("legacy primitive returned above"),
             MethodKind::RouteHead => unreachable!("route head resolved to an exact arm above"),
-            MethodKind::ProxyStub => {
-                if site_contract.is_none() {
-                    return Err(RuntimeError::Internal(
-                        "ProxyStub activation requires the initiating caller Message contract".into(),
-                    )
-                    .into());
-                }
-                if self.heap.method(method).proxy_stub.is_none() {
-                    return Err(RuntimeError::Internal(
-                        "ProxyStub method has no typed interception runtime metadata".into(),
-                    )
-                    .into());
-                }
-                Err(RuntimeError::Internal(
-                    "ProxyStub runtime metadata reached activation before proxy instance synthesis was linked".into(),
-                )
-                .into())
-            }
+            MethodKind::ProxyStub => self.activate_proxy_stub(method, receiver_idx, arity, selector, site_contract, type_environment),
             MethodKind::ModuleProjection(projection) => match projection {
                 crate::method::ModuleProjection::BindingGet(binding) => {
                     if arity != 0 {

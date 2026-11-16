@@ -254,7 +254,7 @@ impl Rational {
   ///
   /// @param other — Value compared with this ratio.
   /// @returns `true` only when `other` is an equal Rational.
-  ==(_ other: Dynamic) -> Bool {
+  ==(_ other: Any) -> Bool {
     if not Rational.hasInstance(other) { return false }
     if self.numerator == other.numerator {
       return self.denominator == other.denominator

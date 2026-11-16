@@ -1,5 +1,6 @@
 from .iter import Iter
 from .indexed import IndexedIter
+from universe.traits import Hash
 from universe.text.builder import StringBuilder
 from universe.diagnostic.argument import ArgumentError
 
@@ -284,72 +285,36 @@ trait Iterate
   ///
   /// @param block Produces a grouping key for each item.
   /// @returns A map from keys to lists of matching items in source order.
-  group(by block: (Self::Item) -> Dynamic) -> Map<Dynamic, Dynamic> {
-    let mut it = self.iter
-    let mut result = MutMap<Dynamic, Dynamic>()
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      let mut key = block.call(val)
-      result.get(key).match(
-        some: |list| {
-          list.append(val)
-          val
-        },
-        none: || {
-          let mut new_list = List<Dynamic>()
-          result.insert(new_list, for: key)
-          new_list.append(val)
-          val
-        }
-      )
-      step = it.next
-    }
-    return result.toMap
+  group<K>(by block: (Self::Item) -> K) -> Map<K, List<Self::Item>>
+    where K |= Hash
+  {
+    return IterSupport.group(self, by: block)
   }
 
   /// Splits items into matching and non-matching lists in source order.
   ///
   /// @param predicate Test applied to each item.
   /// @returns A pair containing accepted items followed by rejected items.
-  partition(where predicate: (Self::Item) -> Bool) -> (List<Dynamic>, List<Dynamic>) {
-    let mut accepted = List<Dynamic>()
-    let mut rejected = List<Dynamic>()
-
-    let mut it = self.iter
-    while let Option::Some(val) = it.next {
-      if predicate.call(val) {
-        accepted.append(val)
-      } else {
-        rejected.append(val)
-      }
-    }
-
-    return (accepted, rejected)
+  partition(where predicate: (Self::Item) -> Bool) -> (List<Self::Item>, List<Self::Item>) {
+    return IterSupport.partition(self, where: predicate)
   }
 
   /// Collects the items into a set.
   ///
   /// @returns A set containing the distinct items.
-  toSet -> Set<Dynamic> {
-    let mut result = MutSet<Dynamic>()
-
-    let mut it = self.iter
-    let mut step = it.next
-    while step.isSome {
-      let mut val = step.unwrap
-      result.insert(val)
-      step = it.next
-    }
-
-    return result.toSet
+  toSet -> Set<Self::Item>
+    where Self::Item |= Hash
+  {
+    return IterSupport.toSet(self)
   }
 
   /// Collects key-value entries into a map, failing on duplicate keys.
   ///
   /// @returns The map, or `DuplicateKeyError` for the first repeated key.
-  toMap -> Result<Map<Dynamic, Dynamic>, DuplicateKeyError> {
-    let mut result = MutMap<Dynamic, Dynamic>()
+  toMap<K, V> -> Result<Map<K, V>, DuplicateKeyError>
+    where Self::Item == (key: K, value: V), K |= Hash
+  {
+    let mut result = MutMap<K, V>()
 
     let mut it = self.iter
     let mut step = it.next
@@ -362,16 +327,18 @@ trait Iterate
       result.insert(entry.value, for: key)
       step = it.next
     }
-    return Result::Ok(result.toMap)
+    return Result::Ok(result.freeze)
   }
 
   /// Collects entries into a map, merging values for repeated keys.
   ///
   /// @param block Combines the existing and incoming values for a key.
   /// @returns A map containing the collected entries.
-  toMap(merging block: (Dynamic, Dynamic) -> Dynamic) -> Map<Dynamic, Dynamic> {
+  toMap<K, V>(merging block: (V, V) -> V) -> Map<K, V>
+    where Self::Item == (key: K, value: V), K |= Hash
+  {
     let mut it = self.iter
-    let mut result = MutMap<Dynamic, Dynamic>()
+    let mut result = MutMap<K, V>()
     let mut step = it.next
     while step.isSome {
       let mut entry = step.unwrap
@@ -388,7 +355,7 @@ trait Iterate
       )
       step = it.next
     }
-    return result.toMap
+    return result.freeze
   }
 
   /// Collects the items into a list.
@@ -418,6 +385,64 @@ class IterSupport {
       step = it.next
     }
     return result
+  }
+
+  Self.toSet<I>(_ source: I) -> Set< <I as Iterate>::Item>
+    where I |= Iterate, <I as Iterate>::Item |= Hash
+  {
+    let mut result = MutSet< <I as Iterate>::Item>()
+    let mut it = source.iter
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      result.insert(val)
+      step = it.next
+    }
+    return result.freeze
+  }
+
+  Self.group<I, K>(_ source: I, by block: (<I as Iterate>::Item) -> K) -> Map<K, List< <I as Iterate>::Item>>
+    where I |= Iterate, K |= Hash
+  {
+    let mut it = source.iter
+    let mut result = MutMap<K, List< <I as Iterate>::Item>>()
+    let mut step = it.next
+    while step.isSome {
+      let mut val = step.unwrap
+      let mut key = block.call(val)
+      result.get(key).match(
+        some: |list| {
+          list.append(val)
+          val
+        },
+        none: || {
+          let mut new_list = List< <I as Iterate>::Item>()
+          result.insert(new_list, for: key)
+          new_list.append(val)
+          val
+        }
+      )
+      step = it.next
+    }
+    return result.freeze
+  }
+
+  Self.partition<I>(_ source: I, where predicate: (<I as Iterate>::Item) -> Bool) -> (List< <I as Iterate>::Item>, List< <I as Iterate>::Item>)
+    where I |= Iterate
+  {
+    let mut accepted = List< <I as Iterate>::Item>()
+    let mut rejected = List< <I as Iterate>::Item>()
+
+    let mut it = source.iter
+    while let Option::Some(val) = it.next {
+      if predicate.call(val) {
+        accepted.append(val)
+      } else {
+        rejected.append(val)
+      }
+    }
+
+    return (accepted, rejected)
   }
 }
 

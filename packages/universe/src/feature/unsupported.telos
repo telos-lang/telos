@@ -1,6 +1,7 @@
 //! Structured errors raised by the reserved `unsupported()` intrinsic.
 
 from universe.reflect.type_descriptor import TypeDescriptor
+from universe.selector import Selector
 
 /// Describes a member or bilateral operator that does not support its operands.
 export data Unsupported {
@@ -26,7 +27,8 @@ export data Unsupported {
   )
 }
 
-impl Error for Unsupported {
+// No `Error` trait exists; `Error` is a class. Inherent until one is designed.
+impl Unsupported {
   /// Returns the message for this unsupported operation.
   ///
   /// @returns A message identifying the declined member or unsupported operands.
