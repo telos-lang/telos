@@ -310,12 +310,22 @@ native class Proxy {
 }
 ```
 
-`S` may be explicitly supplied, inferred from an expected result protocol, or
-defaulted by call-site elaboration to the target's viewer-relative surface.
-That defaulting happens at the creating call site, not lexically inside
-Universe.
+Ordinary proxy source-surface inference is deterministic:
+
+1. an explicit `S` wins;
+2. otherwise an expected result protocol may supply `S`;
+3. otherwise `S` defaults to the target's viewer-relative surface at the
+   creating call site.
+
+The interceptor's `Intercept<S>` conformances never choose `S`; after `S`
+is fixed they are only checked as requirements. This avoids a handler with
+several conformances silently deciding the capability shape.
 
 - **PROXY-TARGET-PROOF.** Creation proves `T <: S` under the creator's viewer.
+- **PROXY-S-INFERENCE-ORDER.** Ordinary proxy inference is
+  explicit S > contextual result S > target viewer-relative surface.
+- **PROXY-S-NOT-FROM-HANDLER.** Interceptor conformances validate the chosen
+  surface but never infer it.
 - **PROXY-S-INFERENCE-VIEWER.** Inferred/default `S` is computed at the
   creating call site.
 - **PROXY-RESULT-SURFACE.** The result is structural `S`, never nominal
@@ -735,20 +745,44 @@ native class Proxy {
 }
 ```
 
-The compiler:
+The compiler elaborates construction in a fixed order:
 
-1. fixes/infers source surface `S` at the creation site;
-2. proves `T <: S`;
-3. fixes `FA` and `FR` from explicit arguments/conformance inference;
-4. forms `TransformedSurface<S,FA,FR>`;
-5. proves that transformed surface admitted;
-6. proves `X |= TransformSend<S,FA,FR>`;
-7. synthesizes one physical entry trampoline per exposed route entry plus
-   logical generated arms for the transformed route set, retaining
-   compiler-owned `MappedArmOf` correspondence to source declared arms.
+1. fix source surface `S`:
+   - explicit `S` if supplied;
+   - otherwise the target's viewer-relative surface at the creating call site;
+2. prove `T <: S`;
+3. fix `FA` and `FR`:
+   - explicit map arguments win;
+   - otherwise inspect visible applicable `TransformSend<S,FA,FR>`
+     conformances of `X`;
+   - exactly one `(FA,FR)` pair permits inference;
+   - zero is a missing-conformance error;
+   - more than one is an ambiguity requiring explicit map arguments;
+4. form `TransformedSurface<S,FA,FR>`;
+5. independently admit every transformed route set;
+6. prove the exact chosen `X |= TransformSend<S,FA,FR>` conformance;
+7. if a contextual expected result exists, validate the completed transformed
+   surface against it;
+8. synthesize one physical entry trampoline per exposed route entry plus
+   logical generated arms, retaining compiler-owned `MappedArmOf`
+   correspondence to source declared arms.
+
+The expected transformed result does **not** solve for `S`, `FA` or `FR`
+through inverse row unification, and runtime transformer behavior never
+participates in map inference.
 
 - **XFORM-CONSTRUCTION-TYPED.** Transforming proxies can be created only from
   typed/proven source sites.
+- **XFORM-S-INFERENCE-ORDER.** Transforming source `S` is explicit or defaults
+  to the target viewer-relative surface; contextual transformed result types do
+  not reverse-infer source S.
+- **XFORM-MAP-INFERENCE.** `FA`/`FR` inference is explicit maps first,
+  otherwise exactly one visible applicable `TransformSend<S,FA,FR>`
+  conformance.
+- **XFORM-MAP-AMBIGUOUS.** Multiple applicable map pairs require explicit
+  `FA`/`FR`; the expected transformed result never disambiguates them.
+- **XFORM-NO-INVERSE-INFERENCE.** No inverse unification of mapped protocol rows
+  is part of elaboration.
 - **XFORM-SURFACE-DERIVED.** Exposed surface is derived from source + maps, not
   an independently asserted `U`.
 - **XFORM-SHAPE-EXPOSED.** Generated caller-facing stubs have the transformed
@@ -840,8 +874,15 @@ native class Capability {
 }
 ```
 
-Creation is typed. `S` may be explicit or inferred at the call site, and the
-target is proven to satisfy it under the creator's viewer.
+Creation is typed. Attenuation surface inference is deterministic:
+
+1. explicit `S` wins;
+2. otherwise an expected result of the directly recoverable form `S::Closed`
+   may supply `S`;
+3. otherwise `S` defaults to the target's viewer-relative surface at the
+   creator and is then closed.
+
+The target is proven to satisfy the chosen `S` under the creator's viewer.
 
 The generated exact proxy exposes:
 
@@ -858,6 +899,8 @@ authority.
 
 - **CAP-SURFACE-EXPLICIT.** Attenuation is parameterized by explicit/inferred
   surface `S`, never by Universe's lexical `T::Surface`.
+- **CAP-S-INFERENCE-ORDER.** Attenuation inference is explicit S > directly
+  recoverable contextual closed S > target viewer-relative surface.
 - **CAP-CLOSED.** The returned extension surface is closed.
 - **CAP-FORWARD-ONLY.** Capability stubs have no interceptor.
 - **CAP-NO-EXTRA.** Optional/open-tail/hidden target selectors are not copied
@@ -898,12 +941,52 @@ target and never borrow hidden-target creator authority.
 Capability escape diagnostics are tooling policy; safety comes from controlled
 acquisition and immutable provenance.
 
-## 21. Reflection
+## 21. Reflection and generated type identity
 
 A proxy has an exact generated runtime type.
 
 `TypeDescriptor.of(proxy)` reports that generated type, not the hidden target
 type and not merely static `S`.
+
+Generated type identity is keyed by the **semantic synthesis recipe**, not by
+per-instance hidden state.
+
+The synthesis key includes the inputs that change generated callable shape or
+source-arm provenance:
+
+- generation mode (intercepting proxy, transforming proxy, attenuation, or
+  corresponding generated-forward kind);
+- normalized exposed protocol/stub surface;
+- source protocol when distinct from the exposed surface;
+- canonical `FA`/`FR` recipes for transforming proxies;
+- symbolic rest topology and any semantic generated-stub ABI/version required
+  to interpret the shape.
+
+It excludes per-instance facts:
+
+- target object identity;
+- interceptor/transformer object identity;
+- creator authority token or viewer identity;
+- bound target allocation;
+- dispatch-world identity when the normalized synthesis recipe is portable and
+  WORLD-PROOF-STABLE permits reuse;
+- target nominal identity when it contributes no semantic difference beyond
+  the proven source/exposed surfaces.
+
+Equivalent synthesis recipes may therefore share one generated runtime type
+while storing different targets, handlers and authority provenance in separate
+instances.
+
+- **PROXY-GENERATED-SEMANTIC-KEY.** Generated type identity is canonical
+  synthesis-recipe identity, not allocation identity.
+- **PROXY-GENERATED-NO-AUTHORITY-KEY.** Creator authority/provenance is
+  per-instance state and never distinguishes generated types.
+- **PROXY-GENERATED-XFORM-KEY.** Transforming proxy identity includes canonical
+  source surface and `FA`/`FR` recipes so equal-looking exposed rows cannot
+  erase different source continuation provenance.
+- **PROXY-GENERATED-NO-WORLD-ID.** Process-local DispatchWorld identity is not
+  portable generated-type identity; world-sensitive caches remain guarded
+  separately.
 
 Each exposed route arm has one logical generated Method with implementation
 kind `ProxyStub` (or the corresponding forward-stub kind). Several logical
@@ -919,7 +1002,8 @@ safe callable contracts.
 - **INT-REIFIED.** Ground `S`, Site and Arm inside a handler have total type
   descriptors according to the reified-type specification.
 - **XFORM-REIFIED.** Ground `FA`/`FR` applications and mapped packs needed by
-  an active Transformation are reifiable type recipes/descriptors.
+  an active Transformation are reifiable through the canonical intensional
+  recipes in [type-map-recipes.md](type-map-recipes.md).
 
 ## 22. World semantics
 
@@ -1062,6 +1146,7 @@ target.
 | ID | Statement |
 |---|---|
 | PROXY-SURFACE-EXPLICIT | S is the single promised/proved/stubbed surface |
+| PROXY-S-INFERENCE-ORDER | ordinary proxy S inference is explicit > contextual > target viewer surface |
 | INT-SITE-ARM | Site and selected Arm share exact selector and fixed G |
 | INT-PROVEN-SITE-RESULT | proven sites receive Arm::Result <: Site::Result |
 | INT-CHECKED-SITE-RESULT | checked sites retain an outer result check |
@@ -1074,6 +1159,8 @@ target.
 | PROXY-ROOT-LOCAL | reserved root selectors act on the proxy |
 | PROXY-FINAL-MEDIATED | final non-reserved behavior is mediated normally |
 | XFORM-UNIFORM | FA/FR uniformly derive exposed arms |
+| XFORM-MAP-INFERENCE | maps infer only from a unique visible TransformSend conformance |
+| XFORM-NO-INVERSE-INFERENCE | expected transformed results never inverse-solve S/FA/FR |
 | XFORM-ARM-EXPOSED | transformation carries selected exposed-arm evidence |
 | XFORM-SOURCE-ARM | mapped provenance retains the corresponding source ArmOf<S> without claiming source selection |
 | XFORM-NO-REKEY | no Rekey operator or arm search exists |
@@ -1085,6 +1172,8 @@ target.
 | PROXY-FORWARD-NO-CREATOR-AUTHORITY | explicit redirect never borrows hidden-target creator authority |
 | PROXY-AUTHORITY-NO-FRAME-CONVENTION | authority is explicit semantic evidence, not stack-depth policy |
 | PROXY-REFLECT-NO-UNWRAP | ordinary reflection never reveals hidden mediation state |
+| PROXY-GENERATED-SEMANTIC-KEY | generated types are keyed by semantic synthesis recipes |
+| PROXY-GENERATED-NO-AUTHORITY-KEY | per-instance authority never affects generated type identity |
 | PROXY-WORLD-SHAPE | proxy shape is frozen while handler/target sends remain live |
 | PROXY-WORLD-PROOF | newer observed worlds preserve captured persistent proofs |
 | INT-MESSAGE-LAZY | Message materialization is lazy |
