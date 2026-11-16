@@ -99,7 +99,11 @@ The ordinary case constructs `Unsupported::Member`:
 - `receiver` is the runtime type descriptor of the lexical receiver;
 - `selector` is the executing member selector.
 
-The structured value enters the ordinary guest raise/unwind plane.
+The structured value enters the ordinary guest raise/unwind plane. It is data,
+not an `Error` subclass; the current raise boundary is specified by
+[Runtime errors and guest raises](../errors/runtime-errors.md), and its
+`TypeDescriptor` fields by
+[Runtime typing reflection](../reflection/runtime-typing.md).
 
 **UNSUPPORTED-MEMBER.** Ordinary execution raises
 `Unsupported::Member(receiver, selector)`.

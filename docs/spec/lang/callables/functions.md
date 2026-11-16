@@ -1741,12 +1741,12 @@ The closure retains module context but does not gain `self`.
 | MODFN-WIDEN | widening to broad Module/Package loses module-specific static guarantees |
 | MODFN-DYNAMIC-BROAD | broad/Dynamic modules may still dispatch module-specific routes dynamically |
 | MODFN-ALIAS-DENOTATION | immutable exact module aliases may preserve exact denotation |
-| MODFN-REIFY-EXACT | runtime modules reify to exact ModuleInstance descriptors |
-| MODFN-REIFY-SUBTYPE | ModuleInstance is a Module/Package subtype as applicable |
-| MODFN-REIFY-IDENTITY | ModuleInstance equality follows canonical ModuleIdentity |
-| MODFN-REIFY-NO-SOURCE-SYNTAX | exact module-instance types are not arbitrarily source-constructible |
+| MODFN-REIFY-EXACT | runtime module behavior reifies through the canonical synthetic `<module-behavior>` declaration |
+| MODFN-REIFY-APPLIED | module behavior uses `TypeDescriptor::Applied`, not a dedicated module-instance descriptor case |
+| MODFN-REIFY-IDENTITY | reflected module behavior identity follows canonical synthetic declaration/module identity |
+| MODFN-REIFY-NO-SOURCE-SYNTAX | exact synthetic module-behavior types are not arbitrarily source-constructible |
 | MODFN-REIFY-SURFACE | exact module descriptor surface is viewer/world relative |
-| MODFN-REIFY-PORTABLE | portable module type identity uses portable ModuleIdentity |
+| MODFN-REIFY-PORTABLE | portable module behavior identity uses portable module/declaration identity |
 | MODFN-HOLDER-ONE | every canonical materialized module has one stable generated behavior-holder identity across dispatch worlds |
 | MODFN-HOLDER-MODULE | ordinary module holder is behaviorally under Module |
 | MODFN-HOLDER-PACKAGE | package holder is behaviorally under Package |
@@ -1887,7 +1887,7 @@ canonical ModuleIdentity
         │
         ├── exact live Module object
         │       │
-        │       └── source-unnameable ModuleInstance behavior type/holder
+        │       └── source-unnameable synthetic <module-behavior> type/holder
         │
         └── selector-keyed module behavior
                 │
