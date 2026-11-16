@@ -3,8 +3,8 @@
 Status: **authoritative for Telos NEXT**, accepted 2026-11-16.
 
 Semantic ownership: source-owned runtime type descriptors, callable/route
-descriptors, viewer-relative surface descriptors, and executable method-table
-reflection.
+descriptors, viewer-relative surface descriptors, descriptive method-table
+reflection and the distinction from separately acquired executable Methods.
 
 Related specifications:
 [Type values](../typing/type-values.md),
