@@ -14,7 +14,7 @@ The declaration keyword, semantic owner, and case identity are shared across
 both shapes. Physical representation remains an implementation choice.
 
 C4 structural reflection is specified by
-[Structural Products](../structural-products.md): every product-shaped `data`
+[Structural Products](../../../specs/structural-products.md): every product-shaped `data`
 declaration receives compiler-derived sealed `Product` plus
 `OrderedProduct` or `UnorderedProduct` capability according to its payload form.
 The reflected payload shape does not replace this document's nominal data identity.
@@ -27,9 +27,9 @@ not add components or cases to the owner.
 
 A data value is a static value when it is built statically from a static-eligible
 constructor with static arguments, and the same declaration serves runtime and
-static code ([TDR-0098](../../decisions/accepted/0098-static-data-is-decided-per-value.md)).
-See [Type-Level Domains](../type-level-domains.md) for static-domain semantics,
-[Type Members](../type-members.md) for identity and associated namespace rules,
+static code ([TDR-0098](../../../decisions/accepted/0098-static-data-is-decided-per-value.md)).
+See [Type-Level Domains](../../../specs/type-level-domains.md) for static-domain semantics,
+[Type Members](../../../specs/type-members.md) for identity and associated namespace rules,
 and [Implementation Declarations](impl.md) for placement.
 
 ```telos
