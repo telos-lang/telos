@@ -10,7 +10,7 @@ Those belong respectively to
 [selectors](selectors.md), [operator traits](../traits/operators.md),
 [route sets](route-sets.md), [unsupported()](../intrinsics/unsupported.md),
 [typed dispatch](typed-dispatch.md), and
-[typed interception](typed-interception.md).
+[typed interception](interception.md).
 
 ## 1. Operator expression versus send
 
