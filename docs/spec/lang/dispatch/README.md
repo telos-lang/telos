@@ -43,9 +43,12 @@ Route set admission and selection
         ↓
 CallSite / Call / Message
         ↓
+Callable reflection ── authority
+        ↓                 │
 Typed callable capabilities
-        ↓
+        ↓                 │
 Interception / transformation / attenuation
+        └────────── worlds / proof lifetime
 ```
 
 Reflection observes these same semantic objects. It never defines a parallel
