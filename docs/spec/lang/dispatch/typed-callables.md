@@ -259,6 +259,20 @@ specification. Activation is a checked Dynamic send.
 
 A Method is one captured implementation, not a selector family.
 
+The exact-arm instantiation helper is a transparent alias over the ordinary
+one-entry `Accepts` rule:
+
+```telos
+type Instantiated<
+  Sel: Selector,
+  F,
+  G: PositionalPack<Type>,
+> = <OneEntry<Sel, F> as Accepts<Sel, G>>::Route
+```
+
+It is well-formed only when `G` matches the captured arm binder arity/bounds;
+for a monomorphic arm `G == ()`. The result conforms to `CallShape`.
+
 ```telos
 native primitive class Method<
   H,
@@ -313,22 +327,14 @@ before producing argument/result projections.
 When `Sel` has exactly one arm in the acquisition fragment, `F` may be
 elaborated/inferred from the selector.
 
-For multi-arm entries, acquisition identifies one declared arm explicitly by
-its declared argument pack.
+For multi-arm entries, exact acquisition identifies one declared arm explicitly
+through the argument-pack evidence accepted by the acquisition API. The
+resulting `DynamicMethod` can then be narrowed to the exact typed
+`Method<H,Sel,F>`.
 
-Conceptual helper:
-
-```telos
-type ArmRoute<
-  P,
-  Sel: Selector,
-  A: CompletePack<Type>
-> = /* the unique declared arm route in P at declared pack A */
-```
-
-- **MTH-ARM-ACQUIRE.** An explicit arm pack must identify exactly one declared
-  arm.
-- **MTH-ELIDE.** Arm route information may be omitted only where the selector
+- **MTH-ARM-ACQUIRE.** Exact acquisition must identify exactly one declared arm
+  before typed Method narrowing.
+- **MTH-ELIDE.** Arm route information may be inferred only where the selector
   is statically one-arm.
 
 ## 8. BoundMethod
@@ -713,6 +719,7 @@ captures.
 | FAM-UNBOUND | UnboundFamily binding remains virtual/live |
 | FAM-DYNAMIC-BOUNDARY | DynamicFamily is a checked Dynamic boundary |
 | MTH-ONE-ARM | Method denotes one exact implementation arm |
+| MTH-INSTANTIATED | Instantiated is the one-entry Accepts specialization of a captured arm |
 | MTH-EXACT-ENTRY | Method invocation never redispatches |
 | MTH-FROZEN | Method implementation identity survives later publication |
 | FAM-SNAPSHOT-EFFECTIVE | MethodFamily captures effective arms |
