@@ -503,13 +503,10 @@ must preserve the persistent route/surface/conformance proofs on which that
 code/capability depends. Direct-binding compatibility is only one instance of
 that broader rule.
 
-- **WORLD-ONE-SEND.** One send uses one captured world for lookup, G fixing,
-  route selection and activation.
-- **WORLD-STATIC-COMPAT.** Direct/static bindings are guarded by the general
-  persistent-proof compatibility rule.
-- **WORLD-ROUTE-PROOF-STABLE.** Publication cannot invalidate previously
-  persistent route coverage, monotonic-result or required-entry proofs while
-  allowing the dependent typed capability to observe the new world.
+The owning world invariants are WORLD-ONE-SEND, WORLD-STATIC-COMPAT and
+WORLD-PROOF-STABLE in [worlds.md](worlds.md). Route-set publication must in
+particular preserve persistent route coverage, result-monotonicity and
+required-entry proofs for dependent typed capabilities.
 
 
 ## 19. Reflection
@@ -622,8 +619,5 @@ Route admission is deterministic and bounded.
 | ROUTE-MAP-PROVENANCE | mapping retains compiler-owned source-to-mapped arm correspondence |
 | ROUTE-TARGET-RESELECTS | proceed/forward perform new live target selection |
 | ROUTE-MAP | mapped sets pass ordinary admission |
-| WORLD-ONE-SEND | one send uses one captured dispatch world |
-| WORLD-STATIC-COMPAT | direct bindings are covered by persistent-proof compatibility |
-| WORLD-ROUTE-PROOF-STABLE | newer worlds preserve persistent route/surface proofs |
 | ROUTE-REFLECT-SAME-KERNEL | reflection shares inference and arm selection |
 | ROUTE-ADMISSION-LIMIT | over-budget candidate sets are rejected |
