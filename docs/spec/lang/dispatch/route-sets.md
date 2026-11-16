@@ -532,12 +532,12 @@ primitive class DynamicRoute {
   native methods -> PositionalPack<MethodDescriptor>
 
   native resolve(
-    typeArguments: TypeArgumentView,
-    for arguments: TypeDescriptorView,
+    typeArguments: PositionalPack<TypeDescriptor>,
+    for arguments: PositionalPack<TypeDescriptor>,
   ) -> Option<MethodSelectionDescriptor>
 
   native resolveDynamic(
-    for arguments: TypeDescriptorView,
+    for arguments: PositionalPack<TypeDescriptor>,
   ) -> Option<MethodResolution>
 }
 ```
@@ -545,7 +545,9 @@ primitive class DynamicRoute {
 - **ROUTE-CANONICAL.** Reflected arms use a canonical most-specific-first
   linear extension, with semantic descriptor fingerprint tie-breaking.
 - **ROUTE-REFLECT-FIXED-G.** Fixed-G reflection substitutes exactly supplied
-  `G` before argument tests.
+  `G` before argument tests. Reflection uses ordinary
+  `PositionalPack<TypeDescriptor>` values for supplied type/argument
+  descriptors; no separate undefined view type participates in semantics.
 - **ROUTE-REFLECT-DYNAMIC.** Dynamic reflection invokes the shared Dynamic-G
   kernel and then fixed-G selection.
 - **ROUTE-REFLECT-SAME-KERNEL.** Reflection has no independent overload
