@@ -31,7 +31,16 @@ The suite deliberately separates five questions that previous drafts mixed:
 | [authority.md](authority.md) | contract-vs-authority, operation/snapshot/implementation authority and capability provenance |
 | [worlds.md](worlds.md) | DispatchWorld publication, live/frozen capability lifetime and persistent-proof stability |
 | [type-map-recipes.md](type-map-recipes.md) | canonical intensional identity/reification for dispatch type maps |
-| [typed-interception.md](typed-interception.md) | Invocation, Transformation, Intercept, TransformSend, Proxy, Capability.attenuate and compile-time forward |
+| [interception.md](interception.md) | Invocation, Proceed, Intercept and live handler delivery |
+| [proxies.md](proxies.md) | ordinary Proxy construction, generated shape/misses/stacking and generated runtime type identity |
+| [transformers.md](transformers.md) | MapPack, Transformation, LowerArguments, TransformSend and transforming-proxy inference |
+| [capabilities.md](capabilities.md) | Capability.attenuate and closed runtime authority confinement |
+| [forwarding.md](forwarding.md) | source-level compile-time forwarding |
+| [representation.md](representation.md) | mediation argument views, allocation, escape promotion and GC lifetime |
+| [soundness.md](soundness.md) | cross-document proof obligations and closure theorems |
+
+[typed-interception.md](typed-interception.md) is retained only as a
+**non-normative compatibility index** for historical links.
 
 ## Dependency order
 
@@ -52,9 +61,13 @@ Callable reflection ── authority
         ↓                 │
 Typed callable capabilities
         ↓                 │
-Interception / transformation / attenuation
+interception → proxies → transformers / capabilities / forwarding
         ↑                 │
 type-map recipes ─────────┘
+        ↓
+representation
+        ↓
+soundness closure
         └────────── worlds / proof lifetime
 ```
 
@@ -282,6 +295,37 @@ TransformSend conformance. Attenuation uses explicit `S` > directly
 recoverable contextual closed surface > target viewer-relative surface. Handler
 conformances validate a chosen surface; they never choose it.
 
+### Mediation ownership is decomposed
+
+The former monolithic typed-interception authority is retired. Plain
+interception, ordinary proxies, transforming proxies, attenuation, compile-time
+forwarding and representation now have separate normative documents. Authority,
+worlds, checked boundaries, reflection and soundness remain separate
+cross-cutting authorities. The compatibility index contains no normative rules.
+
+### LowerArguments stays deliberately slotwise
+
+`LowerArguments<FA>.lower<T>(FA<T>) -> T` receives only the mapped value and
+original slot type. Selector/label/position awareness belongs to
+`Transformation` or selector-refined handler code; core dispatch does not
+define a generalized `LowerPack` capability.
+
+### Delegation diagnostics are policy only
+
+A legitimately acquired capability may be passed/stored/returned and possession
+continues to authorize exactly its bounded capability. Escape diagnostics may
+be promoted by a project security profile, but warnings/annotations do not
+participate in semantic safety.
+
+### methodFor has one staged meaning
+
+Root `methodFor(selector)` is observational and returns
+`Option<MethodDescriptor>`; selector-only multi-arm ambiguity returns `None`.
+Argument-aware MethodTable/DynamicRoute APIs resolve descriptors.
+`MethodFamily.methodFor<A,Sel>` is the separate exact-arm acquisition and
+returns `DynamicMethod`, followed by optional checked `.typed<H,Sel,F>()`
+narrowing.
+
 ## Foundational invariants
 
 The following invariants apply across the suite.
@@ -321,6 +365,12 @@ The following invariants apply across the suite.
   explicit precedence rules in the mediation specification.
 - **DSP-GENERATED-TYPE-SEMANTIC.** Generated proxy type identity depends on
   semantic synthesis inputs, not per-instance authority or allocation state.
+- **DSP-MEDIATION-DECOMPOSED.** Focused mediation documents own distinct
+  interception/proxy/transform/capability/forwarding/representation semantics.
+- **DSP-SOUNDNESS-CONSOLIDATED.** Cross-layer proof obligations are owned by
+  soundness.md.
+- **DSP-METHODFOR-STAGED.** Root observation, route descriptor resolution,
+  exact-arm acquisition and typed exact narrowing remain separate stages.
 
 ## Withdrawn concepts
 
