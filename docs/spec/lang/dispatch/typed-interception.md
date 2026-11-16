@@ -95,6 +95,8 @@ primitive class Invocation<S, Site, Arm> is Object
   native continuation
     -> Proceed<S, Arm>
 
+  /// Explicit redirect. Unlike proceed, this does not borrow the hidden
+  /// target's creator authority.
   native forward(
     to target: S
   ) -> Arm::Result
@@ -208,6 +210,26 @@ result is within `Arm::Result`.
 
 `Invocation.proceed()` is equivalent to calling the continuation with the
 original evaluated arguments as viewed at `Arm::Arguments`.
+
+### Explicit forwarding authority
+
+`Invocation.forward(to:)` is an explicit redirect to a target supplied by the
+handler. It starts an ordinary live target send with the retained selector,
+fixed `G` and source-arm contract, but it does **not** spend the proxy
+creator's hidden-target authority on that arbitrary target.
+
+The forwarding use must have ordinary authority for the supplied target at the
+handler call site, or the supplied target must itself be an authority-bearing
+capability that grants the operation. The static type `S` proves the contract;
+it is not by itself an authority token.
+
+- **INT-FORWARD-EXPLICIT-AUTHORITY.** Explicit forwarding uses authority
+  legitimate for the explicit target, not creator authority captured for the
+  hidden original target.
+- **INT-FORWARD-NO-CONFUSED-DEPUTY.** Invocation cannot be used as a deputy to
+  apply creator-private authority to an arbitrary third-party target.
+- **INT-FORWARD-LIVE.** A permitted explicit forward is an ordinary fresh live
+  target send.
 
 ## 4. Intercept
 
@@ -371,10 +393,11 @@ Consequences include:
 
 - `proxy.class` reports the generated proxy class;
 - proxy equality/string/query semantics are the root proxy semantics;
-- `respondsTo` performs exact-then-rest resolution against the generated
-  proxy surface;
-- `methodFor` returns a logical generated proxy Method only when the selector
-  identifies one arm; multi-arm entries require argument-aware resolution;
+- `proxy understands selector-or-pattern` observes the generated proxy
+  surface through the compiler-owned predicate;
+- `methodFor` returns a logical generated proxy MethodDescriptor only when the
+  selector identifies one arm; multi-arm entries require argument-aware
+  descriptor resolution;
 - root reflection never substitutes hidden target methods.
 
 `is` and `===` are compiler-owned operations with no surface entry and also
@@ -548,6 +571,8 @@ primitive class Transformation<
     with arguments: ExposedArm::Source::Arguments
   ) -> ExposedArm::Source::Result
 
+  /// Explicit redirect; uses authority legitimate for this explicit target,
+  /// not the proxy creator's hidden-target authority.
   native forward(
     to target: S,
     with arguments: ExposedArm::Source::Arguments
@@ -850,26 +875,28 @@ Static narrowing such as a readonly protocol view is API typing.
 
 ## 20. Creator authority
 
-Proxy/attenuation stubs may represent behavior that was non-public but
-legitimately visible at the creating site.
+Dispatch capability authority is normative in [authority.md](authority.md).
 
-Creation therefore captures immutable provenance for the authority needed to
-perform the target sends represented by `S`.
+Proxy/attenuation creation captures immutable creator provenance only for hidden
+target operations represented by generated stubs. `Proceed` may use that
+authority for the hidden original target. Explicit `forward(to:)` redirects
+are intentionally different: they use authority legitimate for the supplied
+target and never borrow hidden-target creator authority.
 
-- **PROXY-AUTHORITY.** The creating call site's viewer is the authority source.
-- **PROXY-AUTHORITY-S.** Captured authority is usable only for the selectors
-  represented by the promised surface/stubs.
-- **PROXY-AUTHORITY-NO-EXPAND.** Later possession of the proxy cannot widen that
-  authority.
-- **PROXY-AUTHORITY-EXPLICIT-DELEGATION.** Passing a proxy whose `S` contains
-  non-public behavior is explicit capability delegation by the creator.
-- **PROXY-AUTHORITY-NO-FRAME-CONVENTION.** Semantically, creator authority is an
-  explicit lowering/evidence input. An implementation must not make security
-  depend on an accidental stack-frame depth convention.
-- **PROXY-AUTHORITY-REFLECTION.** Ordinary reflection cannot extract or reuse
-  the captured authority token.
+- **PROXY-AUTHORITY.** The creating call site's viewer is the authority source
+  for hidden target operations represented by the generated capability.
+- **PROXY-AUTHORITY-S.** Captured authority is bounded by generated stubs.
+- **PROXY-AUTHORITY-NO-EXPAND.** Possession cannot widen that authority.
+- **PROXY-AUTHORITY-EXPLICIT-DELEGATION.** Passing an authority-bearing proxy
+  intentionally delegates its generated operation capability.
+- **PROXY-AUTHORITY-NO-FRAME-CONVENTION.** Authority is explicit semantic
+  provenance, never accidental stack depth.
+- **PROXY-AUTHORITY-REFLECTION.** Reflection cannot extract the provenance token.
+- **PROXY-FORWARD-NO-CREATOR-AUTHORITY.** Explicit redirect does not spend
+  creator authority on an arbitrary target.
 
-Tooling may lint capability escape across package/module boundaries.
+Capability escape diagnostics are tooling policy; safety comes from controlled
+acquisition and immutable provenance.
 
 ## 21. Reflection
 
@@ -910,13 +937,16 @@ handler implementation: live
 target implementation: live
 ```
 
-subject to ordinary world compatibility requirements.
+subject to [worlds.md](worlds.md), especially `WORLD-PROOF-STABLE`.
 
 - **PROXY-WORLD-SHAPE.** Later worlds cannot add/remove exposed selectors from
   an existing proxy.
 - **PROXY-WORLD-HANDLER.** Handler requirement sends capture their current world.
 - **PROXY-WORLD-TARGET.** Proceed/forward/direct capability stubs capture the
   target-send world at each send boundary.
+- **PROXY-WORLD-PROOF.** Any newer world observed by handler or target sends
+  must preserve the persistent target/conformance/surface proofs captured by
+  the existing proxy.
 - **PROXY-WORLD-CACHE.** Generated-type and dispatch caches include/guard every
   world-sensitive input required by the semantics.
 - **PROXY-WORLD-NO-FINALITY-OBLIGATION.** No special publication rule exists for
@@ -1051,9 +1081,11 @@ target.
 | XFORM-PROCEED-SOURCE | transformation continuation consumes source declared-arm arguments |
 | CAP-CLOSED | attenuation exposes only closed S extension authority |
 | CAP-DYNAMIC-CONFINED | omitted selectors cannot reach the hidden target |
-| PROXY-AUTHORITY | stubs carry creator authority bounded by S |
+| PROXY-AUTHORITY | stubs carry creator authority bounded by S for hidden target operations |
+| PROXY-FORWARD-NO-CREATOR-AUTHORITY | explicit redirect never borrows hidden-target creator authority |
 | PROXY-AUTHORITY-NO-FRAME-CONVENTION | authority is explicit semantic evidence, not stack-depth policy |
 | PROXY-REFLECT-NO-UNWRAP | ordinary reflection never reveals hidden mediation state |
 | PROXY-WORLD-SHAPE | proxy shape is frozen while handler/target sends remain live |
+| PROXY-WORLD-PROOF | newer observed worlds preserve captured persistent proofs |
 | INT-MESSAGE-LAZY | Message materialization is lazy |
 | INT-ESCAPE-PROMOTE | escaping capabilities promote to safe traced storage |
