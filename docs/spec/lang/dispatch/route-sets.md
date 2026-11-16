@@ -489,30 +489,28 @@ routable entries not directly declared by the forwarding class.
 
 ## 18. World semantics
 
-Published dispatch worlds are immutable.
+Dispatch-world lifetime and publication compatibility are normative in
+[worlds.md](worlds.md).
 
-- **WORLD-IMMUTABLE.** A published world never changes in place.
-- **WORLD-ATOMIC-PUBLISH.** Candidate behavior is validated before atomic
-  publication; failure preserves the old world.
-- **WORLD-SEND-LATEST.** A new live send captures the latest world at its send
-  boundary.
-- **WORLD-ONE-SEND.** One send uses one captured world for resolution, generic
-  fixing, selection and activation.
-- **WORLD-METHOD-FROZEN.** Exact Method/DynamicMethod handles retain their
-  acquired implementation.
-- **WORLD-FAMILY-SNAPSHOT.** MethodFamily/BoundMethodFamily retain captured
-  arms.
-- **WORLD-FAMILY-LIVE.** Virtual Family activation starts a live send.
-- **WORLD-PROCEED-LIVE.** Each proceed/forward starts a new live target send.
-- **WORLD-PROXY-SHAPE.** Proxy exposed shape is fixed at creation while target
-  sends remain live.
-- **WORLD-CACHE.** Behavior-sensitive caches are world-owned, world-keyed or
-  world-guarded.
-- **WORLD-STATIC-COMPAT.** A direct/static binding compiled under one world
-  assumption may execute after publication only when the assumption is proven
-  compatible with the new world or the binding is guarded/deoptimized/rebuilt.
+Route selection for one send uses one captured immutable world. Live families,
+proxies and continuations may observe later worlds on later sends, while exact
+Method handles and snapshot MethodFamilies retain their acquired implementation
+state.
 
-A later world cannot mutate an existing proxy into exposing new selectors.
+Most importantly, publication is constrained by `WORLD-PROOF-STABLE`: a newer
+world observable by already-loaded typed code or an existing typed capability
+must preserve the persistent route/surface/conformance proofs on which that
+code/capability depends. Direct-binding compatibility is only one instance of
+that broader rule.
+
+- **WORLD-ONE-SEND.** One send uses one captured world for lookup, G fixing,
+  route selection and activation.
+- **WORLD-STATIC-COMPAT.** Direct/static bindings are guarded by the general
+  persistent-proof compatibility rule.
+- **WORLD-ROUTE-PROOF-STABLE.** Publication cannot invalidate previously
+  persistent route coverage, monotonic-result or required-entry proofs while
+  allowing the dependent typed capability to observe the new world.
+
 
 ## 19. Reflection
 
@@ -531,16 +529,16 @@ intrinsic data RouteSetDescriptor(
 primitive class DynamicRoute {
   native selector -> Selector
   native descriptor -> RouteSetDescriptor
-  native methods -> DynamicMethodView
+  native methods -> PositionalPack<MethodDescriptor>
 
   native resolve(
     typeArguments: TypeArgumentView,
     for arguments: TypeDescriptorView,
-  ) -> RouteMethodSelection
+  ) -> Option<MethodSelectionDescriptor>
 
   native resolveDynamic(
     for arguments: TypeDescriptorView,
-  ) -> DynamicRouteResolution
+  ) -> Option<MethodResolution>
 }
 ```
 
@@ -552,7 +550,9 @@ primitive class DynamicRoute {
   kernel and then fixed-G selection.
 - **ROUTE-REFLECT-SAME-KERNEL.** Reflection has no independent overload
   resolution algorithm.
-- **ROUTE-DYNAMIC-METHOD.** DynamicMethod is one arm.
+- **ROUTE-REFLECT-DESCRIPTIVE.** DynamicRoute reflection returns
+  MethodDescriptor/selection data. It does not acquire executable
+  DynamicMethod authority.
 - **ROUTE-DESC-ADMITTED.** Reflected executable sets are already admitted.
 
 ## 20. Diagnostics
@@ -621,6 +621,7 @@ Route admission is deterministic and bounded.
 | ROUTE-TARGET-RESELECTS | proceed/forward perform new live target selection |
 | ROUTE-MAP | mapped sets pass ordinary admission |
 | WORLD-ONE-SEND | one send uses one captured dispatch world |
-| WORLD-STATIC-COMPAT | direct bindings are guarded against incompatible later worlds |
+| WORLD-STATIC-COMPAT | direct bindings are covered by persistent-proof compatibility |
+| WORLD-ROUTE-PROOF-STABLE | newer worlds preserve persistent route/surface proofs |
 | ROUTE-REFLECT-SAME-KERNEL | reflection shares inference and arm selection |
 | ROUTE-ADMISSION-LIMIT | over-budget candidate sets are rejected |
