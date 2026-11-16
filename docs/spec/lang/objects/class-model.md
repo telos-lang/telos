@@ -28,9 +28,9 @@ This specification does **not** define:
 - instance field syntax, defaults, immutable-field completion, or constructor initialization — see [Class Instance Fields and Construction](../objects/classes.md);
 - foundational value/object identity — see [Values](../objects/values.md);
 - selector identity or method dispatch — see [Typed Dispatch](../dispatch/typed-dispatch.md);
-- source declaration access modifiers — see [Source Declarations](../source-declarations.md);
+- source declaration access modifiers — see [Source Declarations](../../../specs/source-declarations.md);
 - runtime type-value protocol and `Meta<C>` — see [Type Values](../typing/type-values.md);
-- physical VM class/object representation — see [VM Values and Objects](../vm/values-and-objects.md);
+- physical VM class/object representation — see [VM Values and Objects](../../../specs/vm/values-and-objects.md);
 - singleton `object` declarations — see [Object Declarations](object-declarations.md);
 - the `Any` / `Object` / `Value` / `Data` / `SumData` root strata — see [Class Tower](class-tower.md).
 
@@ -166,7 +166,7 @@ Consequently:
 - class identity does not mutate because a source name is rebound;
 - artifact relocation may reconstruct a fresh runtime class object while preserving the same stable declaration identity.
 
-The relationship between declaration bindings and access domains is specified by [Source Declarations](../source-declarations.md).
+The relationship between declaration bindings and access domains is specified by [Source Declarations](../../../specs/source-declarations.md).
 
 ---
 
@@ -374,7 +374,7 @@ a class-side lookup beginning from `Child` may inherit behavior from `Base` acco
 Child.class -> Base.class -> ...
 ```
 
-Selector lookup itself is owned by [Dispatch](../callables/dispatch.md).
+Selector lookup itself is owned by [Dispatch](../dispatch/route-sets.md).
 
 ---
 
@@ -548,7 +548,7 @@ bootstrap, runtime class creation, and executable-artifact loading MUST agree
 on the same policy. A source diagnostic alone is not authority to create an
 otherwise forbidden runtime class.
 
-Under the parallel metaclass rule ([TDR-0002](../../decisions/accepted/0002-metaclass-tower-parallel-rule.md)), a generated metaclass carries the same `base` and `sealed` policy as its source class so the corresponding class-side edge can be established consistently. The source class's `abstract` policy is not copied to its metaclass.
+Under the parallel metaclass rule ([TDR-0002](../../../decisions/accepted/0002-metaclass-tower-parallel-rule.md)), a generated metaclass carries the same `base` and `sealed` policy as its source class so the corresponding class-side edge can be established consistently. The source class's `abstract` policy is not copied to its metaclass.
 
 ---
 

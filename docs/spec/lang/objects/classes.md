@@ -8,7 +8,7 @@ hierarchy identity, method lookup, class-side storage, or physical object
 layout. The general hierarchy model is owned by [Class Model](class-model.md).
 Object declarations reuse the field and parent-initialization rules here. Their
 accepted design is recorded in
-[TDR-0104](../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md),
+[TDR-0104](../../../decisions/accepted/0104-object-declarations-singleton-cardinality-is-vm-invariant.md),
 with detailed semantics in the proposed [Object Declarations](object-declarations.md).
 
 ## Declared instance fields
@@ -36,7 +36,7 @@ ordinary read of that field surfaces `None`; this field rule does not make an
 uninitialized local or global binding read as `None`.
 
 Public stored-property syntax and its backing-storage rules are owned by
-[Bindings and Fields §5](../bindings-and-fields.md#5-fields).
+[Bindings and Fields §5](../../../specs/bindings-and-fields.md#5-fields).
 
 ## Immutable-field initialization
 
@@ -174,4 +174,4 @@ already allocated object and does not allocate a separate parent instance.
 
 The object becomes source-visible only after initialization completes. VM
 cardinality and allocation enforcement are detailed in the proposed
-[Singleton Objects](../vm/singleton-objects.md).
+[Singleton Objects](../../../specs/vm/singleton-objects.md).
