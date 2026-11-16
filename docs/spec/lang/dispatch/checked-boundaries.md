@@ -39,12 +39,14 @@ authority by [authority.md](authority.md).
 | `Message#send(to:)` | use fixed G when present or run the one permitted Dynamic-G inference, resolve/select, check arguments, execute, check Message R |
 | `DynamicFamily` activation | ordinary checked Dynamic-send kernel under the retained family specification and authority |
 | `DynamicFamily.typed<P>()` | validate runtime receiver surface/specification against P and prove no authority escalation before returning typed Family |
-| `DynamicMethod.invoke` | exact-capability authority, selector/declaration-route match, holder/receiver, fixed/inferred method G, exact-arm arguments, exact invocation, Message R check |
+| `DynamicMethod.invoke` | exact-capability authority, **acquired exact-selector scope** and declaration-route match, holder/receiver, fixed/inferred method G, exact-arm arguments, exact invocation, Message R check |
 | `DynamicMethod.typed<H,Sel,F>()` | validate holder, declaration-route acceptance, callable subtype F and generic constraints for the already-acquired exact capability |
-| `Behavior.acquire(MethodDescriptor)` | validate descriptor membership in represented behavior, exact implementation-acquisition authority and acquisition-world compatibility |
+| `Behavior.acquire(MethodDescriptor)` / `Behavior.acquire(descriptor, for: exactSelector)` | validate descriptor membership, required exact-selector specialization for rest declarations, acquired selector scope, implementation authority and acquisition-world compatibility |
+| `MethodFamily.methodFor<A,Sel>` | unique least arm covering the entire static pack A in the frozen snapshot; separately authorize exact implementation extraction, capture Sel-only scope, return DynamicMethod or structured acquisition error |
 | erased `Function` activation | recover the concrete callable contract carried by the runtime function value, validate caller arguments against it, invoke without secondary untyped redispatch, validate caller result |
 | native/foreign return to a typed caller | reified caller-result membership check before delivery |
 | native `doesNotUnderstand` result | reified Message R membership check before delivery |
+| bilateral runtime-only candidate result | after ordinary exact-selector candidate execution, check the result against the **enclosing operator site's** R if no proven candidate-result subtype exists; result TypeError does not permit fallback |
 | any future runtime typed-capability conversion explicitly added to this suite | amendment must name its entry, authority and result checks |
 
 The catalogue is closed for core dispatch. New language/runtime entry points that
@@ -102,10 +104,9 @@ the runtime performs, in order:
 
 1. verifies that possession/acquisition of the DynamicMethod still authorizes
    this exact implementation operation under its frozen capability contract;
-2. verifies operation identity:
-   - for an exact declaration, `message.selector == descriptor.selector`;
-   - for a rest-backed declaration, the retained declaration route accepts the
-     exact `message.selector`;
+2. verifies operation identity: `message.selector` is the **acquired exact
+   selector scope**, and the declaration route (exact or symbolic rest)
+   accepts it. Rest acceptance alone cannot authorize an additional selector;
 3. verifies receiver membership/holder applicability;
 4. uses Message fixed G when present, otherwise performs only the generic
    operation defined by this Method declaration;
@@ -115,8 +116,9 @@ the runtime performs, in order:
 
 No step may select another arm or rediscover a same-named selector.
 
-- **BOUNDARY-DYNAMIC-METHOD-SELECTOR.** Exact invocation checks selector or
-  declaration-route compatibility before argument invocation.
+- **BOUNDARY-DYNAMIC-METHOD-SELECTOR.** Exact invocation checks the acquired
+  exact selector scope **and** declaration-route compatibility before argument
+  invocation.
 - **BOUNDARY-DYNAMIC-METHOD-EXACT.** DynamicMethod.invoke invokes only the
   acquired arm.
 - **BOUNDARY-DYNAMIC-METHOD-AUTHORITY.** Runtime invocation does not expand the
@@ -169,6 +171,36 @@ checked conversion.
   becomes executable authority.
 - **BOUNDARY-BEHAVIOR-WORLD.** World-relative descriptors are revalidated when
   needed before acquisition.
+- **BOUNDARY-METHODFAMILY-EXTRACT.** MethodFamily exact extraction is an
+  authority-acquisition boundary distinct from its authorized snapshot
+  activation; only an authorized unique exact arm is exported.
+
+### Adjacent typed-data recovery (not a dispatch activation)
+
+`Message.decode<B>()` is owned by [typed dispatch](typed-dispatch.md). It
+checks complete pack shape and each represented argument value against `B`
+and returns `Result<B, ArgumentError>`. It neither performs route selection,
+creates persistent `Call<S>` evidence nor grants executable authority. It is
+a typed-data recovery check, not an omitted alternate Dynamic send.
+
+- **BOUNDARY-MESSAGE-DECODE-CLASS.** Message decoding performs checked pack
+  recovery without route selection or proof/authority fabrication.
+
+### Bilateral operator-site result boundary
+
+A bilateral expression may execute a runtime-only exact-selector candidate
+that was not the orientation establishing its static proof. The enclosing
+operator-site result `Rsite` is preserved separately from the candidate's own
+selected-arm result. When no subtype proof establishes the latter is within
+`Rsite`, the returned value is checked against reified `Rsite` before typed
+delivery. Failure is structured `TypeError` at `TypeCheckSite::Result` for
+the canonical direct operator-site selector, not a private decline or a
+reason to try another orientation. This check does not weaken ordinary
+proven-send result guarantees.
+
+- **BOUNDARY-BILATERAL-SITE-RESULT.** A runtime-only bilateral candidate lacking
+  a static result-subtype proof must pass a checked result-membership boundary
+  before returning to typed code; failure cannot backtrack.
 
 ## 8. Native and foreign boundaries
 

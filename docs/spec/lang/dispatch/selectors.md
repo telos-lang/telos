@@ -231,6 +231,13 @@ impl SelectorPattern {
 - **SEL-PATTERN-EXACT-DOMAIN.** A selector pattern ranges over exact selectors.
 - **SEL-PATTERN-NOT-DECLARATION.** A pattern that matches a selector accepted by
   a rest declaration does not imply that the declaration itself is exact.
+- **SEL-PATTERN-SYMBOLIC-INTERSECTION.** Matching a pattern against an
+  admitted symbolic rest declaration is a constraint on exact-selector base,
+  kind and slot shape. Existence is decided by a satisfiable nonempty shape
+  intersection, not by enumerating an unbounded family of exact selectors.
+  Whether that intersection yields a *required effective* surface witness is
+  governed by [surfaces](surfaces.md), including exact precedence, viewer
+  visibility and conditional applicability.
 - **SEL-BASE-EXACT.** Named bases match exactly; there are no spelling-prefix
   selector patterns.
 - **SEL-LITERAL-LIFT.** An exact selector literal where a
@@ -272,9 +279,12 @@ For a pattern `P`:
 x understands P
 ```
 
-is true when the effective surface contains at least one required operation in
-the pattern domain, including operations supplied through symbolic rest
-declarations. A static pattern may yield `UnderstandsPattern<P>` refinement
+is true when the effective viewer-relative surface contains at least one
+**required effective** operation in the pattern domain, including operations
+supplied through a nonempty admitted symbolic rest intersection after exact
+entry precedence, viewer visibility and applicable conditional guards.
+Optional entries and unknown open-row tails do not establish existence.
+A static pattern may yield `UnderstandsPattern<P>` refinement
 evidence describing that matching fragment. Pattern evidence proves existence
 of the matching fragment; it does not prove that an arbitrary selector chosen
 later from the pattern is callable.

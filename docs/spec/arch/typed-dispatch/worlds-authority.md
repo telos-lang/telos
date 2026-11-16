@@ -211,6 +211,8 @@ route result monotonicity used by Proceed
 conditional guard/certificate assumptions
 live family receiver/fragment compatibility
 generated mapped-arm correspondence
+exported structural surface proof with source/destination visibility context
+exact Method acquired selector/holder/implementation scope
 direct/final binding assumptions
 captured authority bounded by a retained callable contract
 ```

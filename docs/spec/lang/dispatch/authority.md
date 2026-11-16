@@ -69,6 +69,51 @@ surface contract != execution authority
 
 without requiring every protocol value to carry a runtime authority object.
 
+### Compositional cross-view export judgment
+
+Let `V` be the source lexical viewer, `U` the destination's permitted
+visibility, `T` the underlying value type and `P` the promised Protocol. A
+local proof `T <: P` relying on `T::Surface` under `V` is **not** an
+exportable proof for a weaker `U` merely because transparent protocol
+subsumption preserves runtime representation. Bare export is permitted only
+if the required `T <: P` relationship is independently valid under `U` (for
+an unrestricted public API, under the public view), or if the actual
+exported value is an independently constructed identity-bearing capability
+whose **own visible behavior** realizes `P` under the authorized grant.
+
+The second case includes legitimate generated `Proxy<S>` and attenuation
+objects returned as ordinary `S`: their generated public stubs carry bounded
+per-instance authority, rather than granting the receiver ambient access to
+private members of their hidden target. This does **not** make arbitrary
+nominal-to-protocol subsumption of the hidden target legal.
+
+The exportability judgment applies transitively to public return values,
+exported fields/properties, module exports, container elements, closures and
+generic instantiation/return paths whenever their type promises require
+privileged-only members. Generic `T <: P` witnesses established under `V`
+cannot be reused as unconstrained public witnesses under `U`. An escaped
+closure or acquired capability may retain its own bounded authority for
+operations it actually defines; ordinary data capture cannot transform the
+captured viewer proof into ambient permission for an unrelated receiver.
+
+Proof validation happens while forming the exported typed promise, not by
+allowing a purportedly proven public send to later fail with `AccessError`.
+A necessary source-viewer proof may be recorded as compiler/linker evidence,
+but viewer names are not transferable runtime authority tokens and are not
+part of transparent Protocol identity. Imported and artifact-loaded
+interfaces must preserve equivalent access-sensitive proof dependencies.
+
+- **AUTH-BARE-EXPORT-JUDGMENT.** Exporting a bare protocol promise to a weaker
+  viewer requires independently accessible evidence in the destination view;
+  privileged source-viewer proof alone cannot justify the exported contract.
+- **AUTH-EXPORT-COMPOSITIONAL.** Generic substitution, public storage,
+  returns, module boundaries and closure escape cannot launder a local
+  private structural witness into a destination-wide one.
+- **AUTH-PROXY-OWN-BEHAVIOR.** A legitimately acquired proxy or attenuated
+  capability may be exported as its promised S because its own generated
+  behavior carries bounded authority; the underlying private target is not
+  thereby exported.
+
 ## 3. Authority categories
 
 Callable capabilities have three distinct authority categories.
@@ -143,6 +188,10 @@ sufficient to authorize later activation of the bounded capability.
 - **AUTH-FRAGMENT-BOUND.** Captured authority is bounded by the selectors,
   receiver scope, route contracts and/or implementation identities represented
   by the capability.
+- **AUTH-METHOD-SELECTOR-SCOPE.** An exact Method capability acquired from a
+  symbolic rest declaration authorizes only its captured exact-selector
+  specialization; acceptance of other selectors by the declaration is not an
+  authority extension.
 - **AUTH-IDENTITY-BEARING.** Hidden authority provenance belongs only to
   identity-bearing capability objects, not transparent structural data.
 
@@ -188,6 +237,10 @@ not permitted to expose as an exact executable handle.
 - **AUTH-METHOD-FAMILY-EXTRACT.** Extracting an exact arm from a MethodFamily
   performs a bounded implementation-authority check and yields DynamicMethod;
   snapshot authority alone is insufficient.
+- **AUTH-METHOD-ERROR-REDACTION.** Unauthorized acquisition never reveals
+  inaccessible arm identities through a more specific error variant; it uses
+  the privacy-safe failure of
+  [MethodAcquisitionError](../diagnostic/method-acquisition-errors.md).
 
 ## 6. Proxy and attenuation authority
 

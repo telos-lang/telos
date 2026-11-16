@@ -303,7 +303,8 @@ class Mixed is PairBase {
   caller contract.
 - **ROUTE-SUPER.** `super` selects against the superclass effective set in
   the captured world.
-- **ROUTE-NO-OVERLOAD-MARKER.** Coexistence requires no keyword.
+The earlier `ROUTE-NO-OVERLOAD-MARKER` rule also applies to inherited
+coexistence; it is not a second normative rule definition.
 
 ## 11. Finality
 

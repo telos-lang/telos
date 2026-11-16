@@ -1257,7 +1257,10 @@ The module object's generated behavior class participates in the ordinary
   declared/effective Method rules.
 
 - **MODFN-REFL-ARMS.** A multi-arm module selector appears as several
-  `DynamicMethod` arms under one selector entry, not as one fake Method head.
+  logical `MethodDescriptor` arms under one selector entry in descriptive
+  `MethodTable` reflection, not as one fake Method head or as executable
+  `DynamicMethod` values. An executable exact module Method requires ordinary
+  authorized implementation acquisition.
 
 - **MODFN-REFL-HEAD-HIDDEN.** Any synthesized runtime route-set head remains
   non-reflective exactly as `ROUTE-ARM-CODE` requires.

@@ -401,7 +401,10 @@ It is a snapshot, not a live virtual lookup.
   the MethodFamily is compatible with the snapshot owner/holders.
 - **FAM-METHODFOR-ARM.** `methodFor<A,Sel>` uses `A` to identify one arm
   from the frozen snapshot and, after the separate implementation-authority
-  check, returns an acquired `DynamicMethod`. A caller that needs a typed exact
+  check, returns an acquired `DynamicMethod` whose authority is limited to
+  the requested exact `Sel`. Arm identification uses the unique least
+  declared arm covering the *whole* static `A` pack, as specified by
+  [callable reflection](callable-reflection.md). A caller that needs a typed exact
   handle uses `DynamicMethod.typed<H,Sel,F>()`; the compiler may refine this
   sequence when H/F are statically known. This keeps contravariant `S` and
   covariant `P` out of invariant exact-Method result positions. Snapshot
@@ -505,7 +508,8 @@ The full descriptor/table/acquisition model is normative in
 - **MTH-DYNAMIC-AUTHORITY.** Possession implies successful exact
   implementation-authority acquisition; a MethodDescriptor alone does not.
 - **MTH-DYNAMIC-TYPED.** `typed` narrows the already-acquired capability to
-  `Method<H,Sel,F>` after holder/route/type checks; it does not acquire broader
+  `Method<H,Sel,F>` after holder/route/type checks **and** a match
+  against the acquired exact selector scope; it does not acquire broader
   authority.
 - Publication does not replace the captured
   implementation identity.

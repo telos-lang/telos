@@ -181,7 +181,8 @@ covers the arm. Merely discovering the MethodDescriptor is insufficient.
 `typed<H,Sel,F>()` succeeds only if:
 
 - the already-acquired method's holder is compatible with `H`;
-- the declaration route accepts exact `Sel`;
+- the declaration route accepts exact `Sel` **and** the acquired capability's
+  exact selector scope includes `Sel`;
 - the instantiated arm is a callable subtype of `F`;
 - required generic constraints are representable/provable.
 
@@ -197,10 +198,10 @@ virtual route selection.
 Before invoking the captured implementation the runtime checks, in order:
 
 1. the retained capability authorizes this exact implementation operation;
-2. operation identity:
-   - exact declaration: `message.selector == descriptor.selector`;
-   - rest declaration: the retained declaration route accepts the exact
-     `message.selector`;
+2. operation identity: `message.selector` equals the exact selector scope
+   retained at acquisition, and the declaration route accepts it. A
+   rest-backed declaration's acceptance of another exact selector does **not**
+   enlarge the acquired capability's selector scope;
 3. receiver membership / holder applicability;
 4. fixed route generics from Message, or the one generic operation defined by
    this Method declaration when Message carries no fixed G;
@@ -211,8 +212,12 @@ Before invoking the captured implementation the runtime checks, in order:
 No same-named selector fallback, route-set reselection or hidden access
 escalation is permitted.
 
-- **MTH-DYNAMIC-SELECTOR-CHECK.** Dynamic exact invocation validates exact
-  selector/declaration-route identity before argument invocation.
+- **MTH-DYNAMIC-SELECTOR-CHECK.** Dynamic exact invocation checks both
+  the acquired exact selector scope and the declaration route before argument
+  invocation.
+- **MTH-DYNAMIC-REST-SCOPE.** Rest declaration acceptance is not transferable
+  authority for additional exact selectors; ordinary acquisition captures one
+  exact selector unless a separately specified broader capability is acquired.
 - **MTH-DYNAMIC-INVOKE-EXACT.** DynamicMethod.invoke calls only its captured
   implementation arm.
 - **MTH-DYNAMIC-INVOKE-AUTHORITY.** Invocation cannot widen the authority
@@ -241,12 +246,30 @@ native primitive abstract base class Behavior is Object {
   native acquire(
     _ descriptor: MethodDescriptor
   ) -> Result<DynamicMethod, MethodAcquisitionError>
+
+  native acquire(
+    _ descriptor: MethodDescriptor,
+    for selector: Selector,
+  ) -> Result<DynamicMethod, MethodAcquisitionError>
 }
 ```
 
 `acquire` checks that the descriptor names an implementation belonging to the
 represented behavior/snapshot and that the acquisition call site has exact
 implementation authority under [authority.md](authority.md).
+
+A declaration-only rest descriptor (`selector == None`) cannot be
+acquired without naming an exact selector. The `acquire(_, for:)` form checks
+that the declaration accepts the specified exact selector and captures
+authority **only** for that specialization; it does not grant authority to
+all selectors the symbolic rest declaration might accept. A matching
+exact-declaration descriptor may be acquired through either form when the
+supplied exact selector agrees. An incompatible or unauthorized acquisition
+fails with the structured
+[MethodAcquisitionError](../diagnostic/method-acquisition-errors.md).
+
+- **BEH-ACQUIRE-REST-EXACT.** Declaration-only rest descriptors require
+  explicit exact-selector acquisition, never inferred declaration-wide rights.
 
 The former unrestricted generic runtime forms:
 
@@ -330,6 +353,40 @@ multi-arm snapshot. A caller that needs a typed exact handle then uses
 `DynamicMethod.typed<H,Sel,F>()`; when holder/route facts are static the
 compiler may refine the acquisition sequence accordingly.
 
+**Exact arm identification.** Resolve `Sel` in the frozen family
+inventory using ordinary exact-before-rest resolution. A candidate declared
+arm *covers* the complete static pack `A` only if every value admitted by
+`A` satisfies its instantiated argument domain and all required generic
+constraints/conditional certificates are established. Among covering arms,
+acquisition identifies the unique least (most-specific) arm according to the
+admitted route-domain relation. A union pack that is covered only by a
+combination of multiple arms does not identify one exact Method. A runtime
+sample value must never be used to guess an arm for the static pack.
+
+If no arm covers `A`, acquisition fails with `NoApplicableArm`; if
+there is no unique least covering arm or no unique valid generic fixing,
+it fails with `AmbiguousArm`. Unauthorized arm identity must be redacted as
+`Unavailable`. After arm identification, the current acquisition context
+must independently authorize extraction of that exact implementation. No
+failed acquisition executes or falls back to another arm.
+
+A static arm/generic-coverage obligation that remains deferred or lacks
+admitted ground evidence cannot silently count as a unique covering arm at
+runtime; acquisition must first establish the required facts or return the
+applicable structured acquisition failure.
+
+A returned `DynamicMethod` captures `Sel` as its **exact selector scope**
+even when the selected declaration is backed by symbolic rest. Its
+`descriptor.route` continues to describe the original declaration, not
+additional executable permission.
+
+- **FAM-METHODFOR-UNIQUE-COVER.** Exact acquisition uses the unique least
+  declared arm covering all of the static pack A, not a runtime-value sample
+  or the union of several arms.
+- **FAM-METHODFOR-EXACT-SELECTOR.** MethodFamily extraction retains the
+  requested exact selector as the only authorized selector for the acquired
+  DynamicMethod.
+
 Returning DynamicMethod here keeps `MethodFamily<-S,+P>` variance sound:
 contravariant `S` and covariant `P` do not appear inside invariant exact
 `Method<...>` result parameters.
@@ -374,7 +431,9 @@ Tooling/debugger privilege is a separate authority.
 | MTH-ROOT-DESCRIPTOR | methodFor returns a descriptor |
 | MTH-DYNAMIC-ACQUIRED | DynamicMethod is an acquired exact implementation capability |
 | MTH-DYNAMIC-FROZEN | DynamicMethod retains its acquired implementation |
-| MTH-DYNAMIC-SELECTOR-CHECK | DynamicMethod.invoke validates selector/declaration-route identity |
+| MTH-DYNAMIC-SELECTOR-CHECK | DynamicMethod.invoke checks exact acquired selector scope and declaration route |
+| MTH-DYNAMIC-REST-SCOPE | rest declarations do not expand acquired exact Method permission |
+| FAM-METHODFOR-UNIQUE-COVER | static pack identifies one least covering arm |
 | MTH-DYNAMIC-INVOKE-EXACT | DynamicMethod.invoke never route-selects another arm |
 | BEH-RUNTIME-ERASED | runtime Behavior cannot manufacture caller-selected typed handles |
 | BEH-ACQUIRE-CHECKED | runtime exact Method acquisition is explicit and authority-checked |

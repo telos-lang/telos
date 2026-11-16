@@ -770,6 +770,13 @@ Each registered bilateral operator needs fixtures where:
 - first orientation has entry but no admitting arm;
 - selected first-orientation arm calls `unsupported()`;
 - selected arm raises an ordinary Error;
+- runtime-only candidate result outside the enclosing operator-site R,
+  producing TypeError without opposite-orientation fallback;
+- runtime-only candidate result inside R, allowing typed delivery;
+- generic arguments G fixed for one candidate but not transferred to fallback;
+- world publication between first-candidate decline and second attempt,
+  preserving the original operator frame's world;
+- an independent nested send observing a newer compatible world;
 - explicit direct/reflected method send is used instead of operator syntax.
 
 For each attempted orientation, the selected arm must equal the arm ordinary
@@ -1000,6 +1007,36 @@ architecture closure.
 A project may stage these gates by implementation milestone. It may not label
 the entire architecture certified until every applicable cell is satisfied or
 the owning feature is explicitly absent from that milestone.
+
+### 35.1 Finding-specific adversarial regression fixtures
+
+In addition to the cross-layer closure matrix, certification of the accepted
+reflection/authority/checked-boundary amendments requires **negative** tests
+for each of the following. A documentation edit, a focused positive test or
+an unrun fixture cannot be reported as runtime certification.
+
+| Fixture | Required observation | Finding |
+|---|---|---|
+| `RF-DESCRIPTOR-NO-CALL` | MethodTable/DynamicRoute return descriptors, including module multi-arm reflection; no Method authority can be reconstructed | D-01/D-02 |
+| `RF-EXACT-FROZEN` | Acquired DynamicMethod invokes same implementation after compatible publication; live Family can see new behavior | D-01 |
+| `ACQ-UNIQUE-STATIC-PACK` | MethodFamily extraction selects unique least arm covering all static A; no runtime-sample selection | D-03 |
+| `ACQ-ERROR-REDACTION` | Ambiguous/nonapplicable queries have structured errors without leaking hidden method identity | D-03 |
+| `ACQ-REST-EXACT` | Acquired rest-backed Method rejects a different exact selector even when its declaration would accept that selector | D-08 |
+| `AUTH-BARE-PROTOCOL-ESCAPE` | Privileged-only nominal-to-Protocol proof cannot cross to weaker public viewer through return, storage or generic substitution | D-05 |
+| `AUTH-GENERATED-DELEGATE` | Legitimate Proxy<S> exposes its own authorized generated behavior, not hidden target-wide authority | D-05 |
+| `BIL-SITE-R-CHECK` | Runtime-only candidate returns wrong site type: result TypeError, no fallback; compatible value succeeds | D-04 |
+| `BIL-WORLD-LEASE` | W0 captured after operands persists through both candidate attempts despite W1 publication, while nested independent sends may use W1 | D-06 |
+| `BIL-INDEPENDENT-G` | Declined direct candidate's G is never transferred to reflected candidate's independent generic binder | D-04 |
+| `PAT-REQUIRED-WITNESS` | Optional, inaccessible, unknown-tail and unproved conditional entries do not establish required pattern existence | D-07 |
+| `PAT-SYMBOLIC-REST` | Nonempty symbolic rest intersection supplies only existential matching-fragment evidence, never arbitrary call coverage | D-07 |
+| `BOUNDARY-DECODE-CLASS` | Message.decode checks full pack shape without selector lookup, authority grant or persistent Call proof | D-09 |
+| `BOUNDARY-EXTRACT-CLASS` | MethodFamily.methodFor performs exact implementation authority check separate from snapshot activation | D-09 |
+| `WORLD-PROOF-BEFORE-OBSERVE` | Removal/narrowing of retained proven route, conformance, result or access cannot cause a later proven typed activation failure | D-10 |
+| `ART-PROOF-READMISSION` | Fresh-process artifact load revalidates proof/visibility dependencies and cannot deserialize Method authority | D-10 |
+
+- **ARCH-VERIFY-ADVERSARIAL-BOUNDARIES.** Each applicable finding-specific
+  negative test is exercised at the static, runtime, reflection/capability
+  and artifact layers it affects; skipped/unimplemented cells are explicit.
 
 ## 36. Architecture closure criterion
 
