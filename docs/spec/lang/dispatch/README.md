@@ -42,6 +42,18 @@ The suite deliberately separates five questions that previous drafts mixed:
 [typed-interception.md](typed-interception.md) is retained only as a
 **non-normative compatibility index** for historical links.
 
+## Rule ownership
+
+Every normative invariant/rule ID in this directory has exactly one owning
+document. Other documents may cite an owning ID in prose but must not redefine
+that ID. The compatibility index defines no rules.
+
+The thematic prefixes are descriptive rather than a second dispatch layer:
+`SEL-*`, `SURF-*/PROT-*/ROOT-*`, `ROUTE-*`, `DSP-/SITE-/CALL-/MSG-/DNU-*`,
+`BOUNDARY-*`, callable/reflection families, `AUTH-*`, `WORLD-*`,
+`TMAP-*`, mediation-specific prefixes, and `SOUND-*` remain governed by the
+document table above.
+
 ## Dependency order
 
 The semantic dependency is:
