@@ -13,6 +13,7 @@ boundary between recoverable guest failure and fatal VM faults.
 | Guest raise plane and Error root | [Error model](error-model.md) |
 | Result success/failure values | [Result](result.md) |
 | Runtime type-check failures | [Type errors](type-errors.md) |
+| Exact Method acquisition failures | [Method acquisition errors](method-acquisition-errors.md) |
 | Argument, indexing and contract exceptions | [Argument and contract errors](argument-and-contract-errors.md) |
 | Bottom-intrinsic structured failures | [Bottom-intrinsic errors](bottom-errors.md) |
 | Other current runtime exception identities | [Runtime exception families](runtime-exceptions.md) |
