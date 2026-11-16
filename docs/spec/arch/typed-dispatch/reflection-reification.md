@@ -238,8 +238,9 @@ Callable reflection separates descriptive contracts from executable
 capabilities.
 
 `MethodTable` is immutable descriptive metadata for one behavior snapshot.
-`DynamicRoute` pairs one frozen route snapshot with the logical methods needed
-to resolve within that snapshot.
+`DynamicRoute` pairs one frozen descriptive route snapshot with the logical
+arm records needed to resolve within that snapshot; its selections are
+MethodSelectionDescriptor/MethodResolution data, not executable Methods.
 
 Their resolution functions call the shared generic/route kernel.
 
@@ -276,6 +277,9 @@ describe the method.
   not fields of public method descriptors.
 - **ARCH-METHOD-DESCRIPTOR-NO-RECONSTRUCT.** Reconstructing/equating a
   MethodDescriptor cannot forge the corresponding DynamicMethod.
+- **ARCH-ACQUIRED-EXACT-SELECTOR.** The hidden state of each acquired exact
+  Method retains the authorized exact selector specialization separately
+  from any broader symbolic rest declaration route. Invocation checks both.
 
 ## 11. Generated type reflection
 
