@@ -1,0 +1,315 @@
+# Callable reflection and Method acquisition
+
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+
+Callable reflection observes route/method structure without silently granting
+execution authority. Exact executable Method handles are separate,
+identity-bearing capabilities acquired through an authorized operation.
+
+This document owns `MethodDescriptor`, `MethodTable`, reflected route
+selection, `DynamicMethod` acquisition and runtime `Behavior` reflection.
+
+Authority provenance is defined by [authority.md](authority.md). Route
+selection itself remains defined by [route-sets.md](route-sets.md).
+
+## 1. MethodDescriptor
+
+A `MethodDescriptor` describes one logical declared/effective arm. It is not
+an executable Method capability.
+
+Conceptually:
+
+```telos
+intrinsic data MethodDescriptor internal(
+  route: DispatchRoute,
+  selector: Option<Selector>,
+  holder: TypeDescriptor,
+  signature: CallableSignature,
+  kind: ImplementationKind,
+  isConditional: Bool,
+  isFinal: Bool,
+  isConst: Bool,
+  attributes: PositionalPack<Any>,
+)
+```
+
+For an exact declaration, `selector` is that exact selector. For a symbolic
+rest declaration retained in table enumeration, `selector` is `None` and
+`route` carries the symbolic `RestMethod`. A resolved rest call is described
+by a separate selection descriptor containing the incoming exact selector.
+
+Generated proxy/forward arms have ordinary logical MethodDescriptors even when
+multiple arms share one physical generated entry trampoline. Route heads and
+physical trampolines have no MethodDescriptor identity of their own.
+
+- **MTH-DESCRIPTOR-OBSERVATION.** MethodDescriptor is immutable observation
+  data, not executable authority.
+- **MTH-DESCRIPTOR-ONE-ARM.** One MethodDescriptor describes one logical arm,
+  never an entire multi-arm route head.
+- **MTH-DESCRIPTOR-GENERATED-LOGICAL.** Generated logical arms are reflectable;
+  shared physical trampolines remain hidden dispatch machinery.
+- **MTH-DESCRIPTOR-METADATA.** `final` and `const` are reflected as metadata,
+  not callable-contract structure.
+- **MTH-DESCRIPTOR-NO-AUTHORITY.** Possessing a MethodDescriptor never grants
+  permission to acquire or execute the described implementation.
+
+## 2. MethodTable
+
+A MethodTable is descriptive route metadata for one declared/effective behavior
+view.
+
+```telos
+intrinsic data MethodTable internal(
+  entries: PositionalPack<MethodDescriptor>,
+)
+
+intrinsic data MethodSelectionDescriptor(
+  method: MethodDescriptor,
+  selector: Selector,
+  typeArguments: PositionalPack<TypeDescriptor>,
+  signature: CallableSignature,
+)
+
+intrinsic data MethodResolution(
+  selection: MethodSelectionDescriptor,
+  inferredTypeArguments: PositionalPack<TypeDescriptor>,
+)
+```
+
+```telos
+impl MethodTable {
+  native lookup(
+    _ selector: Selector
+  ) -> PositionalPack<MethodDescriptor>
+
+  native resolve(
+    _ selector: Selector,
+    typeArguments: PositionalPack<TypeDescriptor>,
+    for arguments: PositionalPack<TypeDescriptor>,
+  ) -> Option<MethodSelectionDescriptor>
+
+  native resolveDynamic(
+    _ selector: Selector,
+    for arguments: PositionalPack<TypeDescriptor>,
+  ) -> Option<MethodResolution>
+}
+```
+
+`lookup` returns exact declared arms for the selector. Rest declarations are
+retained once in enumeration and are considered by `resolve`.
+
+`resolve` uses already-fixed route generics and the ordinary route kernel.
+`resolveDynamic` runs the shared Dynamic generic-inference phase and then the
+same fixed-G route kernel.
+
+None of these operations acquires executable implementation authority.
+
+- **MTH-TABLE-DESCRIPTIVE.** MethodTable contains MethodDescriptors, never
+  executable DynamicMethods.
+- **MTH-TABLE-SAME-KERNEL.** Reflected resolution uses the ordinary generic and
+  least-arm kernels.
+- **MTH-TABLE-SCOPE.** Resolution searches only the represented table/snapshot.
+- **MTH-TABLE-NO-AUTHORITY.** Table lookup/resolve returns observation
+  descriptors only.
+
+## 3. Root methodFor
+
+The sealed universal `methodFor(_)` query is observational:
+
+```telos
+methodFor(_ selector: Selector) -> Option<MethodDescriptor>
+```
+
+It resolves the receiver's effective behavior in the captured query world.
+
+If the exact selector determines one logical arm, it returns that arm's
+MethodDescriptor. If the effective selector is multi-arm and selector identity
+alone cannot determine one arm, it returns `None`; callers use MethodTable or
+DynamicRoute resolution with argument descriptors.
+
+On generated proxies/capabilities it reports logical generated arms and never
+the hidden target's MethodDescriptor.
+
+- **MTH-ROOT-DESCRIPTOR.** Root `methodFor` returns metadata, never an
+  executable Method capability.
+- **MTH-ROOT-MULTIARM.** Selector-only methodFor never guesses one arm from a
+  multi-arm route set.
+- **MTH-ROOT-PROXY.** Proxy methodFor observes logical generated proxy arms only.
+
+## 4. DynamicMethod is an acquired exact capability
+
+`DynamicMethod` is one exact executable implementation capability whose
+static route type has not yet been proven to user code.
+
+```telos
+native primitive class DynamicMethod is Object {
+  native descriptor -> MethodDescriptor
+
+  native typed<H, Sel: Selector, F>()
+    -> Result<Method<H, Sel, F>, TypeError>
+    where H |= Understands<Sel>
+
+  native invoke<
+    TSel <: Selector,
+    A <: Pack<***: Any>,
+    R,
+  >(
+    _ message: Message<TSel, A, R>,
+    on receiver: Any,
+  ) -> R
+}
+```
+
+Metadata convenience accessors may delegate to `descriptor`, but they do not
+change capability authority.
+
+A DynamicMethod is created only by an authorized implementation-acquisition
+operation or by extraction from an authority-bearing snapshot that already
+covers the arm. Merely discovering the MethodDescriptor is insufficient.
+
+- **MTH-DYNAMIC-ACQUIRED.** DynamicMethod possession implies one successful
+  exact implementation acquisition.
+- **MTH-DYNAMIC-ONE-ARM.** DynamicMethod denotes one exact implementation arm.
+- **MTH-DYNAMIC-FROZEN.** Later world publication does not replace its captured
+  implementation identity.
+- **MTH-DYNAMIC-DESCRIPTOR.** Reflection of a DynamicMethod yields its
+  MethodDescriptor without exposing hidden authority provenance.
+
+### Checked narrowing
+
+`typed<H,Sel,F>()` succeeds only if:
+
+- the already-acquired method's holder is compatible with `H`;
+- the declaration route accepts exact `Sel`;
+- the instantiated arm is a callable subtype of `F`;
+- required generic constraints are representable/provable.
+
+The conversion does not reacquire broader authority; it returns a typed view of
+the same exact implementation capability.
+
+## 5. Runtime Behavior API
+
+An arbitrary runtime `Behavior` value is erased with respect to the represented
+instance type. Its ordinary runtime API therefore does not allow callers to
+invent an arbitrary generic `S` and receive a typed Method/MethodFamily.
+
+Its reflective/acquisition surface is conceptually:
+
+```telos
+native primitive abstract base class Behavior is Object {
+  native methods -> MethodTable
+  native effectiveMethods -> MethodTable
+  native surface -> SurfaceDescriptor
+
+  final const intrinsic native >>(
+    _ pattern: SelectorPattern
+  ) -> AnyMethodFamily
+
+  native acquire(
+    _ descriptor: MethodDescriptor
+  ) -> Result<DynamicMethod, MethodAcquisitionError>
+}
+```
+
+`acquire` checks that the descriptor names an implementation belonging to the
+represented behavior/snapshot and that the acquisition call site has exact
+implementation authority under [authority.md](authority.md).
+
+The former unrestricted generic runtime forms:
+
+```text
+Behavior.method<S,...>(...)
+Behavior.methodFamily<S,...>(...)
+```
+
+are not part of the erased runtime Behavior surface.
+
+- **BEH-RUNTIME-ERASED.** Arbitrary runtime Behavior values return descriptors,
+  DynamicMethod or erased snapshot capabilities, not caller-selected typed
+  capabilities.
+- **BEH-ACQUIRE-CHECKED.** Runtime exact implementation acquisition is explicit
+  and authority-checked.
+- **BEH-NO-CALLER-S.** A caller cannot manufacture a typed Method by supplying an
+  unrelated type argument `S`.
+
+## 6. Static Behavior refinement
+
+When the compiler statically knows the represented behavior, it may refine the
+result of the same semantic acquisition.
+
+For a statically known represented instance type `S` and static pattern `P`:
+
+```text
+S.class >> P
+    : MethodFamily<S, PickOf<S,P>>
+```
+
+provided acquisition is authorized.
+
+Likewise, a statically resolved exact implementation acquisition may refine the
+result to its exact `Method<S,Sel,F>` type after proving the same holder,
+route and authority conditions. This is compile-time refinement of a valid
+acquisition, not an erased Behavior method accepting arbitrary caller-chosen
+generic parameters.
+
+Exact typed acquisition can also proceed through an already-typed
+`MethodFamily.methodFor`, which inherits the snapshot's authority bound.
+
+- **BEH-STATIC-REFINE.** Statically known Behavior identity may refine erased
+  acquisition results to precise typed capability types.
+- **BEH-STATIC-SAME-CHECKS.** Refinement never skips authority/holder/route
+  obligations merely because the receiver is statically known.
+- **BEH-STATIC-NOT-RUNTIME-GENERIC.** Static refinement is compiler evidence,
+  not a generic hole in the runtime Behavior API.
+
+## 7. MethodFamily public reflection
+
+A MethodFamily internally retains the exact executable arm capabilities needed
+to activate its frozen snapshot. Public enumeration remains observational:
+
+```telos
+MethodFamily.methods -> PositionalPack<MethodDescriptor>
+```
+
+Typed `MethodFamily.methodFor` may return a `Method` because the
+MethodFamily already carries snapshot authority for its captured inventory.
+
+- **FAM-SNAPSHOT-DESCRIPTORS.** Public snapshot enumeration exposes
+  MethodDescriptors.
+- **FAM-SNAPSHOT-INTERNAL-ARMS.** Executable captured arms remain internal
+  capability state.
+- **FAM-METHODFOR-AUTHORITY.** Exact Method extraction is bounded by the
+  MethodFamily's already-acquired snapshot authority.
+
+## 8. Reflection safety
+
+Callable reflection may expose selectors, declaration routes, callable
+signatures, holder descriptors, implementation kind, const/final metadata,
+attributes and snapshot membership.
+
+It does not expose:
+
+- source closure environment;
+- bytecode as ordinary language data;
+- bound receiver;
+- creator/acquisition authority tokens;
+- hidden proxy target/interceptor;
+- continuation captures.
+
+Tooling/debugger privilege is a separate authority.
+
+## Invariants
+
+| ID | Statement |
+|---|---|
+| MTH-DESCRIPTOR-OBSERVATION | MethodDescriptor is observation, not execution |
+| MTH-DESCRIPTOR-ONE-ARM | one descriptor denotes one logical arm |
+| MTH-TABLE-DESCRIPTIVE | MethodTable stores descriptors, not DynamicMethods |
+| MTH-TABLE-SAME-KERNEL | reflected resolution shares the ordinary route kernel |
+| MTH-ROOT-DESCRIPTOR | methodFor returns a descriptor |
+| MTH-DYNAMIC-ACQUIRED | DynamicMethod is an acquired exact implementation capability |
+| MTH-DYNAMIC-FROZEN | DynamicMethod retains its acquired implementation |
+| BEH-RUNTIME-ERASED | runtime Behavior cannot manufacture caller-selected typed handles |
+| BEH-ACQUIRE-CHECKED | runtime exact Method acquisition is explicit and authority-checked |
+| BEH-STATIC-REFINE | statically known behaviors may refine acquisition results |
+| FAM-SNAPSHOT-DESCRIPTORS | public MethodFamily enumeration is descriptive |
