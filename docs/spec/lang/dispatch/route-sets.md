@@ -49,6 +49,14 @@ runtime behavior is least-applicable-arm selection.
   selection.
 - **ROUTE-ARGUMENT-ORDER.** Call arguments are evaluated exactly once, left to
   right, before runtime route selection.
+- **ROUTE-CONST-METADATA.** `const` is per-arm implementation and
+  static-evaluation metadata. It is not part of the callable route contract and
+  therefore does not participate in route equality, specificity, coverage,
+  monotonicity, route-set subtyping or arm selection.
+- **ROUTE-CONST-SEPARATE-PROOF.** A static-evaluation site that requires const
+  execution must separately prove const eligibility of the implementation path
+  it will execute. Proxy, forwarding and mapped generated arms do not inherit a
+  behavioral const promise merely because a corresponding source arm is const.
 
 ## 2. Eligible declarations
 
@@ -421,23 +429,53 @@ Typed callable capabilities consume route sets as follows:
 
 ## 17. Proxies, transformation and forwarding
 
-A generated proxy has one stub per required routable exact entry of its
-promised surface and one symbolic stub per required routable rest declaration.
-One exact stub represents the whole route set for its selector.
+A generated proxy has one physical entry trampoline per required routable exact
+entry of its promised surface and one symbolic trampoline per required routable
+rest declaration. One physical exact trampoline represents the whole route set
+for its selector.
 
-At activation:
+The trampoline is not itself a Method. Semantically, the generated proxy also
+has one **logical generated arm** for every arm of the exposed route set. Those
+logical arms carry callable contracts, generated implementation identity and
+reflection identity even when several of them share one machine-code
+trampoline.
+
+For an ordinary proxy activation:
 
 1. preserve/fix exact selector and `G`;
-2. select the source arm through this route kernel;
-3. construct compiler-owned selected-arm evidence;
-4. invoke interception/transformation.
+2. run the promised/exposed route kernel and select its logical arm;
+3. construct compiler-owned selected-arm evidence for that arm contract;
+4. invoke interception.
 
-- **ROUTE-STUB-ENTRY.** One generated stub represents one routable surface
-  entry, not one stub per arm.
-- **ROUTE-STUB-REST.** A rest stub preserves the incoming exact selector and
-  symbolic declaration provenance.
-- **ROUTE-ARM-EVIDENCE.** Selected-arm evidence carries the exact instantiated
-  declared arm pack/result and cannot be constructed by user code.
+For a transforming proxy activation:
+
+1. preserve/fix exact selector and `G`;
+2. run the **mapped exposed** route kernel against the caller's mapped
+   arguments;
+3. retain the mapping derivation's intrinsic correspondence from that selected
+   exposed arm to its source declared arm;
+4. construct selected exposed-arm evidence plus declared source-arm evidence;
+5. invoke transformation.
+
+The transforming path never attempts to select a source arm using mapped caller
+arguments.
+
+- **ROUTE-STUB-ENTRY.** One physical generated trampoline represents one
+  routable surface entry, not one machine-code stub per arm.
+- **ROUTE-STUB-LOGICAL-ARMS.** Every exposed route arm has one logical generated
+  arm even when several logical arms share one physical trampoline. Method and
+  reflection identity attach to logical arms, never to the trampoline/head.
+- **ROUTE-STUB-REST.** A rest trampoline preserves the incoming exact selector
+  and symbolic declaration provenance; each resolved exact call still has the
+  corresponding logical generated-arm contract.
+- **ROUTE-ARM-EVIDENCE.** Declared-arm and selected-arm evidence carry the exact
+  instantiated declared arm pack/result and cannot be constructed by user code.
+- **ROUTE-XFORM-EXPOSED-SELECT.** Transforming proxies select an exposed mapped
+  arm first. They do not perform source-route selection on mapped arguments.
+- **ROUTE-MAP-PROVENANCE.** Uniform surface mapping retains canonical
+  source-to-mapped arm correspondence as compiler-owned derivation evidence.
+  Correspondence is never recovered by searching an unrelated or merely
+  structurally equal row.
 - **ROUTE-TARGET-RESELECTS.** `proceed` and `forward` are ordinary live
   target sends and may choose a more-specific target arm; ROUTE-MONOTONE keeps
   the retained source-arm result bound sound.
@@ -556,6 +594,7 @@ Route admission is deterministic and bounded.
 | ID | Statement |
 |---|---|
 | ROUTE-CONCEPTUAL | arms are not selectors |
+| ROUTE-CONST-METADATA | const is arm metadata, not route-contract structure |
 | ROUTE-SAME-BODY | same-selector declarations form arms without a marker |
 | ROUTE-HEAD-HIDDEN | synthesized route heads have no Method/reflection identity |
 | ROUTE-NO-OVERLOAD-MARKER | no overload keyword participates in semantics |
@@ -575,7 +614,10 @@ Route admission is deterministic and bounded.
 | ROUTE-IMPL-ARMS | applicable impl behavior contributes ordinary arms |
 | ROUTE-SUB | route-set subtyping is semantic call-domain coverage |
 | ROUTE-METHOD-ARM | Method denotes one arm |
-| ROUTE-STUB-ENTRY | proxy synthesis creates one stub per routable entry |
+| ROUTE-STUB-ENTRY | proxy synthesis creates one physical trampoline per routable entry |
+| ROUTE-STUB-LOGICAL-ARMS | generated proxies retain one logical Method arm per exposed arm |
+| ROUTE-XFORM-EXPOSED-SELECT | transforming proxies select mapped exposed arms, not source arms |
+| ROUTE-MAP-PROVENANCE | mapping retains compiler-owned source-to-mapped arm correspondence |
 | ROUTE-TARGET-RESELECTS | proceed/forward perform new live target selection |
 | ROUTE-MAP | mapped sets pass ordinary admission |
 | WORLD-ONE-SEND | one send uses one captured dispatch world |
