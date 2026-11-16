@@ -95,7 +95,6 @@ The closed reserved selector set is:
 | `!=(_)` | `(Any) -> Bool` |
 | `matches(_)` | `(Any) -> Bool` |
 | `send(_, with)` | the proven typed-send contract in [typed-dispatch.md](typed-dispatch.md) |
-| `respondsTo(_)` | selector-level exact-or-rest resolution query, `(Selector) -> Bool` |
 | `doesNotUnderstand(_)` | the generic typed dNU contract in [typed-dispatch.md](typed-dispatch.md) |
 | `methodFor(_)` | the typed exact method-query contract in [typed-callables.md](typed-callables.md) |
 
@@ -106,30 +105,29 @@ change.
 declare an ordinary `name` operation. `hash` is not universal and is not
 reserved; it belongs to types that provide the hashing capability.
 
-The compiler-owned operations `is` and `===` have no ordinary surface
-entry. They are therefore outside both the reserved routed set and ordinary
-proxy/forward synthesis.
+The compiler-owned operations `is`, `===` and the infix
+`x understands selector-or-pattern` predicate have no ordinary surface entry.
+They are therefore outside both the reserved routed set and ordinary
+proxy/forward synthesis. `understands` is specified as syntax in
+[selectors.md](selectors.md); it is not an `Any` method.
 
 - **ROOT-RESERVED-SET.** Reservedness is decided by exact selector identity,
   not by the runtime class that happened to declare an implementation.
-- **ROOT-SEALED.** The reserved selectors `class`, `send(_, with)`,
-  `respondsTo(_)` and `methodFor(_)` are semantically sealed. Their
-  compiler/VM semantics are part of the language and user declarations cannot
-  replace, specialize or add route arms to those root entries. Reserved
-  selectors outside this sealed subset remain ordinary customizable behavior
-  subject to ROOT-CONTRACT-STABLE.
+- **ROOT-SEALED.** The reserved selectors `class`, `send(_, with)` and
+  `methodFor(_)` are semantically sealed. Their compiler/VM semantics are part
+  of the language and user declarations cannot replace, specialize or add
+  route arms to those root entries. Reserved selectors outside this sealed
+  subset remain ordinary customizable behavior subject to
+  ROOT-CONTRACT-STABLE.
 - **ROOT-SEALED-SEMANTICS.** Sealing is stronger than signature stability.
   Compiler reasoning may rely on the defined semantics of a sealed operation,
   not merely on an equivalent callable type. In particular typed `send`
-  performs ordinary proven-send semantics and `respondsTo` reports the
-  receiver's actual selector-resolution relation.
-- **ROOT-RESPONDS-RESOLUTION.** `respondsTo(sel)` is true exactly when the
-  receiver's effective surface in the captured query world resolves `sel`
-  through exact lookup or, failing that, an admitted symbolic rest declaration,
-  after applicable conditional guards. It is a selector-level query: it does
-  not promise that every future argument pack will be admitted by the resolved
-  route set. Exact-entry-only inspection belongs to `Protocol::Lookup` and
-  reflection rather than to a second root Boolean query.
+  performs ordinary proven-send semantics.
+- **SURF-UNDERSTANDS-INTRINSIC.** `x understands rhs` is a separate
+  compiler-owned predicate over the viewer-relative effective surface. Exact
+  selector RHS uses `Resolve`; selector-pattern RHS tests for a required
+  matching fragment. Because it is not routed behavior, user code cannot forge
+  its result by overriding a root member.
 - **ROOT-CONTRACT-STABLE.** The effective callable contract of a non-sealed
   reserved selector must remain semantically equivalent to its root contract
   over the root domain. A subtype may add route specialization only when the
@@ -417,6 +415,10 @@ intrinsic trait Understands<Sel: Selector> {
   type Route
 }
 
+intrinsic trait UnderstandsPattern<P: SelectorPattern> {
+  type Surface |= Protocol
+}
+
 intrinsic trait Accepts<
   Sel: Selector,
   G: PositionalPack<Type>
@@ -435,8 +437,13 @@ intrinsic trait Applies<
 
 Meanings:
 
-- `Responds<Sel>`: required exact entry exists;
-- `Understands<Sel>`: exact or rest resolution yields a required entry;
+- `Responds<Sel>`: required exact entry exists. This remains an internal/type-
+  level exact-entry fact; it is not exposed as a root runtime Boolean method;
+- `Understands<Sel>`: exact or rest resolution yields a required entry and is
+  the evidence produced by an exact `x understands selector` predicate;
+- `UnderstandsPattern<P>`: the effective surface contains at least one
+  required operation in the pattern domain; its `Surface` projection is the
+  matching fragment and does not prove arbitrary-selector callability;
 - `Accepts<Sel,G>`: the route can be instantiated with exactly `G`;
 - `Applies<Sel,G,A>`: the instantiated route set covers the static pack
   `A` and produces the route/result contract defined by route coverage.
@@ -444,7 +451,8 @@ Meanings:
 User implementations are forbidden.
 
 - **SURF-DERIVED-ONLY.** `Behavioral`, `Protocol`, `Responds`,
-  `Understands`, `Accepts` and `Applies` are compiler-derived evidence.
+  `Understands`, `UnderstandsPattern`, `Accepts` and `Applies` are
+  compiler-derived evidence.
 - **SURF-ASSUMED.** Generic code may assume such evidence in a `where` clause.
   An unresolved row variable may keep a proof stuck until instantiation.
 
@@ -503,6 +511,22 @@ row equality/subtyping, proxy mapping or interception.
 A reflected protocol row also reports its extension-tail state and its viewer
 context where the reflection API is viewer-relative.
 
+Runtime code that needs the same observational question as the compiler-owned
+`understands` operator uses explicit reflection rather than an overridable
+root method:
+
+```telos
+impl SurfaceDescriptor {
+  native resolves(_ selector: Selector) -> Bool
+  native matches(_ pattern: SelectorPattern) -> Bool
+}
+```
+
+`resolves` uses exact-then-rest resolution. `matches` reports whether at
+least one required visible operation lies in the pattern domain. These are
+reflection queries only: they do not inject compile-time flow evidence into an
+already type-checked caller.
+
 - **SURF-REFLECTION-CONTRACT.** Reflection reports the same normalized route
   contracts used by static surface reasoning.
 - **SURF-REFLECTION-FINAL-METADATA.** Visible finality may be reported, but is
@@ -522,8 +546,8 @@ context where the reflection API is viewer-relative.
 | PROT-COINDUCTIVE | recursive surface comparison is coinductive |
 | SURF-ACCESS-RELATIVE | behavioral projection is viewer-relative |
 | ROOT-RESERVED-SET | the routed universal reserved selectors are a closed normative set |
-| ROOT-SEALED | class/send/respondsTo/methodFor have compiler-defined non-replaceable semantics |
-| ROOT-RESPONDS-RESOLUTION | respondsTo performs exact-then-rest selector resolution |
+| ROOT-SEALED | class/send/methodFor have compiler-defined non-replaceable semantics |
+| SURF-UNDERSTANDS-INTRINSIC | understands is a compiler-owned surface predicate, not routed behavior |
 | ROOT-CONTRACT-STABLE | customizable reserved selectors retain the universal caller-visible contract |
 | ROOT-PROXY-LOCAL | proxies answer reserved selectors on themselves |
 | SURF-FINAL-NOT-STRUCTURAL | finality is metadata, not row identity |
