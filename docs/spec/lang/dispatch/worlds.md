@@ -19,6 +19,11 @@ This document owns the compatibility rules that make those two facts coexist.
   captured world: lookup, conditional applicability, generic fixing, route
   selection, access and activation. Nested sends are new sends and may capture
   newer worlds.
+- **WORLD-OPERATOR-FRAME.** One bilateral expression captures a world after
+  operand evaluation and retains it across both ordinary candidate sends,
+  including fallback; independently initiated nested sends may use newer
+  worlds. Candidate orchestration is owned by
+  [bilateral operators](bilateral-operators.md).
 - **WORLD-CACHE.** Behavior-sensitive caches are world-owned, world-keyed or
   guarded by a compatibility condition strong enough to make reuse sound.
 
