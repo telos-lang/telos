@@ -188,6 +188,38 @@ covers the arm. Merely discovering the MethodDescriptor is insufficient.
 The conversion does not reacquire broader authority; it returns a typed view of
 the same exact implementation capability.
 
+### Checked exact invocation
+
+`DynamicMethod.invoke(message,on:)` is the exact-method checked boundary
+specified in [checked-boundaries.md](checked-boundaries.md). It never performs
+virtual route selection.
+
+Before invoking the captured implementation the runtime checks, in order:
+
+1. the retained capability authorizes this exact implementation operation;
+2. operation identity:
+   - exact declaration: `message.selector == descriptor.selector`;
+   - rest declaration: the retained declaration route accepts the exact
+     `message.selector`;
+3. receiver membership / holder applicability;
+4. fixed route generics from Message, or the one generic operation defined by
+   this Method declaration when Message carries no fixed G;
+5. Message argument values against this exact instantiated arm;
+6. exact implementation invocation;
+7. returned value membership in Message `R`.
+
+No same-named selector fallback, route-set reselection or hidden access
+escalation is permitted.
+
+- **MTH-DYNAMIC-SELECTOR-CHECK.** Dynamic exact invocation validates exact
+  selector/declaration-route identity before argument invocation.
+- **MTH-DYNAMIC-INVOKE-EXACT.** DynamicMethod.invoke calls only its captured
+  implementation arm.
+- **MTH-DYNAMIC-INVOKE-AUTHORITY.** Invocation cannot widen the authority
+  acquired with the DynamicMethod.
+- **MTH-DYNAMIC-RESULT.** The final result is checked against the initiating
+  Message result contract.
+
 ## 5. Runtime Behavior API
 
 An arbitrary runtime `Behavior` value is erased with respect to the represented
@@ -329,6 +361,8 @@ Tooling/debugger privilege is a separate authority.
 | MTH-ROOT-DESCRIPTOR | methodFor returns a descriptor |
 | MTH-DYNAMIC-ACQUIRED | DynamicMethod is an acquired exact implementation capability |
 | MTH-DYNAMIC-FROZEN | DynamicMethod retains its acquired implementation |
+| MTH-DYNAMIC-SELECTOR-CHECK | DynamicMethod.invoke validates selector/declaration-route identity |
+| MTH-DYNAMIC-INVOKE-EXACT | DynamicMethod.invoke never route-selects another arm |
 | BEH-RUNTIME-ERASED | runtime Behavior cannot manufacture caller-selected typed handles |
 | BEH-ACQUIRE-CHECKED | runtime exact Method acquisition is explicit and authority-checked |
 | BEH-STATIC-REFINE | statically known behaviors may refine acquisition results |
