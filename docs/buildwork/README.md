@@ -16,7 +16,17 @@ Once a buildwork decision is adopted, the `docs/spec/` owner is the
 normative source and the buildwork copy should not be treated as parallel
 authority. Current promoted owners include the typed-dispatch suite, callable
 specifications, the class tower, final members, the three bottom intrinsics,
-and [the `then` control-flow forms](../spec/lang/control-flow/then-forms.md).
+[the `then` control-flow forms](../spec/lang/control-flow/then-forms.md),
+[type forms](../spec/lang/typing/type-values.md),
+[runtime reflection](../spec/lang/reflection/README.md),
+[structural reflection](../spec/lang/structural/reflection.md),
+[the current error model](../spec/lang/errors/runtime-errors.md), and
+[Ellipsis](../spec/lang/objects/ellipsis.md).
+
+The remaining `ratified/type-forms.md`, `reified-types.md`, `reflection*.md`,
+`ellipsis.md`, and `errors*.md` pages are therefore design history or future
+deltas where they disagree with those owners. Their `ratified` label records a
+buildwork decision; it does not make a conflicting claim current semantics.
 
 ## Proposed principles
 

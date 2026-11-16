@@ -36,6 +36,11 @@ domain even when old links remain during migration.
 | Callable syntax and callable values | [lang/callables/](lang/callables/INDEX.md) |
 | Dispatch, route sets, surfaces, callable capabilities, interception | [lang/dispatch/](lang/dispatch/README.md) |
 | Object/value/class semantics | [lang/objects/](lang/objects/) |
+| Type forms and reified type values | [lang/typing/type-values.md](lang/typing/type-values.md) |
+| Runtime typing, route, and metadata reflection | [lang/reflection/](lang/reflection/README.md) |
+| Product/Sum structural reflection | [lang/structural/reflection.md](lang/structural/reflection.md) |
+| Current runtime error/guest-raise model | [lang/errors/runtime-errors.md](lang/errors/runtime-errors.md) |
+| Ellipsis value semantics | [lang/objects/ellipsis.md](lang/objects/ellipsis.md) |
 | Bottom-producing intrinsics | [lang/intrinsics/](lang/intrinsics/) |
 | `then` control-flow forms | [lang/control-flow/then-forms.md](lang/control-flow/then-forms.md) |
 | Collections and collection literals | [lang/collection/](lang/collection/) |
@@ -50,9 +55,9 @@ specification pages state their semantic ownership.
 ## Legacy migration
 
 `docs/specs/` still contains substantial current material for domains not yet
-promoted, including typing/type algebra, static evaluation, structural
-products/sums, generic constraints, I/O, text, numerics, randomness, and VM
-semantics. Those pages remain migration inputs and fallback owners only until a
+promoted, including the deeper type algebra/solver registry, static evaluation,
+full structural product/sum typing, generic constraints, I/O, text, numerics,
+randomness, and VM semantics. Those pages remain migration inputs and fallback owners only until a
 corresponding accepted owner is established here.
 
 Do not add new normative documents to `docs/specs/`. When a legacy domain is

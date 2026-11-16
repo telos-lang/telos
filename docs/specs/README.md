@@ -27,6 +27,11 @@ redirects when needed.
 
 - [Callables](../spec/lang/callables/INDEX.md)
 - [Typed dispatch](../spec/lang/dispatch/README.md)
+- [Type forms and reified type values](../spec/lang/typing/type-values.md)
+- [Runtime reflection](../spec/lang/reflection/README.md)
+- [Structural reflection](../spec/lang/structural/reflection.md)
+- [Runtime errors and guest raises](../spec/lang/errors/runtime-errors.md)
+- [Ellipsis](../spec/lang/objects/ellipsis.md)
 - [Class tower](../spec/lang/objects/class-tower.md)
 - [Final members](../spec/lang/objects/final-members.md)
 - [`unimplemented()`](../spec/lang/intrinsics/unimplemented.md)

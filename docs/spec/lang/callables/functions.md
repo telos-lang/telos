@@ -1,6 +1,6 @@
 # Module functions and module behavior
 
-Status: **authoritative for Telos NEXT**, ratified 2026-11-16.
+Status: **authoritative for Telos NEXT**, ratified 2026-11-16; amended 2026-11-16.
 
 Semantic ownership: top-level `fn` declarations, canonical module behavior,
 module-function route sets, exact module denotation, module imports/exports as
@@ -471,7 +471,8 @@ publicly exported.
 
 - **MODFN-AUTH-CAPTURE.** First-class families/Methods legitimately acquired
   under stronger authority obey the general captured-authority rules in
-  `families.md` and `reflection-authority.md`.
+  [typed callable capabilities](../dispatch/typed-callables.md) and
+  [runtime reflection authority](../reflection/runtime-typing.md).
 
 - **MODFN-NO-CACHE-ESCALATION.** A method or surface cache populated under
   owner authority cannot make private module behavior visible to a weaker
@@ -588,45 +589,54 @@ Module⟨m⟩ <: Module
 Module⟨p⟩ <: Package <: Module
 ```
 
-The generated behavior type is source-unnameable. It exists so ordinary
-runtime class identity, Method lookup, reflection and inline caching can model
-module behavior without a second dispatch path.
+The generated behavior holder is source-unnameable, but its semantic identity
+is stable. Module functions already use the synthetic declaration owner
+`<module-behavior>` for callable identity, so runtime type reflection reuses
+that same authority rather than inventing a parallel descriptor case.
 
-`reified-types.md` gains:
+The canonical source-owned representation is an ordinary applied descriptor:
 
-```telos
-intrinsic data TypeDescriptor {
-  // Existing cases stand.
-
-  /// Exact, source-unnameable behavior type of one canonical live module.
-  /// `identity` is the semantic module identity, not object allocation identity.
-  ModuleInstance(_ identity: ModuleIdentity)
-}
+```text
+TypeDescriptor::Applied(
+    TypeConstructor(
+        name = generated holder display name,
+        module = canonical provider module,
+        form = DeclarationForm::Class(inheritable: false),
+        parameters = (),
+    ),
+    arguments = (),
+)
 ```
 
-- **MODFN-REIFY-EXACT.** `TypeDescriptor.of(m)` for a live module object returns
-  the exact `ModuleInstance(m.identity)` descriptor.
+- **MODFN-REIFY-EXACT.** `TypeDescriptor.of(module)` and reflection of the
+  module's behavior holder preserve the canonical module/synthetic-owner
+  identity rather than reconstructing it from an arbitrary runtime class name.
 
-- **MODFN-REIFY-SUBTYPE.** `ModuleInstance(id) <: Module`. If `id` identifies a
-  package module, it is also a subtype of `Package`.
+- **MODFN-REIFY-APPLIED.** Canonical module behavior uses
+  `TypeDescriptor::Applied` with the synthetic `<module-behavior>`
+  `TypeConstructor`. There is no dedicated `TypeDescriptor::ModuleInstance`
+  case.
 
-- **MODFN-REIFY-IDENTITY.** Two module-instance descriptors are equal exactly
-  when they denote the same canonical `ModuleIdentity`.
+- **MODFN-REIFY-SUBTYPE.** The exact behavior is a subtype of `Module`; for a
+  package module it is also behaviorally compatible with `Package`.
 
-- **MODFN-REIFY-NO-SOURCE-SYNTAX.** There is no general source type spelling
-  that manufactures an arbitrary `ModuleInstance` type.
+- **MODFN-REIFY-IDENTITY.** Two reflected module-behavior descriptors are equal
+  exactly when their canonical synthetic declaration/module identity and
+  arguments denote the same behavior type.
 
-- **MODFN-REIFY-SURFACE.** `surface(viewedFrom:)` for a module-instance
-  descriptor evaluates the viewer-relative module surface described above in
-  the relevant dispatch world.
+- **MODFN-REIFY-NO-SOURCE-SYNTAX.** Source cannot fabricate an arbitrary
+  synthetic module-behavior type by spelling its generated holder name.
 
-- **MODFN-REIFY-PORTABLE.** A portable artifact may encode a module-instance
-  identity only through the portable canonical module identity defined by the
-  module/artifact system, never through a process-local object or class ID.
+- **MODFN-REIFY-SURFACE.** Viewer-relative behavior remains observable through
+  the ordinary `TypeDescriptor.surface(viewedFrom:)` model in
+  [runtime typing reflection](../reflection/runtime-typing.md).
 
-The runtime may represent this exact behavior type with a generated class
-object. The class allocation scheme is not part of the type's semantic
-identity.
+- **MODFN-REIFY-PORTABLE.** Portable artifacts identify module behavior through
+  portable canonical module/declaration identity, never process-local object or
+  class IDs.
+
+The runtime may represent this exact behavior with a generated class object.
+That allocation is a dispatch carrier, not the semantic identity of the type.
 
 ---
 
@@ -1065,7 +1075,7 @@ There is no public `ModuleFunction` or `ModuleFunctionFamily` hierarchy.
   captured arm directly and never reselects among the module route set.
 
 - **MODFN-METHOD-AUTHORITY.** Acquisition and delegation obey the captured
-  authority rules in `families.md`.
+  authority rules in [typed callable capabilities](../dispatch/typed-callables.md).
 
 The generated module behavior class returned by `module.class` supplies the
 ordinary reflection anchor for its installed Methods.
@@ -1074,8 +1084,9 @@ ordinary reflection anchor for its installed Methods.
 
 # 27. Method holder versus declaration origin
 
-Module functions require `methods.md` and `reflection.md` to distinguish the
-runtime holder from the semantic declaration origin.
+Module functions require [typed callable capabilities](../dispatch/typed-callables.md)
+and [runtime typing reflection](../reflection/runtime-typing.md) to distinguish
+the runtime holder from the semantic declaration origin.
 
 For an authored module function:
 
@@ -1089,7 +1100,8 @@ source origin:
 
 These are related but not identical facts.
 
-`reflection.md` / `route-sets.md` replace:
+[runtime typing reflection](../reflection/runtime-typing.md) and
+[route sets](../dispatch/route-sets.md) use:
 
 ```telos
 origin: Option<TypeConstructor>
