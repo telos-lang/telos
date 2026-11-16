@@ -132,6 +132,41 @@ An implementation may satisfy it by any combination of:
 What is not allowed is publishing first and discovering later, during an
 otherwise typed activation, that a persistent proof has become false.
 
+### Publication compatibility dependencies
+
+The compiler, linker and runtime record sufficient *stable semantic*
+dependency information for any typed proof that remains relevant beyond the
+query that established it. This includes surface/route coverage, result
+monotonicity, conditional and conformance facts, generated mapping provenance,
+proxy/handler contracts, exact/snapshot lifetime, method acquisition scopes,
+exported structural visibility proofs and direct-binding assumptions.
+
+For a candidate world, publication validation identifies dependencies affected
+by the changed semantic subjects. For each affected persistent fact, it proves
+compatibility with the candidate or completes an allowed rejection, version
+split, safe code invalidation/deoptimization, revalidation, or recompilation
+strategy **before** a dependent typed activation can observe the new behavior.
+A successful runtime checked call cannot silently replace an invalidated
+persistent `Call<S>` proof. A guard must execute before stale optimized code
+uses the assumption, not after a resulting miss, `TypeError` or `AccessError`.
+
+The implementation may use stable fingerprints, dependency graphs or
+completed semantic certificates, but may not treat process-local world IDs,
+cache entries or authority tokens as portable proof identity. An artifact
+loader revalidates relocated persistent facts before publishing executable
+code, using the same semantic kernels rather than source-code fallback.
+
+- **WORLD-PROOF-DEPENDENCIES-EXPLICIT.** Every world-sensitive persistent
+  typed fact is represented by semantic dependencies or conservatively
+  invalidated/rebuilt; no optimized or loaded typed path may depend on an
+  unguarded invisible world assumption.
+- **WORLD-PROOF-BEFORE-OBSERVE.** Compatibility/rebuild/invalidation of
+  affected persistent facts finishes before a candidate world is observable
+  to dependent typed execution.
+- **WORLD-ARTIFACT-PROOF-READMIT.** Relocated artifact proof dependencies are
+  validated against receiving-process semantics before the loaded behavior
+  is published; portable proof identity never consists of raw world handles.
+
 - **WORLD-PUBLISH-VALIDATES-PROOFS.** Candidate validation covers persistent
   proof dependencies known to the runtime/loader before publication.
 - **WORLD-STATIC-COMPAT.** Direct/static bindings are one special case of
