@@ -334,7 +334,7 @@ The following invariants apply across the suite.
   never a selector.
 - **DSP-ONE-WORLD.** One send captures one immutable dispatch world for every
   behavior-sensitive step of that send.
-- **DSP-G-PRESERVED.** Once route generic arguments `G` are fixed, no adjacent
+- **SUITE-G-PRESERVED.** Once route generic arguments `G` are fixed, no adjacent
   dispatch feature silently re-infers them.
 - **DSP-ROUTE-ADMITTED.** Runtime route selection sees only admitted route sets.
 - **DSP-ARM-LAYERS.** Declared-arm evidence, selected-arm evidence and mapped
@@ -353,11 +353,11 @@ The following invariants apply across the suite.
   continuation captures or creator authority tokens.
 - **DSP-DESCRIPTOR-NO-AUTHORITY.** Method/surface/call descriptors are
   observation; executable implementation authority is separately acquired.
-- **DSP-CONTRACT-NOT-AUTHORITY.** Structural call contracts do not silently
+- **SUITE-CONTRACT-NOT-AUTHORITY.** Structural call contracts do not silently
   delegate non-public authority.
 - **DSP-WORLD-PROOF-STABLE.** Newer worlds observable by existing typed
   capabilities preserve their persistent semantic proofs.
-- **DSP-BOUNDARIES-CLOSED.** Core erased-to-typed transitions are explicitly
+- **SUITE-BOUNDARIES-CLOSED.** Core erased-to-typed transitions are explicitly
   catalogued and cannot appear ad hoc.
 - **DSP-TYPE-MAP-INTENSIONAL.** Reified dispatch maps use canonical intensional
   recipe identity, never extensional equality.
