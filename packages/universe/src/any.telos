@@ -1,3 +1,4 @@
+from universe.symbol import Symbol
 from universe.behavior import Behavior
 from universe.message import Message
 from universe.selector import Selector
@@ -16,13 +17,13 @@ export primitive abstract base class Any {
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if this object equals `other`; otherwise `false`.
-  const native ==(_ other: Dynamic) -> Bool
+  const native ==(_ other: Any) -> Bool
 
   /// Tests inequality between this object and `other`.
   ///
   /// @param other — The value to compare against.
   /// @returns `true` if this object is not equal to `other`; otherwise `false`.
-  const native !=(_ other: Dynamic) -> Bool
+  const native !=(_ other: Any) -> Bool
 
   /// Compiler-owned semantic type-test facade. This declaration has no runtime Method,
   /// selector dispatch, override point, or reflective callable representation.
@@ -41,7 +42,7 @@ export primitive abstract base class Any {
   ///
   /// @param selector — The message selector to inspect.
   /// @returns `true` if this object's class hierarchy implements `selector`.
-  native understands(_ selector: Dynamic) -> Bool
+  native understands(_ selector: Symbol) -> Bool
 
   /// Dynamically invokes the method identified by `selector` with positional `args`.
   ///
@@ -57,7 +58,7 @@ export primitive abstract base class Any {
   ///
   /// @param selector — The message selector to check.
   /// @returns `true` if this object handles `selector`.
-  native respondsTo(_ selector: Dynamic) -> Bool
+  native respondsTo(_ selector: Symbol) -> Bool
 
   /// Fallback handler invoked when dynamic dispatch fails to locate a method for `message`.
   ///
@@ -71,5 +72,5 @@ export primitive abstract base class Any {
   ///
   /// @param selector — The message selector to look up.
   /// @returns The reified [`Method`] object, or `None` if not found.
-  primitive methodFor(_ selector: Dynamic) -> Dynamic
+  primitive methodFor(_ selector: Symbol) -> Option<Object>
 }

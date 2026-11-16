@@ -14,13 +14,13 @@
 use std::sync::Arc;
 
 use super::VM;
-use super::interception::{GenericSupply, InterceptionRequest};
+use super::interception::{GenericSupply, InterceptionHandler, InterceptionRequest};
 use crate::error::{PhResult, RuntimeError, VmDriveResult};
 use crate::heap::{ClassId, InstanceObject, ObjRef, Object};
 use crate::interner::Symbol;
 use crate::method::{MemberVisibility, MethodKind, MethodObject, ProxyStubDelivery, ProxyStubRuntimeSpec, RuntimeAccessOrigin};
 use crate::modules::semantic_lowering::DataConstructionLoweringSpec;
-use crate::typing::{RuntimeTypeEnvironmentId, RuntimeTypeRef};
+use crate::typing::{RuntimeConformanceSlot, RuntimeTypeEnvironmentId, RuntimeTypeRef};
 use crate::value::Value;
 
 /// Hidden instance slot holding the wrapped target.
@@ -41,8 +41,9 @@ pub enum ProxySynthesisMode {
 /// Cache key of one generated proxy type.
 ///
 /// It holds every input that shapes the generated stubs: the exposed surface,
-/// the creator's viewing authority, the synthesis mode and the exact stub
-/// shape, which already reflects the dispatch world the proxy was created in.
+/// the creator's viewing authority, the synthesis mode, the handler witness
+/// and the exact stub shape, which already reflects the dispatch world the
+/// proxy was created in.
 /// Target allocation identity is deliberately absent, so two targets of one
 /// class share a proxy type.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -55,6 +56,8 @@ pub struct ProxyTypeKey {
     access_origin: RuntimeAccessOrigin,
     /// Delivery mode shared by every stub.
     mode: ProxySynthesisMode,
+    /// Handler witness the creating site proved, shared by every stub.
+    handler: Option<RuntimeConformanceSlot>,
     /// Stubbed selectors with the target method each stub was shaped from.
     shape: Box<[(Symbol, ObjRef)]>,
 }
@@ -67,6 +70,7 @@ impl ProxyTypeKey {
             .chain(self.access_origin.module)
             .chain(self.access_origin.package)
             .chain(self.shape.iter().map(|(_, method)| *method))
+            .chain(self.handler.iter().flat_map(RuntimeConformanceSlot::handles))
     }
 }
 
@@ -83,6 +87,45 @@ impl VM {
         };
         let closure = self.heap.closure(frame.closure);
         (closure.lexical_class, self.access_origin_for_module(closure.module))
+    }
+
+    /// Handler witness proved by the creating call of `Proxy(of:via:)`.
+    ///
+    /// `Proxy(of:via:)` requires `I |= Intercept<T::Surface>`, so its
+    /// activation carries the selected witness for the trait's one
+    /// requirement as conformance evidence. The frame contract is the one
+    /// [`VM::proxy_creator_authority`] relies on: the active frame is the
+    /// Universe member's own. `None` means that frame carries no handler
+    /// evidence.
+    pub(crate) fn proxy_creator_handler_witness(&self, handler_selector: &str) -> Option<RuntimeConformanceSlot> {
+        let frame = self.frames.last()?;
+        let environment = self.runtime_conformance_environments.get(frame.conformance_environment)?;
+        environment
+            .slots
+            .iter()
+            .flatten()
+            .find(|slot| self.resolve_symbol(self.heap.method(slot.method).signature.selector) == handler_selector)
+            .cloned()
+    }
+
+    /// Whether the target entry an incoming send would reach is final
+    /// (FIN-NOT-INTERCEPTED). The decision reads the same world the target
+    /// send runs in. An entry that publishes no finality is treated as
+    /// interceptable.
+    fn proxy_target_entry_is_final(&mut self, target: Value, selector: Symbol) -> bool {
+        let target_class = target.class(self);
+        let capture = self.capture_dispatch_world();
+        let Some(binding) = capture.world().lookup_method(&self.heap, target_class, selector) else {
+            return false;
+        };
+        let is_final = |method: ObjRef| crate::primitive::route_reflection::reflected_method_is_final(self, method).unwrap_or(false);
+        match &binding {
+            super::dispatch_world::WorldMethodBinding::Direct(method) => is_final(*method),
+            super::dispatch_world::WorldMethodBinding::Route { arms, .. } => {
+                let mut installed = arms.iter().flatten().peekable();
+                installed.peek().is_some() && installed.all(|arm| is_final(*arm))
+            }
+        }
     }
 
     /// Target entries that receive a stub: every instance entry declared below
@@ -118,7 +161,7 @@ impl VM {
     }
 
     /// Returns the generated proxy type for `key`, synthesizing it on a miss.
-    fn proxy_type(&mut self, key: ProxyTypeKey, target_class: ClassId, handler: Option<Arc<crate::chunk::ExecutableInterceptionHandlerSpec>>) -> PhResult<ClassId> {
+    fn proxy_type(&mut self, key: ProxyTypeKey, target_class: ClassId) -> PhResult<ClassId> {
         if let Some(class) = self.proxy_types.get(&key) {
             return Ok(*class);
         }
@@ -132,7 +175,10 @@ impl VM {
         self.stack.push(Value::obj(class));
         let result: PhResult<ClassId> = (|| {
             let delivery = match key.mode {
-                ProxySynthesisMode::Intercepting => ProxyStubDelivery::Intercept { interceptor_slot: INTERCEPTOR_SLOT, handler },
+                ProxySynthesisMode::Intercepting => ProxyStubDelivery::Intercept {
+                    interceptor_slot: INTERCEPTOR_SLOT,
+                    handler: key.handler.clone().map_or(InterceptionHandler::Lookup, InterceptionHandler::Witness),
+                },
                 ProxySynthesisMode::Attenuating => ProxyStubDelivery::Forward,
             };
             let spec = Arc::new(ProxyStubRuntimeSpec {
@@ -175,13 +221,17 @@ impl VM {
     /// Synthesizes a proxy over `target`.
     ///
     /// `surface` is the exposed surface `S`; when the creating site did not
-    /// fix one it is the target's exact runtime type. `only` closes the stub
-    /// shape to the given selectors. The creator's authority is captured in
-    /// every stub (PROXY-AUTHORITY).
+    /// fix one it is the target's exact runtime type. A nominal `S` also
+    /// fixes the stub shape, so a target of a subclass exposes only what `S`
+    /// declares. `handler` is the witness the creating site proved for the
+    /// interceptor; without one the stubs resolve the handler by lookup.
+    /// `only` closes the stub shape to the given selectors. The creator's
+    /// authority is captured in every stub (PROXY-AUTHORITY).
     pub(crate) fn synthesize_proxy(
         &mut self,
         target: Value,
         interceptor: Option<Value>,
+        handler: Option<RuntimeConformanceSlot>,
         surface: Option<RuntimeTypeRef>,
         only: Option<&[Symbol]>,
         authority: (Option<ClassId>, RuntimeAccessOrigin),
@@ -198,11 +248,12 @@ impl VM {
                 None => crate::typing::reify::runtime_type_of_value(self, target),
             };
             self.check_interception_value(target, surface)?;
-            let target_class = target.class(self);
+            let target_class = crate::typing::inspect::nominal_origin_class(&self.runtime_typing_context, &self.typing_registry, surface)
+                .unwrap_or_else(|| target.class(self));
             let (access_class, access_origin) = authority;
             let shape = self.proxy_stub_shape(target_class, access_class, access_origin, only);
-            let key = ProxyTypeKey { surface, access_class, access_origin, mode, shape };
-            let class = self.proxy_type(key, target_class, None)?;
+            let key = ProxyTypeKey { surface, access_class, access_origin, mode, handler, shape };
+            let class = self.proxy_type(key, target_class)?;
             let mut instance = InstanceObject::new(class, self.heap.class(class).field_count);
             instance.slots[usize::from(TARGET_SLOT)] = target;
             if let Some(interceptor) = interceptor {
@@ -249,6 +300,10 @@ impl VM {
         let target = slot(spec.target_slot)?;
         let arguments = self.stack[receiver_idx + 1..receiver_idx + 1 + arity].to_vec();
         let value = match &spec.delivery {
+            // FIN-NOT-INTERCEPTED: a final target entry bypasses the handler.
+            ProxyStubDelivery::Intercept { .. } if self.proxy_target_entry_is_final(target, selector) => {
+                self.forward_proxy_send(target, selector, &arguments, spec.access_class, spec.access_origin)?
+            }
             ProxyStubDelivery::Intercept { interceptor_slot, handler } => {
                 let interceptor = slot(*interceptor_slot)?;
                 self.deliver_interception(

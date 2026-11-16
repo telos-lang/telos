@@ -12,8 +12,10 @@ use crate::vm::VM;
 ///
 /// Builds an intercepting proxy over the target. The exposed surface is the
 /// native's first generic argument when the call edge fixed one, and the
-/// target's exact runtime type otherwise. The proxy carries the authority of
-/// the module that called `Proxy(of:via:)` (PROXY-AUTHORITY).
+/// target's exact runtime type otherwise. The handler is the witness that
+/// `Proxy(of:via:)` proved for `I |= Intercept<T::Surface>`. The proxy carries
+/// the authority of the module that called `Proxy(of:via:)`
+/// (PROXY-AUTHORITY).
 #[telos_native_macros::primitive(Proxy, "rawSynthesize(_,_)", side = class, visibility = internal, types = "<T, I>(T, I) -> Unknown")]
 pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> PhResult<Value> {
     let [target, interceptor] = args else {
@@ -25,5 +27,7 @@ pub fn proxy_raw_synthesize(vm: &mut VM, _receiver: &Value, args: &[Value]) -> P
         .into());
     };
     let authority = vm.proxy_creator_authority();
-    vm.synthesize_proxy(*target, Some(*interceptor), None, None, authority)
+    let handler = vm.proxy_creator_handler_witness("intercept(around)");
+    let surface = vm.current_native_generic_type(0);
+    vm.synthesize_proxy(*target, Some(*interceptor), handler, surface, None, authority)
 }

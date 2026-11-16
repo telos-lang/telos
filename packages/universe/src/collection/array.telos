@@ -13,8 +13,8 @@ export Array
 /// @typeparam T — Element type contained in this array.
 native class Array<T> is Object {
   internal native rawLength -> Int
-  internal native rawAt(_ index: Int) -> Dynamic
-  internal native rawSet(_ index: Int, _ value: Dynamic) -> Dynamic
+  internal native rawAt(_ index: Int) -> T
+  internal native rawSet(_ index: Int, _ value: T) -> ()
   internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
   native toString -> String
 

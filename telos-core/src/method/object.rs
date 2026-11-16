@@ -477,10 +477,8 @@ pub enum ProxyStubDelivery {
     Intercept {
         /// Hidden instance slot holding the interceptor.
         interceptor_slot: u16,
-        /// Compiler-selected exact handler witness, when the creating site
-        /// supplied one. `None` resolves `intercept(around:)` on the
-        /// interceptor by ordinary lookup under the ground `<Site, Arm>` keys.
-        handler: Option<std::sync::Arc<crate::chunk::ExecutableInterceptionHandlerSpec>>,
+        /// How the stub finds the handler entry on the interceptor.
+        handler: crate::vm::interception::InterceptionHandler,
     },
     /// Send straight to the target under the creator's authority, with no
     /// handler (`Capability.attenuate`).

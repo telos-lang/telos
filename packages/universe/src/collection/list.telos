@@ -18,9 +18,9 @@ native class List<T> is Object {
 
   internal native Self.rawWithCapacity(_ capacity: Int) -> List<T>
   internal native rawLength -> Int
-  internal native rawAt(_ index: Int) -> Dynamic
-  internal native rawSet(_ index: Int, _ value: Dynamic) -> Dynamic
-  internal native rawPush(_ value: Dynamic) -> Dynamic
+  internal native rawAt(_ index: Int) -> T
+  internal native rawSet(_ index: Int, _ value: T) -> ()
+  internal native rawPush(_ value: T) -> ()
   internal native rawReplaceSlice(_ start: Int, _ end: Int, _ replacement: List<T>) -> Dynamic
   native toString -> String
 

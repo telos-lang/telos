@@ -430,7 +430,10 @@ fn instantiate_type_ref(
                         instantiate_type_ref(bound, env, context, registry, mode, depth + 1)
                     }
                     Some(bound) => Some(bound),
-                    None if mode == RecipeInstantiationMode::Ground => None,
+                    None if mode == RecipeInstantiationMode::Ground => {
+                        if std::env::var_os("TELOS_DEBUG_GROUND").is_some() { eprintln!("DEBUGGROUND missing param {param:?}\n  env={:?}", env); }
+                        None
+                    }
                     // Ordinary erased dispatch still accepts a missing binding.
                     None => Some(context.overlay.type_ref(crate::typing::overlay::RuntimeOverlayTypeNode::Special("Dynamic".into()))),
                 },
@@ -439,9 +442,15 @@ fn instantiate_type_ref(
                     match call_key_projection(context, subject, requirement) {
                         CallKeyProjection::Reduced(reduced) => instantiate_type_ref(reduced, env, context, registry, mode, depth + 1),
                         // A requirement of `Call<S>` that has no runtime type term yet.
-                        CallKeyProjection::Unrepresentable => None,
+                        CallKeyProjection::Unrepresentable => {
+                            if std::env::var_os("TELOS_DEBUG_GROUND").is_some() { eprintln!("DEBUGGROUND unrepresentable {requirement:?}"); }
+                            None
+                        }
                         // Not a call-key requirement: projections stay as published.
-                        CallKeyProjection::NotCallKey if mode == RecipeInstantiationMode::Ground => None,
+                        CallKeyProjection::NotCallKey if mode == RecipeInstantiationMode::Ground => {
+                            if std::env::var_os("TELOS_DEBUG_GROUND").is_some() { eprintln!("DEBUGGROUND notcallkey {requirement:?} subject={subject:?}"); }
+                            None
+                        }
                         CallKeyProjection::NotCallKey => Some(ty),
                     }
                 }

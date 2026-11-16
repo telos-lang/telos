@@ -14,7 +14,7 @@ use crate::method::{ArgumentView, RuntimeAccessOrigin, SignatureKind};
 use crate::chunk::ExecutableInterceptionHandlerSpec;
 use crate::modules::semantic_lowering::{DataConstructionLoweringSpec, InterceptionHandlerKind};
 use crate::primitive::route_reflection::{InstantiatedArm, ReflectedMembership, fix_route_generics, instantiate_route_arm, reflected_value_membership, route_binder_arity};
-use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
+use crate::typing::{RuntimeConformanceEnvironmentId, RuntimeConformanceSlot, RuntimeTypeEnvironmentId, RuntimeTypeRecipe, RuntimeTypeRef};
 use crate::value::Value;
 use super::VM;
 
@@ -50,16 +50,33 @@ pub struct InterceptionRequest {
     /// Environment the caller contract is instantiated under. The stub passes
     /// its own activation environment; a native caller passes its native one.
     pub caller_environment: RuntimeTypeEnvironmentId,
-    /// Compiler-selected exact handler witness and stable Site/Arm binder
-    /// identities. Generated proxies must supply this once synthesis lands.
-    ///
-    /// `None` preserves the current compatibility/native-test path and is not
-    /// evidence for exact handler identity.
-    pub handler: Option<Arc<ExecutableInterceptionHandlerSpec>>,
+    /// How the handler entry is found on the interceptor.
+    pub handler: InterceptionHandler,
     /// Creator authority carried by the stub (PROXY-AUTHORITY).
     pub access_class: Option<ClassId>,
     /// Creator authority origin carried by the stub.
     pub access_origin: RuntimeAccessOrigin,
+}
+
+/// How an intercepted call finds the handler entry on its interceptor.
+#[derive(Clone, Debug, Default)]
+pub enum InterceptionHandler {
+    /// Resolve `intercept(around:)` on the interceptor by ordinary lookup and
+    /// bind `<Site, Arm>` (or `<S, Site, Arm>`) by binder arity.
+    ///
+    /// This is the path of native and test callers that hold no evidence. It
+    /// is not proof of exact handler identity, and it cannot see a handler
+    /// that exists only as a trait witness.
+    #[default]
+    Lookup,
+    /// Compiler-projected exact trait invocation with stable Site/Arm binder
+    /// identities.
+    Projected(Arc<ExecutableInterceptionHandlerSpec>),
+    /// The witness the creating site proved for
+    /// `I |= Intercept<S>`, taken from its conformance evidence when the proxy
+    /// was created. The witness callable's own binder is exactly
+    /// `<Site, Arm>`.
+    Witness(RuntimeConformanceSlot),
 }
 
 /// How a resolved send obtains its generic arguments.
@@ -423,6 +440,63 @@ impl VM {
         result
     }
 
+    /// Executes the handler witness that the proxy's creating site proved.
+    ///
+    /// The witness method is the one conformance evidence selected, so no
+    /// lookup runs and a same-named ordinary member of the interceptor is
+    /// never mistaken for the handler. Its callable binds exactly
+    /// `<Site, Arm>`; both are bound to the ground call keys built at capture
+    /// on top of the bindings the evidence already fixed for the impl.
+    fn drive_witness_interception_handler(
+        &mut self,
+        interceptor: Value,
+        invocation: Value,
+        call: &InterceptionCall,
+        witness: &RuntimeConformanceSlot,
+        access_class: Option<ClassId>,
+        access_origin: RuntimeAccessOrigin,
+    ) -> VmDriveResult<Value> {
+        let parameters = crate::primitive::route_reflection::method_binder_parameters(self, witness.method)
+            .ok_or_else(|| RuntimeError::Internal("interception handler witness publishes no generic binder".into()))?;
+        let [site_parameter, arm_parameter] = parameters.as_slice() else {
+            return Err(RuntimeError::Internal(format!(
+                "interception handler witness binds {} generic parameters; expected <Site, Arm>",
+                parameters.len()
+            ))
+            .into());
+        };
+        let type_environment = self
+            .runtime_type_environments
+            .get(witness.type_environment)
+            .cloned()
+            .ok_or_else(|| RuntimeError::Internal("interception handler witness type environment is unavailable".into()))?
+            .with_binding_checked(site_parameter.clone(), call.site_key)
+            .and_then(|environment| environment.with_binding_checked(arm_parameter.clone(), call.arm_key))
+            .ok_or_else(|| RuntimeError::Internal("interception handler witness already binds Site or Arm differently".into()))?;
+        let type_environment = self.runtime_type_environments.intern(type_environment);
+
+        let selector = self.heap.method(witness.method).signature.selector;
+        let layout = self.invocation_layout_for_selector(selector, 1)?;
+        self.check_native_reentry()?;
+        let receiver_index = self.stack.len();
+        self.stack.push(interceptor);
+        self.stack.push(invocation);
+        let frames = self.frames.len();
+        let view = ArgumentView::from_layout(receiver_index, layout, access_class, access_origin);
+        self.activate_captured_binding_as_with_environment(
+            interceptor,
+            &witness.world_binding(),
+            view,
+            telos_common::range::SourceRange::default(),
+            type_environment,
+            witness.conformance_environment,
+        )?;
+        self.enter_native_reentry();
+        let result = self.run_until(frames);
+        self.leave_native_reentry();
+        result
+    }
+
     /// Captures the call and delivers the invocation to
     /// `interceptor.intercept(around:)`.
     ///
@@ -440,7 +514,7 @@ impl VM {
             let invocation = self.capture_intercepted_call(request)?;
             self.stack.push(invocation);
             let call = self.interception_call(invocation, false)?;
-            if let Some(spec) = exact_handler.as_deref() {
+            if let InterceptionHandler::Projected(spec) = &exact_handler {
                 let value = self.drive_exact_interception_handler(
                     interceptor,
                     invocation,
@@ -453,6 +527,12 @@ impl VM {
                 // Exact ordinary Interceptor returns under the retained source
                 // Arm contract. Transformer delivery is rejected above until
                 // independently certified Rekey result metadata is present.
+                self.check_interception_value(value, call.result_type)?;
+                Ok(value)
+            } else if let InterceptionHandler::Witness(witness) = &exact_handler {
+                let value = self.drive_witness_interception_handler(interceptor, invocation, &call, witness, access_class, access_origin)?;
+                self.stack.push(value);
+                // The witness returns `Arm::Result` of the retained arm.
                 self.check_interception_value(value, call.result_type)?;
                 Ok(value)
             } else {

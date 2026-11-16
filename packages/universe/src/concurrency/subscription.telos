@@ -15,7 +15,7 @@ export class FutureSubscription {
     _kind = "fiber"
     _fiber = fiber
     _generation = generation
-    _callback = Option<Dynamic>::None
+    _callback = None
     _onDetach = onDetach
     _state = "active"
   }
@@ -24,7 +24,7 @@ export class FutureSubscription {
   init Self.callback(_ id: Int, _ callback: () -> Unit, _ onDetach: () -> Unit) {
     _id = id
     _kind = "callback"
-    _fiber = Option<Dynamic>::None
+    _fiber = None
     _generation = 0
     _callback = callback
     _onDetach = onDetach
@@ -46,11 +46,11 @@ export class FutureSubscription {
   detach() -> Bool {
     if _state == "active" {
       _state = "detached"
-      _fiber = Option<Dynamic>::None
-      _callback = Option<Dynamic>::None
-      if _onDetach != Option<Dynamic>::None {
+      _fiber = None
+      _callback = None
+      if _onDetach != None {
         let hook = _onDetach
-        _onDetach = Option<Dynamic>::None
+        _onDetach = None
         hook.call()
       }
       return true
@@ -65,14 +65,14 @@ export class FutureSubscription {
       if _kind == "fiber" {
         let f = _fiber
         let gen = _generation
-        _fiber = Option<Dynamic>::None
-        _onDetach = Option<Dynamic>::None
+        _fiber = None
+        _onDetach = None
         System.wake(f, gen)
       } else {
         let cb = _callback
-        _callback = Option<Dynamic>::None
-        _onDetach = Option<Dynamic>::None
-        if cb != Option<Dynamic>::None {
+        _callback = None
+        _onDetach = None
+        if cb != None {
           cb.call()
         }
       }

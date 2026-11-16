@@ -57,7 +57,7 @@ export primitive class String is Value {
   Self.fromUtf8(_ source: Any) -> Result<String, Utf8Error> {
     let b = if Bytes.hasInstance(source) { source } else { Bytes.fromList(source) }
     let s = b.rawUtf8
-    if s == Option<String>::None {
+    if s == None {
       return Result::Error(Utf8Error(0, Option<Int>::None))
     }
     Result::Ok(s)
@@ -138,7 +138,7 @@ export primitive class String is Value {
   ///
   /// A `Substring` operand delegates to `other == self`; any other operand
   /// compares string contents.
-  const native ==(_ other: Dynamic) -> Bool
+  const native ==(_ other: Object) -> Bool
 
   /// Returns the string itself as its string representation.
   const native toString -> String
@@ -1102,7 +1102,7 @@ export class StringByteSequence {
   /// @returns The next byte position, or `None` at the end.
   private nextCursor(_ cursor: Option<Int>) -> Option<Int> {
     let mut next = 0
-    if cursor != Option<Dynamic>::None {
+    if cursor != None {
       next = cursor + 1
     }
     if next < _string.rawByteCount {

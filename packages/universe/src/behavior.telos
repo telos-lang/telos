@@ -4,6 +4,9 @@
 //! selector binding, and attached attributes.
 
 from universe.reflect.dynamic_route import MethodTable
+from universe.selector import Selector
+from universe.collection.list import List
+from universe.class import Class
 
 /// Abstract root class for class behaviors and metaclasses.
 ///
@@ -11,7 +14,7 @@ from universe.reflect.dynamic_route import MethodTable
 /// superclass navigation, and decorator attribute inspection.
 export primitive abstract base class Behavior is Object {
   /// Returns the superclass of this behavior.
-  native superclass -> Dynamic
+  native superclass -> Option<Class>
 
   /// Returns the name of this behavior.
   native name -> String
@@ -25,10 +28,10 @@ export primitive abstract base class Behavior is Object {
   /// Binds or looks up the method family for `selector`.
   ///
   /// @param selector — The selector to bind.
-  native >>(_ selector: Dynamic) -> Dynamic
+  native >>(_ selector: Selector) -> Option<Object>
 
   /// Returns all metadata attributes attached to this behavior.
-  attributes -> Dynamic = rawAttributes
+  attributes -> List<Any> = rawAttributes
 
   /// Tests whether `value` is a direct or inherited instance of this behavior.
   ///
@@ -40,7 +43,7 @@ export primitive abstract base class Behavior is Object {
   /// @returns `true` if this behavior appears in the ancestor chain of `value.class`.
   hasInstance(_ value: Dynamic) -> Bool {
     let mut c = value.class
-    while not (c === Option<Dynamic>::None) {
+    while not (c === None) {
       if c === self {
         return true
       }
@@ -53,6 +56,6 @@ export primitive abstract base class Behavior is Object {
   ///
   /// @param cls — Target attribute class.
   /// @returns List of matching attached attributes.
-  attributesOfType(_ cls: Behavior) -> Dynamic
+  attributesOfType(_ cls: Behavior) -> List<Any>
     = rawAttributes.filter(|a| cls.hasInstance(a))
 }

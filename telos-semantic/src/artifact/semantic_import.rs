@@ -617,7 +617,7 @@ pub(crate) fn reconstruct_signature(
     }
     signature
         .validate_publishable(&types.store)
-        .map_err(|error| referential(format!("generic signature is not publishable: {error:?}")))?;
+        .map_err(|error| referential(format!("generic signature of {:?} is not publishable: {error:?}", signature.owner)))?;
     Ok(signature)
 }
 

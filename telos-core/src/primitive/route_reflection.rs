@@ -657,7 +657,7 @@ fn reflected_method_attributes_typed(vm: &mut VM, method: ObjRef) -> PhResult<Va
 }
 
 /// Reads declaration-owned finality from retained callable metadata.
-fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<bool> {
+pub(crate) fn reflected_method_is_final(vm: &VM, method: ObjRef) -> PhResult<bool> {
     let handle = method_callable_signature_ref(vm, method)?;
     let loaded = vm.typing_registry.get_pool(handle.pool).ok_or_else(|| RuntimeError::Message("method metadata pool is not loaded".into()))?;
     let record = loaded
@@ -1688,6 +1688,17 @@ fn method_generic_signature(vm: &VM, method: ObjRef) -> Option<crate::typing::ha
     let callable = vm.typing_registry.method_semantics.get(method)?;
     let record = vm.typing_registry.get_pool(callable.pool)?.bundle.callables.get(callable.record.0 as usize)?;
     Some(crate::typing::handle::RuntimeGenericSignatureRef { pool: callable.pool, id: record.generic_signature? })
+}
+
+/// Stable identities of the generic parameters `method`'s own callable binds,
+/// in binder order. `None` when the method is monomorphic or publishes no
+/// callable metadata.
+pub(crate) fn method_binder_parameters(vm: &VM, method: ObjRef) -> Option<Vec<telos_type_meta::StableTypeParameterRef>> {
+    let signature = method_generic_signature(vm, method)?;
+    vm.typing_registry
+        .get_pool(signature.pool)
+        .and_then(|pool| pool.bundle.generic_signatures.get(signature.id.0 as usize))
+        .map(|record| record.parameters.to_vec())
 }
 
 /// Reads the uniform binder of `methods` (ROUTE-GENERIC-UNIFORM). Arms that

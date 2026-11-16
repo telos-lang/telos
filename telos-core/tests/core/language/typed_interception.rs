@@ -7,7 +7,7 @@ use telos_core::modules::semantic_lowering::DataConstructionLoweringSpec;
 use telos_core::typing::descriptor_materialize::{reify_runtime_type, MaterializeError};
 use telos_core::typing::{RuntimeOverlayTypeNode, RuntimeStaticArgument, RuntimeTupleElement, RuntimeTypeEnvironmentId, RuntimeTypeRecipe};
 use telos_core::value::Value;
-use telos_core::vm::interception::InterceptionRequest;
+use telos_core::vm::interception::{InterceptionHandler, InterceptionRequest};
 
 const INVOCATION_SOURCE: &str = r#"
 from universe.callable.dispatch import Call, Intercepted, Invocation
@@ -185,7 +185,7 @@ fn assert_invocation_membership(vm: &mut telos_core::vm::VM, module: telos_core:
         surface,
         site_contract: Some(contract),
         caller_environment: RuntimeTypeEnvironmentId::EMPTY,
-        handler: None,
+        handler: InterceptionHandler::Lookup,
         access_class: None,
         access_origin: Default::default(),
     };

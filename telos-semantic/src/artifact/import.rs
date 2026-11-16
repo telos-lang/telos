@@ -710,7 +710,7 @@ pub(super) fn import_generic_signature_with_allocation_budget(
     };
     reconstructed
         .validate_publishable(store)
-        .map_err(|error| referential(format!("generic signature is not publishable: {error:?}")))?;
+        .map_err(|error| referential(format!("generic signature of {:?} is not publishable: {error:?}", reconstructed.owner)))?;
     Ok(reconstructed)
 }
 

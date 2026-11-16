@@ -8,7 +8,7 @@ from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterat
 /// A read-only view over a fixed range of an owning collection.
 ///
 /// @typeparam T — Element type visible through this slice.
-native class Slice<T> is Object {
+export native class Slice<T> is Object {
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> T
   internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
@@ -104,5 +104,3 @@ impl<T> CanonicalIterate for Slice<T> {
   type Cursor = SliceIter<T>
   iter -> SliceIter<T> = SliceIter<T>(self)
 }
-
-export Slice

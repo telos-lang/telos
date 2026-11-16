@@ -6,13 +6,11 @@
 from universe.iteration import Iter as CanonicalIter, Iterate as CanonicalIterate
 from universe.diagnostic.argument import IndexError
 
-export Vector
-
 /// An immutable homogeneous sequence with an exact static dimension.
 ///
 /// @typeparam T — Element type contained in the vector.
 /// @typeparam N — Static dimension specifying the element count.
-native class Vector<T, N: Int> is Value {
+export native class Vector<T, N: Int> is Value {
   internal native rawLength -> Int
   internal native rawAt(_ index: Int) -> T
   internal native rawSlice(_ start: Int, _ end: Int) -> Slice<T>
