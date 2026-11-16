@@ -127,29 +127,43 @@ Selector and route identity are owned by the
 A surface descriptor is viewer-scoped. Its contents may be filtered by access
 authority without changing the identity of the represented type or selector.
 
-## 7. Executable reflection
+## 7. Descriptive route reflection and executable Method capabilities
 
-Semantic route contracts are not executable handles.
+Semantic route contracts and descriptor views are not executable handles.
 
-`DynamicMethod` is a live exact implementation handle with:
+`MethodDescriptor` describes one logical arm; `MethodTable` is an immutable
+descriptive snapshot of a behavior's declared/effective logical arms. A
+`DynamicRoute` is likewise an **observational** frozen route-set projection
+for an exact selector. Its fixed/dynamic resolution operations select
+`MethodSelectionDescriptor` or `MethodResolution` data using the ordinary
+route kernel; they do not acquire executable handles. Both tables and route
+views may internally reference immutable world-owned arm metadata without
+granting the observer invocation authority.
 
-- implementation `kind`;
-- declaration `route`;
-- reflected `holder`;
-- source `signature`;
-- conditionality;
-- typed attributes;
-- checked exact invocation.
+`DynamicMethod` is a **separately acquired, frozen exact implementation**
+capability. Its public `descriptor` projects the implementation kind,
+declaration route, holder, signature, conditionality and attributes. Its
+private implementation identity, acquisition authority and lifetime roots
+cannot be reconstructed from that descriptor. Publication of a later
+DispatchWorld never changes the captured implementation, although sends
+initiated inside its body can themselves be live.
 
-`MethodTable` is an immutable reflected table of declared implementations for
-one behavior snapshot. It performs exact lookup or exact-plus-rest resolution.
-
-`DynamicRoute` is a frozen executable route snapshot for one exact selector.
-It pairs a canonical `RouteSetDescriptor` with the executable methods that
-realize that snapshot and resolves through the shared route kernel.
+`MethodFamily`/`BoundMethodFamily` carry executable frozen-inventory
+authority; `Family` carries live operation authority. Neither category is
+silently manufactured by descriptive `MethodTable`/`DynamicRoute`
+resolution. Exact Method acquisition and checked invocation are owned by
+[callable reflection](../dispatch/callable-reflection.md) and
+[checked boundaries](../dispatch/checked-boundaries.md).
 
 **REFL-ROUTE-SHARED-KERNEL.** Reflective route resolution must agree with normal
 dispatch generic inference/admission/least-arm selection.
+
+**REFL-OBSERVATION-NONEXECUTABLE.** MethodDescriptor, MethodTable and
+DynamicRoute observation and resolution cannot confer executable authority.
+
+**REFL-METHOD-EXACT-FROZEN.** A DynamicMethod is a separately acquired exact
+implementation capability whose implementation identity is frozen, not a live
+virtual route lookup.
 
 ## 8. Implementation classification
 
@@ -196,4 +210,6 @@ semantic facts.
 | REFL-CACHE-NOT-AUTHORITY | cached metadata does not grant access |
 | REFL-CONTRACT-HANDLE-SPLIT | route contracts and executable method handles are distinct |
 | REFL-ROUTE-SHARED-KERNEL | reflective resolution agrees with ordinary route selection |
+| REFL-OBSERVATION-NONEXECUTABLE | reflected routes and tables cannot confer execution authority |
+| REFL-METHOD-EXACT-FROZEN | acquired DynamicMethod captures a frozen exact implementation |
 | REFL-FAIL-CLOSED | unsupported runtime type forms are not approximated into false descriptors |
