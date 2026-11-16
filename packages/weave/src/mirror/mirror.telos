@@ -97,68 +97,62 @@ class Mirror {
   }
 
   /// Getter entries.
-  getters -> List<SurfaceEntry> {
-    self.entries(ofKind: SelectorKind::Getter)
-  }
+  getters -> List<SurfaceEntry>
+    = entries(ofKind: SelectorKind::Getter)
 
   /// Setter entries.
-  setters -> List<SurfaceEntry> {
-    self.entries(ofKind: SelectorKind::Setter)
-  }
+  setters -> List<SurfaceEntry>
+    = entries(ofKind: SelectorKind::Setter)
 
   /// Method entries.
-  methods -> List<SurfaceEntry> {
-    self.entries(ofKind: SelectorKind::Method)
-  }
+  methods -> List<SurfaceEntry>
+    = entries(ofKind: SelectorKind::Method)
 
   /// The exact entry for `selector`, ignoring rest declarations. Mirrors `Responds`.
-  entry(_ selector: Selector) -> Option<SurfaceEntry> {
-    self.surface.lookup(selector)
-  }
+  entry(_ selector: Selector) -> Option<SurfaceEntry>
+    = surface.lookup(selector)
 
   /// True when an exact entry exists for `selector`.
-  responds(_ selector: Selector) -> Bool {
-    self.surface.lookup(selector).isSome
-  }
+  responds(_ selector: Selector) -> Bool
+    = surface.lookup(selector).isSome
 
   /// True when an exact or compatible rest entry resolves `selector`. Mirrors `Understands`.
-  understands(_ selector: Selector) -> Bool {
-    self.surface.resolve(selector).isSome
-  }
+  understands(_ selector: Selector) -> Bool
+    = surface.resolve(selector).isSome
 
   /// One signature text per route of `selector`; empty when the selector is not exact.
   routeTexts(_ selector: Selector) -> List<String> {
     let out = List<String>()
+
     match self.entry(selector) {
       Option::Some(entry) => {
-        for route in Packs.values(entry.routes) {
-          out.append(TypeText.signature(route.signature))
-        }
+        for route in Packs.values(entry.routes)
+          do out.append(TypeText.signature(route.signature))
       }
       Option::None => {}
     }
+
     out
   }
 
   /// True when this type is a subtype of `other`, seen from this mirror's viewer.
-  isSubtype(of other: TypeDescriptor) -> Bool {
-    _descriptor.isSubtype(of: other, viewedFrom: _viewer)
-  }
+  isSubtype(of other: TypeDescriptor) -> Bool
+    = _descriptor.isSubtype(of: other, viewedFrom: _viewer)
 
   /// True when this type is a subtype of the type `other` mirrors.
-  isSubtype(ofMirror other: Mirror) -> Bool {
-    self.isSubtype(of: other.descriptor)
-  }
+  isSubtype(ofMirror other: Mirror) -> Bool
+    = isSubtype(of: other.descriptor)
 
   /// The surface as multi-line text, one entry per line.
   render -> String {
     let lines = List<String>()
-    for entry in self.entries {
-      lines.append(TypeText.entry(entry))
-    }
-    for rest in Packs.values(self.surface.restEntries) {
-      lines.append(TypeText.restEntry(rest))
-    }
+
+    for entry in self.entries
+      do lines.append(TypeText.entry(entry))
+
+    for rest in Packs.values(self.surface.restEntries)
+      do lines.append(TypeText.restEntry(rest))
+
     lines.join("\n")
   }
 
@@ -167,17 +161,19 @@ class Mirror {
     let chain = List<Behavior>()
     let mut current: Behavior = value.class
     let mut done = false
+    let mut i = 0
+
     while not done {
       chain.append(current)
       // Current Universe types `superclass` as `Dynamic` (nil at the root);
       // the spec form is `Option<Behavior>`. The type test reads both.
       let parent: Dynamic = current.superclass
-      if parent is Behavior {
-        current = parent
-      } else {
-        done = true
-      }
+      i += 1
+      if parent is Behavior
+        then current = parent
+          else done = true
     }
+
     chain
   }
 }
