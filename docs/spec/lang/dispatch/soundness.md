@@ -306,7 +306,59 @@ before consuming the evidence.
 - **SOUND-UNDERSTANDS-WORLD.** Runtime refinement cannot consume stale
   world-sensitive evidence.
 
-## 13. Generated proxy identity theorem
+## 13. Additional closure theorems
+
+### Bilateral site result safety
+
+For a statically admitted bilateral expression with established result `Rsite`,
+every successful normal return satisfies `Rsite`. Ordinary route admission
+proves the required subtype relationship for statically covered candidates;
+a runtime-only candidate with no such proof crosses
+`BOUNDARY-BILATERAL-SITE-RESULT` before typed delivery. An incompatible
+returned value is an ordinary result `TypeError`, never a fallback signal.
+Each orientation's fixed generic arguments are independent and preserved
+within that exact-selector candidate operation. Both candidates share one
+operator-frame world, although nested sends may be live.
+
+- **SOUND-BILATERAL-SITE-RESULT.** Every normally returned bilateral result
+  inhabits the established site result under static subtype proof or an
+  explicit checked membership boundary; failure never backtracks.
+- **SOUND-BILATERAL-WORLD.** Bilateral fallback cannot splice candidate
+  entries/selection from two different worlds.
+
+### Cross-view bare structural exports
+
+Suppose a nominal-to-Protocol proof is established under privileged viewer
+`V`, and a bare value is exported under weaker destination visibility `U`.
+The exported Protocol promise is sound only when the required surface
+relationship is independently valid under `U`. A legitimately acquired
+identity-bearing proxy/callable capability may instead realize the promised
+surface using its **own** authorized behavior without making its hidden
+underlying target publicly callable. Generic substitution, public return,
+storage or closure capture cannot transform a local viewer proof into an
+unqualified transferable witness.
+
+- **SOUND-BARE-EXPORT.** Bare structural exports cannot smuggle non-public
+  invocation authority through privileged-only subtype evidence.
+
+### Exact Method selector scope and pattern evidence
+
+An acquired exact Method is invokable only for its captured exact selector and
+a declaration route accepting that selector. A symbolic rest declaration
+that accepts more selectors does not enlarge the Method's authority.
+MethodFamily extraction must identify one unique least covering declared
+arm for its complete static pack, and separately authorize exact extraction.
+
+`UnderstandsPattern<P>` proves existence of one required matching effective
+selector (including valid symbolic-rest witnesses) in its viewer/world. It
+does not prove `Applies<Sel,G,A>` for arbitrary `Sel` matching the pattern.
+
+- **SOUND-METHOD-EXACT-SCOPE.** Exact Method invocation cannot widen its
+  captured selector or implementation authority through rest compatibility.
+- **SOUND-UNDERSTANDS-EXISTENTIAL.** Selector-pattern evidence cannot be
+  promoted into arbitrary-selector applicability/coverage.
+
+## 14. Generated proxy identity theorem
 
 Generated runtime type identity is derived from semantic synthesis recipe:
 mode, normalized exposed/source surface, canonical type-map recipes where
@@ -324,7 +376,7 @@ authority or hidden target state.
   retains enough source/map recipe identity to preserve continuation
   correspondence even when exposed rows are structurally equal.
 
-## 14. Representation theorem
+## 15. Representation theorem
 
 Invocation/Proceed/Transformation may be stack views, virtual objects or
 heap-promoted GC-traced objects.
@@ -343,7 +395,7 @@ Optimization is sound only if:
 - **SOUND-REPRESENTATION-ESCAPE.** Escape promotion preserves lifetime and
   identity without dangling frame references.
 
-## 15. Global closure obligations
+## 16. Global closure obligations
 
 Every dispatch implementation must preserve all of the following simultaneously:
 
