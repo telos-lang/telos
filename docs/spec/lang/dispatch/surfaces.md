@@ -94,9 +94,8 @@ The closed reserved selector set is:
 | `==(_)` | `(Any) -> Bool` |
 | `!=(_)` | `(Any) -> Bool` |
 | `matches(_)` | `(Any) -> Bool` |
-| `understands(_)` | `(Selector) -> Bool` |
 | `send(_, with)` | the proven typed-send contract in [typed-dispatch.md](typed-dispatch.md) |
-| `respondsTo(_)` | `(Selector) -> Bool` |
+| `respondsTo(_)` | selector-level exact-or-rest resolution query, `(Selector) -> Bool` |
 | `doesNotUnderstand(_)` | the generic typed dNU contract in [typed-dispatch.md](typed-dispatch.md) |
 | `methodFor(_)` | the typed exact method-query contract in [typed-callables.md](typed-callables.md) |
 
@@ -113,12 +112,31 @@ proxy/forward synthesis.
 
 - **ROOT-RESERVED-SET.** Reservedness is decided by exact selector identity,
   not by the runtime class that happened to declare an implementation.
-- **ROOT-CONTRACT-STABLE.** The effective callable contract of a reserved
-  selector must remain semantically equivalent to its root contract over the
-  root domain. A subtype may add route specialization only when the resulting
-  admitted route set accepts exactly the same universal call domain and has
-  the same caller-visible result function. The specialization may change which
-  implementation runs; it may not change what the universal surface promises.
+- **ROOT-SEALED.** The reserved selectors `class`, `send(_, with)`,
+  `respondsTo(_)` and `methodFor(_)` are semantically sealed. Their
+  compiler/VM semantics are part of the language and user declarations cannot
+  replace, specialize or add route arms to those root entries. Reserved
+  selectors outside this sealed subset remain ordinary customizable behavior
+  subject to ROOT-CONTRACT-STABLE.
+- **ROOT-SEALED-SEMANTICS.** Sealing is stronger than signature stability.
+  Compiler reasoning may rely on the defined semantics of a sealed operation,
+  not merely on an equivalent callable type. In particular typed `send`
+  performs ordinary proven-send semantics and `respondsTo` reports the
+  receiver's actual selector-resolution relation.
+- **ROOT-RESPONDS-RESOLUTION.** `respondsTo(sel)` is true exactly when the
+  receiver's effective surface in the captured query world resolves `sel`
+  through exact lookup or, failing that, an admitted symbolic rest declaration,
+  after applicable conditional guards. It is a selector-level query: it does
+  not promise that every future argument pack will be admitted by the resolved
+  route set. Exact-entry-only inspection belongs to `Protocol::Lookup` and
+  reflection rather than to a second root Boolean query.
+- **ROOT-CONTRACT-STABLE.** The effective callable contract of a non-sealed
+  reserved selector must remain semantically equivalent to its root contract
+  over the root domain. A subtype may add route specialization only when the
+  resulting admitted route set accepts exactly the same universal call domain
+  and has the same caller-visible result function. The specialization may
+  change which implementation runs; it may not change what the universal
+  surface promises. Sealed entries satisfy this invariant by construction.
 - **ROOT-PROXY-LOCAL.** A generated Proxy or attenuated capability answers every
   reserved selector on the proxy value itself. No reserved selector gets a
   target-forwarding or interception stub.
@@ -154,15 +172,20 @@ routable
 `routable` is false for the reserved root set and for compiler-owned
 operations that are not ordinary methods. It is not a user-settable modifier.
 
-Finality is **not** part of structural row identity. Reflection may report
-whether an implementation declaration is final, but two protocol contracts do
-not differ merely because one implementation used `final`.
+Finality and `const` are **not** part of structural row identity. Reflection
+may report whether an implementation declaration is final or const, but two
+protocol contracts do not differ merely because implementation metadata differs.
 
 - **SURF-ENTRY-CONTRACT.** The callable/route contract is the semantic type of
   an entry.
 - **SURF-FINAL-NOT-STRUCTURAL.** `final` is implementation/declaration
   metadata and does not participate in protocol equality, protocol subtyping,
   interception eligibility or surface mapping.
+- **SURF-CONST-NOT-STRUCTURAL.** `const` is implementation/static-evaluation
+  metadata, not a behavioral surface obligation. It does not participate in
+  protocol equality, protocol subtyping, route coverage or surface mapping.
+  A static-evaluation site that requires const execution must prove that
+  eligibility separately from ordinary behavioral subtyping.
 - **SURF-ROUTABLE-DERIVED.** Routability is compiler-derived from selector kind
   and the reserved-root rules.
 
@@ -270,29 +293,52 @@ formation rule in [route-sets.md](route-sets.md).
   type function.
 - **SURF-MAP-ADMITTED.** Mapping does not inherit well-formedness merely from
   its source. The mapped route sets must independently be admitted.
+- **SURF-MAP-PROVENANCE.** The mapping derivation retains a canonical
+  source-to-mapped arm correspondence for every rebuilt arm. That provenance
+  is compiler-owned derivation evidence: it is not part of transparent
+  protocol structural equality and cannot be reconstructed by reverse-searching
+  an equal-looking exposed row.
 - **SURF-MAP-NO-REKEY.** Mapping preserves source-to-mapped arm correspondence
   by construction. No `Rekey` operator exists.
+- **SURF-MAP-CONST.** Surface mapping maps callable contracts, not const
+  eligibility. A generated mapped implementation is not promised const merely
+  because its source arm was const.
 
-Transparent aliases may be provided:
+The convenience aliases use explicit names for the kind they consume. A name
+ending in `Surface` takes an already-formed `Protocol`; a name ending in
+`Of` first projects the behavior-bearing type's viewer-relative surface.
 
 ```telos
 type SurfaceOf<T> = T::Surface
 
-type Pick<S, P: SelectorPattern> = S::Surface::Pick<P>
-type Omit<S, P: SelectorPattern> = S::Surface::Omit<P>
-type Closed<S> = S::Surface::Closed
+type PickSurface<S, P: SelectorPattern> = S::Pick<P>
+type OmitSurface<S, P: SelectorPattern> = S::Omit<P>
+type ClosedSurface<S> = S::Closed
 
-type MapResults<S, F: Type -> Type> =
-  S::Surface::MapResults<F>
+type MapResultsSurface<S, F: Type -> Type> =
+  S::MapResults<F>
 
-type MapArguments<S, F: Type -> Type> =
-  S::Surface::MapArguments<F>
+type MapArgumentsSurface<S, F: Type -> Type> =
+  S::MapArguments<F>
 
-type Transformed<S, FA: Type -> Type, FR: Type -> Type> =
-  S::Surface::MapArguments<FA>::MapResults<FR>
+type TransformedSurface<S, FA: Type -> Type, FR: Type -> Type> =
+  S::MapArguments<FA>::MapResults<FR>
+
+type PickOf<T, P: SelectorPattern> =
+  SurfaceOf<T>::Pick<P>
+
+type OmitOf<T, P: SelectorPattern> =
+  SurfaceOf<T>::Omit<P>
+
+type ClosedOf<T> =
+  SurfaceOf<T>::Closed
+
+type TransformedOf<T, FA: Type -> Type, FR: Type -> Type> =
+  TransformedSurface<SurfaceOf<T>, FA, FR>
 ```
 
-`Transformed` is the exposed surface used by transforming proxies.
+The `...Surface` aliases require their `S` argument to satisfy `Protocol`.
+`TransformedSurface` is the exposed protocol used by transforming proxies.
 
 ## Structural equality
 
@@ -461,6 +507,8 @@ context where the reflection API is viewer-relative.
   contracts used by static surface reasoning.
 - **SURF-REFLECTION-FINAL-METADATA.** Visible finality may be reported, but is
   never treated as a structural type distinction.
+- **SURF-REFLECTION-CONST-METADATA.** Visible const eligibility may be reported
+  as arm metadata, but is never treated as a structural surface distinction.
 - **SURF-REFLECTION-ROOT.** Reserved base entries may be presented explicitly
   by reflection, but their semantic contracts are the fixed root contracts.
 
@@ -474,15 +522,19 @@ context where the reflection API is viewer-relative.
 | PROT-COINDUCTIVE | recursive surface comparison is coinductive |
 | SURF-ACCESS-RELATIVE | behavioral projection is viewer-relative |
 | ROOT-RESERVED-SET | the routed universal reserved selectors are a closed normative set |
-| ROOT-CONTRACT-STABLE | reserved selectors retain the universal caller-visible contract |
+| ROOT-SEALED | class/send/respondsTo/methodFor have compiler-defined non-replaceable semantics |
+| ROOT-RESPONDS-RESOLUTION | respondsTo performs exact-then-rest selector resolution |
+| ROOT-CONTRACT-STABLE | customizable reserved selectors retain the universal caller-visible contract |
 | ROOT-PROXY-LOCAL | proxies answer reserved selectors on themselves |
 | SURF-FINAL-NOT-STRUCTURAL | finality is metadata, not row identity |
+| SURF-CONST-NOT-STRUCTURAL | const is metadata, not a behavioral surface obligation |
 | SURF-REST-SYMBOLIC | rest declarations remain symbolic |
 | SURF-REST-EXACT-DOMAIN | rest resolution specializes to an exact selector |
 | SURF-PICK-EXACT-CLOSED | known exact picks close their extension fragment |
 | SURF-MAP-ROOT-STABLE | uniform maps never rewrite the reserved base |
 | SURF-MAP-ADMITTED | mapped route sets must independently satisfy route formation |
-| SURF-MAP-NO-REKEY | mapped-arm correspondence is structural, not reconstructed |
+| SURF-MAP-PROVENANCE | mapping derivations retain compiler-owned source-arm correspondence |
+| SURF-MAP-NO-REKEY | mapped-arm correspondence is retained, never reverse-reconstructed |
 | PROT-STRUCTURAL-EQ | normalized equal rows are one type |
 | SURF-WIDTH-SUB | protocol subtyping is structural width + route subtyping |
 | SURF-OPTIONAL-SOUND | optional absence is proof only on an exact/closed subtype |
