@@ -298,7 +298,11 @@ The frame:
 3. orders candidate orientations according to the operator specification;
 4. attempts each candidate through the ordinary route kernel in probe mode;
 5. interprets only the private decline outcome as permission to try another
-   orientation.
+   orientation;
+6. delivers a successful candidate result only after proving its subtype
+   relationship to the enclosing operator-site result or performing the
+   checked result-membership boundary required by `BIL-SITE-RESULT-CHECK`.
+   A result mismatch is an ordinary TypeError and cannot trigger fallback.
 
 All behavior-sensitive stages of the candidate attempts belong to the same
 captured operator-send world unless the accepted operator specification
@@ -309,6 +313,9 @@ decline does not retry a less-specific arm.
 
 - **ARCH-OPERATOR-ONE-WORLD.** Candidate orchestration and each
   behavior-sensitive candidate phase use the operator site's captured world.
+- **ARCH-OPERATOR-SITE-RESULT.** Candidate exact-selector call evidence
+  does not replace the enclosing bilateral site's static result contract;
+  unchecked subtype relationships are validated before typed delivery.
 - **ARCH-OPERATOR-PROBE-MODE.** Bilateral decline is private execution control,
   not a Telos value/error or an alternate route relation.
 - **ARCH-OPERATOR-NO-ARM-BACKTRACK.** Candidate fallback never causes
