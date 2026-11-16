@@ -68,7 +68,7 @@ Reaching `unreachable()` at runtime enters the VM fatal-fault control plane.
 
 It does not construct a guest `Error`/data value and does not use the
 ordinary raise/unwind plane. The separation from guest raises is specified by
-[Runtime errors and guest raises](../errors/runtime-errors.md).
+[Runtime errors and guest raises](../diagnostic/error-model.md).
 
 The VM records a fatal `Unreachable` fault, marks its lifecycle terminal, and
 returns a fatal host-facing execution outcome.

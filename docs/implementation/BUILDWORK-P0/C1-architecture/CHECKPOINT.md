@@ -1,5 +1,14 @@
 # BUILDWORK-P0.C1 — Architecture closure
 
+> **Specification migration note (2026-11-16).** This historical checkpoint
+> names the former `docs/buildwork/ratified/core-traits.md` and
+> `core-errors.md` files. Their active destinations are now the
+> [trait corpus](../../../spec/lang/traits/README.md) and
+> [diagnostic corpus](../../../spec/lang/diagnostic/README.md), with unresolved
+> migration residue recorded in each corpus's `migration-status.md`. Quoted
+> historical paths/line numbers below are intentionally preserved as evidence.
+
+
 - Status: BLOCKED
 - Completion: IN_PROGRESS / PARTIAL
 - Verification: UNVERIFIED

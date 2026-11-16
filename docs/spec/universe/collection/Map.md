@@ -1,57 +1,65 @@
 # `Map<K,V>`
 
-`Map<K,V>` is a mutable mapping from keys of type `K` to values of type `V`.
-`Map()` creates an empty instance. A key's hash and the keyed-collection
-equivalence relation determine key identity; equivalent keys occupy one
-association. Numeric keys use the SameValueZero-style equivalence specified by
-[`../../../specs/numeric-types.md`](../../../specs/numeric-types.md), which groups NaNs and signed zeroes
-for key lookup while ordinary Float equality follows IEEE semantics. Mutating
-values for an existing key does not create a second entry.
+Status: **authoritative for Telos NEXT**, amended 2026-11-16.
 
-## Operations and order
+`Map<K,V>` is the persistent immutable hash-map value.
 
-- `size`, `contains`/`includes`, and `get(key)` inspect the mapping. `get`
-  returns `None` when the key is absent. Direct indexed lookup raises
-  `KeyError`; the defaulted and `orElse` forms avoid that failure. `orPut`
-  computes and inserts a value only when the key is absent.
-- `insert(value, for: key)` stores the association and returns the previous
-  value when present. `at(key, put: value)` and indexed assignment store the
-  association; `remove(key)` and `clear` mutate the receiver.
-- `keys`, `values`, and `entries` are live views. Their order is the Map's
-  encounter order. `iter` is a fresh entry iterator.
-- `Map.from(record)` constructs a mutable mapping from a Record's labels and
-  values.
+```telos
+native class Map<K |= Hash, V> is Value
+```
 
-Encounter order is deterministic and follows insertion order. Replacing an
-existing key's value preserves that key's position; removing and reinserting a
-key places the new association according to the collection's insertion order.
-Equality is structural: maps compare by key membership and corresponding value
-equality, independent of entry iteration order. A mutable Map cannot be a Map
-key or Set member.
+The key type is invariant and carries canonical `Hash<K>` evidence. Key
+identity is the key-equivalence relation carried by that witness, not ordinary
+`==`. Numeric keys therefore use the canonical SameValueZero-style key
+relation described by [Hashing](../traits/hashing.md).
 
-The map literal `{key: value, ...}` is accepted only for one or more
-comma-separated key/value pairs. Bare identifier keys are Symbols; literal and
-parenthesized expression keys use their expression values. Empty braces remain
-an empty block; use `Map()` for an empty map. Elements evaluate left to
-right and the literal returns a fresh mutable map. The complete literal
-contract is in
-[`../../../specs/collection-literals.md`](../../../specs/collection-literals.md).
+## Construction and updates
 
-The source contract requires hash/equality consistency and safe re-entry of
-user hash/equality behavior. It does not prescribe a particular hash-table
-implementation.
+`Map()` constructs the canonical empty value for the exact applied type.
 
-## Lookup and encounter order
+Persistent updates return another Map:
 
-Map keeps insertion order available to iteration and its live key, value, and
-entry views, while equality asks whether the same key associations are present
-regardless of their traversal order. Thus order is useful for predictable
-processing, but it is not part of Map equality. Choose
-[`IndexedDict<K,V>`](IndexedDict.md) when positions and explicit reordering
-are part of the value's use; choose [`Bijection<K,V>`](Bijection.md) when
-values must be unique as well as keys.
+- `setting(value, for: key)` inserts or replaces an association;
+- `removing(key)` removes a key class;
+- `settingAll(source)` applies a typed entry source;
+- `removingAll(source)` removes a typed key source;
+- `merging(other)` and `merging(other, resolving:)` combine maps.
 
-The map literal creates a fresh mutable Map from one or more pairs. It does
-not supply an empty-map spelling: `{}` remains a block, and `Map()` constructs
-an empty mapping. Literal key interpretation and evaluation order are owned by
-[`collection-literals.md`](../../../specs/collection-literals.md).
+Replacing through a key equivalent to an existing key preserves the first
+stored key representative and encounter position. If the replacement value is
+`===` to the existing mapped value, the implementation may return the receiver
+itself. Removing an absent key class is likewise a semantic no-op.
+
+## Lookup
+
+`get(query: Any) -> Option<V>` admits heterogeneous queries. The `Hash<K>`
+witness first determines whether the query belongs to K's key domain. A value
+outside that domain simply misses.
+
+Subscript lookup through the `Index<K>` capability returns `V` and raises
+`KeyError` on a miss.
+
+## Iteration and encounter order
+
+`MapIter<K,V>` traverses entries in first-key-insertion order. `keys` and
+`values` project that traversal.
+
+Encounter order is observable iteration/rendering state but is not extensional
+map equality.
+
+## Equality and hash
+
+When `V |= Eq`, Map has extensional `Eq`: exact applied type and key/value
+associations determine equality; encounter order and the particular stored
+representative of a key-equivalence class do not.
+
+Map's own `hash` is available only where the mapped value type supplies the
+required `Hash` evidence. It is order-independent and representative-independent
+within a key-equivalence class.
+
+## Mutable peer
+
+The identity-bearing mutable peer is [`MutMap<K,V>`](MutMap.md).
+
+This specification supersedes the older description of `Map` itself as a
+mutable collection.

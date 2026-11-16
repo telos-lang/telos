@@ -1,5 +1,16 @@
 # Telos Buildwork — P1 Ratified-Spec Fix Guide
 
+> **Specification migration note (2026-11-16).** Historical references below to
+> `docs/buildwork/ratified/core-traits.md` / `core-traits.md` now resolve
+> semantically to [the authoritative trait corpus](../../spec/lang/traits/README.md)
+> and its [migration-status appendix](../../spec/lang/traits/migration-status.md).
+> Historical `core-errors.md` references resolve to
+> [diagnostics](../../spec/lang/diagnostic/README.md), especially the
+> [planned taxonomy](../../spec/lang/diagnostic/planned-taxonomy.md) and
+> [migration status](../../spec/lang/diagnostic/migration-status.md). The old
+> filenames are retained in historical prose/quoted evidence intentionally.
+
+
 **Purpose:** edit guide for closing the P1 findings in `docs/buildwork/ratified`  
 **Repository:** `telos-lang/telos`  
 **Baseline inspected:** `main` at `0f1a9f147dc84da29807dd70e0a58dee92f8dc22`  

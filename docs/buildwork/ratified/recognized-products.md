@@ -44,7 +44,7 @@ to expose their shape normally.
   special case. `Pack()` and `Record<>` stay distinct types.
 - **RECOG-NO-COLLECTION.** `Tuple` stops being a subclass of `Collection`, which
   is an empty class in the Object stratum. Iteration stays with its `Iterate`
-  conformance ([core-traits.md](core-traits.md)).
+  conformance ([core traits](../../spec/lang/traits/README.md)).
 - **RECOG-OVERRIDES.** The handwritten `==`, `hash` and `toString` on `Tuple` and
   `Record` are overrides of `Data`'s natives. They go away once TDR-0080 §11's
   layout convergence lands.

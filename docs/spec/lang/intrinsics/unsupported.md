@@ -101,7 +101,7 @@ The ordinary case constructs `Unsupported::Member`:
 
 The structured value enters the ordinary guest raise/unwind plane. It is data,
 not an `Error` subclass; the current raise boundary is specified by
-[Runtime errors and guest raises](../errors/runtime-errors.md), and its
+[Runtime errors and guest raises](../diagnostic/error-model.md), and its
 `TypeDescriptor` fields by
 [Runtime typing reflection](../reflection/runtime-typing.md).
 
