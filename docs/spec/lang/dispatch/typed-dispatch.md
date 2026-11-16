@@ -441,8 +441,12 @@ impl Message {
 `expects` reflects `R`.
 
 `decode<B>()` succeeds only when the represented arguments can be checked
-against `B` with the same shape. It never treats runtime arm narrowing as
-caller proof.
+against `B` with the same complete shape, including positional, labeled,
+rest and assigned-value topology and the membership of each represented
+argument in its requested type. It reports `ArgumentError` on failure,
+performs no selector lookup or invocation, and never treats runtime arm
+narrowing as caller proof. Successful decoding grants no operation or exact
+Method authority and does not create persistent `Call<S>` evidence.
 
 ### Sending a Message
 
