@@ -143,6 +143,10 @@ sufficient to authorize later activation of the bounded capability.
 - **AUTH-FRAGMENT-BOUND.** Captured authority is bounded by the selectors,
   receiver scope, route contracts and/or implementation identities represented
   by the capability.
+- **AUTH-METHOD-SELECTOR-SCOPE.** An exact Method capability acquired from a
+  symbolic rest declaration authorizes only its captured exact-selector
+  specialization; acceptance of other selectors by the declaration is not an
+  authority extension.
 - **AUTH-IDENTITY-BEARING.** Hidden authority provenance belongs only to
   identity-bearing capability objects, not transparent structural data.
 
@@ -188,6 +192,10 @@ not permitted to expose as an exact executable handle.
 - **AUTH-METHOD-FAMILY-EXTRACT.** Extracting an exact arm from a MethodFamily
   performs a bounded implementation-authority check and yields DynamicMethod;
   snapshot authority alone is insufficient.
+- **AUTH-METHOD-ERROR-REDACTION.** Unauthorized acquisition never reveals
+  inaccessible arm identities through a more specific error variant; it uses
+  the privacy-safe failure of
+  [MethodAcquisitionError](../diagnostic/method-acquisition-errors.md).
 
 ## 6. Proxy and attenuation authority
 
