@@ -24,7 +24,10 @@ The suite deliberately separates five questions that previous drafts mixed:
 | [surfaces.md](surfaces.md) | structural protocol rows, viewer-relative behavioral surfaces, the reserved root base and row subtyping |
 | [route-sets.md](route-sets.md) | route-set formation, inheritance, coherence, generic instantiation, static coverage and runtime least-arm selection |
 | [typed-dispatch.md](typed-dispatch.md) | call-site evidence, proven sends, checked Dynamic boundaries, Message and fixed generic state |
-| [typed-callables.md](typed-callables.md) | Method, BoundMethod, Family, UnboundFamily, DynamicFamily, MethodFamily, BoundMethodFamily, DynamicMethod and Behavior typing |
+| [typed-callables.md](typed-callables.md) | executable callable capability typing: Method, Family, MethodFamily, DynamicMethod and static acquisition refinement |
+| [callable-reflection.md](callable-reflection.md) | MethodDescriptor, MethodTable, DynamicRoute/Behavior reflection and exact Method acquisition |
+| [authority.md](authority.md) | contract-vs-authority, operation/snapshot/implementation authority and capability provenance |
+| [worlds.md](worlds.md) | DispatchWorld publication, live/frozen capability lifetime and persistent-proof stability |
 | [typed-interception.md](typed-interception.md) | Invocation, Transformation, Intercept, TransformSend, Proxy, Capability.attenuate and compile-time forward |
 
 ## Dependency order
@@ -61,14 +64,23 @@ that base and is not reserved.
 
 Reservedness controls proxy/forward synthesis. A smaller **ROOT-SEALED** subset
 has stronger compiler-defined semantics that user declarations cannot replace:
-`class`, typed `send(_, with)`, `respondsTo(_)` and `methodFor(_)`.
-`respondsTo` is the single operational selector query and follows ordinary
-exact-then-rest resolution; the former `understands(_)` root query is removed.
-Exact-entry-only inspection belongs to surface/reflection lookup.
+`class`, typed `send(_, with)` and `methodFor(_)`.
 
-The root base is specified in [surfaces.md](surfaces.md). `is` and `===`
-are compiler-owned operations with no ordinary surface entry and therefore
-are not members of the routed reserved set.
+`understands` is instead compiler-owned syntax, not a routed `Any` member:
+
+```telos
+x understands render(_)
+x understands render(...)
+```
+
+Its RHS may be an exact selector or selector pattern, and selector designators
+omit `#` in this grammar position. Exact RHS uses exact-then-rest resolution;
+pattern RHS tests for a required matching fragment. Runtime observation uses
+SurfaceDescriptor queries rather than an overridable root method.
+
+The root base is specified in [surfaces.md](surfaces.md). `is`, `===` and
+`understands` are compiler-owned operations with no ordinary surface entry and
+therefore are not members of the routed reserved set.
 
 ### No `overload` marker
 
@@ -165,6 +177,49 @@ is nevertheless a live proven send in the current dispatch world. Handler
 delivery never falls back to a same-named selector-text lookup and does not
 freeze an implementation body merely because the proxy was created earlier.
 
+### Descriptors are not executable Methods
+
+`MethodDescriptor` and `MethodTable` are observational metadata. They do not
+carry implementation authority. `DynamicMethod`/`Method` are separately
+acquired exact implementation capabilities. Root `methodFor` therefore returns
+an optional MethodDescriptor; multi-arm resolution returns descriptor selection
+data until an explicit authorized acquisition occurs.
+
+### Runtime Behavior is erased; static Behavior may refine
+
+An arbitrary runtime `Behavior` cannot accept caller-chosen `S` and mint a
+typed Method/MethodFamily. Runtime reflection returns descriptors, checked
+`DynamicMethod` acquisition or erased snapshots. When the compiler statically
+knows the represented behavior, the same valid acquisition may refine to a
+precise Method/MethodFamily type.
+
+### Contract and authority are separate
+
+A protocol/surface/call proof establishes a callable contract, not permission
+to invoke non-public behavior. Cross-view delegation of non-public behavior
+requires an explicit authority-bearing capability. Callable authority has three
+categories: live operation authority, frozen snapshot authority and exact
+implementation authority.
+
+### Proceed authority is not redirect authority
+
+`Proceed` may use creator/stub authority for the hidden original target.
+`forward(to:)` targets an explicit handler-supplied object and must use
+authority legitimate for that target; it never borrows hidden-target creator
+authority.
+
+### Persistent proofs survive compatible publication
+
+A newer DispatchWorld observable by an existing typed capability must preserve
+every persistent route/surface/conformance/access proof on which that
+capability's contract depends. Incompatible publication is rejected,
+versioned, deoptimized/rebuilt or otherwise prevented from degrading a typed
+activation into a new miss, route error or access failure.
+
+Runtime `understands` flow evidence is guarded by the world in which the
+predicate was evaluated (or an equivalent compatibility certificate) and is
+revalidated/deoptimized if that assumption changes.
+
 ## Foundational invariants
 
 The following invariants apply across the suite.
@@ -190,6 +245,12 @@ The following invariants apply across the suite.
 - **DSP-CAPABILITY-NO-UNWRAP.** Reflection can observe a proxy or callable
   capability but cannot recover hidden proxy targets, interceptors,
   continuation captures or creator authority tokens.
+- **DSP-DESCRIPTOR-NO-AUTHORITY.** Method/surface/call descriptors are
+  observation; executable implementation authority is separately acquired.
+- **DSP-CONTRACT-NOT-AUTHORITY.** Structural call contracts do not silently
+  delegate non-public authority.
+- **DSP-WORLD-PROOF-STABLE.** Newer worlds observable by existing typed
+  capabilities preserve their persistent semantic proofs.
 
 ## Withdrawn concepts
 
@@ -207,8 +268,9 @@ authority:
 - arbitrary transforming proxies whose exposed surface is unrelated to the
   source by the declared uniform maps;
 - an untyped `Any#send` gateway;
-- the duplicate root query `understands(_)`; `respondsTo(_)` owns
-  exact-then-rest selector resolution.
+- routed root methods `respondsTo(_)` / `understands(_)`; compiler-owned
+  `x understands rhs` owns sound behavioral refinement and explicit
+  SurfaceDescriptor queries own runtime observation.
 
 Historical files may still contain these terms until migration cleanup is
 complete. They have no normative force.
