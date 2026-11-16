@@ -238,6 +238,63 @@ impl SelectorPattern {
   `SelectorPattern.exactly(selector)`.
 - **SEL-GETTER-LITERAL.** `#move` denotes the getter selector. It does not
   denote the whole `move` family.
+
+## Compiler-owned `understands` operator
+
+`understands` is a compiler-owned behavioral predicate, not a routed member
+selector. Its right-hand side is parsed in selector-designator context, so the
+ordinary `#` selector-literal introducer is omitted:
+
+```telos
+value understands render(_)
+value understands render(...)
+value understands render(_, ...)
+```
+
+The right-hand designator may denote either one exact `Selector` or a
+`SelectorPattern`. The surrounding `understands` grammar disambiguates the
+designator from an ordinary call/member expression.
+
+For an exact selector `Sel`:
+
+```text
+x understands Sel
+```
+
+is true exactly when the viewer-relative effective surface of `x` resolves
+`Sel` by ordinary exact-then-rest resolution in the captured dispatch world.
+It yields compiler-owned `Understands<Sel>` refinement evidence when the
+predicate dominates a branch.
+
+For a pattern `P`:
+
+```text
+x understands P
+```
+
+is true when the effective surface contains at least one required operation in
+the pattern domain, including operations supplied through symbolic rest
+declarations. A static pattern may yield `UnderstandsPattern<P>` refinement
+evidence describing that matching fragment. Pattern evidence proves existence
+of the matching fragment; it does not prove that an arbitrary selector chosen
+later from the pattern is callable.
+
+- **SEL-UNDERSTANDS-INTRINSIC.** `understands` is compiler-owned syntax and
+  cannot be overridden, intercepted, forwarded or represented as an `Any`
+  surface entry.
+- **SEL-UNDERSTANDS-NO-HASH.** Selector/pattern designators on the RHS omit
+  `#`; ordinary first-class selector literals elsewhere retain their existing
+  `#selector` syntax.
+- **SEL-UNDERSTANDS-EXACT.** Exact RHS semantics are ordinary exact-then-rest
+  surface resolution.
+- **SEL-UNDERSTANDS-PATTERN.** Pattern RHS semantics are existence of a
+  required matching surface fragment, not universal callability of the
+  pattern.
+- **SEL-UNDERSTANDS-VIEWER.** The predicate observes only behavior visible to
+  the lexical viewer of the expression.
+- **SEL-UNDERSTANDS-WORLD.** Runtime refinement evidence is tied to the
+  dispatch world in which the predicate was evaluated; world-stability rules
+  are specified by the dispatch-world authority.
 - **SEL-FAMILY-PATTERN.** `#move...` denotes a pattern over every operation
   kind/shape whose named base is `move`.
 - **SEL-ACCESSOR-PATTERN.** `#name=` is the accessor pattern over getter and
