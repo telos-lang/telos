@@ -16,7 +16,7 @@ because it projects only the designated first two coordinates.
 ## Arithmetic
 
 Operations are available only when `T` supplies the corresponding independent
-capability from [`numeric-capabilities.md`](numeric-capabilities.md):
+capability from [`../../../specs/numeric-capabilities.md`](../../../specs/numeric-capabilities.md):
 
 | Component capabilities | Quaternion operation |
 | --- | --- |

@@ -7,7 +7,7 @@ builds, where that state lives, how a new generation is published, and how
 the Universe artifact is refreshed while the language itself is being
 developed. It refines [builds-artifacts-and-caches.md](builds-artifacts-and-caches.md)
 and [host-storage-and-installation.md](host-storage-and-installation.md);
-artifact encoding is owned by [telosc.md](../compiler-artifacts/telosc.md).
+artifact encoding is owned by [telosc.md](../compiler/telosc.md).
 Implementation detail lives in
 [docs/implementation-spec/incremental-artifacts/](../../implementation-spec/incremental-artifacts/README.md).
 

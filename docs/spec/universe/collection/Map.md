@@ -11,7 +11,7 @@ native class Map<K |= Hash, V> is Value
 The key type is invariant and carries canonical `Hash<K>` evidence. Key
 identity is the key-equivalence relation carried by that witness, not ordinary
 `==`. Numeric keys therefore use the canonical SameValueZero-style key
-relation described by [Hashing](../traits/hashing.md).
+relation described by [Hashing](../../lang/traits/hashing.md).
 
 ## Construction and updates
 

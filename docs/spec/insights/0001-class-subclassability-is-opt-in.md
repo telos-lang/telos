@@ -60,5 +60,5 @@ An `object` declaration has an attached singleton class, which is intrinsically
 non-inheritable. It may inherit from an ordinary superclass, but another class
 cannot use the attached class as its superclass.
 
-For the full language rules, see the [Class Model](../../specs/objects/class-model.md)
+For the full language rules, see the [Class Model](../lang/objects/class-model.md)
 and [Source Declarations](../../specs/source-declarations.md).

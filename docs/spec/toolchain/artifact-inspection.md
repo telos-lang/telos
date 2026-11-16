@@ -4,7 +4,7 @@
 
 This specification defines the read-only inspection interface for portable
 `.telosc` compiler artifacts. It complements the artifact container contract in
-[`../compiler-artifacts/telosc.md`](../compiler-artifacts/telosc.md) and the
+[`../compiler/telosc.md`](../compiler/telosc.md) and the
 command boundary in [`telos-cli.md`](telos-cli.md).
 
 ## Purpose and authority

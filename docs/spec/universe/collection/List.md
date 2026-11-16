@@ -37,7 +37,7 @@ members.
 
 Bracket literals may select `List<T>` when the expected type is unique. Their
 syntax, family selection, evaluation order, and defaults are owned by
-[`sequence-literals.md`](sequence-literals.md). A named `List<T>` constructor
+[`../../lang/collection/sequence-literals.md`](../../lang/collection/sequence-literals.md). A named `List<T>` constructor
 remains available when a List is required directly.
 
 Implementations may use a native growable backing store, but capacity and

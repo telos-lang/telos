@@ -43,7 +43,7 @@ two-parameter head `<T, N>[...]` explicitly selects `Vector<T, N>`.
 
 Bracket construction is separate from subscript expressions such as `items[i]`
 and `items[i] = value`, whose selector semantics are specified by
-[`Selectors`](../callables/selectors.md). A computed Record field key
+[`Selectors`](../dispatch/selectors.md). A computed Record field key
 written `[expression]` is also a separate syntax form.
 
 ## 3. Family selection

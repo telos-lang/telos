@@ -18,7 +18,7 @@ The artifact crate owns wire encoding and bounded decoding; modules owns
 module-world projection; semantic owns formal type/static/query authority;
 core owns executable projection, native binding, and VM materialization.
 Raw snapshots, semantic databases, heaps, and live runtime objects are not wire payloads.
-The [Bottom Intrinsics](../bottom-intrinsics.md) specification owns intrinsic
+The [Bottom Intrinsics](../lang/intrinsics/README.md) specification owns intrinsic
 semantics and the prohibition on serializing live probe identities or decline
 markers; this document owns their portable executable encoding and compatibility
 versioning.
@@ -161,7 +161,7 @@ Source-built images may retain it without requiring it for formal authority.
 
 ### Static bodies for `const` callables
 
-A declared `const` callable ([Static Evaluation §15](../static-evaluation.md))
+A declared `const` callable ([Static Evaluation §15](../../specs/static-evaluation.md))
 publishes its checked body as **static IR**: the normalized semantic program
 over deterministic artifact-local ordinals qualified by the stable callable
 owner, with no raw syntax, evaluator frames, VM values, or process-local
@@ -419,8 +419,8 @@ or const-native catalog mismatches reject the section fail-closed.
 ## Executable image
 
 Portable bottom-intrinsic operations and bilateral probe instructions follow
-the semantics in [Bottom Intrinsics](../bottom-intrinsics.md) and
-[VM Bytecodes](../vm/bytecodes.md). Their executable tags and ABI changes are
+the semantics in [Bottom Intrinsics](../lang/intrinsics/README.md) and
+[VM Bytecodes](../../specs/vm/bytecodes.md). Their executable tags and ABI changes are
 versioned here; live ControlIds and decline outcomes are never artifact data.
 
 EXECUTABLE has an independently versioned header: executable schema,

@@ -42,7 +42,7 @@ domain even when old links remain during migration.
 | Core traits and capabilities | [lang/traits/](lang/traits/README.md) |
 | Diagnostics, errors, and guest raises | [lang/diagnostic/](lang/diagnostic/README.md) |
 | Ellipsis value semantics | [lang/objects/ellipsis.md](lang/objects/ellipsis.md) |
-| Bottom-producing intrinsics | [lang/intrinsics/](lang/intrinsics/) |
+| Bottom-producing intrinsics | [lang/intrinsics/](lang/intrinsics/README.md) |
 | `then` control-flow forms | [lang/control-flow/then-forms.md](lang/control-flow/then-forms.md) |
 | Collection literal syntax and typing | [lang/collection/sequence-literals.md](lang/collection/sequence-literals.md) |
 | Universe collection families and APIs | [universe/collection/collection-families.md](universe/collection/collection-families.md) |

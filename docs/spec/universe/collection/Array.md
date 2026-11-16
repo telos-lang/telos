@@ -2,7 +2,7 @@
 
 Status: Proposed COLL006 type contract. The sequence-family and
 bracket-selection rules are normative in
-[`Sequence Literals`](sequence-literals.md).
+[`Sequence Literals`](../../lang/collection/sequence-literals.md).
 
 `Array<T>` is a homogeneous sequence with a fixed runtime extent. Construction
 determines its size; its extent is not part of the applied type `Array<T>`.
@@ -26,7 +26,7 @@ grow or shrink after construction.
 ## Construction and static values
 
 The family-selection, element-inference, spread, and evaluation rules for
-bracket literals are owned by [Sequence Literals](sequence-literals.md). An
+bracket literals are owned by [Sequence Literals](../../lang/collection/sequence-literals.md). An
 explicit `<T>[...]`, a unique expected `Array<T>`, or an otherwise unselected
 runtime sequence literal can construct an Array. Construction produces exactly
 the elements contributed by the literal.
@@ -47,4 +47,4 @@ individual elements may be replaced. A `List<T>` supports later insertion and
 removal; a `Vector<T, N>` also has a fixed extent, but is immutable and carries
 that extent in its type. A bracket literal selects Array only through an
 explicit head, a unique expected type, or the runtime default described by
-[Sequence Literals](sequence-literals.md).
+[Sequence Literals](../../lang/collection/sequence-literals.md).
