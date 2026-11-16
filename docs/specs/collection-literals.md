@@ -6,7 +6,7 @@ This document owns map and tuple literal syntax and the reserved Set and Range
 sigils. Homogeneous bracket-sequence syntax and family selection are owned by
 [Sequence Literals](../spec/lang/collection/sequence-literals.md). Collection
 type contracts are indexed by
-[Collection Families](../spec/lang/collection/collection-families.md);
+[Collection Families](../spec/universe/collection/collection-families.md);
 structural Tuple and Record semantics remain in
 [`structural-products.md`](structural-products.md).
 
