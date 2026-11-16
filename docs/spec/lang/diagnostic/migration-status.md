@@ -49,24 +49,33 @@ use the current class-rooted/error-case surface in material places.
 
 ## Planned raisable contract
 
-The retained proposal defines:
+The full future `trait Error`, `AnyError`, `Raised` envelope, exact
+component-witness rules, typed `throw` and trait-based catch semantics
+are preserved in [Planned raisable values](planned-raising-and-result.md).
+They are not current language behavior.
 
-```telos
-trait Error {
-  message -> String
-  cause -> Option<AnyError> = None
-  final native raise() -> Never
-}
+The current Universe root is `native base class Error is Object` with
+`raise() -> Dynamic`, and the class still carries legacy message/kind/cause/
+displacement fields. This is a migration precondition, not a reason to
+weaken the accepted future contract.
 
-type AnyError = any Error
-```
+### Required migration sequence
 
-During migration, a compatibility class root would be renamed
-`ErrorObject` and explicitly conform to `Error`; trait conformance is not
-inherited automatically.
+1. Introduce the target `trait Error`, `final` and `Result::Err`
+   coherently with checker, compiler, and source migration.
+2. Rename the old root class to `ErrorObject`; add explicit `impl Error`
+   to it and to each still-raisable legacy subclass. Trait conformance is
+   not inherited through the old class tree.
+3. Convert the individual Universe error families to structured `data`,
+   following [planned taxonomy](planned-taxonomy.md), without losing catches.
+4. Change `raise`, `throw`, `on` and typed `Result` propagation to
+   accept the verified `AnyError`/trait witnesses and preserve VM envelope
+   and fatal-boundary distinctions.
+5. Deprecate subclassing `ErrorObject` and retire it only after all
+   source, artifact and compatibility consumers have migrated.
 
-This remains design history until the actual trait/raise/catch surface is
-implemented.
+Local example declarations that shadow the Universe `TypeError` must also
+be renamed during adoption. None of these steps is certified here.
 
 ## Result rename
 

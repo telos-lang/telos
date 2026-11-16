@@ -16,6 +16,7 @@ boundary between recoverable guest failure and fatal VM faults.
 | Argument, indexing and contract exceptions | [Argument and contract errors](argument-and-contract-errors.md) |
 | Bottom-intrinsic structured failures | [Bottom-intrinsic errors](bottom-errors.md) |
 | Other current runtime exception identities | [Runtime exception families](runtime-exceptions.md) |
+| Future raisable trait, catch semantics, and Result extraction | [Planned raisable protocol](planned-raising-and-result.md) |
 | Future data-error taxonomy retained from buildwork | [Planned diagnostic taxonomy](planned-taxonomy.md) |
 | Future VM-to-language mapping | [VM mapping plan](vm-mapping.md) |
 | Implementation migration state | [Migration status](migration-status.md) |
