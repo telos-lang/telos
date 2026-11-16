@@ -113,6 +113,13 @@ runtime checks the returned value against reified `Rsite` **before** delivery
 to the typed continuation, using the checked result boundary in
 [checked boundaries](checked-boundaries.md).
 
+If a potentially selected runtime-only candidate cannot be statically
+shown to preserve `Rsite` and a ground membership check for `Rsite` cannot
+be represented, the typed operator site is not admissible as an unchecked
+promise. The checker must reject that path or supply an equivalent retained
+semantic certificate; the VM must never approximate an unreifiable result
+contract from class names.
+
 A failure is structured `TypeError` with `TypeCheckSite::Result` for the
 canonical direct operator-site selector. It is not a private probe decline,
 is never converted into `unsupported()`, and never retries the opposite
