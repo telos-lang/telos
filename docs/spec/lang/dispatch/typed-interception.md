@@ -173,7 +173,7 @@ User source cannot construct or mutate it.
 
 ```telos
 primitive class Proceed<S, Arm> is Function
-  where Arm |= Intercepted<S>
+  where Arm |= ArmOf<S>
 {
   native call(
     with arguments: Arm::Arguments
@@ -181,10 +181,12 @@ primitive class Proceed<S, Arm> is Function
 }
 ```
 
-A Proceed is the first-class repeatable continuation for the source selected
-arm contract.
+A Proceed is the first-class repeatable continuation for one source declared
+arm contract. Plain Invocation supplies a selected `Intercepted<S>`, which is
+also an `ArmOf<S>`; transforming mediation may supply the source
+`ArmOf<S>` corresponding to a selected mapped exposed arm.
 
-`Invocation.continuation` is its acquisition path.
+`Invocation.continuation` is the ordinary interception acquisition path.
 
 Every Proceed call starts a fresh ordinary target send with:
 
@@ -369,8 +371,10 @@ Consequences include:
 
 - `proxy.class` reports the generated proxy class;
 - proxy equality/string/query semantics are the root proxy semantics;
-- `respondsTo` and `understands` inspect the generated stub surface;
-- `methodFor` returns a proxy stub Method;
+- `respondsTo` performs exact-then-rest resolution against the generated
+  proxy surface;
+- `methodFor` returns a logical generated proxy Method only when the selector
+  identifies one arm; multi-arm entries require argument-aware resolution;
 - root reflection never substitutes hidden target methods.
 
 `is` and `===` are compiler-owned operations with no surface entry and also
@@ -447,22 +451,29 @@ the exposed arm is defined as:
 Labels, exact selector, generic binder, generic bounds, rest topology and
 setter assigned-value position are preserved.
 
-The exposed surface is:
+The exposed surface is the explicit protocol-form alias from
+[surfaces.md](surfaces.md):
 
 ```telos
-type Transformed<
+type TransformedSurface<
   S,
   FA: Type -> Type,
   FR: Type -> Type,
 > = S::MapArguments<FA>::MapResults<FR>
 ```
 
-There is no arbitrary unrelated `U` and no `Rekey`.
+Here `S` is already a `Protocol`; it is not a behavior-bearing type whose
+surface is implicitly projected. There is no arbitrary unrelated `U` and no
+`Rekey`.
 
 - **XFORM-UNIFORM.** Every routable non-reserved source arm is mapped by the
   same `FA` and `FR`.
 - **XFORM-CORRESPONDENCE.** Source-to-exposed arm correspondence exists by
-  construction.
+  construction and is retained as compiler-owned `MappedArmOf` derivation
+  evidence.
+- **XFORM-CORRESPONDENCE-NONSTRUCTURAL.** Source provenance is not inferred from
+  structural equality of the exposed protocol. The transforming proxy retains
+  the specific mapping derivation that formed its logical generated arms.
 - **XFORM-NO-REKEY.** No type-level or runtime Rekey lookup exists.
 - **XFORM-ROOT-STABLE.** Reserved root operations remain unchanged and local to
   the generated proxy.
@@ -498,7 +509,9 @@ Argument-transforming mediation cannot use ordinary Invocation because the
 caller presents mapped arguments while the source target expects original
 arguments.
 
-The VM constructs:
+The VM constructs a capability parameterized by the **selected exposed arm**.
+That arm carries `MappedArmOf` evidence whose `Source` projection is the
+canonical source `ArmOf<S>` from which it was formed:
 
 ```telos
 primitive class Transformation<
@@ -506,13 +519,14 @@ primitive class Transformation<
   FA: Type -> Type,
   FR: Type -> Type,
   Site,
-  Arm,
+  ExposedArm,
 > is Object
-  where Site |= CallSite<Transformed<S, FA, FR>>,
-        Arm |= Intercepted<S>
+  where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+        ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+        ExposedArm |= MappedArmOf<S, FA, FR>
 {
   native arguments
-    -> MapPack<Arm::Arguments, FA>
+    -> ExposedArm::Arguments
 
   const selector -> Selector { Site::Sel }
 
@@ -528,24 +542,35 @@ primitive class Transformation<
        >
 
   native continuation
-    -> Proceed<S, Arm>
+    -> Proceed<S, ExposedArm::Source>
 
   native proceed(
-    with arguments: Arm::Arguments
-  ) -> Arm::Result
+    with arguments: ExposedArm::Source::Arguments
+  ) -> ExposedArm::Source::Result
 
   native forward(
     to target: S,
-    with arguments: Arm::Arguments
-  ) -> Arm::Result
+    with arguments: ExposedArm::Source::Arguments
+  ) -> ExposedArm::Source::Result
 }
 ```
 
-There is intentionally no unconditional zero-argument `proceed()`: the
-exposed caller arguments have type `MapPack<Arm::Arguments,FA>`, not
-`Arm::Arguments`.
+The mapping derivation guarantees:
 
-For the identity argument map `Same<T> = T`, a handler can simply write:
+```text
+ExposedArm::Arguments
+  == MapPack<ExposedArm::Source::Arguments, FA>
+
+ExposedArm::Result
+  == FR<ExposedArm::Source::Result>
+```
+
+There is intentionally no unconditional zero-argument `proceed()`: the
+exposed caller arguments have type `ExposedArm::Arguments`, not the source
+arm's argument pack.
+
+For the identity argument map `Same<T> = T`, the mapped and source packs are
+equal, so a handler can simply write:
 
 ```telos
 transformation.proceed(
@@ -553,15 +578,23 @@ transformation.proceed(
 )
 ```
 
-- **XFORM-ARGUMENTS-EXPOSED.** Transformation.arguments is the mapped caller
-  pack.
-- **XFORM-PROCEED-SOURCE.** Target continuation accepts the source Arm pack.
+- **XFORM-ARGUMENTS-EXPOSED.** `Transformation.arguments` is the selected
+  exposed arm's mapped caller pack.
+- **XFORM-ARM-EXPOSED.** `ExposedArm` is actual selected-arm evidence from the
+  admitted transformed route set.
+- **XFORM-SOURCE-ARM.** `ExposedArm::Source` is declared-arm evidence for the
+  source arm retained by the mapping derivation; it does not claim that source
+  dispatch already selected that arm.
+- **XFORM-PROCEED-SOURCE.** Target continuation accepts the source
+  `ExposedArm::Source::Arguments` pack.
+- **XFORM-NO-SOURCE-PRESELECT.** The runtime never attempts source-arm selection
+  using mapped caller values before lowering.
 - **XFORM-NO-IMPLICIT-DECODE.** The runtime does not dynamically coerce mapped
   arguments into source arguments.
 - **XFORM-SITE-EXPOSED.** Site belongs to the exposed transformed surface.
-- **XFORM-ARM-SOURCE.** Arm belongs to the source surface.
-- **XFORM-SAME-OPERATION.** Site and Arm share exact selector and fixed `G`;
-  their argument/result types differ only according to the declared maps.
+- **XFORM-SAME-OPERATION.** Site, ExposedArm and ExposedArm::Source share exact
+  selector and fixed `G`; exposed/source argument and result contracts differ
+  only according to the declared maps.
 
 ## 15. Typed argument-lowering helper
 
@@ -582,7 +615,7 @@ Transformation supplies an intrinsic typed pack helper:
 impl Transformation<...> {
   native lowered<M>(
     using mapper: M
-  ) -> Arm::Arguments
+  ) -> ExposedArm::Source::Arguments
     where M |= LowerArguments<FA>
 }
 ```
@@ -600,7 +633,7 @@ FA<T> = Box<T>      lower by typed unboxing
 ```
 
 This helper is optional. A selector-refined transformer may instead construct
-`Arm::Arguments` directly.
+`ExposedArm::Source::Arguments` directly.
 
 - **XFORM-LOWER-TYPED.** Generic lowering is parameterized by the original slot
   type `T`.
@@ -612,7 +645,7 @@ This helper is optional. A selector-refined transformer may instead construct
 
 An analogous user/library generic lift operation may be used for `FR`; the
 core does not require it because a handler can construct any ordinary typed
-`FR<Arm::Result>` value.
+`ExposedArm::Result` value.
 
 ## 16. TransformSend
 
@@ -622,31 +655,35 @@ trait TransformSend<
   FA: Type -> Type,
   FR: Type -> Type,
 > {
-  transformSend<Site, Arm>(
+  transformSend<Site, ExposedArm>(
     around transformation:
-      Transformation<S, FA, FR, Site, Arm>
-  ) -> FR<Arm::Result>
-    where Site |= CallSite<Transformed<S, FA, FR>>,
-          Arm |= Intercepted<S>
+      Transformation<S, FA, FR, Site, ExposedArm>
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, FA, FR>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, FA, FR>>,
+          ExposedArm |= MappedArmOf<S, FA, FR>
 }
 ```
 
-The handler returns the mapped selected-arm result.
+The handler returns the selected **exposed** arm result. The source result
+remains available as `ExposedArm::Source::Result`, and mapping provenance
+guarantees `ExposedArm::Result == FR<ExposedArm::Source::Result>`.
 
 For a proven exposed Site, mapped route monotonicity/admission guarantees:
 
 ```text
-FR<Arm::Result> <: Site::Result
+ExposedArm::Result <: Site::Result
 ```
 
-where that relationship follows from the admitted transformed route set, not
-from a Rekey theorem.
+where that relationship follows directly from selection in the admitted
+transformed route set, not from a source preselection or Rekey theorem.
 
 For a checked exposed Site, the outer checked boundary validates the returned
 value against `Site::Result`.
 
-- **XFORM-PARAMETRIC.** Generic Arm typing prevents unchecked fabrication of
-  the mapped result contract.
+- **XFORM-PARAMETRIC.** Generic ExposedArm typing plus compiler-derived
+  `MappedArmOf` provenance prevents unchecked fabrication of either the mapped
+  result contract or its source correspondence.
 - **XFORM-PROVEN-RESULT.** Proven caller sites rely on admitted transformed
   route monotonicity.
 - **XFORM-CHECKED-RESULT.** Checked caller sites retain the outer result check.
@@ -666,7 +703,7 @@ native class Proxy {
   >(
     of target: T,
     via transformer: X,
-  ) -> Transformed<S, FA, FR>
+  ) -> TransformedSurface<S, FA, FR>
     where S |= Protocol,
           T <: S,
           X |= TransformSend<S, FA, FR>
@@ -678,11 +715,12 @@ The compiler:
 1. fixes/infers source surface `S` at the creation site;
 2. proves `T <: S`;
 3. fixes `FA` and `FR` from explicit arguments/conformance inference;
-4. forms `Transformed<S,FA,FR>`;
+4. forms `TransformedSurface<S,FA,FR>`;
 5. proves that transformed surface admitted;
 6. proves `X |= TransformSend<S,FA,FR>`;
-7. synthesizes stubs from the transformed exposed surface, retaining structural
-   correspondence to source arms.
+7. synthesizes one physical entry trampoline per exposed route entry plus
+   logical generated arms for the transformed route set, retaining
+   compiler-owned `MappedArmOf` correspondence to source declared arms.
 
 - **XFORM-CONSTRUCTION-TYPED.** Transforming proxies can be created only from
   typed/proven source sites.
@@ -703,11 +741,12 @@ type Attempted<T> = Result<T, AnyError>
 data Catching()
 
 impl<S> TransformSend<S, Same, Attempted> for Catching {
-  transformSend<Site, Arm>(
-    around t: Transformation<S, Same, Attempted, Site, Arm>
-  ) -> Attempted<Arm::Result>
-    where Site |= CallSite<Transformed<S, Same, Attempted>>,
-          Arm |= Intercepted<S>
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Same, Attempted, Site, ExposedArm>
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Same, Attempted>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Same, Attempted>>,
+          ExposedArm |= MappedArmOf<S, Same, Attempted>
   {
     || {
       t.proceed(with: t.arguments)
@@ -729,11 +768,12 @@ impl LowerArguments<Lazy> for LazyAsync {
 }
 
 impl<S> TransformSend<S, Lazy, AsyncResult> for LazyAsync {
-  transformSend<Site, Arm>(
-    around t: Transformation<S, Lazy, AsyncResult, Site, Arm>
-  ) -> Task<Arm::Result>
-    where Site |= CallSite<Transformed<S, Lazy, AsyncResult>>,
-          Arm |= Intercepted<S>
+  transformSend<Site, ExposedArm>(
+    around t: Transformation<S, Lazy, AsyncResult, Site, ExposedArm>
+  ) -> ExposedArm::Result
+    where Site |= CallSite<TransformedSurface<S, Lazy, AsyncResult>>,
+          ExposedArm |= Intercepted<TransformedSurface<S, Lazy, AsyncResult>>,
+          ExposedArm |= MappedArmOf<S, Lazy, AsyncResult>
   {
     let args = t.lowered(using: self)
     Task.start(|| { t.proceed(with: args) })
@@ -752,7 +792,7 @@ Transforming proxy creation proves
 Delivery follows the same live proven trait-send rule as ordinary Intercept:
 
 - retain conformance application + requirement identity;
-- bind ground Site/Arm;
+- bind ground Site/ExposedArm and its compiler-owned source provenance;
 - dispatch the requirement live in the current handler world;
 - never search a same-named selector as fallback.
 
@@ -838,8 +878,11 @@ A proxy has an exact generated runtime type.
 `TypeDescriptor.of(proxy)` reports that generated type, not the hidden target
 type and not merely static `S`.
 
-Generated Methods have implementation kind `ProxyStub` (or the corresponding
-forward-stub kind) and reflect their safe callable contracts.
+Each exposed route arm has one logical generated Method with implementation
+kind `ProxyStub` (or the corresponding forward-stub kind). Several logical
+generated Methods may share one physical entry trampoline; the trampoline
+itself has no Method identity. Reflection exposes the logical arms and their
+safe callable contracts.
 
 - **PROXY-REFLECT-EXACT.** Runtime type reflection observes the generated proxy
   type.
@@ -964,17 +1007,19 @@ A live target send may choose a more-specific arm whose result is a subtype of
 
 ### Transformation
 
-For source arm `P -> R`, the exposed arm is defined as:
+For source declared arm `A: P -> R`, the mapped exposed arm `E` is formed
+with retained provenance `E::Source = A` and contract:
 
 ```text
-MapPack<P,FA> -> FR<R>
+E.Arguments = MapPack<P,FA>
+E.Result    = FR<R>
 ```
 
-rather than inferred by matching an unrelated surface.
-
-The handler receives exactly `MapPack<P,FA>`, can proceed only with a proven
-`P`, and returns exactly `FR<R>`. The mapped route set has independently
-passed route admission.
+The exposed route kernel selects `E`; the runtime does not claim that `A`
+was selected using mapped arguments. The handler receives exactly
+`E::Arguments`, can proceed only with the proven source
+`A::Arguments == P`, and returns exactly `E::Result`. The mapped route set
+has independently passed route admission.
 
 ### Attenuation
 
@@ -999,9 +1044,11 @@ target.
 | PROXY-ROOT-LOCAL | reserved root selectors act on the proxy |
 | PROXY-FINAL-MEDIATED | final non-reserved behavior is mediated normally |
 | XFORM-UNIFORM | FA/FR uniformly derive exposed arms |
+| XFORM-ARM-EXPOSED | transformation carries selected exposed-arm evidence |
+| XFORM-SOURCE-ARM | mapped provenance retains the corresponding source ArmOf<S> without claiming source selection |
 | XFORM-NO-REKEY | no Rekey operator or arm search exists |
 | XFORM-ADMITTED | transformed route sets independently pass ordinary admission |
-| XFORM-PROCEED-SOURCE | transformation continuation consumes source Arm arguments |
+| XFORM-PROCEED-SOURCE | transformation continuation consumes source declared-arm arguments |
 | CAP-CLOSED | attenuation exposes only closed S extension authority |
 | CAP-DYNAMIC-CONFINED | omitted selectors cannot reach the hidden target |
 | PROXY-AUTHORITY | stubs carry creator authority bounded by S |
