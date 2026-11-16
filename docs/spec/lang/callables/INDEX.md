@@ -25,6 +25,7 @@ capabilities, Messages and interception are no longer duplicated here.
 | What does a Closure capture and how does it return? | [Closures](closures.md) |
 | What does `&` mean and what capability does a callable reference acquire? | [References](references.md) |
 | What are `self`, lexical `super`, callable authority and local `return`? | [Execution Contexts](execution-contexts.md) |
+| What do the reserved bottom-producing forms mean? | [`unimplemented()`](../intrinsics/unimplemented.md), [`unsupported()`](../intrinsics/unsupported.md), [`unreachable()`](../intrinsics/unreachable.md) |
 
 ## Ownership split
 

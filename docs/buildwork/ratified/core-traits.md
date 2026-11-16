@@ -192,6 +192,8 @@ impl Add<Float, Output = Float> for Float {}
 
 ## Reflected operators
 
+Source-level candidate refusal through `unsupported()` is defined by the accepted [unsupported intrinsic specification](../../spec/lang/intrinsics/unsupported.md). Entry-check decline remains an operator-dispatch rule independent of executing that intrinsic.
+
 Reflected selectors such as `+(from:)` are separate selectors, so direct and
 reflected capability proofs remain independent.
 

@@ -1288,7 +1288,7 @@ implementation kind has canonical executable authority.
 
 - **MODFN-BOTTOM-NAMES.** The compiler/runtime forms `unimplemented()`,
   `unsupported()` and `unreachable()` are governed by
-  `bottom-intrinsics.md`. They are not ordinary first-class module functions,
+  the accepted intrinsic specifications [unimplemented](../intrinsics/unimplemented.md), [unsupported](../intrinsics/unsupported.md), and [unreachable](../intrinsics/unreachable.md). They are not ordinary first-class module functions,
   may not be redefined/imported as such, and must not be modeled as module
   global callables merely because their conceptual signatures look like
   zero-argument functions.

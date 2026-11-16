@@ -266,47 +266,21 @@ data EntropyError(osCode: Option<Int>)
   degraded envelope: structured error identity and minimal origin are
   authoritative; full traceback/rendering may be deferred or omitted.
 
-- `unimplemented()` and `unsupported()` become intrinsic helpers of type
-  `Never`. They fill `holder`, `receiver` and `selector` from the raising
-  frame (REIFY-FRAME). Neither type has an instance, `call` or global.
-- `Unimplemented` and `Unsupported` stay separate types (UNIMPL-SEPARATE):
-  tests and tooling catch the first to skip stubs, while the second is a
-  legitimate runtime answer. Neither joins a grouping trait, since nothing
-  catches them hierarchically.
-- `IoErrorKind::Unsupported` (errors.md) is a platform kind of `IoError`. It
-  is not caught by `on(Unsupported)`.
+The structured surface identities remain here, but the compiler-owned source
+forms and control semantics are now owned by the accepted language
+specifications:
 
-### Operator decline
+- [`unimplemented()`](../../spec/lang/intrinsics/unimplemented.md);
+- [`unsupported()`](../../spec/lang/intrinsics/unsupported.md);
+- [`unreachable()`](../../spec/lang/intrinsics/unreachable.md).
 
-Bilateral operators (`+`, `<=>` and the like) let a candidate decline an
-operand pair so the VM tries the reflected candidate. The decline signal is
-not a surface value.
+`Unimplemented` and `Unsupported` remain separate structured data types.
+The bilateral refusal mechanism is VM-private control state, not a surface
+sentinel; the accepted `unsupported()` specification is authoritative for
+probe ownership, ordinary refusal, arm non-fallthrough, and exhausted-operand
+behavior.
 
-- **OP-DECLINE-NEVER.** `unsupported()` behaves like a `return` from the
-  enclosing method and has type `Never`. Its effect depends on how the frame
-  was entered:
 
-  | Entry | Effect of `unsupported()` |
-  |---|---|
-  | Bilateral probe (`TryInvokeExact`) | The frame returns the VM-internal decline marker. `JumpIfUnsupported` branches on it. |
-  | Any other send, e.g. `a.+(b)` | Raises `Unsupported::Member(receiver, selector)`, filled from the frame. |
-
-- **OP-DECLINE-INTERNAL.** The decline marker has no class and cannot be
-  named, stored, returned, or compared by user code. The VM root
-  `SemanticRoots.unsupported` is removed. Native primitives decline through
-  the same internal channel. A decline that reaches a non-probe return
-  boundary is converted to `Unsupported::Member`.
-- **OP-DECLINE-EXHAUSTED.** When both candidates decline or are absent,
-  `RaiseUnsupported` raises `Unsupported::Operands(operator, left, right)`.
-- A closure inside an operator body that calls `unsupported()` uses the
-  existing non-local `return` path to the enclosing method.
-- An entry-check failure in a probe frame also declines (OP-PROBE-ENTRY). The typing
-  of reflected candidates is in [core-traits.md](core-traits.md#reflected-operators).
-
-Gate: `scripts/bench.sh vm` and the Wren comparisons, because native return
-paths and operator dispatch change.
-- `UseAfterCloseError` and the stream errors already live in `StreamError`
-  (errors.md).
 
 
 ## VM `RuntimeError` mapping
@@ -379,8 +353,8 @@ migration.
 | ERR-NO-SINGLETONS | no sentinel error singletons; every raise carries context |
 | ERR-FATAL-NOT-ERROR | internal VM faults are fatal, never `Error` values |
 | ERR-TYPED-AWAY | failures impossible in typed code surface only on Dynamic paths, as `TypeError`, `ArgumentError` or `MessageNotUnderstood` |
-| OP-DECLINE-NEVER | `unsupported()` is `Never`: it declines in a bilateral probe frame and raises `Unsupported::Member` elsewhere |
-| OP-DECLINE-INTERNAL | the decline marker is VM-internal and never a surface value |
-| OP-DECLINE-EXHAUSTED | both candidates declining raises `Unsupported::Operands` |
-| UNIMPL-HOLDER | `Unimplemented.holder` is the declaring type |
-| UNIMPL-SEPARATE | `Unimplemented` and `Unsupported` stay separate types |
+| OP-DECLINE-NEVER | superseded by `docs/spec/lang/intrinsics/unsupported.md` |
+| OP-DECLINE-INTERNAL | superseded by `docs/spec/lang/intrinsics/unsupported.md` |
+| OP-DECLINE-EXHAUSTED | superseded by `docs/spec/lang/intrinsics/unsupported.md` |
+| UNIMPL-HOLDER | superseded by `docs/spec/lang/intrinsics/unimplemented.md` |
+| UNIMPL-SEPARATE | the data types remain separate; source-form semantics live in the accepted intrinsic specs |
